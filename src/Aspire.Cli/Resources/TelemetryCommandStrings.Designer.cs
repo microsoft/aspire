@@ -10,8 +10,8 @@
 
 namespace Aspire.Cli.Resources {
     using System;
-
-
+    
+    
     /// <summary>
     ///   A strongly-typed resource class, for looking up localized strings, etc.
     /// </summary>
@@ -23,15 +23,15 @@ namespace Aspire.Cli.Resources {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
     [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute()]
     internal class TelemetryCommandStrings {
-
+        
         private static global::System.Resources.ResourceManager resourceMan;
-
+        
         private static global::System.Globalization.CultureInfo resourceCulture;
-
+        
         [global::System.Diagnostics.CodeAnalysis.SuppressMessageAttribute("Microsoft.Performance", "CA1811:AvoidUncalledPrivateCode")]
         internal TelemetryCommandStrings() {
         }
-
+        
         /// <summary>
         ///   Returns the cached ResourceManager instance used by this class.
         /// </summary>
@@ -45,7 +45,7 @@ namespace Aspire.Cli.Resources {
                 return resourceMan;
             }
         }
-
+        
         /// <summary>
         ///   Overrides the current thread's CurrentUICulture property for all
         ///   resource lookups using this strongly typed resource class.
@@ -59,7 +59,7 @@ namespace Aspire.Cli.Resources {
                 resourceCulture = value;
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to API key for authenticating with the dashboard (optional, for dashboards with API key authentication).
         /// </summary>
@@ -68,7 +68,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("ApiKeyOptionDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to the configured dashboard.
         /// </summary>
@@ -77,7 +77,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("ConfiguredDashboardDisplayValue", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Could not fetch telemetry data from the dashboard. The dashboard at &apos;{0}&apos; does not have the telemetry API enabled..
         /// </summary>
@@ -86,7 +86,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DashboardApiNotEnabled", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Start the dashboard with &apos;aspire dashboard run&apos; or set Dashboard:Api:Enabled to true..
         /// </summary>
@@ -95,7 +95,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DashboardApiNotEnabledHint", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Could not fetch telemetry data from the dashboard. Authentication failed..
         /// </summary>
@@ -104,7 +104,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DashboardAuthFailed", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Alternatively, allow anonymous access with &apos;aspire dashboard run --allow-anonymous&apos; or by setting the ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS environment variable to true..
         /// </summary>
@@ -113,7 +113,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DashboardAuthFailedAnonymousHint", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Authenticate with the dashboard either with a --dashboard-url including a valid login token (e.g. http://localhost:18888/login?t=TOKEN), or with an --api-key matching the dashboard&apos;s configured API key..
         /// </summary>
@@ -122,7 +122,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DashboardAuthFailedHint", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Could not fetch telemetry data from the dashboard. Unable to connect to &apos;{0}&apos;..
         /// </summary>
@@ -131,7 +131,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DashboardConnectionFailed", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Verify the dashboard is running and the URL is correct..
         /// </summary>
@@ -140,16 +140,16 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DashboardConnectionFailedHint", resourceCulture);
             }
         }
-
+        
         /// <summary>
-        ///   Looks up a localized string similar to The connection to the dashboard was lost..
+        ///   Looks up a localized string similar to The connection to the dashboard was lost. The dashboard might have stopped or restarted, or it might have failed while reading telemetry. Check the dashboard logs for details..
         /// </summary>
         internal static string DashboardConnectionLost {
             get {
                 return ResourceManager.GetString("DashboardConnectionLost", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Could not fetch telemetry data from the dashboard. The login token in the URL is invalid or expired..
         /// </summary>
@@ -158,7 +158,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DashboardLoginTokenFailed", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Alternatively, allow anonymous access with &apos;aspire dashboard run --allow-anonymous&apos; or by setting the ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS environment variable to true..
         /// </summary>
@@ -167,7 +167,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DashboardLoginTokenFailedAnonymousHint", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Ensure you are using the login URL from the currently running dashboard instance..
         /// </summary>
@@ -176,7 +176,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DashboardLoginTokenFailedHint", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Could not fetch telemetry data from the dashboard. The dashboard is not available..
         /// </summary>
@@ -185,7 +185,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DashboardNotAvailable", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Ensure the AppHost is running with the dashboard enabled..
         /// </summary>
@@ -194,7 +194,25 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DashboardNotAvailableHint", resourceCulture);
             }
         }
-
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Could not fetch telemetry data from the dashboard. The request to &apos;{0}&apos; timed out..
+        /// </summary>
+        internal static string DashboardRequestTimedOut {
+            get {
+                return ResourceManager.GetString("DashboardRequestTimedOut", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Verify the dashboard is running and responsive..
+        /// </summary>
+        internal static string DashboardRequestTimedOutHint {
+            get {
+                return ResourceManager.GetString("DashboardRequestTimedOutHint", resourceCulture);
+            }
+        }
+        
         /// <summary>
         ///   Looks up a localized string similar to The --dashboard-url and --apphost options cannot be used together. Specify one or the other..
         /// </summary>
@@ -203,7 +221,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DashboardUrlAndAppHostExclusive", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Could not fetch telemetry data from the dashboard. The value &apos;{0}&apos; is not a valid URL..
         /// </summary>
@@ -212,7 +230,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DashboardUrlInvalid", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Specify an absolute URL like &apos;http://localhost:18888&apos;..
         /// </summary>
@@ -221,7 +239,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DashboardUrlInvalidHint", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Could not fetch telemetry data from the dashboard. The specified URL &apos;{0}&apos; does not appear to be a valid dashboard address..
         /// </summary>
@@ -230,7 +248,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DashboardUrlNotReachable", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Verify the URL is correct..
         /// </summary>
@@ -239,7 +257,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DashboardUrlNotReachableHint", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Base URL of a standalone Aspire Dashboard (e.g. http://localhost:18888). Login URLs are also accepted and automatically normalized..
         /// </summary>
@@ -248,7 +266,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DashboardUrlOptionDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to View OpenTelemetry data (logs, spans, traces) from a running AppHost.
         /// </summary>
@@ -257,7 +275,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("Description", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Failed to fetch telemetry: {0}.
         /// </summary>
@@ -266,7 +284,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("FailedToFetchTelemetry", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Stream telemetry in real-time as it arrives.
         /// </summary>
@@ -275,7 +293,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("FollowOptionDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Output format (Table or Json).
         /// </summary>
@@ -284,7 +302,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("FormatOptionDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Filter by error status (true to show only errors, false to exclude errors).
         /// </summary>
@@ -293,7 +311,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("HasErrorOptionDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Duration.
         /// </summary>
@@ -302,7 +320,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("HeaderDuration", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Name.
         /// </summary>
@@ -311,7 +329,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("HeaderName", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Spans.
         /// </summary>
@@ -320,7 +338,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("HeaderSpans", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Status.
         /// </summary>
@@ -329,7 +347,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("HeaderStatus", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Timestamp.
         /// </summary>
@@ -338,13 +356,22 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("HeaderTimestamp", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to not an absolute HTTP(S) URL.
         /// </summary>
         internal static string InvalidDashboardUrlDisplayValue {
             get {
                 return ResourceManager.GetString("InvalidDashboardUrlDisplayValue", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The --severity value &apos;{0}&apos; is not valid. Valid values are: {1}..
+        /// </summary>
+        internal static string InvalidSeverity {
+            get {
+                return ResourceManager.GetString("InvalidSeverity", resourceCulture);
             }
         }
 
@@ -358,15 +385,6 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The --severity value &apos;{0}&apos; is not valid. Valid values are: {1}..
-        /// </summary>
-        internal static string InvalidSeverity {
-            get {
-                return ResourceManager.GetString("InvalidSeverity", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to The --limit value must be a positive number..
         /// </summary>
         internal static string LimitMustBePositive {
@@ -374,7 +392,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("LimitMustBePositive", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Maximum number of items to return.
         /// </summary>
@@ -383,7 +401,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("LimitOptionDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to View structured logs from the Dashboard telemetry API.
         /// </summary>
@@ -392,7 +410,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("LogsDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Filter by resource name.
         /// </summary>
@@ -401,7 +419,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("ResourceArgumentDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Search and filter telemetry fields such as log messages, attribute values, names, source, and IDs. Supports full-text search and field filters. See https://aka.ms/aspire/cli-search for more details.
         /// </summary>
@@ -410,7 +428,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("SearchOptionDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to view telemetry for.
         /// </summary>
@@ -419,7 +437,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("SelectAppHostAction", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Filter logs by minimum severity ({0}).
         /// </summary>
@@ -428,7 +446,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("SeverityOptionDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to View spans from the Dashboard telemetry API.
         /// </summary>
@@ -437,7 +455,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("SpansDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The trace ID to view. If not specified, lists all traces..
         /// </summary>
@@ -446,7 +464,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("TraceIdArgumentDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Filter by trace ID.
         /// </summary>
@@ -455,7 +473,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("TraceIdOptionDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Trace with ID &apos;{0}&apos; was not found..
         /// </summary>
@@ -464,7 +482,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("TraceNotFound", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to View traces from the Dashboard telemetry API.
         /// </summary>
@@ -473,7 +491,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("TracesDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Dashboard API returned unexpected content type &apos;{0}&apos;. Expected JSON response..
         /// </summary>

@@ -79,8 +79,8 @@ a.overview-endpoint-name:hover,
     overflow: hidden;
     padding: 8px 10px;
     border-radius: var(--aspire-radius-medium);
-    background: var(--console-background-color, #1b1b1b);
-    color: var(--console-foreground-color, #e6e6e6);
+    background: var(--console-background-color);
+    color: var(--console-font-color);
     font-family: var(--aspire-font-mono);
     font-size: var(--aspire-font-size-secondary);
     line-height: 1.6;
@@ -110,12 +110,12 @@ a.overview-endpoint-name:hover,
 }
 
 .overview-console-line.error {
-    color: #ff8a8a;
+    color: var(--console-theme-bright-red);
 }
 
 .overview-console-time {
     margin-inline-end: 8px;
-    color: #8a8a8a;
+    color: var(--timestamp-color);
 }
 
 .overview-relationships-card ::deep .relationship-graph {

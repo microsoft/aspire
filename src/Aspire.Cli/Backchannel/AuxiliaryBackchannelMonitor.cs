@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Threading.Channels;
 using Aspire.Cli.Commands;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Git;
 using Aspire.Cli.Telemetry;
 using Aspire.Hosting.Backchannel;
@@ -26,7 +27,8 @@ internal sealed class AuxiliaryBackchannelMonitor(
     ILogger<AuxiliaryBackchannelMonitor> logger,
     CliExecutionContext executionContext,
     TimeProvider timeProvider,
-    ProfilingTelemetry profilingTelemetry) : BackgroundService, IAuxiliaryBackchannelMonitor, IAsyncDisposable
+    ProfilingTelemetry profilingTelemetry,
+    FileLoggerProvider fileLoggerProvider) : BackgroundService, IAuxiliaryBackchannelMonitor, IAsyncDisposable
 {
     /// <summary>
     /// Identifies the log written on each connect attempt, so tests can observe attempts without
@@ -454,7 +456,15 @@ internal sealed class AuxiliaryBackchannelMonitor(
         {
             var currentSockets = AppHostSocketManager.FindSockets(
                 executionContext.HomeDirectory.FullName, Environment.ProcessId, logger,
-                pruneOrphanedSockets, throwOnDiscoveryFailure);
+                throwOnDiscoveryFailure, out var orphanedSockets);
+            if (pruneOrphanedSockets)
+            {
+                foreach (var orphanedSocket in orphanedSockets)
+                {
+                    TryDeleteStaleSocket(orphanedSocket);
+                }
+            }
+
             var currentSocketPaths = currentSockets.Select(socket => socket.SocketPath).ToHashSet(StringComparers.FileSystemPath);
 
             // Find new sockets (files that exist now but weren't known before), plus previously
@@ -615,14 +625,19 @@ internal sealed class AuxiliaryBackchannelMonitor(
                     logger.LogDebug("Socket connection refused (stale socket): {SocketPath}", socketPath);
                     if (pruneOrphanedSockets)
                     {
-                        appHostSocket.TryDelete();
+                        // Only age marked this socket stale, so explain successful removals as well.
+                        if (TryDeleteStaleSocket(appHostSocket))
+                        {
+                            fileLoggerProvider.RetainLogFile();
+                        }
+
                         failedSockets.Add(socketPath);
                     }
                     else
                     {
                         // Read-only discovery cannot reclaim legacy sockets, but must retain the
                         // same bounded retry cost as PID-qualified unreachable sockets.
-                        MarkUnreachable(socketPath);
+                        MarkUnreachable(socketPath, LogLevel.Debug);
                     }
                     return;
                 }
@@ -630,10 +645,19 @@ internal sealed class AuxiliaryBackchannelMonitor(
                 logger.LogDebug("Socket not ready yet, will retry: {SocketPath}", socketPath);
                 isFirstAttempt = false;
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                socket?.Dispose();
+                logger.LogDebug("Cancelled while connecting to socket: {SocketPath}", socketPath);
+                return;
+            }
             catch (Exception ex)
             {
                 socket?.Dispose();
-                logger.LogError(ex, "Failed to connect to socket: {SocketPath}", socketPath);
+
+                // Persistent failures repeat on every run. For commands that may discard their log,
+                // keep the exception only on the first report, as for handshake failures below.
+                LogConnectionFailure(ex, socketPath, TryRecordFirstReport(socketPath, LogLevel.Error));
                 return;
             }
         }
@@ -645,13 +669,13 @@ internal sealed class AuxiliaryBackchannelMonitor(
             {
                 if (pruneOrphanedSockets)
                 {
-                    appHostSocket.TryDelete();
+                    TryDeleteStaleSocket(appHostSocket);
                 }
                 failedSockets.Add(socketPath);
                 return;
             }
 
-            MarkUnreachable(socketPath);
+            MarkUnreachable(socketPath, LogLevel.Debug);
             return;
         }
 
@@ -717,10 +741,58 @@ internal sealed class AuxiliaryBackchannelMonitor(
             // _knownSocketPaths and make it look new again, so every later scan would pay a full
             // connect plus handshake, which is the unbounded-cost shape MarkUnreachable exists to
             // prevent. An AppHost that was merely mid-startup still recovers once the delay expires.
-            logger.LogError(ex, "Failed to connect to socket: {SocketPath}", socketPath);
-            MarkUnreachable(socketPath);
+            // Logging an exception keeps the log file, so discardable polling commands report the
+            // exception only on the first run that reports this socket.
+            LogConnectionFailure(ex, socketPath, MarkUnreachable(socketPath, LogLevel.Error));
         }
     }
+
+    // Only commands that may discard their logs need repeat failures downgraded. Other commands keep
+    // their logs anyway and should preserve the full exception, including when console logging is enabled.
+    private void LogConnectionFailure(Exception ex, string socketPath, bool isFirstReport)
+    {
+        if (ShouldReportFailure(isFirstReport))
+        {
+            logger.LogError(ex, "Failed to connect to socket: {SocketPath}", socketPath);
+        }
+        else
+        {
+            logger.LogDebug("Failed to connect to previously reported socket {SocketPath}: {Message}", socketPath, ex.Message);
+        }
+    }
+
+    // Logging an exception keeps the log file, so a cleanup failure that repeats on every run is
+    // reported in full only once for commands that may discard their log.
+    private bool TryDeleteStaleSocket(IAppHostSocket socket)
+    {
+        if (socket.TryDelete(out var failure))
+        {
+            return true;
+        }
+
+        if (failure is null)
+        {
+            return false;
+        }
+
+        if (ShouldReportFailure(
+            CanSaveSocketReport(LogLevel.Debug)
+                && UnreachableSocketReports.TryRecordFirstCleanupAttempt(executionContext.LogsDirectory.FullName, socket.SocketPath)))
+        {
+            logger.LogDebug(failure, "Failed to clean up backchannel socket file: {SocketPath}", socket.SocketPath);
+        }
+        else
+        {
+            logger.LogDebug("Failed to clean up previously reported backchannel socket file {SocketPath}: {Message}", socket.SocketPath, failure.Message);
+        }
+
+        return false;
+    }
+
+    // Reports a socket failure at full severity unless it repeats an earlier report and would only
+    // make a discardable log worth keeping.
+    private bool ShouldReportFailure(bool isFirstReport)
+        => isFirstReport || !fileLoggerProvider.MayDiscardLogOnSuccess || executionContext.ConsoleLogLevel is not null;
 
     private bool IsAppHostInScope(string? appHostPath)
         => IsAppHostInScopeOfDirectory(appHostPath, executionContext.WorkingDirectory.FullName);
@@ -780,7 +852,13 @@ internal sealed class AuxiliaryBackchannelMonitor(
     /// across processes, it cannot produce a wrong liveness verdict.
     /// </para>
     /// </remarks>
-    private void MarkUnreachable(string socketPath)
+    /// <param name="socketPath">The unreachable socket.</param>
+    /// <param name="reportLevel">The level at which the caller reports why the socket is unreachable.</param>
+    /// <returns>
+    /// <see langword="true"/> when this run keeps its log for the socket: either it is the first to report it, or
+    /// an earlier report could not be confirmed because the marker could not be read or written.
+    /// </returns>
+    private bool MarkUnreachable(string socketPath, LogLevel reportLevel)
     {
         var now = _timeProvider.GetUtcNow();
         var state = _unreachableSockets.AddOrUpdate(
@@ -792,11 +870,30 @@ internal sealed class AuxiliaryBackchannelMonitor(
                 return new UnreachableSocket(now + delay, delay);
             });
 
+        // A successful one-shot command such as `aspire ps` omits this socket from its results without
+        // saying why, and on most paths only Debug lines record the reason, so keep the log of the first run
+        // that reports this socket. Polling commands would otherwise keep a log on every run and evict older
+        // retained logs.
+        var isFirstReport = TryRecordFirstReport(socketPath, reportLevel);
+        if (isFirstReport)
+        {
+            fileLoggerProvider.RetainLogFile();
+        }
         logger.LogDebug(
             "Socket unreachable, deferring retry for {DelaySeconds}s: {SocketPath}",
             state.Delay.TotalSeconds,
             socketPath);
+        return isFirstReport;
     }
+
+    // The marker suppresses this report on later runs, so record it only when this run's log can hold the
+    // report. Otherwise a filtered `--log-level` run would suppress this socket's report in every later discardable run.
+    private bool TryRecordFirstReport(string socketPath, LogLevel reportLevel)
+        => CanSaveSocketReport(reportLevel)
+            && UnreachableSocketReports.TryRecordFirstReport(executionContext.LogsDirectory.FullName, socketPath);
+
+    private bool CanSaveSocketReport(LogLevel reportLevel)
+        => fileLoggerProvider.CanWrite && logger.IsEnabled(reportLevel);
 
     private void ClearUnreachable(string socketPath) => _unreachableSockets.TryRemove(socketPath, out _);
 

@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Aspire.Cli.Backchannel;
+using Aspire.Cli.Bundles;
 using Aspire.Cli.Certificates;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Diagnostics;
@@ -194,7 +195,6 @@ internal sealed class RunCommand : BaseCommand
             return CommandResult.Failure(CliExitCodes.InvalidCommand, RunCommandStrings.FormatRequiresDetach);
         }
 
-        // Validate that --no-build is not used when watch mode would be enabled.
         // The extension terminal path enables watch mode by delegating to VS Code
         // before an Aspire debug session exists. Once VS Code starts the session,
         // the child CLI has ASPIRE_EXTENSION_DEBUG_SESSION_ID and can honor
@@ -202,10 +202,16 @@ internal sealed class RunCommand : BaseCommand
         var extensionTerminalRunWithoutDebugSession = isExtensionHost
             && !startDebugSession
             && string.IsNullOrEmpty(_configuration[KnownConfigNames.ExtensionDebugSessionId]);
-        var watchModeEnabled = _features.IsFeatureEnabled(KnownFeatures.DefaultWatchEnabled, defaultValue: false) || extensionTerminalRunWithoutDebugSession;
-        if (noBuild && watchModeEnabled)
+        if (noBuild && extensionTerminalRunWithoutDebugSession)
         {
-            return CommandResult.Failure(CliExitCodes.InvalidCommand, RunCommandStrings.NoBuildNotSupportedWithWatchMode);
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, RunCommandStrings.NoBuildNotSupportedInExtensionTerminal);
+        }
+
+        // --no-build means the AppHost was already built (for example by the dotnet run hook), and
+        // dotnet watch would rebuild it, so --no-build takes precedence over the watch default.
+        if (noBuild && _features.IsFeatureEnabled(KnownFeatures.DefaultWatchEnabled, defaultValue: false))
+        {
+            _logger.LogInformation("Watch mode is disabled because --no-build was specified.");
         }
 
         if (!AppHostStartupTimeout.TryGetTimeoutSeconds(_configuration, InteractionService, out var timeoutSeconds))
@@ -351,7 +357,7 @@ internal sealed class RunCommand : BaseCommand
             // If in isolated mode and a running instance was stopped, warn the user
             if (isolated && runningInstanceResult == RunningInstanceResult.InstanceStopped)
             {
-                InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, RunCommandStrings.IsolatedModeRunningInstanceWarning);
+                InteractionService.DisplayWarning(RunCommandStrings.IsolatedModeRunningInstanceWarning);
             }
 
             // The completion sources are the contract between RunCommand and IAppHostProject
@@ -491,7 +497,7 @@ internal sealed class RunCommand : BaseCommand
 
                 if (dashboardUrls.DashboardHealthy is false)
                 {
-                    InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, RunCommandStrings.DashboardFailedToStart);
+                    InteractionService.DisplayWarning(RunCommandStrings.DashboardFailedToStart);
                 }
 
                 // Display the UX
@@ -650,7 +656,7 @@ internal sealed class RunCommand : BaseCommand
                     catch (Exception ex)
                     {
                         _logger.LogWarning(ex, "Failed to capture logs from AppHost");
-                        InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, "No longer receiving logs from AppHost.");
+                        InteractionService.DisplayWarning("No longer receiving logs from AppHost.");
                     }
                     finally
                     {
@@ -740,6 +746,16 @@ internal sealed class RunCommand : BaseCommand
         catch (AppHostExitedDuringStartupException ex)
         {
             return CreateRunExitResult(ex.ExitCode, ex.FailureMessage);
+        }
+        catch (NonInteractiveException)
+        {
+            return CommandResult.Failure(CliExitCodes.MissingRequiredArgument);
+        }
+        catch (BundleExtractionException ex)
+        {
+            Telemetry.SetActivityProperty(runActivity, TelemetryConstants.Tags.ErrorType, ex.GetType().FullName);
+            Telemetry.RecordError(ex.Message, ex);
+            return CommandResult.Failure(CliExitCodes.FailedToDotnetRunAppHost, ex.Message);
         }
         catch (Exception ex)
         {
@@ -863,6 +879,11 @@ internal sealed class RunCommand : BaseCommand
             // Honor user-initiated cancellation by propagating; callers expect to see it.
             throw;
         }
+        catch (BundleExtractionException)
+        {
+            // Let ExecuteAsync report the recovery advice and record the bundle failure.
+            throw;
+        }
         catch (Exception ex)
         {
             // appHostFailureTask faulted instead of returning a clean exit code (e.g. an unexpected
@@ -890,6 +911,11 @@ internal sealed class RunCommand : BaseCommand
         try
         {
             return await pendingRun.ConfigureAwait(false);
+        }
+        catch (BundleExtractionException)
+        {
+            // Preserve the bundle failure for ExecuteAsync instead of wrapping it as an AppHost exit.
+            throw;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -921,8 +947,8 @@ internal sealed class RunCommand : BaseCommand
             await startupCts.CancelAsync().ConfigureAwait(false);
             // pendingRun is already complete (it won the race), so there is nothing for a
             // cancellation token to interrupt - pass CancellationToken.None explicitly.
-            var resolution = await ResolveAppHostExitCodeAsync(pendingRun, CancellationToken.None).ConfigureAwait(false);
             DisplayRecentAppHostStartupOutput(InteractionService, outputCollector, appHostStartupOutputStartIndex);
+            var resolution = await ResolveAppHostExitCodeAsync(pendingRun, CancellationToken.None).ConfigureAwait(false);
             // If the AppHost faulted (e.g. an unexpected exception bubbled out of RunAsync
             // before it could return an exit code), wrap the fault reason with the localized
             // UnexpectedErrorOccurred template so the user sees a consistent
@@ -945,12 +971,14 @@ internal sealed class RunCommand : BaseCommand
         }
         catch (AppHostExitedDuringStartupException)
         {
-            // Intentional detached-startup signal from RunStartupHappyPathAsync: the AppHost
-            // exited cleanly during the detached-start early-exit observation window. The
-            // exit code and captured AppHost output already describe the outcome, so let it
-            // propagate as-is and avoid wrapping it with the generic "unexpected error"
-            // template (the AppHost exit isn't really unexpected at this point).
+            // The detached AppHost exit already has an exit code and does not need a generic wrapper.
             DisplayRecentAppHostStartupOutput(InteractionService, outputCollector, appHostStartupOutputStartIndex);
+            throw;
+        }
+        catch (BundleExtractionException)
+        {
+            DisplayRecentAppHostStartupOutput(InteractionService, outputCollector, appHostStartupOutputStartIndex);
+            // Let ExecuteAsync display the recovery advice without the generic startup error prefix.
             throw;
         }
         catch (TimeoutException)
@@ -1000,7 +1028,8 @@ internal sealed class RunCommand : BaseCommand
         {
             backchannel = await InteractionService.ShowStatusAsync(
                 RunCommandStrings.ConnectingToAppHost,
-                async () => await backchannelCompletionSource.Task.WaitAsync(GetRemainingStartupTimeout(startupStartTimestamp, startupTimeout), _timeProvider, cancellationToken).ConfigureAwait(false));
+                async () => await backchannelCompletionSource.Task.WaitAsync(GetRemainingStartupTimeout(startupStartTimestamp, startupTimeout), _timeProvider, cancellationToken).ConfigureAwait(false),
+                showElapsedTime: true);
             waitForBackchannelActivity.SetAppHostBackchannelConnected(true);
         }
 
@@ -1026,7 +1055,8 @@ internal sealed class RunCommand : BaseCommand
         {
             dashboardUrls = await InteractionService.ShowStatusAsync(
                 RunCommandStrings.StartingDashboard,
-                async () => await backchannel.GetDashboardUrlsAsync(cancellationToken).ConfigureAwait(false));
+                async () => await backchannel.GetDashboardUrlsAsync(cancellationToken).ConfigureAwait(false),
+                showElapsedTime: true);
             getDashboardUrlsActivity.SetAppHostDashboardHealthy(dashboardUrls.DashboardHealthy);
         }
 
@@ -1162,10 +1192,7 @@ internal sealed class RunCommand : BaseCommand
 
         grid.Columns[0].Width = longestLabelLength;
 
-        // In the extension's debug console, right-aligned labels and the surrounding padding
-        // render as visible left indentation, and the empty separator rows show up as blank
-        // lines that just push real content further down. Use a flush, single-spaced layout
-        // for the extension and keep the spaced-out look only for direct terminal output.
+        // The extension's debug console displays indentation literally, so keep its labels flush.
         IRenderable LabelMarkup(string label)
         {
             var markup = new Markup($"[bold green]{label}[/]:");
@@ -1174,10 +1201,6 @@ internal sealed class RunCommand : BaseCommand
 
         // AppHost row
         grid.AddRow(LabelMarkup(appHostLabel), new Text(appHostRelativePath));
-        if (!isExtensionHost)
-        {
-            grid.AddRow(Text.Empty, Text.Empty);
-        }
 
         if (!isExtensionHost)
         {
@@ -1200,7 +1223,6 @@ internal sealed class RunCommand : BaseCommand
                     LabelMarkup(dashboardLabel),
                     new Markup("[dim]N/A[/]"));
             }
-            grid.AddRow(Text.Empty, Text.Empty);
         }
 
         // Logs row
@@ -1209,10 +1231,6 @@ internal sealed class RunCommand : BaseCommand
         // PID row (if provided)
         if (pid.HasValue)
         {
-            if (!isExtensionHost)
-            {
-                grid.AddRow(Text.Empty, Text.Empty);
-            }
             grid.AddRow(LabelMarkup(pidLabel), new Text(pid.Value.ToString(CultureInfo.InvariantCulture)));
         }
 
@@ -1308,7 +1326,7 @@ internal sealed class RunCommand : BaseCommand
                         if (extensionInteractionService is null &&
                             string.Equals(entry.EventName, BackchannelLogEventNames.DashboardStoppedUnexpectedly, StringComparison.Ordinal))
                         {
-                            interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, entry.Message);
+                            interactionService.DisplayWarning(entry.Message);
                         }
 
                         // Preserve the previous RPC volume. Trace and Debug still arrive through the

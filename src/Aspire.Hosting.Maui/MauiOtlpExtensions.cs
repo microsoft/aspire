@@ -119,7 +119,9 @@ public static class MauiOtlpExtensions
         stubBuilder.WithHidden().WithInitialState(new CustomResourceSnapshot
         {
             ResourceType = "OtlpStub",
-            Properties = []
+            Properties = [],
+            // It never starts or stops, so tell clients such as `aspire wait --all --include-hidden` not to wait for it.
+            State = KnownResourceStates.Active
         });
 
         if (configuredOtlpEndpoint is null)

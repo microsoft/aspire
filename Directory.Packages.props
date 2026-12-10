@@ -105,6 +105,7 @@
     <PackageVersion Include="NuGet.Resolver" Version="7.9.0" />
     <!-- external dependencies -->
     <PackageVersion Include="Confluent.Kafka" Version="2.15.0" />
+    <PackageVersion Include="Confluent.SchemaRegistry.Serdes.Json" Version="2.15.0" />
     <PackageVersion Include="Dapper" Version="2.1.86" />
     <PackageVersion Include="Dapper.AOT" Version="1.1.0" />
     <!-- axe-core accessibility engine wrapper for Playwright. The MIT-licensed .NET wrapper's

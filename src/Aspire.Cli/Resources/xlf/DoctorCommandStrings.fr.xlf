@@ -52,6 +52,36 @@
         <target state="translated">Version de l’interface CLI Aspire : {0}</target>
         <note>{0} is the current Aspire CLI version.</note>
       </trans-unit>
+      <trans-unit id="CliVersionNpmExecutionFailedDetailsFormat">
+        <source>Could not run npm while resolving {0}.</source>
+        <target state="new">Could not run npm while resolving {0}.</target>
+        <note>{0} is an npm package specifier (e.g., "@microsoft/aspire-cli@latest").</note>
+      </trans-unit>
+      <trans-unit id="CliVersionNpmExitedDetailsFormat">
+        <source>npm exited with code {0} while resolving {1}.</source>
+        <target state="new">npm exited with code {0} while resolving {1}.</target>
+        <note>{0} is the npm process exit code. {1} is an npm package specifier.</note>
+      </trans-unit>
+      <trans-unit id="CliVersionNpmIncompleteOutputDetailsFormat">
+        <source>npm returned incomplete or oversized output while resolving {0} (limit: {1} characters).</source>
+        <target state="new">npm returned incomplete or oversized output while resolving {0} (limit: {1} characters).</target>
+        <note>{0} is an npm package specifier. {1} is the maximum number of output characters.</note>
+      </trans-unit>
+      <trans-unit id="CliVersionNpmInvalidVersionDetailsFormat">
+        <source>npm returned an invalid version while resolving {0}; expected one version line but received {1}.</source>
+        <target state="new">npm returned an invalid version while resolving {0}; expected one version line but received {1}.</target>
+        <note>{0} is an npm package specifier. {1} is the number of non-empty output lines.</note>
+      </trans-unit>
+      <trans-unit id="CliVersionNpmNotFoundDetails">
+        <source>npm is not installed or not found in PATH.</source>
+        <target state="new">npm is not installed or not found in PATH.</target>
+        <note>PATH is the environment variable name.</note>
+      </trans-unit>
+      <trans-unit id="CliVersionNpmTimedOutDetailsFormat">
+        <source>Timed out after {0} seconds while resolving {1} through npm.</source>
+        <target state="new">Timed out after {0} seconds while resolving {1} through npm.</target>
+        <note>{0} is the timeout in seconds. {1} is an npm package specifier.</note>
+      </trans-unit>
       <trans-unit id="CliVersionOutOfDateFixFormat">
         <source>Run '{0}' to update Aspire CLI.</source>
         <target state="translated">Exécutez « {0} » pour mettre à jour Aspire CLI.</target>
@@ -571,17 +601,17 @@ Le fichier héritage continue de fonctionner (il s’agit d’un avertissement n
       </trans-unit>
       <trans-unit id="LegacyTelemetryHookFixFormat">
         <source>Run 'aspire agent init --agents {0} --skills none --mcp=false' to update the hook to use the Aspire CLI directly.</source>
-        <target state="new">Run 'aspire agent init --agents {0} --skills none --mcp=false' to update the hook to use the Aspire CLI directly.</target>
+        <target state="translated">Exécutez « aspire agent init --agents {0} --skills none --mcp=false » pour mettre à jour le hook afin qu’il utilise directement l’interface CLI Aspire.</target>
         <note>{0} is the non-localizable agent client ID, for example "copilot" or "claude".</note>
       </trans-unit>
       <trans-unit id="LegacyTelemetryHookMessageFormat">
         <source>The {0} telemetry hook is out of date and still runs a legacy script.</source>
-        <target state="new">The {0} telemetry hook is out of date and still runs a legacy script.</target>
+        <target state="translated">Le hook de télémétrie {0} est obsolète et exécute toujours un script hérité.</target>
         <note>{0} is the agent client display name, for example "GitHub Copilot" or "Claude Code".</note>
       </trans-unit>
       <trans-unit id="LegacyTelemetryHookSymlinkFixFormat">
         <source>'{0}' is a symbolic link, which 'aspire agent init' does not modify. Replace the legacy hook in the linked file manually, or replace the link with a regular file and run 'aspire agent init --agents {1} --skills none --mcp=false'.</source>
-        <target state="new">'{0}' is a symbolic link, which 'aspire agent init' does not modify. Replace the legacy hook in the linked file manually, or replace the link with a regular file and run 'aspire agent init --agents {1} --skills none --mcp=false'.</target>
+        <target state="translated">« {0} » est un lien symbolique que « aspire agent init » ne modifie pas. Remplacez manuellement le hook hérité dans le fichier lié ou remplacez le lien par un fichier classique, puis exécutez « aspire agent init --agents {1} --skills none --mcp=false ».</target>
         <note>{0} is the path of the agent settings file. {1} is the non-localizable agent client ID, for example "copilot" or "claude".</note>
       </trans-unit>
       <trans-unit id="LegacyTypeScriptAppHostMessageFormat">

@@ -411,8 +411,10 @@ public class TelemetryApiTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    [Fact]
-    public async Task GetSpans_StreamingMode_ReturnsNdjsonContentType()
+    [Theory]
+    [InlineData("")]
+    [InlineData("&resource=not-yet-seen")]
+    public async Task GetSpans_StreamingMode_ReturnsNdjsonContentType(string resourceQuery)
     {
         // Arrange
         await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper, config =>
@@ -423,27 +425,22 @@ public class TelemetryApiTests
 
         using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.FrontendSingleEndPointAccessor().EndPoint}");
 
-        // Act - request streaming mode
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-        try
-        {
-            using var response = await httpClient.GetAsync("/api/telemetry/spans?follow=true", HttpCompletionOption.ResponseHeadersRead, cts.Token).DefaultTimeout();
+        // The dashboard has no spans or resources, so headers must be sent before the first item is available.
+        using var response = await httpClient.GetAsync($"/api/telemetry/spans?follow=true{resourceQuery}", HttpCompletionOption.ResponseHeadersRead).DefaultTimeout();
 
-            // Assert - should have NDJSON content type and streaming headers
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            Assert.Equal("application/x-ndjson", response.Content.Headers.ContentType?.MediaType);
-            Assert.Equal("no-cache", response.Headers.CacheControl?.ToString());
-            Assert.True(response.Headers.TryGetValues("X-Accel-Buffering", out var bufferingValues));
-            Assert.Equal("no", bufferingValues.Single());
-        }
-        catch (OperationCanceledException)
-        {
-            // Expected - streaming mode keeps connection open
-        }
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/x-ndjson", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("no-cache", response.Headers.CacheControl?.ToString());
+        Assert.True(response.Headers.TryGetValues("X-Accel-Buffering", out var bufferingValues));
+        Assert.Equal("no", bufferingValues.Single());
+
+        await DisconnectAndStopAsync(app, response);
     }
 
-    [Fact]
-    public async Task GetLogs_StreamingMode_ReturnsNdjsonContentType()
+    [Theory]
+    [InlineData("")]
+    [InlineData("&resource=not-yet-seen")]
+    public async Task GetLogs_StreamingMode_ReturnsNdjsonContentType(string resourceQuery)
     {
         // Arrange
         await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper, config =>
@@ -454,23 +451,25 @@ public class TelemetryApiTests
 
         using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.FrontendSingleEndPointAccessor().EndPoint}");
 
-        // Act - request streaming mode
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-        try
-        {
-            var response = await httpClient.GetAsync("/api/telemetry/logs?follow=true", HttpCompletionOption.ResponseHeadersRead, cts.Token).DefaultTimeout();
+        // The dashboard has no logs or resources, so headers must be sent before the first item is available.
+        using var response = await httpClient.GetAsync($"/api/telemetry/logs?follow=true{resourceQuery}", HttpCompletionOption.ResponseHeadersRead).DefaultTimeout();
 
-            // Assert - should have NDJSON content type and streaming headers
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            Assert.Equal("application/x-ndjson", response.Content.Headers.ContentType?.MediaType);
-            Assert.Equal("no-cache", response.Headers.CacheControl?.ToString());
-            Assert.True(response.Headers.TryGetValues("X-Accel-Buffering", out var bufferingValues));
-            Assert.Equal("no", bufferingValues.Single());
-        }
-        catch (OperationCanceledException)
-        {
-            // Expected - streaming mode keeps connection open
-        }
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/x-ndjson", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("no-cache", response.Headers.CacheControl?.ToString());
+        Assert.True(response.Headers.TryGetValues("X-Accel-Buffering", out var bufferingValues));
+        Assert.Equal("no", bufferingValues.Single());
+
+        await DisconnectAndStopAsync(app, response);
+    }
+
+    private static async Task DisconnectAndStopAsync(DashboardWebApplication app, HttpResponseMessage followResponse)
+    {
+        // Headers arrive before the follow request reads the database. Disconnect so the request ends, then stop the
+        // app gracefully so the request finishes before disposal deletes the database directory. Disposing the app
+        // directly doesn't wait for in-flight requests, and an open SQLite connection makes the delete fail on Windows.
+        followResponse.Dispose();
+        await app.StopAsync().DefaultTimeout();
     }
 
     #region Trace Endpoint Tests

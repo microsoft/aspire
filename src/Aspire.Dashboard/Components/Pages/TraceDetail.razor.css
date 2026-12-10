@@ -4,37 +4,87 @@
     padding-bottom: 4px;
 }
 
-::deep .trace-back-mobile {
-    padding-bottom: 4px;
+/* Breadcrumbs render in the layout header on desktop and in the page header on mobile. The trace name is the
+   current crumb and the page heading, so it matches the resource title it replaces and truncates when long. */
+.trace-breadcrumb {
+    min-width: 0;
 }
 
-::deep .trace-header-nav {
-    grid-area: nav;
+/* Matches the mobile .page-header spacing in AspirePageContentLayout so the breadcrumb lines up with other page titles. */
+@media (max-width: 768px) {
+    .trace-breadcrumb {
+        margin: 10px 0 12px 8px;
+        padding: 6px 10px 0;
+    }
+}
+
+.trace-breadcrumb ol {
     display: flex;
     align-items: center;
     gap: var(--aspire-space-2);
     min-width: 0;
-    max-width: 50cqw;
-    /* Separates the trace identity from the trace stats that follow it in the same row. */
-    margin-right: 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
 }
 
-::deep .trace-back-button {
+.trace-breadcrumb li {
+    display: flex;
+    align-items: center;
+    gap: var(--aspire-space-2);
     flex: none;
-    margin-right: 4px;
+    min-width: 0;
 }
 
-::deep .trace-header-title {
+.trace-breadcrumb li:last-child {
+    flex: 0 1 auto;
+}
+
+.trace-breadcrumb a {
+    color: var(--colorBrandForegroundLink);
+    font-family: var(--aspire-font-display);
+    font-size: var(--aspire-font-size-heading);
+    line-height: 24px;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.trace-breadcrumb a:hover,
+.trace-breadcrumb a:focus-visible {
+    color: var(--colorBrandForegroundLinkHover);
+    text-decoration: underline;
+}
+
+.trace-breadcrumb a:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2);
+    outline-offset: 2px;
+    border-radius: var(--aspire-radius-small);
+}
+
+.trace-breadcrumb ::deep .trace-breadcrumb-separator {
+    flex: none;
+}
+
+.trace-breadcrumb-current {
+    display: flex;
+    align-items: baseline;
+    min-width: 0;
+    margin: 0;
+    font-family: var(--aspire-font-display);
+    font-size: var(--aspire-font-size-heading);
+    font-weight: var(--aspire-font-weight-semibold);
+    line-height: 24px;
+}
+
+.trace-breadcrumb-title {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: var(--aspire-font-weight-semibold);
 }
 
-::deep .trace-header-nav .trace-id {
+.trace-breadcrumb-current .trace-id {
     flex: none;
-    padding-left: 0;
 }
 
 ::deep .trace-id {
@@ -237,10 +287,12 @@
 
 ::deep .trace-header {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: "nav details filters";
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+        "filters"
+        "details";
     align-items: center;
-    column-gap: var(--aspire-space-2);
+    row-gap: var(--aspire-space-2);
     min-width: 0;
     width: 100%;
     box-sizing: border-box;
@@ -251,7 +303,14 @@
     grid-area: details;
     align-items: center;
     min-width: 0;
-    --fluent-overflow-gap: 8px;
+    color: var(--colorNeutralForeground2);
+    --fluent-overflow-gap: var(--aspire-space-3);
+}
+
+@media (max-width: 768px) {
+    ::deep .trace-header-details {
+        --fluent-overflow-gap: var(--aspire-space-2);
+    }
 }
 
 ::deep .trace-header-details .fluent-overflow-item {
@@ -260,7 +319,8 @@
 }
 
 ::deep .trace-header-details .fluent-overflow-item strong {
-    margin-left: 4px;
+    margin-inline-start: var(--aspire-space-1);
+    color: var(--colorNeutralForeground1);
 }
 
 ::deep .trace-header-details .fluent-overflow-more {
@@ -282,21 +342,6 @@
     min-width: 0;
 }
 
-@container (max-width: 900px) {
-    ::deep .trace-header {
-        grid-template-columns: minmax(0, 1fr);
-        grid-template-areas:
-            "nav"
-            "details"
-            "filters";
-        row-gap: var(--aspire-space-2);
-    }
-
-    ::deep .trace-header-nav {
-        max-width: none;
-    }
-
-}
 
 ::deep .span-button-container {
     position: absolute;
