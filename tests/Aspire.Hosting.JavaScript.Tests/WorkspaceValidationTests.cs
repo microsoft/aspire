@@ -356,6 +356,45 @@ public class WorkspaceValidationTests(ITestOutputHelper outputHelper)
         Assert.NotNull(manifest);
     }
 
+    [Fact]
+    public async Task RunModeAllowsMissingLockfileBeforeInstallerRuns()
+    {
+        using var tempDir = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run).WithResourceCleanUp(true);
+
+        // A freshly cloned workspace may not have a lockfile yet before the run-mode workspace installer runs.
+        var root = Path.Combine(tempDir.Path, "ws");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "package.json"), """{ "name": "root" }""");
+        File.WriteAllText(Path.Combine(root, "pnpm-workspace.yaml"), "packages:\n  - \"packages/*\"\n");
+        CreateMember(root, "web", """{ "name": "web", "scripts": { "dev": "vite" } }""");
+
+        builder.AddPnpmWorkspace("ws", root).AddJavaScriptApp("web", "web", "packages/web").WithRunScript("dev");
+
+        using var app = builder.Build();
+
+        await ExecuteBeforeStartHooksAsync(app, TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task PublishFlagsMissingLockfile()
+    {
+        using var tempDir = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: tempDir.Path).WithResourceCleanUp(true);
+
+        var root = Path.Combine(tempDir.Path, "ws");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "package.json"), """{ "name": "root" }""");
+        File.WriteAllText(Path.Combine(root, "pnpm-workspace.yaml"), "packages:\n  - \"packages/*\"\n");
+        CreateMember(root, "web", """{ "name": "web", "scripts": { "build": "vite build" } }""");
+
+        var app = builder.AddPnpmWorkspace("ws", root).AddJavaScriptApp("web", "web", "packages/web").WithBuildScript("build");
+
+        var ex = await Assert.ThrowsAsync<DistributedApplicationException>(() => ManifestUtils.GetManifest(app.Resource, tempDir.Path));
+
+        Assert.Contains("has no recognized lockfile", ex.Message);
+    }
+
     private static string CreateYarnWorkspace(string basePath, string? packageManager)
     {
         var root = Path.Combine(basePath, "ws");
