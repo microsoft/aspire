@@ -400,8 +400,14 @@ internal sealed class ProcessTreeGracefulShutdownService(
                 return;
             }
 
-            // Cap the final poll so the wait never overshoots the grace period.
+            // Cap the final poll so the wait never overshoots the grace period. The liveness probe
+            // above can cross the deadline, in which case there is no time left to wait.
             var remaining = s_shutdownHandleGracePeriod - timeProvider.GetElapsedTime(startTimestamp);
+            if (remaining <= TimeSpan.Zero)
+            {
+                break;
+            }
+
             await Task.Delay(
                 remaining < s_processTerminationPollInterval ? remaining : s_processTerminationPollInterval,
                 timeProvider,
