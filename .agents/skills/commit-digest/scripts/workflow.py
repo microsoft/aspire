@@ -12,6 +12,88 @@ import cache
 
 
 SOURCE = "https://github.com/microsoft/aspire.git"
+ISSUE_COUNT_QUERY = (
+    "query($query: String!) { search(query: $query, type: ISSUE, first: 1) { issueCount } }"
+)
+
+
+def closed_issue_query(mode, now):
+    if now.utcoffset() != timedelta(0) or now.microsecond:
+        raise ValueError("Closed-issue search requires a whole-second UTC cutoff")
+    start = now.replace(hour=0, minute=0, second=0)
+    if mode == "weekly":
+        start -= timedelta(days=7)
+    if start == now:
+        return None
+    # GitHub search ranges include both endpoints. For [00:00:00Z, 02:03:19Z),
+    # use closed:00:00:00Z..02:03:18Z, not repeated closed: qualifiers.
+    # https://docs.github.com/en/search-github/getting-started-with-searching-on-github/understanding-the-search-syntax#query-for-dates
+    end = now - timedelta(seconds=1)
+    return (
+        "repo:microsoft/aspire is:issue is:closed "
+        f"closed:{start.strftime('%Y-%m-%dT%H:%M:%SZ')}..{end.strftime('%Y-%m-%dT%H:%M:%SZ')}"
+    )
+
+
+def capture_closed_issues(mode, now):
+    query = closed_issue_query(mode, now)
+    if query is None:
+        return {"query": None, "count": 0, "source": "empty UTC window"}
+    try:
+        result = subprocess.run(
+            ["gh", "api", "graphql", "--input", "-"],
+            input=json.dumps({"query": ISSUE_COUNT_QUERY, "variables": {"query": query}}),
+            check=True, text=True, capture_output=True, timeout=60,
+            env={**os.environ, "GH_PAGER": "cat"},
+        )
+    except subprocess.CalledProcessError as error:
+        raise RuntimeError(f"Closed-issue aggregate query failed: {error.stderr.strip()}") from error
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError("Closed-issue aggregate query timed out after 60 seconds") from error
+    try:
+        payload = json.loads(result.stdout)
+        if payload.get("errors"):
+            raise ValueError("GraphQL returned errors")
+        count = payload["data"]["search"]["issueCount"]
+        if type(count) is not int or count < 0:
+            raise ValueError("issueCount must be a nonnegative integer")
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
+        raise ValueError(f"Invalid closed-issue aggregate response: {error}") from error
+    return {"query": query, "count": count, "source": "GitHub GraphQL search.issueCount"}
+
+
+def validate_report(text, context, mode, now):
+    aggregate = context.get("closed_issues")
+    query = closed_issue_query(mode, now)
+    source = "empty UTC window" if query is None else "GitHub GraphQL search.issueCount"
+    if (
+        not isinstance(aggregate, dict)
+        or aggregate.get("query") != query
+        or aggregate.get("source") != source
+        or type(aggregate.get("count")) is not int
+        or aggregate["count"] < 0
+        or (query is None and aggregate["count"] != 0)
+    ):
+        raise ValueError("Invalid or missing captured closed-issue aggregate")
+    # The report uses a two-column Markdown table: | Metric | Result |.
+    # Do not let an accessible-detail subtotal such as **123** observed (partial)
+    # replace the body-free search aggregate when issue payloads are withheld.
+    cells = []
+    for line in text.splitlines():
+        row = line.strip().split("|")
+        if len(row) == 4 and row[1].strip().strip("*") == "✅ Currently closed issues — GitHub search":
+            cells.append(row[2].strip())
+    metric = re.fullmatch(r"\*\*(\d+|\d{1,3}(?:,\d{3})+)\*\*", cells[0]) if len(cells) == 1 else None
+    if metric is None or int(metric[1].replace(",", "")) != aggregate["count"]:
+        raise ValueError(
+            "Report closed-issue metric must match captured search aggregate "
+            f"**{aggregate['count']}** without a partial-detail qualifier"
+        )
+    if re.search(
+        r"Self-reported assessment,\s*not an independent review\.\s*Assessed revision:",
+        text, re.IGNORECASE,
+    ):
+        raise ValueError("Report contains copied PR assessment boilerplate; summarize the substantive change")
 
 
 def report_name(mode, now):
@@ -49,10 +131,12 @@ def prepare(run_dir, mode):
     cache.git("clone", "--filter=blob:none", "--sparse", "--single-branch",
               "--branch", "main", SOURCE, str(source))
     tip = cache.git("rev-parse", "origin/main", cwd=source).stdout.strip()
+    closed_issues = capture_closed_issues(mode, now)
     context = {
         "version": 1, "mode": mode, "run_now": now.isoformat(),
         "source_tip": tip, "source_dir": str(source), "state_dir": str(state),
         "report_name": report.name, "restored_revision": revision,
+        "closed_issues": closed_issues,
     }
     (run_dir / "context.json").write_text(json.dumps(context, indent=2) + "\n")
     env = {
@@ -111,6 +195,7 @@ def validate(run_dir, mode):
     report = state / name
     if report not in retained or not report.read_text().strip():
         raise ValueError(f"Missing generated report: {name}")
+    validate_report(report.read_text(), context, mode, now)
     # Validate today's partial index, plus each complete weekly UTC day.
     days = 8 if mode == "weekly" else 1
     for offset in range(days):

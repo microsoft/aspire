@@ -81,6 +81,20 @@ check. The writer rechecks each daily index against pinned first-parent Git
 history, not just its JSON shape. The expected report is removed before the
 agent starts so a restored report cannot satisfy a new run accidentally.
 
+Trusted host preparation uses the host's authenticated `gh`, before entering the
+agent sandbox or its filtered tool shim, to capture a node-free GraphQL
+`search.issueCount` in `context.json`, including its query and provenance.
+
+One inclusive UTC `closed:`
+range ends one second before the captured whole-second cutoff; an empty daily
+midnight window is zero without a query. Failed or malformed aggregate requests
+fail preparation rather than substituting zero or a filtered detail subtotal.
+
+Validation and the writer check the report's closed-issue metric against this
+aggregate and reject copied PR assessment/revision boilerplate. The aggregate
+is GitHub Search output, not an exhaustive closure-event ledger or a guarantee
+of index freshness.
+
 Manual local execution can use the cache commands with an explicitly authorized
 remote; the helper does not depend on GitHub Actions. Report publication remains
 separate from caching, so running this skill cannot unexpectedly create issues.
@@ -117,7 +131,9 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \
 
 The tests use disposable local bare Git remotes. They exercise branch creation,
 restore/save, idempotency, remote deletions after expiry, stale-writer rejection,
-preservation on transport errors, and filename/symlink/size boundaries. They do
+preservation on transport errors, and filename/symlink/size boundaries. They
+also exercise UTC aggregate queries, malformed/API-failure handling, and report
+rejection for mismatched counts or copied assessment boilerplate. They do
 not prove hosted workflow permissions or publication; inspect a real workflow
 run and its artifacts for those. `validate-agentic-workflows.yml` selects these
 tests on workflow changes and changes anywhere in the skill bundle.

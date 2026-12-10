@@ -363,6 +363,12 @@ Before requesting metadata, reuse validated daily entries when their fields suff
 for the task. An excerpt sufficient for indexing may be insufficient for a rendered
 description's scope or caveats; fetch the full PR body only when needed. Do not treat
 legacy, incomplete, or enrichment-skipped fields as a complete metadata cache.
+An `enrichment_status: complete` row can still have an unusable `body_excerpt`:
+if it contains assessment/revision/checklist boilerplate rather than the change,
+refresh the excerpt from substantive PR content before reusing it. Reuse an
+already available body; request missing content only through authorized access.
+If content is withheld, do not bypass the filter or try another access path;
+use verified title/files and state any material description limitation.
 
 Share an in-memory cache keyed by `(OWNER_REPO, PR)` across the report, day repairs,
 and backfill (and an issue-number cache for issue context). Resolve each distinct PR
@@ -392,9 +398,16 @@ Fields you use:
   classifications from a truncated list.
 - `body` — extract **all** matches of `Fixes #N`, `Closes #N`, `Resolves #N`
   (case-insensitive) for issue linkage; cap at 3 issues per PR (more than that is
-  rare and noisy). Keep a short body excerpt (first 4 non-empty, non-quote,
-  non-checkbox lines, max 280 chars) for category detection and to inform the
-  one-sentence summary. Read beyond this excerpt when necessary to preserve material
+  rare and noisy). Keep a short **substantive** body excerpt (up to 4 lines,
+  max 280 chars) for category detection and to inform the one-sentence summary.
+  Prefer the Description, Summary, Problem, or Changes section. Skip headings,
+  HTML comments, quoted template instructions, checklists, assessment sections
+  and their tables, and assessed-revision metadata before selecting those lines.
+  In particular, `Self-reported assessment, not an independent review. Assessed
+  revision: ... / Dimension / Assessment / Rationale /` describes the PR
+  assessment process, not the work; never use it as an excerpt or description.
+  Read beyond an early assessment block to find the actual change.
+  Read beyond this excerpt when necessary to preserve material
   qualifications: tests-only changes are not product fixes, and a workaround or
   partial fix is not full resolution. Retain residual scope and validation limits
   stated in the PR body; do not imply that body-reported testing was independently verified.
@@ -421,8 +434,9 @@ headline line so the link is visible.
 
 ## Phase 4.5: Compute opening statistics
 
-Use the **same half-open `[SINCE, UNTIL)` instants** for every statistic, comparing
-parsed UTC timestamps, not date strings or inclusive search counts.
+Use the **same half-open `[SINCE, UNTIL)` instants** for every statistic.
+Compare parsed UTC timestamps for PRs; translate the issue-search bounds as
+specified below instead of passing an exclusive cutoff to an inclusive range.
 
 ### Merged PRs and top authors
 
@@ -448,29 +462,51 @@ parsed UTC timestamps, not date strings or inclusive search counts.
 ### Currently closed issues
 
 This is **not** the number of `Fixes #N` references and never includes PRs.
-Discover candidates via GitHub issue search:
+Count GitHub Search matches without requesting issue nodes or bodies.
+
+**Hosted runs:** use `closed_issues.count` from the prepared `context.json` as
+the authoritative opening statistic, with its stored `query` and `source` as
+provenance. Preparation queries only GraphQL `search.issueCount`. It uses one
+inclusive `closed:START..LAST_SECOND` range, where `LAST_SECOND` is the captured
+whole-second exclusive cutoff minus one second. A daily run captured exactly
+at UTC midnight has an empty window and an explicit zero without an API call.
+Do not recapture the clock, substitute an accessible-detail subtotal, or relabel
+this successful aggregate as partial merely because individual payloads were
+withheld. Missing/invalid aggregates or failed requests fail hosted preparation;
+they are not zero and must not be silently reconstructed from visible items.
+
+**Other runs:** use the same body-free aggregate query, setting
+`ISSUE_SEARCH_QUERY` to
+`repo:$OWNER_REPO is:issue is:closed closed:$SINCE..$CLOSED_LAST_SECOND`.
+For whole-second UTC bounds, compute `CLOSED_LAST_SECOND = UNTIL − 1 second`
+before the request. Use **one** `closed:` range: repeating `closed:>=START`
+and `closed:<END` does not reliably intersect the qualifiers.
 
 ```bash
-GH_PAGER=cat gh api --method GET search/issues \
-  -f q="repo:$OWNER_REPO is:issue is:closed closed:$SINCE..$UNTIL" \
-  -f per_page=100 --paginate --slurp
+export ISSUE_SEARCH_QUERY
+python3 - <<'PY' | GH_PAGER=cat gh api graphql --input -
+import json
+import os
+print(json.dumps({
+    "query": "query($query: String!) { search(query: $query, type: ISSUE, first: 1) { issueCount } }",
+    "variables": {"query": os.environ["ISSUE_SEARCH_QUERY"]},
+}))
+PY
 ```
 
-Keep response `total_count` and `incomplete_results` to assess retrieval, not as the
-final count. Search bounds can be inclusive; for each unique issue ID, reuse or fetch
-current `state` and `closedAt` with `GH_PAGER=cat gh issue view` (fields as in Phase 4).
-Include only actual issues currently closed with `SINCE <= closedAt < UNTIL`.
-Do not use cached historical closure state as proof that an issue is still closed.
-Reuse that fresh issue data for descriptions too; bound requests as in Phase 4.
+Require a nonnegative integer `data.search.issueCount` and no GraphQL errors.
+Do not fetch full issue bodies just to count them or bypass an integrity filter
+that withholds payloads. Fetch linked issue details only when needed for Phase 4;
+accessible detail counts describe that detail list, not the aggregate statistic.
+Search counts do not independently verify each issue's current state.
 
 GitHub search is best-effort: indexing gaps and reopen/reclose cycles mean this is
-not an exhaustive event ledger. Label the result **currently closed issues found**
+not an exhaustive event ledger. Label the result **Currently closed issues — GitHub search**
 and keep one short source note: `Issues: GitHub search; indexing/reopens may omit closures.`
-If search hits its 1,000-result cap or reports incomplete results, split the query
-into disjoint UTC subwindows when practical; otherwise label the observed count
-incomplete. On request/pagination failure, show `Closed issues: unavailable`
-(or a clearly partial observed count), never zero or an exact-looking total.
-See [search limits](https://docs.github.com/en/rest/search/search#about-search).
+For non-hosted aggregate request failure, show `Closed issues: unavailable`,
+never zero or an accessible-item subtotal. See
+[search syntax and timestamp precision](https://docs.github.com/en/search-github/getting-started-with-searching-on-github/understanding-the-search-syntax#query-for-dates)
+and [GraphQL search](https://docs.github.com/en/graphql/reference/queries#search).
 
 ## Phase 5: Categorise
 
@@ -726,12 +762,14 @@ Right under the heading, in this order:
    must never be described as a completed day.
 2. **Snapshot table** — use two columns, `Metric` and `Result`, with rows for
    `🔀 PRs merged to origin/main`, `🤖 Bot-authored PRs`, and
-   `✅ Currently closed issues found`. Bold the numeric results; retain partial,
+   `✅ Currently closed issues — GitHub search`. Bold the numeric results; retain partial,
    observed-only, or unavailable qualifiers in the same cell. Follow with
    `**👥 Top PR authors:** @human1 **N** · @human2 **N** · @human3 **N** [tie note]`.
    Apply Phase 4.5's verification, partial-count, tie, and unavailable rules; omit
    empty author rankings rather than inventing names. Direct/unresolved commits
    and unknown author types, if any, get a short separate qualifier.
+   For hosted closed-issue counts, render exactly `**<closed_issues.count>**`:
+   accessible-detail limitations belong in a separate note, not that metric cell.
 3. **Issue source note** — the short search/indexing/reopen caveat from Phase 4.5.
 4. **Coverage note only when material** — state current-report missing data or
    failed retrieval plainly (e.g. `PR coverage incomplete: 2 merges unverified`).
@@ -1019,6 +1057,8 @@ Use **one of two shapes**, picking whichever fits the change:
 
 Aim for 1–2 sentences. Lead with the symptom, follow with the fix; or lead with
 the change, follow with the why. No section verb echo (`Fixed …`, `Added …`).
+Describe the work, not PR assessment/checklist/revision boilerplate. If a cached
+excerpt is only boilerplate, follow Phase 4's refresh rule rather than copying it.
 
 **(b) Nested bullets** — for multi-part changes (PR body says "three fixes",
 "two improvements", or contains a numbered list of distinct changes):
@@ -1097,7 +1137,7 @@ placeholders with verified metadata; the two listed PRs below are distinct.
 |---|---|
 | 🔀 PRs merged to origin/main | **2** |
 | 🤖 Bot-authored PRs | **0** |
-| ✅ Currently closed issues found | **<I>** |
+| ✅ Currently closed issues — GitHub search | **<I>** |
 
 **👥 Top PR authors:** @<human1> **1** · @<human2> **1** (tied)
 
@@ -1183,7 +1223,7 @@ commits). Schema:
   "files": ["src/Aspire.Hosting/Foo.cs", "..."],
   "files_truncated": false,
   "issues": [999],
-  "body_excerpt": "first 4 lines, max 280 chars",
+  "body_excerpt": "up to 4 substantive lines, max 280 chars",
   "is_auto_update": false,
   "auto_update_kind": null,
   "enrichment_status": "complete"

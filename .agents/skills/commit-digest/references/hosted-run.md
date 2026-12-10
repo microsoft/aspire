@@ -8,6 +8,10 @@ this skill. It does not configure a cadence or publish GitHub issues.
    `DIGEST_MAIN_TIP` from `source_tip`; do not recapture the clock. Host step
    environment variables may not be forwarded into the agent sandbox, so use
    this context file rather than assuming they are present.
+   Use `closed_issues.count` as the opening closed-issue statistic. Its `query`
+   and `source` record the body-free GraphQL search aggregate captured during
+   preparation; it is not the number of accessible issue payloads. Do not fetch
+   issue bodies to recount it or bypass any data-access integrity filter.
 2. Before changing directory, set `SKILL_ROOT` to the absolute path of this
    repository's `.agents/skills/commit-digest`. Run the skill in the context's
    `source_dir` for `daily --quiet` or `weekly --quiet` as requested.
@@ -20,6 +24,8 @@ this skill. It does not configure a cadence or publish GitHub issues.
    `/tmp/gh-aw/digest/diagnostics/`, not among persisted cache files.
 4. Generate the expected report and all required daily JSONL indexes. An empty
    verified day still needs an empty index; a missing file is not a zero day.
+   Extract substantive PR descriptions rather than assessment/revision boilerplate;
+   refresh unusable cached excerpts even when marked `enrichment_status: complete`.
 5. Validate from the original skill directory:
 
    ```bash
@@ -34,6 +40,10 @@ this skill. It does not configure a cadence or publish GitHub issues.
 All detailed reporting rules remain in `SKILL.md`. Do not replace them with a
 generic commit list. Partial metadata must remain honestly qualified; transport,
 validation, or persistence failures must not be reported as a successful run.
+Validation and the writer require the closed-issue metric to match the captured
+aggregate and reject the observed copied PR-assessment paragraph. Accessible
+detail-list limitations do not make a successful search aggregate partial;
+the report still retains the search indexing/reopens caveat.
 
 The custom cache writer deliberately differs from built-in gh-aw repo-memory:
 the latter overlays uploaded files and does not delete omitted historical files
