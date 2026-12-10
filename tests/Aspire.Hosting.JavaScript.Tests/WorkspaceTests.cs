@@ -1409,6 +1409,25 @@ public class WorkspaceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public void WorkspaceInstallerHasHiddenOnCompletionAnnotation()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+
+        builder.AddYarnWorkspace("yarn", "yarn-workspace");
+
+        using var app = builder.Build();
+
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        var installerResource = Assert.Single(appModel.Resources.OfType<JavaScriptInstallerResource>());
+        Assert.Equal("yarn-installer", installerResource.Name);
+
+        Assert.True(installerResource.TryGetLastAnnotation<HiddenAnnotation>(out var hiddenAnnotation));
+        Assert.Equal(HiddenBehavior.OnCompletion, hiddenAnnotation.Behavior);
+        Assert.Contains(0, hiddenAnnotation.SuccessfulExitCodes);
+    }
+
+    [Fact]
     public void YarnWorkspaceGetRunScriptCommandReturnsFullArgv()
     {
         var workspace = new YarnWorkspaceResource("test", "/tmp");

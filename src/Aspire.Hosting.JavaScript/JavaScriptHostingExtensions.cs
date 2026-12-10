@@ -4274,7 +4274,8 @@ public static partial class JavaScriptHostingExtensions
             var installerBuilder = workspace.ApplicationBuilder.AddResource(installer)
                 .WithParentRelationship(workspace.Resource)
                 .ExcludeFromManifest()
-                .WithCertificateTrustScope(CertificateTrustScope.None);
+                .WithCertificateTrustScope(CertificateTrustScope.None)
+                .WithHiddenOnCompletion();
 
             workspace.ApplicationBuilder.Eventing.Subscribe<BeforeStartEvent>((evt, _) =>
             {
@@ -4369,7 +4370,7 @@ public static partial class JavaScriptHostingExtensions
     [AspireExport("addViteAppToWorkspace")]
     public static IResourceBuilder<ViteAppResource> AddViteApp<TWorkspace>(
         this IResourceBuilder<TWorkspace> builder,
-        [ResourceName] string name,
+        [ ResourceName] string name,
         string workspaceProjectName,
         string? packagePath = null,
         string runScriptName = "dev")
