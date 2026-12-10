@@ -54,6 +54,14 @@
   <data name="FailedDiscoverNuGetConfig" xml:space="preserve">
     <value>Failed to discover NuGet.config files.</value>
   </data>
+  <data name="CommandFailedWithExitCodeFormat" xml:space="preserve">
+    <value>Command '{0}' failed with exit code {1}.</value>
+    <comment>{0} is the command line that was run. {1} is the process exit code.</comment>
+  </data>
+  <data name="CommandFailedWithExitCodeAndOutputFormat" xml:space="preserve">
+    <value>Command '{0}' failed with exit code {1}:</value>
+    <comment>{0} is the command line that was run. {1} is the process exit code. The command's own output follows on indented lines.</comment>
+  </data>
   <data name="ChannelUpdateRequiresAmbientNuGetConfigurationFormat" xml:space="preserve">
     <value>Cannot apply channel '{0}' for '{1}' because MSBuild overrides NuGet configuration: {2}. Remove these overrides to enable channel updates. Updates without a command-line or configured channel remain supported.</value>
   </data>
@@ -103,25 +111,25 @@
     <value>Apply these changes to NuGet.config?</value>
   </data>
   <data name="AddedFeedFormat" xml:space="preserve">
-    <value>Added: {0}</value>
+    <value>Add: {0}</value>
   </data>
   <data name="RemovedFeedFormat" xml:space="preserve">
-    <value>Removed: {0}</value>
+    <value>Remove: {0}</value>
   </data>
   <data name="RetainedFeedFormat" xml:space="preserve">
-    <value>Retained: {0}</value>
+    <value>Keep: {0}</value>
   </data>
   <data name="MappingAddedFormat" xml:space="preserve">
-    <value>   Mapping: {0} (added)</value>
+    <value>   Mapping: {0} (add)</value>
   </data>
   <data name="MappingRemovedFormat" xml:space="preserve">
-    <value>   Mapping: {0} (removed)</value>
+    <value>   Mapping: {0} (remove)</value>
   </data>
   <data name="MappingRetainedFormat" xml:space="preserve">
     <value>   Mapping: {0}</value>
   </data>
   <data name="FallbackParsingWarning" xml:space="preserve">
-    <value>Note: Update plan generated using fallback parsing due to unresolvable AppHost SDK. Dependency analysis may have reduced accuracy.</value>
+    <value>Note: Update plan generated using fallback parsing because MSBuild could not evaluate the AppHost project. Dependency analysis may have reduced accuracy.</value>
   </data>
   <data name="UpdateChannelStepDescriptionFormat" xml:space="preserve">
     <value>Update aspire.config.json channel from '{0}' to '{1}'</value>
@@ -266,9 +274,9 @@
   <data name="MigrationApplyFailedWarning" xml:space="preserve">
     <value>The project packages were updated, but applying migrations failed. Run 'aspire update --migrate' again to retry.</value>
   </data>
-  <data name="RepositoryToolUpdateFormat" xml:space="preserve">
-    <value>{0}: [bold yellow]{1}[/] [bold green]{2}[/] to [bold green]{3}[/]</value>
-    <comment>{0} = manifest path, {1} = package ID, {2} = current version, {3} = new version. Values are markup-escaped.</comment>
+  <data name="RepositoryToolVersionChangeFormat" xml:space="preserve">
+    <value>{0}: {1} {2} to {3}</value>
+    <comment>{0} = manifest path, {1} = package ID, {2} = current version, {3} = new version.</comment>
   </data>
   <data name="RepositoryToolsUpToDate" xml:space="preserve">
     <value>Repository Aspire CLI references are up to date.</value>
@@ -279,11 +287,13 @@
   <data name="RepositoryToolsUpdated" xml:space="preserve">
     <value>Repository Aspire CLI references updated. The running CLI was not replaced.</value>
   </data>
-  <data name="RestoreRepositoryDotNetTool" xml:space="preserve">
-    <value>Run 'dotnet tool restore' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</value>
+  <data name="RestoreRepositoryDotNetToolFormat" xml:space="preserve">
+    <value>Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</value>
+    <comment>{0} = the invariant command "dotnet tool restore".</comment>
   </data>
-  <data name="RestoreRepositoryNpmTool" xml:space="preserve">
-    <value>Lockfiles were not changed. Run your package manager's install command (for example, 'npm install') to refresh the lockfile and use the updated npm tool.</value>
+  <data name="RestoreRepositoryNpmToolFormat" xml:space="preserve">
+    <value>Lockfiles were not changed. Run your package manager's install command (for example, '{0}') to refresh the lockfile and use the updated npm tool.</value>
+    <comment>{0} = the invariant command "npm install".</comment>
   </data>
   <data name="UnsupportedToolVersionFormat" xml:space="preserve">
     <value>Skipping the Aspire CLI reference in '{0}': '{1}' is not an exact version or a simple ^/~ version range.</value>

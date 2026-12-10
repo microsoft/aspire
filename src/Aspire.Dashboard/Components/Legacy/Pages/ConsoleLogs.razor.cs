@@ -588,6 +588,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                 showTerminalItem: true,
                 showConsoleLogsItem: false,
                 showUrls: true);
+            ResourceMenuBuilder.AddViewJsonMenuItem(_resourceMenuItems, selectedResource, _resourceByName);
         }
     }
 

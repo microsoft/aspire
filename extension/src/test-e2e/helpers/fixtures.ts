@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
 import type { AspireExtensionE2EControlCommand, AspireExtensionE2EControlStatus } from '../../types/extensionApi';
+import type { CandidateAppHostDisplayInfo } from '../../utils/appHostCandidateTypes';
 import { getPsFollowProcessLogPath, readPsFollowProcesses, type PsFollowProcessRecord } from '../../testing/psFollowProcessLog';
 import {
     lsJsonStreamCapability,
@@ -137,11 +138,13 @@ export async function restoreWorkspaceFoldersForE2E(options?: { waitForExtension
 
     const deadline = Date.now() + (options.timeoutMs ?? 120000);
     const currentWorkspaceFolders = await getWorkspaceFoldersForE2E();
-    const workspaceChangeRequired = currentWorkspaceFolders.length !== 1 || !isSamePath(currentWorkspaceFolders[0].fileName, workspaceRoot);
+    // Changing the first folder restarts the host, but removing other roots does not.
+    // https://code.visualstudio.com/api/references/vscode-api#workspace.onDidChangeWorkspaceFolders
+    const extensionHostReloadRequired = currentWorkspaceFolders.length === 0 || !isSamePath(currentWorkspaceFolders[0].fileName, workspaceRoot);
     const previousExtensionHostSessionId = readStateFile().extensionHostSessionId;
 
     await setWorkspaceFoldersForE2E([{ folderPath: workspaceRoot }]);
-    if (!workspaceChangeRequired) {
+    if (!extensionHostReloadRequired) {
         return;
     }
 
@@ -279,9 +282,27 @@ export function removePrimaryAppHostFixture(): void {
     removeWorkspaceAppHostConfig();
 }
 
-export function writeBaselineActionCliWrapper(name = 'aspire-baseline-actions'): string {
+export function writeBaselineActionCliWrapper(name: string): { cliPath: string; scriptPath: string } {
+    const cliPath = writeCliWrapper(name, {
+        configInfoJson: createConfigInfo(),
+        // Keep the background update probe from building the temporary AppHost, which can
+        // leave it busy at teardown. A local identity also avoids unavailable-probe retries.
+        doctorJson: {
+            checks: [{
+                name: 'cli-version',
+                metadata: { currentVersion: '0.0.0-e2e-secondary-actions', identityChannel: 'local' },
+            }],
+        },
+    });
+    return { cliPath, scriptPath: path.join(path.dirname(cliPath), `${name}.js`) };
+}
+
+export function writeInitTargetProofCliWrapper(name: string, invocationLogPath: string): string {
+    removePath(invocationLogPath, { force: true });
     return writeCliWrapper(name, {
         configInfoJson: createConfigInfo(),
+        lsCandidates: [],
+        initInvocationLogPath: invocationLogPath,
     });
 }
 
@@ -986,6 +1007,8 @@ function writeCliWrapper(
         configInfoJson?: unknown;
         configInfoExitCode?: number;
         configInfoStderr?: string;
+        doctorJson?: unknown;
+        lsCandidates?: readonly CandidateAppHostDisplayInfo[];
         streamedLsCandidate?: unknown;
         streamedLsDelayMs?: number;
         streamedLsInitialDelayMs?: number;
@@ -996,6 +1019,7 @@ function writeCliWrapper(
         deployRequestFilePath?: string;
         deployReleaseFilePath?: string;
         invocationLogPath?: string;
+        initInvocationLogPath?: string;
         psSnapshotDelayMs?: number;
         psSnapshotRequestFilePath?: string;
         psSnapshotReleaseFilePath?: string;
@@ -1051,6 +1075,38 @@ ${options.configInfoJson === undefined
   process.exit(0);`}
 }
 
+${options.doctorJson === undefined
+        ? ''
+        : `if (args[0] === 'doctor' && args[1] === '--format' && args[2] === 'json' &&
+    (args.length === 3 || (args.length === 4 && args[3] === '--nologo'))) {
+  console.log(${JSON.stringify(JSON.stringify(options.doctorJson))});
+  process.exit(0);
+}
+
+`}
+${options.initInvocationLogPath === undefined
+        ? ''
+        : `if (args[0] === 'init') {
+  fs.writeFileSync(${JSON.stringify(options.initInvocationLogPath)}, JSON.stringify({ cwd: process.cwd(), args }));
+  process.exit(0);
+}
+
+`}
+${options.lsCandidates === undefined
+        ? ''
+        : `if (args[0] === 'ls') {
+  const candidates = ${JSON.stringify(options.lsCandidates)};
+  if (args.includes('--stream')) {
+    for (const candidate of candidates) {
+      console.log(JSON.stringify(candidate));
+    }
+  } else {
+    console.log(JSON.stringify(candidates));
+  }
+  process.exit(0);
+}
+
+`}
 ${options.deployReleaseFilePath === undefined
         ? ''
         : `// The extension keeps a durable deploy operation in flight until this process exits, so
