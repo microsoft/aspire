@@ -5,6 +5,7 @@ using Aspire.Cli.Commands;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Diagnostics;
 using Aspire.Hosting;
+using Aspire.Hosting.Utils;
 using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.DotNet.RemoteExecutor;
@@ -530,9 +531,13 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var home = workspace.CreateDirectory("aspire-home");
-        var logsDirectory = Path.Combine(home.FullName, "logs");
+        // On macOS a workspace under /var has a physical working directory under /private/var.
+        // Use that same base for the handoff and the child's relative ASPIRE_HOME.
+        var workingDirectory = PathNormalizer.ResolveToFilesystemPath(workspace.Path);
+        var homePath = Path.Combine(workingDirectory, home.Name);
+        var logsDirectory = Path.Combine(homePath, "logs");
         var childLogPath = AppHostLauncher.GenerateChildLogFilePath(logsDirectory, TimeProvider.System);
-        var options = CreateIsolatedCliOptions(workspace.Path, useRelativeHome ? Path.Combine(".", home.Name) : home.FullName);
+        var options = CreateIsolatedCliOptions(workingDirectory, useRelativeHome ? Path.Combine(".", home.Name) : homePath);
         options.StartInfo.Environment[AppHostLauncher.DetachedChildLogFileEnvironmentVariable] = matchingPath
             ? childLogPath
             : Path.Combine(logsDirectory, "another.log");
