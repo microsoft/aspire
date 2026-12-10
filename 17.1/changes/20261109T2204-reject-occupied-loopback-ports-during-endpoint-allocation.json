@@ -1,6 +1,6 @@
 {
   "area": "AppHost",
-  "areaEmoji": "\ud83c\udfe0",
+  "areaEmoji": "🏠",
   "backport": false,
   "breaking": false,
   "changeType": "Bug fixes",
@@ -10,7 +10,7 @@
   "description": "On macOS, endpoint allocation no longer treats a port already in use on the loopback address as available, avoiding \"Address already in use\" failures.",
   "docsPrs": [],
   "docsRequired": false,
-  "emoji": "\ud83d\udd0c",
+  "emoji": "🔌",
   "firstMergedAt": "2026-11-09T22:04:00Z",
   "lastMergedAt": "2026-11-09T22:04:00Z",
   "name": "Reject occupied loopback ports during endpoint allocation",

@@ -1,0 +1,9 @@
+{
+  "author": "adamint",
+  "comment": "Fixes aspire update failure under Turkish localization",
+  "mergedAt": "2026-12-10T06:37:18Z",
+  "number": 23083,
+  "runDate": "2026-12-10T11:55:00Z",
+  "status": "included",
+  "title": "Fix the Turkish `aspire update` confirmation for repository tools"
+}

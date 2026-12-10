@@ -1,6 +1,6 @@
 {
   "area": "Dashboard",
-  "areaEmoji": "\ud83d\udcca",
+  "areaEmoji": "📊",
   "backport": false,
   "breaking": false,
   "changeType": "Improvements",
@@ -8,7 +8,7 @@
   "description": "Resource view tabs in the dashboard header are now links that support middle-click and Ctrl+click to open in a new tab. On narrow screens the tabs move into the navigation menu.",
   "docsPrs": [],
   "docsRequired": false,
-  "emoji": "\ud83d\udd17",
+  "emoji": "🔗",
   "firstMergedAt": "2026-11-24T23:48:57Z",
   "lastMergedAt": "2026-11-24T23:48:57Z",
   "name": "Header resource tabs are real links",

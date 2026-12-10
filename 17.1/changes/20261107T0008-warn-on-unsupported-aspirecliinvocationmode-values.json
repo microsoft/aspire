@@ -1,6 +1,6 @@
 {
   "area": "AppHost",
-  "areaEmoji": "\ud83c\udfe0",
+  "areaEmoji": "🏠",
   "backport": false,
   "breaking": false,
   "changeType": "Improvements",
@@ -8,7 +8,7 @@
   "description": "Unrecognized AspireCliInvocationMode values such as typos now produce a suppressible ASPIRE014 warning instead of silently falling back to Path resolution.",
   "docsPrs": [],
   "docsRequired": true,
-  "emoji": "\u26a0\ufe0f",
+  "emoji": "⚠️",
   "firstMergedAt": "2026-11-07T00:08:19Z",
   "lastMergedAt": "2026-11-07T00:08:19Z",
   "name": "Warn on unsupported AspireCliInvocationMode values",

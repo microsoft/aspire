@@ -1,6 +1,6 @@
 {
   "area": "AppHost",
-  "areaEmoji": "\ud83c\udfe0",
+  "areaEmoji": "🏠",
   "backport": false,
   "breaking": false,
   "changeType": "Improvements",
@@ -8,7 +8,7 @@
   "description": "`ContainerResource.ShellExecution` is no longer experimental, so consumers no longer need to suppress `ASPIRECONTAINERSHELLEXECUTION001`.",
   "docsPrs": [],
   "docsRequired": true,
-  "emoji": "\ud83d\udc1a",
+  "emoji": "🐚",
   "firstMergedAt": "2026-11-25T04:38:21Z",
   "lastMergedAt": "2026-11-25T04:38:21Z",
   "name": "Container shell execution is stable",

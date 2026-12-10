@@ -1,6 +1,6 @@
 {
   "area": "Dashboard",
-  "areaEmoji": "\ud83d\udcca",
+  "areaEmoji": "📊",
   "backport": false,
   "breaking": false,
   "changeType": "Bug fixes",
@@ -8,7 +8,7 @@
   "description": "The dashboard language cookie is now written with Secure, HttpOnly, and SameSite attributes.",
   "docsPrs": [],
   "docsRequired": false,
-  "emoji": "\ud83c\udf6a",
+  "emoji": "🍪",
   "firstMergedAt": "2026-11-09T22:21:40Z",
   "lastMergedAt": "2026-11-09T22:21:40Z",
   "name": "Secure dashboard culture cookie",

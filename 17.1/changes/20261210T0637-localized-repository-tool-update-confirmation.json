@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "`aspire update` no longer fails under Turkish and other localized UI cultures when showing the repository tool update plan, so the confirmation prompt is reached and restore commands display correctly.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🇹🇷",
+  "firstMergedAt": "2026-12-10T06:37:18Z",
+  "lastMergedAt": "2026-12-10T06:37:18Z",
+  "name": "Localized repository tool update confirmation",
+  "owner": "adamint",
+  "prs": [
+    23083
+  ]
+}

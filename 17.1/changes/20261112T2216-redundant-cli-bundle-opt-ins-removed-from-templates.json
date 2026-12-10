@@ -1,6 +1,6 @@
 {
   "area": "Templates",
-  "areaEmoji": "\ud83d\udcc4",
+  "areaEmoji": "📄",
   "backport": false,
   "breaking": false,
   "changeType": "Improvements",
@@ -10,7 +10,7 @@
     2137
   ],
   "docsRequired": false,
-  "emoji": "\ud83e\uddf9",
+  "emoji": "🧹",
   "firstMergedAt": "2026-11-12T22:16:05Z",
   "lastMergedAt": "2026-11-12T22:16:05Z",
   "name": "Redundant CLI bundle opt-ins removed from templates",

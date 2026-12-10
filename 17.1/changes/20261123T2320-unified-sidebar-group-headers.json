@@ -1,6 +1,6 @@
 {
   "area": "Dashboard",
-  "areaEmoji": "\ud83d\udcca",
+  "areaEmoji": "📊",
   "backport": false,
   "breaking": false,
   "changeType": "Improvements",
@@ -8,7 +8,7 @@
   "description": "Group headers in the dashboard sidebar now use a unified design and behavior across resource groups.",
   "docsPrs": [],
   "docsRequired": false,
-  "emoji": "\ud83e\udded",
+  "emoji": "🧭",
   "firstMergedAt": "2026-11-23T23:20:39Z",
   "lastMergedAt": "2026-11-23T23:20:39Z",
   "name": "Unified sidebar group headers",

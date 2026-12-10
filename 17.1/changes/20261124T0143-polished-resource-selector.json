@@ -1,6 +1,6 @@
 {
   "area": "Dashboard",
-  "areaEmoji": "\ud83d\udcca",
+  "areaEmoji": "📊",
   "backport": false,
   "breaking": false,
   "changeType": "Improvements",
@@ -8,7 +8,7 @@
   "description": "The dashboard resource selector received layout and interaction polish.",
   "docsPrs": [],
   "docsRequired": false,
-  "emoji": "\ud83c\udf9a\ufe0f",
+  "emoji": "🎚️",
   "firstMergedAt": "2026-11-24T01:43:28Z",
   "lastMergedAt": "2026-11-24T01:43:28Z",
   "name": "Polished resource selector",

@@ -1,16 +1,16 @@
 {
   "area": "Dashboard",
-  "areaEmoji": "\ud83d\udcca",
+  "areaEmoji": "📊",
   "backport": false,
   "breaking": false,
   "changeType": "Improvements",
   "communityContributors": [],
-  "description": "The dashboard now opens on the full resource table with a URL column, adds an \"All resources\" row to selection, and quiets secondary UI so it centers on seeing that everything is healthy and reaching the app\u2019s URLs.",
+  "description": "The dashboard now opens on the full resource table with a URL column, adds an \"All resources\" row to selection, and quiets secondary UI so it centers on seeing that everything is healthy and reaching the app’s URLs.",
   "docsPrs": [
     2095
   ],
   "docsRequired": true,
-  "emoji": "\ud83c\udfaf",
+  "emoji": "🎯",
   "firstMergedAt": "2026-11-10T00:29:46Z",
   "lastMergedAt": "2026-11-10T00:29:46Z",
   "name": "Simplified dashboard focused on health and URLs",
