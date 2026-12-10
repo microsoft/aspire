@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Diagnostics;
@@ -15,11 +16,8 @@ namespace Aspire.Cli.Tests;
 
 public class CliSmokeTests(ITestOutputHelper outputHelper)
 {
-    private static readonly RemoteInvokeOptions s_remoteInvokeOptions = new()
-    {
-        StartInfo = { RedirectStandardOutput = true }
-    };
-
+    // Every invocation of Program.Main runs in a child process with its own Aspire home. Running against the
+    // developer's real home would write automatic logs there and run retention sweeps that prune their diagnostics.
     private static RemoteInvokeOptions CreateIsolatedCliOptions(string workingDirectory, string aspireHome)
     {
         var options = new RemoteInvokeOptions();
@@ -50,10 +48,18 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
     [InlineData(new[] { "-d", "--help" }, CliExitCodes.Success)]
     [InlineData(new[] { "--help" }, CliExitCodes.Success)]
     [InlineData(new[] { "--version" }, CliExitCodes.Success)]
-    public async Task MainReturnsExpectedExitCode(string[] args, int expectedExitCode)
+    public void MainReturnsExpectedExitCode(string[] args, int expectedExitCode)
     {
-        var exitCode = await Program.Main(args).DefaultTimeout();
-        Assert.Equal(expectedExitCode, exitCode);
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("aspire-home");
+
+        using var result = RemoteExecutor.Invoke(static async (argsValue, expectedExitCodeValue) =>
+        {
+            var exitCode = await Program.Main(argsValue.Split(' ', StringSplitOptions.RemoveEmptyEntries)).DefaultTimeout();
+            Assert.Equal(int.Parse(expectedExitCodeValue, CultureInfo.InvariantCulture), exitCode);
+        }, string.Join(' ', args), expectedExitCode.ToString(CultureInfo.InvariantCulture), options: CreateIsolatedCliOptions(workspace.Path, home.FullName));
+
+        outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
     }
 
     [Theory]
@@ -191,6 +197,9 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
     [InlineData("el", false)]
     public void LocaleOverrideReturnsExitCode(string locale, bool isValid, string environmentVariableName = "ASPIRE_LOCALE_OVERRIDE")
     {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("aspire-home");
+
         using var result = RemoteExecutor.Invoke(async (loc, validStr, envVar) =>
         {
             var valid = bool.Parse(validStr);
@@ -220,7 +229,7 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
             {
                 Assert.Contains(lines, line => line.Contains("locale", StringComparison.OrdinalIgnoreCase));
             }
-        }, locale, isValid.ToString(), environmentVariableName, options: s_remoteInvokeOptions);
+        }, locale, isValid.ToString(), environmentVariableName, options: CreateIsolatedCliOptions(workspace.Path, home.FullName));
 
         outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
     }
@@ -228,6 +237,9 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
     [Fact]
     public void DebugOutputWritesToStderr()
     {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("aspire-home");
+
         using var result = RemoteExecutor.Invoke(async () =>
         {
             await using var errorWriter = new StringWriter();
@@ -246,7 +258,7 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
             // The root logger category is "Aspire.Cli" which GetShortCategoryName shortens to "Cli".
             var lines = errorOutput.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
             Assert.Contains(lines, line => line.EndsWith("[dbug] Cli: Parsing arguments: -d --help"));
-        }, options: s_remoteInvokeOptions);
+        }, options: CreateIsolatedCliOptions(workspace.Path, home.FullName));
 
         outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
     }
@@ -255,6 +267,7 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
     public void CredentialBearingSourceIsRedactedFromInvocationLog()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("aspire-home");
         var logFilePath = Path.Combine(workspace.WorkspaceRoot.FullName, "credential-source.log");
         var source = string.Concat(
             "https://",
@@ -289,7 +302,7 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
             Assert.False(logContents.Contains("credential-password", StringComparison.Ordinal), logContents);
             Assert.False(logContents.Contains("query-secret", StringComparison.Ordinal), logContents);
             Assert.False(logContents.Contains("fragment-secret", StringComparison.Ordinal), logContents);
-        }, logFilePath, source, options: s_remoteInvokeOptions);
+        }, logFilePath, source, options: CreateIsolatedCliOptions(workspace.Path, home.FullName));
 
         outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
     }
@@ -297,6 +310,9 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
     [Fact]
     public void VersionFlagSuppressesBanner()
     {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("aspire-home");
+
         using var result = RemoteExecutor.Invoke(async () =>
         {
             await using var outputWriter = new StringWriter();
@@ -318,7 +334,7 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
             
             // The output should contain a version number
             Assert.Contains(".", output); // Version should have at least one dot
-        }, options: s_remoteInvokeOptions);
+        }, options: CreateIsolatedCliOptions(workspace.Path, home.FullName));
 
         outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
     }
@@ -587,6 +603,9 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
     [Fact]
     public void RenderScenarioOutputsPublishSummaryStressCase()
     {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("aspire-home");
+
         using var result = RemoteExecutor.Invoke((Func<Task>)(async () =>
         {
             await using var outputWriter = new StringWriter();
@@ -614,7 +633,7 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
             Assert.Contains("Tiny 0.2ms event", combinedOutput);
             Assert.Contains("Zero event", combinedOutput);
             Assert.Contains('╴', combinedOutput);
-        }), options: s_remoteInvokeOptions);
+        }), options: CreateIsolatedCliOptions(workspace.Path, home.FullName));
 
         outputHelper.WriteLine(result.Process.StandardOutput.ReadToEnd());
     }
