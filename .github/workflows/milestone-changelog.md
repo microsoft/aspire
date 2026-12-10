@@ -13,9 +13,9 @@ max-daily-ai-credits: -1
 #
 # The workflow uses a multi-job pattern:
 #
-#   1. fetch-data job — Clones the memory branch, fetches all
-#      milestone PRs, computes the unprocessed batch, checks
-#      for feedback updates, and fetches the existing wiki page.
+#   1. fetch-data job — Runs the C# helper to clone the memory branch, fetch all
+#      milestone PRs, compute the unprocessed batch, check
+#      for feedback updates, and fetch the existing wiki page.
 #      Uploads everything as an artifact and outputs has_work.
 #
 #   2. Agent job — Downloads the artifact, then follows the
@@ -23,9 +23,9 @@ max-daily-ai-credits: -1
 #      apply editorial feedback, generate changelog entries,
 #      and write state files to disk.
 #
-#   3. publish job (safe-output) — Pushes the wiki page, updates
-#      the wiki home page index, pushes the memory branch, and
-#      ensures the companion feedback issue exists.
+#   3. publish job (safe-output) — Runs the C# helper to push the wiki page, update
+#      the wiki home page index, push the memory branch, and
+#      ensure the companion feedback issue exists.
 #
 # Data flows fetch-data → agent via the changelog-data
 # artifact. Agent → publish uses an explicit changelog-output
@@ -38,6 +38,8 @@ max-daily-ai-credits: -1
 # ──────────────────────────────────────────────────────────
 
 env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
   PRODUCT: "Aspire"
   REPO: "microsoft/aspire"
   DOCS_REPO: "microsoft/aspire.dev"
@@ -65,320 +67,21 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      - name: Checkout changelog helper
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            global.json
+            .github/workflows/milestone-changelog/
+            tools/Aspire.TestTools/ProcessRunner.cs
+          sparse-checkout-cone-mode: false
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6.1.0
+        with:
+          global-json-file: global.json
       - id: fetch
-        run: |
-          set -euo pipefail
-          REPO="${{ github.repository }}"
-          MILESTONE="${{ env.MILESTONE }}"
-          BATCH_SIZE="${{ env.BATCH_SIZE }}"
-          DATA_DIR="/tmp/gh-aw/pr-data"
-          mkdir -p "$DATA_DIR"
-
-          # Run `gh pr list` with bounded retry. The large (--limit 5000)
-          # GraphQL queries below occasionally hit a transient 502/504 from
-          # GitHub's GraphQL gateway or get a truncated response body. Retry
-          # only those transient failures (4 attempts, 15s/30s/60s backoff);
-          # Invalid JSON after a successful command is retryable even if gh
-          # printed warnings. Other command errors and valid non-array JSON
-          # fail immediately. Usage: gh_pr_list_with_retry OUT ARGS...
-          gh_pr_list_with_retry() {
-            local out="$1"; shift
-            local delays=(15 30 60)
-            local attempt=1
-            local diagnostics err validation_err
-            diagnostics=$(mktemp -d)
-            err="$diagnostics/gh.stderr"
-            validation_err="$diagnostics/jq.stderr"
-            while true; do
-              local status=0 validation_status=0
-              local transient=false
-              : > "$validation_err"
-              if gh pr list "$@" > "$out" 2> "$err"; then
-                if jq -s -e 'if length == 1 and (.[0] | type == "array") then true else error("Expected exactly one JSON array") end' \
-                    "$out" > /dev/null 2> "$validation_err"; then
-                  tr '\r' '\n' < "$err" | sed 's/##\[/##\\[/g; s/^/gh stderr: /' >&2
-                  rm -f "$err" "$validation_err"
-                  rmdir "$diagnostics"
-                  return 0
-                else
-                  validation_status=$?
-                fi
-                if ! jq -s -e 'length > 0' "$out" > /dev/null 2>&1; then
-                  transient=true
-                fi
-              else
-                status=$?
-                # Examples: "HTTP 502: Bad Gateway", "unexpected end of JSON input".
-                if grep -qE 'HTTP 5[0-9][0-9]|unexpected end of JSON input' "$err"; then
-                  transient=true
-                fi
-              fi
-
-              echo "gh pr list attempt $attempt failed for $out (gh exit=$status, jq exit=$validation_status)" >&2
-              tr '\r' '\n' < "$err" | sed 's/##\[/##\\[/g; s/^/gh stderr: /' >&2
-              tr '\r' '\n' < "$validation_err" | sed 's/##\[/##\\[/g; s/^/jq stderr: /' >&2
-              # PR bodies can be large and contain workflow-command syntax.
-              # Bound the preview and prefix every line, including CR-delimited lines.
-              # Legacy "##[command]" markers are recognized even after a prefix.
-              echo "Response preview (first 4096 bytes of $(wc -c < "$out") bytes):" >&2
-              head -c 4096 "$out" | tr '\r' '\n' | sed 's/##\[/##\\[/g; s/^/stdout: /' >&2
-              printf '\n' >&2
-              if [ "$transient" != true ] || [ "$attempt" -gt "${#delays[@]}" ]; then
-                rm -f "$err" "$validation_err"
-                rmdir "$diagnostics"
-                echo "::error::gh pr list failed after $attempt attempt(s)"
-                return 1
-              fi
-              local delay="${delays[$((attempt - 1))]}"
-              echo "::warning::gh pr list attempt $attempt failed with a transient error; retrying in ${delay}s"
-              sleep "$delay"
-              attempt=$((attempt + 1))
-            done
-          }
-
-          # 0. Clone the memory branch to read existing state (prs/, changes/,
-          #    feedback-issue.json). The full content is copied to
-          #    $DATA_DIR/memory/$MILESTONE/ so the agent can read it directly.
-          #    This branch contains only changelog state files, so the clone
-          #    is lightweight even without sparse-checkout.
-          MEMORY_REF="memory/milestone-changelog"
-          MEMORY_DIR="$DATA_DIR/memory/$MILESTONE"
-          PROCESSED_NUMBERS="[]"
-          PROCESSED_DOCS_NUMBERS="[]"
-          FEEDBACK_FROM_MEMORY=""
-          MEMORY_TMP=$(mktemp -d)
-          CLONE_ERR=$(mktemp)
-          if git clone --depth 1 --branch "$MEMORY_REF" \
-              "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" \
-              "$MEMORY_TMP/repo" 2>"$CLONE_ERR"; then
-            SRC_DIR="$MEMORY_TMP/repo/${MILESTONE}"
-            if [ -d "$SRC_DIR" ]; then
-              mkdir -p "$MEMORY_DIR"
-              cp -r "$SRC_DIR/." "$MEMORY_DIR/"
-              echo "Copied memory branch content to $MEMORY_DIR (read)"
-
-              # Seed the write directory with the same content so it starts
-              # as a complete copy. The agent only needs to add/modify files;
-              # the publish job pushes the write directory as the new state.
-              WRITE_DIR="/tmp/gh-aw/agent/memory/$MILESTONE"
-              mkdir -p "$WRITE_DIR"
-              cp -r "$SRC_DIR/." "$WRITE_DIR/"
-              echo "Seeded write directory $WRITE_DIR"
-            fi
-
-            PRS_DIR="$MEMORY_DIR/prs"
-            # Since tracker files only exist for processed PRs, extract all numbers.
-            # Filenames follow the pattern TIMESTAMP-NUMBER.json, so we parse the
-            # PR number from the filename instead of reading every JSON file (which
-            # can fail when the glob expands to hundreds of arguments).
-            if [ -d "$PRS_DIR" ]; then
-              PRS_LISTING=$(find "$PRS_DIR" -maxdepth 1 -type f -printf '%f\n' \
-                | sed -n 's/.*-\([0-9]*\)\.json$/\1/p' \
-                | jq -Rs '[split("\n") | .[] | select(. != "") | tonumber]')
-              if echo "$PRS_LISTING" | jq -e 'type == "array" and length > 0' >/dev/null 2>&1; then
-                PROCESSED_NUMBERS="$PRS_LISTING"
-              fi
-              echo "Extracted $(echo "$PROCESSED_NUMBERS" | jq length) processed PR numbers from filenames"
-            fi
-
-            DOCS_PRS_DIR="$MEMORY_DIR/prs-docs"
-            if [ -d "$DOCS_PRS_DIR" ]; then
-              DOCS_PRS_LISTING=$(find "$DOCS_PRS_DIR" -maxdepth 1 -type f -printf '%f\n' \
-                | sed -n 's/.*-\([0-9]*\)\.json$/\1/p' \
-                | jq -Rs '[split("\n") | .[] | select(. != "") | tonumber]')
-              if echo "$DOCS_PRS_LISTING" | jq -e 'type == "array" and length > 0' >/dev/null 2>&1; then
-                PROCESSED_DOCS_NUMBERS="$DOCS_PRS_LISTING"
-              fi
-              echo "Extracted $(echo "$PROCESSED_DOCS_NUMBERS" | jq length) processed docs PR numbers from filenames"
-            fi
-
-            # Also grab the feedback issue number from memory
-            FEEDBACK_FILE="$MEMORY_DIR/feedback-issue.json"
-            if [ -f "$FEEDBACK_FILE" ]; then
-              FEEDBACK_FROM_MEMORY=$(jq -r '.number' "$FEEDBACK_FILE")
-            fi
-          else
-            # Log the error unless it's just a missing branch
-            if ! grep -qi 'not found\|could not find' "$CLONE_ERR"; then
-              echo "::warning::Memory branch clone failed: $(cat "$CLONE_ERR")"
-            fi
-          fi
-          rm -f "$CLONE_ERR"
-
-          # 1. Fetch ALL merged PRs in milestone, sorted by merge date ascending
-          gh_pr_list_with_retry "$DATA_DIR/all-milestone-prs.raw.json" \
-            --repo "$REPO" --state merged --limit 5000 \
-            --search "milestone:$MILESTONE" \
-            --json number,title,body,author,mergedBy,mergedAt,labels,additions,deletions,changedFiles
-          jq 'sort_by(.mergedAt)' "$DATA_DIR/all-milestone-prs.raw.json" \
-            > "$DATA_DIR/all-milestone-prs.json"
-          rm -f "$DATA_DIR/all-milestone-prs.raw.json"
-
-          TOTAL=$(jq length "$DATA_DIR/all-milestone-prs.json")
-          echo "Total merged PRs in milestone: $TOTAL"
-
-          # 2. Determine the batch of unprocessed PRs
-
-          # Filter all-milestone-prs to only unprocessed, take oldest BATCH_SIZE.
-          # Build a lookup object from processed numbers for O(1) membership checks.
-          jq --argjson processed "$PROCESSED_NUMBERS" \
-             --argjson batch_size "$BATCH_SIZE" \
-             '($processed | map({(tostring): true}) | add // {}) as $set | [.[] | select($set[.number | tostring] | not)] | .[0:$batch_size]' \
-             "$DATA_DIR/all-milestone-prs.json" \
-             > "$DATA_DIR/batch-prs.json"
-
-          BATCH_COUNT=$(jq length "$DATA_DIR/batch-prs.json")
-          PROCESSED_COUNT=$(echo "$PROCESSED_NUMBERS" | jq length)
-          echo "Already processed: $PROCESSED_COUNT"
-          echo "Batch PRs (oldest $BATCH_SIZE unprocessed): $BATCH_COUNT"
-
-          rm -rf "$MEMORY_TMP"
-
-          # 2a. Enrich batch PRs with comments, files, and authorAssociation.
-          #     The per-PR author_association from the REST API is unreliable
-          #     with GITHUB_TOKEN: org members show as CONTRIBUTOR because the
-          #     token lacks org-level read scope. Instead, we check each author
-          #     via the per-user collaborator/permission endpoint (only needs
-          #     metadata-read scope). Authors with write/maintain/admin are
-          #     MEMBER; others are CONTRIBUTOR.
-          if [ "$BATCH_COUNT" -gt 0 ]; then
-            echo "Enriching batch PRs with authorAssociation, comments, and files..."
-            : > "$DATA_DIR/enrichment.jsonl"
-            for NUM in $(jq -r '.[].number' "$DATA_DIR/batch-prs.json"); do
-              VIEW=$(gh pr view "$NUM" --repo "$REPO" --json files,comments 2>/dev/null) \
-                || VIEW='{"files":[],"comments":[]}'
-              # Determine authorAssociation via per-user permission endpoint.
-              # This endpoint only requires metadata-read scope, unlike the
-              # bulk collaborators list which requires push/admin access.
-              AUTHOR=$(jq -r --argjson n "$NUM" '.[] | select(.number == $n) | .author.login' "$DATA_DIR/batch-prs.json")
-              if [ -z "$AUTHOR" ] || [ "$AUTHOR" = "null" ]; then
-                ASSOC="UNKNOWN"
-              else
-                PERM=$(gh api "repos/$REPO/collaborators/$AUTHOR/permission" --jq '.permission' 2>/dev/null) || PERM=""
-                case "$PERM" in
-                  write|maintain|admin) ASSOC="MEMBER" ;;
-                  *) ASSOC="CONTRIBUTOR" ;;
-                esac
-              fi
-              echo "$VIEW" | jq --arg n "$NUM" --arg a "$ASSOC" '{($n): {
-                authorAssociation: $a,
-                comments: [(.comments // [])[] | {author: .author.login, body: .body, createdAt: .createdAt}],
-                files: [(.files // [])[] | {path: .path, additions: .additions, deletions: .deletions, changeType: .changeType}]
-              }}' >> "$DATA_DIR/enrichment.jsonl"
-            done
-            # Merge enrichment lookup into batch-prs.json
-            jq -s 'add // {}' "$DATA_DIR/enrichment.jsonl" \
-              | jq --slurpfile prs "$DATA_DIR/batch-prs.json" '. as $lookup | $prs[0] | map(
-                  ($lookup[(.number | tostring)] // {}) as $e |
-                  . + {authorAssociation: ($e.authorAssociation // "UNKNOWN"), comments: ($e.comments // []), files: ($e.files // [])}
-                )' > "$DATA_DIR/batch-prs-tmp.json" \
-              && mv "$DATA_DIR/batch-prs-tmp.json" "$DATA_DIR/batch-prs.json"
-            rm -f "$DATA_DIR/enrichment.jsonl"
-            echo "Enriched $BATCH_COUNT batch PRs with authorAssociation, comments, and files"
-          fi
-
-          # 2b. Fetch docs PRs from DOCS_REPO merged after milestone start date.
-          #     Cap the date range to the most recently merged PR in the current
-          #     batch so that docs PRs are only evaluated once their corresponding
-          #     product PRs have been processed. When the batch is smaller than
-          #     BATCH_SIZE, all product PRs are caught up and no cap is needed.
-          DOCS_REPO="${{ env.DOCS_REPO }}"
-          MILESTONE_START="${{ env.MILESTONE_START }}"
-          DOCS_MERGED_RANGE="merged:>=${MILESTONE_START}"
-          if [ "$BATCH_COUNT" -ge "$BATCH_SIZE" ]; then
-            BATCH_CUTOFF=$(jq -r '.[-1].mergedAt' "$DATA_DIR/batch-prs.json")
-            DOCS_MERGED_RANGE="merged:${MILESTONE_START}..${BATCH_CUTOFF}"
-            echo "Capping docs PRs to merged on or before $BATCH_CUTOFF (batch is full)"
-          fi
-          gh_pr_list_with_retry "$DATA_DIR/all-docs-prs.raw.json" \
-            --repo "$DOCS_REPO" --state merged --limit 5000 \
-            --search "$DOCS_MERGED_RANGE" \
-            --json number,title,body,author,mergedBy,mergedAt,labels,additions,deletions,changedFiles,files
-          jq 'sort_by(.mergedAt)' "$DATA_DIR/all-docs-prs.raw.json" \
-            > "$DATA_DIR/all-docs-prs.json"
-          rm -f "$DATA_DIR/all-docs-prs.raw.json"
-
-          DOCS_TOTAL=$(jq length "$DATA_DIR/all-docs-prs.json")
-          echo "Total docs PRs merged since $MILESTONE_START: $DOCS_TOTAL"
-
-          jq --argjson processed "$PROCESSED_DOCS_NUMBERS" \
-             --argjson batch_size "$BATCH_SIZE" \
-             '($processed | map({(tostring): true}) | add // {}) as $set | [.[] | select($set[.number | tostring] | not)] | .[0:$batch_size]' \
-             "$DATA_DIR/all-docs-prs.json" \
-             > "$DATA_DIR/batch-docs-prs.json"
-
-          DOCS_BATCH_COUNT=$(jq length "$DATA_DIR/batch-docs-prs.json")
-          DOCS_PROCESSED_COUNT=$(echo "$PROCESSED_DOCS_NUMBERS" | jq length)
-          echo "Docs PRs already processed: $DOCS_PROCESSED_COUNT"
-          echo "Docs PRs batch (oldest $BATCH_SIZE unprocessed): $DOCS_BATCH_COUNT"
-
-          # 3. Check if there is work to do (unprocessed PRs, unprocessed docs PRs, or updated feedback)
-          HAS_WORK="false"
-          if [ "$BATCH_COUNT" -gt 0 ]; then
-            echo "Has $BATCH_COUNT unprocessed PRs"
-            HAS_WORK="true"
-          fi
-          if [ "$DOCS_BATCH_COUNT" -gt 0 ]; then
-            echo "Has $DOCS_BATCH_COUNT unprocessed docs PRs"
-            HAS_WORK="true"
-          fi
-
-          # 4. Find the feedback issue number (check memory branch first, fallback to search)
-          FEEDBACK_TITLE="[${MILESTONE}] Changelog feedback"
-          FEEDBACK_NUM="${FEEDBACK_FROM_MEMORY:-}"
-          if [ -n "$FEEDBACK_NUM" ]; then
-            echo "Feedback issue from memory branch: #$FEEDBACK_NUM"
-          fi
-
-          if [ -z "$FEEDBACK_NUM" ]; then
-            FEEDBACK_NUM=$(gh issue list --repo "$REPO" --state open --limit 5 \
-              --search "in:title \"$FEEDBACK_TITLE\"" \
-              --json number,title \
-              --jq '.[] | select(.title == "'"$FEEDBACK_TITLE"'") | .number' \
-              2>/dev/null || true)
-          fi
-
-          if [ -n "$FEEDBACK_NUM" ]; then
-            FEEDBACK_UPDATED_AT=$(gh api "repos/$REPO/issues/$FEEDBACK_NUM" --jq '.updated_at' 2>/dev/null || true)
-            jq -n --argjson num "$FEEDBACK_NUM" --arg updatedAt "${FEEDBACK_UPDATED_AT:-}" \
-              '{number: $num, updatedAt: $updatedAt}' > "$DATA_DIR/feedback-issue.json"
-            echo "Feedback issue: #$FEEDBACK_NUM (updated: $FEEDBACK_UPDATED_AT)"
-
-            # If no unprocessed PRs, check if feedback has new comments since
-            # the last run by comparing the current updatedAt against the value
-            # stored on the memory branch. This avoids re-triggering indefinitely
-            # once feedback is newer than the latest PR merge.
-            if [ "$HAS_WORK" = "false" ] && [ -n "$FEEDBACK_UPDATED_AT" ]; then
-              SAVED_UPDATED_AT=""
-              if [ -f "$MEMORY_DIR/feedback-issue.json" ]; then
-                SAVED_UPDATED_AT=$(jq -r '.updatedAt // empty' "$MEMORY_DIR/feedback-issue.json")
-              fi
-              if [ -z "$SAVED_UPDATED_AT" ] || [[ "$FEEDBACK_UPDATED_AT" > "$SAVED_UPDATED_AT" ]]; then
-                echo "Feedback updated since last run (saved: ${SAVED_UPDATED_AT:-none}, current: $FEEDBACK_UPDATED_AT)"
-                HAS_WORK="true"
-              fi
-            fi
-          else
-            echo "No feedback issue found"
-          fi
-
-          # 5. Fetch existing changelog body from wiki page (avoids storing it in the memory branch)
-          PAGE_NAME="${MILESTONE}-Change-log"
-          WIKI_TMP=$(mktemp -d)
-          if git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.wiki.git" "$WIKI_TMP/wiki" 2>/dev/null; then
-            if [ -f "$WIKI_TMP/wiki/${PAGE_NAME}.md" ]; then
-              cp "$WIKI_TMP/wiki/${PAGE_NAME}.md" "$DATA_DIR/existing-body.md"
-              BODY_SIZE=$(wc -c < "$DATA_DIR/existing-body.md")
-              echo "Fetched existing wiki page: ${BODY_SIZE} bytes"
-            else
-              echo "No existing wiki page found"
-            fi
-          else
-            echo "Could not clone wiki repo (may not exist yet)"
-          fi
-          rm -rf "$WIKI_TMP"
-
-          echo "has_work=$HAS_WORK" >> "$GITHUB_OUTPUT"
+        run: dotnet run .github/workflows/milestone-changelog/changelog.cs -- fetch /tmp/gh-aw
       - uses: actions/upload-artifact@v7.0.2
         if: steps.fetch.outputs.has_work == 'true'
         with:
@@ -416,6 +119,19 @@ safe-outputs:
       env:
         GH_TOKEN: ${{ github.token }}
       steps:
+        - name: Checkout trusted changelog helper
+          uses: actions/checkout@v7.0.1
+          with:
+            persist-credentials: false
+            sparse-checkout: |
+              global.json
+              .github/workflows/milestone-changelog/
+              tools/Aspire.TestTools/ProcessRunner.cs
+            sparse-checkout-cone-mode: false
+        - name: Set up .NET
+          uses: actions/setup-dotnet@v6.1.0
+          with:
+            global-json-file: global.json
         - name: Download changelog files
           id: download-changelog
           uses: actions/download-artifact@v8.0.2
@@ -425,138 +141,7 @@ safe-outputs:
         - name: Publish changelog and update memory branch
           env:
             CHANGELOG_DIR: ${{ steps.download-changelog.outputs.download-path }}
-          run: |
-            set -euo pipefail
-
-            OUTPUT_FILE="$GH_AW_AGENT_OUTPUT"
-            if [ -z "$OUTPUT_FILE" ]; then
-              echo "::error::No GH_AW_AGENT_OUTPUT environment variable found"
-              exit 1
-            fi
-
-            BODY_FILE="$CHANGELOG_DIR/new-body.md"
-            if [ ! -f "$BODY_FILE" ]; then
-              echo "::error::Changelog body not found at $BODY_FILE"
-              exit 1
-            fi
-            BODY_SIZE=$(wc -c < "$BODY_FILE")
-            if [ "$BODY_SIZE" -eq 0 ]; then
-              echo "::error::Changelog body file is empty"
-              exit 1
-            fi
-            echo "Changelog body: $BODY_SIZE bytes"
-
-            REPO="${{ github.repository }}"
-            MILESTONE="${{ env.MILESTONE }}"
-            PAGE_NAME="${MILESTONE}-Change-log"
-            FEEDBACK_TITLE="[${MILESTONE}] Changelog feedback"
-            MEMORY_BRANCH="memory/milestone-changelog"
-            HOME_PAGE="wiki-repo/Home.md"
-            HOME_LINK="- [${MILESTONE} Change log](${PAGE_NAME})"
-
-            # ── 1. Publish wiki page ──
-            if ! git clone --depth 1 \
-                "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.wiki.git" \
-                wiki-repo 2>/dev/null; then
-              # Wiki doesn't exist yet — initialize an empty repo
-              git init wiki-repo
-              git -C wiki-repo remote add origin \
-                "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.wiki.git"
-            fi
-            cp "$BODY_FILE" "wiki-repo/${PAGE_NAME}.md"
-
-            # Keep newly generated milestone pages discoverable from the wiki landing page.
-            if [ ! -f "$HOME_PAGE" ]; then
-              printf 'Welcome to the aspire wiki!\n\n## Change logs\n\n%s\n' \
-                "$HOME_LINK" > "$HOME_PAGE"
-            elif ! grep -Fqx -- "$HOME_LINK" "$HOME_PAGE"; then
-              HOME_TMP=$(mktemp)
-              awk -v link="$HOME_LINK" '
-                /^## Change logs$/ && !added {
-                  print
-                  print ""
-                  print link
-                  added = 1
-                  skip_blank = 1
-                  next
-                }
-                skip_blank && /^[[:space:]]*$/ {
-                  skip_blank = 0
-                  next
-                }
-                { skip_blank = 0; print }
-                END {
-                  if (!added) {
-                    print ""
-                    print "## Change logs"
-                    print ""
-                    print link
-                  }
-                }
-              ' "$HOME_PAGE" > "$HOME_TMP"
-              mv "$HOME_TMP" "$HOME_PAGE"
-            fi
-
-            git -C wiki-repo config user.name "github-actions[bot]"
-            git -C wiki-repo config user.email "github-actions[bot]@users.noreply.github.com"
-            git -C wiki-repo add "${PAGE_NAME}.md" "Home.md"
-
-            if git -C wiki-repo diff --cached --quiet; then
-              echo "No changes to wiki page"
-            else
-              git -C wiki-repo commit -m "Update ${PAGE_NAME}"
-              git -C wiki-repo push
-              echo "Wiki page ${PAGE_NAME} updated"
-            fi
-
-            # ── 2. Push state to memory branch ──
-            MEMORY_DIR="$CHANGELOG_DIR/memory/$MILESTONE"
-            if [ -d "$MEMORY_DIR" ]; then
-              if ! git clone --depth 1 --branch "$MEMORY_BRANCH" \
-                  "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" \
-                  memory-repo 2>/dev/null; then
-                echo "Memory branch does not exist yet, creating orphan branch"
-                git init memory-repo
-                git -C memory-repo checkout --orphan "$MEMORY_BRANCH"
-                git -C memory-repo remote add origin \
-                  "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
-              fi
-              git -C memory-repo config user.name "github-actions[bot]"
-              git -C memory-repo config user.email "github-actions[bot]@users.noreply.github.com"
-
-              # Copy agent memory files into the memory repo
-              mkdir -p "memory-repo/$MILESTONE"
-              cp -r "$MEMORY_DIR/." "memory-repo/$MILESTONE/"
-
-              git -C memory-repo add -A
-              if git -C memory-repo diff --cached --quiet; then
-                echo "No changes to memory branch"
-              else
-                RUN_ID="${GITHUB_RUN_ID:-unknown}"
-                git -C memory-repo commit -m "Update repo memory from workflow run $RUN_ID"
-                git -C memory-repo push origin "HEAD:$MEMORY_BRANCH"
-                echo "Memory branch updated"
-              fi
-            else
-              echo "No memory directory in agent artifact, skipping memory update"
-            fi
-
-            # ── 3. Ensure companion feedback issue exists ──
-            EXISTING=$(gh issue list --repo "$REPO" --state open --limit 5 \
-              --search "in:title \"$FEEDBACK_TITLE\"" \
-              --json number,title \
-              --jq ".[] | select(.title == \"$FEEDBACK_TITLE\") | .number" \
-              2>/dev/null || true)
-
-            if [ -z "$EXISTING" ]; then
-              WIKI_URL="https://github.com/${REPO}/wiki/${PAGE_NAME}"
-              ISSUE_BODY=$(printf 'Post comments on this issue to provide editorial feedback for the [%s wiki page](%s).\n\nExamples: "Exclude PR #1234", "Rename: X → Y", "Merge PRs #1234 and #5678".' "$PAGE_NAME" "$WIKI_URL")
-              gh issue create --repo "$REPO" \
-                --title "$FEEDBACK_TITLE" \
-                --label "changelog" \
-                --body "$ISSUE_BODY"
-              echo "Created feedback issue: $FEEDBACK_TITLE"
-            fi
+          run: dotnet run .github/workflows/milestone-changelog/changelog.cs -- publish "$CHANGELOG_DIR"
 
 timeout-minutes: 30
 

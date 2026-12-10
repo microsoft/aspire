@@ -19,6 +19,8 @@ on:
       - .github/actionlint.yaml
       - .github/workflows/validate-agentic-workflows.yml
       - .github/workflows/auto-sec/*.js
+      - .github/workflows/milestone-changelog/**
+      - tools/Aspire.TestTools/ProcessRunner.cs
 
 permissions:
   contents: read
@@ -77,6 +79,9 @@ jobs:
 
       - name: Restore
         run: ./restore.sh
+
+      - name: Test milestone changelog helper
+        run: dotnet run .github/workflows/milestone-changelog/tests/changelog.tests.cs
 
       - name: Run Infrastructure.Tests agentic workflow contracts
         # Class-level traits include generated-workflow, trigger/drift, and process-runner contracts.
