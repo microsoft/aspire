@@ -6,7 +6,9 @@
   "changeType": "Improvements",
   "communityContributors": [],
   "description": "The Overview page now remembers your choice to hide empty panels across visits.",
-  "docsPrs": [],
+  "docsPrs": [
+    2365
+  ],
   "docsRequired": false,
   "emoji": "🫥",
   "firstMergedAt": "2026-12-09T21:09:21Z",

@@ -1,0 +1,9 @@
+{
+  "author": "ellahathaway",
+  "comment": "CLI diagnostic logs are now bounded and pruned",
+  "mergedAt": "2026-12-10T15:59:42Z",
+  "number": 21351,
+  "runDate": "2026-12-10T18:10:00Z",
+  "status": "included",
+  "title": "Bound CLI diagnostic logs"
+}
