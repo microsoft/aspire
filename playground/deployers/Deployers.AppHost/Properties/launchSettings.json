@@ -23,7 +23,7 @@
     },
     "deploy": {
       "commandName": "Project",
-      "commandLineArgs": "--publisher default --deploy true --output-path deploy"
+      "commandLineArgs": "--operation publish --step deploy --output-path deploy"
     },
     "generate-manifest": {
       "commandName": "Project",
