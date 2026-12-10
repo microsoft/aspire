@@ -64,7 +64,13 @@ var nodeWeb = builder.AddNodeApp("nodefrontend", "../EntraId.NodeWeb", "server.m
 nodeWeb.WithEnvironment("NODE_WEB_BASE_URL", nodeWeb.GetEndpoint("https").PrimaryBrowserOrigin);
 
 // The callback paths are configured by each front end, so they are declared here; the host and port follow the endpoints.
-if (!useExistingApplication)
+// Publishing has no compute environment to derive endpoint hosts from, so the deploy-time hosts are parameters instead.
+if (!useExistingApplication && builder.ExecutionContext.IsPublishMode)
+{
+    entraWeb.WithRedirectUris(builder.AddParameter("webfrontend-host"), "/signin-oidc", "/signout-callback-oidc");
+    entraWeb.WithRedirectUris(builder.AddParameter("nodefrontend-host"), "/auth/redirect", "/auth/signout-callback");
+}
+else if (!useExistingApplication)
 {
     entraWeb.WithRedirectUris(webFrontend.GetEndpoint("https"), "/signin-oidc", "/signout-callback-oidc");
     entraWeb.WithRedirectUris(nodeWeb.GetEndpoint("https"), "/auth/redirect", "/auth/signout-callback");
