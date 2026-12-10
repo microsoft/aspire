@@ -53,6 +53,175 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
         Assert.True(File.Exists(FileDeploymentStateManager.GetMigrationStatePath(statePath)));
     }
 
+    [Fact]
+    public async Task DeployPrereq_ClearCacheWithoutConfirmationInNonInteractiveModePreservesState()
+    {
+        using var builder = CreatePipelineTestBuilder(step: WellKnownPipelineSteps.DeployPrereq);
+        builder.Configuration["Pipeline:ClearCache"] = "true";
+        builder.Services.AddSingleton<IInteractionService>(new TestInteractionService { IsAvailable = false });
+
+        var pipeline = new DistributedApplicationPipeline();
+        using var app = builder.Build();
+        var context = CreateDeployingContext(app);
+        var statePath = app.Services.GetRequiredService<IDeploymentStateManager>().StateFilePath;
+        Assert.NotNull(statePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(statePath) ?? throw new InvalidOperationException("State path must have a directory."));
+        await File.WriteAllTextAsync(statePath, """{"Parameters":{"api-key":"value"}}""");
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => pipeline.ExecuteAsync(context).DefaultTimeout());
+
+        Assert.Contains("--yes", exception.Message);
+        Assert.True(File.Exists(statePath));
+    }
+
+    [Theory]
+    [InlineData("""{"Parameters":{"api-key":"value"}}""")]
+    [InlineData("{ malformed")]
+    public async Task DeployPrereq_ClearCacheWithConfirmationInNonInteractiveModeClearsState(string persistedState)
+    {
+        using var builder = CreatePipelineTestBuilder(step: WellKnownPipelineSteps.DeployPrereq);
+        builder.Configuration["Pipeline:ClearCache"] = "true";
+        builder.Configuration["Pipeline:SkipConfirmation"] = "true";
+        builder.Services.AddSingleton<IInteractionService>(new TestInteractionService { IsAvailable = false });
+
+        var pipeline = new DistributedApplicationPipeline();
+        using var app = builder.Build();
+        var context = CreateDeployingContext(app);
+        var statePath = app.Services.GetRequiredService<IDeploymentStateManager>().StateFilePath;
+        Assert.NotNull(statePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(statePath) ?? throw new InvalidOperationException("State path must have a directory."));
+        await File.WriteAllTextAsync(statePath, persistedState);
+
+        await pipeline.ExecuteAsync(context).DefaultTimeout();
+
+        Assert.Empty(await FileDeploymentStateManager.LoadEffectiveStateAsync(statePath, legacyStatePath: null));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DeployPrereq_ClearCacheInInteractiveModeHonorsConfirmation(bool confirmed)
+    {
+        using var builder = CreatePipelineTestBuilder(step: WellKnownPipelineSteps.DeployPrereq);
+        builder.Configuration["Pipeline:ClearCache"] = "true";
+        var interactionService = new TestInteractionService();
+        builder.Services.AddSingleton<IInteractionService>(interactionService);
+
+        var pipeline = new DistributedApplicationPipeline();
+        using var app = builder.Build();
+        var context = CreateDeployingContext(app);
+        var statePath = app.Services.GetRequiredService<IDeploymentStateManager>().StateFilePath;
+        Assert.NotNull(statePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(statePath) ?? throw new InvalidOperationException("State path must have a directory."));
+        await File.WriteAllTextAsync(statePath, """{"Parameters":{"api-key":"value"}}""");
+
+        var executionTask = pipeline.ExecuteAsync(context).DefaultTimeout();
+        var interaction = await interactionService.Interactions.Reader
+            .ReadAsync(TestContext.Current.CancellationToken)
+            .AsTask()
+            .DefaultTimeout();
+
+        Assert.Equal(InteractionType.Notification, interaction.Type);
+        Assert.Equal("Clear Deployment State", interaction.Title);
+        interaction.CompletionTcs.SetResult(InteractionResult.Ok(confirmed));
+
+        if (confirmed)
+        {
+            await executionTask;
+            Assert.Empty(await FileDeploymentStateManager.LoadEffectiveStateAsync(statePath, legacyStatePath: null));
+        }
+        else
+        {
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => executionTask);
+            Assert.IsType<OperationCanceledException>(exception.InnerException);
+            Assert.True(File.Exists(statePath));
+        }
+    }
+
+    [Fact]
+    public async Task DeployPrereq_ClearCacheWithoutConfirmationIgnoresEmptyMigrationState()
+    {
+        using var builder = CreatePipelineTestBuilder(step: WellKnownPipelineSteps.DeployPrereq);
+        builder.Configuration["Pipeline:ClearCache"] = "true";
+        builder.Services.AddSingleton<IInteractionService>(new TestInteractionService { IsAvailable = false });
+
+        var pipeline = new DistributedApplicationPipeline();
+        using var app = builder.Build();
+        var context = CreateDeployingContext(app);
+        var stateManager = app.Services.GetRequiredService<IDeploymentStateManager>();
+        await stateManager.ClearAllStateAsync(TestContext.Current.CancellationToken);
+
+        await pipeline.ExecuteAsync(context).DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task DeployPrereq_ClearCacheWithoutConfirmationTreatsMalformedCanonicalStateAsPersisted()
+    {
+        using var builder = CreatePipelineTestBuilder(step: WellKnownPipelineSteps.DeployPrereq);
+        builder.Configuration["Pipeline:ClearCache"] = "true";
+        builder.Services.AddSingleton<IInteractionService>(new TestInteractionService { IsAvailable = false });
+
+        var pipeline = new DistributedApplicationPipeline();
+        using var app = builder.Build();
+        var context = CreateDeployingContext(app);
+        var statePath = app.Services.GetRequiredService<IDeploymentStateManager>().StateFilePath;
+        Assert.NotNull(statePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(statePath) ?? throw new InvalidOperationException("State path must have a directory."));
+        await File.WriteAllTextAsync(statePath, "{ malformed");
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => pipeline.ExecuteAsync(context).DefaultTimeout());
+
+        Assert.Contains("--yes", exception.Message);
+        Assert.True(File.Exists(statePath));
+    }
+
+    [Fact]
+    public async Task DeployPrereq_ClearCacheWithoutConfirmationTreatsMalformedLegacyStateAsPersisted()
+    {
+        using var builder = CreatePipelineTestBuilder(step: WellKnownPipelineSteps.DeployPrereq);
+        var legacyStateIdentity = Guid.NewGuid().ToString("N");
+        builder.Configuration["Pipeline:ClearCache"] = "true";
+        builder.Configuration["AppHost:LegacyDeploymentStatePathSha256"] = legacyStateIdentity;
+        builder.Services.AddSingleton<IInteractionService>(new TestInteractionService { IsAvailable = false });
+
+        var pipeline = new DistributedApplicationPipeline();
+        using var app = builder.Build();
+        var context = CreateDeployingContext(app);
+        var statePath = app.Services.GetRequiredService<IDeploymentStateManager>().StateFilePath;
+        Assert.NotNull(statePath);
+        var legacyStatePath = Path.Combine(
+            _aspireHome.FullName,
+            "deployments",
+            legacyStateIdentity,
+            Path.GetFileName(statePath));
+        Directory.CreateDirectory(Path.GetDirectoryName(legacyStatePath) ?? throw new InvalidOperationException("Legacy state path must have a directory."));
+        await File.WriteAllTextAsync(legacyStatePath, "{ malformed");
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => pipeline.ExecuteAsync(context).DefaultTimeout());
+
+        Assert.Contains("--yes", exception.Message);
+        Assert.True(File.Exists(legacyStatePath));
+    }
+
+    [Fact]
+    public async Task DeployPrereq_WithoutClearCacheDoesNotInspectMalformedState()
+    {
+        using var builder = CreatePipelineTestBuilder(step: WellKnownPipelineSteps.DeployPrereq);
+
+        var pipeline = new DistributedApplicationPipeline();
+        using var app = builder.Build();
+        var context = CreateDeployingContext(app);
+        var statePath = app.Services.GetRequiredService<IDeploymentStateManager>().StateFilePath;
+        Assert.NotNull(statePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(statePath) ?? throw new InvalidOperationException("State path must have a directory."));
+        await File.WriteAllTextAsync(statePath, "{ malformed");
+
+        await pipeline.ExecuteAsync(context).DefaultTimeout();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

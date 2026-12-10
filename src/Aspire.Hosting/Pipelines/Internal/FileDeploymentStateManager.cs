@@ -85,6 +85,50 @@ internal sealed partial class FileDeploymentStateManager(
     internal static string GetMigrationStatePath(string canonicalStatePath) =>
         $"{canonicalStatePath}.migration";
 
+    internal async Task<bool> HasPersistedStateAsync(CancellationToken cancellationToken = default)
+    {
+        var canonicalStatePath = GetCanonicalStatePath();
+        if (canonicalStatePath is null)
+        {
+            return false;
+        }
+
+        var legacyStatePath = GetLegacyStatePath();
+        if (!File.Exists(canonicalStatePath) &&
+            !File.Exists(GetMigrationStatePath(canonicalStatePath)) &&
+            (legacyStatePath is null || !File.Exists(legacyStatePath)))
+        {
+            return false;
+        }
+
+        try
+        {
+            var effectiveState = await LoadEffectiveStateAsync(canonicalStatePath, legacyStatePath, cancellationToken).ConfigureAwait(false);
+            if (effectiveState.Count > 0)
+            {
+                return true;
+            }
+
+            var migrationState = await LoadMigrationStateFileAsync(canonicalStatePath, cancellationToken).ConfigureAwait(false);
+            if (File.Exists(canonicalStatePath))
+            {
+                await LoadStateFileAsync(canonicalStatePath, cancellationToken).ConfigureAwait(false);
+            }
+            if (!migrationState.LegacyFallbackDisabled &&
+                legacyStatePath is not null &&
+                File.Exists(legacyStatePath))
+            {
+                await LoadStateFileAsync(legacyStatePath, cancellationToken).ConfigureAwait(false);
+            }
+
+            return false;
+        }
+        catch (Exception ex) when (IsUnavailableLegacyState(ex))
+        {
+            return true;
+        }
+    }
+
     internal static async Task<JsonObject> LoadEffectiveStateAsync(
         string canonicalStatePath,
         string? legacyStatePath,

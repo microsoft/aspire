@@ -32,6 +32,11 @@
         <target state="translated">배포 아티팩트용 선택적 출력 경로</target>
         <note />
       </trans-unit>
+      <trans-unit id="YesOptionDescription">
+        <source>Do not prompt for confirmation before clearing deployment state</source>
+        <target state="new">Do not prompt for confirmation before clearing deployment state</target>
+        <note />
+      </trans-unit>
     </body>
   </file>
 </xliff>

@@ -113,5 +113,14 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("OutputPathArgumentDescription", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Do not prompt for confirmation before clearing deployment state.
+        /// </summary>
+        internal static string YesOptionDescription {
+            get {
+                return ResourceManager.GetString("YesOptionDescription", resourceCulture);
+            }
+        }
     }
 }

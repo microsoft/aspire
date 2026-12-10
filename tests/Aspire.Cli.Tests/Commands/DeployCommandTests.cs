@@ -70,6 +70,40 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
             capturedOptions.EnvironmentVariables);
     }
 
+    [Fact]
+    public async Task DeployCommandInExtensionForwardsClearCacheConsentArguments()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        DebugSessionOptions? capturedOptions = null;
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.ExtensionBackchannelFactory = _ => new TestExtensionBackchannel();
+            options.InteractionServiceFactory = sp =>
+            {
+                var interactionService = new TestExtensionInteractionService(sp);
+                interactionService.StartDebugSessionCallback = (_, _, _, debugSessionOptions) =>
+                {
+                    capturedOptions = debugSessionOptions;
+                };
+                return interactionService;
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+
+        var result = command.Parse("deploy --environment Staging --output-path output --clear-cache --yes --non-interactive -- --yes");
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.NotNull(capturedOptions);
+        var args = Assert.IsType<string[]>(capturedOptions.Args);
+        Assert.Equal(
+            ["--environment", "Staging", "--output-path", "output", "--clear-cache", "--yes", "--non-interactive", "--", "--yes"],
+            args);
+    }
+
     [Theory]
     [InlineData("deploy", "deploy", null, false, "default-discovery")]
     [InlineData("deploy", "deploy", null, true, "explicit-cli")]
@@ -497,7 +531,7 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task DeployCommandIncludesDeployFlagInArguments()
+    public async Task DeployCommandIncludesDeploymentArguments()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
@@ -533,6 +567,10 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
                             // Verify that --step deploy is passed by default
                             Assert.Contains("--step", args);
                             Assert.Contains("deploy", args);
+                            Assert.Contains("--clear-cache", args);
+                            Assert.Equal("true", args[Array.IndexOf(args, "--clear-cache") + 1]);
+                            Assert.Contains("--yes", args);
+                            Assert.Equal("true", args[Array.IndexOf(args, "--yes") + 1]);
 
                             var deployModeCompleted = new TaskCompletionSource();
                             var backchannel = new TestAppHostBackchannel
@@ -560,7 +598,7 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
         var command = provider.GetRequiredService<RootCommand>();
 
         // Act
-        var result = command.Parse($"deploy --output-path {testOutputPath}");
+        var result = command.Parse($"deploy --output-path {testOutputPath} --clear-cache --yes");
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         // Assert

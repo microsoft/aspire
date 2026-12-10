@@ -201,7 +201,11 @@ internal abstract class PipelineCommandBase : BaseCommand
                 }
             }
 
-            var commandArgs = GetCommandArgs(parseResult).Concat(parseResult.UnmatchedTokens).ToArray();
+            var forwardedArguments = ParseResultHelper.GetForwardedArguments(
+                parseResult,
+                s_appHostOption.InnerOption,
+                s_appHostOption.LegacyOption);
+            var commandArgs = GetCommandArgs(parseResult).Concat(forwardedArguments.Tokens).ToArray();
 
             extensionInteractionService.DisplayConsolePlainText($"Detected aspire {Name} inside the Aspire extension, starting a debug session in VS Code...");
             await extensionInteractionService.StartDebugSessionAsync(

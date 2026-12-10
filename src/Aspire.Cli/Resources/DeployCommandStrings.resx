@@ -135,4 +135,7 @@
   <data name="ClearCacheOptionDescription" xml:space="preserve">
     <value>Clear the deployment cache associated with the current environment and do not save deployment state</value>
   </data>
+  <data name="YesOptionDescription" xml:space="preserve">
+    <value>Do not prompt for confirmation before clearing deployment state</value>
+  </data>
 </root>

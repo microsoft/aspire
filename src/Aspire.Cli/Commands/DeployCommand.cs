@@ -19,6 +19,7 @@ internal sealed class DeployCommand : PipelineCommandBase
     internal override HelpGroup HelpGroup => HelpGroup.Deployment;
 
     private readonly Option<bool> _clearCacheOption;
+    private readonly Option<bool> _yesOption;
 
     public DeployCommand(IDotNetCliRunner runner, IProjectLocator projectLocator, IFeatures features, ICliHostEnvironment hostEnvironment, IAppHostProjectFactory projectFactory, IConfiguration configuration, IEnvironment environment, AspireSecretsStoreResolver aspireSecretsStoreResolver, ILogger<DeployCommand> logger, IAnsiConsole ansiConsole,
         CommonCommandServices services)
@@ -29,6 +30,12 @@ internal sealed class DeployCommand : PipelineCommandBase
             Description = DeployCommandStrings.ClearCacheOptionDescription
         };
         Options.Add(_clearCacheOption);
+
+        _yesOption = new Option<bool>("--yes", "-y")
+        {
+            Description = DeployCommandStrings.YesOptionDescription
+        };
+        Options.Add(_yesOption);
     }
 
     protected override string OperationCompletedPrefix => DeployCommandStrings.OperationCompletedPrefix;
@@ -48,6 +55,12 @@ internal sealed class DeployCommand : PipelineCommandBase
         if (clearCache)
         {
             baseArgs.AddRange(["--clear-cache", "true"]);
+        }
+
+        var yes = parseResult.GetValue(_yesOption);
+        if (yes)
+        {
+            baseArgs.AddRange(["--yes", "true"]);
         }
 
         // Add --log-level and --envionment flags if specified

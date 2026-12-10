@@ -32,6 +32,11 @@
         <target state="translated">Ruta de acceso de salida opcional para los artefactos de implementación</target>
         <note />
       </trans-unit>
+      <trans-unit id="YesOptionDescription">
+        <source>Do not prompt for confirmation before clearing deployment state</source>
+        <target state="new">Do not prompt for confirmation before clearing deployment state</target>
+        <note />
+      </trans-unit>
     </body>
   </file>
 </xliff>

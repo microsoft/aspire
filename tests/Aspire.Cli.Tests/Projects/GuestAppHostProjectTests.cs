@@ -2087,7 +2087,10 @@ public class GuestAppHostProjectTests : IDisposable
             AppHostFile = appHostFile,
             WorkingDirectory = _workspace.WorkspaceRoot,
             Isolated = true,
-            EnvironmentVariables = new Dictionary<string, string>()
+            EnvironmentVariables = new Dictionary<string, string>
+            {
+                [KnownConfigNames.InteractivityEnabled] = "false"
+            }
         };
 
         var exitCode = await project.RunAsync(context, CancellationToken.None);
@@ -2098,6 +2101,7 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.Equal(expectedWorkloadId, sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.DcpWorkloadId]);
         Assert.Equal(image, sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.ContainerTunnelBaseImage]);
         Assert.Equal("true", sessionFactory.CapturedEnvironmentVariables["DcpPublisher__RandomizePorts"]);
+        Assert.Equal("false", sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.InteractivityEnabled]);
         Assert.False(sessionFactory.CapturedEnvironmentVariables.ContainsKey(KnownConfigNames.PersistPortsInIsolatedMode));
     }
 
@@ -2892,6 +2896,7 @@ public class GuestAppHostProjectTests : IDisposable
             WorkingDirectory = _workspace.WorkspaceRoot,
             Arguments = ["--environment", "Staging"]
         };
+        context.EnvironmentVariables[KnownConfigNames.InteractivityEnabled] = "false";
         var secretsFilePath = secretsFileName is null ? null : Path.Combine(_workspace.WorkspaceRoot.FullName, secretsFileName);
         if (secretsFilePath is not null)
         {
@@ -2908,6 +2913,7 @@ public class GuestAppHostProjectTests : IDisposable
             Path.Combine(AppContext.BaseDirectory, ".home", ".aspire"),
             sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.AspireHome]);
         Assert.Equal("Staging", sessionFactory.CapturedEnvironmentVariables["DOTNET_ENVIRONMENT"]);
+        Assert.Equal("false", sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.InteractivityEnabled]);
         Assert.Equal(secretsFilePath is not null, sessionFactory.CapturedEnvironmentVariables.ContainsKey(KnownConfigNames.AspireSecretsFile));
         if (secretsFilePath is not null)
         {
