@@ -456,7 +456,15 @@ internal sealed class AuxiliaryBackchannelMonitor(
         {
             var currentSockets = AppHostSocketManager.FindSockets(
                 executionContext.HomeDirectory.FullName, Environment.ProcessId, logger,
-                pruneOrphanedSockets, throwOnDiscoveryFailure, socket => TryDeleteStaleSocket(socket));
+                throwOnDiscoveryFailure, out var orphanedSockets);
+            if (pruneOrphanedSockets)
+            {
+                foreach (var orphanedSocket in orphanedSockets)
+                {
+                    TryDeleteStaleSocket(orphanedSocket);
+                }
+            }
+
             var currentSocketPaths = currentSockets.Select(socket => socket.SocketPath).ToHashSet(StringComparers.FileSystemPath);
 
             // Find new sockets (files that exist now but weren't known before), plus previously
@@ -753,10 +761,33 @@ internal sealed class AuxiliaryBackchannelMonitor(
         }
     }
 
+    // Logging an exception keeps the log file, so a cleanup failure that repeats on every run is
+    // reported in full only once for commands that may discard their log.
     private bool TryDeleteStaleSocket(IAppHostSocket socket)
-        => socket.TryDelete(() => ShouldReportFailure(
+    {
+        if (socket.TryDelete(out var failure))
+        {
+            return true;
+        }
+
+        if (failure is null)
+        {
+            return false;
+        }
+
+        if (ShouldReportFailure(
             CanSaveSocketReport(LogLevel.Debug)
-                && UnreachableSocketReports.TryRecordFirstCleanupAttempt(executionContext.LogsDirectory.FullName, socket.SocketPath)));
+                && UnreachableSocketReports.TryRecordFirstCleanupAttempt(executionContext.LogsDirectory.FullName, socket.SocketPath)))
+        {
+            logger.LogDebug(failure, "Failed to clean up backchannel socket file: {SocketPath}", socket.SocketPath);
+        }
+        else
+        {
+            logger.LogDebug("Failed to clean up previously reported backchannel socket file {SocketPath}: {Message}", socket.SocketPath, failure.Message);
+        }
+
+        return false;
+    }
 
     // Reports a socket failure at full severity unless it repeats an earlier report and would only
     // make a discardable log worth keeping.

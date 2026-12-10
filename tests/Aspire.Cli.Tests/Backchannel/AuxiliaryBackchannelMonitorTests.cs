@@ -657,24 +657,20 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         var executionContext = CreateExecutionContext(homeDirectory);
         var socketPath = Path.Combine(homeDirectory.FullName, "stale-socket");
         File.WriteAllText(socketPath, "stale");
-        var reports = new List<bool>();
         var socket = new TestAppHostSocket(socketPath)
         {
             ProcessId = null,
             ConnectAsyncCallback = _ => ValueTask.FromException<Socket>(new SocketException((int)SocketError.ConnectionRefused)),
-            TryDeleteCallback = logFailure =>
-            {
-                reports.Add(logFailure);
-                return false;
-            }
+            DeleteFailure = new IOException("Socket file is locked.")
         };
         using var fileLoggerProvider = new FileLoggerProvider(
             Path.Combine(homeDirectory.FullName, "cli.log"), logsDirectory: null, new TestStartupErrorWriter(), isAutomaticLog: true);
         fileLoggerProvider.MayDiscardLogOnSuccess = mayDiscardLog;
         using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
         var time = new FakeTimeProvider(DateTimeOffset.UtcNow.AddSeconds(1));
+        var logger = new CapturingLogger<AuxiliaryBackchannelMonitor>();
         using var monitor = new AuxiliaryBackchannelMonitor(
-            new CapturingLogger<AuxiliaryBackchannelMonitor>(), executionContext, time, profiling, fileLoggerProvider);
+            logger, executionContext, time, profiling, fileLoggerProvider);
 
         Assert.True(UnreachableSocketReports.TryRecordFirstReport(executionContext.LogsDirectory.FullName, socketPath));
         await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
@@ -682,7 +678,11 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
             socket, new ConcurrentBag<string>(), true, CancellationToken.None), time).DefaultTimeout();
 
-        Assert.Equal([true, !mayDiscardLog], reports);
+        var fullReport = $"Failed to clean up backchannel socket file: {socketPath}";
+        var repeatReport = $"Failed to clean up previously reported backchannel socket file {socketPath}: Socket file is locked.";
+        Assert.Equal(
+            [fullReport, mayDiscardLog ? repeatReport : fullReport],
+            logger.Entries.Where(e => e.Message.StartsWith("Failed to clean up", StringComparison.Ordinal)).Select(e => e.Message));
     }
 
     [Fact]
@@ -692,29 +692,22 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
         var homeDirectory = workspace.WorkspaceRoot;
         var socketPath = Path.Combine(homeDirectory.FullName, "stale-socket");
         File.WriteAllText(socketPath, "stale");
-        var reports = new List<bool>();
         var socket = new TestAppHostSocket(socketPath)
         {
             ProcessId = null,
             ConnectAsyncCallback = _ => ValueTask.FromException<Socket>(new SocketException((int)SocketError.ConnectionRefused)),
-            TryDeleteCallback = logFailure =>
-            {
-                reports.Add(logFailure);
-                return false;
-            }
+            DeleteFailure = new IOException("Socket file is locked.")
         };
 
-        // TryDelete reports failures at Debug, so a Warning run can't record the failure in its log.
-        await RunMonitorAsync(LogLevel.Warning);
-        await RunMonitorAsync(LogLevel.Debug);
+        // Cleanup failures are reported at Debug, so a Warning run can't record the failure in its log.
+        Assert.Null(await RunMonitorAsync(LogLevel.Warning));
+        Assert.Contains($"Failed to clean up backchannel socket file: {socketPath}", await RunMonitorAsync(LogLevel.Debug));
 
-        Assert.Equal([false, true], reports);
-
-        async Task RunMonitorAsync(LogLevel minimumLevel)
+        async Task<string?> RunMonitorAsync(LogLevel minimumLevel)
         {
             var executionContext = CreateExecutionContext(homeDirectory);
-            using var fileLoggerProvider = new FileLoggerProvider(
-                Path.Combine(homeDirectory.FullName, $"{minimumLevel}.log"), logsDirectory: null, new TestStartupErrorWriter(), isAutomaticLog: true);
+            var logPath = Path.Combine(homeDirectory.FullName, $"{minimumLevel}.log");
+            using var fileLoggerProvider = new FileLoggerProvider(logPath, logsDirectory: null, new TestStartupErrorWriter(), isAutomaticLog: true);
             fileLoggerProvider.MayDiscardLogOnSuccess = true;
             using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(minimumLevel).AddProvider(fileLoggerProvider));
             using var profiling = new ProfilingTelemetry(new ConfigurationBuilder().Build());
@@ -724,6 +717,8 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
 
             await PumpUntilCompletedAsync(monitor.TryConnectToSocketAsync(
                 socket, new ConcurrentBag<string>(), true, CancellationToken.None), time).DefaultTimeout();
+            Program.FinalizeCliLog(fileLoggerProvider, discardRequested: true, CancellationToken.None);
+            return File.Exists(logPath) ? await File.ReadAllTextAsync(logPath) : null;
         }
     }
 
