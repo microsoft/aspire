@@ -210,7 +210,7 @@
 }
 
 /* A full-width bar with an explicit label and chevron reads as "the list continues", unlike a link-colored footnote.
-   Neutral colors keep it quieter than the card's real links. */
+   Neutral colors keep it quieter than the card's real links; the last row's separator already divides it from the list. */
 ::deep .overview-show-more {
     display: flex;
     align-items: center;
@@ -220,8 +220,7 @@
     margin-top: 2px;
     padding: 6px 0;
     border: 0;
-    border-top: 1px solid var(--colorNeutralStroke2);
-    border-radius: 0 0 var(--aspire-radius-small) var(--aspire-radius-small);
+    border-radius: var(--aspire-radius-small);
     background: transparent;
     color: var(--colorNeutralForeground2);
     font: inherit;
