@@ -483,6 +483,38 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task RunCommand_WhenCancellationNoticeWriteFails_PreservesCancellationResult()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService
+        {
+            DisplayCancellationMessageCallback = (_, _) => throw new IOException("The pipe is broken.")
+        };
+        var projectLocator = new TestProjectLocator
+        {
+            UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (_, _, _, cancellationToken) =>
+                throw new OperationCanceledException(cancellationToken)
+        };
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interactionService;
+            options.ProjectLocatorFactory = _ => projectLocator;
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("run");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var cancellation = Assert.Single(interactionService.DisplayedCancellations);
+        Assert.Equal(InteractionServiceStrings.StoppingAspire, cancellation.Message);
+        Assert.Empty(interactionService.DisplayedErrors);
+    }
+
+    [Fact]
     public async Task RunCommand_WhenCancelledDuringBuild_ExitsSuccessfully()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

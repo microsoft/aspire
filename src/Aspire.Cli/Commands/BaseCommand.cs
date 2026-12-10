@@ -95,7 +95,16 @@ internal abstract class BaseCommand : Command
 
     private void DisplayCancellationMessage(ConsoleOutput? consoleOverride = null)
     {
-        InteractionService.DisplayCancellationMessage(CancellationMessage, consoleOverride);
+        try
+        {
+            InteractionService.DisplayCancellationMessage(CancellationMessage, consoleOverride);
+        }
+        catch (IOException)
+        {
+            // The cancellation notice is best-effort; a broken output stream must not replace the
+            // command's cancellation result with an unrelated CLI failure. Other output paths still
+            // surface I/O errors so genuine failures to report remain visible.
+        }
     }
 
     protected BaseCommand(string name, string description, CommonCommandServices services) : base(name, description)
