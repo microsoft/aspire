@@ -196,7 +196,19 @@ internal static partial class AutomaticLogFiles
         // session can still be active after a week without writes.
         var cutoff = DateTime.UtcNow - s_unmarkedLogRetention;
         var completedDirectory = GetCompletedDirectory(logsDirectory);
-        if (!TryGetPruneCandidates(logsDirectory, completedDirectory, cutoff, RetainedLogFileCount + maxDeletes, maxExaminedFiles, cancellationToken, out var candidates))
+
+        // Reading the marker names once turns the marker check for each log, and the log check for each marker,
+        // into set lookups instead of filesystem calls.
+        var unmatchedMarkerNames = ReadCompletionMarkerNames(completedDirectory, maxExaminedFiles, cancellationToken);
+        if (!TryGetPruneCandidates(
+            logsDirectory,
+            unmatchedMarkerNames,
+            cutoff,
+            RetainedLogFileCount + maxDeletes,
+            maxExaminedFiles,
+            cancellationToken,
+            out var candidates,
+            out var examinedAllLogs))
         {
             return;
         }
@@ -221,12 +233,64 @@ internal static partial class AutomaticLogFiles
             }
         }
 
-        // Remove markers whose logs were deleted elsewhere, such as by a user or by a sweep that stopped early.
-        DeleteMarkers(
-            completedDirectory,
-            marker => IsCompletionMarkerForMissingLog(logsDirectory, marker),
-            maxExaminedFiles,
-            cancellationToken);
+        // When every log was examined, the markers left unmatched belong to logs deleted elsewhere, such as by a user
+        // or by a sweep that stopped before removing the marker. After a partial scan, an unmatched marker can belong
+        // to a log that wasn't examined, so cleanup waits for a sweep that examines every log.
+        if (examinedAllLogs)
+        {
+            DeleteOrphanedMarkers(completedDirectory, unmatchedMarkerNames, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Reads the names of up to <paramref name="maxMarkers"/> completion markers for generated logs.
+    /// </summary>
+    /// <remarks>
+    /// A log whose marker isn't read, because it is beyond the limit or was written after this read, is treated as
+    /// unmarked for the sweep. That only delays pruning it, because an unmarked log is kept until it ages past the
+    /// unmarked retention period.
+    /// </remarks>
+    private static HashSet<string> ReadCompletionMarkerNames(string completedDirectory, int maxMarkers, CancellationToken cancellationToken)
+    {
+        var markerNames = new HashSet<string>(StringComparer.Ordinal);
+        var examinedCount = 0;
+        try
+        {
+            foreach (var markerPath in Directory.EnumerateFiles(completedDirectory, "cli_*.log", s_retentionEnumerationOptions))
+            {
+                if (cancellationToken.IsCancellationRequested || ++examinedCount > maxMarkers)
+                {
+                    break;
+                }
+
+                var markerName = Path.GetFileName(markerPath);
+                if (IsGeneratedLogFileName(markerName))
+                {
+                    markerNames.Add(markerName);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is DirectoryNotFoundException or IOException or UnauthorizedAccessException)
+        {
+            // Keep the names read so far. Logs whose markers weren't read are treated as unmarked.
+        }
+
+        return markerNames;
+    }
+
+    // Deleting a marker whose log still exists is harmless: the log is then treated as unmarked and kept until it
+    // ages past the unmarked retention period. That is why the log isn't checked again before deleting its marker.
+    private static void DeleteOrphanedMarkers(string completedDirectory, HashSet<string> markerNames, CancellationToken cancellationToken)
+    {
+        foreach (var markerName in markerNames)
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            TryDeleteFile(Path.Combine(completedDirectory, markerName));
+        }
     }
 
     /// <summary>
@@ -248,17 +312,23 @@ internal static partial class AutomaticLogFiles
     /// Ineligible logs still count toward <paramref name="maxExaminedFiles"/>. When they fill the examined limit, a
     /// sweep deletes nothing until those logs complete or age past the unmarked retention period.
     /// </para>
+    /// <para>
+    /// Each examined log's name is removed from <paramref name="unmatchedMarkerNames"/>, leaving the markers that
+    /// have no examined log.
+    /// </para>
     /// </remarks>
     private static bool TryGetPruneCandidates(
         string logsDirectory,
-        string completedDirectory,
+        HashSet<string> unmatchedMarkerNames,
         DateTime cutoff,
         int maxCandidates,
         int maxExaminedFiles,
         CancellationToken cancellationToken,
-        out List<(FileInfo File, PrunePriority Priority)> candidates)
+        out List<(FileInfo File, PrunePriority Priority)> candidates,
+        out bool examinedAllLogs)
     {
         candidates = [];
+        examinedAllLogs = false;
         var examinedCount = 0;
 
         try
@@ -278,10 +348,10 @@ internal static partial class AutomaticLogFiles
 
                 // Enumeration populates the file's metadata, so this check doesn't read the log's attributes again.
                 // Eligibility is decided only here and isn't re-checked before deleting, which saves a filesystem
-                // call per deleted log. An old unmarked log that a quiet detached session writes to again between
-                // this check and its deletion is still deleted. The window is a few seconds at most, so this is
-                // accepted as unlikely.
-                if (!IsGeneratedLogFileName(file.Name) || !IsEligibleForPruning(file, completedDirectory, cutoff))
+                // call per deleted log. An old unmarked log that a quiet detached session writes to again before
+                // the sweep deletes it is still deleted. This is accepted as unlikely.
+                var hasCompletionMarker = unmatchedMarkerNames.Remove(file.Name);
+                if (!IsGeneratedLogFileName(file.Name) || !IsEligibleForPruning(file, hasCompletionMarker, cutoff))
                 {
                     continue;
                 }
@@ -299,6 +369,7 @@ internal static partial class AutomaticLogFiles
             return false;
         }
 
+        examinedAllLogs = examinedCount <= maxExaminedFiles && candidates.Count < maxCandidates;
         candidates.Sort(static (left, right) => left.Priority.CompareTo(right.Priority));
         return true;
     }
@@ -404,16 +475,14 @@ internal static partial class AutomaticLogFiles
         return deletedCount;
     }
 
-    // Uses the file's cached metadata. The timestamp checks run before the marker lookup so an old log doesn't
-    // need another filesystem call.
-    private static bool IsEligibleForPruning(FileInfo file, string completedDirectory, DateTime cutoff)
+    // Uses the file's metadata cached by enumeration.
+    private static bool IsEligibleForPruning(FileInfo file, bool hasCompletionMarker, DateTime cutoff)
     {
         try
         {
             // A recent generated name keeps an unmarked log out of pruning even if its filesystem timestamp was backdated.
             return file.Exists
-                && ((file.LastWriteTimeUtc <= cutoff && !HasRecentLogNameTimestamp(file.Name, cutoff))
-                    || File.Exists(Path.Combine(completedDirectory, file.Name)));
+                && (hasCompletionMarker || (file.LastWriteTimeUtc <= cutoff && !HasRecentLogNameTimestamp(file.Name, cutoff)));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -101,6 +101,21 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public void Prune_KeepsMarkersOfLogsNotExaminedBySweep()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logsDirectory = workspace.CreateDirectory("logs").FullName;
+        CreateOldLogFiles(logsDirectory, 1010);
+
+        // The sweep stops once it finds 1,005 eligible logs, so five logs and their markers aren't examined.
+        AutomaticLogFiles.Prune(logsDirectory, maxDeletes: 5, maxExaminedFiles: int.MaxValue, CancellationToken.None);
+
+        var remainingPaths = Directory.GetFiles(logsDirectory, "cli_*.log");
+        Assert.Equal(1005, remainingPaths.Length);
+        Assert.All(remainingPaths, path => Assert.True(File.Exists(AutomaticLogFiles.GetCompletionMarkerPath(logsDirectory, path))));
+    }
+
+    [Fact]
     public void Prune_ContinuesPastUndeletableOldestLog()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Open files can be unlinked on Unix.");
