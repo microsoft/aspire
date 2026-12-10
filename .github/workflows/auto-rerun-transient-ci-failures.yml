@@ -132,7 +132,9 @@ jobs:
   # Start the agentic analysis of a failed pull-request CI run. analyze-ci-failure cannot use
   # workflow_run for pull-request runs: gh-aw strict mode requires a positive branch scope and
   # pull-request head branches can have any name. 'shadow' analyzes and reports only; 'enforce'
-  # also lets the analysis retry the run and comment on the pull request.
+  # also lets the analysis retry the run and comment on the pull request. Attempts up to
+  # PullRequestRetryPolicy.MaxAutomaticRetries + 1 are analyzed, so the final automatic attempt
+  # still gets a report comment; later attempts come from manual reruns and are not analyzed.
   dispatch-pr-analysis:
     name: Dispatch pull-request failure analysis
     if: >-

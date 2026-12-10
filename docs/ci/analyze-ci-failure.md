@@ -605,6 +605,9 @@ The analyzer cannot cover a run whose analysis was never admitted (for example a
 skipped activation), is cancelled, or whose threat detection failed. The
 auto-rerun workflow hands automatic PR retries to the analyzer only when its
 `dispatch-pr-analysis` job succeeded; when the dispatch fails it keeps the retry.
+The job analyzes attempts up to `MaxAutomaticRetries` + 1, so the last automatic
+attempt still gets a report. Later attempts come from manual reruns and are not
+analyzed; the auto-rerun attempt cap already declines to retry them.
 
 IDs enter HTTP requests as canonical endpoint text, without JavaScript conversion.
 Manual workflow inputs use strings.

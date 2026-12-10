@@ -2,9 +2,11 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Net;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using AnalyzeCiFailure;
 using Aspire.TestTools;
+using Aspire.TestUtilities;
 using Infrastructure.Tests.TestServices;
 using Xunit;
 
@@ -30,6 +32,30 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.Equal(retry, decision.Retry);
         Assert.Equal(retry ? attempt : 0, decision.RetryNumber);
         Assert.NotEmpty(decision.Reason);
+    }
+
+    [Fact]
+    [RequiresTools(["node"])]
+    public async Task PullRequestRetryPolicyAndAutoRerunWorkflowShareTheAutomaticRetryCap()
+    {
+        // When analysis cannot decide, the auto-rerun workflow's own cap decides the retry instead, so both caps
+        // must agree for the same attempts.
+        int[] attempts = [1, 2, 3, 4];
+        var common = Path.Combine(RepoRoot.Path, ".github", "workflows", "auto-rerun", "common.js");
+        var result = await RunProcessAsync(
+            "node",
+            [
+                "-e",
+                "const common = require(process.argv[1]); process.stdout.write(JSON.stringify(JSON.parse(process.argv[2])" +
+                    ".map(runAttempt => common.computeRerunEligibility({ runAttempt, forceRerunAll: true }))));",
+                common,
+                JsonSerializer.Serialize(attempts),
+            ]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(
+            attempts.Select(attempt => PullRequestRetryPolicy.Decide(AnalysisVerdict.TransientInfrastructure, attempt).Retry),
+            JsonSerializer.Deserialize<bool[]>(_lastStandardOutput));
     }
 
     [Theory]

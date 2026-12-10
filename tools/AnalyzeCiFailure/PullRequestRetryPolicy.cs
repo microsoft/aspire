@@ -14,7 +14,8 @@ internal static class PullRequestRetryPolicy
 {
     /// <summary>
     /// Automatic retries per run. Attempts 1 and 2 may be retried, so attempt 3 is the last automatic attempt.
-    /// This matches <c>defaultMaxRunAttempt</c> in <c>.github/workflows/auto-rerun/common.js</c>.
+    /// This matches <c>defaultMaxRunAttempt</c> in <c>.github/workflows/auto-rerun/common.js</c>, and
+    /// <c>dispatch-pr-analysis</c> in <c>auto-rerun-transient-ci-failures.yml</c> analyzes attempts up to this value plus one.
     /// </summary>
     internal const int MaxAutomaticRetries = 2;
 

@@ -61,7 +61,9 @@ async function analyze({ github, core, context, runId, expectedRunAttempt, dryRu
         context.eventName === 'workflow_run' &&
         String(pullRequestAnalysisMode).toLowerCase() === 'enforce';
     const handedOffToAnalysis = analysisEnforced && pullRequestAnalysisDispatchResult === 'success';
-    if (analysisEnforced && !handedOffToAnalysis) {
+    // In enforce mode, dispatch-pr-analysis is skipped only past the automatic retry cap. This workflow's own
+    // attempt cap then declines the retry, so only a dispatch that ran and did not succeed is unexpected.
+    if (analysisEnforced && !handedOffToAnalysis && pullRequestAnalysisDispatchResult !== 'skipped') {
         core.warning(`The Analyze CI Failure workflow was not dispatched (result: ${pullRequestAnalysisDispatchResult || 'unknown'}). ` +
             'This workflow keeps ownership of the automatic pull-request retry.');
     }

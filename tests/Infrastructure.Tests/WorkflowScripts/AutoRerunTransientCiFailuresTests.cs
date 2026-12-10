@@ -220,7 +220,7 @@ public sealed class AutoRerunTransientCiFailuresTests : IDisposable
             result.GetProperty("messages").EnumerateArray().Any(m =>
                 m.GetString() == "Automatic pull-request retries are decided by the Analyze CI Failure workflow. No jobs were rerun."));
         Assert.Equal(
-            eventName == "workflow_run" && pullRequestAnalysisMode == "enforce" && !expectedHandoff,
+            eventName == "workflow_run" && pullRequestAnalysisMode == "enforce" && pullRequestAnalysisDispatchResult == "failure",
             result.GetProperty("messages").EnumerateArray().Any(m =>
                 m.GetString() == $"The Analyze CI Failure workflow was not dispatched (result: {pullRequestAnalysisDispatchResult}). " +
                     "This workflow keeps ownership of the automatic pull-request retry."));
