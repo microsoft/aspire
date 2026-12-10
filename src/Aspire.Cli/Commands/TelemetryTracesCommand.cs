@@ -418,7 +418,7 @@ internal sealed class TelemetryTracesCommand : BaseCommand
             var rootResource = summary.RootSpan?.Source ?? "";
             var resourceColor = _resourceColorMap.GetColor(rootResource);
             var traceLink = TelemetryCommandHelpers.FormatTraceLink(InteractionService, rowLinkDashboardUrl, summary.TraceId, OtlpHelpers.ToShortenedId(summary.TraceId));
-            var title = FormatHelpers.TruncateText(summary.Title ?? "", MaxSpanNameLength, "...").EscapeMarkup();
+            var title = FormatSingleLine(summary.Title.AsSpan(), MaxSpanNameLength).EscapeMarkup();
             var spanCount = string.Format(
                 CultureInfo.CurrentCulture,
                 summary.SpanCount == 1 ? TelemetryCommandStrings.TraceSummarySpanCountOne : TelemetryCommandStrings.TraceSummarySpanCount,
@@ -459,7 +459,7 @@ internal sealed class TelemetryTracesCommand : BaseCommand
             var destination = span.Destination is { } destinationName
                 ? $" → [{_resourceColorMap.GetColor(destinationName)}]{destinationName.EscapeMarkup()}[/]"
                 : "";
-            var name = FormatHelpers.TruncateText(span.Name ?? "", MaxSpanNameLength, "...").EscapeMarkup();
+            var name = FormatSingleLine(span.Name.AsSpan(), MaxSpanNameLength).EscapeMarkup();
             var duration = FormatDuration(span.Duration) is { Length: > 0 } durationText ? $"[dim]{durationText}[/]" : "";
             var httpStatus = span.HttpStatus is { Length: > 0 } status ? $"[dim]{status.EscapeMarkup()}[/]" : "";
             var statusMessage = span.StatusMessage is { Length: > 0 } message
@@ -634,10 +634,11 @@ internal sealed class TelemetryTracesCommand : BaseCommand
     }
 
     /// <summary>
-    /// Renders text such as a database query or an exception message on one line by escaping control characters
-    /// and truncating it without changing the text's internal spaces.
+    /// Renders a span detail such as a database query or an exception message on one line.
     /// </summary>
-    private static string FormatSingleLine(string text)
+    private static string FormatSingleLine(string text) => FormatSingleLine(text.AsSpan().Trim(), MaxSingleLineTextLength);
+
+    private static string FormatSingleLine(ReadOnlySpan<char> text, int maxLength)
     {
         // Queries are commonly multi-line and indented, and literals can contain significant spaces, e.g.
         //   SELECT o."Id", o."Total"
@@ -647,40 +648,38 @@ internal sealed class TelemetryTracesCommand : BaseCommand
         //   SELECT o."Id", o."Total"\n    FROM "Orders" AS o\n    WHERE o."Name" = 'a  b'
         // Spaces are kept exactly so quoted values are not altered. Use short escapes for CR, LF and tab,
         // and escape other controls (e.g. ESC as \u001B) because Spectre markup escaping does not protect the terminal.
-        // Trim leading and trailing whitespace of the whole query to avoid escape noise.
-        var trimmed = text.AsSpan().Trim();
-
-        // Lengths are measured in UTF-16 code units, but the query is walked one Unicode scalar
+        // Lengths are measured in UTF-16 code units, but the text is walked one Unicode scalar
         // value at a time so a non-BMP character (e.g. an emoji) is kept or dropped as a whole
         // surrogate pair.
         var escapedLength = 0;
-        foreach (var rune in trimmed.EnumerateRunes())
+        foreach (var rune in text.EnumerateRunes())
         {
             escapedLength += GetEscape(rune)?.Length ?? rune.Utf16SequenceLength;
-            if (escapedLength > MaxSingleLineTextLength)
+            if (escapedLength > maxLength)
             {
                 break;
             }
         }
 
-        var maxLength = escapedLength > MaxSingleLineTextLength ? MaxSingleLineTextLength - 3 : escapedLength;
-        var builder = new StringBuilder(MaxSingleLineTextLength);
+        var truncated = escapedLength > maxLength;
+        var contentLength = truncated ? maxLength - 3 : escapedLength;
+        var builder = new StringBuilder(maxLength);
         var position = 0;
-        foreach (var rune in trimmed.EnumerateRunes())
+        foreach (var rune in text.EnumerateRunes())
         {
             var escape = GetEscape(rune);
             var length = escape?.Length ?? rune.Utf16SequenceLength;
 
             // Stop before a whole scalar value or escape that does not fit, so truncation never
             // leaves a dangling backslash from a split escape sequence or an unpaired surrogate.
-            if (builder.Length + length > maxLength)
+            if (builder.Length + length > contentLength)
             {
                 break;
             }
 
             if (escape is null)
             {
-                builder.Append(trimmed.Slice(position, rune.Utf16SequenceLength));
+                builder.Append(text.Slice(position, rune.Utf16SequenceLength));
             }
             else
             {
@@ -690,7 +689,7 @@ internal sealed class TelemetryTracesCommand : BaseCommand
             position += rune.Utf16SequenceLength;
         }
 
-        if (escapedLength > MaxSingleLineTextLength)
+        if (truncated)
         {
             builder.Append("...");
         }

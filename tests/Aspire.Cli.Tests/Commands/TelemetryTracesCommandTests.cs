@@ -1065,6 +1065,42 @@ public class TelemetryTracesCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task TelemetryTracesCommand_SummaryView_TextOutput_KeepsSpanNamesOnOneLine()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var response = CreateSummaryTraceResponse();
+        var spans = response.Data!.ResourceSpans!
+            .SelectMany(resource => resource.ScopeSpans!)
+            .SelectMany(scope => scope.Spans!)
+            .ToDictionary(span => span.SpanId!);
+        var longNamePrefix = new string('x', 46);
+        spans["1000000000000001"].Name = "GET\n/orders\u001B";
+        spans["2000000000000001"].Name = "SELECT\r\nFROM [orders]";
+        spans["2000000000000002"].Name = longNamePrefix + "\nUPDATE";
+        var tracesJson = JsonSerializer.Serialize(response, OtlpJsonSerializerContext.Default.TelemetryApiResponse);
+        using var provider = CreateSummaryTraceServices(workspace, outputWriter, tracesJson: tracesJson);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var exitCode = await command.Parse("otel traces --view summary").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(
+            [
+                @"15:00:00.000 frontend: GET\n/orders\u001B 0af7651 1.2s 4 spans ERR",
+                "  Resources: frontend, api",
+                @"  Root:      1000000 frontend: GET\n/orders\u001B ERR 1.2s 500 Internal Server Error",
+                @"  Slowest:   2000000 api: SELECT\r\nFROM [orders] OK 0.9s",
+                "               SELECT * FROM orders WHERE customer_id = $1",
+                $"  Failed:    2000000 api: {longNamePrefix}... ERR 70ms permission denied",
+                "               UPDATE orders SET status = 'seen'",
+                "               Npgsql.PostgresException: 25006: cannot execute UPDATE in a read-only transaction",
+                "Showing 1 of 1 traces"
+            ],
+            outputWriter.Logs.SkipWhile(line => !line.StartsWith("15:00:00.000 ", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public async Task TelemetryTracesCommand_SummaryView_TextOutput_EscapesControlCharacters()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
