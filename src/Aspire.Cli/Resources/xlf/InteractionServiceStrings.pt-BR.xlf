@@ -177,6 +177,11 @@
         <target state="translated">A opção {0} deve ser especificada durante a execução no modo não interativo.</target>
         <note>{0} is the option/argument display name like '--publisher' or '&lt;integration&gt;'</note>
       </trans-unit>
+      <trans-unit id="NonInteractiveRequiredInputNotProvided">
+        <source>Required input {0} was not provided in non-interactive mode.</source>
+        <target state="new">Required input {0} was not provided in non-interactive mode.</target>
+        <note>{0} is the name of the required input, such as '--publisher' or 'template'.</note>
+      </trans-unit>
       <trans-unit id="OpenAppHostLog">
         <source>Open AppHost Log</source>
         <target state="translated">Abrir Log do AppHost</target>
@@ -292,10 +297,29 @@
         <target state="translated">Ver logs em {0}</target>
         <note>{0} is the log file path</note>
       </trans-unit>
+      <trans-unit id="SelectAppHostLanguage">
+        <source>Which language would you like to use?</source>
+        <target state="new">Which language would you like to use?</target>
+        <note />
+      </trans-unit>
       <trans-unit id="SelectAppHostToUse">
         <source>Select an AppHost to use:</source>
         <target state="translated">Selecione um AppHost a ser usado:</target>
         <note />
+      </trans-unit>
+      <trans-unit id="SelectionPromptUnavailableForChoice">
+        <source>Cannot show the selection prompt: {0}
+Rerun in an interactive terminal with ANSI support.</source>
+        <target state="new">Cannot show the selection prompt: {0}
+Rerun in an interactive terminal with ANSI support.</target>
+        <note>{0} is the text of the selection prompt that could not be shown.</note>
+      </trans-unit>
+      <trans-unit id="SelectionPromptUnavailableWithAlternative">
+        <source>Cannot show the selection prompt: {0}
+Use {1} or rerun in an interactive terminal with ANSI support.</source>
+        <target state="new">Cannot show the selection prompt: {0}
+Use {1} or rerun in an interactive terminal with ANSI support.</target>
+        <note>{0} is the text of the selection prompt. {1} is a command-line example that skips the prompt and should not be translated.</note>
       </trans-unit>
       <trans-unit id="SpecifiedProjectFileNotAppHostProject">
         <source>The specified project file is not an Aspire AppHost project.</source>

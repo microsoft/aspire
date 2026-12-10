@@ -19,6 +19,7 @@ internal sealed class TestInteractionService : IInteractionService
     public ConsoleOutput Console { get; set; }
 
     public bool SupportsLinks { get; set; }
+    public bool SupportsSelectionPrompts { get; set; } = true;
 
     // Callback hooks
     public Action<string>? DisplaySubtleMessageCallback { get; set; }
@@ -300,6 +301,9 @@ internal sealed class TestInteractionService : IInteractionService
 
         DisplayErrorCallback?.Invoke(errorMessage);
     }
+
+    public void DisplayWarning(string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
+        => DisplayMessage(KnownEmojis.PoliceCarLight, message, allowMarkup, consoleOverride);
 
     public void DisplayMessage(KnownEmoji emoji, string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
     {

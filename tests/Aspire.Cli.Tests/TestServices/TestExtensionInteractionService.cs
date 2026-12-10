@@ -17,6 +17,7 @@ internal sealed class TestExtensionInteractionService(IServiceProvider servicePr
 
     public ConsoleOutput Console { get; set; }
     public bool SupportsLinks { get; set; }
+    public bool SupportsSelectionPrompts => true;
     public Action<string>? DisplayErrorCallback { get; set; }
     public Action<string>? DisplaySubtleMessageCallback { get; set; }
     public Action<string>? DisplayConsoleWriteLineMessage { get; set; }
@@ -136,6 +137,9 @@ internal sealed class TestExtensionInteractionService(IServiceProvider servicePr
         }
         DisplayErrorCallback?.Invoke(errorMessage);
     }
+
+    public void DisplayWarning(string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
+        => DisplayMessage(KnownEmojis.PoliceCarLight, message, allowMarkup, consoleOverride);
 
     public void DisplayMessage(KnownEmoji emoji, string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
     {

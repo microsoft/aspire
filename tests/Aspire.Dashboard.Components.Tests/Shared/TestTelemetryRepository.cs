@@ -4,6 +4,7 @@
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
+using Microsoft.Extensions.Logging;
 
 namespace Aspire.Dashboard.Components.Tests.Shared;
 
@@ -55,6 +56,7 @@ internal sealed class TestTelemetryRepository(ITelemetryRepository inner) : ITel
     public Task<PagedResult<OtlpLogEntry>> GetLogsAsync(GetLogsContext context, CancellationToken cancellationToken) => inner.GetLogsAsync(context, cancellationToken);
     public Task<PagedResult<LogSummary>> GetLogSummariesAsync(GetLogsContext context, CancellationToken cancellationToken) =>
         GetLogSummariesAsyncHandler?.Invoke(context, cancellationToken) ?? inner.GetLogSummariesAsync(context, cancellationToken);
+    public Task<Dictionary<LogLevel, int>> GetLogLevelCountsAsync(GetLogsContext context, CancellationToken cancellationToken) => inner.GetLogLevelCountsAsync(context, cancellationToken);
     public Task<OverviewLogs> GetOverviewLogsAsync(List<ResourceKey> resourceKeys, int recentCount, bool errorsOnly, CancellationToken cancellationToken) =>
         GetOverviewLogsAsyncHandler?.Invoke(resourceKeys, recentCount, errorsOnly, cancellationToken) ?? inner.GetOverviewLogsAsync(resourceKeys, recentCount, errorsOnly, cancellationToken);
     public OtlpLogEntry? GetLog(long logId) => inner.GetLog(logId);
