@@ -212,39 +212,4 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.Contains("Option '--run-id' is required", result.Output, StringComparison.Ordinal);
         Assert.False(File.Exists(Path.Combine(_workspace.Path, "workflow-output")));
     }
-
-    [Theory]
-    [InlineData("""{"items":[]}""")]
-    [InlineData("""{"items":[{"type":"publish_data"}]}""")]
-    public async Task CSharpRerunReportsNoRequestsWithoutReadingProposal(string json)
-    {
-        var output = Path.Combine(_workspace.Path, "agent-output.json");
-        await File.WriteAllTextAsync(output, json);
-
-        var result = await RunValidatorCommandAsync(
-            ["workflow", "rerun", "--repo", "microsoft/aspire", "--analysis-dir", _workspace.Path, "--working-dir", _workspace.Path],
-            new Dictionary<string, string> { ["GH_AW_AGENT_OUTPUT"] = output, ["ENABLE_RERUN"] = "true" });
-
-        Assert.Equal(0, result.ExitCode);
-        Assert.Contains("No rerun_failed_jobs", result.Output, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("""{"items":null}""")]
-    [InlineData("""{"items":[],"it\u0065ms":[]}""")]
-    [InlineData("""{"items":[null]}""")]
-    [InlineData("""{"items":[{}]}""")]
-    [InlineData("""{"items":[{"type":1}]}""")]
-    public async Task CSharpRerunRejectsMalformedOutputEnvelope(string json)
-    {
-        var output = Path.Combine(_workspace.Path, "agent-output.json");
-        await File.WriteAllTextAsync(output, json);
-
-        var result = await RunValidatorCommandAsync(
-            ["workflow", "rerun", "--repo", "microsoft/aspire", "--analysis-dir", _workspace.Path, "--working-dir", _workspace.Path],
-            new Dictionary<string, string> { ["GH_AW_AGENT_OUTPUT"] = output, ["ENABLE_RERUN"] = "true" });
-
-        Assert.Equal(1, result.ExitCode);
-        Assert.Contains("::error::", result.Output, StringComparison.Ordinal);
-    }
 }

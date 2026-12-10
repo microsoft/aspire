@@ -43,10 +43,11 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         => args.Count > index ? long.Parse(args[index], CultureInfo.InvariantCulture) : fallback;
 
     private static Task<CommandResult> RunCommentRendererAsync(IReadOnlyList<string> args)
-        => RunFunctionAsync(() => PrCommentRenderer.Render(
+        => RunFunctionAsync(() => PrCommentRenderer.RenderFinalReport(
             CiFailureJson.ReadContract<AnalysisReport>(args[0])!,
             CiFailureJson.ReadContract<WorkflowJob[]>(args[1])!,
-            args[2]));
+            args[2],
+            new PrCommentDetails()));
 
     private static Task<CommandResult> RunIssueRendererAsync(IReadOnlyList<string> args)
         => RunFunctionAsync(

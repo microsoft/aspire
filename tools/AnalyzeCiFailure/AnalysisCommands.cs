@@ -275,25 +275,19 @@ internal static class AnalysisCommands
 
     private static Command CreateWorkflowCommand(Func<GitHubApiClient> createGitHubClient)
     {
-        var group = new Command("workflow", "Run GitHub Actions completion checks and rerun authorization.");
+        var group = new Command("workflow", "Run GitHub Actions completion checks and the pull-request fallback.");
         var gate = new Command("check-completion", "Check that known relevant failures reached an accepted terminal outcome using collection and publication job results.");
         gate.Aliases.Add("require-publication");
-        var rerun = new Command("rerun", "Validate fresh evidence and authorize the requested rerun.");
+        var fallback = new Command("pr-fallback", "Retry once or explain a failed pull-request run whose analysis was not published.");
         var workingDirectory = CommandLineOptions.CreateSingleUseStringOption("--working-dir", "Repository checkout directory used for relative paths and subprocesses. Defaults to the current directory.");
         var repository = CommandLineOptions.CreateSingleUseStringOption("--repo", "Repository in owner/name form.");
         repository.Required = true;
-        var analysisDirectory = CommandLineOptions.CreateSingleUseStringOption("--analysis-dir", "Directory containing the downloaded proposal.");
-        analysisDirectory.Required = true;
-        var evidenceDirectory = CommandLineOptions.CreateSingleUseStringOption("--evidence-dir", "Directory containing independently collected evidence.");
-        evidenceDirectory.Required = true;
-        foreach (var command in new[] { gate, rerun })
+        foreach (var command in new[] { gate, fallback })
         {
             command.Options.Add(workingDirectory);
             group.Subcommands.Add(command);
         }
-        rerun.Options.Add(repository);
-        rerun.Options.Add(analysisDirectory);
-        rerun.Options.Add(evidenceDirectory);
+        fallback.Options.Add(repository);
         gate.SetAction((result, ct) => AnalysisCommands.ExecuteAsync(
             result.GetValue(workingDirectory),
             _ =>
@@ -306,20 +300,16 @@ internal static class AnalysisCommands
                 Environment.GetEnvironmentVariable("COLLECTION_RESULT"));
             return Task.FromResult(result: 0);
         }));
-        rerun.SetAction((result, ct) => AnalysisCommands.ExecuteAsync(
+        fallback.SetAction((result, ct) => AnalysisCommands.ExecuteAsync(
             result.GetValue(workingDirectory),
-            async directory =>
+            async _ =>
             {
                 using var github = createGitHubClient();
-                return await AnalysisRerunner.RunAsync(
-                    directory,
-                    AnalysisCommands.GetEvidencePaths(result.GetValue(evidenceDirectory), directory),
+                return await PullRequestFallback.RunAsync(
                     result.GetValue(repository)!,
-                    Path.GetFullPath(result.GetValue(analysisDirectory)!, directory),
                     github,
                     ct);
             }));
         return group;
     }
-
 }

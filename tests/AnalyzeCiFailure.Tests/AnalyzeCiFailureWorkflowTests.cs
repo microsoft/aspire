@@ -576,7 +576,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests(ITestOutputHelper outp
     [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsMismatchedTrustedScope()
     {
-        await WriteGroupedFixtureAsync();
+        await WriteGroupedFixtureAsync(pullRequest: true);
         var (evidence, proposal) = AnalyzeCiFailureFixtures.Read(_workspace.Path);
         evidence = evidence with { Run = evidence.Run with { Scope = AnalyzeCiFailure.RunScope.Main } };
         var result = await RunStrictValidationAsync(AnalyzeCiFailure.TransientJson.Write(evidence), AnalyzeCiFailure.TransientJson.Write(proposal));
@@ -1849,10 +1849,10 @@ public sealed partial class AnalyzeCiFailureWorkflowTests(ITestOutputHelper outp
     }
 
     [Theory]
-    [InlineData("Forged job name", "- ` Tests.Flaky `")]
+    [InlineData("Forged job name", "- ` Tests.Flaky ` (flaky)")]
     [InlineData(
         "Build and Test (ubuntu-latest)",
-        "- ` Tests.Flaky ` in job ` Build and Test (ubuntu-latest) `")]
+        "- ` Tests.Flaky ` in job ` Build and Test (ubuntu-latest) ` (flaky)")]
     [RequiresTools(["bash", "jq"])]
     public async Task CommentRendererDisplaysOnlyTrustedFailedTestJobName(
         string reportedJobName,
@@ -1951,7 +1951,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests(ITestOutputHelper outp
             result.Output.Split('\n').Where(line => line.StartsWith("- `", StringComparison.Ordinal)),
             line => Assert.Equal("- ` Tests ` — ` Known intermittent signature ` (flaky-test)", line),
             line => Assert.Equal("- ` Infrastructure ` — ` Runner disconnected ` (transient-infra)", line),
-            line => Assert.Equal("- ` Tests.Flaky ` in job ` Tests `", line));
+            line => Assert.Equal("- ` Tests.Flaky ` in job ` Tests ` (flaky)", line));
         Assert.Contains("**Standard Output** (sensitive values redacted):", result.Output, StringComparison.Ordinal);
         Assert.Contains("        stdout", result.Output, StringComparison.Ordinal);
         Assert.Contains("**Standard Error** (sensitive values redacted):", result.Output, StringComparison.Ordinal);
@@ -4602,7 +4602,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests(ITestOutputHelper outp
             result.Output,
             StringComparison.Ordinal);
         Assert.Contains(
-            "  - **Why likely flaky**: ` [test reason](https://evil.example) `",
+            "  - **Reason**: ` [test reason](https://evil.example) `",
             result.Output,
             StringComparison.Ordinal);
     }
@@ -5332,8 +5332,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests(ITestOutputHelper outp
     {
         if (arguments.Count == 0 || arguments.Contains("--evidence-dir") || arguments.Contains("--help") ||
             arguments[^1].StartsWith("--", StringComparison.Ordinal) ||
-            !(arguments[0] is "validate" or "publish" or "replay" ||
-                arguments.Count > 1 && arguments[0] == "workflow" && arguments[1] == "rerun"))
+            arguments[0] is not ("validate" or "publish" or "replay"))
         {
             return arguments;
         }

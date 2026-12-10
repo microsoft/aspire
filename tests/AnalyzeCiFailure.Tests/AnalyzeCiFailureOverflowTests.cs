@@ -240,17 +240,16 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         }
     }
 
-    [Theory]
-    [InlineData(10, false)]
-    [InlineData(11, true)]
-    public void AggregatePrValidationUsesCompactRenderingBeforeTheCommentBudget(int causeCount, bool accepted)
+    [Fact]
+    public void PrFinalReportDropsTestOutputBeforeExceedingTheCommentBudget()
     {
+        const int testCount = 11;
         var evidence = AnalyzeCiFailureFixtures.CreateEvidence(RunScope.PullRequest);
         evidence = evidence with
         {
             TestEvidence = evidence.TestEvidence with
             {
-                Failures = Enumerable.Range(1, causeCount).Select(index => new CollectedTestFailure
+                Failures = Enumerable.Range(1, testCount).Select(index => new CollectedTestFailure
                 {
                     Ref = $"test-{index}", JobId = 123, Name = $"Tests.Case{index}", DisplayName = $"Tests.Case{index}",
                     Diagnostics = new CollectedDiagnostics
@@ -278,15 +277,19 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             }).ToImmutableArray(),
         };
 
-        if (!accepted)
-        {
-            var error = Assert.Throws<ValidationException>(() => AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire"));
-            Assert.Contains("65000-byte", error.Message, StringComparison.Ordinal);
-            return;
-        }
         var result = AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire");
-        var comment = PrCommentRenderer.Render(result.Report, result.Evidence.Jobs, result.Run.Url);
-        Assert.Contains("11 independent causes", comment, StringComparison.Ordinal);
-        Assert.Equal(11, result.Report.Tests.Length);
+        var comment = PrCommentRenderer.RenderFinalReport(
+            result.Report,
+            result.Evidence.Jobs,
+            result.Run.Url,
+            PrCommentDetails.From(result, "**Not retried automatically**: retry limit reached."));
+
+        // Eleven tests with 9,000 characters of output each cannot fit at full detail, so the report keeps
+        // every test's error and reason but omits captured output.
+        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(comment), 1, 65000);
+        Assert.Equal(testCount, comment.Split("Intermittent timeout", StringSplitOptions.None).Length - 1);
+        Assert.Equal(testCount, comment.Split("Independent timeout evidence", StringSplitOptions.None).Length - 1);
+        Assert.DoesNotContain("Standard Output", comment, StringComparison.Ordinal);
+        Assert.Contains("**Not retried automatically**: retry limit reached.", comment, StringComparison.Ordinal);
     }
 }

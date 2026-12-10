@@ -177,12 +177,19 @@ internal sealed partial class AnalysisValidator
             capturedJobs);
         ValidateCommentBudget(acceptedReport, run, runEvidence);
 
+        var summary = proposal.Summary is { } proposedSummary
+            ? DiagnosticTextSanitizer.Sanitize(proposedSummary, limit: MaximumSummaryLength).Trim()
+            : null;
         return new ValidatedAnalysis(acceptedReport, run, jobs, causes, collectedTests, runEvidence)
         {
             Bundle = evidence,
             CapturedPublication = PublicationEvidence.FromBundle(evidence),
+            Summary = string.IsNullOrEmpty(summary) ? null : summary,
         };
     }
+
+    internal const int MaximumSummaryLength = 200;
+    internal const int MaximumErrorExcerptLength = 500;
 
     private static FailureCause BindCause(ProposedCause proposal, EvidenceBundle evidence, ImmutableArray<TestFailureEvidence> tests)
     {
@@ -338,9 +345,10 @@ internal sealed partial class AnalysisValidator
     {
         if (run.Scope == RunScope.PullRequest && PositivePullRequestNumberRegex().IsMatch(run.PrNumbers))
         {
-            ValidationRules.RequireCommentBudget(Encoding.UTF8.GetByteCount(PrCommentRenderer.Render(
+            // The final report sheds diagnostics to fit the budget; validation requires the smallest form to fit.
+            ValidationRules.RequireCommentBudget(Encoding.UTF8.GetByteCount(PrCommentRenderer.RenderMinimalReport(
                 report,
-                evidence.Jobs.Select(job => job with { Name = DiagnosticTextSanitizer.Sanitize(job.Name!, limit: 500) }),
+                evidence.Jobs,
                 run.Url)));
         }
     }

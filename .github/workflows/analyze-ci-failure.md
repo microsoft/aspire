@@ -6,10 +6,12 @@ description: |
   main repository breaks create a dedicated issue.
 
 on:
+  # Main-branch CI runs arrive here directly. Failed pull-request CI runs are dispatched by
+  # auto-rerun-transient-ci-failures.yml, because strict mode requires a positive branch scope for
+  # workflow_run and pull-request head branches can have any name.
   workflow_run:
     workflows: ["CI"]
     types: [completed]
-    # Only analyze main builds while the workflow is being validated.
     branches: [main]
   workflow_dispatch:
     inputs:
@@ -17,6 +19,18 @@ on:
         description: "CI workflow run ID to analyze"
         required: true
         type: string
+      run_attempt:
+        description: "CI run attempt to analyze. Omit to analyze the latest attempt."
+        required: false
+        type: string
+      scope:
+        description: "'pull-request' runs in parallel with other analyses and is rejected unless the CI run is a pull-request run. 'main' is serialized with main-branch analyses."
+        required: false
+        default: main
+        type: choice
+        options: [main, pull-request]
+  # The pull-request dispatch is sent with GITHUB_TOKEN, so admission sees github-actions[bot].
+  bots: [github-actions]
 
 jobs:
   require-publication:
@@ -27,6 +41,9 @@ jobs:
     if: always()
     permissions:
       contents: read
+      # The pull-request fallback may retry the failed jobs once and comment on the PR.
+      actions: write
+      pull-requests: write
     steps:
       - name: Checkout trusted publication gate
         if: needs.collect-data.outputs.has-work == 'true'
@@ -44,6 +61,25 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+      # A failed PR run whose analysis was not published (degraded collection, agent failure, or rejected
+      # proposal) still gets one blind retry or an explanation, so enforce mode never leaves the PR silent.
+      - name: Retry or explain unpublished pull-request analysis
+        if: >-
+          needs.collect-data.outputs.has-work == 'true'
+          && needs.collect-data.outputs.run_scope == 'pull-request'
+          && needs.publish_data.result != 'success'
+        env:
+          HAS_WORK: ${{ needs.collect-data.outputs.has-work }}
+          PUBLICATION_RESULT: ${{ needs.publish_data.result }}
+          RUN_SCOPE: ${{ needs.collect-data.outputs.run_scope }}
+          RUN_ID: ${{ needs.collect-data.outputs.run_id }}
+          RUN_ATTEMPT: ${{ needs.collect-data.outputs.run_attempt }}
+          PR_NUMBERS: ${{ needs.collect-data.outputs.pr_numbers }}
+          CI_PR_ANALYSIS_MODE: ${{ vars.CI_PR_ANALYSIS_MODE }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj --configuration Release -- \
+            workflow pr-fallback --repo "$GITHUB_REPOSITORY"
       - name: Check completion for relevant CI failures
         if: needs.collect-data.outputs.has-work == 'true'
         env:
@@ -63,6 +99,7 @@ jobs:
         || (
           github.event.workflow_run.conclusion == 'failure'
           && github.event.workflow_run.run_attempt <= 3
+          && github.event.workflow_run.event == 'push'
         )
       )
     permissions:
@@ -101,6 +138,7 @@ jobs:
         id: collect
         env:
           MANUAL_RUN_ID: ${{ inputs.run_id }}
+          MANUAL_RUN_ATTEMPT: ${{ inputs.run_attempt }}
           WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
           WORKFLOW_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           EVENT_NAME: ${{ github.event_name }}
@@ -108,6 +146,9 @@ jobs:
           args=(collect --repo "$GITHUB_REPOSITORY" --github-output "$GITHUB_OUTPUT")
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             args+=(--run-id "$MANUAL_RUN_ID")
+            if [ -n "$MANUAL_RUN_ATTEMPT" ]; then
+              args+=(--run-attempt "$MANUAL_RUN_ATTEMPT")
+            fi
           elif [ "$EVENT_NAME" = "workflow_run" ]; then
             args+=(--run-id "$WORKFLOW_RUN_ID" --run-attempt "$WORKFLOW_RUN_ATTEMPT")
           else
@@ -116,6 +157,16 @@ jobs:
           fi
           dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj --configuration Release -- \
             "${args[@]}"
+      # The pull-request scope selects a parallel concurrency group, which is only safe because pull-request
+      # publication never writes shared history. Fail before analysis if the trusted run scope disagrees.
+      - name: Require a pull-request run for the pull-request scope
+        if: >-
+          inputs.scope == 'pull-request'
+          && steps.collect.outputs.has_work == 'true'
+          && steps.collect.outputs.run_scope != 'pull-request'
+        run: |
+          echo "::error::The pull-request scope was requested for a CI run that is not a pull-request run."
+          exit 1
       - uses: actions/upload-artifact@v7.0.2
         if: steps.collect.outputs.has_work == 'true'
         with:
@@ -141,15 +192,15 @@ jobs:
 
 if: needs.collect-data.outputs.analysis-ready == 'true'
 
-env:
-  # Rerun effects remain disabled; analysis and publication still run.
-  ENABLE_RERUN: 'false'
-
-# Two ordinary history pushes surround issue effects. Serialize analyses and preserve queued work.
+# Main-branch analyses push cause history and update cause issues, so they share one serialized group and
+# preserve queued work. Pull-request analyses only retry and comment on their own run, so each dispatched
+# CI run gets its own group and they run in parallel. The discriminator applies the same split to the
+# compiler-generated agent and conclusion job groups.
 concurrency:
-  group: analyze-ci-failure
+  group: analyze-ci-failure-${{ inputs.scope == 'pull-request' && format('pr-{0}', inputs.run_id) || 'main' }}
   cancel-in-progress: false
   queue: max
+  job-discriminator: ${{ inputs.scope == 'pull-request' && format('pr-{0}', inputs.run_id) || 'main' }}
 
 permissions:
   contents: read
@@ -167,17 +218,18 @@ network:
 safe-outputs:
   jobs:
     publish-data:
-      name: "Publish analysis data and comment on PR"
+      name: "Publish analysis data and act on the PR"
       description: |
-        Publishes the CI failure analysis to the memory branch, then posts a PR
-        comment or updates cause issues according to trusted scope.
+        For main-branch runs, publishes the CI failure analysis to the memory branch and updates cause
+        issues. For pull-request runs, retries transient failures or comments on the PR without writing
+        any shared state.
         Write /tmp/gh-aw/agent/proposal.json. Emit exactly one publish_data item with string run_id
         and, only when present in trusted context, pr_numbers.
       runs-on: ubuntu-latest
       needs: [safe_outputs]
       if: needs.detection.result == 'success' && needs.detection.outputs.detection_success == 'true' && needs.safe_outputs.result == 'success'
       permissions:
-        actions: read
+        actions: write
         contents: write
         issues: write
         pull-requests: write
@@ -192,6 +244,9 @@ safe-outputs:
           type: string
       env:
         GH_TOKEN: ${{ github.token }}
+        # 'enforce' lets this workflow retry and comment on PRs. Any other value is shadow mode, which only
+        # reports the decision while auto-rerun-transient-ci-failures keeps owning PR retries.
+        CI_PR_ANALYSIS_MODE: ${{ vars.CI_PR_ANALYSIS_MODE }}
       steps:
         - name: Download CI analysis files
           id: download-analysis
@@ -218,7 +273,7 @@ safe-outputs:
           with:
             name: ci-failure-evidence
             path: ci-failure-analysis/evidence/
-        - name: Publish analysis history, issues, and PR comment
+        - name: Publish analysis history, issues, or PR retry and comment
           id: publish
           env:
             ANALYSIS_DIR: ${{ steps.download-analysis.outputs.download-path }}
@@ -250,70 +305,6 @@ safe-outputs:
             path: ${{ steps.publish.outputs.diagnostics_dir }}
             if-no-files-found: ignore
             retention-days: 7
-    rerun-failed-jobs:
-      name: "Rerun failed CI jobs"
-      description: |
-        Reruns failed CI jobs only for pure transient infrastructure failures.
-        Emit exactly one rerun_failed_jobs item with run_id and reason. Include
-        pr_numbers only when present in trusted context.
-      runs-on: ubuntu-latest
-      needs: [safe_outputs]
-      if: needs.detection.result == 'success' && needs.detection.outputs.detection_success == 'true' && needs.safe_outputs.result == 'success'
-      permissions:
-        actions: write
-        contents: read
-        pull-requests: write
-      inputs:
-        run_id:
-          description: "The workflow run ID to rerun failed jobs for."
-          required: true
-          type: string
-        pr_numbers:
-          description: "The unambiguous subject PR number. Omit when absent."
-          required: false
-          type: string
-        reason:
-          description: "Short summary of why the rerun was requested."
-          required: true
-          type: string
-      steps:
-        - name: Download CI analysis files for rerun
-          id: download-analysis
-          uses: actions/download-artifact@v8.0.2
-          with:
-            name: ci-analysis-output
-            path: ${{ runner.temp }}/proposal
-        - name: Checkout trusted analyzer
-          uses: actions/checkout@v7.0.1
-          with:
-            persist-credentials: false
-            sparse-checkout: |
-              global.json
-              NuGet.config
-              tools/AnalyzeCiFailure/
-              tools/Aspire.TestTools/
-            sparse-checkout-cone-mode: false
-        - name: Set up analyzer SDK
-          uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-          with:
-            global-json-file: global.json
-        - id: download-evidence
-          uses: actions/download-artifact@v8.0.2
-          with:
-            name: ci-failure-evidence
-            path: ci-failure-analysis/evidence/
-        - name: Authorize and request rerun
-          env:
-            ANALYSIS_DIR: ${{ steps.download-analysis.outputs.download-path }}
-            EVIDENCE_DIR: ${{ steps.download-evidence.outputs.download-path }}
-            ENABLE_RERUN: ${{ env.ENABLE_RERUN }}
-            GH_TOKEN: ${{ github.token }}
-          run: |
-            dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj --configuration Release -- \
-              workflow rerun \
-              --repo "$GITHUB_REPOSITORY" \
-              --evidence-dir "$EVIDENCE_DIR" \
-              --analysis-dir "$ANALYSIS_DIR"
 
 steps:
   - uses: actions/download-artifact@v8.0.2
@@ -359,7 +350,7 @@ The summary groups exact diagnostic records and lists every member ref to make s
 
 For main, investigate every candidate merge since the last successful main run. Name a causal PR only when current diagnostics and changed code provide direct evidence and candidate history is a complete `ahead` comparison. Identical, behind, diverged, malformed, or incomplete comparisons are non-attributable: do not name any PR as causal, including the triggering merge.
 
-Use overall verdict `transient-infra` when every job and test observation is infrastructure-caused; `flaky-test` when failures are all transient and at least one is flaky; `code-issue` when all failures are PR-caused; `main-repository-breakage` when all are deterministic main failures; otherwise `mixed`. Reruns additionally require zero structured failed-test observations.
+Use overall verdict `transient-infra` when every job and test observation is infrastructure-caused; `flaky-test` when failures are all transient and at least one is flaky; `code-issue` when all failures are PR-caused; `main-repository-breakage` when all are deterministic main failures; otherwise `mixed`. For pull requests, the publisher automatically retries only `transient-infra` and `flaky-test` verdicts, so never label a deterministic failure transient to obtain a retry.
 
 A single job can contain a deterministic failure and a flaky test. Classify the job by the deterministic failure, include the flaky observation and cause, and use `mixed` so neither is omitted.
 
@@ -379,8 +370,14 @@ Always write only `/tmp/gh-aw/agent/proposal.json`:
 {
   "schema_version": 1,
   "run": {"repository": "microsoft/aspire", "id": "12345", "attempt": 1},
+  "summary": "DebuggerTests.AttachesToProcess timed out waiting for the debug adapter",
   "jobs": [
-    {"job_id": "67890", "classification": "flaky-test", "reason": "Intermittent timeout"}
+    {
+      "job_id": "67890",
+      "classification": "flaky-test",
+      "reason": "Intermittent timeout",
+      "error_excerpt": "Timed out after 00:02:00 waiting for the debug adapter to attach"
+    }
   ],
   "tests": [
     {
@@ -404,8 +401,10 @@ Always write only `/tmp/gh-aw/agent/proposal.json`:
 - Copy only the repository/run/attempt identity, job IDs and test refs from the bundle. Attempts are positive integers; IDs are canonical decimal strings.
 - Include every trusted job and structured test ref exactly once, with no omissions, additions or duplicates. Multiple executions stay separate even when names and diagnostics agree.
 - Test classifications are `flaky`, `code-issue` or `transient-infra`; job classifications follow the rules above. Preserve infrastructure-caused fixture failures as test observations rather than omitting them or labelling them flaky. Each infrastructure test must belong to an infrastructure job covered by an infrastructure cause; that job-level cause covers its observations without test refs. Reasons are single-line, at most 500 characters.
-- Do not repeat names, diagnostics, PR/scope/URL metadata, timestamps, overall verdict or redundant cause IDs. Validation derives the verdict and binds all collected facts without changing the proposal.
-- Include every distinct supported mechanism in `causes`, even above ten. The publisher uses individual cause issues through ten mechanisms and one aggregate run-level issue above ten. Use `[]` for PR deterministic-only failures. Cover every tracked job and flaky ref with compatible causes; overlapping compatible coverage is allowed.
+- Do not repeat names, PR/scope/URL metadata, timestamps, overall verdict or redundant cause IDs. Validation derives the verdict and binds all collected facts without changing the proposal.
+- Optionally set `summary` to one plain-text line, at most 200 characters, stating what failed (for example the failing operation or test and its error). It appears in pull-request retry and report comments; do not include mentions, links or markup.
+- Optionally set a job's `error_excerpt` to the key error lines for that job, at most 500 characters, copied verbatim from that job's log or annotations. Excerpts whose lines do not appear in the collected evidence are dropped, so never paraphrase or combine text from different sources.
+- Include every distinct supported mechanism in `causes`, even above ten. For main runs the publisher uses individual cause issues through ten mechanisms and one aggregate run-level issue above ten; pull-request runs never write cause history or issues. Use `[]` for PR deterministic-only failures. Cover every tracked job and flaky ref with compatible causes; overlapping compatible coverage is allowed.
 
 ## Define a new cause only when no inspected prior record matches
 
@@ -438,8 +437,6 @@ Do not merge distinct mechanisms or omit observations to reduce issue count. A s
 
 ## Request effects
 
-Always emit exactly one `publish-data` safe output with `run_id`, including code-issue verdicts and closed/locked PRs. Include `pr_numbers` only when trusted context contains a subject PR; omit it for main runs rather than sending an empty string. Code issues produce a PR report but no recurring history. Main reports use cause issues, not PR comments. Main issue titles and public diagnostics derive from trusted context, not agent attribution.
+Always emit exactly one `publish-data` safe output with `run_id`, including code-issue verdicts and closed/locked PRs. Include `pr_numbers` only when trusted context contains a subject PR; omit it for main runs rather than sending an empty string. For pull requests the application decides from the validated verdict whether to retry the failed jobs, and posts a retry or final report comment; pull-request runs never write recurring history or cause issues. Main reports use cause issues, not PR comments. Main issue titles and public diagnostics derive from trusted context, not agent attribution. Publication rechecks open/unlocked PR state and the run attempt immediately before PR-directed effects.
 
-Only emit `rerun-failed-jobs` for pure `transient-infra`, with no failed tests, and only when `ENABLE_RERUN` is `'true'`. Otherwise do not request a rerun. Publication and rerun authorization recheck open/unlocked PR state immediately before PR-directed effects.
-
-Do not call GitHub MCP/API tools or post comments directly. All needed evidence is already prepared; deterministic validation, history, issue updates, and PR comments belong to the application.
+Do not call GitHub MCP/API tools, post comments, or request reruns directly. All needed evidence is already prepared; deterministic validation, history, issue updates, retries, and PR comments belong to the application.

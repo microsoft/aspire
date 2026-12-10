@@ -42,9 +42,11 @@ The implementation is in `tools/AnalyzeCiFailure/`:
   and replay, while `EvidencePackageStore` reads validated inputs and writes or
   invalidates generated evidence views. Neither calls back into CLI registration.
 - `GitHubActionsIntegration` writes output batches and optional step summaries,
-  and interprets completion job results. `AnalysisRerunner` owns fresh-state
-  rerun checks. Invocation directory announcements and inline error annotations
-  remain at their existing lifetime/error boundaries.
+  and interprets completion job results. `PullRequestRetryPolicy` decides PR
+  retries from the validated verdict, `PullRequestEffects` performs fresh-state
+  checks, reruns and comment upserts, and `PullRequestFallback` handles PR runs
+  whose analysis did not publish. Invocation directory announcements and inline
+  error annotations remain at their existing lifetime/error boundaries.
 - `WorkflowRunEvidenceCollector` acquires external data and parses selected test
   artifacts. It is single-use, including after failure or cancellation.
   Caller-owned `AnalysisProgress` and `InvocationCapture` retain established
@@ -64,8 +66,9 @@ The implementation is in `tools/AnalyzeCiFailure/`:
 - `AnalysisValidator.Validate(evidence, proposal, expectedRepository)` binds
   decisions to immutable evidence and derives the uniquely permitted verdict.
 - `AnalysisPublisher` checks fresh history and destinations, records
-  occurrences, publishes issues, then records issue links. PR comments use
-  accepted facts and fresh PR state.
+  occurrences, publishes issues, then records issue links for main runs. PR runs
+  only retry or comment through `PullRequestEffects`, using accepted facts and
+  fresh PR state; they never write history or issues.
 - `PublicationEvidenceProjection` maps collected tests to publication-compatible
   evidence for validation. `MarkdownFormatting` handles code spans and
   indentation; it does not redact secrets.
@@ -239,9 +242,9 @@ Local callers can save them for investigation and remove them when no longer
 needed. Each invocation leaves previous outputs unchanged.
 
 Collection uploads `ci-failure-evidence`. The agent downloads it and uploads
-`ci-analysis-output` containing `proposal.json`. Publication and rerun jobs
-download the evidence independently of the proposal. Recovery is never an
-input to publication or rerun authorization.
+`ci-analysis-output` containing `proposal.json`. Publication downloads the
+evidence independently of the proposal. Recovery is never an input to
+publication or rerun authorization.
 
 The separate diagnostic artifact explains collection and publication decisions,
 including job selection, PR association, artifact acquisition, evidence completeness
@@ -405,8 +408,8 @@ writes and cancellation are fatal, never degraded. Failed outcome finalization
 is best-effort and must not hide the original error.
 
 The history reader accepts a target branch and defaults to `main` for both
-successful-run queries and merged-PR filtering. The analysis workflow remains
-main-scoped; this does not add a CLI branch selector.
+successful-run queries and merged-PR filtering; main comparison applies only to
+main runs. This does not add a CLI branch selector.
 
 `collect --github-output FILE` reports known run identity and work status through
 GitHub Actions step outputs, including when collection fails. It also emits
@@ -426,7 +429,9 @@ not agent-written explanations or upstream diagnostic text. Detailed sanitized
 annotations and acquisition errors remain in the evidence/diagnostic artifacts.
 The report includes retained structured-failure and confirmed runner-loss counts.
 The workflow does not request an AI diagnosis for this limited-evidence outcome.
-No causal history, issues, PR analysis comments, or reruns are authorized.
+No causal history, issues or analysis-based PR comments are authorized. In
+enforce mode a PR run instead receives the unpublished-analysis fallback
+described in [Pull-request runs](#pull-request-runs).
 
 Known failure facts remain available to the downstream publication gate.
 Secondary output/outcome errors never hide the original collection failure.
@@ -470,8 +475,8 @@ An issue failure can therefore leave durable occurrences for a retry; there is
 no publication journal or rollback. First-writer-per-cause/run behavior remains,
 and current run summaries are still overwritten on publication.
 
-PR deterministic-only failures produce a PR report but no recurring-history
-writes. Main breaks use cause issues, not comments on a triggering merge PR.
+PR runs never write recurring history or cause issues. Main breaks use cause
+issues, not comments on a triggering merge PR.
 PR-directed effects check fresh open/unlocked state. Rendering retains the
 65,000-byte comment budget, issue-body budgets, Markdown inertness, Unicode
 handling and secret redaction.
@@ -506,21 +511,54 @@ obsolete managed pages are marked superseded while retaining operator notes.
 Validation and publication use compact aggregate-mode PR comments so an oversized
 ordinary comment cannot reject overflow before publication.
 
-## Reruns and identifier precision
+## Pull-request runs
 
-Reruns remain disabled. `workflow rerun` reads the raw engine output and freshly
-validates the independent evidence/proposal in the same process. Exactly one
-rerun request must match accepted run/PR identities and a pure-infrastructure
-verdict. Engine-added fields carry no authority. Malformed output items reject;
-well-formed unrelated kinds produce an explicit no-op. No acceptance-file
-protocol or JavaScript rerun helper is used.
+Main pushes trigger the analyzer through `workflow_run`. Failed PR CI runs are
+dispatched by `auto-rerun-transient-ci-failures.yml` as `workflow_dispatch`
+with `scope: pull-request`, because gh-aw strict mode requires `workflow_run`
+triggers to list branches. The dispatch is sent by `github-actions[bot]`, which
+the frontmatter admits through `bots:`. Collection fails when a
+`pull-request` dispatch names a run that is not a PR run.
 
-Only case-insensitive `true` enables effects. Enabled reruns check fresh PR
-open/unlocked state, returned run identity and a positive current attempt.
-A later attempt blocks a stale rerun, not historical publication. Unknown PR
-state skips with a diagnostic; malformed run metadata fails before mutation.
+The repository variable `CI_PR_ANALYSIS_MODE` controls PR analysis:
+
+| Value | Behavior |
+| --- | --- |
+| unset or other | PR runs are not dispatched. |
+| `shadow` | PR runs are analyzed; the decision is written to the step summary and a notice. The JavaScript auto-rerun still owns PR retries. |
+| `enforce` | The analyzer retries and comments. The JavaScript auto-rerun skips automatic PR runs but still serves manual dispatch. |
+
+Main analyses share one concurrency group so history and issue writes stay
+serialized. Each PR run has its own concurrency group, so PR analyses run in
+parallel. That is safe because PR analysis never writes the memory branch,
+cause issues or run summaries; it only reads the prior-cause catalogue.
+
+`PullRequestRetryPolicy` retries only `transient-infra` and `flaky-test`
+verdicts, at most twice per run (attempts 1 and 2), matching the JavaScript
+auto-rerun budget. `code-issue` and `mixed` verdicts are never retried. Each
+retry posts a short comment with the agent's summary, failed jobs and tests.
+When the failure is not retryable or retries are exhausted, the final report
+lists the summary, failed jobs with verified error excerpts, failed tests with
+their classifications, known cause issues and the reason for not retrying.
+
+The agent's `summary` is sanitized and bounded. A job's `error_excerpt` is kept
+only when every nonblank line occurs in that job's captured log or annotations;
+otherwise it is dropped with a warning. Each comment starts with
+`<!-- analyze-ci-failure run:<id> attempt:<n> -->` and republishing edits the
+bot's existing comment for that attempt. Before any effect the publisher checks
+that the PR is open and unlocked, the run attempt is still current and a
+completed failure, and the PR head still matches the run; stale effects are
+skipped with a notice.
+
+When a PR run has work but publication did not succeed (for example the agent
+failed or test evidence was unavailable), `workflow pr-fallback` runs in enforce
+mode. It reruns failed jobs once on attempt 1 and comments that analysis was
+unavailable; on later attempts it only comments. Fallback failures are warnings
+so they do not mask the completion check. A collection failure skips the agent
+and publication jobs, so no fallback runs for it.
+
 IDs enter HTTP requests as canonical endpoint text, without JavaScript conversion.
-Manual workflow inputs and custom safe-output schemas use strings.
+Manual workflow inputs use strings.
 Repository-controlled high-ID tests cannot prove the fidelity of GitHub-emitted
 event expressions or hosted gh-aw runtime decoding.
 
@@ -552,8 +590,8 @@ or run-selection options. Missing required options fail before acquisition.
 
 Commands that produce outputs print their paths as `workspace_dir`,
 `evidence_dir`, `replay_dir`, `recovery_dir` and `diagnostics_dir`. Pass the saved or downloaded
-evidence directory explicitly with `--evidence-dir` for replay, validation,
-publication and rerun. `--github-output FILE` writes step outputs for scripted
+evidence directory explicitly with `--evidence-dir` for replay, validation
+and publication. `--github-output FILE` writes step outputs for scripted
 invocations; it does not select an evidence output directory.
 
 Local commands create invocation-owned temporary directories; they do not upload
@@ -571,14 +609,13 @@ dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj -- collect \
   --repo "$GITHUB_REPOSITORY" --run-id "$WORKFLOW_RUN_ID" \
   --run-attempt "$WORKFLOW_RUN_ATTEMPT" --github-output "$GITHUB_OUTPUT"
 dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj -- workflow check-completion
-dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj -- workflow rerun \
-  --repo "$GITHUB_REPOSITORY" --evidence-dir "$EVIDENCE_DIR" \
-  --analysis-dir "$ANALYSIS_DIR"
+dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj -- workflow pr-fallback \
+  --repo "$GITHUB_REPOSITORY"
 ```
 
 The workflow maps event inputs to explicit command options. Automatic collection
-pins the triggering run attempt; manual collection omits the attempt to select
-the latest. The same `collect` command serves local and workflow callers without
+pins the triggering run attempt; manual collection pins `run_attempt` when given
+and otherwise selects the latest. The same `collect` command serves local and workflow callers without
 reading ambient event/run environment variables.
 
 ```bash

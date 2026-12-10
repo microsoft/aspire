@@ -66,6 +66,22 @@ Passes 1–2 are hardcoded because they target well-known infrastructure signatu
 
 The manual and automatic PR paths use the broad transient-failure analysis when force mode is disabled. Current-main reruns always use the separate policy below and do not consult the configurable PR job-log or TRX retry patterns.
 
+### Handoff to the Analyze CI Failure workflow
+
+The repository variable `CI_PR_ANALYSIS_MODE` connects failed PR runs to the
+agentic [Analyze CI Failure](analyze-ci-failure.md#pull-request-runs) workflow:
+
+| Value | Behavior |
+|-------|----------|
+| unset or other | No PR analysis is dispatched; this workflow owns PR retries. |
+| `shadow` | The `dispatch-pr-analysis` job dispatches the analyzer for each failed PR run within the attempt cap. The analyzer only reports its decision; this workflow still owns PR retries. |
+| `enforce` | The analyzer is dispatched and owns automatic PR retries and comments. Automatic PR runs here report "No jobs were rerun." Manual dispatch keeps its existing behavior. |
+
+The analyzer retries only transient-infrastructure and flaky-test failures, with
+the same two-retry budget, and posts a report instead of retrying deterministic
+failures such as compilation errors. Start with `shadow`, compare its decisions
+with this workflow's reruns, then switch to `enforce`.
+
 The pull request attempt cap is defined in
 [`auto-rerun/common.js`](../../.github/workflows/auto-rerun/common.js), and the
 current-main cap is defined in [`auto-rerun/rerun-main.js`](../../.github/workflows/auto-rerun/rerun-main.js).
@@ -281,7 +297,7 @@ The workflow identifies the associated PR from the `workflow_run` event payload.
 
 | File | Role |
 |------|------|
-| [`.github/workflows/auto-rerun-transient-ci-failures.yml`](../../.github/workflows/auto-rerun-transient-ci-failures.yml) | Two thin callers: read-only analysis and write-capable execution |
+| [`.github/workflows/auto-rerun-transient-ci-failures.yml`](../../.github/workflows/auto-rerun-transient-ci-failures.yml) | Two thin callers: read-only analysis and write-capable execution, plus the `dispatch-pr-analysis` job |
 | [`.github/workflows/auto-rerun-transient-ci-failures.js`](../../.github/workflows/auto-rerun-transient-ci-failures.js) | Dispatcher: validates source context and selects the PR or current-main policy for each phase |
 | [`.github/workflows/auto-rerun/rerun-pull-request.js`](../../.github/workflows/auto-rerun/rerun-pull-request.js) | PR/manual policy: force mode, broad classification, configurable patterns, TRX artifact analysis, and rerun execution |
 | [`.github/workflows/auto-rerun/rerun-main.js`](../../.github/workflows/auto-rerun/rerun-main.js) | Current-main policy: narrow allowlist, one retry, final freshness checks, and rerun execution |

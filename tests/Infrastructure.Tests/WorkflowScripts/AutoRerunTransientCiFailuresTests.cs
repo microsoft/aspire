@@ -179,6 +179,45 @@ public sealed class AutoRerunTransientCiFailuresTests : IDisposable
                 r.GetProperty("route").GetString() == "POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs"));
     }
 
+    [Theory]
+    [InlineData("workflow_run", "enforce", true)]
+    [InlineData("workflow_run", "shadow", false)]
+    [InlineData("workflow_run", null, false)]
+    [InlineData("workflow_dispatch", "enforce", false)]
+    [RequiresTools(["node"])]
+    public async Task DispatcherHandsAutomaticPullRequestRetriesToAnalysisInEnforceMode(
+        string eventName, string? pullRequestAnalysisMode, bool expectedHandoff)
+    {
+        JsonElement result = await InvokeHarnessAsync<JsonElement>(
+            "dispatchWorkflow",
+            new
+            {
+                eventName,
+                runId = 123,
+                forceRerunAll = true,
+                pullRequestAnalysisMode,
+                workflowRun = new
+                {
+                    id = 123,
+                    name = "CI",
+                    @event = "pull_request",
+                    status = "completed",
+                    conclusion = "failure",
+                    run_attempt = 1,
+                    head_branch = "feature",
+                    html_url = "https://github.com/microsoft/aspire/actions/runs/123",
+                    pull_requests = new[] { new { number = 15110 } }
+                },
+                issueStatesByNumber = new Dictionary<string, string> { ["15110"] = "open" }
+            });
+
+        Assert.Equal(expectedHandoff ? "false" : "true", result.GetProperty("outputs").GetProperty("rerun_execution_eligible").GetString());
+        Assert.Equal(
+            expectedHandoff,
+            result.GetProperty("messages").EnumerateArray().Any(m =>
+                m.GetString() == "Automatic pull-request retries are decided by the Analyze CI Failure workflow. No jobs were rerun."));
+    }
+
     [Fact]
     [RequiresTools(["node"])]
     public async Task DispatcherManualDryRunRejectsClosedAssociatedPullRequestDuringAnalysis()

@@ -6,6 +6,8 @@
 // PR/manual analysis currently enables force mode: no classification, an open PR,
 // and at most three automatic retries. Main never uses force mode: every real
 // failure must match its narrow allowlist, with at most one retry of current main.
+// When CI_PR_ANALYSIS_MODE is 'enforce', automatic PR retries belong to the
+// Analyze CI Failure workflow and this dispatcher skips automatic PR runs.
 const pullRequest = require('./auto-rerun/rerun-pull-request.js');
 const main = require('./auto-rerun/rerun-main.js');
 const common = require('./auto-rerun/common.js');
@@ -38,14 +40,21 @@ function selectPolicy({ eventName, owner, repo, workflowRun }) {
     return null;
 }
 
-async function analyze({ github, core, context, runId, dryRun, forceRerunAll, workspace, token }) {
+async function analyze({ github, core, context, runId, dryRun, forceRerunAll, pullRequestAnalysisMode, workspace, token }) {
     const { owner, repo } = context.repo;
     const workflowRun = context.eventName === 'workflow_dispatch'
         ? (await github.rest.actions.getWorkflowRun({ owner, repo, run_id: parseRunId(runId) })).data
         : context.payload.workflow_run;
     const policy = selectPolicy({ ...context.repo, eventName: context.eventName, workflowRun });
-    if (!policy) {
-        const message = 'The source run is not a supported completed failed CI run. No jobs were rerun.';
+    // In enforce mode, analyze-ci-failure decides automatic pull-request retries from its validated
+    // analysis, so this workflow must not also rerun the same failure. Manual dispatch stays available.
+    const handedOffToAnalysis = policy === 'pull-request' &&
+        context.eventName === 'workflow_run' &&
+        String(pullRequestAnalysisMode).toLowerCase() === 'enforce';
+    if (!policy || handedOffToAnalysis) {
+        const message = handedOffToAnalysis
+            ? 'Automatic pull-request retries are decided by the Analyze CI Failure workflow. No jobs were rerun.'
+            : 'The source run is not a supported completed failed CI run. No jobs were rerun.';
         core.info(message);
         await common.writeRerunOutcomeSummary({
             summary: core.summary,
