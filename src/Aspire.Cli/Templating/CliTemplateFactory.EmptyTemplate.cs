@@ -58,6 +58,7 @@ internal sealed partial class CliTemplateFactory
             var isCsharp = language.LanguageId.Value.Equals(Projects.KnownLanguageId.CSharp, StringComparison.OrdinalIgnoreCase);
             if (isCsharp)
             {
+                GetAndValidateTemplateResources("empty-apphost", output);
                 // Do this first so there is no prompt while status is displayed for creating project.
                 if (!await _templateNuGetConfigService.CreateNuGetConfigForSourceOverrideAsync(inputs.Source, inputs.Channel, outputPath, allowExistingConfig: output.AllowNonEmpty, cancellationToken))
                 {

@@ -316,7 +316,7 @@ internal sealed partial class CliTemplateFactory : ITemplateFactory
         }
     }
 
-    internal async Task CopyTemplateTreeToDiskAsync(string templateRoot, TemplateOutputPath output, Func<string, string> tokenReplacer, CancellationToken cancellationToken)
+    private string[] GetAndValidateTemplateResources(string templateRoot, TemplateOutputPath output)
     {
         var outputPath = output.Path;
         var assembly = typeof(CliTemplateFactory).Assembly;
@@ -347,6 +347,15 @@ internal sealed partial class CliTemplateFactory : ITemplateFactory
             }
         }
 
+        return resourceNames;
+    }
+
+    internal async Task CopyTemplateTreeToDiskAsync(string templateRoot, TemplateOutputPath output, Func<string, string> tokenReplacer, CancellationToken cancellationToken)
+    {
+        var resourceNames = GetAndValidateTemplateResources(templateRoot, output);
+        var assembly = typeof(CliTemplateFactory).Assembly;
+        var outputPath = output.Path;
+        var resourcePrefix = $"{templateRoot}.";
         foreach (var resourceName in resourceNames)
         {
             var relativePath = resourceName[resourcePrefix.Length..].Replace('/', Path.DirectorySeparatorChar);

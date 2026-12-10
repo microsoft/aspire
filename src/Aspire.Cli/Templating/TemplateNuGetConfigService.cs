@@ -249,13 +249,24 @@ internal sealed class TemplateNuGetConfigService(
             sourceOverride,
             executionContext.NuGetServiceIndexOverride,
             cancellationToken);
-        await new DotNetAppHostNuGetConfigMerger(nuGetService).CreateOrUpdateAsync(
+        var merger = new DotNetAppHostNuGetConfigMerger(nuGetService);
+        var candidate = await merger.PrepareAsync(
             outputDirectory,
             configuration,
             createIfMissing: true,
             globalPackagesFolder: channel?.ConfigureGlobalPackagesFolder == true ? CliPathHelper.StagingNuGetPackagesFolderName : null,
-            confirmationCallback: null,
             cancellationToken);
+        if (candidate is not null)
+        {
+            // Preparation rediscovers the file. A file appearing after the initial check
+            // must not turn create-only consent into permission to merge existing content.
+            if (!allowExistingConfig && candidate.OriginalContent is not null)
+            {
+                throw new IOException($"Cannot create template NuGet configuration because '{candidate.TargetFile.FullName}' already exists.");
+            }
+            OutputPathHelper.EnsureOutputFileCanBeWritten(outputDirectory.FullName, candidate.TargetFile.FullName);
+            await DotNetAppHostNuGetConfigMerger.ApplyAsync(candidate, cancellationToken);
+        }
     }
 
     /// <summary>

@@ -185,7 +185,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
             """);
 
         var versions = await NuGetTestHelper.CreateClient().GetPackageVersionsAsync(
-            "example.package", workspace.Path, [], TestContext.Current.CancellationToken);
+            "example.package", workspace.Path, [], retainedWorkingDirectory: null, TestContext.Current.CancellationToken);
 
         Assert.Equal(["10.0.0-preview.10", "10.0.0-preview.2", "9.0.0"], versions.Select(version => version.ToNormalizedString()));
     }
@@ -212,7 +212,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
             """);
 
         var versions = await NuGetTestHelper.CreateClient().GetPackageVersionsAsync(
-            "Example.Package", workspace.Path, [], TestContext.Current.CancellationToken);
+            "Example.Package", workspace.Path, [], retainedWorkingDirectory: null, TestContext.Current.CancellationToken);
 
         Assert.Equal(["1.0.0"], versions.Select(version => version.ToNormalizedString()));
     }
@@ -225,7 +225,7 @@ public class NuGetClientTests(ITestOutputHelper outputHelper)
             "<configuration><packageSources><clear /></packageSources><packageSourceMapping><clear /></packageSourceMapping></configuration>");
 
         var versions = await NuGetTestHelper.CreateClient().GetPackageVersionsAsync(
-            "Aspire.Hosting.Dotnet", workspace.Path, [], TestContext.Current.CancellationToken);
+            "Aspire.Hosting.Dotnet", workspace.Path, [], retainedWorkingDirectory: null, TestContext.Current.CancellationToken);
 
         Assert.Empty(versions);
     }

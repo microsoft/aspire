@@ -547,7 +547,7 @@ internal sealed partial class TemplateEngineFactory(
     {
         var renames = new List<(string Source, string Destination)>();
         foreach (var configPath in relativePaths.Where(path =>
-            string.Equals(Path.GetFileName(path), "nuget.config", StringComparison.OrdinalIgnoreCase)))
+            DotNetAppHostNuGetConfigMerger.IsNuGetConfigFileName(Path.GetFileName(path))))
         {
             var destination = Path.GetFullPath(configPath, outputPath);
             var directory = new DirectoryInfo(Path.GetDirectoryName(destination)!);

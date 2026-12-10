@@ -55,7 +55,7 @@ internal sealed class FakeNuGetClient : INuGetClient
     public Func<string, string, CancellationToken, Task<IReadOnlyList<NuGetVersion>>>? GetPackageVersionsCallback { get; set; }
 
     public Task<IReadOnlyList<NuGetVersion>> GetPackageVersionsAsync(
-        string packageId, string workingDirectory, IReadOnlyList<string> projectConfigPaths, CancellationToken cancellationToken)
+        string packageId, string workingDirectory, IReadOnlyList<string> projectConfigPaths, string? retainedWorkingDirectory, CancellationToken cancellationToken)
         => GetPackageVersionsCallback?.Invoke(packageId, workingDirectory, cancellationToken)
             ?? Task.FromResult<IReadOnlyList<NuGetVersion>>([]);
 

@@ -3782,6 +3782,28 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         await Verify(await File.ReadAllTextAsync(existingFile)).UseParameters(allowNonEmpty);
     }
 
+    [Fact]
+    public async Task NewCommandPreflightsEmbeddedFilesBeforeUpdatingRetainedNuGetConfig()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = workspace.CreateDirectory("output");
+        Directory.CreateDirectory(Path.Combine(output.FullName, "apphost.cs"));
+        var configPath = Path.Combine(output.FullName, "nuget.config");
+        const string original = """<configuration><packageSources><clear /></packageSources></configuration>""";
+        await File.WriteAllTextAsync(configPath, original);
+        var source = workspace.CreateDirectory("source-feed");
+        await File.WriteAllTextAsync(Path.Combine(source.FullName, "Aspire.ProjectTemplates.9.2.0.nupkg"), string.Empty);
+        using var provider = CreateServiceCollection(workspace).BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse($"new aspire-empty --language csharp --name Demo --output output --localhost-tld false --suppress-agent-init --allow-non-empty --source \"{source.FullName}\"")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToCreateNewProject, exitCode);
+        Assert.Equal(original, await File.ReadAllTextAsync(configPath));
+        Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(output.FullName, "apphost.cs")));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

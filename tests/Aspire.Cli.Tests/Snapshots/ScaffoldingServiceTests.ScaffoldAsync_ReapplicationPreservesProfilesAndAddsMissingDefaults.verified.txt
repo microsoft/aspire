@@ -1,0 +1,13 @@
+﻿{
+  custom: {
+    EnvironmentVariables: {
+      EXISTING: value
+    }
+  },
+  http: {
+    ApplicationUrl: http://localhost:5678
+  },
+  https: {
+    ApplicationUrl: https://localhost:1234
+  }
+}

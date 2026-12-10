@@ -82,6 +82,7 @@ internal interface INuGetClient
         string packageId,
         string workingDirectory,
         IReadOnlyList<string> projectConfigPaths,
+        string? retainedWorkingDirectory,
         CancellationToken cancellationToken);
 
     NuGetSettingsInfo GetSettings(string workingDirectory, byte[] sourceIdentityKey);
@@ -480,7 +481,7 @@ internal sealed class NuGetClient(
     /// Enumerates an exact package's versions across all enabled, mapping-eligible sources.
     /// </summary>
     public async Task<IReadOnlyList<NuGetVersion>> GetPackageVersionsAsync(
-        string packageId, string workingDirectory, IReadOnlyList<string> projectConfigPaths, CancellationToken cancellationToken)
+        string packageId, string workingDirectory, IReadOnlyList<string> projectConfigPaths, string? retainedWorkingDirectory, CancellationToken cancellationToken)
     {
         var output = new NuGetOperationOutput(logger);
         try
@@ -501,6 +502,36 @@ internal sealed class NuGetClient(
                 // Filter before contacting feeds: mappings govern which servers may receive
                 // this package ID, not just which results we accept.
                 sources = sources.Where(source => allowedKeys.Contains(source.Name, StringComparer.OrdinalIgnoreCase)).ToList();
+            }
+
+            if (retainedWorkingDirectory is not null)
+            {
+                var effectiveSources = new List<PackageSource>();
+                foreach (var source in sources)
+                {
+                    // A rendered <add key="local" value="../feed" /> can refer to retained
+                    // output files. Query both halves of the eventual merged feed without
+                    // publishing the template or changing its configuration/credentials.
+                    var retainedSource = source.IsLocal && Path.IsPathFullyQualified(source.Source)
+                        ? Path.GetFullPath(Path.GetRelativePath(workingDirectory, source.Source), retainedWorkingDirectory)
+                        : null;
+                    if (retainedSource is not null && Directory.Exists(retainedSource) &&
+                        !string.Equals(retainedSource, source.Source, StringComparisons.FileSystemPath))
+                    {
+                        if (Directory.Exists(source.Source))
+                        {
+                            effectiveSources.Add(source);
+                        }
+                        var retained = source.Clone();
+                        retained.Source = retainedSource;
+                        effectiveSources.Add(retained);
+                    }
+                    else
+                    {
+                        effectiveSources.Add(source);
+                    }
+                }
+                sources = effectiveSources;
             }
 
             var sensitiveSources = GetSensitiveSourceValues(sources);

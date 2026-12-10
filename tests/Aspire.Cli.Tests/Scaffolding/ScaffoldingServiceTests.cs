@@ -47,22 +47,25 @@ public class ScaffoldingServiceTests(ITestOutputHelper outputHelper)
     [InlineData(KnownLanguageId.Go, true, false)]
     [InlineData(KnownLanguageId.TypeScript, false, true)]
     [InlineData(KnownLanguageId.TypeScript, true, true)]
+    [InlineData(KnownLanguageId.TypeScriptAlias, false, false)]
+    [InlineData(KnownLanguageId.TypeScriptAlias, true, false)]
     public async Task ScaffoldAsync_ReappliesTemplateToConfiguredAppHost(string languageId, bool nested, bool legacyFileName)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var language = DefaultLanguageDiscovery.AllLanguages.Single(language => language.LanguageId.Value == languageId);
+        var language = DefaultLanguageDiscovery.AllLanguages.Single(language => language.LanguageId.Value ==
+            (languageId == KnownLanguageId.TypeScriptAlias ? KnownLanguageId.TypeScript : languageId));
         var scaffoldDirectory = nested ? workspace.CreateDirectory("aspire-apphost") : workspace.WorkspaceRoot;
         var appHostPath = Path.Combine(scaffoldDirectory.FullName, language.AppHostFileName!);
         var originalPath = legacyFileName ? Path.Combine(scaffoldDirectory.FullName, "apphost.ts") : appHostPath;
         await File.WriteAllTextAsync(originalPath, "Original AppHost");
-        var packageFileName = languageId == KnownLanguageId.TypeScript ? "package.json" : "go.mod";
-        await File.WriteAllTextAsync(Path.Combine(workspace.Path, packageFileName), languageId == KnownLanguageId.TypeScript ? "{}" : "module existing");
+        var packageFileName = language.LanguageId.Value == KnownLanguageId.TypeScript ? "package.json" : "go.mod";
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, packageFileName), language.LanguageId.Value == KnownLanguageId.TypeScript ? "{}" : "module existing");
         new AspireConfigFile
         {
             AppHost = new AspireConfigAppHost
             {
                 Path = Path.GetRelativePath(workspace.Path, originalPath).Replace('\\', '/'),
-                Language = language.LanguageId
+                Language = languageId
             }
         }.Save(workspace.Path);
         var service = CreateScaffoldingService(workspace, language, preparationSucceeds: true, dependencyExitCode: 0);
@@ -180,7 +183,108 @@ public class ScaffoldingServiceTests(ITestOutputHelper outputHelper)
         Assert.Equal(["sdk.ts"], outside.EnumerateFileSystemInfos().Select(file => file.Name));
     }
 
-    private static ScaffoldingService CreateScaffoldingService(TemporaryWorkspace workspace, LanguageInfo language, bool preparationSucceeds, int dependencyExitCode)
+    [Theory]
+    [InlineData("yarn", "yarn.lock")]
+    [InlineData("pnpm", "pnpm-workspace.yaml")]
+    [InlineData("npm", ".modules")]
+    public async Task ScaffoldAsync_PreflightsDirectoryTypeConflictsBeforeChangingAppHost(string toolchain, string conflictingPath)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostDirectory = workspace.CreateDirectory("aspire-apphost");
+        var appHostPath = Path.Combine(appHostDirectory.FullName, "apphost.mts");
+        await File.WriteAllTextAsync(appHostPath, "Original AppHost");
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "package.json"), $$"""{"packageManager":"{{toolchain}}@10.0.0"}""");
+        if (conflictingPath == ".modules")
+        {
+            var generatedDirectory = Path.Combine(appHostDirectory.FullName, LanguageInfo.GeneratedFolderName);
+            Directory.CreateDirectory(Path.GetDirectoryName(generatedDirectory)!);
+            await File.WriteAllTextAsync(generatedDirectory, "Keep this file");
+        }
+        else
+        {
+            Directory.CreateDirectory(Path.Combine(appHostDirectory.FullName, conflictingPath));
+        }
+        var service = CreateScaffoldingService(workspace, s_typeScriptLanguage, preparationSucceeds: true, dependencyExitCode: 0);
+
+        await Assert.ThrowsAsync<IOException>(() => service.ScaffoldAsync(
+            new ScaffoldContext(s_typeScriptLanguage, workspace.WorkspaceRoot) { OverwriteExistingFiles = true },
+            TestContext.Current.CancellationToken));
+
+        Assert.Equal("Original AppHost", await File.ReadAllTextAsync(appHostPath));
+    }
+
+    [Theory]
+    [InlineData("yarn", "yarn.lock")]
+    [InlineData("pnpm", "pnpm-workspace.yaml")]
+    [SkipOnPlatform(TestPlatforms.Windows, "Unprivileged symbolic link creation is not reliably available on Windows.")]
+    public async Task ScaffoldAsync_PreflightsDanglingToolchainLinksBeforeChangingAppHost(string toolchain, string toolchainFile)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostDirectory = workspace.CreateDirectory("aspire-apphost");
+        var appHostPath = Path.Combine(appHostDirectory.FullName, "apphost.mts");
+        await File.WriteAllTextAsync(appHostPath, "Original AppHost");
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "package.json"), $$"""{"packageManager":"{{toolchain}}@10.0.0"}""");
+        var externalPath = Path.Combine(workspace.Path, "external.txt");
+        File.CreateSymbolicLink(Path.Combine(appHostDirectory.FullName, toolchainFile), externalPath);
+        var service = CreateScaffoldingService(workspace, s_typeScriptLanguage, preparationSucceeds: true, dependencyExitCode: 0);
+
+        await Assert.ThrowsAsync<IOException>(() => service.ScaffoldAsync(
+            new ScaffoldContext(s_typeScriptLanguage, workspace.WorkspaceRoot) { OverwriteExistingFiles = true },
+            TestContext.Current.CancellationToken));
+
+        Assert.Equal("Original AppHost", await File.ReadAllTextAsync(appHostPath));
+        Assert.False(File.Exists(externalPath));
+    }
+
+    [Fact]
+    public async Task ScaffoldAsync_ReapplicationPreservesProfilesAndAddsMissingDefaults()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        new AspireConfigFile
+        {
+            AppHost = new AspireConfigAppHost { Path = "apphost.mts", Language = KnownLanguageId.TypeScript },
+            Profiles = new()
+            {
+                ["https"] = new() { ApplicationUrl = "https://localhost:1234" },
+                ["custom"] = new() { EnvironmentVariables = new() { ["EXISTING"] = "value" } }
+            }
+        }.Save(workspace.Path);
+        var service = CreateScaffoldingService(workspace, s_typeScriptLanguage, preparationSucceeds: true, dependencyExitCode: 0,
+            scaffoldFiles: new()
+            {
+                ["apphost.mts"] = "Generated AppHost",
+                ["apphost.run.json"] = """{"profiles":{"https":{"applicationUrl":"https://localhost:9999"},"http":{"applicationUrl":"http://localhost:5678"}}}"""
+            });
+
+        Assert.True(await service.ScaffoldAsync(
+            new ScaffoldContext(s_typeScriptLanguage, workspace.WorkspaceRoot) { OverwriteExistingFiles = true },
+            TestContext.Current.CancellationToken));
+
+        await Verify(AspireConfigFile.Load(workspace.Path)!.Profiles);
+    }
+
+    [Theory]
+    [InlineData("Npm", "npm --prefix")]
+    [InlineData("Pnpm", "pnpm --dir")]
+    [InlineData("Yarn", "yarn --cwd")]
+    [InlineData("Bun", "bun --cwd")]
+    [InlineData("Deno", "deno task --cwd")]
+    public void RootDelegateScripts_QuoteConfiguredDirectory(string toolchainName, string command)
+    {
+        var toolchain = Enum.Parse<TypeScriptAppHostToolchain>(toolchainName);
+        var scripts = new JsonObject();
+        const string directory = "tools/Aspire Host";
+
+        Assert.Empty(ScaffoldingService.AddRootTypeScriptAppHostDelegateScripts(scripts, toolchain, directory));
+
+        var argument = OperatingSystem.IsWindows() ? $"\"{directory}\"" : $"'{directory}'";
+        foreach (var script in new[] { "aspire:start", "aspire:build", "aspire:dev" })
+        {
+            Assert.Equal($"{command} {argument}{(toolchain == TypeScriptAppHostToolchain.Deno ? "" : " run")} {script}", scripts[script]!.GetValue<string>());
+        }
+    }
+
+    private static ScaffoldingService CreateScaffoldingService(TemporaryWorkspace workspace, LanguageInfo language, bool preparationSucceeds, int dependencyExitCode, Dictionary<string, string>? scaffoldFiles = null)
         => new(
             appHostServerProjectFactory: new TestAppHostServerProjectFactory
             {
@@ -190,7 +294,7 @@ public class ScaffoldingServiceTests(ITestOutputHelper outputHelper)
                         : new FakeFailingAppHostServerProject(path))
             },
             serverSessionFactory: FakeAppHostServerSessionFactory.CreateForScaffolding(
-                new Dictionary<string, string> { [language.AppHostFileName!] = "Generated AppHost" },
+                scaffoldFiles ?? new Dictionary<string, string> { [language.AppHostFileName!] = "Generated AppHost" },
                 new Dictionary<string, string> { ["sdk.ts"] = "Generated SDK" },
                 new RuntimeSpec
                 {

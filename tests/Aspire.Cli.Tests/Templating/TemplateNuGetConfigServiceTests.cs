@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Cli.Packaging;
+using Aspire.Cli.NuGet;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Templating;
@@ -25,6 +26,30 @@ namespace Aspire.Cli.Tests.Templating;
 /// </summary>
 public class TemplateNuGetConfigServiceTests(ITestOutputHelper outputHelper)
 {
+    [Fact]
+    public async Task CreateNuGetConfig_DoesNotMergeConfigAppearingAfterCreateOnlyCheck()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var configPath = Path.Combine(workspace.Path, "nuget.config");
+        const string original = """<configuration><config><add key="globalPackagesFolder" value="project-packages" /></config></configuration>""";
+        var injected = false;
+        var nuGetService = NuGetTestHelper.CreateService(beforeLoadSettings: _ =>
+        {
+            if (!injected)
+            {
+                File.WriteAllText(configPath, original);
+                injected = true;
+            }
+        });
+        var service = CreateService(executionContext: workspace.CreateExecutionContext(), nuGetService: nuGetService);
+
+        await Assert.ThrowsAsync<IOException>(() => service.CreateNuGetConfigForSourceOverrideAsync(
+            "https://selected.example/v3/index.json", channelName: null, workspace.Path, allowExistingConfig: false, TestContext.Current.CancellationToken));
+
+        Assert.True(injected);
+        Assert.Equal(original, await File.ReadAllTextAsync(configPath));
+    }
+
     [Fact]
     [SkipOnPlatform(TestPlatforms.Windows, "Unprivileged symbolic link creation is not reliably available on Windows.")]
     public async Task CreateNuGetConfig_ConsentDoesNotPermitWritingThroughSymbolicLinks()
@@ -303,7 +328,11 @@ public class TemplateNuGetConfigServiceTests(ITestOutputHelper outputHelper)
         await service.CreateNuGetConfigIfMissingAsync(channel, output.FullName, CancellationToken.None);
 
         Assert.Equal(original, await File.ReadAllBytesAsync(path));
-        Assert.Equal([fileName], Directory.GetFiles(output.FullName).Select(Path.GetFileName));
+        var recognizedByNuGet = global::NuGet.Configuration.Settings.OrderedSettingsFileNames
+            .Any(name => File.Exists(Path.Combine(output.FullName, name)) && string.Equals(name, fileName,
+                global::NuGet.Common.PathUtility.IsFileSystemCaseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
+        Assert.Equal(recognizedByNuGet ? [fileName] : new[] { fileName, "nuget.config" }.Order(),
+            Directory.GetFiles(output.FullName).Select(Path.GetFileName).Order());
     }
 
     [Fact]
@@ -1681,7 +1710,8 @@ public class TemplateNuGetConfigServiceTests(ITestOutputHelper outputHelper)
 
     private static TemplateNuGetConfigService CreateService(
         TestPackagingService? packagingService = null,
-        CliExecutionContext? executionContext = null)
+        CliExecutionContext? executionContext = null,
+        BundleNuGetService? nuGetService = null)
     {
         return new TemplateNuGetConfigService(
             new TestInteractionService(),
@@ -1689,7 +1719,7 @@ public class TemplateNuGetConfigServiceTests(ITestOutputHelper outputHelper)
             packagingService ?? MockPackagingServiceFactory.Create(),
             new StubTemplateVersionPrompter(),
             new StubCliHostEnvironment(),
-            NuGetTestHelper.CreateService());
+            nuGetService ?? NuGetTestHelper.CreateService());
     }
 
     private sealed class StubTemplateVersionPrompter : Aspire.Cli.Commands.ITemplateVersionPrompter

@@ -52,15 +52,19 @@ The option applies to built-in, local, and repository templates. Confirming or
 using the option permits replacing matching template output files; unrelated
 files and supported scaffolding merges are preserved. Without this option, non-interactive
 creation in a non-empty directory fails with guidance to supply it or choose
-another output directory. Conflicting directories and symbolic links are not replaced.
+another output directory. In-process template writers reject conflicting directories
+and symbolic-link output paths; native .NET templates use the SDK's `--force` behavior.
+Guest-language reapplication preserves existing run profiles and adds missing defaults.
 Files appearing during later template prompts do not grant overwrite permission;
 only confirmation or `--allow-non-empty` does.
 Built-in templates merge required channel or `--source` settings into existing
 NuGet configuration, preserving unrelated sources and settings.
 An explicit `globalPackagesFolder` is retained; staging adds `.nugetpackages`
 only when that setting is absent.
-Local and repository templates use their own NuGet configuration filename casing,
-without retaining a second configuration with different casing.
+Local and repository templates use their own NuGet-recognized configuration filename
+casing, without retaining a second recognized configuration with different casing.
+Other spellings that NuGet ignores remain unrelated files. Computed package versions
+also account for local feed files retained in the output directory.
 
 ### Running test resources
 

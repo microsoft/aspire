@@ -304,7 +304,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Cannot write template output to &apos;{0}&apos;. Move the conflicting directory or symbolic link, or choose another output location..
+        ///   Looks up a localized string similar to Cannot write template output to &apos;{0}&apos;. Move the conflicting file, directory or symbolic link, or choose another output location..
         /// </summary>
         internal static string TemplateOutputFileExists {
             get {

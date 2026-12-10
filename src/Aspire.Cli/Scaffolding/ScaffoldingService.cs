@@ -107,7 +107,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
             OutputPathHelper.EnsureOutputPathIsNotLinked(directory.FullName, Path.Combine(directory.FullName, AspireJsonConfiguration.SettingsFolder));
             var existingConfig = AspireConfigFile.Load(directory.FullName);
             if (existingConfig?.AppHost is { Path: { Length: > 0 } appHostPath } appHost &&
-                string.Equals(appHost.Language, language.LanguageId.Value, StringComparison.OrdinalIgnoreCase))
+                string.Equals(_languageDiscovery.GetLanguageById(appHost.Language ?? "")?.LanguageId.Value, language.LanguageId.Value, StringComparison.OrdinalIgnoreCase))
             {
                 var existingAppHostPath = Path.GetFullPath(appHostPath, directory.FullName);
                 OutputPathHelper.EnsureOutputFileCanBeWritten(directory.FullName, existingAppHostPath);
@@ -115,12 +115,23 @@ internal sealed class ScaffoldingService : IScaffoldingService
                 // not mistake its package.json/go.mod for an unrelated brownfield app.
                 scaffoldDirectory = new DirectoryInfo(Path.GetDirectoryName(existingAppHostPath)!);
             }
-            OutputPathHelper.EnsureOutputPathIsNotLinked(directory.FullName, scaffoldDirectory.FullName);
-            OutputPathHelper.EnsureOutputPathIsNotLinked(directory.FullName, Path.Combine(scaffoldDirectory.FullName, LanguageInfo.GeneratedFolderName));
+            OutputPathHelper.EnsureOutputDirectoryCanBeCreated(directory.FullName, scaffoldDirectory.FullName);
+            OutputPathHelper.EnsureOutputDirectoryCanBeCreated(directory.FullName, Path.Combine(scaffoldDirectory.FullName, LanguageInfo.GeneratedFolderName));
             if (IsNestedBrownfieldTypeScriptAppHost(directory, scaffoldDirectory, language) &&
                 File.Exists(Path.Combine(directory.FullName, PackageJsonFileName)))
             {
                 OutputPathHelper.EnsureOutputFileCanBeWritten(directory.FullName, Path.Combine(directory.FullName, PackageJsonFileName));
+                var toolchain = TypeScriptAppHostToolchainResolver.Resolve(scaffoldDirectory, _environment, _logger);
+                var toolchainFile = toolchain switch
+                {
+                    TypeScriptAppHostToolchain.Yarn => YarnLockFileName,
+                    TypeScriptAppHostToolchain.Pnpm => PnpmWorkspaceFileName,
+                    _ => null
+                };
+                if (toolchainFile is not null)
+                {
+                    OutputPathHelper.EnsureOutputFileCanBeWritten(directory.FullName, Path.Combine(scaffoldDirectory.FullName, toolchainFile));
+                }
             }
         }
 
@@ -324,7 +335,17 @@ internal sealed class ScaffoldingService : IScaffoldingService
             }
         }
 
-        config.Profiles = profiles;
+        if (context.OverwriteExistingFiles && config.Profiles is not null)
+        {
+            foreach (var (name, profile) in profiles ?? [])
+            {
+                config.Profiles.TryAdd(name, profile);
+            }
+        }
+        else
+        {
+            config.Profiles = profiles;
+        }
         config.AppHost ??= new AspireConfigAppHost();
         if (context.OverwriteExistingFiles)
         {
@@ -495,6 +516,14 @@ internal sealed class ScaffoldingService : IScaffoldingService
 
     private static string CreateRootDelegateScript(TypeScriptAppHostToolchain toolchain, string relativeAppHostDirectory, string scriptName)
     {
+        // Package scripts run through cmd.exe on Windows and a POSIX shell elsewhere.
+        // Preserve simple paths, but keep configured paths such as "tools/Aspire Host" one argument.
+        if (relativeAppHostDirectory.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not '/' and not '.' and not '_' and not '-'))
+        {
+            relativeAppHostDirectory = OperatingSystem.IsWindows()
+                ? $"\"{relativeAppHostDirectory}\""
+                : $"'{relativeAppHostDirectory.Replace("'", "'\\''", StringComparison.Ordinal)}'";
+        }
         return toolchain switch
         {
             TypeScriptAppHostToolchain.Npm => $"npm --prefix {relativeAppHostDirectory} run {scriptName}",

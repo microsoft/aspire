@@ -80,9 +80,28 @@ internal static class OutputPathHelper
     internal static void EnsureOutputFileCanBeWritten(string outputPath, string filePath)
     {
         EnsureOutputPathIsNotLinked(outputPath, filePath);
+        EnsureOutputDirectoryCanBeCreated(outputPath, Path.GetDirectoryName(filePath)!);
         if (Directory.Exists(filePath))
         {
             throw new IOException(string.Format(CultureInfo.CurrentCulture, NewCommandStrings.TemplateOutputFileExists, filePath));
+        }
+    }
+
+    internal static void EnsureOutputDirectoryCanBeCreated(string outputPath, string directoryPath)
+    {
+        EnsureOutputPathIsNotLinked(outputPath, directoryPath);
+        var currentPath = Path.GetFullPath(directoryPath);
+        while (true)
+        {
+            if (File.Exists(currentPath))
+            {
+                throw new IOException(string.Format(CultureInfo.CurrentCulture, NewCommandStrings.TemplateOutputFileExists, currentPath));
+            }
+            if (Path.GetRelativePath(outputPath, currentPath) == ".")
+            {
+                break;
+            }
+            currentPath = Path.GetDirectoryName(currentPath)!;
         }
     }
 

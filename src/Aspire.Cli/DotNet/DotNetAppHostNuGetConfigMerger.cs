@@ -362,7 +362,7 @@ internal sealed class DotNetAppHostNuGetConfigMerger(BundleNuGetService nuGetSer
     {
         ArgumentNullException.ThrowIfNull(directory);
         var matches = directory.EnumerateFiles("*", SearchOption.TopDirectoryOnly)
-            .Where(file => string.Equals(file.Name, "nuget.config", StringComparison.OrdinalIgnoreCase))
+            .Where(file => IsNuGetConfigFileName(file.Name))
             .ToArray();
         if (matches.Length > 1)
         {
@@ -372,6 +372,12 @@ internal sealed class DotNetAppHostNuGetConfigMerger(BundleNuGetService nuGetSer
         nugetConfigFile = matches.SingleOrDefault();
         return matches.Length == 1;
     }
+
+    internal static bool IsNuGetConfigFileName(string name)
+        // Use NuGet's native spellings, not arbitrary case variants that native restore ignores.
+        // https://github.com/NuGet/NuGet.Client/blob/dev/src/NuGet.Core/NuGet.Configuration/Settings/Settings.cs
+        => Settings.OrderedSettingsFileNames.Contains(name,
+            global::NuGet.Common.PathUtility.IsFileSystemCaseInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     private static bool IsGlobalNuGetConfig(string path)
     {
