@@ -207,10 +207,10 @@ To diagnose a failed ESRP run from its first attempt, the release job logs:
 
 - **Show WinGet ESRP release inputs**: each staged file with its size and
   SHA256, the manifest contents, and whether each `Aspire-ESRP-Config` value
-  is set. Secret values are masked.
+  is set.
 - **Show ESRP installer hosting details** and **Show ESRP WinGet submission
-  details**: the raw `ESRP_RELEASE_DETAILS` from each ESRP release, logged even
-  when that release fails, including its status and any release identifiers.
+  details**: the `ESRP_RELEASE_DETAILS` from each ESRP release, logged even
+  when that release fails, with URL query strings redacted.
 - **Point WinGet manifest at ESRP-hosted installers**: each file-to-URL mapping
   and the rewritten manifest. A missing match lists the file names ESRP
   returned.

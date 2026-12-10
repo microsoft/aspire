@@ -61,7 +61,7 @@ $updatedLines = foreach ($line in Get-Content -LiteralPath $InstallerManifestPat
     $url = $found[0]
     if ($url.Scheme -ne 'https' -or -not $url.Host.EndsWith('.microsoft.com') -or
         $url.UserInfo -or $url.Query -or $url.Fragment) {
-        throw "Unexpected ESRP download URL for '$fileName': $url"
+        throw "Unexpected ESRP download URL for '$fileName': $($url.Scheme)://$($url.Host)$($url.AbsolutePath)"
     }
 
     Write-Host "$fileName -> $($url.AbsoluteUri)"
