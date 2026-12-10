@@ -287,7 +287,8 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
                 workspace,
                 dcpDirectory.FullName,
                 new TestProcessExecutionFactory(),
-                timeProvider: new FakeTimeProvider());
+                // Advance fake time past the launcher grace window so the fallback force-kill runs immediately.
+                timeProvider: new FakeTimeProvider { AutoAdvanceAmount = TimeSpan.FromSeconds(5) });
 
             var result = await signaler.StopAppHostAsync(
                 new AppHostInformation
@@ -326,7 +327,8 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
                 workspace,
                 dcpDirectory.FullName,
                 new TestProcessExecutionFactory(),
-                timeProvider: new FakeTimeProvider());
+                // Advance fake time past the launcher grace window so the fallback force-kill runs immediately.
+                timeProvider: new FakeTimeProvider { AutoAdvanceAmount = TimeSpan.FromSeconds(5) });
 
             var result = await signaler.StopAppHostAsync(
                 new AppHostInformation
@@ -388,6 +390,86 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
         }
     }
 
+    [Fact]
+    public async Task StopAppHostAsync_LauncherCliExitsOnItsOwnAfterAppHostStops()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The shell processes and SIGTERM-based AppHost stop path are Unix-specific.");
+
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var dcpDirectory = workspace.WorkspaceRoot.CreateSubdirectory("dcp");
+        File.WriteAllText(BundleDiscovery.GetDcpExecutablePath(dcpDirectory.FullName), string.Empty);
+        var signaler = CreateService(workspace, dcpDirectory.FullName, new TestProcessExecutionFactory());
+
+        using var appHostProcess = StartShellProcess("exec sleep 0.1");
+        // The launcher deliberately outlives the AppHost: it needs to observe the AppHost exit,
+        // finish its own cleanup, and exit on its own well inside the shutdown-handle grace window.
+        using var cliProcess = StartShellProcess("exec sleep 2");
+        try
+        {
+            var result = await signaler.StopAppHostAsync(
+                new AppHostInformation
+                {
+                    AppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.cs"),
+                    ProcessId = appHostProcess.Id,
+                    StartedAt = GetRuntimeProcessStartTime(appHostProcess),
+                    CliProcessId = cliProcess.Id,
+                    CliStartedAt = GetRuntimeProcessStartTime(cliProcess)
+                },
+                requestRpcStopAsync: null,
+                CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.True(result);
+            await cliProcess.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(0, cliProcess.ExitCode);
+        }
+        finally
+        {
+            await StopProcessAsync(appHostProcess);
+            await StopProcessAsync(cliProcess);
+        }
+    }
+
+    [Fact]
+    public async Task StopAppHostAsync_ForceKillsLauncherCliAfterShutdownHandleGracePeriod()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The signal-ignoring shell process is Unix-specific.");
+
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var dcpDirectory = workspace.WorkspaceRoot.CreateSubdirectory("dcp");
+        File.WriteAllText(BundleDiscovery.GetDcpExecutablePath(dcpDirectory.FullName), string.Empty);
+        using var cliProcess = StartSignalIgnoringShellProcess();
+        try
+        {
+            var signaler = CreateService(
+                workspace,
+                dcpDirectory.FullName,
+                new TestProcessExecutionFactory(),
+                // Skip the grace window deterministically; this test only covers the fallback kill.
+                timeProvider: new FakeTimeProvider { AutoAdvanceAmount = TimeSpan.FromSeconds(5) });
+
+            var result = await signaler.StopAppHostAsync(
+                new AppHostInformation
+                {
+                    AppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.cs"),
+                    // The AppHost is already gone, so only the launcher shutdown handle remains.
+                    ProcessId = int.MaxValue,
+                    StartedAt = null,
+                    CliProcessId = cliProcess.Id,
+                    CliStartedAt = GetRuntimeProcessStartTime(cliProcess)
+                },
+                requestRpcStopAsync: null,
+                CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.True(result);
+            await cliProcess.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.NotEqual(0, cliProcess.ExitCode);
+        }
+        finally
+        {
+            await StopProcessAsync(cliProcess);
+        }
+    }
+
     private static ProcessTreeGracefulShutdownService CreateService(
         TemporaryWorkspace workspace,
         string dcpDirectory,
@@ -414,7 +496,11 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
             timeProvider ?? TimeProvider.System);
     }
 
-    private static Process StartSignalIgnoringShellProcess()
+    private static Process StartSignalIgnoringShellProcess() => StartShellProcess("trap '' TERM; exec sleep 60");
+
+    private static Process StartTerminatingShellProcess() => StartShellProcess("exec sleep 60");
+
+    private static Process StartShellProcess(string command)
     {
         var startInfo = new ProcessStartInfo("/bin/sh")
         {
@@ -423,23 +509,7 @@ public class ProcessTreeGracefulShutdownServiceTests(ITestOutputHelper outputHel
             UseShellExecute = false
         };
         startInfo.ArgumentList.Add("-c");
-        startInfo.ArgumentList.Add("trap '' TERM; exec sleep 60");
-
-        var process = Process.Start(startInfo);
-        Assert.NotNull(process);
-        return process;
-    }
-
-    private static Process StartTerminatingShellProcess()
-    {
-        var startInfo = new ProcessStartInfo("/bin/sh")
-        {
-            RedirectStandardError = true,
-            RedirectStandardOutput = true,
-            UseShellExecute = false
-        };
-        startInfo.ArgumentList.Add("-c");
-        startInfo.ArgumentList.Add("exec sleep 60");
+        startInfo.ArgumentList.Add(command);
 
         var process = Process.Start(startInfo);
         Assert.NotNull(process);
