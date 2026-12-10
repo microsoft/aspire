@@ -20,6 +20,7 @@ using Aspire.Cli.Templating;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using NuGet.Configuration;
@@ -3323,7 +3324,7 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(1, confirmationCount);
         Assert.NotNull(capturedOutputPath);
         Assert.NotEqual(collidingProject.FullName, capturedOutputPath);
-        Assert.Equal(collidingProject.Parent!.FullName, Path.GetDirectoryName(capturedOutputPath));
+        Assert.NotEqual(collidingProject.Parent!.FullName, Path.GetDirectoryName(capturedOutputPath));
         Assert.False(Directory.Exists(capturedOutputPath));
         Assert.Equal("existing content", File.ReadAllText(Path.Combine(collidingProject.FullName, "existing.txt")));
         Assert.Empty(displayedErrors);
@@ -3885,6 +3886,56 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal("Generated AppHost", await File.ReadAllTextAsync(Path.Combine(output.FullName, "apphost.cs")));
         Assert.Equal("Keep me", await File.ReadAllTextAsync(existingFile));
         Assert.Equal(allowNonEmpty ? 0 : 1, interaction.BooleanPromptCalls.Count);
+    }
+
+    [Fact]
+    [SkipOnPlatform(TestPlatforms.Windows, "Unix directory permissions are required.")]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public async Task NewCommandNativeStagingDoesNotRequireWritableOutputParent()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var parent = workspace.CreateDirectory("mount");
+        var output = workspace.CreateDirectory("mount/output");
+        await File.WriteAllTextAsync(Path.Combine(output.FullName, "keep.txt"), "Keep me");
+        var tempHome = workspace.CreateDirectory("temp-home");
+        using var temporaryStorage = new Aspire.Shared.PrivateTemporaryStorage(tempHome.FullName, new ConfigurationBuilder().Build());
+        var runner = CreateTestRunnerWithStandardPackages();
+        runner.InstallTemplateAsyncCallback = (_, version, _, _, _, _, _) => (0, version);
+        string? stagedPath = null;
+        runner.NewProjectAsyncCallback = (_, _, path, _, _) =>
+        {
+            stagedPath = path;
+            Assert.Equal(Path.TrimEndingDirectorySeparator(temporaryStorage.GetTempPath()), Path.GetDirectoryName(path));
+            File.WriteAllText(Path.Combine(path, "Program.cs"), "Generated AppHost");
+            return 0;
+        };
+        var services = CreateServiceCollection(workspace, options =>
+        {
+            options.DotNetCliRunnerFactory = _ => runner;
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
+        });
+        services.AddSingleton<Aspire.Shared.ITemporaryStorage>(temporaryStorage);
+        using var provider = services.BuildServiceProvider();
+        var originalMode = File.GetUnixFileMode(parent.FullName);
+        try
+        {
+            File.SetUnixFileMode(parent.FullName, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+
+            var exitCode = await provider.GetRequiredService<RootCommand>()
+                .Parse("new aspire-starter --name Demo --output mount/output --use-redis-cache false --test-framework None --localhost-tld false --suppress-agent-init --allow-non-empty")
+                .InvokeAsync().DefaultTimeout();
+
+            Assert.Equal(CliExitCodes.Success, exitCode);
+            Assert.Equal("Generated AppHost", await File.ReadAllTextAsync(Path.Combine(output.FullName, "Program.cs")));
+            Assert.Equal("Keep me", await File.ReadAllTextAsync(Path.Combine(output.FullName, "keep.txt")));
+            Assert.NotNull(stagedPath);
+            Assert.False(Directory.Exists(stagedPath));
+            Assert.False(File.Exists(stagedPath + ".lock"));
+        }
+        finally
+        {
+            File.SetUnixFileMode(parent.FullName, originalMode);
+        }
     }
 
     [Theory]

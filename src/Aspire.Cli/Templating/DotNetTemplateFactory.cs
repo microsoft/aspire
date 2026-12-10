@@ -14,6 +14,7 @@ using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Utils;
+using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Cli.Templating;
@@ -30,7 +31,8 @@ internal class DotNetTemplateFactory(
     ICliHostEnvironment hostEnvironment,
     TemplateNuGetConfigService templateNuGetConfigService,
     IEnvironment environment,
-    ILogger<DotNetTemplateFactory> logger)
+    ILogger<DotNetTemplateFactory> logger,
+    ITemporaryStorage temporaryStorage)
     : ITemplateFactory
 {
     private const string NoTestFramework = "None";
@@ -505,7 +507,7 @@ internal class DotNetTemplateFactory(
 
             interactionService.DisplayMessage(KnownEmojis.Package, string.Format(CultureInfo.CurrentCulture, TemplatingStrings.UsingProjectTemplatesVersion, installOutcome.TemplateVersion));
 
-            using var staging = output.AllowNonEmpty ? CreateStagingDirectory(outputPath) : null;
+            using var staging = output.AllowNonEmpty ? CreateStagingDirectory() : null;
             var newProjectCollector = new OutputCollector();
             var newProjectExitCode = await interactionService.ShowStatusAsync(
                 TemplatingStrings.CreatingNewProject,
@@ -642,11 +644,9 @@ internal class DotNetTemplateFactory(
         }
     }
 
-    private TemporaryCacheDirectory CreateStagingDirectory(string outputPath)
+    private TemporaryCacheDirectory CreateStagingDirectory()
     {
-        var parent = Directory.GetParent(Path.TrimEndingDirectorySeparator(outputPath))?.FullName ?? outputPath;
-        Directory.CreateDirectory(parent);
-        return TemporaryCacheDirectory.Create(parent, "aspire-template",
+        return TemporaryCacheDirectory.Create(temporaryStorage.GetTempPath(), "aspire-template",
             path => CleanupTemporaryPath(path, isDirectory: true),
             path => CleanupTemporaryPath(path, isDirectory: false));
     }
