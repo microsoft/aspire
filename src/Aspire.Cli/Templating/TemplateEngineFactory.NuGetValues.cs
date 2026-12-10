@@ -125,7 +125,7 @@ internal sealed partial class TemplateEngineFactory
             {
                 OutputPathHelper.EnsureOutputFileCanBeWritten(outputPath, Path.Combine(outputPath, Path.GetRelativePath(preliminary.FullName, file)));
             }
-            NormalizeDestinationNuGetConfigCasing(outputPath, finalConfigs.Keys);
+            OutputPathHelper.NormalizeDestinationNuGetConfigCasing(outputPath, finalConfigs.Keys);
             // Keep an existing directory's identity, permissions, and current-directory users.
             FileSystemHelper.CopyDirectory(preliminary.FullName, outputPath, overwrite: allowNonEmptyOutput);
         }

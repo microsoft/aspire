@@ -52,8 +52,11 @@ The option applies to built-in, local, and repository templates. Confirming or
 using the option permits replacing matching template output files; unrelated
 files and supported scaffolding merges are preserved. Without this option, non-interactive
 creation in a non-empty directory fails with guidance to supply it or choose
-another output directory. In-process template writers reject conflicting directories
-and symbolic-link output paths; native .NET templates use the SDK's `--force` behavior.
+another output directory. Template writers reject conflicting directories and
+symbolic-link output paths. When replacing existing output, native .NET templates
+generate in an isolated staging directory before validating and publishing files.
+Their packages are restored after the selected NuGet settings are merged; restore
+failure reports an error instead of successful project creation.
 Guest-language reapplication preserves existing run profiles and adds missing defaults.
 Files appearing during later template prompts do not grant overwrite permission;
 only confirmation or `--allow-non-empty` does.

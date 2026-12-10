@@ -6,7 +6,6 @@ using System.Globalization;
 using System.IO.Hashing;
 using System.Text;
 using Aspire.Cli.Commands;
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Git;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.NuGet;
@@ -522,7 +521,7 @@ internal sealed partial class TemplateEngineFactory(
             var filePath = Path.GetFullPath(change.TargetRelativePath, outputPath);
             OutputPathHelper.EnsureOutputFileCanBeWritten(outputPath, filePath);
         }
-        NormalizeDestinationNuGetConfigCasing(outputPath, preview.CreationEffects.FileChanges.Select(change => change.TargetRelativePath));
+        OutputPathHelper.NormalizeDestinationNuGetConfigCasing(outputPath, preview.CreationEffects.FileChanges.Select(change => change.TargetRelativePath));
 
         var result = await interactionService.ShowStatusAsync(
             TemplatingStrings.CreatingNewProject,
@@ -541,30 +540,6 @@ internal sealed partial class TemplateEngineFactory(
 
         interactionService.DisplaySuccess(string.Format(CultureInfo.CurrentCulture, TemplatingStrings.ProjectCreatedSuccessfully, outputPath));
         return new TemplateResult(CliExitCodes.Success, outputPath);
-    }
-
-    private static void NormalizeDestinationNuGetConfigCasing(string outputPath, IEnumerable<string> relativePaths)
-    {
-        var renames = new List<(string Source, string Destination)>();
-        foreach (var configPath in relativePaths.Where(path =>
-            DotNetAppHostNuGetConfigMerger.IsNuGetConfigFileName(Path.GetFileName(path))))
-        {
-            var destination = Path.GetFullPath(configPath, outputPath);
-            var directory = new DirectoryInfo(Path.GetDirectoryName(destination)!);
-            if (directory.Exists &&
-                DotNetAppHostNuGetConfigMerger.TryFindNuGetConfigInDirectory(directory, out var existingConfig) &&
-                !string.Equals(existingConfig.Name, Path.GetFileName(destination), StringComparison.Ordinal))
-            {
-                OutputPathHelper.EnsureOutputFileCanBeWritten(outputPath, existingConfig.FullName);
-                // Config discovery rejects multiple case variants. Keep one config,
-                // using the template's filename.
-                renames.Add((existingConfig.FullName, destination));
-            }
-        }
-        foreach (var (source, destination) in renames)
-        {
-            File.Move(source, destination);
-        }
     }
 
     private async Task<PackageChannel?> GetIdentityPackageChannelAsync(CancellationToken cancellationToken)

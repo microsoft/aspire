@@ -187,6 +187,11 @@
         <target state="translated">Usando {0} para teste.</target>
         <note />
       </trans-unit>
+      <trans-unit id="RestoringTemplatePackages">
+        <source>Restoring template packages...</source>
+        <target state="new">Restoring template packages...</target>
+        <note />
+      </trans-unit>
       <trans-unit id="SearchingForAvailableTemplateVersions">
         <source>Searching for available project template versions...</source>
         <target state="translated">Procurando versões disponíveis do modelo de projeto...</target>
@@ -221,6 +226,11 @@
         <source>No version of package '{0}' matches range '{1}' with allowPrerelease={2} in the effective NuGet sources for parameter '{3}'.</source>
         <target state="translated">Nenhuma versão do pacote '{0}' corresponde ao intervalo '{1}' com allowPrerelease={2} nas fontes efetivas do NuGet para o parâmetro '{3}'.</target>
         <note>{0} is the package ID; {1} is the version range; {2} is the prerelease Boolean; {3} is the template parameter name.</note>
+      </trans-unit>
+      <trans-unit id="TemplateRestoreFailed">
+        <source>Template package restore failed with exit code {0}.</source>
+        <target state="new">Template package restore failed with exit code {0}.</target>
+        <note>{0} is a number</note>
       </trans-unit>
       <trans-unit id="TemplateStagingLinkNotSupported">
         <source>Templates with NuGet-computed values cannot generate symbolic links.</source>

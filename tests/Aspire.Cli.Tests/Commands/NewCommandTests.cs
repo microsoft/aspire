@@ -3321,7 +3321,10 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         Assert.True(exitCode == CliExitCodes.Success, string.Join(Environment.NewLine, displayedErrors));
         Assert.Equal(1, promptCount);
         Assert.Equal(1, confirmationCount);
-        Assert.Equal(collidingProject.FullName, capturedOutputPath);
+        Assert.NotNull(capturedOutputPath);
+        Assert.NotEqual(collidingProject.FullName, capturedOutputPath);
+        Assert.Equal(collidingProject.Parent!.FullName, Path.GetDirectoryName(capturedOutputPath));
+        Assert.False(Directory.Exists(capturedOutputPath));
         Assert.Equal("existing content", File.ReadAllText(Path.Combine(collidingProject.FullName, "existing.txt")));
         Assert.Empty(displayedErrors);
     }
@@ -3845,7 +3848,7 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task NewCommandConsentForcesDotNetTemplateOverwrites(bool allowNonEmpty)
+    public async Task NewCommandConsentStagesDotNetTemplateOverwrites(bool allowNonEmpty)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var output = workspace.CreateDirectory("output");
@@ -3857,7 +3860,8 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         var generationCount = 0;
         runner.NewProjectAsyncCallback = (_, _, outputPath, _, _) =>
         {
-            Assert.Equal(output.FullName, outputPath);
+            Assert.NotEqual(output.FullName, outputPath);
+            File.WriteAllText(Path.Combine(outputPath, "apphost.cs"), "Generated AppHost");
             generationCount++;
             return 0;
         };
@@ -3877,9 +3881,210 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.Equal(1, generationCount);
-        Assert.Equal(["--force"], Assert.IsType<string[]>(runner.LastNewProjectExtraArgs));
+        Assert.Equal(["--force", "--no-restore"], Assert.IsType<string[]>(runner.LastNewProjectExtraArgs));
+        Assert.Equal("Generated AppHost", await File.ReadAllTextAsync(Path.Combine(output.FullName, "apphost.cs")));
         Assert.Equal("Keep me", await File.ReadAllTextAsync(existingFile));
         Assert.Equal(allowNonEmpty ? 0 : 1, interaction.BooleanPromptCalls.Count);
+    }
+
+    [Theory]
+    [InlineData(".slnx", 0)]
+    [InlineData(".sln", 0)]
+    [InlineData(".csproj", 0)]
+    [InlineData(".fsproj", 0)]
+    [InlineData(".vbproj", 0)]
+    [InlineData(".slnx", 19)]
+    public async Task NewCommandNativeRestoreUsesPublishedSelectedPolicy(string targetExtension, int restoreExitCode)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = workspace.CreateDirectory("output");
+        var source = workspace.CreateDirectory("source-feed");
+        await File.WriteAllTextAsync(Path.Combine(source.FullName, "Aspire.ProjectTemplates.9.2.0-dev.nupkg"), string.Empty);
+        var configPath = Path.Combine(output.FullName, "NuGet.Config");
+        await File.WriteAllTextAsync(configPath, """
+            <configuration>
+              <config><add key="globalPackagesFolder" value="project-packages" /></config>
+              <packageSources><clear /><add key="existing" value="https://existing.example/v3/index.json" /></packageSources>
+              <packageSourceMapping><clear /><packageSource key="existing"><package pattern="Project.*" /></packageSource></packageSourceMapping>
+            </configuration>
+            """);
+        await File.WriteAllTextAsync(Path.Combine(output.FullName, "Program.cs"), "Original AppHost");
+        await File.WriteAllTextAsync(Path.Combine(output.FullName, "unrelated.slnx"), "Keep this solution");
+        var interaction = new TestInteractionService();
+        var runner = CreateTestRunnerWithStandardPackages();
+        runner.InstallTemplateAsyncCallback = (_, version, _, _, _, _, _) => (0, version);
+        string? stagedPath = null;
+        var target = "Demo" + targetExtension;
+        runner.NewProjectAsyncCallback = (_, _, path, _, _) =>
+        {
+            stagedPath = path;
+            Assert.NotEqual(output.FullName, path);
+            Assert.Equal(["--force", "--no-restore"], Assert.IsType<string[]>(runner.LastNewProjectExtraArgs));
+            Assert.Equal("Original AppHost", File.ReadAllText(Path.Combine(output.FullName, "Program.cs")));
+            File.WriteAllText(Path.Combine(path, "Program.cs"), "Generated AppHost");
+            File.WriteAllText(Path.Combine(path, target), "<Project />");
+            if (targetExtension is ".sln" or ".slnx")
+            {
+                File.WriteAllText(Path.Combine(path, "Demo.csproj"), "<Project />");
+            }
+            return 0;
+        };
+        var restoreCalls = 0;
+        runner.RestoreAsyncCallback = (project, _, _) =>
+        {
+            restoreCalls++;
+            Assert.Equal(Path.Combine(output.FullName, target), project.FullName);
+            Assert.Equal("Generated AppHost", File.ReadAllText(Path.Combine(output.FullName, "Program.cs")));
+            Assert.Equal([source.FullName], NuGetTestHelper.GetEligiblePackageSources(output.FullName, "Aspire.Hosting"));
+            Assert.Equal(["https://existing.example/v3/index.json"], NuGetTestHelper.GetEligiblePackageSources(output.FullName, "Project.Example"));
+            Assert.Equal("daily", AspireConfigFile.Load(output.FullName)!.Channel);
+            return restoreExitCode;
+        };
+        using var provider = CreateServiceCollection(workspace, options =>
+        {
+            options.DotNetCliRunnerFactory = _ => runner;
+            options.InteractionServiceFactory = _ => interaction;
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
+        }).BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse($"new aspire-starter --name Demo --output output --use-redis-cache false --test-framework None --localhost-tld false --suppress-agent-init --allow-non-empty --channel daily --version 9.2.0-dev --source \"{source.FullName}\"")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(restoreExitCode == 0 ? CliExitCodes.Success : CliExitCodes.FailedToCreateNewProject, exitCode);
+        Assert.Equal(1, restoreCalls);
+        Assert.NotNull(stagedPath);
+        Assert.False(Directory.Exists(stagedPath));
+        Assert.False(File.Exists(stagedPath + ".lock"));
+        Assert.Equal("Keep this solution", await File.ReadAllTextAsync(Path.Combine(output.FullName, "unrelated.slnx")));
+        if (restoreExitCode != 0)
+        {
+            Assert.Equal(string.Format(CultureInfo.CurrentCulture, TemplatingStrings.TemplateRestoreFailed, restoreExitCode), Assert.Single(interaction.DisplayedErrors));
+        }
+    }
+
+    [Theory]
+    [InlineData("file")]
+    [InlineData("parent")]
+    [InlineData("config")]
+    [InlineData("nuget")]
+    [InlineData("directory")]
+    [InlineData("staged-link")]
+    [SkipOnPlatform(TestPlatforms.Windows, "Unprivileged symbolic link creation is not reliably available on Windows.")]
+    public async Task NewCommandNativePublicationRejectsRedirectedDestinations(string linkKind)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = workspace.CreateDirectory("output");
+        var outside = workspace.CreateDirectory("outside");
+        var source = workspace.CreateDirectory("source-feed");
+        await File.WriteAllTextAsync(Path.Combine(source.FullName, "Aspire.ProjectTemplates.9.2.0-dev.nupkg"), string.Empty);
+        var outsideFile = Path.Combine(outside.FullName, "Program.cs");
+        await File.WriteAllTextAsync(outsideFile, "External original");
+        await File.WriteAllTextAsync(Path.Combine(output.FullName, "keep.txt"), "Keep me");
+        if (linkKind == "parent")
+        {
+            Directory.CreateSymbolicLink(Path.Combine(output.FullName, "AppHost"), outside.FullName);
+        }
+        else if (linkKind == "directory")
+        {
+            Directory.CreateDirectory(Path.Combine(output.FullName, "Program.cs"));
+        }
+        else if (linkKind == "staged-link")
+        {
+            await File.WriteAllTextAsync(Path.Combine(output.FullName, "Program.cs"), "Original AppHost");
+        }
+        else
+        {
+            var file = linkKind switch
+            {
+                "config" => AspireConfigFile.FileName,
+                "nuget" => "NuGet.Config",
+                _ => "Program.cs"
+            };
+            File.CreateSymbolicLink(Path.Combine(output.FullName, file), outsideFile);
+        }
+        var runner = CreateTestRunnerWithStandardPackages();
+        runner.InstallTemplateAsyncCallback = (_, version, _, _, _, _, _) => (0, version);
+        string? stagedPath = null;
+        runner.NewProjectAsyncCallback = (_, _, path, _, _) =>
+        {
+            stagedPath = path;
+            var projectDirectory = linkKind == "parent" ? Directory.CreateDirectory(Path.Combine(path, "AppHost")).FullName : path;
+            if (linkKind == "staged-link")
+            {
+                File.CreateSymbolicLink(Path.Combine(projectDirectory, "Program.cs"), outsideFile);
+            }
+            else
+            {
+                File.WriteAllText(Path.Combine(projectDirectory, "Program.cs"), "Generated AppHost");
+            }
+            File.WriteAllText(Path.Combine(path, "Demo.slnx"), "<Solution />");
+            return 0;
+        };
+        var restoreCalls = 0;
+        runner.RestoreAsyncCallback = (_, _, _) => { restoreCalls++; return 0; };
+        using var provider = CreateServiceCollection(workspace, options =>
+        {
+            options.DotNetCliRunnerFactory = _ => runner;
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
+        }).BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse($"new aspire-starter --name Demo --output output --use-redis-cache false --test-framework None --localhost-tld false --suppress-agent-init --allow-non-empty --channel daily --version 9.2.0-dev --source \"{source.FullName}\"")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToCreateNewProject, exitCode);
+        Assert.Equal(0, restoreCalls);
+        Assert.Equal("External original", await File.ReadAllTextAsync(outsideFile));
+        Assert.Equal("Keep me", await File.ReadAllTextAsync(Path.Combine(output.FullName, "keep.txt")));
+        Assert.False(File.Exists(Path.Combine(output.FullName, "Demo.slnx")));
+        if (linkKind == "staged-link")
+        {
+            Assert.Equal("Original AppHost", await File.ReadAllTextAsync(Path.Combine(output.FullName, "Program.cs")));
+        }
+        Assert.NotNull(stagedPath);
+        Assert.False(Directory.Exists(stagedPath));
+        Assert.False(File.Exists(stagedPath + ".lock"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NewCommandNativeGenerationFailureDoesNotPublishStagedFiles(bool cancelled)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = workspace.CreateDirectory("output");
+        var originalPath = Path.Combine(output.FullName, "Program.cs");
+        await File.WriteAllTextAsync(originalPath, "Original AppHost");
+        var runner = CreateTestRunnerWithStandardPackages();
+        runner.InstallTemplateAsyncCallback = (_, version, _, _, _, _, _) => (0, version);
+        string? stagedPath = null;
+        runner.NewProjectAsyncCallback = (_, _, path, _, _) =>
+        {
+            stagedPath = path;
+            File.WriteAllText(Path.Combine(path, "Program.cs"), "Partial generation");
+            if (cancelled)
+            {
+                throw new OperationCanceledException();
+            }
+            return 1;
+        };
+        using var provider = CreateServiceCollection(workspace, options =>
+        {
+            options.DotNetCliRunnerFactory = _ => runner;
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
+        }).BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("new aspire-starter --name Demo --output output --use-redis-cache false --test-framework None --localhost-tld false --suppress-agent-init --allow-non-empty")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(cancelled ? CliExitCodes.Cancelled : CliExitCodes.FailedToCreateNewProject, exitCode);
+        Assert.Equal("Original AppHost", await File.ReadAllTextAsync(originalPath));
+        Assert.Equal(["Program.cs"], Directory.GetFileSystemEntries(output.FullName).Select(Path.GetFileName));
+        Assert.NotNull(stagedPath);
+        Assert.False(Directory.Exists(stagedPath));
+        Assert.False(File.Exists(stagedPath + ".lock"));
     }
 
     [Theory]
@@ -3901,16 +4106,16 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         };
         var runner = CreateTestRunnerWithStandardPackages();
         runner.InstallTemplateAsyncCallback = (_, version, _, _, _, _, _) => (0, version);
-        runner.NewProjectAsyncCallback = (_, _, _, _, _) =>
+        runner.NewProjectAsyncCallback = (_, _, outputPath, _, _) =>
         {
             var extraArgs = Assert.IsType<string[]>(runner.LastNewProjectExtraArgs);
-            Assert.Equal(allowNonEmpty ? ["--force"] : Array.Empty<string>(), extraArgs);
+            Assert.Equal(allowNonEmpty ? ["--force", "--no-restore"] : Array.Empty<string>(), extraArgs);
             if (!allowNonEmpty)
             {
                 return 1;
             }
 
-            File.WriteAllText(existingFile, "Generated AppHost");
+            File.WriteAllText(Path.Combine(outputPath, "apphost.cs"), "Generated AppHost");
             return 0;
         };
         using var provider = CreateServiceCollection(workspace, options =>

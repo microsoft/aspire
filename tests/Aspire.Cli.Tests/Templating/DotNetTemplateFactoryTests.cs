@@ -364,7 +364,8 @@ public class DotNetTemplateFactoryTests
             telemetry,
             hostEnvironment,
             templateNuGetConfigService,
-            new HostEnvironment());
+            new HostEnvironment(),
+            NullLogger<DotNetTemplateFactory>.Instance);
     }
 
     private sealed class TestInteractionService : IInteractionService
