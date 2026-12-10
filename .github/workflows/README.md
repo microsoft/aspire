@@ -130,6 +130,26 @@ Node 20 action. There is no supported Node 24 upgrade for that dependency;
 replacing it requires a separate migration of its authentication and locking
 behavior, rather than merely changing an action pin.
 
+## Daily and weekly activity reports
+
+`commit-digest.md` is a manually dispatched agentic workflow. Choose `daily`
+for today so far in UTC, or `weekly` for seven complete UTC days plus today.
+There is deliberately no schedule or automatic issue publication.
+
+The reporting logic lives in `.agents/skills/commit-digest/`. The workflow
+restores `memory/commit-digest`, invokes that skill with a pinned source snapshot,
+uploads a `commit-digest` report artifact, and lets a separate safe-output job
+validate and save the cache. A completion check fails if that writer is skipped
+or unsuccessful. Only the writer has repository-content write permission.
+
+The memory helper removes expired files from the branch's current tree, unlike
+overlay-only repository memory. It retains today plus 14 preceding UTC dates,
+rejects unknown files and stale writers, and caps the retained set at 80 files
+and 64 MiB. Git history is not rewritten or lifetime-size-bounded. See the skill's
+`references/repository-execution.md` for dispatch, retention, and testing details.
+The dedicated agentic validation workflow runs the Python behavioral tests when
+any file in the bundle changes.
+
 ## Milestone changelog fetch diagnostics
 
 `milestone-changelog.md` retries PR-list requests up to four times, waiting
