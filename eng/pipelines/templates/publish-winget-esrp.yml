@@ -9,8 +9,12 @@ parameters:
 steps:
   # Skip the ESRP task during rehearsal runs; the manifests are still staged.
   # MicroBuild.Publish does not expose the Winget intent, so use the direct task
-  # with the configured service connection; Winget/WingetExternal retains the
-  # original installer URLs. The registration must cover Microsoft.Aspire.
+  # with the configured service connection. Winget/WingetExternal is ESRP's
+  # manifest-only flow ("Scenario 3"): ESRP downloads and scans the installers
+  # but publishes the manifest with the original installer URLs. ESRP documents
+  # it as a temporary option while moving binaries to ESRP hosting:
+  # https://eng.ms/docs/microsoft-security/identity/trust-and-security-services/tss-release-distribute/tss-release-esrp-parent/oss-publishing/releasing-open-source/winget
+  # The registration must cover Microsoft.Aspire.
   - ${{ if eq(parameters.dryRun, false) }}:
     # Submit only the staged manifests and wait for ESRP completion.
     - task: EsrpRelease@14
