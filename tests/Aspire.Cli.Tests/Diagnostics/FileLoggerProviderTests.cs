@@ -90,31 +90,20 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         Assert.False(AutomaticLogFiles.IsEligibleForPruning(file, logsDirectory, DateTime.UtcNow));
     }
 
-    [Fact]
-    public void IsReservedLogFilePath_ReservesGeneratedNamesInCompletionDirectory()
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var logsDirectory = workspace.CreateDirectory("logs").FullName;
-        var markerPath = AutomaticLogFiles.GenerateLogFilePath(AutomaticLogFiles.GetCompletedDirectory(logsDirectory), TimeProvider.System);
-
-        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(markerPath, logsDirectory));
-    }
-
-    [Fact]
-    public void IsReservedLogFilePath_ReservesRetentionMetadataButNotNeighboringFiles()
+    [Theory]
+    [InlineData("logs")]
+    [InlineData("cli")]
+    public void IsReservedLogFilePath_ReservesEntireTreeButNotNeighbors(string directoryName)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var logsDirectory = Path.Combine(workspace.Path, "logs");
-        var retentionDirectory = AutomaticLogFiles.GetRetentionDirectory(logsDirectory);
-        var pruneLockPath = Path.Combine(retentionDirectory, AutomaticLogFiles.PruneLockFileName);
+        var reservedDirectory = Path.Combine(workspace.Path, directoryName);
 
-        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(logsDirectory + Path.DirectorySeparatorChar, logsDirectory));
-        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(retentionDirectory, logsDirectory));
-        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(AutomaticLogFiles.GetCompletedDirectory(logsDirectory), logsDirectory));
-        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(pruneLockPath, logsDirectory));
-        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(Path.Combine(pruneLockPath, "child.log"), logsDirectory));
-        Assert.False(AutomaticLogFiles.IsReservedLogFilePath(Path.Combine(retentionDirectory, "custom.log"), logsDirectory));
-        Assert.False(AutomaticLogFiles.IsReservedLogFilePath(Path.Combine(workspace.Path, "other", "logs"), logsDirectory));
+        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(reservedDirectory + Path.DirectorySeparatorChar, logsDirectory));
+        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(Path.Combine(reservedDirectory, "debug.log"), logsDirectory));
+        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(Path.Combine(reservedDirectory, "nested", "debug.log"), logsDirectory));
+        Assert.False(AutomaticLogFiles.IsReservedLogFilePath(Path.Combine(workspace.Path, directoryName + "-backup", "debug.log"), logsDirectory));
+        Assert.False(AutomaticLogFiles.IsReservedLogFilePath(Path.Combine(workspace.Path, "other", directoryName, "debug.log"), logsDirectory));
     }
 
     [Fact]
@@ -123,7 +112,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows alternate data stream paths are Windows-specific.");
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var logsDirectory = workspace.CreateDirectory("logs").FullName;
-        var logPath = AutomaticLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        var logPath = Path.Combine(logsDirectory, "debug.log");
 
         Assert.True(AutomaticLogFiles.IsReservedLogFilePath(logPath + "::$DATA", logsDirectory));
         Assert.True(AutomaticLogFiles.IsReservedLogFilePath(
@@ -154,13 +143,13 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows device paths are specific to Windows.");
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var logsDirectory = workspace.CreateDirectory("logs").FullName;
-        var devicePath = @"\\?\Volume{00000000-0000-0000-0000-000000000000}\unresolved\cli_20261207T112300_12345678.log";
+        var devicePath = @"\\?\Volume{00000000-0000-0000-0000-000000000000}\unresolved\logs\debug.log";
 
         Assert.Equal(devicePath, AutomaticLogFiles.NormalizeWindowsPathNamespace(devicePath));
         Assert.True(AutomaticLogFiles.IsReservedLogFilePath(devicePath, logsDirectory));
         Assert.True(AutomaticLogFiles.IsReservedLogFilePath(devicePath.Replace('\\', '/'), logsDirectory));
         Assert.True(AutomaticLogFiles.IsReservedLogFilePath(
-            @"\??\C:\unresolved\cli_20261207T112300_12345678.log",
+            @"\??\C:\unresolved\cli\debug.log",
             logsDirectory));
         Assert.True(AutomaticLogFiles.IsReservedLogFilePath(
             @"\??\C:\unresolved\cli\log-retention\prune.lock\child.log",
@@ -406,20 +395,23 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         Assert.Equal("suffix", exception.ParamName);
     }
 
-    [Fact]
-    public void IsReservedLogFilePath_RecognizesDirectoryAndFileAliases()
+    [Theory]
+    [InlineData("logs")]
+    [InlineData("cli")]
+    public void IsReservedLogFilePath_RecognizesDirectoryAndFileAliases(string directoryName)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var logsDirectory = workspace.CreateDirectory("logs").FullName;
-        var generatedPath = AutomaticLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
-        var directoryLink = Path.Combine(workspace.Path, "logs-link");
-        TestSymlinkHelper.TryCreateSymlink(directoryLink, logsDirectory, isDirectory: true);
+        var logsDirectory = Path.Combine(workspace.Path, "logs");
+        var reservedDirectory = workspace.CreateDirectory(directoryName).FullName;
+        var logPath = Path.Combine(reservedDirectory, "debug.log");
+        var directoryLink = Path.Combine(workspace.Path, "directory-link");
+        TestSymlinkHelper.TryCreateSymlink(directoryLink, reservedDirectory, isDirectory: true);
 
-        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(Path.Combine(directoryLink, Path.GetFileName(generatedPath)), logsDirectory));
+        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(Path.Combine(directoryLink, Path.GetFileName(logPath)), logsDirectory));
 
-        File.WriteAllText(generatedPath, "existing");
+        File.WriteAllText(logPath, "existing");
         var fileLink = Path.Combine(workspace.Path, "custom.log");
-        TestSymlinkHelper.TryCreateSymlink(fileLink, generatedPath, isDirectory: false);
+        TestSymlinkHelper.TryCreateSymlink(fileLink, logPath, isDirectory: false);
         Assert.True(AutomaticLogFiles.IsReservedLogFilePath(fileLink, logsDirectory));
     }
 
@@ -431,9 +423,24 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         var logsDirectory = Path.Combine(homeDirectory, "logs");
         var actualLogsDirectory = workspace.CreateDirectory("actual-logs").FullName;
         TestSymlinkHelper.TryCreateSymlink(logsDirectory, actualLogsDirectory, isDirectory: true);
-        var markerPath = AutomaticLogFiles.GenerateLogFilePath(AutomaticLogFiles.GetCompletedDirectory(logsDirectory), TimeProvider.System);
 
-        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(markerPath, logsDirectory));
+        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(Path.Combine(actualLogsDirectory, "debug.log"), logsDirectory));
+        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(Path.Combine(homeDirectory, "cli", "debug.log"), logsDirectory));
+        Assert.False(AutomaticLogFiles.IsReservedLogFilePath(Path.Combine(workspace.Path, "cli", "debug.log"), logsDirectory));
+    }
+
+    [Fact]
+    public void IsReservedLogFilePath_DoesNotReserveExternalTargetOfRedirectedSubdirectory()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logsDirectory = Path.Combine(workspace.Path, "logs");
+        var retentionDirectory = AutomaticLogFiles.GetRetentionDirectory(logsDirectory);
+        Directory.CreateDirectory(Path.GetDirectoryName(retentionDirectory)!);
+        var targetDirectory = workspace.CreateDirectory("external-retention").FullName;
+        TestSymlinkHelper.TryCreateSymlink(retentionDirectory, targetDirectory, isDirectory: true);
+
+        Assert.True(AutomaticLogFiles.IsReservedLogFilePath(Path.Combine(retentionDirectory, "debug.log"), logsDirectory));
+        Assert.False(AutomaticLogFiles.IsReservedLogFilePath(Path.Combine(targetDirectory, "debug.log"), logsDirectory));
     }
 
     [Fact]
@@ -479,7 +486,7 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void IsReservedLogFilePath_RecognizesMetadataAliasBelowExecuteOnlyDirectory()
+    public void IsReservedLogFilePath_RecognizesRedirectedCliRootBelowExecuteOnlyDirectory()
     {
         if (!OperatingSystem.IsLinux())
         {
@@ -491,17 +498,16 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
         var privateDirectory = workspace.CreateDirectory("traverse-only").FullName;
         var targetDirectory = Directory.CreateDirectory(Path.Combine(privateDirectory, "target"));
         var logsDirectory = Path.Combine(workspace.Path, "logs");
-        var retentionDirectory = AutomaticLogFiles.GetRetentionDirectory(logsDirectory);
-        Directory.CreateDirectory(Path.GetDirectoryName(retentionDirectory)!);
-        TestSymlinkHelper.TryCreateSymlink(retentionDirectory, targetDirectory.FullName, isDirectory: true);
-        var link = Path.Combine(workspace.Path, "metadata-alias");
+        var cliDirectory = Path.Combine(workspace.Path, "cli");
+        TestSymlinkHelper.TryCreateSymlink(cliDirectory, targetDirectory.FullName, isDirectory: true);
+        var link = Path.Combine(workspace.Path, "cli-alias");
         TestSymlinkHelper.TryCreateSymlink(link, targetDirectory.FullName, isDirectory: true);
         var mode = File.GetUnixFileMode(privateDirectory);
         try
         {
             File.SetUnixFileMode(privateDirectory, UnixFileMode.UserExecute);
             Assert.True(AutomaticLogFiles.IsReservedLogFilePath(link, logsDirectory));
-            Assert.False(AutomaticLogFiles.IsReservedLogFilePath(Path.Combine(link, "custom.log"), logsDirectory));
+            Assert.True(AutomaticLogFiles.IsReservedLogFilePath(Path.Combine(link, "custom.log"), logsDirectory));
         }
         finally
         {

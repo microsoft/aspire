@@ -323,8 +323,8 @@
         <note />
       </trans-unit>
       <trans-unit id="ReservedLogFilePath">
-        <source>The --log-file path '{0}' is reserved for automatic Aspire CLI logs or their retention data. Choose a different file name or directory.</source>
-        <target state="new">The --log-file path '{0}' is reserved for automatic Aspire CLI logs or their retention data. Choose a different file name or directory.</target>
+        <source>The --log-file path '{0}' is reserved. Choose a path outside the Aspire home's logs and cli directories.</source>
+        <target state="new">The --log-file path '{0}' is reserved. Choose a path outside the Aspire home's logs and cli directories.</target>
         <note>{0} is the rejected log file path. Do not translate --log-file.</note>
       </trans-unit>
       <trans-unit id="SdkExportGeneratorPackageNotExportable">

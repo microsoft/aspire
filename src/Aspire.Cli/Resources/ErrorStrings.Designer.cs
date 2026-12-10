@@ -637,7 +637,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The --log-file path &apos;{0}&apos; is reserved for automatic Aspire CLI logs or their retention data. Choose a different file name or directory..
+        ///   Looks up a localized string similar to The --log-file path &apos;{0}&apos; is reserved. Choose a path outside the Aspire home&apos;s logs and cli directories..
         /// </summary>
         internal static string ReservedLogFilePath {
             get {

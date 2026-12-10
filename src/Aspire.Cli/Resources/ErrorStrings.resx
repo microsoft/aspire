@@ -149,7 +149,7 @@
     <comment>Do not translate --log-file. PATH is a placeholder.</comment>
   </data>
   <data name="ReservedLogFilePath" xml:space="preserve">
-    <value>The --log-file path '{0}' is reserved for automatic Aspire CLI logs or their retention data. Choose a different file name or directory.</value>
+    <value>The --log-file path '{0}' is reserved. Choose a path outside the Aspire home's logs and cli directories.</value>
     <comment>{0} is the rejected log file path. Do not translate --log-file.</comment>
   </data>
   <data name="UnsupportedLocaleProvided" xml:space="preserve">

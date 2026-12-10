@@ -497,14 +497,15 @@ public class CliSmokeTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ReservedCustomLogPathIsRejectedWithoutOverwriting(bool useExtendedWindowsPath)
+    [InlineData("logs", false)]
+    [InlineData("logs", true)]
+    [InlineData("cli", false)]
+    public void ReservedCustomLogPathIsRejectedWithoutOverwriting(string directoryName, bool useExtendedWindowsPath)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var home = workspace.CreateDirectory("aspire-home");
-        var logsDirectory = Directory.CreateDirectory(Path.Combine(home.FullName, "logs")).FullName;
-        var logPath = AutomaticLogFiles.GenerateLogFilePath(logsDirectory, TimeProvider.System);
+        var reservedDirectory = Directory.CreateDirectory(Path.Combine(home.FullName, directoryName)).FullName;
+        var logPath = Path.Combine(reservedDirectory, "debug.log");
         File.WriteAllText(logPath, "existing");
         Assert.SkipWhen(useExtendedWindowsPath && !OperatingSystem.IsWindows(), "Extended-length paths are specific to Windows.");
         var requestedPath = useExtendedWindowsPath
