@@ -3,6 +3,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #:include ../../../tools/Aspire.TestTools/ProcessRunner.cs
+#:include ChangelogPage.cs
 
 using System.Globalization;
 using System.Text.Json;
@@ -12,9 +13,9 @@ using Aspire.TestTools;
 
 try
 {
-    if (args is not ([ "fetch", _ ] or [ "publish", _ ]))
+    if (args is not ([ "fetch", _ ] or [ "publish", _, _ ]))
     {
-        throw new ArgumentException("Usage: changelog.cs <fetch|publish> <artifact-directory>");
+        throw new ArgumentException("Usage: changelog.cs fetch <artifact-directory> | publish <milestone-memory-directory> <fetch-data-directory>");
     }
 
     var milestone = RequiredEnvironment("MILESTONE");
@@ -40,7 +41,8 @@ try
     else
     {
         _ = RequiredEnvironment("GH_AW_AGENT_OUTPUT");
-        await changelog.PublishAsync(args[1], Environment.GetEnvironmentVariable("GITHUB_RUN_ID") ?? "unknown");
+        await changelog.PublishAsync(args[1], args[2], RequiredEnvironment("DOCS_REPO"), RequiredEnvironment("RELEASE_NOTES_URL"),
+            Environment.GetEnvironmentVariable("GITHUB_RUN_ID") ?? "unknown");
     }
 
     return 0;
@@ -99,33 +101,8 @@ internal sealed class MilestoneChangelog(string repository, string milestone)
             var docsBatch = Unprocessed(docs, Path.Combine(memory, "prs-docs"), batchSize);
             WriteJson(Path.Combine(data, "batch-docs-prs.json"), docsBatch);
 
-            var feedbackPath = Path.Combine(memory, "feedback-issue.json");
-            var savedFeedback = File.Exists(feedbackPath) ? JsonNode.Parse(File.ReadAllText(feedbackPath)) : null;
-            var feedbackNumber = savedFeedback?["number"]?.GetValue<long>() ?? await FindFeedbackIssueAsync();
-            var hasWork = batch.Length != 0 || docsBatch.Length != 0;
-            if (feedbackNumber is { } number)
-            {
-                var updated = await RunGhAsync(["api", $"repos/{repository}/issues/{number}", "--jq", ".updated_at"]);
-                var updatedAt = updated.Output.Trim();
-                if (updated.ExitCode != 0)
-                {
-                    Annotate("warning", $"Could not read the update time for feedback issue #{number}: {updated.Error}");
-                    updatedAt = "";
-                }
-
-                WriteJson(Path.Combine(data, "feedback-issue.json"), new { number, updatedAt });
-                hasWork |= updatedAt.Length != 0 &&
-                    string.CompareOrdinal(updatedAt, savedFeedback?["updatedAt"]?.GetValue<string>()) > 0;
-            }
-
-            var wiki = Path.Combine(scratch.FullName, "wiki");
-            if (await CloneAsync(wiki, RepoUrl(wiki: true)) && File.Exists(Path.Combine(wiki, $"{_pageName}.md")))
-            {
-                File.Copy(Path.Combine(wiki, $"{_pageName}.md"), Path.Combine(data, "existing-body.md"));
-            }
-
             Console.WriteLine($"Product PRs: {batch.Length} pending in this batch / {prs.Length} total. Docs PRs: {docsBatch.Length} / {docs.Length}.");
-            return hasWork;
+            return batch.Length != 0 || docsBatch.Length != 0;
         }
         finally
         {
@@ -133,13 +110,19 @@ internal sealed class MilestoneChangelog(string repository, string milestone)
         }
     }
 
-    public async Task PublishAsync(string outputDirectory, string runId)
+    public async Task PublishAsync(string sourceMemory, string dataDirectory, string docsRepository, string releaseNotesUrl, string runId)
     {
-        var body = Path.Combine(outputDirectory, "new-body.md");
-        if (new FileInfo(body) is not { Exists: true, Length: > 0 })
+        if (!Directory.Exists(sourceMemory))
         {
-            throw new InvalidOperationException($"Changelog body is missing or empty: {body}");
+            throw new InvalidOperationException($"Changelog memory is missing: {sourceMemory}");
         }
+        NormalizeJsonFiles(sourceMemory);
+
+        // The page links to the feedback issue, so it must exist before rendering.
+        var feedbackIssue = await FindFeedbackIssueAsync() ?? await CreateFeedbackIssueAsync();
+        var (entries, prs, docsPrs, analyzedThrough) = ChangelogPage.Load(sourceMemory, Path.Combine(dataDirectory, "pr-data"), warning => Annotate("warning", warning));
+        var body = ChangelogPage.Render(new ChangelogPageData(
+            repository, docsRepository, milestone, releaseNotesUrl, feedbackIssue, entries, prs, docsPrs, analyzedThrough));
 
         var scratch = Directory.CreateTempSubdirectory("milestone-changelog-");
         try
@@ -149,7 +132,7 @@ internal sealed class MilestoneChangelog(string repository, string milestone)
             {
                 await InitializeAsync(wiki, RepoUrl(wiki: true));
             }
-            File.Copy(body, Path.Combine(wiki, $"{_pageName}.md"), overwrite: true);
+            File.WriteAllText(Path.Combine(wiki, $"{_pageName}.md"), body);
             var home = Path.Combine(wiki, "Home.md");
             var original = File.Exists(home) ? File.ReadAllText(home) : null;
             var updated = UpdateWikiHome(original, $"- [{milestone} Change log]({_pageName})");
@@ -159,33 +142,53 @@ internal sealed class MilestoneChangelog(string repository, string milestone)
             }
             await CommitAndPushAsync(wiki, $"Update {_pageName}", ["add", "--", $"{_pageName}.md", "Home.md"], ["push"]);
 
-            var sourceMemory = Path.Combine(outputDirectory, "memory", milestone);
-            if (Directory.Exists(sourceMemory))
+            var memory = Path.Combine(scratch.FullName, "memory");
+            if (!await CloneAsync(memory, RepoUrl(), MemoryBranch))
             {
-                var memory = Path.Combine(scratch.FullName, "memory");
-                if (!await CloneAsync(memory, RepoUrl(), MemoryBranch))
-                {
-                    await InitializeAsync(memory, RepoUrl(), MemoryBranch);
-                }
-                CopyDirectory(sourceMemory, Path.Combine(memory, milestone));
-                await CommitAndPushAsync(memory, $"Update repo memory from workflow run {runId}", ["add", "-A"], ["push", "origin", $"HEAD:{MemoryBranch}"]);
+                await InitializeAsync(memory, RepoUrl(), MemoryBranch);
             }
-            else
-            {
-                Annotate("notice", "No memory directory in changelog artifact; skipping memory update.");
-            }
-
-            if (await FindFeedbackIssueAsync() is null)
-            {
-                var url = $"https://github.com/{repository}/wiki/{_pageName}";
-                await GhOutputAsync(["issue", "create", "--repo", repository, "--title", _feedbackTitle, "--label", "changelog", "--body",
-                    $"Post comments on this issue to provide editorial feedback for the [{_pageName} wiki page]({url}).\n\nExamples: \"Exclude PR #1234\", \"Rename: X \u2192 Y\", \"Merge PRs #1234 and #5678\"."]);
-                Console.WriteLine($"Created feedback issue: {_feedbackTitle}");
-            }
+            CopyDirectory(sourceMemory, Path.Combine(memory, milestone));
+            await CommitAndPushAsync(memory, $"Update repo memory from workflow run {runId}", ["add", "-A"], ["push", "origin", $"HEAD:{MemoryBranch}"]);
         }
         finally
         {
             DeleteScratch(scratch);
+        }
+    }
+
+    private async Task<long> CreateFeedbackIssueAsync()
+    {
+        var url = $"https://github.com/{repository}/wiki/{_pageName}";
+        var created = await GhOutputAsync(["issue", "create", "--repo", repository, "--title", _feedbackTitle, "--label", "changelog", "--body",
+            $"Post comments on this issue to provide editorial feedback for the [{_pageName} wiki page]({url}).\n\nExamples: \"Exclude PR #1234\", \"Rename: X \u2192 Y\", \"Merge PRs #1234 and #5678\"."]);
+        Console.WriteLine($"Created feedback issue: {_feedbackTitle}");
+
+        // gh issue create prints the new issue URL, e.g. https://github.com/microsoft/aspire/issues/22650
+        var match = Regex.Match(created, @"/issues/([0-9]+)\s*\z");
+        return match.Success
+            ? long.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)
+            : throw new InvalidOperationException($"Could not read the created feedback issue number from: {created}");
+    }
+
+    private static void NormalizeJsonFiles(string directory)
+    {
+        foreach (var file in Directory.EnumerateFiles(directory, "*.json", SearchOption.AllDirectories))
+        {
+            string normalized;
+            var text = File.ReadAllText(file);
+            try
+            {
+                normalized = ChangelogPage.NormalizeJson(text);
+            }
+            catch (JsonException error)
+            {
+                Annotate("warning", $"Leaving invalid JSON file unformatted: {Path.GetRelativePath(directory, file)}: {error.Message}");
+                continue;
+            }
+            if (normalized != text)
+            {
+                File.WriteAllText(file, normalized);
+            }
         }
     }
 

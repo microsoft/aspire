@@ -41,4 +41,152 @@ public sealed class ChangelogTests
         Assert.Equal("# Wiki\n\n## Change logs\n\n- [17.1 Change log](17.1-Change-log)\n- [17.0 Change log](17.0-Change-log)\n\n## Links\n", updated);
         Assert.Equal(updated, MilestoneChangelog.UpdateWikiHome(updated, link));
     }
+
+    [Fact]
+    public void RenderProducesWikiPageFromEntries()
+    {
+        var page = ChangelogPage.Render(PageData(
+        [
+            Entry("20261101T0900-fix-crash", "AppHost", "Bug fixes", "\U0001F41B", "Fix crash", "2026-11-01T09:00:00Z", prs: [12]),
+            Entry("20261101T1000-new-command", "CLI", "New features", "\U0001F195", "New command", "2026-11-02T08:05:00Z", prs: [10, 11]) with
+            {
+                Owner = "jamesnk",
+                DocsPrs = [5],
+                Breaking = true,
+                DocsRequired = true,
+                CommunityContributors = ["@contrib"],
+            },
+        ]));
+
+        string[] expected =
+        [
+            "## Table of Contents",
+            "",
+            "1 new feature, 1 bug fix",
+            "",
+            "- [\U0001F3E0 AppHost](#-apphost)",
+            "- [\U0001F4BB CLI](#-cli)",
+            "",
+            "> \u2139\uFE0F This changelog is automatically generated from merged pull requests and may",
+            "> contain inaccuracies. For official release notes, see",
+            "> [https://aka.ms/notes](https://aka.ms/notes).",
+            "",
+            "## What's New",
+            "",
+            "- [2026-11-02 08:05 \u2014 \U0001F195 New command](#-cli)",
+            "- [2026-11-01 09:00 \u2014 \U0001F41B Fix crash](#-apphost)",
+            "",
+            "## \U0001F3E0 AppHost",
+            "",
+            "1 bug fix",
+            "",
+            "#### Bug fixes",
+            "",
+            "1. **\U0001F41B Fix crash**  ",
+            "  Description of Fix crash.  ",
+            "  Owner: [@davidfowl](https://github.com/davidfowl)  ",
+            "  Changes: [#12](https://github.com/microsoft/aspire/pull/12)  ",
+            "",
+            "## \U0001F4BB CLI",
+            "",
+            "1 new feature",
+            "",
+            "#### New features",
+            "",
+            "1. **\U0001F195 New command**  ",
+            "  Description of New command.  ",
+            "  Owner: [@jamesnk](https://github.com/jamesnk)  ",
+            "  Changes: [#10](https://github.com/microsoft/aspire/pull/10), [#11](https://github.com/microsoft/aspire/pull/11)  ",
+            "  Docs: [microsoft/aspire.dev#5](https://github.com/microsoft/aspire.dev/pull/5)  ",
+            "  \u26A0\uFE0F **Breaking change**  ",
+            "  \U0001F4DD **Documentation required**  ",
+            "  \U0001F30D **Community contribution** by [@contrib](https://github.com/contrib)  ",
+            "",
+            "---",
+            "",
+            "*To provide feedback, comment on the",
+            "[Changelog feedback](https://github.com/microsoft/aspire/issues/7) issue",
+            "(e.g., \"Exclude PR #1234\", \"Rename: X \u2192 Y\", \"Merge PRs #1234 and #5678\").*",
+            "",
+            "**PRs processed:** \u2705 3 included \u00B7 \u274C 1 excluded \u00B7 \u23F3 2 unprocessed \u00B7 6 total merged in milestone",
+            "([View full PR tracker](https://github.com/microsoft/aspire/blob/memory/milestone-changelog/17.1/prs/))",
+            "**Docs PRs:** \u2705 1 included \u00B7 \u274C 0 excluded \u00B7 \u23F3 0 unprocessed \u00B7 1 total from [microsoft/aspire.dev](https://github.com/microsoft/aspire.dev)",
+            "([View docs PR tracker](https://github.com/microsoft/aspire/blob/memory/milestone-changelog/17.1/prs-docs/))",
+            "**PRs analyzed through:** [#11](https://github.com/microsoft/aspire/pull/11) merged 2026-11-02 08:05 UTC",
+        ];
+        Assert.Equal(string.Join("\n", expected), page);
+    }
+
+    [Fact]
+    public void RenderListsOnlyTenNewestEntriesInWhatsNew()
+    {
+        var entries = Enumerable.Range(1, 11)
+            .Select(day => Entry($"202611{day:00}T0000-change-{day}", "CLI", "Improvements", "\u2728", $"Change {day}", $"2026-11-{day:00}T00:00:00Z", prs: [day]))
+            .ToArray();
+
+        var page = ChangelogPage.Render(PageData(entries));
+
+        var whatsNew = page.Split("## What's New\n\n")[1].Split("\n\n")[0].Split('\n');
+        Assert.Equal(10, whatsNew.Length);
+        Assert.StartsWith("- [2026-11-11 00:00 \u2014 \u2728 Change 11]", whatsNew[0]);
+        Assert.StartsWith("- [2026-11-02 00:00 \u2014 \u2728 Change 2]", whatsNew[^1]);
+    }
+
+    [Fact]
+    public void LoadSkipsInvalidChangeFilesAndCountsTrackers()
+    {
+        var root = Directory.CreateTempSubdirectory("changelog-memory-");
+        try
+        {
+            var memory = root.CreateSubdirectory("memory");
+            var changes = memory.CreateSubdirectory("changes");
+            var prs = memory.CreateSubdirectory("prs");
+            var data = root.CreateSubdirectory("data");
+            File.WriteAllText(Path.Combine(changes.FullName, "20261101T0900-good.json"),
+                """{"area":"CLI","changeType":"Bug fixes","name":"Good","owner":"jamesnk","prs":[1],"lastMergedAt":"2026-11-01T09:00:00Z"}""");
+            File.WriteAllText(Path.Combine(changes.FullName, "20261101T1000-no-owner.json"),
+                """{"area":"CLI","changeType":"Bug fixes","name":"No owner","prs":[2],"lastMergedAt":"2026-11-01T10:00:00Z"}""");
+            File.WriteAllText(Path.Combine(changes.FullName, "20261101T1100-broken.json"), "{");
+            File.WriteAllText(Path.Combine(prs.FullName, "20261101T0900-1.json"), """{"number":1,"mergedAt":"2026-11-01T09:00:00Z","status":"included"}""");
+            File.WriteAllText(Path.Combine(prs.FullName, "20261102T0900-3.json"), """{"number":3,"mergedAt":"2026-11-02T09:00:00Z","status":"excluded"}""");
+            File.WriteAllText(Path.Combine(data.FullName, "all-milestone-prs.json"), "[{},{},{},{}]");
+            File.WriteAllText(Path.Combine(data.FullName, "all-docs-prs.json"), "[]");
+            var warnings = new List<string>();
+
+            var (entries, prCounts, docsCounts, analyzedThrough) = ChangelogPage.Load(memory.FullName, data.FullName, warnings.Add);
+
+            Assert.Equal("20261101T0900-good", Assert.Single(entries).Id);
+            Assert.Collection(warnings,
+                warning => Assert.Equal("Skipping change file 20261101T1000-no-owner.json: missing owner", warning),
+                warning => Assert.StartsWith("Skipping 20261101T1100-broken.json:", warning));
+            Assert.Equal(new TrackerCounts(1, 1, 4), prCounts);
+            Assert.Equal(2, prCounts.Unprocessed);
+            Assert.Equal(new TrackerCounts(0, 0, 0), docsCounts);
+            Assert.Equal(3, analyzedThrough?.Number);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void NormalizeJsonMatchesJqSortKeysFormatting()
+    {
+        var normalized = ChangelogPage.NormalizeJson("""{"b":"\ud83d\udcca \"q\"","a":[],"c":{"z":1.50,"y":"line\nnext\u0001","x":{}}}""");
+
+        Assert.Equal(
+            "{\n  \"a\": [],\n  \"b\": \"\U0001F4CA \\\"q\\\"\",\n  \"c\": {\n    \"x\": {},\n    \"y\": \"line\\nnext\\u0001\",\n    \"z\": 1.50\n  }\n}\n",
+            normalized);
+        Assert.Equal(normalized, ChangelogPage.NormalizeJson(normalized));
+    }
+
+    private static ChangeEntry Entry(string id, string area, string changeType, string emoji, string name, string lastMergedAt, long[] prs) =>
+        new(id, area, "", changeType, emoji, name, $"Description of {name}.", "davidfowl", prs, [], false, false, [],
+            DateTimeOffset.Parse(lastMergedAt, System.Globalization.CultureInfo.InvariantCulture));
+
+    private static ChangelogPageData PageData(IReadOnlyList<ChangeEntry> entries) =>
+        new("microsoft/aspire", "microsoft/aspire.dev", "17.1", "https://aka.ms/notes", 7, entries,
+            new TrackerCounts(3, 1, 6), new TrackerCounts(1, 0, 1),
+            new TrackedPullRequest(11, DateTimeOffset.Parse("2026-11-02T08:05:00Z", System.Globalization.CultureInfo.InvariantCulture)));
 }
