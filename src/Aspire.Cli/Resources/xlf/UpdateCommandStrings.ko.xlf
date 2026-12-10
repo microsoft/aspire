@@ -384,10 +384,10 @@
         <target state="translated">더 이상 사용하지 않는 Aspire.Hosting.AppHost 패키지 참조를 제거함</target>
         <note />
       </trans-unit>
-      <trans-unit id="RepositoryToolUpdateFormat">
-        <source>{0}: [bold yellow]{1}[/] [bold green]{2}[/] to [bold green]{3}[/]</source>
-        <target state="translated">{0}: [bold yellow]{1}[/] [bold green]{2}[/]에서 [bold green]{3}[/]</target>
-        <note>{0} = manifest path, {1} = package ID, {2} = current version, {3} = new version. Values are markup-escaped.</note>
+      <trans-unit id="RepositoryToolVersionChangeFormat">
+        <source>{0}: {1} {2} to {3}</source>
+        <target state="new">{0}: {1} {2} to {3}</target>
+        <note>{0} = manifest path, {1} = package ID, {2} = current version, {3} = new version.</note>
       </trans-unit>
       <trans-unit id="RepositoryToolsUpToDate">
         <source>Repository Aspire CLI references are up to date.</source>
@@ -399,15 +399,15 @@
         <target state="translated">리포지토리의 Aspire CLI 참조가 업데이트되었습니다. 실행 중인 CLI는 교체되지 않았습니다.</target>
         <note />
       </trans-unit>
-      <trans-unit id="RestoreRepositoryDotNetTool">
-        <source>Run 'dotnet tool restore' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</source>
-        <target state="translated">업데이트된 .NET 도구를 사용하려면 리포지토리에서 'dotnet tool restore'를 실행하세요. NuGet 구성에 선택한 채널의 피드가 포함되어 있는지 확인하세요.</target>
-        <note />
+      <trans-unit id="RestoreRepositoryDotNetToolFormat">
+        <source>Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</source>
+        <target state="new">Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</target>
+        <note>{0} = the invariant command "dotnet tool restore".</note>
       </trans-unit>
-      <trans-unit id="RestoreRepositoryNpmTool">
-        <source>Lockfiles were not changed. Run your package manager's install command (for example, 'npm install') to refresh the lockfile and use the updated npm tool.</source>
-        <target state="translated">잠금 파일이 변경되지 않았습니다. 잠금 파일을 새로 고치고 업데이트된 npm 도구를 사용하려면 패키지 관리자의 설치 명령(예: 'npm install')을 실행하세요.</target>
-        <note />
+      <trans-unit id="RestoreRepositoryNpmToolFormat">
+        <source>Lockfiles were not changed. Run your package manager's install command (for example, '{0}') to refresh the lockfile and use the updated npm tool.</source>
+        <target state="new">Lockfiles were not changed. Run your package manager's install command (for example, '{0}') to refresh the lockfile and use the updated npm tool.</target>
+        <note>{0} = the invariant command "npm install".</note>
       </trans-unit>
       <trans-unit id="RestoringPackagesAfterUpdate">
         <source>Restoring packages...</source>
