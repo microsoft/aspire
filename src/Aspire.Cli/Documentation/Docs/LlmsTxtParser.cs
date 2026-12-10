@@ -400,9 +400,10 @@ internal static partial class LlmsTxtParser
     /// # Next page title
     /// </code>
     /// The line is optional: partial pages and older or self-hosted corpora don't have it.
-    /// Only the document's last non-blank line is considered. A "Source:" line anywhere else,
-    /// including sample lines in prose or in ``` or ~~~ fenced examples (a fenced line is always
-    /// followed by its closing fence), is page content rather than the footer.
+    /// Only the document's last non-blank line is considered, and only when it is outside a
+    /// ``` or ~~~ fence (including an unterminated fence that runs to end-of-document). A
+    /// "Source:" line anywhere else, such as a sample in prose or a fenced example, is page
+    /// content rather than the footer.
     /// </remarks>
     /// <param name="docSpan">The document span, starting at its H1.</param>
     /// <param name="firstNewline">Index of the newline ending the H1 line, or -1.</param>
@@ -424,7 +425,7 @@ internal static partial class LlmsTxtParser
         var body = docSpan[..(firstNewline + 1 + docSpan[(firstNewline + 1)..].TrimEnd().Length)];
         var lineStart = body.LastIndexOf('\n') + 1;
 
-        // An unterminated ``` fence runs to end-of-document, so its last line is still code.
+        // An unterminated ``` or ~~~ fence runs to end-of-document, so its last line is still code.
         if (IsInsideCodeBlock(lineStart, docCodeBlocks))
         {
             return null;
@@ -572,23 +573,55 @@ internal static partial class LlmsTxtParser
     }
 
     /// <summary>
-    /// Finds all code block regions (```...```) to exclude from heading detection.
+    /// Finds all fenced code block regions (```...``` and ~~~...~~~) to exclude from heading
+    /// and source-footer detection.
     /// </summary>
+    /// <remarks>
+    /// Backtick fences are matched anywhere in a line because the minified corpus collapses
+    /// whole fenced blocks onto one line (for example <c>Trust it ```bash aspire certs trust ``` ## Next</c>).
+    /// Tilde fences follow CommonMark (https://spec.commonmark.org/0.31.2/#fenced-code-blocks):
+    /// the opener is a line starting with up to three spaces and at least three <c>~</c>, the
+    /// closer is a line with at least as many <c>~</c> and nothing else, and an unterminated
+    /// fence runs to the end of the content. Whichever fence opens first wins, so a ``` inside a
+    /// ~~~ block (or vice versa) is content of the outer block, keeping regions sorted and
+    /// non-overlapping for <see cref="TryGetContainingCodeBlock"/>.
+    /// </remarks>
     private static (int Start, int End)[] FindCodeBlockRegions(ReadOnlySpan<char> content)
     {
         var regions = new List<(int Start, int End)>();
         var position = 0;
 
+        // Cache the next tilde opener across iterations: re-searching from every backtick fence
+        // would rescan the rest of the (multi-MB) corpus once per fence. A cached opener is only
+        // stale once a region has consumed it, and once none is found no later search can
+        // find one, so the scan stays linear.
+        var tildeOpen = -2;
+        var tildeCount = 0;
+
         while (position < content.Length - 2)
         {
-            // Find opening ```
-            var openIndex = content[position..].IndexOf("```");
-            if (openIndex < 0)
+            var backtickIndex = content[position..].IndexOf("```");
+            var backtickOpen = backtickIndex < 0 ? -1 : position + backtickIndex;
+
+            if (tildeOpen is -2 || (tildeOpen >= 0 && tildeOpen < position))
+            {
+                tildeOpen = FindTildeFenceOpener(content, position, out tildeCount);
+            }
+
+            if (backtickOpen < 0 && tildeOpen < 0)
             {
                 break;
             }
 
-            var absoluteOpen = position + openIndex;
+            if (tildeOpen >= 0 && (backtickOpen < 0 || tildeOpen < backtickOpen))
+            {
+                var tildeEnd = FindTildeFenceEnd(content, tildeOpen, tildeCount);
+                regions.Add((tildeOpen, tildeEnd));
+                position = tildeEnd;
+                continue;
+            }
+
+            var absoluteOpen = backtickOpen;
 
             // Find closing ``` (must be after opening)
             var searchStart = absoluteOpen + 3;
@@ -617,6 +650,94 @@ internal static partial class LlmsTxtParser
         // Convert the build-time List<T> into a fixed-size array so the result is
         // not silently mutable; downstream call sites only read via indexer.
         return regions.Count is 0 ? s_emptyRegions : regions.ToArray();
+    }
+
+    // Returns the index of the next line at or after `from` that opens a tilde fence, or -1.
+    private static int FindTildeFenceOpener(ReadOnlySpan<char> content, int from, out int tildeCount)
+    {
+        var search = from;
+
+        while (search < content.Length)
+        {
+            var index = content[search..].IndexOf("~~~");
+            if (index < 0)
+            {
+                break;
+            }
+
+            var tildeStart = search + index;
+            var lineStart = content[..tildeStart].LastIndexOf('\n') + 1;
+            var indent = content[lineStart..tildeStart];
+
+            // Only a run of up to three spaces may precede the tildes on an opener line.
+            if (lineStart >= from
+                && indent.Length <= 3
+                && !indent.ContainsAnyExcept(' ')
+                && TryGetTildeFenceLength(content[lineStart..], out tildeCount, out _))
+            {
+                return lineStart;
+            }
+
+            search = tildeStart + 3;
+        }
+
+        tildeCount = 0;
+        return -1;
+    }
+
+    // Returns the exclusive end of the tilde fence opened at `openLineStart`: the end of its
+    // closing line, or the end of the content when the fence is never closed.
+    private static int FindTildeFenceEnd(ReadOnlySpan<char> content, int openLineStart, int openCount)
+    {
+        var lineEnd = content[openLineStart..].IndexOf('\n');
+        if (lineEnd < 0)
+        {
+            return content.Length;
+        }
+
+        var position = openLineStart + lineEnd + 1;
+        while (position < content.Length)
+        {
+            var nextNewline = content[position..].IndexOf('\n');
+            var end = nextNewline < 0 ? content.Length : position + nextNewline;
+
+            if (TryGetTildeFenceLength(content[position..end], out var closeCount, out var info)
+                && closeCount >= openCount
+                && info.IsWhiteSpace())
+            {
+                return end;
+            }
+
+            position = end + 1;
+        }
+
+        return content.Length;
+    }
+
+    // Matches a line that starts with up to three spaces followed by three or more '~', returning
+    // the run length and the remainder of the line (the info string for an opener).
+    private static bool TryGetTildeFenceLength(ReadOnlySpan<char> line, out int tildeCount, out ReadOnlySpan<char> rest)
+    {
+        var lineEnd = line.IndexOf('\n');
+        if (lineEnd >= 0)
+        {
+            line = line[..lineEnd];
+        }
+
+        var indent = 0;
+        while (indent < line.Length && indent < 4 && line[indent] is ' ')
+        {
+            indent++;
+        }
+
+        tildeCount = 0;
+        while (indent + tildeCount < line.Length && line[indent + tildeCount] is '~')
+        {
+            tildeCount++;
+        }
+
+        rest = line[(indent + tildeCount)..];
+        return indent <= 3 && tildeCount >= 3;
     }
 
     /// <summary>

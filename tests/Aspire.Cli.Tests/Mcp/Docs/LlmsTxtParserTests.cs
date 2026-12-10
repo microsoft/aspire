@@ -162,6 +162,71 @@ public class LlmsTxtParserTests
     }
 
     [Fact]
+    public async Task ParseAsync_WithSourceLineInUnterminatedTildeFence_SourceUrlIsNull()
+    {
+        var content = """
+            # Page
+
+            ~~~text
+            Source: <https://example.com/example/>
+            """;
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        var doc = Assert.Single(result);
+        Assert.Null(doc.SourceUrl);
+        Assert.Equal(content.ReplaceLineEndings("\n"), doc.Content.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public async Task ParseAsync_WithSourceLineAfterClosedTildeFence_ExtractsFooter()
+    {
+        var content = """
+            # Page
+
+            ~~~text
+            Source: <https://example.com/example/>
+            ~~~
+
+            Source: <https://aspire.dev/page/>
+            """;
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        var doc = Assert.Single(result);
+        Assert.Equal("https://aspire.dev/page/", doc.SourceUrl);
+        Assert.Equal("# Page\n\n~~~text\nSource: <https://example.com/example/>\n~~~", doc.Content.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public async Task ParseAsync_WithHeadingsInsideTildeFence_IgnoresThem()
+    {
+        // The four-tilde fence is not closed by the shorter "~~~" line or by the ``` lines,
+        // so everything up to the final "~~~~" is code.
+        var content = """
+            # Page
+
+            ~~~~markdown
+            # Not a document
+            ~~~
+            ```bash
+            ## Not a section
+            ```
+            ~~~~
+
+            ## Real section
+            Body.
+            """;
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        var doc = Assert.Single(result);
+        Assert.Equal("Page", doc.Title);
+        var section = Assert.Single(doc.Sections);
+        Assert.Equal("Real section", section.Heading);
+    }
+
+    [Fact]
     public async Task ParseAsync_WithOnlyTitleAndSourceLine_HasNoSummaryOrSections()
     {
         var content = """

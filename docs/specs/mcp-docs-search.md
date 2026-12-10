@@ -218,8 +218,8 @@ internal static partial class LlmsTxtParser
 ```
 
 **Implementation details:**
-- Computes fenced-code-block regions once, then reuses them while finding document and section boundaries
-- Iterates documents sequentially, slicing the precomputed fence regions per document so `ParseSections` doesn't re-scan for ``` runs
+- Computes fenced-code-block regions once (``` fences anywhere in a line, since the minified corpus collapses blocks onto one line, and CommonMark-style `~~~` fences at line start, with unterminated fences running to end-of-content), then reuses them while finding document and section boundaries
+- Iterates documents sequentially, slicing the precomputed fence regions per document so `ParseSections` doesn't re-scan for fences
 - Uses `ReadOnlySpan<char>` throughout for zero-allocation parsing
 - Uses `ArrayPool<char>` for slug generation
 - Extracts the optional `Source: <https://...>` footer (a standalone autolink on the document's last non-blank line, outside fenced code) into `SourceUrl` and strips it from document and section content so it is neither returned as page text nor scored. `Source:` lines anywhere else, including inside fenced examples, are treated as page content
