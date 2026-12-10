@@ -172,16 +172,11 @@ post-steps:
 
 # Milestone Changelog Generator
 
-Generate and maintain a changelog for the **${PRODUCT} ${MILESTONE} milestone**.
+Generate and maintain a changelog for the **${{ env.PRODUCT }} ${{ env.MILESTONE }} milestone**.
 Each run analyzes the next batch of merged PRs and records changelog entries and
 PR tracker files in the milestone memory directory. After you call `publish`, a
 trusted job renders the wiki page from those files, so you never write the page
 markdown yourself.
-
-<!-- Keep the hardcoded values below in sync with the env block above. -->
-> **Note:** `${PRODUCT}`, `${REPO}`, `${DOCS_REPO}`, `${MILESTONE_START}`, `${MILESTONE}`, `${PREVIOUS_MILESTONE}`, `${RELEASE_NOTES_URL}`, and `${BATCH_SIZE}` refer to values set in the workflow's
-> `env` block (currently **`Aspire`**, **`microsoft/aspire`**, **`microsoft/aspire.dev`**, **`2026-11-05`**, **`17.1`**, **`17.0`**, **`https://aka.ms/aspire/update-latest`**, and **`20`**). All file names,
-> titles, and references below derive from those values.
 
 ## Important: available tools
 
@@ -203,21 +198,21 @@ use one of these patterns:
 
 | Setting | Value |
 |---------|-------|
-| Milestone | `${MILESTONE}` |
-| PR batch size | `${BATCH_SIZE}` |
-| Wiki page | `${MILESTONE}-Change-log` (rendered by the publish job) |
+| Milestone | `${{ env.MILESTONE }}` |
+| PR batch size | `${{ env.BATCH_SIZE }}` |
+| Wiki page | `${{ env.MILESTONE }}-Change-log` (rendered by the publish job) |
 | Memory branch | `memory/milestone-changelog` |
-| Memory directory (read-only) | `/tmp/gh-aw/pr-data/memory/${MILESTONE}/` (pristine copy from memory branch) |
-| Memory directory (read-write) | `/tmp/gh-aw/agent/memory/${MILESTONE}/` (pre-seeded copy; agent writes here; pushed by publish job) |
+| Memory directory (read-only) | `/tmp/gh-aw/pr-data/memory/${{ env.MILESTONE }}/` (pristine copy from memory branch) |
+| Memory directory (read-write) | `/tmp/gh-aw/agent/memory/${{ env.MILESTONE }}/` (pre-seeded copy; agent writes here; pushed by publish job) |
 | Change files directory | `changes/` (under memory directories) |
 | Batch file | `/tmp/gh-aw/pr-data/batch-prs.json` (computed from all PRs minus processed) |
 | PR tracker directory | `prs/` (under memory directories; one JSON file per PR) |
-| Docs repo | `${DOCS_REPO}` (repository containing documentation PRs) |
-| Docs milestone start | `${MILESTONE_START}` (fetch docs PRs merged on or after this date) |
+| Docs repo | `${{ env.DOCS_REPO }}` (repository containing documentation PRs) |
+| Docs milestone start | `${{ env.MILESTONE_START }}` (fetch docs PRs merged on or after this date) |
 | Docs batch file | `/tmp/gh-aw/pr-data/batch-docs-prs.json` (unprocessed docs PRs) |
 | Docs PR tracker directory | `prs-docs/` (under memory directories; one JSON file per docs PR) |
-| Previous milestone | `${PREVIOUS_MILESTONE}` (optional; used to identify the release branch for backport detection) |
-| Release notes URL | `${RELEASE_NOTES_URL}` (official release notes page) |
+| Previous milestone | `${{ env.PREVIOUS_MILESTONE }}` (optional; used to identify the release branch for backport detection) |
+| Release notes URL | `${{ env.RELEASE_NOTES_URL }}` (official release notes page) |
 
 ## Step 1: Load existing changelog state
 
@@ -230,18 +225,18 @@ to determine what work is available.
   **skip Steps 3 and 4a–4f** (no product PRs to process) but continue through
   Steps 1, 2, 4g, 5, and 6 to process docs PRs and update the wiki.
 
-1. List the files in `/tmp/gh-aw/agent/memory/${MILESTONE}/prs/`.
+1. List the files in `/tmp/gh-aw/agent/memory/${{ env.MILESTONE }}/prs/`.
    Each file is named `{merge-date}-{number}.json` (where `{merge-date}`
    is in `YYYYMMDDTHHmm` format) and contains a single PR tracker entry (see
    Step 5b for the schema). Only processed PRs have tracker files — PRs without
    a file are implicitly unprocessed. If the directory does not exist or is
    empty, no PRs have been processed yet.
-2. List the files in `/tmp/gh-aw/agent/memory/${MILESTONE}/changes/`.
+2. List the files in `/tmp/gh-aw/agent/memory/${{ env.MILESTONE }}/changes/`.
    Each file is named `{first-pr-merge-date}-{slug}.json` and contains a changelog
    entry (see Step 5a for the change file schema). Load these as the existing set of
    changelog entries. If the directory does not exist or is empty, there are no
    existing entries.
-3. List the files in `/tmp/gh-aw/agent/memory/${MILESTONE}/prs-docs/`.
+3. List the files in `/tmp/gh-aw/agent/memory/${{ env.MILESTONE }}/prs-docs/`.
    Each file is named `{merge-date}-{number}.json` and contains a single docs
    PR tracker entry (see Step 5c for the schema). If the directory does not
    exist or is empty, no docs PRs have been processed yet.
@@ -252,10 +247,10 @@ All paths are under `/tmp/gh-aw/pr-data/`.
 
 | File | Contents |
 |------|----------|
-| `all-milestone-prs.json` | All merged PRs in the `${MILESTONE}` milestone, sorted by `mergedAt` ascending |
-| `batch-prs.json` | Oldest ${BATCH_SIZE} unprocessed product PRs. Includes `authorAssociation`, `files`, and `comments` added by the enrichment step (not available from `gh pr list`) |
-| `all-docs-prs.json` | All merged PRs in `${DOCS_REPO}` since `${MILESTONE_START}`, sorted by `mergedAt` ascending |
-| `batch-docs-prs.json` | Oldest ${BATCH_SIZE} unprocessed docs PRs (same base fields as product PRs plus `files`, but **without** `authorAssociation` or `comments`) |
+| `all-milestone-prs.json` | All merged PRs in the `${{ env.MILESTONE }}` milestone, sorted by `mergedAt` ascending |
+| `batch-prs.json` | Oldest ${{ env.BATCH_SIZE }} unprocessed product PRs. Includes `authorAssociation`, `files`, and `comments` added by the enrichment step (not available from `gh pr list`) |
+| `all-docs-prs.json` | All merged PRs in `${{ env.DOCS_REPO }}` since `${{ env.MILESTONE_START }}`, sorted by `mergedAt` ascending |
+| `batch-docs-prs.json` | Oldest ${{ env.BATCH_SIZE }} unprocessed docs PRs (same base fields as product PRs plus `files`, but **without** `authorAssociation` or `comments`) |
 
 Each entry in `batch-prs.json` contains:
 
@@ -280,7 +275,7 @@ but **without** `authorAssociation` or `comments`.
 
 ## Step 3: Process the batch PRs
 
-Read `/tmp/gh-aw/pr-data/batch-prs.json`. This is a JSON array of up to ${BATCH_SIZE}
+Read `/tmp/gh-aw/pr-data/batch-prs.json`. This is a JSON array of up to ${{ env.BATCH_SIZE }}
 unprocessed PRs, sorted by `mergedAt` ascending (oldest first). See Step 2 for the
 full schema of each entry.
 
@@ -294,22 +289,22 @@ full schema of each entry.
      targeting a release branch.
    Record each excluded bot PR as an individual tracker file in `prs/` with
    `status: "excluded"` in Step 5b so they are not re-processed on future runs.
-2. **Exclude PRs already shipped via backport** — if `${PREVIOUS_MILESTONE}`
+2. **Exclude PRs already shipped via backport** — if `${{ env.PREVIOUS_MILESTONE }}`
    is empty or not set, skip this check entirely. Otherwise, for each batch PR
-   whose `mergedAt` is **before** `${MILESTONE_START}` (i.e., the PR was merged
+   whose `mergedAt` is **before** `${{ env.MILESTONE_START }}` (i.e., the PR was merged
    in the previous milestone window and carried over), check the PR's `body` and
    `comments` (both available in the batch data) for evidence that a backport
    to the previous milestone's release branch was triggered. Look for:
-   - A `/backport to release/${PREVIOUS_MILESTONE}` command in comments.
+   - A `/backport to release/${{ env.PREVIOUS_MILESTONE }}` command in comments.
    - A bot comment (e.g., from `github-actions[bot]` or `mergifyio`) confirming
-     a backport PR was created targeting `release/${PREVIOUS_MILESTONE}`.
-   - Body text stating the PR was backported to `release/${PREVIOUS_MILESTONE}`.
+     a backport PR was created targeting `release/${{ env.PREVIOUS_MILESTONE }}`.
+   - Body text stating the PR was backported to `release/${{ env.PREVIOUS_MILESTONE }}`.
    If a backport was triggered, exclude the PR — its changes already shipped
    in the previous milestone. Set `status: "excluded"` in the PR tracker with
-   a comment like `"Backported to release/${PREVIOUS_MILESTONE}"`.
-   PRs merged **on or after** `${MILESTONE_START}` should **not** be checked
+   a comment like `"Backported to release/${{ env.PREVIOUS_MILESTONE }}"`.
+   PRs merged **on or after** `${{ env.MILESTONE_START }}` should **not** be checked
    for backports — they are new to this milestone by definition.
-3. If the batch has fewer than ${BATCH_SIZE} PRs, this is the last batch — after
+3. If the batch has fewer than ${{ env.BATCH_SIZE }} PRs, this is the last batch — after
    processing it, the backlog will be fully caught up.
 
 For each remaining (non-bot) PR, collect all data from the batch: number, title,
@@ -331,7 +326,7 @@ or partially filled. To process them:
 
 1. **Extract the original PR number** from the body by inspecting the text for
    a reference to the source PR (e.g., "Backport of #1234", or a full URL
-   like `https://github.com/${REPO}/pull/1234`).
+   like `https://github.com/${{ env.REPO }}/pull/1234`).
 2. **Fetch the original PR** using `pull_request_read` to get its full title,
    body/description, labels, and changed file paths. Use the original PR's
    content as the primary source for generating the changelog entry.
@@ -345,7 +340,7 @@ or partially filled. To process them:
    `author` field in the PR tracker to the original PR's author, not the bot.
    To determine whether the original author is a team member, query:
    ```bash
-   gh api "repos/${REPO}/collaborators/<AUTHOR>/permission" --jq '.permission'
+   gh api "repos/${{ env.REPO }}/collaborators/<AUTHOR>/permission" --jq '.permission'
    ```
    If the result is `write`, `maintain`, or `admin`, they are `MEMBER`;
    otherwise `CONTRIBUTOR`. Treat `author.is_bot` as `false` (since the
@@ -434,7 +429,7 @@ The `authorAssociation` field is pre-populated in the batch data by the fetch-da
 job. Use it directly — no additional API calls are needed. For **backport PRs**,
 the original PR's author is not in the batch; query:
 ```bash
-gh api "repos/${REPO}/collaborators/<AUTHOR>/permission" --jq '.permission'
+gh api "repos/${{ env.REPO }}/collaborators/<AUTHOR>/permission" --jq '.permission'
 ```
 If the result is `write`, `maintain`, or `admin`, they are `MEMBER`; otherwise
 `CONTRIBUTOR`.
@@ -519,7 +514,7 @@ only affect repository operation or the engineering process.
 ### 4g. Match documentation PRs
 
 Read `/tmp/gh-aw/pr-data/batch-docs-prs.json`. This is a JSON array of up to
-${BATCH_SIZE} unprocessed docs PRs from `${DOCS_REPO}`, sorted by `mergedAt`
+${{ env.BATCH_SIZE }} unprocessed docs PRs from `${{ env.DOCS_REPO }}`, sorted by `mergedAt`
 ascending. Each entry has the same fields as product PRs except
 `authorAssociation` and `comments` (which are only enriched for product PRs).
 
@@ -537,7 +532,7 @@ The batch data already contains each docs PR's `title`, `body`, `files`
 
 1. **Explicit product PR reference** — the docs PR body or title mentions a
    product PR number (e.g., "Documents #1234", links to
-   `https://github.com/${REPO}/pull/1234`). Match to the changelog entry
+   `https://github.com/${{ env.REPO }}/pull/1234`). Match to the changelog entry
    whose `prs` array contains that number.
 2. **Feature name match** — the docs PR title, body, or changed file paths
    clearly correspond to a changelog entry’s name or description
@@ -562,7 +557,7 @@ features. Add its number to each matched entry’s `docsPrs` array.
 
 ## Step 5: Write state to disk
 
-The write directory `/tmp/gh-aw/agent/memory/${MILESTONE}/` is **pre-seeded**
+The write directory `/tmp/gh-aw/agent/memory/${{ env.MILESTONE }}/` is **pre-seeded**
 by the frontmatter with the full contents of the memory branch. It already
 contains all existing change files and PR tracker files from previous runs.
 
@@ -580,7 +575,7 @@ the wiki page.
 ### 5a. Write change files
 
 For each **new or updated** changelog entry produced in Step 4, write a JSON file to:
-`/tmp/gh-aw/agent/memory/${MILESTONE}/changes/{first-pr-merge-date}-{slug}.json`
+`/tmp/gh-aw/agent/memory/${{ env.MILESTONE }}/changes/{first-pr-merge-date}-{slug}.json`
 
 Where:
 - `{first-pr-merge-date}` is the merge date of the earliest PR in the entry, in
@@ -624,7 +619,7 @@ Field definitions:
 - **communityContributors**: Array of GitHub usernames (prefixed with `@`) of
   external community contributors. Empty array if none.
 - **description**: User-facing description (one to two sentences)
-- **docsPrs**: Array of PR numbers from `${DOCS_REPO}` that document this change. Empty array if none.
+- **docsPrs**: Array of PR numbers from `${{ env.DOCS_REPO }}` that document this change. Empty array if none.
 - **docsRequired**: `true` if documentation is needed or `breaking` is `true`, `false` otherwise
 - **emoji**: A single emoji representing the change
 - **firstMergedAt**: ISO 8601 UTC timestamp of the earliest PR's merge date
@@ -636,7 +631,7 @@ Field definitions:
 ### 5b. Update the PR tracker
 
 Write or update individual PR tracker files in:
-`/tmp/gh-aw/agent/memory/${MILESTONE}/prs/`
+`/tmp/gh-aw/agent/memory/${{ env.MILESTONE }}/prs/`
 
 This directory is the **primary source of truth** for which PRs have been processed.
 Each merged PR in the milestone gets its own JSON file. Create the `prs/` directory
@@ -680,7 +675,7 @@ Field definitions:
 
 To build/update:
 1. Read existing PR tracker files from
-   `/tmp/gh-aw/agent/memory/${MILESTONE}/prs/` (if any exist). To check
+   `/tmp/gh-aw/agent/memory/${{ env.MILESTONE }}/prs/` (if any exist). To check
    whether a tracker file already exists for a given PR, search for a file whose
    name ends with `-{number}.json` (e.g., `*-1240.json`). The PR number suffix
    is unique, so this is sufficient.
@@ -697,9 +692,9 @@ unprocessed when computing the batch.
 ### 5c. Update the docs PR tracker
 
 Write or update individual docs PR tracker files in:
-`/tmp/gh-aw/agent/memory/${MILESTONE}/prs-docs/`
+`/tmp/gh-aw/agent/memory/${{ env.MILESTONE }}/prs-docs/`
 
-This directory tracks which docs PRs from `${DOCS_REPO}` have been processed.
+This directory tracks which docs PRs from `${{ env.DOCS_REPO }}` have been processed.
 Each processed docs PR gets its own JSON file. Create the `prs-docs/` directory
 (via `mkdir -p`) if it does not exist.
 
@@ -729,7 +724,7 @@ Field definitions:
 - **author**: GitHub username of the docs PR author
 - **comment**: Brief explanation of why the docs PR was included or excluded
 - **mergedAt**: ISO 8601 UTC merge timestamp
-- **number**: Docs PR number (in `${DOCS_REPO}`)
+- **number**: Docs PR number (in `${{ env.DOCS_REPO }}`)
 - **runDate**: ISO 8601 UTC timestamp of the workflow run that processed this docs PR
 - **status**: One of `"included"` (matched to at least one changelog entry) or `"excluded"` (not relevant to the milestone)
 - **title**: Original docs PR title
@@ -740,7 +735,7 @@ After all memory files are written, call `publish` with no arguments. Do
 **not** write the wiki page markdown yourself. The publish job:
 
 1. Normalizes the JSON formatting of every file in
-   `/tmp/gh-aw/agent/memory/${MILESTONE}/`.
+   `/tmp/gh-aw/agent/memory/${{ env.MILESTONE }}/`.
 2. Renders the wiki page from all change files and PR tracker files in that
    directory, including the Table of Contents, What's New, and footer counts.
 3. Pushes the wiki page, then pushes the directory to the memory branch.
