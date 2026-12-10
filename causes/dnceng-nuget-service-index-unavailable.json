@@ -1,0 +1,15 @@
+{
+  "id": "dnceng-nuget-service-index-unavailable",
+  "type": "infra-failure",
+  "title": "dnceng NuGet service index fails to load during native CLI bundle restore",
+  "error_pattern": "error NU1801: Warning As Error: Unable to load the service index for source https://dnceng.pkgs.visualstudio.com/public/_packaging/dotnet9-transport/nuget/v3/index.json.",
+  "occurrences": [
+    {
+      "run_id": 48587081049,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/48587081049",
+      "job": "Tests / Build native CLI archive (macOS x64) / Build CLI (osx-x64)",
+      "observed_at": "2026-12-10T16:42:30Z",
+      "pr_number": 0
+    }
+  ]
+}

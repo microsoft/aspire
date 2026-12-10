@@ -1,0 +1,54 @@
+{
+  "run_id": 48587081049,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/48587081049",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-10T16:42:30Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 21351,
+    "title": "Bound CLI diagnostic logs",
+    "author": "ellahathaway",
+    "state": "closed",
+    "head_branch": "ellahathaway-cli-log-accumulation",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/21351",
+    "merged_at": "2026-12-10T15:59:42Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "698c5a304f690f47daa2ee15fd5b4dfc2e92af03",
+    "failed_sha": "0ebf8dd80508b5413873161cef82a989807a162b",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "0ebf8dd80508b5413873161cef82a989807a162b",
+        "message": "Bound CLI diagnostic logs (#21351) <!-- copilot-assessment:v1 --> ### Agent assessment Self-reported assessment, not an independent review. Assessed revision: `a3d3af79a283a305a01a361aa385a59975d7f676` | Dimension | Assessment | Rationale | |---|---|---| | Change confidence | 8.5/10 | ↑ Five review rounds on GPT and Opus ended with no remaining findings at confidence 80 or higher.<br>↑ Targeted Aspire.Cli.Tests classes pass locally (229 total, 0 failed).<br>↑ Pruning and the log-retention decisi",
+        "html_url": "https://github.com/microsoft/aspire/commit/0ebf8dd80508b5413873161cef82a989807a162b",
+        "pull_request": {
+          "number": 21351,
+          "title": "Bound CLI diagnostic logs",
+          "url": "https://github.com/microsoft/aspire/pull/21351",
+          "merged_at": "2026-12-10T15:59:42Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / Build native CLI archive (macOS x64) / Build CLI (osx-x64)",
+      "id": 149296587319,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/48587081049/job/149296587319",
+      "classification": "transient-infra",
+      "reason": "dotnet restore failed with NU1801 unable to load dnceng dotnet9-transport service index",
+      "failed_steps": [
+        "Build native bundle and CLI packages"
+      ]
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "dnceng-nuget-service-index-unavailable"
+  ]
+}
