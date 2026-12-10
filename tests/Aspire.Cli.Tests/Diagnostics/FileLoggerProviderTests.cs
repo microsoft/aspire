@@ -116,12 +116,12 @@ public class FileLoggerProviderTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void Prune_ContinuesPastUndeletableOldestLog()
+    public void Prune_KeepsNewestLogsWhenOlderLogCannotBeDeleted()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Open files can be unlinked on Unix.");
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var logsDirectory = workspace.CreateDirectory("logs").FullName;
-        var oldPaths = CreateOldLogFiles(logsDirectory, 1001);
+        var oldPaths = CreateOldLogFiles(logsDirectory, 1002);
         using var lockedLog = new FileStream(oldPaths[0], FileMode.Open, FileAccess.Read, FileShare.Read);
 
         AutomaticLogFiles.Prune(logsDirectory);

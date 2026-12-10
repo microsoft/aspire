@@ -213,22 +213,20 @@ internal static partial class AutomaticLogFiles
             return;
         }
 
-        var remainingDeleteCount = candidates.Count - RetainedLogFileCount;
-        foreach (var candidate in candidates)
+        // Only candidates older than the newest retained ones are deleted. A log that can't be deleted isn't replaced
+        // by a newer one, so a sweep never deletes one of the newest eligible logs, such as the log a failed command
+        // just kept.
+        var deleteCount = candidates.Count - RetainedLogFileCount;
+        for (var i = 0; i < deleteCount; i++)
         {
             if (cancellationToken.IsCancellationRequested)
             {
                 return;
             }
 
-            if (remainingDeleteCount <= 0)
-            {
-                break;
-            }
-
+            var candidate = candidates[i];
             if (TryDeleteLogFile(candidate.File))
             {
-                remainingDeleteCount--;
                 TryDeleteFile(Path.Combine(completedDirectory, candidate.File.Name));
             }
         }
