@@ -62,8 +62,8 @@ internal sealed partial class TemplateEngineFactory
             try
             {
                 var configPaths = GetValueSourceNuGetConfigPaths(preliminary.FullName, outputPath, workingDirectory);
-                var retainedWorkingDirectory = Path.GetFullPath(Path.GetRelativePath(preliminary.FullName, workingDirectory), outputPath);
-                versions = await nuGetClient.GetPackageVersionsAsync(source.PackageId, workingDirectory, configPaths, retainedWorkingDirectory, cancellationToken);
+                versions = await nuGetClient.GetPackageVersionsAsync(source.PackageId, workingDirectory, configPaths,
+                    (preliminary.FullName, outputPath), cancellationToken);
             }
             catch (NuGetOperationException ex)
             {

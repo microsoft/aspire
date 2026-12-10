@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -516,13 +517,23 @@ internal sealed class ScaffoldingService : IScaffoldingService
 
     private static string CreateRootDelegateScript(TypeScriptAppHostToolchain toolchain, string relativeAppHostDirectory, string scriptName)
     {
-        // Package scripts run through cmd.exe on Windows and a POSIX shell elsewhere.
-        // Preserve simple paths, but keep configured paths such as "tools/Aspire Host" one argument.
         if (relativeAppHostDirectory.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not '/' and not '.' and not '_' and not '-'))
         {
-            relativeAppHostDirectory = OperatingSystem.IsWindows()
-                ? $"\"{relativeAppHostDirectory}\""
-                : $"'{relativeAppHostDirectory.Replace("'", "'\\''", StringComparison.Ordinal)}'";
+            // A committed package.json must work through cmd.exe and POSIX shells.
+            // Keep paths such as "tools/Aspire Host $()" out of shell syntax entirely.
+            var (runtime, command) = toolchain switch
+            {
+                TypeScriptAppHostToolchain.Npm => ("node --input-type=module --eval", "npm run"),
+                TypeScriptAppHostToolchain.Pnpm => ("node --input-type=module --eval", "pnpm run"),
+                TypeScriptAppHostToolchain.Yarn => ("node --input-type=module --eval", "yarn run"),
+                TypeScriptAppHostToolchain.Bun => ("bun --eval", "bun run"),
+                TypeScriptAppHostToolchain.Deno => ("deno eval", "deno task"),
+                _ => throw new ArgumentOutOfRangeException(nameof(toolchain), toolchain, null)
+            };
+            var encodedDirectory = Convert.ToBase64String(Encoding.UTF8.GetBytes(relativeAppHostDirectory));
+            return $$"""
+                {{runtime}} "import { spawnSync } from 'node:child_process'; import { Buffer } from 'node:buffer'; import process from 'node:process'; const result = spawnSync('{{command}} {{scriptName}}', { cwd: Buffer.from('{{encodedDirectory}}', 'base64').toString('utf8'), stdio: 'inherit', shell: true }); if (result.error) throw result.error; process.exitCode = result.status ?? 1;"
+                """;
         }
         return toolchain switch
         {

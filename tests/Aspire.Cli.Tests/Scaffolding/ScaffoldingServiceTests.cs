@@ -264,24 +264,20 @@ public class ScaffoldingServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("Npm", "npm --prefix")]
-    [InlineData("Pnpm", "pnpm --dir")]
-    [InlineData("Yarn", "yarn --cwd")]
-    [InlineData("Bun", "bun --cwd")]
-    [InlineData("Deno", "deno task --cwd")]
-    public void RootDelegateScripts_QuoteConfiguredDirectory(string toolchainName, string command)
+    [InlineData("Npm")]
+    [InlineData("Pnpm")]
+    [InlineData("Yarn")]
+    [InlineData("Bun")]
+    [InlineData("Deno")]
+    public async Task RootDelegateScripts_KeepConfiguredDirectoryOutOfShellSyntax(string toolchainName)
     {
         var toolchain = Enum.Parse<TypeScriptAppHostToolchain>(toolchainName);
         var scripts = new JsonObject();
-        const string directory = "tools/Aspire Host";
+        const string directory = "tools/Aspire Host $(echo unexpected)'%value%";
 
         Assert.Empty(ScaffoldingService.AddRootTypeScriptAppHostDelegateScripts(scripts, toolchain, directory));
 
-        var argument = OperatingSystem.IsWindows() ? $"\"{directory}\"" : $"'{directory}'";
-        foreach (var script in new[] { "aspire:start", "aspire:build", "aspire:dev" })
-        {
-            Assert.Equal($"{command} {argument}{(toolchain == TypeScriptAppHostToolchain.Deno ? "" : " run")} {script}", scripts[script]!.GetValue<string>());
-        }
+        await Verify(scripts.ToJsonString()).UseParameters(toolchainName);
     }
 
     private static ScaffoldingService CreateScaffoldingService(TemporaryWorkspace workspace, LanguageInfo language, bool preparationSucceeds, int dependencyExitCode, Dictionary<string, string>? scaffoldFiles = null)

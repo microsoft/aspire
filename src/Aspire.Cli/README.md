@@ -58,6 +58,8 @@ generate in an isolated staging directory before validating and publishing files
 Their packages are restored after the selected NuGet settings are merged; restore
 failure reports an error instead of successful project creation.
 Guest-language reapplication preserves existing run profiles and adds missing defaults.
+Root package scripts pass configured paths with spaces or shell metacharacters as
+working-directory data, so they do not depend on the scaffolding machine's shell quoting.
 Files appearing during later template prompts do not grant overwrite permission;
 only confirmation or `--allow-non-empty` does.
 Built-in templates merge required channel or `--source` settings into existing

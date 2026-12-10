@@ -82,7 +82,7 @@ internal interface INuGetClient
         string packageId,
         string workingDirectory,
         IReadOnlyList<string> projectConfigPaths,
-        string? retainedWorkingDirectory,
+        (string StagingRoot, string OutputRoot)? templateRoots,
         CancellationToken cancellationToken);
 
     NuGetSettingsInfo GetSettings(string workingDirectory, byte[] sourceIdentityKey);
@@ -481,7 +481,7 @@ internal sealed class NuGetClient(
     /// Enumerates an exact package's versions across all enabled, mapping-eligible sources.
     /// </summary>
     public async Task<IReadOnlyList<NuGetVersion>> GetPackageVersionsAsync(
-        string packageId, string workingDirectory, IReadOnlyList<string> projectConfigPaths, string? retainedWorkingDirectory, CancellationToken cancellationToken)
+        string packageId, string workingDirectory, IReadOnlyList<string> projectConfigPaths, (string StagingRoot, string OutputRoot)? templateRoots, CancellationToken cancellationToken)
     {
         var output = new NuGetOperationOutput(logger);
         try
@@ -504,27 +504,38 @@ internal sealed class NuGetClient(
                 sources = sources.Where(source => allowedKeys.Contains(source.Name, StringComparer.OrdinalIgnoreCase)).ToList();
             }
 
-            if (retainedWorkingDirectory is not null)
+            if (templateRoots is { } roots)
             {
                 var effectiveSources = new List<PackageSource>();
                 foreach (var source in sources)
                 {
-                    // A rendered <add key="local" value="../feed" /> can refer to retained
-                    // output files. Query both halves of the eventual merged feed without
-                    // publishing the template or changing its configuration/credentials.
-                    var retainedSource = source.IsLocal && Path.IsPathFullyQualified(source.Source)
-                        ? Path.GetFullPath(Path.GetRelativePath(workingDirectory, source.Source), retainedWorkingDirectory)
-                        : null;
-                    if (retainedSource is not null && Directory.Exists(retainedSource) &&
-                        !string.Equals(retainedSource, source.Source, StringComparisons.FileSystemPath))
+                    // A retained or rendered <add key="local" value="../feed" /> resolves
+                    // under output or staging respectively. Query both halves of that feed,
+                    // preserving source identity and leaving unrelated absolute feeds alone.
+                    string? counterpart = null;
+                    if (source.IsLocal && Path.IsPathFullyQualified(source.Source))
+                    {
+                        foreach (var (from, to) in new[] { (roots.StagingRoot, roots.OutputRoot), (roots.OutputRoot, roots.StagingRoot) })
+                        {
+                            var relative = Path.GetRelativePath(from, source.Source);
+                            if (!Path.IsPathRooted(relative) && relative != ".." &&
+                                !relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                            {
+                                counterpart = Path.GetFullPath(relative, to);
+                                break;
+                            }
+                        }
+                    }
+                    if (counterpart is not null && Directory.Exists(counterpart) &&
+                        !string.Equals(counterpart, source.Source, StringComparisons.FileSystemPath))
                     {
                         if (Directory.Exists(source.Source))
                         {
                             effectiveSources.Add(source);
                         }
-                        var retained = source.Clone();
-                        retained.Source = retainedSource;
-                        effectiveSources.Add(retained);
+                        var projected = source.Clone();
+                        projected.Source = counterpart;
+                        effectiveSources.Add(projected);
                     }
                     else
                     {
