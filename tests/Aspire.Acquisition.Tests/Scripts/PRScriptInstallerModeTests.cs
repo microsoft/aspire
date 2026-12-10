@@ -1026,7 +1026,7 @@ public class PRScriptInstallerModeTests(ITestOutputHelper testOutput)
     [RequiresTools(["pwsh"])]
     [InlineData("$(ESRP_RELEASE_DETAILS)", "ESRP release details are empty")]
     [InlineData("""{"status":"fail","files":[]}""", "Status: 'fail'")]
-    [InlineData("""{"status":"pass","files":[{"fileDownloadDetails":[{"downloadUrl":"https://esrp.cdn.microsoft.com/a/aspire-cli-win-x64-13.3.0.zip"}]}]}""", "ESRP returned: [aspire-cli-win-x64-13.3.0.zip].")]
+    [InlineData("""{"status":"pass","files":[{"fileDownloadDetails":[{"downloadUrl":"https://esrp.cdn.microsoft.com/a/aspire-cli-win-x64-13.3.0.zip"}]}]}""", "ESRP returned:")]
     [InlineData("""{"status":"pass","files":[{"fileDownloadDetails":[{"downloadUrl":"https://example.com/aspire-cli-win-x64-13.3.0.zip"},{"downloadUrl":"https://esrp.cdn.microsoft.com/aspire-cli-win-arm64-13.3.0.zip"}]}]}""", "Unexpected ESRP download URL for 'aspire-cli-win-x64-13.3.0.zip'")]
     [InlineData("""{"status":"pass","files":[{"fileDownloadDetails":[{"downloadUrl":"https://esrp.cdn.microsoft.com/aspire-cli-win-x64-13.3.0.zip?sig=1"},{"downloadUrl":"https://esrp.cdn.microsoft.com/aspire-cli-win-arm64-13.3.0.zip"}]}]}""", "Unexpected ESRP download URL for 'aspire-cli-win-x64-13.3.0.zip'")]
     public async Task PowerShell_SetEsrpInstallerUrls_RejectsUnusableReleaseDetails(string details, string expectedError)

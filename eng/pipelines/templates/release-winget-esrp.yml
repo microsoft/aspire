@@ -92,11 +92,9 @@ steps:
       env:
         ESRP_RELEASE_DETAILS: $(ESRP_RELEASE_DETAILS)
 
-    # EsrpRelease sets ESRP_RELEASE_DETAILS to the link generation result. Clear it for
-    # later steps so a skipped submission is not reported with the hosting result.
+    # EsrpRelease sets ESRP_RELEASE_DETAILS to the link generation result.
     - powershell: |
         $ErrorActionPreference = 'Stop'
-        Write-Host '##vso[task.setvariable variable=ESRP_RELEASE_DETAILS]'
         $manifest = @(Get-ChildItem -LiteralPath $env:WINGET_MANIFEST_ROOT -Recurse -File -Filter '*.installer.yaml')
         if ($manifest.Count -ne 1) { throw "Expected one installer manifest; found $($manifest.Count)." }
         & "$env:WINGET_RELEASE_ROOT/tools/set-esrp-installer-urls.ps1" `
@@ -107,6 +105,12 @@ steps:
         ESRP_RELEASE_DETAILS: $(ESRP_RELEASE_DETAILS)
         WINGET_RELEASE_ROOT: ${{ parameters.releaseRoot }}
         WINGET_MANIFEST_ROOT: ${{ parameters.releaseRoot }}/winget
+
+    # Clear the hosting result even when hosting or the rewrite failed, so a skipped
+    # submission is not reported with it below.
+    - powershell: Write-Host '##vso[task.setvariable variable=ESRP_RELEASE_DETAILS]'
+      displayName: 'Clear ESRP installer hosting details'
+      condition: succeededOrFailed()
 
     # ESRP takes the parent of manifests/ and submits the WinGet PR.
     - task: EsrpRelease@14
