@@ -120,9 +120,17 @@ internal sealed class MilestoneChangelog(string repository, string milestone)
 
         // The page links to the feedback issue, so it must exist before rendering.
         var feedbackIssue = await FindFeedbackIssueAsync() ?? await CreateFeedbackIssueAsync();
-        var (entries, prs, docsPrs, analyzedThrough) = ChangelogPage.Load(sourceMemory, Path.Combine(dataDirectory, "pr-data"), warning => Annotate("warning", warning));
+        var loaded = ChangelogPage.Load(sourceMemory, Path.Combine(dataDirectory, "pr-data"), warning => Annotate("warning", warning));
         var body = ChangelogPage.Render(new ChangelogPageData(
-            repository, docsRepository, milestone, releaseNotesUrl, feedbackIssue, entries, prs, docsPrs, analyzedThrough));
+            repository, docsRepository, milestone, releaseNotesUrl, feedbackIssue, loaded.Entries, loaded.Prs, loaded.DocsPrs, loaded.AnalyzedThrough));
+
+        // Skipped files aren't committed. A PR whose entry was rejected then gets no new tracker on the memory
+        // branch, so the next run processes it again. Copies already on the branch are left as they were,
+        // because CopyDirectory only adds and overwrites files.
+        foreach (var file in loaded.SkippedFiles)
+        {
+            File.Delete(file);
+        }
 
         var scratch = Directory.CreateTempSubdirectory("milestone-changelog-");
         try

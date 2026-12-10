@@ -175,14 +175,15 @@ public sealed class ChangelogTests
             File.WriteAllText(Path.Combine(changes.FullName, "20261101T1300-string-flag.json"),
                 """{"area":"CLI","changeType":"Bug fixes","name":"String flag","owner":"jamesnk","prs":[5],"breaking":"true","lastMergedAt":"2026-11-01T13:00:00Z"}""");
             File.WriteAllText(Path.Combine(prs.FullName, "20261101T0900-1.json"), """{"number":1,"mergedAt":"2026-11-01T09:00:00Z","status":"included"}""");
+            File.WriteAllText(Path.Combine(prs.FullName, "20261101T1000-2.json"), """{"number":2,"mergedAt":"2026-11-01T10:00:00Z","status":"included"}""");
             File.WriteAllText(Path.Combine(prs.FullName, "20261102T0900-3.json"), """{"number":3,"mergedAt":"2026-11-02T09:00:00Z","status":"excluded"}""");
             File.WriteAllText(Path.Combine(data.FullName, "all-milestone-prs.json"), "[{},{},{},{}]");
             File.WriteAllText(Path.Combine(data.FullName, "all-docs-prs.json"), "[]");
             var warnings = new List<string>();
 
-            var (entries, prCounts, docsCounts, analyzedThrough) = ChangelogPage.Load(memory.FullName, data.FullName, warnings.Add);
+            var loaded = ChangelogPage.Load(memory.FullName, data.FullName, warnings.Add);
 
-            var entry = Assert.Single(entries);
+            var entry = Assert.Single(loaded.Entries);
             Assert.Equal("20261101T0900-good", entry.Id);
             Assert.True(entry.Breaking);
             Assert.False(entry.DocsRequired);
@@ -190,11 +191,21 @@ public sealed class ChangelogTests
                 warning => Assert.Equal("Skipping change file 20261101T1000-no-owner.json: missing owner", warning),
                 warning => Assert.StartsWith("Skipping 20261101T1100-broken.json:", warning),
                 warning => Assert.StartsWith("Skipping 20261101T1200-duplicate-owner.json:", warning),
-                warning => Assert.Equal("Skipping change file 20261101T1300-string-flag.json: breaking must be true or false", warning));
-            Assert.Equal(new TrackerCounts(1, 1, 4), prCounts);
-            Assert.Equal(2, prCounts.Unprocessed);
-            Assert.Equal(new TrackerCounts(0, 0, 0), docsCounts);
-            Assert.Equal(3, analyzedThrough?.Number);
+                warning => Assert.Equal("Skipping change file 20261101T1300-string-flag.json: breaking must be true or false", warning),
+                warning => Assert.Equal("Skipping tracker file 20261101T1000-2.json: PR #2 is included but no valid change entry lists it.", warning));
+            Assert.Equal(
+                [
+                    "changes/20261101T1000-no-owner.json",
+                    "changes/20261101T1100-broken.json",
+                    "changes/20261101T1200-duplicate-owner.json",
+                    "changes/20261101T1300-string-flag.json",
+                    "prs/20261101T1000-2.json",
+                ],
+                loaded.SkippedFiles.Select(file => Path.GetRelativePath(memory.FullName, file).Replace('\\', '/')));
+            Assert.Equal(new TrackerCounts(1, 1, 4), loaded.Prs);
+            Assert.Equal(2, loaded.Prs.Unprocessed);
+            Assert.Equal(new TrackerCounts(0, 0, 0), loaded.DocsPrs);
+            Assert.Equal(3, loaded.AnalyzedThrough?.Number);
         }
         finally
         {
@@ -213,11 +224,21 @@ public sealed class ChangelogTests
         Assert.Equal(normalized, ChangelogPage.NormalizeJson(normalized));
     }
 
-    [Fact]
-    public void NormalizeJsonRejectsDuplicateProperties()
+    [Theory]
+    [InlineData("""{"owner":"a","owner":"b"}""")]
+    [InlineData("""{"name":"\ud800"}""")]
+    public void NormalizeJsonRejectsMalformedJson(string json)
     {
         // Publish catches JsonException to leave malformed files unformatted; any other exception would abort it.
-        Assert.Throws<System.Text.Json.JsonException>(() => ChangelogPage.NormalizeJson("""{"owner":"a","owner":"b"}"""));
+        Assert.Throws<System.Text.Json.JsonException>(() => ChangelogPage.NormalizeJson(json));
+    }
+
+    [Theory]
+    [InlineData("\U0001F3E0 AppHost", "-apphost")]
+    [InlineData("\U0001F3F7\uFE0F WithTags renamed to Aspire_Tag", "\uFE0F-withtags-renamed-to-aspire_tag")]
+    public void SlugMatchesGitHubHeadingAnchors(string heading, string expected)
+    {
+        Assert.Equal(expected, ChangelogPage.Slug(heading));
     }
 
     private static ChangeEntry Entry(string id, string area, string changeType, string emoji, string name, string lastMergedAt, long[] prs) =>

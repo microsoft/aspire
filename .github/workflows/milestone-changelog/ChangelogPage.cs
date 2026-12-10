@@ -32,6 +32,18 @@ internal readonly record struct TrackerCounts(int Included, int Excluded, int To
 
 internal readonly record struct TrackedPullRequest(long Number, DateTimeOffset MergedAt);
 
+/// <summary>
+/// The memory directory as read for rendering. <see cref="SkippedFiles"/> lists change and tracker files
+/// that were ignored because they are invalid, or because they mark a PR as included without any valid
+/// change entry listing it.
+/// </summary>
+internal sealed record ChangelogMemory(
+    IReadOnlyList<ChangeEntry> Entries,
+    TrackerCounts Prs,
+    TrackerCounts DocsPrs,
+    TrackedPullRequest? AnalyzedThrough,
+    IReadOnlyList<string> SkippedFiles);
+
 internal sealed record ChangelogPageData(
     string Repository,
     string DocsRepository,
@@ -76,11 +88,17 @@ internal static class ChangelogPage
     /// Reads change files and trackers from the agent's memory directory, plus milestone totals from the
     /// fetch job's data. Invalid files are skipped with a warning rather than failing the whole page.
     /// </summary>
-    public static (IReadOnlyList<ChangeEntry> Entries, TrackerCounts Prs, TrackerCounts DocsPrs, TrackedPullRequest? AnalyzedThrough) Load(
-        string memoryDirectory, string dataDirectory, Action<string> warn)
+    public static ChangelogMemory Load(string memoryDirectory, string dataDirectory, Action<string> warn)
     {
+        var skipped = new List<string>();
+        void Skip(string file, string message)
+        {
+            skipped.Add(file);
+            warn(message);
+        }
+
         var entries = new List<ChangeEntry>();
-        foreach (var (file, json) in ReadJsonFiles(Path.Combine(memoryDirectory, "changes"), warn))
+        foreach (var (file, json) in ReadJsonFiles(Path.Combine(memoryDirectory, "changes"), Skip))
         {
             if (TryReadEntry(Path.GetFileNameWithoutExtension(file), json, out var entry, out var reason))
             {
@@ -88,21 +106,24 @@ internal static class ChangelogPage
             }
             else
             {
-                warn($"Skipping change file {Path.GetFileName(file)}: {reason}");
+                Skip(file, $"Skipping change file {Path.GetFileName(file)}: {reason}");
             }
         }
 
-        var prTrackers = ReadTrackers(Path.Combine(memoryDirectory, "prs"), warn);
-        var docsTrackers = ReadTrackers(Path.Combine(memoryDirectory, "prs-docs"), warn);
+        // An included tracker is only trusted when a valid entry lists its PR. Otherwise the PR would be
+        // counted as included, and never retried, while appearing nowhere on the page.
+        var prTrackers = ReadTrackers(Path.Combine(memoryDirectory, "prs"), entries.SelectMany(e => e.Prs).ToHashSet(), Skip);
+        var docsTrackers = ReadTrackers(Path.Combine(memoryDirectory, "prs-docs"), entries.SelectMany(e => e.DocsPrs).ToHashSet(), Skip);
         TrackedPullRequest? analyzedThrough = prTrackers.Count == 0
             ? null
             : prTrackers.MaxBy(t => (t.Pr.MergedAt, t.Pr.Number)).Pr;
 
-        return (
+        return new ChangelogMemory(
             entries,
             Count(prTrackers, CountRows(Path.Combine(dataDirectory, "all-milestone-prs.json"))),
             Count(docsTrackers, CountRows(Path.Combine(dataDirectory, "all-docs-prs.json"))),
-            analyzedThrough);
+            analyzedThrough,
+            skipped);
     }
 
     public static string Render(ChangelogPageData data)
@@ -218,7 +239,8 @@ internal static class ChangelogPage
     internal static string Slug(string heading)
     {
         // Mirrors GitHub's heading anchors: lowercase, drop punctuation and emoji, spaces become hyphens.
-        // For example "🏠 AppHost" becomes "-apphost". See https://github.com/Flet/github-slugger.
+        // For example "🏠 AppHost" becomes "-apphost". Combining marks are kept, including the emoji
+        // variation selector U+FE0F, so "🏷️ Tags" becomes "\uFE0F-tags". See https://github.com/Flet/github-slugger.
         var slug = new StringBuilder();
         Span<char> buffer = stackalloc char[2];
         foreach (var rune in heading.ToLowerInvariant().EnumerateRunes())
@@ -227,7 +249,8 @@ internal static class ChangelogPage
             {
                 slug.Append('-');
             }
-            else if (rune.Value is '-' or '_' || Rune.IsLetterOrDigit(rune))
+            else if (rune.Value is '-' or '_' || Rune.IsLetterOrDigit(rune) ||
+                Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark)
             {
                 slug.Append(buffer[..rune.EncodeToUtf16(buffer)]);
             }
@@ -392,10 +415,10 @@ internal static class ChangelogPage
         return true;
     }
 
-    private static List<(string Status, TrackedPullRequest Pr)> ReadTrackers(string directory, Action<string> warn)
+    private static List<(string Status, TrackedPullRequest Pr)> ReadTrackers(string directory, HashSet<long> listedPrs, Action<string, string> skip)
     {
         var trackers = new List<(string, TrackedPullRequest)>();
-        foreach (var (file, json) in ReadJsonFiles(directory, warn))
+        foreach (var (file, json) in ReadJsonFiles(directory, skip))
         {
             if (json is JsonObject obj &&
                 obj["status"] is JsonValue status && status.TryGetValue<string>(out var statusText) &&
@@ -403,11 +426,19 @@ internal static class ChangelogPage
                 obj["mergedAt"] is JsonValue mergedAt && mergedAt.TryGetValue<string>(out var mergedAtText) &&
                 DateTimeOffset.TryParse(mergedAtText, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var mergedAtValue))
             {
-                trackers.Add((statusText, new TrackedPullRequest(numberValue, mergedAtValue)));
+                if (statusText == "included" && !listedPrs.Contains(numberValue))
+                {
+                    skip(file, string.Create(CultureInfo.InvariantCulture,
+                        $"Skipping tracker file {Path.GetFileName(file)}: PR #{numberValue} is included but no valid change entry lists it."));
+                }
+                else
+                {
+                    trackers.Add((statusText, new TrackedPullRequest(numberValue, mergedAtValue)));
+                }
             }
             else
             {
-                warn($"Skipping tracker file {Path.GetFileName(file)}: expected status, number, and mergedAt.");
+                skip(file, $"Skipping tracker file {Path.GetFileName(file)}: expected status, number, and mergedAt.");
             }
         }
         return trackers;
@@ -421,9 +452,32 @@ internal static class ChangelogPage
             ? rows.Count
             : throw new JsonException($"Expected a JSON array in {path}.");
 
-    private static JsonNode? ParseJson(string json) => JsonNode.Parse(json, documentOptions: s_jsonOptions);
+    private static JsonNode? ParseJson(string json)
+    {
+        var node = JsonNode.Parse(json, documentOptions: s_jsonOptions);
 
-    private static IEnumerable<(string File, JsonNode Json)> ReadJsonFiles(string directory, Action<string> warn)
+        // JsonNode unescapes strings lazily, so an escaped unpaired surrogate such as "\ud800" parses but
+        // throws InvalidOperationException when the value is read. Read every string now so callers see it
+        // as a JsonException and skip the file, rather than aborting publication.
+        var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(json));
+        try
+        {
+            while (reader.Read())
+            {
+                if (reader.TokenType is JsonTokenType.String or JsonTokenType.PropertyName)
+                {
+                    _ = reader.GetString();
+                }
+            }
+        }
+        catch (InvalidOperationException error)
+        {
+            throw new JsonException(error.Message, error);
+        }
+        return node;
+    }
+
+    private static IEnumerable<(string File, JsonNode Json)> ReadJsonFiles(string directory, Action<string, string> skip)
     {
         if (!Directory.Exists(directory))
         {
@@ -439,7 +493,7 @@ internal static class ChangelogPage
             }
             catch (JsonException error)
             {
-                warn($"Skipping {Path.GetFileName(file)}: {error.Message}");
+                skip(file, $"Skipping {Path.GetFileName(file)}: {error.Message}");
             }
             if (json is not null)
             {
