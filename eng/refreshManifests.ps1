@@ -46,6 +46,29 @@ if (Test-Path $playgroundDir) {
             if ($LASTEXITCODE -ne 0) {
                 throw "Manifest generation for '$($_.FullName)' failed with exit code $LASTEXITCODE."
             }
+
+            # Some publish failures are logged but still exit 0, and the manifest writer truncates
+            # the file before it throws. Restore the checked-in manifest rather than staging an
+            # incomplete one in the refresh PR.
+            $manifestPath = Join-Path -Path $projectDir -ChildPath "aspire-manifest.json"
+            if (Test-Path $manifestPath) {
+                try {
+                    Get-Content -Raw -Path $manifestPath | ConvertFrom-Json | Out-Null
+                }
+                catch {
+                    Write-Warning "Generated manifest '$manifestPath' is not valid JSON; discarding it."
+                    git -C $repoRoot ls-files --error-unmatch -- $manifestPath *> $null
+                    if ($LASTEXITCODE -eq 0) {
+                        git -C $repoRoot checkout -- $manifestPath
+                        if ($LASTEXITCODE -ne 0) {
+                            throw "Failed to restore '$manifestPath' after invalid manifest generation."
+                        }
+                    }
+                    else {
+                        Remove-Item -Path $manifestPath
+                    }
+                }
+            }
         }
         else {
             Write-Warning "Skipping $_ - no generate-manifest profile found"
