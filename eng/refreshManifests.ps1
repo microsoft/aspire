@@ -52,13 +52,26 @@ if (Test-Path $playgroundDir) {
             # incomplete one in the refresh PR.
             $manifestPath = Join-Path -Path $projectDir -ChildPath "aspire-manifest.json"
             if (Test-Path $manifestPath) {
-                try {
-                    Get-Content -Raw -Path $manifestPath | ConvertFrom-Json | Out-Null
+                $manifestContent = Get-Content -Raw -Path $manifestPath
+                $isValidManifest = $false
+                # ConvertFrom-Json accepts empty input without throwing, so reject it explicitly.
+                if (-not [string]::IsNullOrWhiteSpace($manifestContent)) {
+                    try {
+                        $manifestContent | ConvertFrom-Json | Out-Null
+                        $isValidManifest = $true
+                    }
+                    catch {
+                    }
                 }
-                catch {
+
+                if (-not $isValidManifest) {
                     Write-Warning "Generated manifest '$manifestPath' is not valid JSON; discarding it."
-                    git -C $repoRoot ls-files --error-unmatch -- $manifestPath *> $null
-                    if ($LASTEXITCODE -eq 0) {
+                    $trackedManifest = git -C $repoRoot ls-files -- $manifestPath
+                    if ($LASTEXITCODE -ne 0) {
+                        throw "Failed to check whether '$manifestPath' is tracked."
+                    }
+
+                    if ($trackedManifest) {
                         git -C $repoRoot checkout -- $manifestPath
                         if ($LASTEXITCODE -ne 0) {
                             throw "Failed to restore '$manifestPath' after invalid manifest generation."
