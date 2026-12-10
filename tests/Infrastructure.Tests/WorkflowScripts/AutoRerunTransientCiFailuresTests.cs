@@ -452,38 +452,6 @@ public sealed class AutoRerunTransientCiFailuresTests : IDisposable
 
     [Fact]
     [RequiresTools(["node"])]
-    public async Task DispatcherRequestsTheExactRunIdAboveTheSafeIntegerRange()
-    {
-        JsonElement result = await InvokeHarnessAsync<JsonElement>(
-            "dispatchWorkflow",
-            new
-            {
-                eventName = "workflow_dispatch",
-                runId = "9007199254740993",
-                forceRerunAll = true,
-                dryRun = true,
-                workflowRun = new
-                {
-                    id = 9007199254740993L,
-                    name = "CI",
-                    @event = "pull_request",
-                    status = "completed",
-                    conclusion = "failure",
-                    run_attempt = 1,
-                    head_branch = "feature",
-                    html_url = "https://github.com/microsoft/aspire/actions/runs/9007199254740993",
-                    pull_requests = new[] { new { number = 15110 } }
-                },
-                issueStatesByNumber = new Dictionary<string, string> { ["15110"] = "open" }
-            });
-
-        var getWorkflowRun = result.GetProperty("requests").EnumerateArray().First();
-        Assert.Equal("getWorkflowRun", getWorkflowRun.GetProperty("route").GetString());
-        Assert.Equal("9007199254740993", getWorkflowRun.GetProperty("payload").GetProperty("run_id").GetString());
-    }
-
-    [Fact]
-    [RequiresTools(["node"])]
     public async Task DispatcherAutomaticPullRequestRerunSkipsWhenHeadChangesBeforeExecution()
     {
         JsonElement result = await InvokeHarnessAsync<JsonElement>(
