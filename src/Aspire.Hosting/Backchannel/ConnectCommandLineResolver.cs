@@ -30,9 +30,13 @@ internal static partial class ConnectCommandLineResolver
     // Endpoint values (hosts, ports, URLs) are written unquoted into a shell command line, and for container commands
     // the inner `sh -c` parses the script again. Allocated values come from the AppHost, which can set any host text,
     // so a value such as "localhost$(id)" would run a command substitution instead of naming a host. Accept only
-    // characters that hosts, IP literals (including bracketed IPv6), ports, and scheme://host:port URLs use, none of
-    // which a POSIX shell interprets unquoted. \z rather than $, which also matches before a final "\n".
-    [GeneratedRegex(@"^[A-Za-z0-9._:/\[\]-]+\z")]
+    // characters that hosts, IP literals, ports, and scheme://host:port URLs use, none of which a POSIX shell
+    // interprets unquoted. Square brackets are excluded: they are glob characters, so an unquoted "[::1]" expands to
+    // "1" when a file named "1" or ":" exists in the working directory, and the command would reach another host.
+    // Aspire does not bracket the addresses it allocates, so this only drops the command for an address configured
+    // with brackets. See https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_14.
+    // \z rather than $, which also matches before a final "\n".
+    [GeneratedRegex(@"^[A-Za-z0-9._:/-]+\z")]
     private static partial Regex ShellSafeEndpointValueRegex();
 
     private static readonly ResourceNameComparer s_resourceNameComparer = new();

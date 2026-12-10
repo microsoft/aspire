@@ -287,6 +287,8 @@ public class ConnectCommandLineResolverTests
     [InlineData("localhost;touch x")]
     [InlineData("local host")]
     [InlineData("localhost\n")]
+    // Square brackets are glob characters: with a file named "1" in the working directory, sh expands [::1] to 1.
+    [InlineData("[::1]")]
     public async Task OmitsHostCommandWhenEndpointValueIsNotShellSafe(string host)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
@@ -301,14 +303,16 @@ public class ConnectCommandLineResolverTests
         Assert.Null(await ResolveAsync(container.Resource, "nats-abcdefgh", "docker"));
     }
 
-    [Fact]
-    public async Task OmitsContainerCommandWhenEndpointValueIsNotShellSafe()
+    [Theory]
+    [InlineData("localhost$(touch x)")]
+    [InlineData("[::1]")]
+    public async Task OmitsContainerCommandWhenEndpointValueIsNotShellSafe(string host)
     {
         // The inner `sh -c` parses the script again, so an unsafe value is as dangerous inside the container.
         using var builder = TestDistributedApplicationBuilder.Create();
         var container = builder.AddContainer("db", "image")
             .WithEndpoint(targetPort: 5432, name: "tcp")
-            .WithEndpoint("tcp", e => e.AllocatedEndpoint = new(e, "localhost$(touch x)", 15432));
+            .WithEndpoint("tcp", e => e.AllocatedEndpoint = new(e, host, 15432));
         container.WithConnectCommandLine(
             "client",
             ConnectCommandLineLocation.Container,
@@ -371,7 +375,7 @@ public class ConnectCommandLineResolverTests
     [Theory]
     [InlineData("localhost")]
     [InlineData("127.0.0.1")]
-    [InlineData("[::1]")]
+    [InlineData("::1")]
     [InlineData("host.docker.internal")]
     public async Task ResolvesHostCommandWithShellSafeEndpointValue(string host)
     {
