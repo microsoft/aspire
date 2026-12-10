@@ -101,7 +101,10 @@ jobs:
   rerun-transient-failures:
     name: Rerun eligible CI failures
     needs: [analyze-transient-failures]
-    if: ${{ needs.analyze-transient-failures.outputs.rerun_execution_eligible == 'true' }}
+    # Without a status function the implicit success() also requires every transitive dependency to succeed,
+    # so a skipped or failed dispatch-pr-analysis would skip this job even after analysis allowed a rerun.
+    # https://github.com/actions/runner/issues/2205
+    if: ${{ !cancelled() && needs.analyze-transient-failures.outputs.rerun_execution_eligible == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       actions: write
