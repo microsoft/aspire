@@ -255,25 +255,25 @@ internal sealed class RepositoryToolUpdater(INpmRunner npmRunner, IInteractionSe
                 .FirstOrDefault()?.Version;
             if (version is null)
             {
-                throw new ProjectUpdaterException(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.NoPackageFoundFormat, DotNetPackageId, channel.Name));
+                throw new ProjectUpdaterException(string.Format(CultureInfo.CurrentCulture,
+                    UpdateCommandStrings.NoRepositoryToolPackageFormat, manifest.File.FullName, channel.Name));
             }
-        }
 
-        if (manifest.IsNpm)
-        {
-            var package = npmRunner.IsAvailable
-                ? await npmRunner.ResolvePackageAsync(NpmPackageId, version ?? "latest", cancellationToken)
-                : null;
-            if (package is null)
+            if (!manifest.IsNpm)
             {
-                throw new ProjectUpdaterException(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.FailedResolveNpmToolFormat, version ?? "latest"));
+                return version;
             }
-
-            return package.Version.ToString();
         }
 
-        return version ?? throw new ProjectUpdaterException(string.Format(CultureInfo.CurrentCulture,
-            UpdateCommandStrings.NoPackageFoundFormat, DotNetPackageId, channel.Name));
+        var npmPackage = npmRunner.IsAvailable
+            ? await npmRunner.ResolvePackageAsync(NpmPackageId, version ?? "latest", cancellationToken)
+            : null;
+        if (npmPackage is null)
+        {
+            throw new ProjectUpdaterException(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.FailedResolveNpmToolFormat, version ?? "latest"));
+        }
+
+        return npmPackage.Version.ToString();
     }
 
     private static async Task<RepositoryToolManifest?> ReadManifestAsync(string path, bool isNpm, CancellationToken cancellationToken)
