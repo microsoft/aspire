@@ -230,7 +230,7 @@
 }
 
 ::deep .overview-show-more:hover {
-    background: var(--colorNeutralBackground1Hover);
+    background: var(--property-grid-row-hover-color);
     color: var(--colorNeutralForeground1);
 }
 
