@@ -227,6 +227,27 @@ public class LlmsTxtParserTests
     }
 
     [Fact]
+    public async Task ParseAsync_WithManyTildeFencesAndLaterBacktickFence_IgnoresHeadingsInAllFences()
+    {
+        // The first fence contains ``` so the cached backtick opener is consumed by the tilde
+        // region; the many backtick-free tilde fences that follow must still be detected, and
+        // the real backtick fence afterwards must be found again.
+        var builder = new System.Text.StringBuilder("# Page\n\n~~~\n```\n~~~\n");
+        for (var i = 0; i < 200; i++)
+        {
+            builder.Append(System.Globalization.CultureInfo.InvariantCulture, $"~~~\n## Not a section {i}\n~~~\n");
+        }
+
+        builder.Append("```bash\n## Not a section either\n```\n\n## Real section\nBody.\n");
+
+        var result = await LlmsTxtParser.ParseAsync(builder.ToString()).DefaultTimeout();
+
+        var doc = Assert.Single(result);
+        var section = Assert.Single(doc.Sections);
+        Assert.Equal("Real section", section.Heading);
+    }
+
+    [Fact]
     public async Task ParseAsync_WithOnlyTitleAndSourceLine_HasNoSummaryOrSections()
     {
         var content = """

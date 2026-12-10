@@ -591,17 +591,21 @@ internal static partial class LlmsTxtParser
         var regions = new List<(int Start, int End)>();
         var position = 0;
 
-        // Cache the next tilde opener across iterations: re-searching from every backtick fence
-        // would rescan the rest of the (multi-MB) corpus once per fence. A cached opener is only
-        // stale once a region has consumed it, and once none is found no later search can
-        // find one, so the scan stays linear.
+        // Cache the next backtick and tilde openers across iterations: re-searching from every
+        // fence would rescan the rest of the (multi-MB) corpus once per fence. A cached opener
+        // is only stale once a region has consumed it, and once none is found no later search
+        // can find one, so the scan stays linear.
+        var backtickOpen = -2;
         var tildeOpen = -2;
         var tildeCount = 0;
 
         while (position < content.Length - 2)
         {
-            var backtickIndex = content[position..].IndexOf("```");
-            var backtickOpen = backtickIndex < 0 ? -1 : position + backtickIndex;
+            if (backtickOpen is -2 || (backtickOpen >= 0 && backtickOpen < position))
+            {
+                var backtickIndex = content[position..].IndexOf("```");
+                backtickOpen = backtickIndex < 0 ? -1 : position + backtickIndex;
+            }
 
             if (tildeOpen is -2 || (tildeOpen >= 0 && tildeOpen < position))
             {
