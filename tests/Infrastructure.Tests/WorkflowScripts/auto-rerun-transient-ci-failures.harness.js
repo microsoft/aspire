@@ -171,6 +171,9 @@ async function dispatch(operation, payload) {
         case 'formatMatchedPatternForMarkdown':
             return rerunWorkflow.formatMatchedPatternForMarkdown(payload.matchedPattern);
 
+        case 'buildPullRequestCommentBody':
+            return rerunWorkflow.buildPullRequestCommentBody(payload);
+
         case 'promoteTestExecutionFailureJobs':
             return rerunWorkflow.promoteTestExecutionFailureJobs(
                 payload.retryableJobs ?? [],

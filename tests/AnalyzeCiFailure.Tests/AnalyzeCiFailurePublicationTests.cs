@@ -1303,7 +1303,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         var comment = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "pr-comment.md"));
         Assert.Contains("Mixed Failures", comment, StringComparison.Ordinal);
         Assert.Contains("Tests.Deterministic", comment, StringComparison.Ordinal);
-        Assert.Contains("**Not retried automatically**: ", comment, StringComparison.Ordinal);
         var branch = await RunProcessAsync(
             "git",
             ["--no-pager", "--git-dir", "remote.git",
@@ -1400,7 +1399,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             collected.Evidence,
             collected.CapturedPublication!,
             "2026-08-31T12:00:00Z");
-        var comment = AnalyzeCiFailure.PrCommentRenderer.RenderFinalReport(collected.Report, collected.Evidence.Jobs, collected.Run.Url, new AnalyzeCiFailure.PrCommentDetails());
+        var comment = AnalyzeCiFailure.PrCommentRenderer.RenderFinalReport(collected.Report, collected.Evidence.Jobs, collected.Run.Url, attempt: 1, new AnalyzeCiFailure.PrCommentDetails());
         var projection = new JsonObject
         {
             ["occurrence"] = occurrence.DeepClone(),

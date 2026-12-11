@@ -959,12 +959,11 @@ function buildPullRequestCommentBody({
         return `Retrying the failed CI jobs for this pull request from ${formatMarkdownLink('the CI run attempt', failedAttemptUrl)}. The rerun is being tracked in ${formatMarkdownLink('the rerun attempt', rerunAttemptUrl)}.`;
     }
 
-    const lines = [
-        `Re-running the failed jobs in the CI workflow for this pull request because ${retryableJobs.length} job${retryableJobs.length === 1 ? ' was' : 's were'} identified as retry-safe transient failures in ${formatMarkdownLink('the CI run attempt', failedAttemptUrl)}.`,
-        `GitHub was asked to rerun all failed jobs for that attempt, and the rerun is being tracked in ${formatMarkdownLink('the rerun attempt', rerunAttemptUrl)}.`,
+    const displayedJobs = retryableJobs.slice(0, 10);
+    const jobSection = [
         'The job links below point to the failed attempt jobs that matched the retry-safe transient failure rules.',
         '',
-        ...retryableJobs.map(job => {
+        ...displayedJobs.map(job => {
             const jobReference = job.htmlUrl
                 ? `[${job.name}](${job.htmlUrl})`
                 : `\`${job.name}\``;
@@ -973,21 +972,50 @@ function buildPullRequestCommentBody({
         }),
     ];
 
+    if (retryableJobs.length > 10) {
+        jobSection.push('', `Showing 10 of ${retryableJobs.length} retry-safe failed jobs.`);
+    }
+
+    const sections = [{
+        summary: retryableJobs.length === 1 ? 'Retry-safe failed job' : `Retry-safe failed jobs (${retryableJobs.length})`,
+        lines: jobSection,
+    }];
+
     if (testPatternMatchedTests.length > 0) {
         const displayedTests = testPatternMatchedTests.slice(0, 10);
-        lines.push(
-            '',
-            `<details><summary>Matched test failure patterns (${testPatternMatchedTests.length} test${testPatternMatchedTests.length === 1 ? '' : 's'})</summary>`,
-            '',
-            ...displayedTests.map(test => `- \`${sanitizeMarkdown(test.testName)}\` — ${test.reason}`),
-        );
+        const testSection = displayedTests.map(test => `- \`${sanitizeMarkdown(test.testName)}\` — ${test.reason}`);
 
         if (testPatternMatchedTests.length > 10) {
-            lines.push(`- ...and ${testPatternMatchedTests.length - 10} more`);
+            testSection.push('', `Showing 10 of ${testPatternMatchedTests.length} matched tests.`);
         }
 
-        lines.push('', '</details>');
+        sections.push({
+            summary: `Matched test failure patterns (${testPatternMatchedTests.length} test${testPatternMatchedTests.length === 1 ? '' : 's'})`,
+            lines: testSection,
+        });
     }
+
+    // Matches the AnalyzeCiFailure PR comments: the sections are nested in one collapsed "Failure details" block and
+    // the first section is expanded, so opening the outer block shows the job list without a second click. Markdown
+    // inside an HTML block only renders after a blank line, so every tag is surrounded by blank lines.
+    const lines = [
+        `Re-running the failed jobs in the CI workflow for this pull request because ${retryableJobs.length} job${retryableJobs.length === 1 ? ' was' : 's were'} identified as retry-safe transient failures in ${formatMarkdownLink('the CI run attempt', failedAttemptUrl)}.`,
+        `GitHub was asked to rerun all failed jobs for that attempt, and the rerun is being tracked in ${formatMarkdownLink('the rerun attempt', rerunAttemptUrl)}.`,
+        '',
+        '<details>',
+        '<summary>Failure details</summary>',
+        '',
+        ...sections.flatMap((section, index) => [
+            index === 0 ? '<details open>' : '<details>',
+            `<summary>${section.summary}</summary>`,
+            '',
+            ...section.lines,
+            '',
+            '</details>',
+            '',
+        ]),
+        '</details>',
+    ];
 
     return lines.join('\n');
 }

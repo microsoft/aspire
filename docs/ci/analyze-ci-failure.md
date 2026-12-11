@@ -541,17 +541,35 @@ cause issues or run summaries; it only reads the prior-cause catalogue.
 `PullRequestRetryPolicy` retries only `transient-infra` and `flaky-test`
 verdicts, at most twice per run (attempts 1 and 2), matching the JavaScript
 auto-rerun budget. `code-issue` and `mixed` verdicts are never retried. Each
-retry posts a short comment with the agent's summary, failed jobs and tests.
-When the failure is not retryable or retries are exhausted, the final report
-lists the summary, failed jobs with verified error excerpts, failed tests with
-their classifications, known cause issues and the reason for not retrying.
-A report that exceeds the comment budget drops stack traces and captured test
-output, then error details, and then lists only the leading failed tests, known
-cause issues and jobs that fit, followed by a count of the rest. Tests are
-dropped first, then cause issues, then jobs, and the budget is checked during
-validation with the longest possible issue link for each cause. Retry comments
-list at most 20 tests and drop entries the same way, so a large failure still
-gets its comment.
+retry posts a comment with the agent's summary and links to the failed attempt
+and the retry attempt. When the failure is not retryable or retries are
+exhausted, the final report gives the summary and links to the failed attempt.
+Only a `code-issue` report also states why it was not retried, because it asks
+the author to push a fix.
+
+Both comment kinds keep their detail in `<details>` sections nested in one
+collapsed "Failure details" block, so the comment stays short by default.
+Opening that block shows the first non-empty section expanded and the others
+collapsed. Job names in every section link to the job's log in the failed
+attempt:
+
+- **Error messages**: distinct failed-test errors and verified job error
+  excerpts, de-duplicated by text. An error shared by several tests or jobs is
+  attributed to the first and counted as "and N others". Test errors include
+  the first stack frames and captured output when they fit.
+- **Failed jobs**: each job's reason, classification and failed step.
+- **Failed tests**: each test's job, classification and reason.
+- **Occurrences**: for each previously tracked cause, a link to its issue and
+  the most recent occurrences from its history, in the same table format as the
+  cause issue.
+
+Each section lists at most 10 entries, followed by a "Showing 10 of N …" line,
+because a broken build can fail every test job with the same error. A comment
+that still exceeds the comment budget drops stack traces and captured test
+output, and then lists only the leading entries that fit, followed by a count
+of the rest. Tests are dropped first, then occurrences, then error messages,
+then jobs. The budget is checked during validation with the longest possible
+issue link for each cause, so a large failure still gets its comment.
 
 The agent's `summary` is sanitized and bounded. A job's `error_excerpt` is kept
 only when every nonblank line occurs in that job's captured log or annotations;

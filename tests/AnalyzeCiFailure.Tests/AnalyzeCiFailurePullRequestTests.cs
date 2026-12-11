@@ -284,6 +284,40 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             pair => Assert.Equal(new KeyValuePair<long, string>(2, "Process completed with exit code 1."), pair));
     }
 
+    [Fact]
+    public void CauseOccurrencesAreReadMostRecentFirstAndMalformedOccurrencesAreDropped()
+    {
+        var paths = new EvidencePaths(Path.Combine(_workspace.Path, "occurrence-evidence"));
+        Directory.CreateDirectory(paths.PriorCausesDirectory);
+        File.WriteAllText(paths.PriorCause("known-flake.json"), """
+            {"id":"known-flake","occurrences":[
+              {"run_id":100,"run_url":"https://github.com/microsoft/aspire/actions/runs/100","job":"Tests / Linux","observed_at":"2026-05-01T10:00:00Z","pr_number":0},
+              {"run_id":300,"run_url":"https://github.com/microsoft/aspire/actions/runs/300","job":"Tests | Windows","observed_at":"2026-05-03T10:00:00Z","pr_number":42},
+              {"run_id":200,"run_url":"https://evil.example/actions/runs/200","job":"Tests","observed_at":"2026-05-02T10:00:00Z","pr_number":0},
+              {"run_id":201,"run_url":"https://github.com/microsoft/aspire/actions/runs/201","job":"Tests","observed_at":"yesterday","pr_number":0}
+            ]}
+            """);
+        File.WriteAllText(paths.PriorCause("new-cause.json"), """{"id":"new-cause","occurrences":[]}""");
+        FailureCause[] causes =
+        [
+            new("known-flake", "known-flake.json", CauseType.FlakyTest, [], default) { IsExistingProposal = true },
+            new("new-cause", "new-cause.json", CauseType.FlakyTest, [], default),
+            new("missing-cause", "missing-cause.json", CauseType.FlakyTest, [], default) { IsExistingProposal = true },
+        ];
+
+        var occurrences = ReportDetails.ReadCauseOccurrences(paths, causes, "microsoft/aspire");
+
+        var (id, value) = Assert.Single(occurrences);
+        Assert.Equal("known-flake", id);
+        Assert.Equal(4, value.Total);
+        Assert.Equal<CauseOccurrenceRow>(
+            [
+                new CauseOccurrenceRow("2026-05-03T10:00:00Z", "300", "https://github.com/microsoft/aspire/actions/runs/300", "Tests | Windows", "#42"),
+                new CauseOccurrenceRow("2026-05-01T10:00:00Z", "100", "https://github.com/microsoft/aspire/actions/runs/100", "Tests / Linux", "main"),
+            ],
+            value.Recent);
+    }
+
     /// <summary>Serves the pull-request, run, comment, and rerun endpoints used by <see cref="PullRequestEffects"/>.</summary>
     private sealed class FakePullRequestGitHub
     {

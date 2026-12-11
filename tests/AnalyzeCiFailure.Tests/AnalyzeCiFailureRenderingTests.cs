@@ -47,6 +47,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             CiFailureJson.ReadContract<AnalysisReport>(args[0])!,
             CiFailureJson.ReadContract<WorkflowJob[]>(args[1])!,
             args[2],
+            attempt: 1,
             new PrCommentDetails()));
 
     private static Task<CommandResult> RunIssueRendererAsync(IReadOnlyList<string> args)
