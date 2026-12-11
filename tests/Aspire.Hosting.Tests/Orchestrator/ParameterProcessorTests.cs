@@ -2300,6 +2300,72 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
         Assert.Equal(KnownParameterValueSources.Generated, GetValueSourceProperty(notificationService, parameter));
     }
 
+    [Theory]
+    [InlineData("configured", "configured", KnownParameterValueSources.ConfigurationFile, "settings.json")]
+    [InlineData(null, "fallback", "custom-store", null)]
+    public async Task InitializeParametersAsync_PublishesCachedValueAndSourceFromCallback(
+        string? configuredValue, string expectedValue, string expectedSource, string? expectedSourcePath)
+    {
+        var parameter = ParameterResource.Create("testParam", _ => configuredValue is { } value
+            ? new ParameterValue(value, KnownParameterValueSources.ConfigurationFile, "settings.json")
+            : new ParameterValue("fallback", "custom-store"), secret: true);
+        Assert.True(parameter.TryGetCurrentValue(out var initialValue));
+        Assert.Equal(expectedValue, initialValue);
+        configuredValue = configuredValue is null ? "new-value" : null;
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var parameterProcessor = CreateParameterProcessor(notificationService: notificationService);
+
+        await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+
+        Assert.Equal(expectedValue, await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
+        Assert.Equal(expectedSource, GetValueSourceProperty(notificationService, parameter));
+        Assert.True(notificationService.TryGetCurrentState(parameter.Name, out var resourceEvent));
+        var sourcePath = resourceEvent.Snapshot.Properties.SingleOrDefault(p => p.Name == KnownProperties.Parameter.ValueSourcePath);
+        if (expectedSourcePath is null)
+        {
+            Assert.Null(sourcePath);
+        }
+        else
+        {
+            Assert.NotNull(sourcePath);
+            Assert.Equal(expectedSourcePath, Assert.IsType<string>(sourcePath.Value));
+        }
+    }
+
+    [Fact]
+    public async Task AddParameterForPolyglot_PublishesExplicitSourceAndKeepsCodeAsDefault()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var supplied = ParameterResourceBuilderExtensions.AddParameterForPolyglot(
+            builder, "supplied", "", publishValueAsDefault: true,
+            source: KnownParameterValueSources.ConfigurationFile, sourcePath: "settings.json").Resource;
+        var code = ParameterResourceBuilderExtensions.AddParameterForPolyglot(builder, "code", "value").Resource;
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var parameterProcessor = CreateParameterProcessor(notificationService: notificationService);
+
+        await parameterProcessor.InitializeParametersAsync([supplied, code]).DefaultTimeout();
+
+        Assert.Equal("", await supplied.GetValueAsync(CancellationToken.None).DefaultTimeout());
+        Assert.Equal("", supplied.Default?.GetDefaultValue());
+        Assert.Equal(KnownParameterValueSources.ConfigurationFile, GetValueSourceProperty(notificationService, supplied));
+        Assert.True(notificationService.TryGetCurrentState(supplied.Name, out var resourceEvent));
+        var sourcePath = Assert.Single(resourceEvent.Snapshot.Properties, p => p.Name == KnownProperties.Parameter.ValueSourcePath);
+        Assert.Equal("settings.json", Assert.IsType<string>(sourcePath.Value));
+        Assert.Equal(KnownParameterValueSources.Code, GetValueSourceProperty(notificationService, code));
+    }
+
+    [Fact]
+    public async Task InitializeParametersAsync_PublishesCodeSourceForConstructorCallback()
+    {
+        var parameter = new ParameterResource("testParam", _ => "value");
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var parameterProcessor = CreateParameterProcessor(notificationService: notificationService);
+
+        await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+
+        Assert.Equal(KnownParameterValueSources.Code, GetValueSourceProperty(notificationService, parameter));
+    }
+
     [Fact]
     public async Task AddParameter_WithValueFromCode_PublishesCodeValueSourceWithoutConfigurationKey()
     {

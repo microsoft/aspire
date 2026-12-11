@@ -33,8 +33,9 @@ public class ParameterResource : Resource, IExpressionValue
     /// <param name="name">The name of the parameter resource.</param>
     /// <param name="callback">The callback function to retrieve the value of the parameter.</param>
     /// <param name="secret">A flag indicating whether the parameter is secret.</param>
+    /// <remarks>The source is reported as <see cref="KnownParameterValueSources.Code"/>. Use <see cref="Create"/> to report a different source.</remarks>
     public ParameterResource(string name, Func<ParameterDefault?, string> callback, bool secret = false)
-        : this(name, secret, parameterDefault => new(callback(parameterDefault), null, ParameterValueSourceKind.Code))
+        : this(name, secret, parameterDefault => new(callback(parameterDefault), null, new(KnownParameterValueSources.Code)))
     {
         ArgumentNullException.ThrowIfNull(callback);
     }
@@ -47,6 +48,41 @@ public class ParameterResource : Resource, IExpressionValue
         _valueGetter = callback;
         _lazyValue = new Lazy<ParameterValueResult>(GetValue);
         Secret = secret;
+    }
+
+    /// <summary>
+    /// Creates a parameter resource whose callback supplies both the value and its origin.
+    /// </summary>
+    /// <param name="name">The name of the parameter resource.</param>
+    /// <param name="callback">The callback that resolves the value and its origin, given the parameter default if one is set.</param>
+    /// <param name="secret">Whether the parameter value is sensitive.</param>
+    /// <returns>The parameter resource.</returns>
+    /// <remarks>
+    /// Aspire resolves and caches the value and its origin together. The origin describes the initial value only;
+    /// setting a new value replaces the attribution.
+    /// </remarks>
+    /// <example>
+    /// <code lang="csharp">
+    /// var parameter = builder.AddResource(ParameterResource.Create("service-url", _ =>
+    /// {
+    ///     var value = Environment.GetEnvironmentVariable("SERVICE_URL");
+    ///     return value is not null
+    ///         ? new ParameterValue(value, KnownParameterValueSources.EnvironmentVariable)
+    ///         : new ParameterValue("https://localhost:5001", KnownParameterValueSources.DefaultValue);
+    /// }));
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="callback"/> is <see langword="null"/>.</exception>
+    [AspireExportIgnore(Reason = "Raw callback delegate is not ATS-compatible.")]
+    public static ParameterResource Create(string name, Func<ParameterDefault?, ParameterValue> callback, bool secret = false)
+    {
+        ArgumentNullException.ThrowIfNull(callback);
+
+        return new ParameterResource(name, secret, parameterDefault =>
+        {
+            var result = callback(parameterDefault);
+            return new(result.Value, null, result.SourceInfo);
+        });
     }
 
     private ParameterValueResult GetValue()
@@ -206,9 +242,9 @@ public class ParameterResource : Resource, IExpressionValue
     internal TaskCompletionSource<string?>? WaitForValueTcs { get; set; }
 
     /// <summary>
-    /// Indicates that the value callback returns a value specified in AppHost code without reading configuration.
+    /// Indicates that the caller supplied the value instead of using the parameter's configuration key.
     /// </summary>
-    internal bool IsValueFromCode { get; set; }
+    internal bool HasExplicitValue { get; set; }
 
     internal long ValueChangeVersion
     {
@@ -708,18 +744,9 @@ public class ParameterResource : Resource, IExpressionValue
 }
 
 /// <summary>
-/// The initial value and the provider or non-configuration source that supplied it.
+/// The initial value and the provider or explicitly specified source that supplied it.
 /// </summary>
-internal readonly record struct ParameterValueResult(string? Value, IConfigurationProvider? Provider, ParameterValueSourceKind SourceKind);
-
-internal enum ParameterValueSourceKind
-{
-    Unknown,
-    Code,
-    Default,
-    Generated,
-    EnvironmentVariable
-}
+internal readonly record struct ParameterValueResult(string? Value, IConfigurationProvider? Provider, ParameterValueSourceInfo? Source);
 
 internal readonly record struct ParameterValueSourceInfo(string Id, string? FilePath = null);
 

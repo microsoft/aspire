@@ -117,8 +117,8 @@ internal static class KnownResourcePropertySortOrder
     public static int GetProducerDefinedStart() => ConnectionString + 1;
 }
 
-// Stable values of KnownProperties.Parameter.ValueSource. Localize them only for display.
-internal static class KnownParameterValueSources
+// Stable wire values of KnownProperties.Parameter.ValueSource. Localize them only for display.
+internal static class ParameterValueSourceIds
 {
     public const string Code = "code";
     public const string CommandLine = "command-line";

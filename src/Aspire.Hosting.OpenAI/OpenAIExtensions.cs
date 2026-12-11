@@ -37,18 +37,18 @@ public static class OpenAIExtensions
         {
             if (parameterDefault is not null)
             {
-                return new(parameterDefault.GetDefaultValue(), null, ParameterValueSourceKind.Default);
+                return new(parameterDefault.GetDefaultValue(), null, new(KnownParameterValueSources.DefaultValue));
             }
 
             var (value, provider) = ParameterValueSourceResolver.GetConfigurationValue(builder.Configuration, $"Parameters:{parameterName}", normalizeKey: true);
             if (value is not null)
             {
-                return new(value, provider, ParameterValueSourceKind.Unknown);
+                return new(value, provider, null);
             }
 
             var environmentValue = getEnvironmentVariable("OPENAI_API_KEY")
                 ?? throw new MissingParameterValueException($"OpenAI API key parameter '{parameterName}' is missing and OPENAI_API_KEY environment variable is not set.");
-            return new(environmentValue, null, ParameterValueSourceKind.EnvironmentVariable);
+            return new(environmentValue, null, new(KnownParameterValueSources.EnvironmentVariable));
         }));
         defaultApiKeyParameter.Resource.Description = """
             The API key used to authenticate requests to the OpenAI API.

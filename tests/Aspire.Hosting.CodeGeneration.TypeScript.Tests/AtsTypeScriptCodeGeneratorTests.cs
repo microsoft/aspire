@@ -666,6 +666,41 @@ public class AtsTypeScriptCodeGeneratorTests
     }
 
     [Fact]
+    public void Scanner_HostingAssembly_ExportsAddParameterSourceOptionsAndKnownValues()
+    {
+        var context = CreateContextFromHostingAssembly();
+        var addParameter = Assert.Single(context.Capabilities, c => c.CapabilityId == "Aspire.Hosting/addParameter");
+        var sourceOptions = addParameter.Parameters.Where(p => p.Name is "source" or "sourcePath").ToArray();
+
+        Assert.Equal(["source", "sourcePath"], sourceOptions.Select(p => p.Name));
+        Assert.All(sourceOptions, option =>
+        {
+            Assert.True(option.IsOptional);
+            Assert.Equal(AtsConstants.String, option.Type?.TypeId);
+        });
+
+        var knownSources = context.ExportedValues
+            .Where(v => v.PathSegments[0] == "KnownParameterValueSources")
+            .OrderBy(v => v.PathSegments[1], StringComparer.Ordinal)
+            .Select(v => (Name: v.PathSegments[1], Value: v.Value?.GetValue<string>()));
+
+        Assert.Equal(
+            [
+                ("Code", "code"),
+                ("CommandLine", "command-line"),
+                ("ConfigurationFile", "configuration-file"),
+                ("DefaultValue", "default-value"),
+                ("EnvironmentVariable", "environment-variable"),
+                ("Generated", "generated"),
+                ("InMemoryConfiguration", "in-memory-configuration"),
+                ("OtherConfigurationProvider", "other-configuration-provider"),
+                ("UserInput", "user-input"),
+                ("UserSecrets", "user-secrets")
+            ],
+            knownSources);
+    }
+
+    [Fact]
     public void Scanner_HostingAssembly_ParameterResourceValueManagementCapabilities()
     {
         var capabilities = ScanCapabilitiesFromHostingAssembly();

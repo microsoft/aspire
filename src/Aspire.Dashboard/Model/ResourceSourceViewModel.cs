@@ -67,7 +67,7 @@ internal sealed record ResourceSourceViewModel(string value, string originalValu
         var valueSource = GetParameterSourceDisplayName(sourceId);
         var sourcePath = resource.GetResourcePropertyValue(KnownProperties.Parameter.ValueSourcePath);
         var sourceDetails = sourcePath is { Length: > 0 } ? sourcePath : valueSource;
-        if (sourceId == KnownParameterValueSources.ConfigurationFile && sourcePath is { Length: > 0 })
+        if (sourceId == ParameterValueSourceIds.ConfigurationFile && sourcePath is { Length: > 0 })
         {
             // The AppHost and dashboard can run on different operating systems.
             var fileNameStart = sourcePath.AsSpan().LastIndexOfAny('/', '\\') + 1;
@@ -88,16 +88,16 @@ internal sealed record ResourceSourceViewModel(string value, string originalValu
 
     internal static string GetParameterSourceDisplayName(string sourceId) => sourceId switch
     {
-        KnownParameterValueSources.Code => ResourceStrings.ParameterValueSourceCode,
-        KnownParameterValueSources.CommandLine => ResourceStrings.ParameterValueSourceCommandLine,
-        KnownParameterValueSources.ConfigurationFile => ResourceStrings.ParameterValueSourceConfigurationFile,
-        KnownParameterValueSources.DefaultValue => ResourceStrings.ParameterValueSourceDefaultValue,
-        KnownParameterValueSources.EnvironmentVariable => ResourceStrings.ParameterValueSourceEnvironmentVariable,
-        KnownParameterValueSources.Generated => ResourceStrings.ParameterValueSourceGenerated,
-        KnownParameterValueSources.InMemoryConfiguration => ResourceStrings.ParameterValueSourceInMemoryConfiguration,
-        KnownParameterValueSources.OtherConfigurationProvider => ResourceStrings.ParameterValueSourceOtherConfigurationProvider,
-        KnownParameterValueSources.UserInput => ResourceStrings.ParameterValueSourceUserInput,
-        KnownParameterValueSources.UserSecrets => ResourceStrings.ParameterValueSourceUserSecrets,
+        ParameterValueSourceIds.Code => ResourceStrings.ParameterValueSourceCode,
+        ParameterValueSourceIds.CommandLine => ResourceStrings.ParameterValueSourceCommandLine,
+        ParameterValueSourceIds.ConfigurationFile => ResourceStrings.ParameterValueSourceConfigurationFile,
+        ParameterValueSourceIds.DefaultValue => ResourceStrings.ParameterValueSourceDefaultValue,
+        ParameterValueSourceIds.EnvironmentVariable => ResourceStrings.ParameterValueSourceEnvironmentVariable,
+        ParameterValueSourceIds.Generated => ResourceStrings.ParameterValueSourceGenerated,
+        ParameterValueSourceIds.InMemoryConfiguration => ResourceStrings.ParameterValueSourceInMemoryConfiguration,
+        ParameterValueSourceIds.OtherConfigurationProvider => ResourceStrings.ParameterValueSourceOtherConfigurationProvider,
+        ParameterValueSourceIds.UserInput => ResourceStrings.ParameterValueSourceUserInput,
+        ParameterValueSourceIds.UserSecrets => ResourceStrings.ParameterValueSourceUserSecrets,
         // Forward-compat fallback: show source IDs this dashboard doesn't recognize, such as ones added by a newer AppHost, as-is.
         _ => sourceId
     };

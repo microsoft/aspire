@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Hosting.ApplicationModel;
-using Aspire.Dashboard.Model;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.CommandLine;
 using Microsoft.Extensions.Configuration.EnvironmentVariables;
@@ -25,15 +24,7 @@ internal static class ParameterValueSourceResolver
             return GetProviderSourceInfo(provider, userSecretsFilePath, legacyUserSecretsFilePath);
         }
 
-        return result.SourceKind switch
-        {
-            ParameterValueSourceKind.Unknown => null,
-            ParameterValueSourceKind.Code => new(KnownParameterValueSources.Code),
-            ParameterValueSourceKind.Default => new(KnownParameterValueSources.DefaultValue),
-            ParameterValueSourceKind.Generated => new(KnownParameterValueSources.Generated),
-            ParameterValueSourceKind.EnvironmentVariable => new(KnownParameterValueSources.EnvironmentVariable),
-            _ => throw new ArgumentOutOfRangeException(nameof(result))
-        };
+        return result.Source;
     }
 
     /// <summary>
