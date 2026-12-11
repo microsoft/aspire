@@ -566,35 +566,54 @@ suite('Launched child process discovery', () => {
         assert.strictEqual((child.stderr.resume as sinon.SinonStub).calledOnce, true);
     });
 
-    test('command runner rejects and cleans up on nonzero exit, cancellation, timeout, and output cap', async () => {
-        const children = [createCommandProcess(), createCommandProcess(), createCommandProcess(), createCommandProcess()];
+    test('command runner distinguishes failures without including subprocess output', async () => {
+        const children = Array.from({ length: 5 }, createCommandProcess);
         const spawn = sinon.stub();
         spawn.onCall(0).returns(children[0]);
         spawn.onCall(1).returns(children[1]);
         spawn.onCall(2).returns(children[2]);
         spawn.onCall(3).returns(children[3]);
+        spawn.onCall(4).returns(children[4]);
         const runner = new SystemLaunchedChildProcessCommandRunner(spawn);
         const cancellation = new vscode.CancellationTokenSource();
 
         const nonzero = runner.run('ps', [], undefined, 100);
+        children[0].stdout.emit('data', 'private process command line');
+        children[0].stderr.emit('data', 'private diagnostic');
         children[0].emit('close', 1);
-        await assert.rejects(nonzero);
+        await assert.rejects(nonzero, { message: 'Unable to resolve the running application process.', reason: 'command-exit' });
 
         const cancelled = runner.run('ps', [], cancellation.token, 100);
         cancellation.cancel();
-        await assert.rejects(cancelled);
+        await assert.rejects(cancelled, { reason: 'cancelled' });
 
         const capped = runner.run('ps', [], undefined, 100);
         children[2].stdout.emit('data', 'x'.repeat(16 * 1024 * 1024 + 1));
-        await assert.rejects(capped);
+        await assert.rejects(capped, { reason: 'output-limit' });
 
         const timedOut = runner.run('ps', [], undefined, 1);
-        await assert.rejects(timedOut);
+        await assert.rejects(timedOut, { reason: 'command-timeout' });
+
+        const spawnError = runner.run('ps', [], undefined, 100);
+        children[4].emit('error', new Error('private command path'));
+        await assert.rejects(spawnError, { message: 'Unable to resolve the running application process.', reason: 'command-error' });
         assert.strictEqual((children[0].kill as sinon.SinonStub).called, false);
         assert.strictEqual((children[1].kill as sinon.SinonStub).calledOnce, true);
         assert.strictEqual((children[2].kill as sinon.SinonStub).calledOnce, true);
         assert.strictEqual((children[3].kill as sinon.SinonStub).calledOnce, true);
+        assert.strictEqual((children[4].kill as sinon.SinonStub).calledOnce, true);
         cancellation.dispose();
+    });
+
+    test('Windows process discovery distinguishes invalid JSON from command failure', async () => {
+        const child = createCommandProcess();
+        const runner = new SystemLaunchedChildProcessCommandRunner(() => child);
+        const result = new SystemLaunchedChildProcessQuery('win32', runner).listProcesses();
+
+        child.stdout.emit('data', 'private process command line, not JSON');
+        child.emit('close', 0);
+
+        await assert.rejects(result, { message: 'Unable to resolve the running application process.', reason: 'invalid-json' });
     });
 
     test('resolves a stable nested child only beneath its launcher', async () => {
