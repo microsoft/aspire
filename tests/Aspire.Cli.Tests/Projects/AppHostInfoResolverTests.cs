@@ -116,15 +116,19 @@ public sealed class AppHostInfoResolverTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var projectFile = CreateProjectFile(workspace);
+        var sdkDiagnostic = "A compatible .NET SDK was not found.\nRequested SDK version: 99.0.100\n" + new string('x', 3000);
         var msbuildCalls = 0;
         var runner = new TestDotNetCliRunner
         {
-            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) =>
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, options, _) =>
             {
                 msbuildCalls++;
-                return msbuildCalls == 1
-                    ? (1, null)
-                    : (0, CreateAppHostInfoJson());
+                if (msbuildCalls == 1)
+                {
+                    options.ProjectEvaluationFailureCallback?.Invoke(sdkDiagnostic);
+                    return (1, null);
+                }
+                return (0, CreateAppHostInfoJson());
             },
         };
         var resolver = new AppHostInfoResolver(runner, new NullAppHostInfoDiskCache());
@@ -133,7 +137,9 @@ public sealed class AppHostInfoResolverTests(ITestOutputHelper outputHelper)
         var succeeded = await resolver.GetAppHostInfoAsync(projectFile, CancellationToken.None).DefaultTimeout();
 
         Assert.Equal(1, failed.ExitCode);
+        Assert.Equal(sdkDiagnostic[..2048] + "…", failed.EvaluationDiagnostic);
         Assert.True(succeeded.IsAspireHost);
+        Assert.Null(succeeded.EvaluationDiagnostic);
         Assert.Equal(2, msbuildCalls);
     }
 

@@ -61,6 +61,9 @@ internal sealed class ProcessInvocationOptions
     public Action<string>? StandardOutputCallback { get; set; }
     public Action<string>? StandardErrorCallback { get; set; }
 
+    // A property/item probe may retry. Discovery needs stderr from the failed attempt only.
+    public Action<string>? ProjectEvaluationFailureCallback { get; init; }
+
     public bool NoLaunchProfile { get; set; }
 
     /// <summary>
@@ -200,6 +203,7 @@ internal sealed class ProcessInvocationOptions
     {
         StandardOutputCallback = StandardOutputCallback,
         StandardErrorCallback = StandardErrorCallback,
+        ProjectEvaluationFailureCallback = ProjectEvaluationFailureCallback,
         NoLaunchProfile = NoLaunchProfile,
         NoAutoResponse = NoAutoResponse,
         NoRestore = NoRestore,
@@ -889,6 +893,7 @@ internal sealed class DotNetCliRunner(
 
             if (exitCode != 0)
             {
+                options.ProjectEvaluationFailureCallback?.Invoke(diagnosticStderr);
                 logger.LogError(
                     "Failed to get items and properties from project. Exit code was: {ExitCode}. See debug logs for more details. Stderr: {Stderr}, Stdout: {Stdout}",
                     exitCode,

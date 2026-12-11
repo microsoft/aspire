@@ -1432,7 +1432,14 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
 
         // A non-zero exit with no JSON payload is what DotNetCliRunner returns when MSBuild cannot
         // evaluate the project at all, which is what produces the possibly-unbuildable classification.
-        runner.GetProjectItemsAndPropertiesAsyncCallbackWithTargets = (_, _, _, _, _, _) => (1, null);
+        runner.GetProjectItemsAndPropertiesAsyncCallbackWithTargets = (_, _, _, _, options, _) =>
+        {
+            options.ProjectEvaluationFailureCallback?.Invoke(string.Join(Environment.NewLine,
+                "AppHost.csproj : warning MSB4011: A project was imported twice.",
+                MissingSdkBuildError,
+                "Build failed. Properties, Items, and Target results cannot be obtained."));
+            return (1, null);
+        };
         runner.BuildAsyncCallback = (_, _, buildOptions, _) =>
         {
             buildOptions.StandardErrorCallback?.Invoke(MissingSdkBuildError);
@@ -1501,9 +1508,10 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task RunCommand_WhenAmbientDiscoveryOnlyFindsUnbuildableAppHosts_ReportsProjectResolutionFailure()
     {
-        // Nothing was named by the user here, so this stays a project-resolution failure: the CLI never
-        // built anything and must keep the pre-existing message, exit code, and telemetry tag.
-        using var fixture = new TelemetryFixture();
+        // Discovery hasn't built anything. The terminal can include project-specific details
+        // while the reported exception retains its stable, path-free message.
+        var logger = new FakeLogger<AspireCliTelemetry>();
+        using var fixture = new TelemetryFixture(logger: logger);
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         var appHostProjectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost", "AppHost.csproj"));
@@ -1527,7 +1535,11 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Ambient project discovery returned {exitCode} after {stopwatch.Elapsed}.");
 
         Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
-        Assert.Contains(InteractionServiceStrings.UnbuildableAppHostsDetected, interactionService.DisplayedErrors);
+        Assert.Equal([InteractionServiceStrings.UnbuildableAppHostsDetected + Environment.NewLine + MissingSdkBuildError], interactionService.DisplayedErrors);
+
+        var reported = Assert.Single(logger.Collector.GetSnapshot(), log => log.Id.Name == TelemetryConstants.Events.Error);
+        Assert.NotNull(reported.StructuredState);
+        Assert.Equal(ErrorStrings.AppHostsMayNotBeBuildable, reported.StructuredState.ToDictionary()[TelemetryConstants.Tags.ExceptionMessage]);
 
         Assert.NotNull(fixture.CapturedActivity);
         var tags = fixture.CapturedActivity.TagObjects.ToDictionary(t => t.Key, t => t.Value);
