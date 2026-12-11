@@ -95,7 +95,8 @@ Before starting a release:
    - Access to run Azure DevOps pipelines with the publishing pool.
    - Permission to use the `AspireSecurePublishPipelineMarketplaceConnectionWithManagedIdentity` service connection if publishing the VS Code extension.
    - Approval to use the publishing connections for NuGet and npm.
-   - Valid ESRP owner and approver aliases for npm publishing.
+   - For the default NuGet ESRP route, confirm ESRP onboarding and NuGet.org Trusted Publishing authorization before publishing. These are separate from Azure DevOps publishing-connection approval and are not verified by a dry run.
+   - The ESRP owners and approvers for npm, NuGet, and WinGet are checked into the [release pipeline YAML](../eng/pipelines/release-publish-nuget.yml). Change them through a PR, not at queue time.
    - GitHub write access for creating tags, releases, and PRs if you need to run the GitHub workflow manually.
 4. **AzDO secrets** (already configured for chained dispatch):
    - `aspire-bot-app-id` — `aspire-repo-bot` GitHub App ID.
