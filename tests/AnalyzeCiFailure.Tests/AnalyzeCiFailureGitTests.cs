@@ -66,6 +66,25 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
 
     [Fact]
     [RequiresTools(["git"])]
+    public async Task LocalUrlAnalysisDoesNotCloneHistoryFromAnotherRepository()
+    {
+        await CreateMemoryRemoteAsync(seed: true);
+        Assert.Equal(0, (await RunProcessAsync("git",
+            ["--no-pager", "config", "--local", $"url.{new Uri(Path.Combine(_workspace.Path, "remote repository.git")).AbsoluteUri}.insteadOf",
+                "https://github.com/other/aspire.git"])).ExitCode);
+        var directory = Path.Combine(_workspace.Path, "untrusted-history");
+        var store = new CauseHistoryStore(
+            new AnalyzerCommandExecutor(_workspace.Path), "other/aspire", directory, new AnalysisDiagnostics())
+        {
+            UseRepositoryUrl = true
+        };
+
+        Assert.False(await store.OpenForReadAsync());
+        Assert.False(Directory.Exists(directory));
+    }
+
+    [Fact]
+    [RequiresTools(["git"])]
     public async Task HistoryRejectsExistingCheckoutInsteadOfPublishingFromStaleState()
     {
         await CreateMemoryRemoteAsync(seed: true);

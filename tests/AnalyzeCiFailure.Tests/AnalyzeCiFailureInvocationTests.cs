@@ -11,6 +11,37 @@ namespace Infrastructure.Tests;
 public sealed partial class AnalyzeCiFailureWorkflowTests
 {
     [Theory]
+    [InlineData("https://github.com/microsoft/aspire/actions/runs/123/job/456", "GitHub Actions run URL")]
+    [InlineData("https://github.com/microsoft/aspire/actions/runs/123#step:2:3", "GitHub Actions run URL")]
+    [InlineData("https://github.com/microsoft/x/../aspire/actions/runs/123", "GitHub Actions run URL")]
+    [InlineData("https://github.com/not.an.owner/aspire/actions/runs/123", "GitHub Actions run URL")]
+    [InlineData("https://github.com/microsoft/aspire/actions/runs/9223372036854775808", "GitHub Actions run URL")]
+    [InlineData("https://github.com/microsoft/aspire/actions/runs/123/attempts/2147483648", "GitHub Actions run URL")]
+    [InlineData("https://dev.azure.com/example/Build/_build/results?buildId=42&j=123", "Job, step, and attempt selectors are not supported")]
+    [InlineData("https://github.com@elsewhere.example/microsoft/aspire/actions/runs/123", "Expected an HTTPS")]
+    public async Task AnalyzeUrlRejectsUnsupportedScopeBeforeCollecting(string url, string message)
+    {
+        var result = await RunValidatorCommandAsync(["analyze", url]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains(message, result.Output, StringComparison.Ordinal);
+        Assert.Empty(Directory.GetFileSystemEntries(_workspace.Path));
+    }
+
+    [Fact]
+    public async Task AnalyzeUrlSelectsAzureAuthenticationForBuildLinks()
+    {
+        var result = await RunValidatorCommandAsync(
+            ["analyze", "https://dev.azure.com/example/Build%20Lab/_build/results?buildId=42"],
+            new Dictionary<string, string> { ["ASPIRE_AZURE_DEVOPS_ACCESS_TOKEN"] = "" });
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Empty(_lastStandardOutput);
+        Assert.Contains("Set ASPIRE_AZURE_DEVOPS_ACCESS_TOKEN", result.Output, StringComparison.Ordinal);
+        Assert.Empty(Directory.GetFileSystemEntries(_workspace.Path));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     [SkipOnPlatform(TestPlatforms.Windows, "Creating directory symlinks requires elevated privileges on Windows.")]

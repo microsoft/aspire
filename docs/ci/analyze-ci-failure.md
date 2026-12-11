@@ -131,6 +131,77 @@ Git history still uses `git` and the existing `gh auth git-credential` helper.
 The HTTP migration removes process-per-API-call overhead, not the separate Git
 authentication dependency.
 
+### Local analysis by URL
+
+`analyze <url>` selects the provider from the link. It does not publish, rerun,
+or dispatch a workflow. For GitHub Actions it runs the same collection as
+`collect` and prints the local evidence paths:
+
+```bash
+dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj -- analyze \
+  'https://github.com/microsoft/aspire/actions/runs/12345'
+```
+
+The GitHub run URL selects the latest attempt. Append `/attempts/2` to pin
+attempt 2. The selected attempt must be completed. Use the run or attempt
+overview, not a job link or step fragment. Local URL analysis reads cause
+history only for `microsoft/aspire`, from that upstream repository rather
+than the current checkout's `origin`.
+The existing `collect --repo … --run-id …` interface remains available for
+the hosted workflow and scripts. GitHub collection keeps its existing exit
+codes: inspect `collection-outcome.json` to distinguish ready, limited, and
+no-work results when it exits `0`.
+
+For Azure DevOps, `analyze` accepts Azure DevOps Services build-result links on
+`https://dev.azure.com`. Use the build overview URL: `buildId` is required
+and `view=results` is optional. Job, step and attempt selectors, other views,
+legacy hosts, and Azure DevOps Server URLs are rejected rather than silently
+diagnosing a different scope. This command examines the current build timeline,
+not historical job attempts.
+
+After setting up the repository SDK with `./restore.sh`, sign in to Azure CLI
+with access to the build and run the following in Bash.
+Use the [Azure DevOps Entra resource ID][entra-token] so the bearer is not
+passed as an argument or printed. Do not run the command with shell tracing.
+
+```bash
+./.dotnet/dotnet build tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj && (
+  token="$(az account get-access-token \
+    --resource 499b84ac-1321-427f-aa17-267ca6975798 --query accessToken -o tsv)" || exit
+  ASPIRE_AZURE_DEVOPS_ACCESS_TOKEN="$token" \
+    ./.dotnet/dotnet tools/AnalyzeCiFailure/bin/Debug/net11.0/AnalyzeCiFailure.dll analyze \
+      'https://dev.azure.com/example/Build%20Lab/_build/results?buildId=42'
+)
+```
+
+The command verifies the requested organization, project and build against
+the returned build and timeline. It reports failed and continued errors
+separately, identifies job timeouts when the job's timeline reports the Azure timeout message, and
+distinguishes interrupted descendants from separate failures. It prefers
+timeline errors and fetches a scoped task or job log only if necessary.
+A child with only an unexamined detail timeline does not suppress its parent's
+scoped log. Detail timelines are not fetched, and succeeded or skipped records
+do not make coverage incomplete merely because they reference one.
+Requests are HTTPS GETs to `dev.azure.com`, without redirects or a credential
+fallback. The collection deadline is 60 seconds, with at most eight 1 MiB logs,
+4 MiB per metadata response, and 200 findings. Invalid or oversized build or
+timeline metadata is an error. The command preserves bounded findings when
+record diagnostics are missing (including a scoped log returning HTTP 404) or
+exceed the log budget, when detail timelines
+weren't examined, or when the finding limit is reached. It reports
+`missingDiagnosticRecords`, `unexaminedDetailTimelines`, and `omittedFindings`
+separately and exits nonzero to signal incomplete coverage.
+Metadata HTTP failures and log HTTP failures other than 404 remain fatal.
+
+Reports go to stdout as local JSON with bounded, redacted diagnostic excerpts;
+fatal errors go to stderr. Treat
+it as private: secret redaction does not make internal diagnostics suitable
+for sharing. This is failure diagnosis, not automatic root-cause attribution.
+It does not feed the GitHub Actions agent, write publishable evidence, rerun
+builds, or post issues or PR comments.
+
+[entra-token]: https://learn.microsoft.com/azure/devops/cli/entra-tokens
+
 ## Workflow-specific conventions
 
 `Workflows/IGitHubWorkflowConventions` is the code-level extension point for a
