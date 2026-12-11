@@ -730,4 +730,24 @@ public class ResourceExtensionsTests
         Assert.False(endpoint.ExposedPort.IsAllocated);
         Assert.True(endpoint.ExposedPort.IsImplicit);
     }
+
+    [Fact]
+    public void ResolveEndpointsUsesExecutablePortsForSubstitutedContainer()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var resource = builder.AddContainer("container", "image")
+            .WithEndpoint(name: "tcp", port: 1234);
+        resource.Resource.Annotations.Remove(resource.Resource.Annotations.OfType<ContainerImageAnnotation>().Single());
+        resource.WithAnnotation(new ExecutableAnnotation
+        {
+            Command = "command",
+            WorkingDirectory = "."
+        });
+
+        var endpoint = Assert.Single(resource.Resource.ResolveEndpoints());
+
+        Assert.True(endpoint.TargetPort.IsAllocated);
+        Assert.False(endpoint.TargetPort.IsImplicit);
+        Assert.Equal(1234, endpoint.ExposedPort.Value);
+    }
 }
