@@ -3907,6 +3907,47 @@ public class AtsJavaCodeGeneratorTests
         await workspace.CompileAsync();
     }
 
+    [Fact]
+    public async Task GeneratedDtoToMap_OmitsUnsetProperties()
+    {
+        // A null sent for an unset field would replace the C# property initializer on the host.
+        var context = CreateContextWithSingleDtoProperty(
+            "Prefixes",
+            new AtsTypeRef
+            {
+                TypeId = "list",
+                Category = AtsTypeCategory.List,
+                IsReadOnly = false,
+                ElementType = new AtsTypeRef { TypeId = "string", Category = AtsTypeCategory.Primitive }
+            });
+
+        using var workspace = await CreateJavaProbeWorkspaceAsync(context, "aspire/KeywordProbe.java");
+        workspace.WriteSource(
+            "aspire/DtoProbe.java",
+            """
+            package aspire;
+
+            public class DtoProbe {
+                public static void main(String[] args) {
+                    var dto = new KeywordProbe();
+                    if (dto.toMap().containsKey("prefixes")) {
+                        throw new AssertionError("Unset property was serialized: " + dto.toMap());
+                    }
+
+                    dto.setPrefixes(java.util.List.of("10.0.0.0/8"));
+                    if (!dto.toMap().containsKey("prefixes")) {
+                        throw new AssertionError("Set property was not serialized.");
+                    }
+                }
+            }
+            """);
+
+        await workspace.CompileAsync();
+        var result = await workspace.RunClassAsync("aspire.DtoProbe", TimeSpan.FromSeconds(30));
+
+        Assert.True(result.ExitCode == 0, result.StdErr);
+    }
+
     private static AtsContext CreateContextWithSingleDtoProperty(string propertyName)
     {
         return CreateContextWithSingleDtoProperty(

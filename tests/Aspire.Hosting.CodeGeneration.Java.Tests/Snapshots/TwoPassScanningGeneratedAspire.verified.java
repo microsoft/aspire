@@ -29,8 +29,8 @@ public class AddContainerOptions implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("image", AspireClient.serializeValue(image));
-        map.put("tag", AspireClient.serializeValue(tag));
+        if (image != null) map.put("image", AspireClient.serializeValue(image));
+        if (tag != null) map.put("tag", AspireClient.serializeValue(tag));
         return map;
     }
 }
@@ -2242,7 +2242,7 @@ public class BoolInteractionResult implements JsonSerializable {
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
         map.put("canceled", AspireClient.serializeValue(canceled));
-        map.put("value", AspireClient.serializeValue(value));
+        if (value != null) map.put("value", AspireClient.serializeValue(value));
         return map;
     }
 }
@@ -4332,10 +4332,10 @@ public class CertificateTrustExecutionConfigurationContext implements JsonSerial
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("certificateBundlePath", AspireClient.serializeValue(certificateBundlePath));
-        map.put("certificateDirectoriesPath", AspireClient.serializeValue(certificateDirectoriesPath));
-        map.put("rootCertificatesPath", AspireClient.serializeValue(rootCertificatesPath));
-        map.put("isContainer", AspireClient.serializeValue(isContainer));
+        if (certificateBundlePath != null) map.put("certificateBundlePath", AspireClient.serializeValue(certificateBundlePath));
+        if (certificateDirectoriesPath != null) map.put("certificateDirectoriesPath", AspireClient.serializeValue(certificateDirectoriesPath));
+        if (rootCertificatesPath != null) map.put("rootCertificatesPath", AspireClient.serializeValue(rootCertificatesPath));
+        if (isContainer != null) map.put("isContainer", AspireClient.serializeValue(isContainer));
         return map;
     }
 }
@@ -4376,9 +4376,9 @@ public class CertificateTrustExecutionConfigurationExportData implements JsonSer
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("scope", AspireClient.serializeValue(scope));
-        map.put("certificateSubjects", AspireClient.serializeValue(certificateSubjects));
-        map.put("customBundlePaths", AspireClient.serializeValue(customBundlePaths));
+        if (scope != null) map.put("scope", AspireClient.serializeValue(scope));
+        if (certificateSubjects != null) map.put("certificateSubjects", AspireClient.serializeValue(certificateSubjects));
+        if (customBundlePaths != null) map.put("customBundlePaths", AspireClient.serializeValue(customBundlePaths));
         return map;
     }
 }
@@ -4598,26 +4598,26 @@ public class CommandOptions implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("description", AspireClient.serializeValue(description));
-        map.put("parameter", AspireClient.serializeValue(parameter));
-        map.put("arguments", AspireClient.serializeValue(arguments));
-        map.put("validateArguments", validateArguments == null ? null : (java.util.function.Function<Object, Object>) (transportArg -> {
+        if (description != null) map.put("description", AspireClient.serializeValue(description));
+        if (parameter != null) map.put("parameter", AspireClient.serializeValue(parameter));
+        if (arguments != null) map.put("arguments", AspireClient.serializeValue(arguments));
+        if (validateArguments != null) map.put("validateArguments", (java.util.function.Function<Object, Object>) (transportArg -> {
             var arg = (InputsDialogValidationContext) transportArg;
             validateArguments.invoke(arg);
             var __aspireCallbackArguments = new HashMap<String, Object>();
             __aspireCallbackArguments.put("p0", arg);
             return __aspireCallbackArguments;
         }));
-        map.put("visibility", AspireClient.serializeValue(visibility));
-        map.put("confirmationMessage", AspireClient.serializeValue(confirmationMessage));
-        map.put("iconName", AspireClient.serializeValue(iconName));
-        map.put("iconVariant", AspireClient.serializeValue(iconVariant));
+        if (visibility != null) map.put("visibility", AspireClient.serializeValue(visibility));
+        if (confirmationMessage != null) map.put("confirmationMessage", AspireClient.serializeValue(confirmationMessage));
+        if (iconName != null) map.put("iconName", AspireClient.serializeValue(iconName));
+        if (iconVariant != null) map.put("iconVariant", AspireClient.serializeValue(iconVariant));
         map.put("isHighlighted", AspireClient.serializeValue(isHighlighted));
-        map.put("updateState", updateState == null ? null : (java.util.function.Function<Object, Object>) (transportArg -> {
+        if (updateState != null) map.put("updateState", (java.util.function.Function<Object, Object>) (transportArg -> {
             var arg = (UpdateCommandStateContext) transportArg;
             return AspireClient.awaitValue(updateState.invoke(arg));
         }));
-        map.put("progress", AspireClient.serializeValue(progress));
+        if (progress != null) map.put("progress", AspireClient.serializeValue(progress));
         return map;
     }
 }
@@ -4658,8 +4658,8 @@ public class CommandProgressOptions implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("message", AspireClient.serializeValue(message));
-        map.put("title", AspireClient.serializeValue(title));
+        if (message != null) map.put("message", AspireClient.serializeValue(message));
+        if (title != null) map.put("title", AspireClient.serializeValue(title));
         map.put("hideCancelButton", AspireClient.serializeValue(hideCancelButton));
         return map;
     }
@@ -4701,9 +4701,9 @@ public class CommandResultData implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("value", AspireClient.serializeValue(value));
-        map.put("format", AspireClient.serializeValue(format));
-        map.put("displayImmediately", AspireClient.serializeValue(displayImmediately));
+        if (value != null) map.put("value", AspireClient.serializeValue(value));
+        if (format != null) map.put("format", AspireClient.serializeValue(format));
+        if (displayImmediately != null) map.put("displayImmediately", AspireClient.serializeValue(displayImmediately));
         return map;
     }
 }
@@ -5233,9 +5233,9 @@ public class ContainerFilesOptions implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("defaultOwner", AspireClient.serializeValue(defaultOwner));
-        map.put("defaultGroup", AspireClient.serializeValue(defaultGroup));
-        map.put("umask", AspireClient.serializeValue(umask));
+        if (defaultOwner != null) map.put("defaultOwner", AspireClient.serializeValue(defaultOwner));
+        if (defaultGroup != null) map.put("defaultGroup", AspireClient.serializeValue(defaultGroup));
+        if (umask != null) map.put("umask", AspireClient.serializeValue(umask));
         return map;
     }
 }
@@ -8747,12 +8747,12 @@ public class CreateBuilderOptions implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("args", AspireClient.serializeValue(args));
-        map.put("projectDirectory", AspireClient.serializeValue(projectDirectory));
-        map.put("appHostFilePath", AspireClient.serializeValue(appHostFilePath));
-        map.put("containerRegistryOverride", AspireClient.serializeValue(containerRegistryOverride));
+        if (args != null) map.put("args", AspireClient.serializeValue(args));
+        if (projectDirectory != null) map.put("projectDirectory", AspireClient.serializeValue(projectDirectory));
+        if (appHostFilePath != null) map.put("appHostFilePath", AspireClient.serializeValue(appHostFilePath));
+        if (containerRegistryOverride != null) map.put("containerRegistryOverride", AspireClient.serializeValue(containerRegistryOverride));
         map.put("disableDashboard", AspireClient.serializeValue(disableDashboard));
-        map.put("dashboardApplicationName", AspireClient.serializeValue(dashboardApplicationName));
+        if (dashboardApplicationName != null) map.put("dashboardApplicationName", AspireClient.serializeValue(dashboardApplicationName));
         map.put("allowUnsecuredTransport", AspireClient.serializeValue(allowUnsecuredTransport));
         map.put("enableResourceLogging", AspireClient.serializeValue(enableResourceLogging));
         return map;
@@ -9003,18 +9003,18 @@ public class CreateInteractionInputOptions implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("label", AspireClient.serializeValue(label));
-        map.put("description", AspireClient.serializeValue(description));
-        map.put("enableDescriptionMarkdown", AspireClient.serializeValue(enableDescriptionMarkdown));
-        map.put("required", AspireClient.serializeValue(required));
-        map.put("placeholder", AspireClient.serializeValue(placeholder));
-        map.put("value", AspireClient.serializeValue(value));
-        map.put("allowCustomChoice", AspireClient.serializeValue(allowCustomChoice));
-        map.put("disabled", AspireClient.serializeValue(disabled));
-        map.put("maxLength", AspireClient.serializeValue(maxLength));
-        map.put("maxFileSize", AspireClient.serializeValue(maxFileSize));
-        map.put("allowMultipleFiles", AspireClient.serializeValue(allowMultipleFiles));
-        map.put("fileFilter", AspireClient.serializeValue(fileFilter));
+        if (label != null) map.put("label", AspireClient.serializeValue(label));
+        if (description != null) map.put("description", AspireClient.serializeValue(description));
+        if (enableDescriptionMarkdown != null) map.put("enableDescriptionMarkdown", AspireClient.serializeValue(enableDescriptionMarkdown));
+        if (required != null) map.put("required", AspireClient.serializeValue(required));
+        if (placeholder != null) map.put("placeholder", AspireClient.serializeValue(placeholder));
+        if (value != null) map.put("value", AspireClient.serializeValue(value));
+        if (allowCustomChoice != null) map.put("allowCustomChoice", AspireClient.serializeValue(allowCustomChoice));
+        if (disabled != null) map.put("disabled", AspireClient.serializeValue(disabled));
+        if (maxLength != null) map.put("maxLength", AspireClient.serializeValue(maxLength));
+        if (maxFileSize != null) map.put("maxFileSize", AspireClient.serializeValue(maxFileSize));
+        if (allowMultipleFiles != null) map.put("allowMultipleFiles", AspireClient.serializeValue(allowMultipleFiles));
+        if (fileFilter != null) map.put("fileFilter", AspireClient.serializeValue(fileFilter));
         return map;
     }
 }
@@ -11548,8 +11548,8 @@ public class DynamicLoadingOptions implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("alwaysLoadOnStart", AspireClient.serializeValue(alwaysLoadOnStart));
-        map.put("dependsOnInputs", AspireClient.serializeValue(dependsOnInputs));
+        if (alwaysLoadOnStart != null) map.put("alwaysLoadOnStart", AspireClient.serializeValue(alwaysLoadOnStart));
+        if (dependsOnInputs != null) map.put("dependsOnInputs", AspireClient.serializeValue(dependsOnInputs));
         return map;
     }
 }
@@ -14220,10 +14220,10 @@ public class ExecuteCommandResult implements JsonSerializable {
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
         map.put("success", AspireClient.serializeValue(success));
-        map.put("canceled", AspireClient.serializeValue(canceled));
-        map.put("errorMessage", AspireClient.serializeValue(errorMessage));
-        map.put("message", AspireClient.serializeValue(message));
-        map.put("data", AspireClient.serializeValue(data));
+        if (canceled != null) map.put("canceled", AspireClient.serializeValue(canceled));
+        if (errorMessage != null) map.put("errorMessage", AspireClient.serializeValue(errorMessage));
+        if (message != null) map.put("message", AspireClient.serializeValue(message));
+        if (data != null) map.put("data", AspireClient.serializeValue(data));
         return map;
     }
 }
@@ -15422,9 +15422,9 @@ public class HealthCheckResult implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("status", AspireClient.serializeValue(status));
-        map.put("description", AspireClient.serializeValue(description));
-        map.put("data", AspireClient.serializeValue(data));
+        if (status != null) map.put("status", AspireClient.serializeValue(status));
+        if (description != null) map.put("description", AspireClient.serializeValue(description));
+        if (data != null) map.put("data", AspireClient.serializeValue(data));
         return map;
     }
 }
@@ -15532,20 +15532,20 @@ public class HttpCommandExportOptions implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("commandOptions", AspireClient.serializeValue(commandOptions));
-        map.put("description", AspireClient.serializeValue(description));
-        map.put("confirmationMessage", AspireClient.serializeValue(confirmationMessage));
-        map.put("iconName", AspireClient.serializeValue(iconName));
-        map.put("iconVariant", AspireClient.serializeValue(iconVariant));
+        if (commandOptions != null) map.put("commandOptions", AspireClient.serializeValue(commandOptions));
+        if (description != null) map.put("description", AspireClient.serializeValue(description));
+        if (confirmationMessage != null) map.put("confirmationMessage", AspireClient.serializeValue(confirmationMessage));
+        if (iconName != null) map.put("iconName", AspireClient.serializeValue(iconName));
+        if (iconVariant != null) map.put("iconVariant", AspireClient.serializeValue(iconVariant));
         map.put("isHighlighted", AspireClient.serializeValue(isHighlighted));
-        map.put("commandName", AspireClient.serializeValue(commandName));
-        map.put("endpointName", AspireClient.serializeValue(endpointName));
-        map.put("methodName", AspireClient.serializeValue(methodName));
-        map.put("prepareRequest", prepareRequest == null ? null : (java.util.function.Function<Object, Object>) (transportArg -> {
+        if (commandName != null) map.put("commandName", AspireClient.serializeValue(commandName));
+        if (endpointName != null) map.put("endpointName", AspireClient.serializeValue(endpointName));
+        if (methodName != null) map.put("methodName", AspireClient.serializeValue(methodName));
+        if (prepareRequest != null) map.put("prepareRequest", (java.util.function.Function<Object, Object>) (transportArg -> {
             var arg = (HttpCommandPrepareRequestContext) transportArg;
             return AspireClient.awaitValue(prepareRequest.invoke(arg));
         }));
-        map.put("resultMode", AspireClient.serializeValue(resultMode));
+        if (resultMode != null) map.put("resultMode", AspireClient.serializeValue(resultMode));
         return map;
     }
 }
@@ -15640,10 +15640,10 @@ public class HttpCommandRequestExportData implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("methodName", AspireClient.serializeValue(methodName));
-        map.put("headers", AspireClient.serializeValue(headers));
-        map.put("content", AspireClient.serializeValue(content));
-        map.put("contentType", AspireClient.serializeValue(contentType));
+        if (methodName != null) map.put("methodName", AspireClient.serializeValue(methodName));
+        if (headers != null) map.put("headers", AspireClient.serializeValue(headers));
+        if (content != null) map.put("content", AspireClient.serializeValue(content));
+        if (contentType != null) map.put("contentType", AspireClient.serializeValue(contentType));
         return map;
     }
 }
@@ -15807,10 +15807,10 @@ public class HttpsCertificateExecutionConfigurationContext implements JsonSerial
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("certificatePath", AspireClient.serializeValue(certificatePath));
-        map.put("keyPath", AspireClient.serializeValue(keyPath));
-        map.put("certificateWithKeyPath", AspireClient.serializeValue(certificateWithKeyPath));
-        map.put("pfxPath", AspireClient.serializeValue(pfxPath));
+        if (certificatePath != null) map.put("certificatePath", AspireClient.serializeValue(certificatePath));
+        if (keyPath != null) map.put("keyPath", AspireClient.serializeValue(keyPath));
+        if (certificateWithKeyPath != null) map.put("certificateWithKeyPath", AspireClient.serializeValue(certificateWithKeyPath));
+        if (pfxPath != null) map.put("pfxPath", AspireClient.serializeValue(pfxPath));
         return map;
     }
 }
@@ -15876,14 +15876,14 @@ public class HttpsCertificateExecutionConfigurationExportData implements JsonSer
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("subject", AspireClient.serializeValue(subject));
-        map.put("thumbprint", AspireClient.serializeValue(thumbprint));
-        map.put("keyPathExpression", AspireClient.serializeValue(keyPathExpression));
-        map.put("pfxPathExpression", AspireClient.serializeValue(pfxPathExpression));
+        if (subject != null) map.put("subject", AspireClient.serializeValue(subject));
+        if (thumbprint != null) map.put("thumbprint", AspireClient.serializeValue(thumbprint));
+        if (keyPathExpression != null) map.put("keyPathExpression", AspireClient.serializeValue(keyPathExpression));
+        if (pfxPathExpression != null) map.put("pfxPathExpression", AspireClient.serializeValue(pfxPathExpression));
         map.put("isKeyPathReferenced", AspireClient.serializeValue(isKeyPathReferenced));
         map.put("isCertificateWithKeyPathReferenced", AspireClient.serializeValue(isCertificateWithKeyPathReferenced));
         map.put("isPfxPathReferenced", AspireClient.serializeValue(isPfxPathReferenced));
-        map.put("password", AspireClient.serializeValue(password));
+        if (password != null) map.put("password", AspireClient.serializeValue(password));
         return map;
     }
 }
@@ -15924,9 +15924,9 @@ public class HttpsCertificateInfo implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("subject", AspireClient.serializeValue(subject));
-        map.put("issuer", AspireClient.serializeValue(issuer));
-        map.put("thumbprint", AspireClient.serializeValue(thumbprint));
+        if (subject != null) map.put("subject", AspireClient.serializeValue(subject));
+        if (issuer != null) map.put("issuer", AspireClient.serializeValue(issuer));
+        if (thumbprint != null) map.put("thumbprint", AspireClient.serializeValue(thumbprint));
         return map;
     }
 }
@@ -18253,7 +18253,7 @@ public class InputInteractionResult implements JsonSerializable {
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
         map.put("canceled", AspireClient.serializeValue(canceled));
-        map.put("input", AspireClient.serializeValue(input));
+        if (input != null) map.put("input", AspireClient.serializeValue(input));
         return map;
     }
 }
@@ -18403,8 +18403,8 @@ public class InteractionChoiceOption implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("value", AspireClient.serializeValue(value));
-        map.put("label", AspireClient.serializeValue(label));
+        if (value != null) map.put("value", AspireClient.serializeValue(value));
+        if (label != null) map.put("label", AspireClient.serializeValue(label));
         return map;
     }
 }
@@ -18505,21 +18505,21 @@ public class InteractionInput implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("name", AspireClient.serializeValue(name));
-        map.put("label", AspireClient.serializeValue(label));
-        map.put("description", AspireClient.serializeValue(description));
-        map.put("enableDescriptionMarkdown", AspireClient.serializeValue(enableDescriptionMarkdown));
-        map.put("inputType", AspireClient.serializeValue(inputType));
-        map.put("required", AspireClient.serializeValue(required));
-        map.put("options", AspireClient.serializeValue(options));
-        map.put("value", AspireClient.serializeValue(value));
-        map.put("placeholder", AspireClient.serializeValue(placeholder));
-        map.put("allowCustomChoice", AspireClient.serializeValue(allowCustomChoice));
+        if (name != null) map.put("name", AspireClient.serializeValue(name));
+        if (label != null) map.put("label", AspireClient.serializeValue(label));
+        if (description != null) map.put("description", AspireClient.serializeValue(description));
+        if (enableDescriptionMarkdown != null) map.put("enableDescriptionMarkdown", AspireClient.serializeValue(enableDescriptionMarkdown));
+        if (inputType != null) map.put("inputType", AspireClient.serializeValue(inputType));
+        if (required != null) map.put("required", AspireClient.serializeValue(required));
+        if (options != null) map.put("options", AspireClient.serializeValue(options));
+        if (value != null) map.put("value", AspireClient.serializeValue(value));
+        if (placeholder != null) map.put("placeholder", AspireClient.serializeValue(placeholder));
+        if (allowCustomChoice != null) map.put("allowCustomChoice", AspireClient.serializeValue(allowCustomChoice));
         map.put("disabled", AspireClient.serializeValue(disabled));
-        map.put("maxLength", AspireClient.serializeValue(maxLength));
-        map.put("allowMultipleFiles", AspireClient.serializeValue(allowMultipleFiles));
-        map.put("fileFilter", AspireClient.serializeValue(fileFilter));
-        map.put("maxFileSize", AspireClient.serializeValue(maxFileSize));
+        if (maxLength != null) map.put("maxLength", AspireClient.serializeValue(maxLength));
+        if (allowMultipleFiles != null) map.put("allowMultipleFiles", AspireClient.serializeValue(allowMultipleFiles));
+        if (fileFilter != null) map.put("fileFilter", AspireClient.serializeValue(fileFilter));
+        if (maxFileSize != null) map.put("maxFileSize", AspireClient.serializeValue(maxFileSize));
         return map;
     }
 }
@@ -18729,12 +18729,12 @@ public class InteractionInputsDialogOptions implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("primaryButtonText", AspireClient.serializeValue(primaryButtonText));
-        map.put("secondaryButtonText", AspireClient.serializeValue(secondaryButtonText));
-        map.put("showSecondaryButton", AspireClient.serializeValue(showSecondaryButton));
-        map.put("showDismiss", AspireClient.serializeValue(showDismiss));
-        map.put("enableMessageMarkdown", AspireClient.serializeValue(enableMessageMarkdown));
-        map.put("validationCallback", validationCallback == null ? null : (java.util.function.Function<Object, Object>) (transportArg -> {
+        if (primaryButtonText != null) map.put("primaryButtonText", AspireClient.serializeValue(primaryButtonText));
+        if (secondaryButtonText != null) map.put("secondaryButtonText", AspireClient.serializeValue(secondaryButtonText));
+        if (showSecondaryButton != null) map.put("showSecondaryButton", AspireClient.serializeValue(showSecondaryButton));
+        if (showDismiss != null) map.put("showDismiss", AspireClient.serializeValue(showDismiss));
+        if (enableMessageMarkdown != null) map.put("enableMessageMarkdown", AspireClient.serializeValue(enableMessageMarkdown));
+        if (validationCallback != null) map.put("validationCallback", (java.util.function.Function<Object, Object>) (transportArg -> {
             var arg = (InputsDialogValidationContext) transportArg;
             validationCallback.invoke(arg);
             var __aspireCallbackArguments = new HashMap<String, Object>();
@@ -18837,12 +18837,12 @@ public class InteractionMessageBoxOptions implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("primaryButtonText", AspireClient.serializeValue(primaryButtonText));
-        map.put("secondaryButtonText", AspireClient.serializeValue(secondaryButtonText));
-        map.put("showSecondaryButton", AspireClient.serializeValue(showSecondaryButton));
-        map.put("showDismiss", AspireClient.serializeValue(showDismiss));
-        map.put("enableMessageMarkdown", AspireClient.serializeValue(enableMessageMarkdown));
-        map.put("intent", AspireClient.serializeValue(intent));
+        if (primaryButtonText != null) map.put("primaryButtonText", AspireClient.serializeValue(primaryButtonText));
+        if (secondaryButtonText != null) map.put("secondaryButtonText", AspireClient.serializeValue(secondaryButtonText));
+        if (showSecondaryButton != null) map.put("showSecondaryButton", AspireClient.serializeValue(showSecondaryButton));
+        if (showDismiss != null) map.put("showDismiss", AspireClient.serializeValue(showDismiss));
+        if (enableMessageMarkdown != null) map.put("enableMessageMarkdown", AspireClient.serializeValue(enableMessageMarkdown));
+        if (intent != null) map.put("intent", AspireClient.serializeValue(intent));
         return map;
     }
 }
@@ -18908,14 +18908,14 @@ public class InteractionNotificationOptions implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("primaryButtonText", AspireClient.serializeValue(primaryButtonText));
-        map.put("secondaryButtonText", AspireClient.serializeValue(secondaryButtonText));
-        map.put("showSecondaryButton", AspireClient.serializeValue(showSecondaryButton));
-        map.put("showDismiss", AspireClient.serializeValue(showDismiss));
-        map.put("enableMessageMarkdown", AspireClient.serializeValue(enableMessageMarkdown));
-        map.put("intent", AspireClient.serializeValue(intent));
-        map.put("linkText", AspireClient.serializeValue(linkText));
-        map.put("linkUrl", AspireClient.serializeValue(linkUrl));
+        if (primaryButtonText != null) map.put("primaryButtonText", AspireClient.serializeValue(primaryButtonText));
+        if (secondaryButtonText != null) map.put("secondaryButtonText", AspireClient.serializeValue(secondaryButtonText));
+        if (showSecondaryButton != null) map.put("showSecondaryButton", AspireClient.serializeValue(showSecondaryButton));
+        if (showDismiss != null) map.put("showDismiss", AspireClient.serializeValue(showDismiss));
+        if (enableMessageMarkdown != null) map.put("enableMessageMarkdown", AspireClient.serializeValue(enableMessageMarkdown));
+        if (intent != null) map.put("intent", AspireClient.serializeValue(intent));
+        if (linkText != null) map.put("linkText", AspireClient.serializeValue(linkText));
+        if (linkUrl != null) map.put("linkUrl", AspireClient.serializeValue(linkUrl));
         return map;
     }
 }
@@ -18960,10 +18960,10 @@ public class InteractionProgressOptions implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("title", AspireClient.serializeValue(title));
-        map.put("primaryButtonText", AspireClient.serializeValue(primaryButtonText));
-        map.put("enableMessageMarkdown", AspireClient.serializeValue(enableMessageMarkdown));
-        map.put("work", work == null ? null : (java.util.function.Function<Object, Object>) (transportArg -> {
+        if (title != null) map.put("title", AspireClient.serializeValue(title));
+        if (primaryButtonText != null) map.put("primaryButtonText", AspireClient.serializeValue(primaryButtonText));
+        if (enableMessageMarkdown != null) map.put("enableMessageMarkdown", AspireClient.serializeValue(enableMessageMarkdown));
+        if (work != null) map.put("work", (java.util.function.Function<Object, Object>) (transportArg -> {
             var arg = (ProgressContext) transportArg;
             work.invoke(arg);
             var __aspireCallbackArguments = new HashMap<String, Object>();
@@ -19165,16 +19165,16 @@ public class ParameterCustomInputOptions implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("inputType", AspireClient.serializeValue(inputType));
-        map.put("label", AspireClient.serializeValue(label));
-        map.put("description", AspireClient.serializeValue(description));
-        map.put("enableDescriptionMarkdown", AspireClient.serializeValue(enableDescriptionMarkdown));
-        map.put("options", AspireClient.serializeValue(options));
-        map.put("value", AspireClient.serializeValue(value));
-        map.put("placeholder", AspireClient.serializeValue(placeholder));
-        map.put("allowCustomChoice", AspireClient.serializeValue(allowCustomChoice));
-        map.put("disabled", AspireClient.serializeValue(disabled));
-        map.put("maxLength", AspireClient.serializeValue(maxLength));
+        if (inputType != null) map.put("inputType", AspireClient.serializeValue(inputType));
+        if (label != null) map.put("label", AspireClient.serializeValue(label));
+        if (description != null) map.put("description", AspireClient.serializeValue(description));
+        if (enableDescriptionMarkdown != null) map.put("enableDescriptionMarkdown", AspireClient.serializeValue(enableDescriptionMarkdown));
+        if (options != null) map.put("options", AspireClient.serializeValue(options));
+        if (value != null) map.put("value", AspireClient.serializeValue(value));
+        if (placeholder != null) map.put("placeholder", AspireClient.serializeValue(placeholder));
+        if (allowCustomChoice != null) map.put("allowCustomChoice", AspireClient.serializeValue(allowCustomChoice));
+        if (disabled != null) map.put("disabled", AspireClient.serializeValue(disabled));
+        if (maxLength != null) map.put("maxLength", AspireClient.serializeValue(maxLength));
         return map;
     }
 }
@@ -20731,21 +20731,21 @@ public class ProcessCommandExportOptions implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("executablePath", AspireClient.serializeValue(executablePath));
-        map.put("arguments", AspireClient.serializeValue(arguments));
-        map.put("workingDirectory", AspireClient.serializeValue(workingDirectory));
-        map.put("environmentVariables", AspireClient.serializeValue(environmentVariables));
-        map.put("inheritEnvironmentVariables", AspireClient.serializeValue(inheritEnvironmentVariables));
-        map.put("standardInputContent", AspireClient.serializeValue(standardInputContent));
-        map.put("killEntireProcessTree", AspireClient.serializeValue(killEntireProcessTree));
-        map.put("createProcessSpec", createProcessSpec == null ? null : (java.util.function.Function<Object, Object>) (transportArg -> {
+        if (executablePath != null) map.put("executablePath", AspireClient.serializeValue(executablePath));
+        if (arguments != null) map.put("arguments", AspireClient.serializeValue(arguments));
+        if (workingDirectory != null) map.put("workingDirectory", AspireClient.serializeValue(workingDirectory));
+        if (environmentVariables != null) map.put("environmentVariables", AspireClient.serializeValue(environmentVariables));
+        if (inheritEnvironmentVariables != null) map.put("inheritEnvironmentVariables", AspireClient.serializeValue(inheritEnvironmentVariables));
+        if (standardInputContent != null) map.put("standardInputContent", AspireClient.serializeValue(standardInputContent));
+        if (killEntireProcessTree != null) map.put("killEntireProcessTree", AspireClient.serializeValue(killEntireProcessTree));
+        if (createProcessSpec != null) map.put("createProcessSpec", (java.util.function.Function<Object, Object>) (transportArg -> {
             var arg = (ExecuteCommandContext) transportArg;
             return AspireClient.awaitValue(createProcessSpec.invoke(arg));
         }));
-        map.put("commandOptions", AspireClient.serializeValue(commandOptions));
-        map.put("maxOutputLineCount", AspireClient.serializeValue(maxOutputLineCount));
-        map.put("displayImmediately", AspireClient.serializeValue(displayImmediately));
-        map.put("successExitCodes", AspireClient.serializeValue(successExitCodes));
+        if (commandOptions != null) map.put("commandOptions", AspireClient.serializeValue(commandOptions));
+        if (maxOutputLineCount != null) map.put("maxOutputLineCount", AspireClient.serializeValue(maxOutputLineCount));
+        if (displayImmediately != null) map.put("displayImmediately", AspireClient.serializeValue(displayImmediately));
+        if (successExitCodes != null) map.put("successExitCodes", AspireClient.serializeValue(successExitCodes));
         return map;
     }
 }
@@ -20791,10 +20791,10 @@ public class ProcessCommandResultExportOptions implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("commandOptions", AspireClient.serializeValue(commandOptions));
-        map.put("maxOutputLineCount", AspireClient.serializeValue(maxOutputLineCount));
-        map.put("displayImmediately", AspireClient.serializeValue(displayImmediately));
-        map.put("successExitCodes", AspireClient.serializeValue(successExitCodes));
+        if (commandOptions != null) map.put("commandOptions", AspireClient.serializeValue(commandOptions));
+        if (maxOutputLineCount != null) map.put("maxOutputLineCount", AspireClient.serializeValue(maxOutputLineCount));
+        if (displayImmediately != null) map.put("displayImmediately", AspireClient.serializeValue(displayImmediately));
+        if (successExitCodes != null) map.put("successExitCodes", AspireClient.serializeValue(successExitCodes));
         return map;
     }
 }
@@ -20855,13 +20855,13 @@ public class ProcessCommandSpecExportData implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("executablePath", AspireClient.serializeValue(executablePath));
-        map.put("arguments", AspireClient.serializeValue(arguments));
-        map.put("workingDirectory", AspireClient.serializeValue(workingDirectory));
-        map.put("environmentVariables", AspireClient.serializeValue(environmentVariables));
-        map.put("inheritEnvironmentVariables", AspireClient.serializeValue(inheritEnvironmentVariables));
-        map.put("standardInputContent", AspireClient.serializeValue(standardInputContent));
-        map.put("killEntireProcessTree", AspireClient.serializeValue(killEntireProcessTree));
+        if (executablePath != null) map.put("executablePath", AspireClient.serializeValue(executablePath));
+        if (arguments != null) map.put("arguments", AspireClient.serializeValue(arguments));
+        if (workingDirectory != null) map.put("workingDirectory", AspireClient.serializeValue(workingDirectory));
+        if (environmentVariables != null) map.put("environmentVariables", AspireClient.serializeValue(environmentVariables));
+        if (inheritEnvironmentVariables != null) map.put("inheritEnvironmentVariables", AspireClient.serializeValue(inheritEnvironmentVariables));
+        if (standardInputContent != null) map.put("standardInputContent", AspireClient.serializeValue(standardInputContent));
+        if (killEntireProcessTree != null) map.put("killEntireProcessTree", AspireClient.serializeValue(killEntireProcessTree));
         return map;
     }
 }
@@ -23614,12 +23614,12 @@ public class ResourceEventDto implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("resourceName", AspireClient.serializeValue(resourceName));
-        map.put("resourceId", AspireClient.serializeValue(resourceId));
-        map.put("state", AspireClient.serializeValue(state));
-        map.put("stateStyle", AspireClient.serializeValue(stateStyle));
-        map.put("healthStatus", AspireClient.serializeValue(healthStatus));
-        map.put("exitCode", AspireClient.serializeValue(exitCode));
+        if (resourceName != null) map.put("resourceName", AspireClient.serializeValue(resourceName));
+        if (resourceId != null) map.put("resourceId", AspireClient.serializeValue(resourceId));
+        if (state != null) map.put("state", AspireClient.serializeValue(state));
+        if (stateStyle != null) map.put("stateStyle", AspireClient.serializeValue(stateStyle));
+        if (healthStatus != null) map.put("healthStatus", AspireClient.serializeValue(healthStatus));
+        if (exitCode != null) map.put("exitCode", AspireClient.serializeValue(exitCode));
         return map;
     }
 }
@@ -23950,11 +23950,11 @@ public class ResourceUrlAnnotation implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("url", AspireClient.serializeValue(url));
-        map.put("displayText", AspireClient.serializeValue(displayText));
-        map.put("endpoint", AspireClient.serializeValue(endpoint));
-        map.put("displayOrder", AspireClient.serializeValue(displayOrder));
-        map.put("displayLocation", AspireClient.serializeValue(displayLocation));
+        if (url != null) map.put("url", AspireClient.serializeValue(url));
+        if (displayText != null) map.put("displayText", AspireClient.serializeValue(displayText));
+        if (endpoint != null) map.put("endpoint", AspireClient.serializeValue(endpoint));
+        if (displayOrder != null) map.put("displayOrder", AspireClient.serializeValue(displayOrder));
+        if (displayLocation != null) map.put("displayLocation", AspireClient.serializeValue(displayLocation));
         return map;
     }
 }
@@ -24115,7 +24115,7 @@ public class RunConfiguration implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("watchEnabled", AspireClient.serializeValue(watchEnabled));
+        if (watchEnabled != null) map.put("watchEnabled", AspireClient.serializeValue(watchEnabled));
         return map;
     }
 }
@@ -24327,10 +24327,10 @@ public class TestConfigDto implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("name", AspireClient.serializeValue(name));
+        if (name != null) map.put("name", AspireClient.serializeValue(name));
         map.put("port", AspireClient.serializeValue(port));
         map.put("enabled", AspireClient.serializeValue(enabled));
-        map.put("optionalField", AspireClient.serializeValue(optionalField));
+        if (optionalField != null) map.put("optionalField", AspireClient.serializeValue(optionalField));
         return map;
     }
 }
@@ -26504,8 +26504,8 @@ public class TestDeeplyNestedDto implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("nestedData", AspireClient.serializeValue(nestedData));
-        map.put("metadataArray", AspireClient.serializeValue(metadataArray));
+        if (nestedData != null) map.put("nestedData", AspireClient.serializeValue(nestedData));
+        if (metadataArray != null) map.put("metadataArray", AspireClient.serializeValue(metadataArray));
         return map;
     }
 }
@@ -26673,10 +26673,10 @@ public class TestNestedDto implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("id", AspireClient.serializeValue(id));
-        map.put("config", AspireClient.serializeValue(config));
-        map.put("tags", AspireClient.serializeValue(tags));
-        map.put("counts", AspireClient.serializeValue(counts));
+        if (id != null) map.put("id", AspireClient.serializeValue(id));
+        if (config != null) map.put("config", AspireClient.serializeValue(config));
+        if (tags != null) map.put("tags", AspireClient.serializeValue(tags));
+        if (counts != null) map.put("counts", AspireClient.serializeValue(counts));
         return map;
     }
 }
@@ -29257,10 +29257,10 @@ public class TestResult implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("name", AspireClient.serializeValue(name));
-        map.put("outcome", AspireClient.serializeValue(outcome));
-        map.put("duration", AspireClient.serializeValue(duration));
-        map.put("message", AspireClient.serializeValue(message));
+        if (name != null) map.put("name", AspireClient.serializeValue(name));
+        if (outcome != null) map.put("outcome", AspireClient.serializeValue(outcome));
+        if (duration != null) map.put("duration", AspireClient.serializeValue(duration));
+        if (message != null) map.put("message", AspireClient.serializeValue(message));
         return map;
     }
 }
@@ -31604,11 +31604,11 @@ public class UpdateCommandStateResourceSnapshot implements JsonSerializable {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("resourceType", AspireClient.serializeValue(resourceType));
-        map.put("state", AspireClient.serializeValue(state));
-        map.put("stateStyle", AspireClient.serializeValue(stateStyle));
-        map.put("healthStatus", AspireClient.serializeValue(healthStatus));
-        map.put("exitCode", AspireClient.serializeValue(exitCode));
+        if (resourceType != null) map.put("resourceType", AspireClient.serializeValue(resourceType));
+        if (state != null) map.put("state", AspireClient.serializeValue(state));
+        if (stateStyle != null) map.put("stateStyle", AspireClient.serializeValue(stateStyle));
+        if (healthStatus != null) map.put("healthStatus", AspireClient.serializeValue(healthStatus));
+        if (exitCode != null) map.put("exitCode", AspireClient.serializeValue(exitCode));
         return map;
     }
 }
