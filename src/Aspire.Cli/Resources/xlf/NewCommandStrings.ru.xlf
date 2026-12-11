@@ -2,6 +2,11 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
   <file datatype="xml" source-language="en" target-language="ru" original="../NewCommandStrings.resx">
     <body>
+      <trans-unit id="AllowNonEmptyOptionDescription">
+        <source>Apply the template to a non-empty directory without prompting, overwriting matching files.</source>
+        <target state="new">Apply the template to a non-empty directory without prompting, overwriting matching files.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="BuiltInTemplates">
         <source>Built-in templates</source>
         <target state="translated">Встроенные шаблоны</target>
@@ -20,6 +25,11 @@
       <trans-unit id="ConfiguredTemplateConflictingOptions">
         <source>Templates from configured sources cannot be combined with --source, --version, --channel, or --language.</source>
         <target state="translated">Шаблоны из настроенных источников нельзя сочетать с --source, --version, --channel или --language.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ConfirmNonEmptyOutput">
+        <source>Directory is not empty. Apply template anyway?</source>
+        <target state="new">Directory is not empty. Apply template anyway?</target>
         <note />
       </trans-unit>
       <trans-unit id="CreateProjectDirectlyInSelectedFolderChoice">
@@ -112,6 +122,11 @@
         <target state="translated">Версии шаблона в канале "{0}" не найдены.</target>
         <note />
       </trans-unit>
+      <trans-unit id="NonEmptyOutputRequiresConsent">
+        <source>Directory '{0}' is not empty. Use --allow-non-empty to apply the template, or choose another --output.</source>
+        <target state="new">Directory '{0}' is not empty. Use --allow-non-empty to apply the template, or choose another --output.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="NonInteractiveTemplateRequired">
         <source>A template must be specified when running in non-interactive mode. Use 'aspire new &lt;template&gt;'.</source>
         <target state="translated">При запуске в неинтерактивном режиме необходимо указать шаблон. Используйте "aspire new &lt;template&gt;".</target>
@@ -180,6 +195,11 @@
       <trans-unit id="TemplateDirectoryNotFound">
         <source>The template directory '{0}' does not exist.</source>
         <target state="translated">Каталог шаблона "{0}" не существует.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TemplateOutputFileExists">
+        <source>Cannot write template output to '{0}'. Move the conflicting file, directory or symbolic link, or choose another output location.</source>
+        <target state="new">Cannot write template output to '{0}'. Move the conflicting file, directory or symbolic link, or choose another output location.</target>
         <note />
       </trans-unit>
       <trans-unit id="TemplatePathConflictingOptions">

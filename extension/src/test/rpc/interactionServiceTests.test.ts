@@ -126,6 +126,22 @@ suite('InteractionService endpoints', () => {
 	});
 
 	// confirm
+	for (const defaultValue of [false, true]) {
+		test(`confirm selects the ${defaultValue} default when accepting the first choice`, async () => {
+			const testInfo = await createTestRpcServer();
+			const showQuickPickStub = sinon.stub(vscode.window, 'showQuickPick').callsFake(async items => (await items)[0]);
+			try {
+				const result = await testInfo.interactionService.confirm('Are you sure?', defaultValue);
+
+				assert.strictEqual(result, defaultValue);
+				assert.deepStrictEqual(showQuickPickStub.firstCall.args[0], defaultValue ? ['Yes', 'No'] : ['No', 'Yes']);
+			}
+			finally {
+				showQuickPickStub.restore();
+			}
+		});
+	}
+
 	test('confirm returns true when Yes is selected', async () => {
 		const testInfo = await createTestRpcServer();
 		const showQuickPickStub = sinon.stub(vscode.window, 'showQuickPick').resolves('Yes' as any);

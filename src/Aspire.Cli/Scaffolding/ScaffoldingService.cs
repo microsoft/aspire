@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -10,6 +11,7 @@ using Aspire.Cli.Interaction;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Telemetry;
+using Aspire.Cli.Templating;
 using Aspire.Cli.Utils;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.Logging;
@@ -100,6 +102,39 @@ internal sealed class ScaffoldingService : IScaffoldingService
         var directory = context.TargetDirectory;
         var language = context.Language;
         var scaffoldDirectory = GetScaffoldDirectory(directory, language);
+        if (context.OverwriteExistingFiles)
+        {
+            OutputPathHelper.EnsureOutputFileCanBeWritten(directory.FullName, Path.Combine(directory.FullName, AspireConfigFile.FileName));
+            OutputPathHelper.EnsureOutputPathIsNotLinked(directory.FullName, Path.Combine(directory.FullName, AspireJsonConfiguration.SettingsFolder));
+            var existingConfig = AspireConfigFile.Load(directory.FullName);
+            if (existingConfig?.AppHost is { Path: { Length: > 0 } appHostPath } appHost &&
+                string.Equals(_languageDiscovery.GetLanguageById(appHost.Language ?? "")?.LanguageId.Value, language.LanguageId.Value, StringComparison.OrdinalIgnoreCase))
+            {
+                var existingAppHostPath = Path.GetFullPath(appHostPath, directory.FullName);
+                OutputPathHelper.EnsureOutputFileCanBeWritten(directory.FullName, existingAppHostPath);
+                // Reapplying a template should update the existing AppHost package,
+                // not mistake its package.json/go.mod for an unrelated brownfield app.
+                scaffoldDirectory = new DirectoryInfo(Path.GetDirectoryName(existingAppHostPath)!);
+            }
+            OutputPathHelper.EnsureOutputDirectoryCanBeCreated(directory.FullName, scaffoldDirectory.FullName);
+            OutputPathHelper.EnsureOutputDirectoryCanBeCreated(directory.FullName, Path.Combine(scaffoldDirectory.FullName, LanguageInfo.GeneratedFolderName));
+            if (IsNestedBrownfieldTypeScriptAppHost(directory, scaffoldDirectory, language) &&
+                File.Exists(Path.Combine(directory.FullName, PackageJsonFileName)))
+            {
+                OutputPathHelper.EnsureOutputFileCanBeWritten(directory.FullName, Path.Combine(directory.FullName, PackageJsonFileName));
+                var toolchain = TypeScriptAppHostToolchainResolver.Resolve(scaffoldDirectory, _environment, _logger);
+                var toolchainFile = toolchain switch
+                {
+                    TypeScriptAppHostToolchain.Yarn => YarnLockFileName,
+                    TypeScriptAppHostToolchain.Pnpm => PnpmWorkspaceFileName,
+                    _ => null
+                };
+                if (toolchainFile is not null)
+                {
+                    OutputPathHelper.EnsureOutputFileCanBeWritten(directory.FullName, Path.Combine(scaffoldDirectory.FullName, toolchainFile));
+                }
+            }
+        }
 
         // Step 1: Resolve SDK and package strategy
         var sdkVersion = string.IsNullOrWhiteSpace(context.SdkVersion)
@@ -134,8 +169,10 @@ internal sealed class ScaffoldingService : IScaffoldingService
         // so they are restored and code generated with the code generation package instead of waiting for
         // `aspire add`. They use the SDK version, like the starter templates, to match that package.
         AddDefaultHostingPackages(config, language, sdkVersion);
-        if (!string.IsNullOrWhiteSpace(context.SdkVersion) ||
-            !string.IsNullOrEmpty(context.Channel))
+        // Preparation receives the updated selections explicitly. Do not advance an
+        // existing project's persisted config until reapplication succeeds.
+        if ((!context.OverwriteExistingFiles || !File.Exists(Path.Combine(directory.FullName, AspireConfigFile.FileName))) &&
+            (!string.IsNullOrWhiteSpace(context.SdkVersion) || !string.IsNullOrEmpty(context.Channel)))
         {
             config.Save(directory.FullName);
         }
@@ -199,8 +236,15 @@ internal sealed class ScaffoldingService : IScaffoldingService
 
         var appHostRelativePath = GetScaffoldedAppHostRelativePath(directory, scaffoldDirectory, language, scaffoldFiles.Keys);
 
+        if (context.OverwriteExistingFiles)
+        {
+            foreach (var fileName in scaffoldFiles.Keys)
+            {
+                OutputPathHelper.EnsureOutputFileCanBeWritten(directory.FullName, Path.Combine(scaffoldDirectory.FullName, fileName));
+            }
+        }
         var conflictingFiles = GetConflictingScaffoldFiles(scaffoldDirectory.FullName, scaffoldFiles.Keys);
-        if (conflictingFiles.Count > 0)
+        if (!context.OverwriteExistingFiles && conflictingFiles.Count > 0)
         {
             _logger.LogWarning(
                 "Scaffolding in '{Directory}' would overwrite existing files: {Files}",
@@ -247,7 +291,8 @@ internal sealed class ScaffoldingService : IScaffoldingService
 
         _logger.LogDebug("Wrote {Count} scaffold files", scaffoldFiles.Count);
 
-        if (IsNestedBrownfieldTypeScriptAppHost(directory, scaffoldDirectory, language))
+        if (IsNestedBrownfieldTypeScriptAppHost(directory, scaffoldDirectory, language) &&
+            File.Exists(Path.Combine(directory.FullName, PackageJsonFileName)))
         {
             var toolchain = TypeScriptAppHostToolchainResolver.Resolve(scaffoldDirectory, _environment, _logger);
             EnsureNestedBrownfieldTypeScriptToolchainFiles(scaffoldDirectory, toolchain);
@@ -260,6 +305,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
             scaffoldDirectory.FullName,
             rpcClient,
             language,
+            context.OverwriteExistingFiles ? directory.FullName : null,
             cancellationToken);
 
         // Step 6: Install dependencies using GuestRuntime
@@ -290,9 +336,26 @@ internal sealed class ScaffoldingService : IScaffoldingService
             }
         }
 
-        config.Profiles = profiles;
+        if (context.OverwriteExistingFiles && config.Profiles is not null)
+        {
+            foreach (var (name, profile) in profiles ?? [])
+            {
+                config.Profiles.TryAdd(name, profile);
+            }
+        }
+        else
+        {
+            config.Profiles = profiles;
+        }
         config.AppHost ??= new AspireConfigAppHost();
-        config.AppHost.Path ??= appHostRelativePath;
+        if (context.OverwriteExistingFiles)
+        {
+            config.AppHost.Path = appHostRelativePath;
+        }
+        else
+        {
+            config.AppHost.Path ??= appHostRelativePath;
+        }
         config.AppHost.Language = language.LanguageId;
         config.Save(directory.FullName);
         return true;
@@ -453,6 +516,24 @@ internal sealed class ScaffoldingService : IScaffoldingService
 
     private static string CreateRootDelegateScript(TypeScriptAppHostToolchain toolchain, string relativeAppHostDirectory, string scriptName)
     {
+        if (relativeAppHostDirectory.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not '/' and not '.' and not '_' and not '-'))
+        {
+            // A committed package.json must work through cmd.exe and POSIX shells.
+            // Keep paths such as "tools/Aspire Host $()" out of shell syntax entirely.
+            var (runtime, command) = toolchain switch
+            {
+                TypeScriptAppHostToolchain.Npm => ("node --input-type=module --eval", "npm run"),
+                TypeScriptAppHostToolchain.Pnpm => ("node --input-type=module --eval", "pnpm run"),
+                TypeScriptAppHostToolchain.Yarn => ("node --input-type=module --eval", "yarn run"),
+                TypeScriptAppHostToolchain.Bun => ("bun --eval", "bun run"),
+                TypeScriptAppHostToolchain.Deno => ("deno eval", "deno task"),
+                _ => throw new ArgumentOutOfRangeException(nameof(toolchain), toolchain, null)
+            };
+            var encodedDirectory = Convert.ToBase64String(Encoding.UTF8.GetBytes(relativeAppHostDirectory));
+            return $$"""
+                {{runtime}} "import { spawnSync } from 'node:child_process'; import { Buffer } from 'node:buffer'; import process from 'node:process'; const result = spawnSync('{{command}} {{scriptName}}', { cwd: Buffer.from('{{encodedDirectory}}', 'base64').toString('utf8'), stdio: 'inherit', shell: true }); if (result.error) throw result.error; process.exitCode = result.status ?? 1;"
+                """;
+        }
         return toolchain switch
         {
             TypeScriptAppHostToolchain.Npm => $"npm --prefix {relativeAppHostDirectory} run {scriptName}",
@@ -553,12 +634,21 @@ internal sealed class ScaffoldingService : IScaffoldingService
         string directoryPath,
         IAppHostRpcClient rpcClient,
         LanguageInfo language,
+        string? overwriteRoot,
         CancellationToken cancellationToken)
     {
         var generatedFiles = await rpcClient.GenerateCodeAsync(language.CodeGenerator, cancellationToken);
 
         // Write generated files to the output directory
         var outputPath = Path.Combine(directoryPath, LanguageInfo.GeneratedFolderName);
+        if (overwriteRoot is not null)
+        {
+            OutputPathHelper.EnsureOutputPathIsNotLinked(overwriteRoot, outputPath);
+            foreach (var fileName in generatedFiles.Keys)
+            {
+                OutputPathHelper.EnsureOutputFileCanBeWritten(overwriteRoot, Path.Combine(outputPath, fileName));
+            }
+        }
         Directory.CreateDirectory(outputPath);
 
         foreach (var (fileName, content) in generatedFiles)

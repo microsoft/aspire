@@ -9,10 +9,13 @@ using Aspire.Cli.Configuration;
 using Aspire.Cli.DotNet;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.NuGet;
+using Aspire.Cli.Packaging;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Utils;
+using Aspire.Shared;
+using Microsoft.Extensions.Logging;
 
 namespace Aspire.Cli.Templating;
 
@@ -27,7 +30,9 @@ internal class DotNetTemplateFactory(
     AspireCliTelemetry telemetry,
     ICliHostEnvironment hostEnvironment,
     TemplateNuGetConfigService templateNuGetConfigService,
-    IEnvironment environment)
+    IEnvironment environment,
+    ILogger<DotNetTemplateFactory> logger,
+    ITemporaryStorage temporaryStorage)
     : ITemplateFactory
 {
     private const string NoTestFramework = "None";
@@ -423,7 +428,7 @@ internal class DotNetTemplateFactory(
                 template,
                 inputs,
                 executionContext.WorkingDirectory.Name,
-                executionContext.WorkingDirectory.FullName,
+                new TemplateOutputPath(executionContext.WorkingDirectory.FullName, AllowNonEmpty: false),
                 parseResult,
                 extraArgsCallback,
                 cancellationToken
@@ -459,8 +464,9 @@ internal class DotNetTemplateFactory(
         return await ApplyTemplateAsync(template, inputs, name, outputPath, parseResult, extraArgsCallback, cancellationToken);
     }
 
-    private async Task<TemplateResult> ApplyTemplateAsync(CallbackTemplate template, TemplateInputs inputs, string name, string outputPath, ParseResult parseResult, Func<ParseResult, CancellationToken, Task<string[]>> extraArgsCallback, CancellationToken cancellationToken)
+    private async Task<TemplateResult> ApplyTemplateAsync(CallbackTemplate template, TemplateInputs inputs, string name, TemplateOutputPath output, ParseResult parseResult, Func<ParseResult, CancellationToken, Task<string[]>> extraArgsCallback, CancellationToken cancellationToken)
     {
+        var outputPath = output.Path;
         try
         {
             // Resolve the template package first, matching the pre-extraction order in
@@ -477,6 +483,12 @@ internal class DotNetTemplateFactory(
             // Some templates have additional arguments that need to be applied to the `dotnet new` command
             // when it is executed. This callback will get those arguments and potentially prompt for them.
             var extraArgs = await extraArgsCallback(parseResult, cancellationToken);
+            if (output.AllowNonEmpty)
+            {
+                // Generate away from existing files: SDK --force follows destination links.
+                // Restore must wait until publication and the selected NuGet policy are in place.
+                extraArgs = [.. extraArgs, "--force", "--no-restore"];
+            }
 
             var installOutcome = await templateNuGetConfigService.InstallTemplatePackageAsync(
                 selectedTemplateDetails,
@@ -495,6 +507,7 @@ internal class DotNetTemplateFactory(
 
             interactionService.DisplayMessage(KnownEmojis.Package, string.Format(CultureInfo.CurrentCulture, TemplatingStrings.UsingProjectTemplatesVersion, installOutcome.TemplateVersion));
 
+            using var staging = output.AllowNonEmpty ? CreateStagingDirectory() : null;
             var newProjectCollector = new OutputCollector();
             var newProjectExitCode = await interactionService.ShowStatusAsync(
                 TemplatingStrings.CreatingNewProject,
@@ -509,7 +522,7 @@ internal class DotNetTemplateFactory(
                     var result = await runner.NewProjectAsync(
                                 template.Name,
                                 name,
-                                outputPath,
+                                staging?.FullName ?? outputPath,
                                 extraArgs,
                                 options,
                                 cancellationToken);
@@ -531,6 +544,11 @@ internal class DotNetTemplateFactory(
                 interactionService.DisplayError(string.Format(CultureInfo.CurrentCulture, TemplatingStrings.ProjectCreationFailed, newProjectExitCode));
                 return new TemplateResult(CliExitCodes.FailedToCreateNewProject);
             }
+
+            var generatedFiles = staging is not null
+                ? PublishStagedTemplate(staging.FullName, output, selectedTemplateDetails.Channel,
+                    configureNuGet: !string.IsNullOrWhiteSpace(inputs.Source) || selectedTemplateDetails.Channel.ShouldCreateNuGetConfig(), cancellationToken)
+                : [];
 
             // Trust certificates (result not used since we're not launching an AppHost)
             _ = await certificateService.EnsureCertificatesTrustedAsync(cancellationToken);
@@ -560,9 +578,35 @@ internal class DotNetTemplateFactory(
             // newly created project's output directory. The `stable` channel is skipped inside
             // PromptToCreateNuGetConfigAsync (ShouldCreateNuGetConfig) because its packages
             // are on nuget.org and a <clear/>-based config would clobber the user's ambient sources.
-            if (!await templateNuGetConfigService.CreateNuGetConfigForSourceOverrideAsync(inputs.Source, selectedTemplateDetails.Channel, outputPath, cancellationToken))
+            if (!await templateNuGetConfigService.CreateNuGetConfigForSourceOverrideAsync(inputs.Source, selectedTemplateDetails.Channel, outputPath, allowExistingConfig: output.AllowNonEmpty, cancellationToken))
             {
-                await templateNuGetConfigService.PromptToCreateNuGetConfigAsync(selectedTemplateDetails.Channel, outputPath, cancellationToken);
+                await templateNuGetConfigService.PromptToCreateNuGetConfigAsync(selectedTemplateDetails.Channel, outputPath, allowExistingConfig: output.AllowNonEmpty, cancellationToken);
+            }
+
+            if (staging is not null)
+            {
+                var solutions = generatedFiles.Where(path => Path.GetExtension(path) is ".sln" or ".slnx").ToArray();
+                var restoreTargets = solutions.Length > 0
+                    ? solutions
+                    : generatedFiles.Where(path => Path.GetExtension(path) is ".csproj" or ".fsproj" or ".vbproj").ToArray();
+                foreach (var target in restoreTargets)
+                {
+                    var collector = new OutputCollector();
+                    var restoreExitCode = await interactionService.ShowStatusAsync(
+                        TemplatingStrings.RestoringTemplatePackages,
+                        () => runner.RestoreAsync(new FileInfo(Path.Combine(outputPath, target)),
+                            new ProcessInvocationOptions
+                            {
+                                StandardOutputCallback = collector.AppendOutput,
+                                StandardErrorCallback = collector.AppendOutput
+                            }, cancellationToken));
+                    if (restoreExitCode != 0)
+                    {
+                        interactionService.DisplayLines(collector.GetLines());
+                        interactionService.DisplayError(string.Format(CultureInfo.CurrentCulture, TemplatingStrings.TemplateRestoreFailed, restoreExitCode));
+                        return new TemplateResult(CliExitCodes.FailedToCreateNewProject);
+                    }
+                }
             }
 
             interactionService.DisplaySuccess(string.Format(CultureInfo.CurrentCulture, TemplatingStrings.ProjectCreatedSuccessfully, outputPath));
@@ -592,6 +636,89 @@ internal class DotNetTemplateFactory(
             interactionService.DisplayError(ex.Message);
             return new TemplateResult(CliExitCodes.FailedToCreateNewProject);
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogDebug(ex, "Native template publication failed.");
+            interactionService.DisplayError(ex.Message);
+            return new TemplateResult(CliExitCodes.FailedToCreateNewProject);
+        }
+    }
+
+    private TemporaryCacheDirectory CreateStagingDirectory()
+    {
+        return TemporaryCacheDirectory.Create(temporaryStorage.GetTempPath(), "aspire-template",
+            path => CleanupTemporaryPath(path, isDirectory: true),
+            path => CleanupTemporaryPath(path, isDirectory: false));
+    }
+
+    private void CleanupTemporaryPath(string path, bool isDirectory)
+    {
+        try
+        {
+            if (isDirectory)
+            {
+                if (Directory.Exists(path))
+                {
+                    Directory.Delete(path, recursive: true);
+                }
+            }
+            else
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Could not clean up native template staging path {Path}.", path);
+        }
+    }
+
+    private static string[] PublishStagedTemplate(string stagingRoot, TemplateOutputPath output, PackageChannel channel, bool configureNuGet, CancellationToken cancellationToken)
+    {
+        OutputPathHelper.EnsureOutputDirectoryCanBeWritten(output);
+        var files = new List<string>();
+        var directories = new Stack<DirectoryInfo>();
+        directories.Push(new DirectoryInfo(stagingRoot));
+        while (directories.TryPop(out var directory))
+        {
+            OutputPathHelper.EnsureOutputDirectoryCanBeCreated(output.Path, Path.Combine(output.Path, Path.GetRelativePath(stagingRoot, directory.FullName)));
+            foreach (var entry in directory.EnumerateFileSystemInfos())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (entry.LinkTarget is not null)
+                {
+                    throw new IOException(TemplatingStrings.TemplateStagingLinkNotSupported);
+                }
+                if (entry is DirectoryInfo child)
+                {
+                    directories.Push(child);
+                }
+                else
+                {
+                    var relativePath = Path.GetRelativePath(stagingRoot, entry.FullName);
+                    OutputPathHelper.EnsureOutputFileCanBeWritten(output.Path, Path.Combine(output.Path, relativePath));
+                    files.Add(relativePath);
+                }
+            }
+        }
+        if (channel.ShouldPersistChannelName())
+        {
+            OutputPathHelper.EnsureOutputFileCanBeWritten(output.Path, Path.Combine(output.Path, AspireConfigFile.FileName));
+        }
+        if (configureNuGet)
+        {
+            var targetDirectory = new DirectoryInfo(output.Path);
+            FileInfo? config = null;
+            if (targetDirectory.Exists)
+            {
+                DotNetAppHostNuGetConfigMerger.TryFindNuGetConfigInDirectory(targetDirectory, out config);
+            }
+            OutputPathHelper.EnsureOutputFileCanBeWritten(output.Path, config?.FullName ?? Path.Combine(output.Path, "nuget.config"));
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        OutputPathHelper.NormalizeDestinationNuGetConfigCasing(output.Path, files);
+        FileSystemHelper.CopyDirectory(stagingRoot, output.Path, overwrite: true);
+        return files.ToArray();
     }
 
     private async Task<string> GetProjectNameAsync(TemplateInputs inputs, string templateName, ParseResult parseResult, CancellationToken cancellationToken)
@@ -605,7 +732,7 @@ internal class DotNetTemplateFactory(
         return name;
     }
 
-    private async Task<string?> GetOutputPathAsync(TemplateInputs inputs, Func<CliExecutionContext, string, string> pathDeriver, string projectName, ParseResult parseResult, CancellationToken cancellationToken)
+    private async Task<TemplateOutputPath?> GetOutputPathAsync(TemplateInputs inputs, Func<CliExecutionContext, string, string> pathDeriver, string projectName, ParseResult parseResult, CancellationToken cancellationToken)
     {
         var isExtensionHost = ExtensionHelper.IsExtensionHost(interactionService, out _, out _);
         var createProjectNameSubdirectory = await OutputPathHelper.PromptExtensionCreateProjectNameSubdirectoryAsync(
@@ -622,9 +749,12 @@ internal class DotNetTemplateFactory(
             async () =>
             {
                 var defaultPath = pathDeriver(executionContext, projectName);
-                var validator = OutputPathHelper.CreateOutputPathValidator(executionContext.WorkingDirectory.FullName);
+                var validator = OutputPathHelper.CreateOutputPathValidator(executionContext.WorkingDirectory.FullName, allowNonEmpty: true);
                 return await prompter.PromptForOutputPath(defaultPath, parseResult, validator, outputPathResolver, cancellationToken);
             },
-            interactionService);
+            interactionService,
+            parseResult,
+            hostEnvironment,
+            cancellationToken);
     }
 }

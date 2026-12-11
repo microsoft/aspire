@@ -364,7 +364,9 @@ public class DotNetTemplateFactoryTests
             telemetry,
             hostEnvironment,
             templateNuGetConfigService,
-            new HostEnvironment());
+            new HostEnvironment(),
+            NullLogger<DotNetTemplateFactory>.Instance,
+            Aspire.Shared.Tests.TestTemporaryStorage.Create());
     }
 
     private sealed class TestInteractionService : IInteractionService

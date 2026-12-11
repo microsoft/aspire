@@ -21,6 +21,7 @@ using Aspire.Cli.Packaging;
 using Aspire.Cli.Processes;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Telemetry;
+using Aspire.Cli.Templating;
 using Aspire.Cli.Utils;
 using Aspire.Hosting;
 using Aspire.Hosting.Backchannel;
@@ -342,10 +343,10 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
     /// Builds the AppHost server project and generates SDK code.
     /// </summary>
     /// <returns><see langword="true"/> if the code was generated successfully; otherwise, <see langword="false"/>.</returns>
-    internal Task<bool> BuildAndGenerateSdkAsync(DirectoryInfo directory, string? packageSourceOverride = null, CancellationToken cancellationToken = default)
-        => BuildAndGenerateSdkAsync(ResolveAppHostFile(directory), packageSourceOverride, cancellationToken);
+    internal Task<bool> BuildAndGenerateSdkAsync(DirectoryInfo directory, string? templateOutputRoot, string? packageSourceOverride = null, CancellationToken cancellationToken = default)
+        => BuildAndGenerateSdkAsync(ResolveAppHostFile(directory), templateOutputRoot, packageSourceOverride, cancellationToken);
 
-    internal Task<bool> BuildAndGenerateSdkAsync(FileInfo appHostFile, string? packageSourceOverride = null, CancellationToken cancellationToken = default)
+    internal Task<bool> BuildAndGenerateSdkAsync(FileInfo appHostFile, string? templateOutputRoot, string? packageSourceOverride = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(appHostFile);
 
@@ -356,6 +357,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             appHostFile,
             config,
             config.Channel,
+            templateOutputRoot,
             packageSourceOverride,
             packageSourceOverridePattern: null,
             cancellationToken);
@@ -366,10 +368,19 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         FileInfo appHostFile,
         AspireConfigFile config,
         string? requestedChannel,
+        string? templateOutputRoot,
         string? packageSourceOverride = null,
         string? packageSourceOverridePattern = null,
         CancellationToken cancellationToken = default)
     {
+        if (templateOutputRoot is not null)
+        {
+            var generatedFolder = ShouldEmitLegacyTypeScriptGeneratedFiles(directory.FullName, appHostFile)
+                ? LanguageInfo.LegacyGeneratedFolderName
+                : LanguageInfo.GeneratedFolderName;
+            ValidateTemplateGeneratedOutput(templateOutputRoot, Path.Combine(directory.FullName, generatedFolder), []);
+        }
+
         // Step 1: Use the supplied config as the source of truth. Update uses an
         // in-memory config here so a failed generation does not leave
         // aspire.config.json pinned to versions the current CLI cannot run.
@@ -408,6 +419,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             appHostServerProject,
             integrations,
             config.SdkVersion,
+            templateOutputRoot,
             serverEnvironmentVariables: null,
             guestEnvironmentVariables: new Dictionary<string, string>(),
             treatMissingJavaScriptToolAsWarning: !hasNpmIntegrationHosts,
@@ -457,6 +469,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 appHostFile,
                 rpcClient,
                 integrations,
+                templateOutputRoot,
                 targetSdkVersion: config.SdkVersion,
                 cancellationToken);
         }
@@ -470,6 +483,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         IAppHostServerProject appHostServerProject,
         List<IntegrationReference> integrations,
         string? targetSdkVersion,
+        string? templateOutputRoot,
         Dictionary<string, string>? serverEnvironmentVariables,
         IDictionary<string, string> guestEnvironmentVariables,
         bool treatMissingJavaScriptToolAsWarning,
@@ -507,6 +521,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 appHostFile,
                 rpcClient,
                 integrations,
+                templateOutputRoot,
                 targetSdkVersion,
                 cancellationToken);
             return rpcClient;
@@ -528,9 +543,9 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             cancellationToken);
     }
 
-    Task<bool> IGuestAppHostSdkGenerator.BuildAndGenerateSdkAsync(DirectoryInfo directory, string? packageSourceOverride, CancellationToken cancellationToken)
+    Task<bool> IGuestAppHostSdkGenerator.BuildAndGenerateSdkAsync(DirectoryInfo directory, string? templateOutputRoot, string? packageSourceOverride, CancellationToken cancellationToken)
     {
-        return BuildAndGenerateSdkAsync(directory, packageSourceOverride, cancellationToken);
+        return BuildAndGenerateSdkAsync(directory, templateOutputRoot, packageSourceOverride, cancellationToken);
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -700,6 +715,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     appHostServerProject,
                     integrations,
                     config.SdkVersion,
+                    templateOutputRoot: null,
                     launchSettingsEnvVars,
                     environmentVariables,
                     treatMissingJavaScriptToolAsWarning: false,
@@ -769,6 +785,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                                     appHostFile,
                                     client,
                                     integrations,
+                                    templateOutputRoot: null,
                                     cancellationToken: cancellationToken);
                             }
 
@@ -1557,6 +1574,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     appHostServerProject,
                     integrations,
                     config.SdkVersion,
+                    templateOutputRoot: null,
                     launchSettingsEnvVars,
                     environmentVariables,
                     treatMissingJavaScriptToolAsWarning: false,
@@ -1621,6 +1639,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                             appHostFile,
                             rpcClient,
                             integrations,
+                            templateOutputRoot: null,
                             cancellationToken: cancellationToken);
                     }
 
@@ -1994,6 +2013,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             context.AppHostFile,
             config,
             requestedChannel,
+            templateOutputRoot: null,
             context.Source,
             context.SourcePackagePattern,
             cancellationToken);
@@ -2161,6 +2181,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                         context.AppHostFile,
                         config,
                         requestedChannel,
+                        templateOutputRoot: null,
                         packageSourceOverridePattern: null,
                         cancellationToken: cancellationToken);
 
@@ -2235,6 +2256,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         FileInfo? appHostFile,
         IAppHostRpcClient rpcClient,
         IEnumerable<IntegrationReference> integrations,
+        string? templateOutputRoot,
         string? targetSdkVersion = null,
         CancellationToken cancellationToken = default)
     {
@@ -2277,6 +2299,11 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 allowMarkup: true);
         }
 
+        if (templateOutputRoot is not null)
+        {
+            ValidateTemplateGeneratedOutput(templateOutputRoot, outputPath, files.Keys);
+        }
+
         // Write generated files to the output directory
         Directory.CreateDirectory(outputPath);
 
@@ -2303,6 +2330,30 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
         _logger.LogInformation("Generated {Count} {CodeGenerator} files in {Path} ({WrittenCount} changed)",
             files.Count, codeGenerator, outputPath, writtenCount);
+    }
+
+    private static void ValidateTemplateGeneratedOutput(string root, string outputPath, IEnumerable<string> relativePaths)
+    {
+        OutputPathHelper.EnsureOutputPathIsNotLinked(root, outputPath);
+        foreach (var path in relativePaths.Concat([".codegen-hash", GeneratedManifestFileName]))
+        {
+            OutputPathHelper.EnsureOutputFileCanBeWritten(root, Path.Combine(outputPath, path));
+        }
+
+        var manifestPath = Path.Combine(outputPath, GeneratedManifestFileName);
+        if (File.Exists(manifestPath))
+        {
+            // The manifest stores one relative path per line, e.g. "aspire.mts\nresources/redis.mts".
+            // Preflight old generated files too, because generation can prune them.
+            foreach (var line in File.ReadLines(manifestPath).Where(line => !string.IsNullOrWhiteSpace(line)))
+            {
+                var path = Path.GetFullPath(Path.Combine(outputPath, line.Trim()));
+                if (path.StartsWith(Path.GetFullPath(outputPath) + Path.DirectorySeparatorChar, PathComparison))
+                {
+                    OutputPathHelper.EnsureOutputFileCanBeWritten(root, path);
+                }
+            }
+        }
     }
 
     /// <summary>

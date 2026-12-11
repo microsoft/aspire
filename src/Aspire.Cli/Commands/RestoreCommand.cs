@@ -98,7 +98,7 @@ internal sealed class RestoreCommand : BaseCommand
 
                 var success = await _interactionService.ShowStatusAsync(
                     RestoreCommandStrings.RestoringSdkCode,
-                    async () => await configOnlyGuestProject.BuildAndGenerateSdkAsync(configOnlyProjectDirectory, cancellationToken: cancellationToken),
+                    async () => await configOnlyGuestProject.BuildAndGenerateSdkAsync(configOnlyProjectDirectory, templateOutputRoot: null, cancellationToken: cancellationToken),
                     emoji: KnownEmojis.Gear);
 
                 if (success)
@@ -155,7 +155,7 @@ internal sealed class RestoreCommand : BaseCommand
 
                 var success = await _interactionService.ShowStatusAsync(
                     RestoreCommandStrings.RestoringSdkCode,
-                    async () => await guestProject.BuildAndGenerateSdkAsync(effectiveAppHostFile, cancellationToken: cancellationToken),
+                    async () => await guestProject.BuildAndGenerateSdkAsync(effectiveAppHostFile, templateOutputRoot: null, cancellationToken: cancellationToken),
                     emoji: KnownEmojis.Gear);
 
                 if (success)

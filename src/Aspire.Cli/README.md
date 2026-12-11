@@ -37,6 +37,40 @@ aspire <command> [options]
 
 C# AppHosts created with Aspire 17 or later use package directives instead of the obsolete AppHost SDK. When targeting an earlier Aspire release, the empty template retains its SDK directive so it does not require the newer `Aspire.Hosting.Dotnet` package.
 
+### Creating a project in a non-empty directory
+
+`aspire new` asks for confirmation before applying a template to a non-empty output
+directory. Declining or cancelling leaves the directory unchanged. Use
+`--allow-non-empty` to explicitly permit this without prompting, including in
+non-interactive mode:
+
+```bash
+aspire new aspire-empty --language csharp --name MyApp --output . --allow-non-empty --non-interactive
+```
+
+The option applies to built-in, local, and repository templates. Confirming or
+using the option permits replacing matching template output files; unrelated
+files and supported scaffolding merges are preserved. Without this option, non-interactive
+creation in a non-empty directory fails with guidance to supply it or choose
+another output directory. Template writers reject conflicting directories and
+symbolic-link output paths. When replacing existing output, native .NET templates
+generate in an isolated staging directory before validating and publishing files.
+Their packages are restored after the selected NuGet settings are merged; restore
+failure reports an error instead of successful project creation.
+Guest-language reapplication preserves existing run profiles and adds missing defaults.
+Root package scripts pass configured paths with spaces or shell metacharacters as
+working-directory data, so they do not depend on the scaffolding machine's shell quoting.
+Files appearing during later template prompts do not grant overwrite permission;
+only confirmation or `--allow-non-empty` does.
+Built-in templates merge required channel or `--source` settings into existing
+NuGet configuration, preserving unrelated sources and settings.
+An explicit `globalPackagesFolder` is retained; staging adds `.nugetpackages`
+only when that setting is absent.
+Local and repository templates use their own NuGet-recognized configuration filename
+casing, without retaining a second recognized configuration with different casing.
+Other spellings that NuGet ignores remain unrelated files. Computed package versions
+also account for local feed files retained in the output directory.
+
 ### Running test resources
 
 Mark any resource with `WithTesting()` to include it in `aspire test`. The public

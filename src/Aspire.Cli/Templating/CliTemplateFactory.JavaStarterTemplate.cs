@@ -27,12 +27,13 @@ internal sealed partial class CliTemplateFactory
         }
 
         var aspireVersion = inputs.Version;
-        var outputPath = await ResolveOutputPathAsync(inputs, template.PathDeriver, projectName, parseResult, cancellationToken);
-        if (outputPath is null)
+        var output = await ResolveOutputPathAsync(inputs, template.PathDeriver, projectName, parseResult, cancellationToken);
+        if (output is null)
         {
             return new TemplateResult(CliExitCodes.FailedToCreateNewProject);
         }
 
+        var outputPath = output.Path;
         _logger.LogDebug("Applying Java starter template. ProjectName: {ProjectName}, OutputPath: {OutputPath}, AspireVersion: {AspireVersion}.", projectName, outputPath, aspireVersion);
 
         var useLocalhostTld = await ResolveUseLocalhostTldAsync(parseResult, cancellationToken);
@@ -40,6 +41,7 @@ internal sealed partial class CliTemplateFactory
         TemplateResult templateResult;
         try
         {
+            OutputPathHelper.EnsureOutputDirectoryCanBeWritten(output);
             if (!Directory.Exists(outputPath))
             {
                 Directory.CreateDirectory(outputPath);
@@ -55,7 +57,7 @@ internal sealed partial class CliTemplateFactory
                     string ApplyAllTokens(string content) => ApplyTokens(content, projectName, projectNameLower, aspireVersion, ports, hostName);
 
                     _logger.LogDebug("Copying embedded Java starter template files to '{OutputPath}'.", outputPath);
-                    await CopyTemplateTreeToDiskAsync("java-starter", outputPath, ApplyAllTokens, cancellationToken);
+                    await CopyTemplateTreeToDiskAsync("java-starter", output, ApplyAllTokens, cancellationToken);
 
                     // Persist the resolved SDK version, and the resolved channel when NewCommand
                     // resolved an Explicit one (pr-<N>, daily, staging, local), into the scaffolded
@@ -82,13 +84,13 @@ internal sealed partial class CliTemplateFactory
                     }
 
                     _logger.LogDebug("Generating SDK code for Java starter in '{OutputPath}'.", outputPath);
-                    var restoreSucceeded = await guestProject.BuildAndGenerateSdkAsync(new DirectoryInfo(outputPath), packageSourceOverride: inputs.Source, cancellationToken: cancellationToken);
+                    var restoreSucceeded = await guestProject.BuildAndGenerateSdkAsync(new DirectoryInfo(outputPath), templateOutputRoot: outputPath, packageSourceOverride: inputs.Source, cancellationToken: cancellationToken);
                     if (!restoreSucceeded)
                     {
                         _interactionService.DisplayError("Automatic 'aspire restore' failed for the new Java starter project. Run 'aspire restore' in the project directory for more details.");
                         return new TemplateResult((int)CliExitCodes.FailedToBuildArtifacts, outputPath);
                     }
-                    await _templateNuGetConfigService.CreateNuGetConfigForSourceOverrideAsync(inputs.Source, inputs.Channel, outputPath, cancellationToken);
+                    await _templateNuGetConfigService.CreateNuGetConfigForSourceOverrideAsync(inputs.Source, inputs.Channel, outputPath, allowExistingConfig: output.AllowNonEmpty, cancellationToken);
 
                     return new TemplateResult((int)CliExitCodes.Success, outputPath);
                 }), emoji: KnownEmojis.Rocket);

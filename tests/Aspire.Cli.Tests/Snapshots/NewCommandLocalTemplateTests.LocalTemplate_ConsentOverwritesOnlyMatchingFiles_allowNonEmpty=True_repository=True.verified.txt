@@ -1,0 +1,12 @@
+﻿{
+  Demo.cs:
+namespace Demo;
+// Hello
+// Mode: api
+// Features: web
+// Id: Guid_1
+// Message included
+,
+  existing.txt: Keep me,
+  identity.txt: template
+}

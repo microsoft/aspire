@@ -217,6 +217,18 @@
   <data name="OutputDirectoryNotEmptyNonInteractive" xml:space="preserve">
     <value>The output directory '{0}' already exists and is not empty. Specify --output with a different location.</value>
   </data>
+  <data name="AllowNonEmptyOptionDescription" xml:space="preserve">
+    <value>Apply the template to a non-empty directory without prompting, overwriting matching files.</value>
+  </data>
+  <data name="ConfirmNonEmptyOutput" xml:space="preserve">
+    <value>Directory is not empty. Apply template anyway?</value>
+  </data>
+  <data name="NonEmptyOutputRequiresConsent" xml:space="preserve">
+    <value>Directory '{0}' is not empty. Use --allow-non-empty to apply the template, or choose another --output.</value>
+  </data>
+  <data name="TemplateOutputFileExists" xml:space="preserve">
+    <value>Cannot write template output to '{0}'. Move the conflicting file, directory or symbolic link, or choose another output location.</value>
+  </data>
   <data name="OutputDirectoryNotEmptyInteractive" xml:space="preserve">
     <value>The output directory '{0}' already exists and is not empty. Specify a different location.</value>
   </data>

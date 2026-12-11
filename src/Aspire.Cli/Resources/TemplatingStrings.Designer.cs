@@ -349,6 +349,24 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Restoring template packages....
+        /// </summary>
+        internal static string RestoringTemplatePackages {
+            get {
+                return ResourceManager.GetString("RestoringTemplatePackages", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Template package restore failed with exit code {0}..
+        /// </summary>
+        internal static string TemplateRestoreFailed {
+            get {
+                return ResourceManager.GetString("TemplateRestoreFailed", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Project creation failed with exit code {0}..
         /// </summary>
         internal static string ProjectCreationFailed {

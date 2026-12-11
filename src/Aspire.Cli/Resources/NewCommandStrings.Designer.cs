@@ -277,6 +277,42 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Apply the template to a non-empty directory without prompting, overwriting matching files..
+        /// </summary>
+        internal static string AllowNonEmptyOptionDescription {
+            get {
+                return ResourceManager.GetString("AllowNonEmptyOptionDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Directory is not empty. Apply template anyway?.
+        /// </summary>
+        internal static string ConfirmNonEmptyOutput {
+            get {
+                return ResourceManager.GetString("ConfirmNonEmptyOutput", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Directory &apos;{0}&apos; is not empty. Use --allow-non-empty to apply the template, or choose another --output..
+        /// </summary>
+        internal static string NonEmptyOutputRequiresConsent {
+            get {
+                return ResourceManager.GetString("NonEmptyOutputRequiresConsent", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Cannot write template output to &apos;{0}&apos;. Move the conflicting file, directory or symbolic link, or choose another output location..
+        /// </summary>
+        internal static string TemplateOutputFileExists {
+            get {
+                return ResourceManager.GetString("TemplateOutputFileExists", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The output directory &apos;{0}&apos; already exists and is not empty. Specify a different location..
         /// </summary>
         internal static string OutputDirectoryNotEmptyInteractive {

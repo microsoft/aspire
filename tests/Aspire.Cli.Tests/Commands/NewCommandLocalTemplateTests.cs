@@ -1263,9 +1263,156 @@ public partial class NewCommandLocalTemplateTests(ITestOutputHelper outputHelper
         var command = provider.GetRequiredService<RootCommand>();
         var exitCode = await command.Parse("new --template-path template --name Demo --output out --suppress-agent-init").InvokeAsync().DefaultTimeout();
 
-        Assert.Equal(CliExitCodes.FailedToCreateNewProject, exitCode);
+        Assert.Equal(CliExitCodes.MissingRequiredArgument, exitCode);
         Assert.Single(interaction.DisplayedErrors);
         await Verify(ReadOutput(workspace));
+    }
+
+    [Theory]
+    [InlineData(true, false, true, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, true, false, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(false, false, true, false)]
+    [InlineData(true, false, true, true)]
+    [InlineData(true, false, false, true)]
+    [InlineData(true, true, false, true)]
+    [InlineData(false, true, false, true)]
+    [InlineData(false, false, true, true)]
+    public async Task LocalTemplate_NonEmptyOutputRequiresConsent(bool interactive, bool allowNonEmpty, bool accept, bool repository)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await CreateTemplateAsync(workspace, "template");
+        var output = workspace.CreateDirectory("out");
+        var existingFile = Path.Combine(output.FullName, "existing.txt");
+        await File.WriteAllTextAsync(existingFile, "Keep me");
+        var interaction = new TestInteractionService { ConfirmCallback = (_, _) => accept };
+        var services = CreateServices(workspace, interaction, interactive);
+        if (repository)
+        {
+            services.AddSingleton<IGitCommandRunner>(TestGitCommandRunner.CreateForTemplateCheckout(async (_, destination, _, _) =>
+            {
+                Directory.CreateDirectory(Path.Combine(destination.FullName, ".git"));
+                await CreateTemplateAsync(workspace, Path.GetRelativePath(workspace.Path, Path.Combine(destination.FullName, "template")));
+            }));
+        }
+        using var provider = services.BuildServiceProvider();
+
+        var consentOption = allowNonEmpty ? " --allow-non-empty" : "";
+        var sourceOption = repository ? " --template-repository https://example.test/templates.git" : "";
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse($"new --template-path template --name Demo --output out --suppress-agent-init{consentOption}{sourceOption}")
+            .InvokeAsync().DefaultTimeout();
+
+        var success = allowNonEmpty || (interactive && accept);
+        Assert.Equal(success ? CliExitCodes.Success : interactive ? CliExitCodes.FailedToCreateNewProject : CliExitCodes.MissingRequiredArgument, exitCode);
+        Assert.Equal("Keep me", await File.ReadAllTextAsync(existingFile));
+        Assert.Equal(success, File.Exists(Path.Combine(output.FullName, "Demo.cs")));
+        var consentPrompt = NewCommandStrings.ConfirmNonEmptyOutput;
+        Assert.Equal(interactive && !allowNonEmpty ? 1 : 0, interaction.BooleanPromptCalls.Count(call => call.PromptText == consentPrompt));
+        if (!success)
+        {
+            Assert.Equal(["existing.txt"], Directory.GetFileSystemEntries(output.FullName).Select(Path.GetFileName));
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task LocalTemplate_ConsentOverwritesOnlyMatchingFiles(bool allowNonEmpty, bool repository)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await CreateTemplateAsync(workspace, "template");
+        var output = workspace.CreateDirectory("out");
+        var existingFile = Path.Combine(output.FullName, "Demo.cs");
+        await File.WriteAllTextAsync(existingFile, "Keep my code");
+        await File.WriteAllTextAsync(Path.Combine(output.FullName, "existing.txt"), "Keep me");
+        var interaction = new TestInteractionService { ConfirmCallback = (_, _) => true };
+        var services = CreateServices(workspace, interaction, interactive: !allowNonEmpty);
+        if (repository)
+        {
+            services.AddSingleton<IGitCommandRunner>(TestGitCommandRunner.CreateForTemplateCheckout(async (_, destination, _, _) =>
+            {
+                Directory.CreateDirectory(Path.Combine(destination.FullName, ".git"));
+                await CreateTemplateAsync(workspace, Path.GetRelativePath(workspace.Path, Path.Combine(destination.FullName, "template")));
+            }));
+        }
+        using var provider = services.BuildServiceProvider();
+
+        var consentOption = allowNonEmpty ? " --allow-non-empty" : "";
+        var sourceOption = repository ? " --template-repository https://example.test/templates.git" : "";
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse($"new --template-path template --name Demo --output out --suppress-agent-init{consentOption}{sourceOption}")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal("Keep me", await File.ReadAllTextAsync(Path.Combine(output.FullName, "existing.txt")));
+        Assert.Empty(interaction.DisplayedErrors);
+        await Verify(ReadOutput(workspace)).ScrubInlineGuids().UseParameters(allowNonEmpty, repository);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LocalTemplate_PreservesConsentWhenFilesAppearDuringParameterPrompts(bool allowNonEmpty)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await CreateTemplateAsync(workspace, "template");
+        var output = workspace.CreateDirectory("out");
+        var existingFile = Path.Combine(output.FullName, "identity.txt");
+        var interaction = new TestInteractionService
+        {
+            ConfirmCallback = (prompt, defaultValue) =>
+            {
+                Assert.Equal("Include message", prompt);
+                File.WriteAllText(existingFile, "Concurrent user content");
+                return defaultValue;
+            }
+        };
+        using var provider = CreateServices(workspace, interaction, interactive: true).BuildServiceProvider();
+
+        var consentOption = allowNonEmpty ? " --allow-non-empty" : "";
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse($"new --template-path template --name Demo --output out --suppress-agent-init{consentOption}")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(allowNonEmpty ? CliExitCodes.Success : CliExitCodes.FailedToCreateNewProject, exitCode);
+        Assert.Single(interaction.BooleanPromptCalls);
+        if (!allowNonEmpty)
+        {
+            Assert.Equal("Concurrent user content", await File.ReadAllTextAsync(existingFile));
+            Assert.Equal(["identity.txt"], output.EnumerateFileSystemInfos().Select(entry => entry.Name));
+        }
+        await Verify(ReadOutput(workspace)).ScrubInlineGuids().UseParameters(allowNonEmpty);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LocalTemplate_NormalizesRetainedNuGetConfigCasingWithoutComputedValues(bool nested)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await CreateTemplateAsync(workspace, "template");
+        var relativeDirectory = nested ? "AppHost" : "";
+        var templateDirectory = workspace.CreateDirectory(Path.Combine("template", relativeDirectory));
+        var outputDirectory = workspace.CreateDirectory(Path.Combine("out", relativeDirectory));
+        await File.WriteAllTextAsync(Path.Combine(templateDirectory.FullName, "NuGet.Config"), """
+            <configuration><packageSources><clear /><add key="template" value="https://template.example/v3/index.json" /></packageSources></configuration>
+            """);
+        await File.WriteAllTextAsync(Path.Combine(outputDirectory.FullName, "nuget.config"), "<configuration />");
+        var interaction = new TestInteractionService();
+        using var provider = CreateServices(workspace, interaction, interactive: false).BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("new --template-path template --name Demo --output out --allow-non-empty --suppress-agent-init")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.True(exitCode == CliExitCodes.Success, string.Join(Environment.NewLine, interaction.DisplayedErrors));
+        Assert.Equal(["NuGet.Config"], outputDirectory.EnumerateFiles().Where(file =>
+            string.Equals(file.Name, "nuget.config", StringComparison.OrdinalIgnoreCase)).Select(file => file.Name));
+        await Verify(await File.ReadAllTextAsync(Path.Combine(outputDirectory.FullName, "NuGet.Config"))).UseParameters(nested);
     }
 
     [Theory]

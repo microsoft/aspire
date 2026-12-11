@@ -82,9 +82,77 @@ public class GuestAppHostProjectTests : IDisposable
             },
             serverSessionFactory: sessionFactory);
 
-        Assert.True(await project.BuildAndGenerateSdkAsync(root, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.True(await project.BuildAndGenerateSdkAsync(root, templateOutputRoot: null, cancellationToken: TestContext.Current.CancellationToken));
         Assert.Collection(sessionFactory.CreatedSessionEnvironments,
             environment => Assert.Equal("true", environment![KnownConfigNames.IntegrationHostBootstrap]));
+    }
+
+    [Theory]
+    [InlineData("directory")]
+    [InlineData("generated-file")]
+    [InlineData(".codegen-hash")]
+    [InlineData(".codegen-manifest")]
+    [InlineData("obsolete-directory")]
+    [SkipOnPlatform(TestPlatforms.Windows, "Unprivileged symbolic link creation is not reliably available on Windows.")]
+    public async Task BuildAndGenerateSdkAsync_TemplateOutputRejectsRedirectedSdkWrites(string linkKind)
+    {
+        var root = _workspace.CreateDirectory("output");
+        var outside = _workspace.CreateDirectory("outside");
+        var externalFile = Path.Combine(outside.FullName, "sdk.mts");
+        await File.WriteAllTextAsync(externalFile, "Keep me");
+        await File.WriteAllTextAsync(Path.Combine(root.FullName, "apphost.mts"), "// apphost");
+        var generatedPath = Path.Combine(root.FullName, LanguageInfo.GeneratedFolderName);
+        Directory.CreateDirectory(Path.GetDirectoryName(generatedPath)!);
+        if (linkKind == "directory")
+        {
+            Directory.CreateSymbolicLink(generatedPath, outside.FullName);
+        }
+        else
+        {
+            Directory.CreateDirectory(generatedPath);
+            if (linkKind == "obsolete-directory")
+            {
+                Directory.CreateSymbolicLink(Path.Combine(generatedPath, "obsolete"), outside.FullName);
+                await File.WriteAllTextAsync(Path.Combine(generatedPath, ".codegen-manifest"), "obsolete/sdk.mts\n");
+            }
+            else
+            {
+                File.CreateSymbolicLink(Path.Combine(generatedPath, linkKind == "generated-file" ? "sdk.mts" : linkKind), externalFile);
+            }
+        }
+        var project = CreateGuestAppHostProject(
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) => Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+            },
+            serverSessionFactory: FakeAppHostServerSessionFactory.CreateForScaffolding(
+                generatedFiles: new Dictionary<string, string> { ["sdk.mts"] = "Generated SDK" }),
+            processExecutionFactory: new TestProcessExecutionFactory());
+
+        await Assert.ThrowsAsync<IOException>(() => project.BuildAndGenerateSdkAsync(
+            root, templateOutputRoot: root.FullName, cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal("Keep me", await File.ReadAllTextAsync(externalFile));
+        Assert.Equal(["sdk.mts"], outside.EnumerateFileSystemInfos().Select(file => file.Name));
+    }
+
+    [Fact]
+    public async Task BuildAndGenerateSdkAsync_GeneratesSdkInsideTemplateOutput()
+    {
+        var root = _workspace.WorkspaceRoot;
+        await File.WriteAllTextAsync(Path.Combine(root.FullName, "apphost.mts"), "// apphost");
+        var project = CreateGuestAppHostProject(
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) => Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+            },
+            serverSessionFactory: FakeAppHostServerSessionFactory.CreateForScaffolding(
+                generatedFiles: new Dictionary<string, string> { ["sdk.mts"] = "Generated SDK" }),
+            processExecutionFactory: new TestProcessExecutionFactory());
+
+        Assert.True(await project.BuildAndGenerateSdkAsync(
+            root, templateOutputRoot: root.FullName, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal("Generated SDK", await File.ReadAllTextAsync(Path.Combine(root.FullName, LanguageInfo.GeneratedFolderName, "sdk.mts")));
     }
 
     [Theory]
@@ -112,7 +180,7 @@ public class GuestAppHostProjectTests : IDisposable
             });
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            project.BuildAndGenerateSdkAsync(root, cancellationToken: TestContext.Current.CancellationToken));
+            project.BuildAndGenerateSdkAsync(root, templateOutputRoot: null, cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Equal(ErrorStrings.HostingIntegrationsFeatureNotEnabled, exception.Message);
     }
@@ -140,7 +208,7 @@ public class GuestAppHostProjectTests : IDisposable
             });
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            project.BuildAndGenerateSdkAsync(root, cancellationToken: TestContext.Current.CancellationToken));
+            project.BuildAndGenerateSdkAsync(root, templateOutputRoot: null, cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Equal("Project opt-in accepted.", exception.Message);
     }
@@ -270,7 +338,7 @@ public class GuestAppHostProjectTests : IDisposable
         int result;
         if (operation == "restore")
         {
-            result = await project.BuildAndGenerateSdkAsync(appDirectory, cancellationToken: cancellationToken).DefaultTimeout() ? 0 : 1;
+            result = await project.BuildAndGenerateSdkAsync(appDirectory, templateOutputRoot: null, cancellationToken: cancellationToken).DefaultTimeout() ? 0 : 1;
         }
         else if (operation == "run")
         {
@@ -1087,6 +1155,7 @@ public class GuestAppHostProjectTests : IDisposable
 
         var success = await project.BuildAndGenerateSdkAsync(
             new FileInfo(legacyAppHostPath),
+            templateOutputRoot: null,
             cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.True(success);
