@@ -6,13 +6,13 @@ using System.Security;
 using System.Text;
 using System.Text.Json;
 using Aspire.Cli.Diagnostics;
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Processes;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Utils;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Aspire.TypeSystem;
 using Microsoft.Extensions.Logging;
 
@@ -31,7 +31,7 @@ internal sealed class GuestRuntime
     private readonly FileLoggerProvider? _fileLoggerProvider;
     private readonly IEnvironment _environment;
     private readonly ProfilingTelemetry _profilingTelemetry;
-    private readonly IProcessExecutionFactory _processExecutionFactory;
+    private readonly IChildProcessFactory _childProcessFactory;
     private readonly CommandSpec[]? _installDependencies;
 
     /// <summary>
@@ -41,7 +41,7 @@ internal sealed class GuestRuntime
     /// <param name="logger">Logger for debugging output.</param>
     /// <param name="environment">The environment abstraction for OS detection.</param>
     /// <param name="profilingTelemetry">Profiling telemetry for child-process diagnostics.</param>
-    /// <param name="processExecutionFactory">Factory for owned guest processes and dependency commands.</param>
+    /// <param name="childProcessFactory">Factory for owned guest processes and dependency commands.</param>
     /// <param name="fileLoggerProvider">Optional file logger for writing output to disk.</param>
     /// <param name="installDependencies">
     /// Optional internal command sequence that replaces <see cref="RuntimeSpec.InstallDependencies"/>.
@@ -51,7 +51,7 @@ internal sealed class GuestRuntime
         ILogger logger,
         IEnvironment environment,
         ProfilingTelemetry profilingTelemetry,
-        IProcessExecutionFactory processExecutionFactory,
+        IChildProcessFactory childProcessFactory,
         FileLoggerProvider? fileLoggerProvider = null,
         CommandSpec[]? installDependencies = null)
     {
@@ -63,13 +63,13 @@ internal sealed class GuestRuntime
         _fileLoggerProvider = fileLoggerProvider;
         _environment = environment;
         _profilingTelemetry = profilingTelemetry;
-        _processExecutionFactory = processExecutionFactory;
+        _childProcessFactory = childProcessFactory;
         _installDependencies = installDependencies
             ?? (spec.InstallDependencies is null ? null : [spec.InstallDependencies]);
     }
 
-    public GuestRuntime(RuntimeSpec spec, ILogger logger, Func<string, string?> commandResolver, IEnvironment environment, ProfilingTelemetry profilingTelemetry, IProcessExecutionFactory processExecutionFactory, FileLoggerProvider? fileLoggerProvider = null)
-        : this(spec, logger, environment, profilingTelemetry, processExecutionFactory, fileLoggerProvider)
+    public GuestRuntime(RuntimeSpec spec, ILogger logger, Func<string, string?> commandResolver, IEnvironment environment, ProfilingTelemetry profilingTelemetry, IChildProcessFactory childProcessFactory, FileLoggerProvider? fileLoggerProvider = null)
+        : this(spec, logger, environment, profilingTelemetry, childProcessFactory, fileLoggerProvider)
     {
         ArgumentNullException.ThrowIfNull(commandResolver);
     }
@@ -860,7 +860,7 @@ internal sealed class GuestRuntime
         _spec.Language,
         _logger,
         fileLoggerProvider: _fileLoggerProvider,
-        processExecutionFactory: _processExecutionFactory,
+        childProcessFactory: _childProcessFactory,
         outputCollectorCreated: outputCollectorCreated);
 
     /// <summary>

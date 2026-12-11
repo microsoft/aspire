@@ -15,8 +15,8 @@ public class ProcessScopeTests
     {
         var operationFailure = new InvalidOperationException("Original installation failure.");
         var cleanupFailure = new InvalidOperationException("Could not observe guardian exit.");
-        var execution = new TestProcessExecution(
-            "guardian", [], null, new ProcessInvocationOptions(),
+        var execution = new TestChildProcess(
+            "guardian", [], null, new DotNetCliOptions(),
             (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
         {
             ProcessId = int.MaxValue,
@@ -42,8 +42,8 @@ public class ProcessScopeTests
         cancellation.Cancel();
         var cancellationFailure = new OperationCanceledException(cancellation.Token);
         var executionFailure = new AggregateException(cancellationFailure, terminationFailure);
-        var execution = new TestProcessExecution(
-            "guardian", [], null, new ProcessInvocationOptions(),
+        var execution = new TestChildProcess(
+            "guardian", [], null, new DotNetCliOptions(),
             (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
         {
             ProcessId = int.MaxValue,
@@ -72,8 +72,8 @@ public class ProcessScopeTests
     [Fact]
     public async Task Constructor_RejectsOwnershipOfTheCaller()
     {
-        var execution = new TestProcessExecution(
-            "guardian", [], null, new ProcessInvocationOptions(),
+        var execution = new TestChildProcess(
+            "guardian", [], null, new DotNetCliOptions(),
             (_, _, _) => Task.FromResult((0, (string?)null)), () => 1);
         await using var lifetime = execution;
         await execution.StartAsync(TestContext.Current.CancellationToken);

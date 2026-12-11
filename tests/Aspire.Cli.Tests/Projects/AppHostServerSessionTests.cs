@@ -191,7 +191,7 @@ public class AppHostServerSessionTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var output = new OutputCollector();
-        var executionFactory = new TestProcessExecutionFactory
+        var childProcessFactory = new TestChildProcessFactory
         {
             AttemptCallback = (_, _) =>
             {
@@ -203,8 +203,8 @@ public class AppHostServerSessionTests(ITestOutputHelper outputHelper)
                 return (134, null);
             }
         };
-        var execution = executionFactory.CreateExecution(
-            "test-server", [], null, workspace.WorkspaceRoot, new ProcessInvocationOptions());
+        var execution = childProcessFactory.Create(
+            "test-server", [], null, workspace.WorkspaceRoot, new ChildProcessOptions());
         var project = new FakeSucceedingAppHostServerProject(workspace.WorkspaceRoot.FullName)
         {
             RunAsyncCallback = async () =>
@@ -546,22 +546,20 @@ public class AppHostServerSessionTests(ITestOutputHelper outputHelper)
         }
     }
 
-    private static IProcessExecution CreateServerExecution(ProcessStartInfo startInfo, AppHostServerRunControl? runControl)
+    private static IChildProcess CreateServerExecution(ProcessStartInfo startInfo, AppHostServerRunControl? runControl)
     {
         // Build a real execution through the production factory so the test exercises the unified
-        // IProcessExecution shutdown ladder rather than a bespoke fake. The options mirror what
+        // IChildProcess shutdown ladder rather than a bespoke fake. The options mirror what
         // DotNetBasedAppHostServerProject.Run wires from the run control.
-        var options = new ProcessInvocationOptions
+        var options = new ChildProcessOptions
         {
-            GracefulShutdownSignaler = runControl?.GracefulShutdownSignaler,
-            ShutdownService = runControl?.ShutdownService,
             // Matches production: the graceful ladder always tree-kills on escalation; this fallback
             // only governs the no-graceful-services path, where Unix force-kills the tree.
             KillEntireProcessTreeOnCancel = !OperatingSystem.IsWindows(),
-        };
+        }.WithGracefulShutdown(runControl?.GracefulShutdownSignaler, runControl?.ShutdownService);
 
-        return new ProcessExecutionFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<ProcessExecutionFactory>.Instance)
-            .CreateExecution(startInfo, options);
+        return new CliChildProcessFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<CliChildProcessFactory>.Instance)
+            .Create(startInfo, options);
     }
 
     private static bool WaitForProcessExit(int pid, TimeSpan timeout)
@@ -662,7 +660,7 @@ public class AppHostServerSessionTests(ITestOutputHelper outputHelper)
             new TestDotNetSdkInstaller(),
             executionContext,
             new TestEnvironment(),
-            new TestProcessExecutionFactory(),
+            new TestChildProcessFactory(),
             new Aspire.Shared.TemporaryStorage(),
             NullLoggerFactory.Instance);
     }
@@ -675,7 +673,7 @@ public class AppHostServerSessionTests(ITestOutputHelper outputHelper)
 
         public AppHostServerRunControl? ReceivedRunControl { get; private set; }
 
-        public IProcessExecution? StartedExecution { get; private set; }
+        public IChildProcess? StartedExecution { get; private set; }
 
         public string GetInstanceIdentifier() => AppDirectoryPath;
 

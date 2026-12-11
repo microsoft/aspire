@@ -114,7 +114,7 @@ public class DotNetBasedAppHostServerChannelResolutionTests(ITestOutputHelper ou
             repoRoot: appPath,
             new TestDotNetCliRunner(),
             packagingService,
-            new TestProcessExecutionFactory(),
+            new TestChildProcessFactory(),
             new TestEnvironment(),
             NullLogger<DotNetBasedAppHostServerProject>.Instance,
             projectModelPath);

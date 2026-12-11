@@ -8,6 +8,7 @@ using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.Acquisition;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
+using Aspire.Shared;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -44,7 +45,7 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
         var runner = new NpmRunner(
             environment,
             new Aspire.Shared.TemporaryStorage(),
-            CreateProcessExecutionFactory(),
+            CreateChildProcessFactory(),
             NullLogger<NpmRunner>.Instance,
             profilingTelemetry);
 
@@ -194,7 +195,7 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
             using var pathExtensionsOverride = OperatingSystem.IsWindows() ? new EnvVarOverride("PATHEXT", ".CMD") : null;
             using var argumentsPathOverride = new EnvVarOverride("NPM_ARGS_FILE", argumentsPath);
             using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-            var runner = new NpmRunner(CreateTestEnvironmentWithProcessPath(), new Aspire.Shared.TemporaryStorage(), CreateProcessExecutionFactory(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
+            var runner = new NpmRunner(CreateTestEnvironmentWithProcessPath(), new Aspire.Shared.TemporaryStorage(), CreateChildProcessFactory(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
             var tarballPath = Path.Combine(tempDirectory.FullName, "playwright-%PATH%! cli.tgz");
 
             var result = await runner.InstallGlobalAsync(tarballPath, TestContext.Current.CancellationToken);
@@ -233,7 +234,7 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
         using var readStdinOverride = new EnvVarOverride("NPM_READ_STDIN", "1");
         using var outputOverride = new EnvVarOverride("NPM_OUTPUT", "13.4.6");
         using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-        var runner = new NpmRunner(CreateTestEnvironmentWithProcessPath(), new Aspire.Shared.TemporaryStorage(), CreateGuardianProcessExecutionFactory(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
+        var runner = new NpmRunner(CreateTestEnvironmentWithProcessPath(), new Aspire.Shared.TemporaryStorage(), CreateGuardianChildProcessFactory(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
 
         var result = await runner.GetLatestVersionAsync(
             "@microsoft/aspire-cli",
@@ -269,7 +270,7 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
             ["PATHEXT"] = ".CMD"
         });
         var processError = new IOException("Underlying process error.");
-        var factory = new TestProcessExecutionFactory
+        var factory = new TestChildProcessFactory
         {
             CreateExecutionFromStartInfoCallback = (_, _) => throw processError
         };
@@ -294,7 +295,7 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
             ["PATHEXT"] = ".CMD"
         });
         var tempError = new UnauthorizedAccessException("Underlying temp directory error.");
-        var factory = new TestProcessExecutionFactory
+        var factory = new TestChildProcessFactory
         {
             CreateExecutionFromStartInfoCallback = (_, _) => throw new InvalidOperationException("npm should not be started.")
         };
@@ -314,7 +315,7 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
         await using var fakeNpm = FakeNpmScript.BuildExitThenHoldOutputOpen(outputHelper, "13.4.6");
         using var environmentScope = fakeNpm.UseEnvironment();
         using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-        var runner = new NpmRunner(CreateTestEnvironmentWithProcessPath(), new Aspire.Shared.TemporaryStorage(), CreateGuardianProcessExecutionFactory(), fakeNpm.Logger, profilingTelemetry);
+        var runner = new NpmRunner(CreateTestEnvironmentWithProcessPath(), new Aspire.Shared.TemporaryStorage(), CreateGuardianChildProcessFactory(), fakeNpm.Logger, profilingTelemetry);
 
         var version = await runner.GetLatestVersionAsync("@microsoft/aspire-cli", TestContext.Current.CancellationToken);
 
@@ -344,7 +345,7 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
             ["PATHEXT"] = ".CMD"
         });
         using var profilingTelemetry = new ProfilingTelemetry(new ConfigurationBuilder().Build());
-        var runner = new NpmRunner(environment, new Aspire.Shared.TemporaryStorage(), CreateGuardianProcessExecutionFactory(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
+        var runner = new NpmRunner(environment, new Aspire.Shared.TemporaryStorage(), CreateGuardianChildProcessFactory(), NullLogger<NpmRunner>.Instance, profilingTelemetry);
 
         var lookup = runner.GetLatestVersionAsync("@microsoft/aspire-cli", cancellationToken);
 
@@ -449,11 +450,11 @@ public class NpmRunnerTests(ITestOutputHelper outputHelper)
         Assert.Equal("1.0.0", version);
     }
 
-    private static ProcessExecutionFactory CreateProcessExecutionFactory() =>
-        new(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<ProcessExecutionFactory>.Instance);
+    private static CliChildProcessFactory CreateChildProcessFactory() =>
+        new(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<CliChildProcessFactory>.Instance);
 
-    private static IProcessExecutionFactory CreateGuardianProcessExecutionFactory() =>
-        TestProcessExecutionFactory.CreateForCliGuardian(new TestEnvironment(), NullLogger<ProcessExecutionFactory>.Instance);
+    private static IChildProcessFactory CreateGuardianChildProcessFactory() =>
+        TestChildProcessFactory.CreateForCliGuardian(new TestEnvironment(), NullLogger<CliChildProcessFactory>.Instance);
 
     private static TestEnvironment CreateTestEnvironmentWithProcessPath() =>
         new(new Dictionary<string, string?>

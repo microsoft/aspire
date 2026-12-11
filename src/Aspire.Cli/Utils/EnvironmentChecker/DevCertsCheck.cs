@@ -1,15 +1,17 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json.Nodes;
 using Aspire.Cli.Certificates;
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Resources;
+using Aspire.Shared;
 using Microsoft.AspNetCore.Certificates.Generation;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Cli.Utils.EnvironmentChecker;
@@ -17,7 +19,7 @@ namespace Aspire.Cli.Utils.EnvironmentChecker;
 /// <summary>
 /// Checks if the HTTPS development certificate is trusted and detects multiple certificates.
 /// </summary>
-internal sealed class DevCertsCheck(ILogger<DevCertsCheck> logger, ICertificateToolRunner certificateToolRunner, IEnvironment environment, IProcessExecutionFactory processExecutionFactory) : IEnvironmentCheck
+internal sealed class DevCertsCheck(ILogger<DevCertsCheck> logger, ICertificateToolRunner certificateToolRunner, IEnvironment environment, IChildProcessFactory childProcessFactory) : IEnvironmentCheck
 {
     internal const string CheckName = "dev-certs";
     internal const string VersionCheckName = "dev-certs-version";
@@ -408,17 +410,12 @@ internal sealed class DevCertsCheck(ILogger<DevCertsCheck> logger, ICertificateT
     private async Task<(bool Success, string Hash)> TryGetOpenSslHashAsync(string openSslPath, string certificateFile, CancellationToken cancellationToken)
     {
         var stdout = new StringBuilder();
-        var workingDirectory = Path.GetDirectoryName(certificateFile) is { } directory
-            ? new DirectoryInfo(directory)
-            : new DirectoryInfo(Directory.GetCurrentDirectory());
-        await using var process = processExecutionFactory.CreateExecution(
-            openSslPath,
-            ["x509", "-hash", "-noout", "-in", certificateFile],
-            env: null,
-            workingDirectory,
-            new ProcessInvocationOptions
+        var workingDirectory = Path.GetDirectoryName(certificateFile) ?? Directory.GetCurrentDirectory();
+        await using var process = childProcessFactory.Create(
+            new ProcessStartInfo(openSslPath, ["x509", "-hash", "-noout", "-in", certificateFile]) { WorkingDirectory = workingDirectory },
+            new ChildProcessOptions
             {
-                SuppressLogging = true,
+                Logger = NullLogger.Instance,
                 StandardOutputCallback = line => stdout.AppendLine(line),
                 StandardErrorCallback = _ => { },
             });
@@ -461,7 +458,7 @@ internal sealed class DevCertsCheck(ILogger<DevCertsCheck> logger, ICertificateT
         }
     }
 
-    private static void TryKillProcess(IProcessExecution process)
+    private static void TryKillProcess(IChildProcess process)
     {
         try
         {

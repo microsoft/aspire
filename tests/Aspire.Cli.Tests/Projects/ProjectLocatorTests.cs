@@ -3753,15 +3753,15 @@ builder.Build().Run();");
 
         using var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
-            options.DotNetCliExecutionFactoryFactory = sp => new TestProcessExecutionFactory
+            options.DotNetCliExecutionFactoryFactory = sp => new TestChildProcessFactory
             {
                 CreateExecutionWithFileNameCallback = (fileName, args, env, workingDirectory, invocationOptions) =>
                 {
                     Assert.Equal("msbuild", args[0]);
                     Assert.Equal(removed.FullName, workingDirectory.FullName);
                     removed.Delete(recursive: true);
-                    return ActivatorUtilities.CreateInstance<ProcessExecutionFactory>(sp)
-                        .CreateExecution(fileName, args, env, workingDirectory, invocationOptions);
+                    return ActivatorUtilities.CreateInstance<CliChildProcessFactory>(sp)
+                        .Create(fileName, args, env, workingDirectory, invocationOptions);
                 }
             };
         }).BuildServiceProvider();

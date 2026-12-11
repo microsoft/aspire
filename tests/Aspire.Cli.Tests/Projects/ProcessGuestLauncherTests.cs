@@ -6,6 +6,7 @@ using Aspire.Cli.DotNet;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
+using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Logging;
 using static Aspire.Cli.Tests.TestServices.ProcessTestHelpers;
@@ -18,20 +19,20 @@ public class ProcessGuestLauncherTests(ITestOutputHelper outputHelper) : IDispos
 
     public void Dispose() => _loggerFactory.Dispose();
 
-    private ProcessGuestLauncher CreateLauncher(IProcessExecutionFactory? processExecutionFactory = null)
+    private ProcessGuestLauncher CreateLauncher(IChildProcessFactory? childProcessFactory = null)
         => new(
             "test",
             _loggerFactory.CreateLogger<ProcessGuestLauncher>(),
             fileLoggerProvider: null,
-            processExecutionFactory: processExecutionFactory ?? TestProcessExecutionFactory.CreateForCliGuardian(
-                new TestEnvironment(), _loggerFactory.CreateLogger<ProcessExecutionFactory>()),
+            childProcessFactory: childProcessFactory ?? TestChildProcessFactory.CreateForCliGuardian(
+                new TestEnvironment(), _loggerFactory.CreateLogger<CliChildProcessFactory>()),
             outputCollectorCreated: null);
 
     [Fact]
     public async Task LaunchAsync_WithIsolatedConsoleForGracefulShutdown_RequestsKillOnParentExit()
     {
-        var executionFactory = new TestProcessExecutionFactory();
-        var launcher = CreateLauncher(executionFactory);
+        var childProcessFactory = new TestChildProcessFactory();
+        var launcher = CreateLauncher(childProcessFactory);
         var options = new GuestLaunchOptions(IsolateConsoleForGracefulShutdown: true);
 
         var (exitCode, _) = await launcher.LaunchAsync(
@@ -44,8 +45,8 @@ public class ProcessGuestLauncherTests(ITestOutputHelper outputHelper) : IDispos
             CancellationToken.None);
 
         Assert.Equal(0, exitCode);
-        Assert.True(executionFactory.LastProcessInvocationOptions?.IsolateConsole);
-        Assert.True(executionFactory.LastProcessInvocationOptions?.KillOnParentExit);
+        Assert.True(childProcessFactory.LastOptions?.IsolateConsole);
+        Assert.True(childProcessFactory.LastOptions?.KillOnParentExit);
     }
 
     [Fact]

@@ -48,7 +48,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
     private readonly IAppHostServerProjectFactory _appHostServerProjectFactory;
     private readonly ICertificateService _certificateService;
     private readonly IDotNetCliRunner _runner;
-    private readonly IProcessExecutionFactory _processExecutionFactory;
+    private readonly IChildProcessFactory _childProcessFactory;
     private readonly IPackagingService _packagingService;
     private readonly IConfiguration _configuration;
     private readonly IFeatures _features;
@@ -83,7 +83,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         IAppHostServerProjectFactory appHostServerProjectFactory,
         ICertificateService certificateService,
         IDotNetCliRunner runner,
-        IProcessExecutionFactory processExecutionFactory,
+        IChildProcessFactory childProcessFactory,
         IPackagingService packagingService,
         IConfiguration configuration,
         IFeatures features,
@@ -106,7 +106,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         _appHostServerProjectFactory = appHostServerProjectFactory;
         _certificateService = certificateService;
         _runner = runner;
-        _processExecutionFactory = processExecutionFactory;
+        _childProcessFactory = childProcessFactory;
         _packagingService = packagingService;
         _configuration = configuration;
         _features = features;
@@ -1188,9 +1188,9 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         {
             var exitCodePath = Path.Combine(resultDirectory.FullName, "exit-code");
             var startInfo = NpmRunner.CreateNpmProcessStartInfo(npmPath, ["install"], hostDir, _environment, null);
-            await using var execution = _processExecutionFactory.CreateExecution(
+            await using var execution = _childProcessFactory.Create(
                 startInfo,
-                new ProcessInvocationOptions
+                new ChildProcessOptions
                 {
                     Lifetime = ChildProcessLifetime.OwnedTree,
                     CompletionPath = exitCodePath,
@@ -2668,7 +2668,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 _logger,
                 _environment,
                 _profilingTelemetry,
-                _processExecutionFactory,
+                _childProcessFactory,
                 _fileLoggerProvider,
                 installDependencies);
 

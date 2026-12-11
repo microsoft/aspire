@@ -54,8 +54,9 @@ internal sealed class IntegrationHostProcessLauncher(
             logger.LogInformation(
                 "Launching integration host '{Name}' [{Language}]: {Command} (entry: {EntryPoint}, cwd: {Directory}).",
                 descriptor.PackageName, descriptor.Language, command, descriptor.HostEntryPoint, startInfo.WorkingDirectory);
-            var execution = processFactory.Create(startInfo, logger, new ChildProcessOptions
+            var execution = processFactory.Create(startInfo, new ChildProcessOptions
             {
+                Logger = logger,
                 Lifetime = ChildProcessLifetime.OwnedTree,
                 TemporaryStorage = temporaryStorage,
                 TimeProvider = timeProvider,
@@ -63,7 +64,7 @@ internal sealed class IntegrationHostProcessLauncher(
                 OutputDrainIdleTimeout = configuration.OutputDrainIdleTimeout,
                 StandardOutputCallback = line => logger.LogInformation("IntegrationHost[{Name}]: {Line}", descriptor.PackageName, line),
                 StandardErrorCallback = line => logger.LogWarning("IntegrationHost[{Name}]: {Line}", descriptor.PackageName, line)
-            }, OperatingSystem.IsWindows());
+            });
             try
             {
                 if (!await execution.StartAsync(cancellationToken).ConfigureAwait(false))

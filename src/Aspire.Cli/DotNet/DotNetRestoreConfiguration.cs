@@ -53,7 +53,7 @@ internal static class DotNetRestoreConfiguration
             // Restore targets collect package references and can run legacy SDK validation
             // before the updater has repaired the project. Inspect policy through evaluation only.
             targets: [],
-            new ProcessInvocationOptions
+            new DotNetCliOptions
             {
                 // File-based build otherwise performs implicit restore before property evaluation.
                 // A global property prevents project imports from overriding NuGet's

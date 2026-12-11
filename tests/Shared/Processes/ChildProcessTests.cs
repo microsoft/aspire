@@ -3,6 +3,7 @@
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Pipes;
 using Aspire.TestUtilities;
 using Microsoft.AspNetCore.InternalTesting;
@@ -231,6 +232,28 @@ public class ChildProcessTests(ProcessTestFixture fixture)
                 Assert.Equal(0, await rootExit.WaitAsync(TimeSpan.FromSeconds(30)));
             }
         }));
+    }
+
+    [Fact]
+    public async Task OwnedTree_DecodesRuntimeOutputWithCallerEncoding()
+    {
+        // The runtime writes UTF-8 "é" through the guardian's inherited pipe. Latin-1 decodes those
+        // two bytes as "Ã©", whereas the platform default would decode "é", so this distinguishes a
+        // propagated encoding from the default on every OS.
+        var startInfo = fixture.CreateStartInfo("utf8");
+        startInfo.StandardOutputEncoding = System.Text.Encoding.Latin1;
+        var stdout = new ConcurrentQueue<string>();
+        await using var process = ProcessTestFixture.CreateProcess(startInfo, new ChildProcessOptions
+        {
+            Lifetime = ChildProcessLifetime.OwnedTree,
+            TemporaryStorage = TestTemporaryStorage.Create(),
+            CreateSupervisorStartInfo = fixture.CreateSupervisorStartInfo,
+            StandardOutputCallback = stdout.Enqueue
+        });
+        await process.StartAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, await process.WaitForExitAsync(TestContext.Current.CancellationToken).DefaultTimeout());
+        Assert.Equal(["\u00c3\u00a9"], stdout);
     }
 
     [Theory]
@@ -570,6 +593,395 @@ public class ChildProcessTests(ProcessTestFixture fixture)
         Assert.Equal(LogLevel.Error, entry.LogLevel);
         await process.DisposeAsync();
         await ProcessTestFixture.AssertExitedAsync(identity);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WaitForExitAsync_DataCallbacksReceiveExactBytesWhileInputIsWritten(bool standardErrorAsLines)
+    {
+        // Larger than any pipe buffer, so the child cannot finish echoing unless input is written
+        // concurrently with output reads. Every byte value appears, including NUL, CR, and LF, and
+        // the payload does not end with a newline.
+        var payload = Enumerable.Range(0, 1024 * 1024).Select(static i => (byte)(i % 251)).ToArray();
+        var stdout = new MemoryStream();
+        var stderr = new MemoryStream();
+        var stderrLines = new List<string>();
+        await using var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("echo"), new ChildProcessOptions
+        {
+            StandardInput = payload,
+            StandardOutputDataCallback = data => stdout.Write(data),
+            StandardErrorDataCallback = standardErrorAsLines ? null : data => stderr.Write(data),
+            StandardErrorCallback = standardErrorAsLines ? stderrLines.Add : null
+        });
+        await process.StartAsync(TestContext.Current.CancellationToken);
+
+        var exitCode = await process.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal(payload, stdout.ToArray());
+        if (standardErrorAsLines)
+        {
+            Assert.Equal(["\0err", "", "tail"], stderrLines);
+        }
+        else
+        {
+            Assert.Equal("\0err\r\n\rtail"u8.ToArray(), stderr.ToArray());
+        }
+    }
+
+    [Fact]
+    public async Task WaitForExitAsync_ThrowingDataCallbackSerializesAndStillDrainsBothStreams()
+    {
+        var stdout = new MemoryStream();
+        var stderr = new MemoryStream();
+        var activeCallbacks = 0;
+        var maxConcurrentCallbacks = 0;
+        var stdoutChunks = 0;
+
+        void EnterCallback()
+        {
+            var current = Interlocked.Increment(ref activeCallbacks);
+            int observed;
+            do
+            {
+                observed = Volatile.Read(ref maxConcurrentCallbacks);
+            }
+            while (current > observed && Interlocked.CompareExchange(ref maxConcurrentCallbacks, current, observed) != observed);
+        }
+
+        await using var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("output", "17"), new ChildProcessOptions
+        {
+            TimeProvider = new FakeTimeProvider(),
+            StandardOutputDataCallback = data =>
+            {
+                EnterCallback();
+                try
+                {
+                    stdout.Write(data);
+                    if (Interlocked.Increment(ref stdoutChunks) == 1)
+                    {
+                        throw new InvalidOperationException("Test data callback failure.");
+                    }
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref activeCallbacks);
+                }
+            },
+            StandardErrorDataCallback = data =>
+            {
+                EnterCallback();
+                try
+                {
+                    stderr.Write(data);
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref activeCallbacks);
+                }
+            }
+        });
+        await process.StartAsync(TestContext.Current.CancellationToken);
+
+        var exitCode = await process.WaitForExitAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+
+        Assert.Equal(17, exitCode);
+        Assert.Equal(1, maxConcurrentCallbacks);
+        var stdoutLines = System.Text.Encoding.UTF8.GetString(stdout.ToArray())
+            .Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries);
+        var stderrLines = System.Text.Encoding.UTF8.GetString(stderr.ToArray())
+            .Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal([$"runtime:{ProcessTestFixture.RuntimeMajor}", "stdin:0", .. Enumerable.Range(0, 256).Select(i => $"stdout:{i}")], stdoutLines);
+        Assert.Equal(Enumerable.Range(0, 256).Select(i => $"stderr:{i}"), stderrLines);
+    }
+
+    [Theory]
+    [InlineData(100, false)]
+    [InlineData(1_000_000, true)]
+    public async Task WaitForExitAsync_StandardOutputLimitAppliesWhenStandardErrorIsData(int limit, bool fits)
+    {
+        var stdout = new ConcurrentQueue<string>();
+        var stderr = new MemoryStream();
+        await using var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("output", "0"), new ChildProcessOptions
+        {
+            StandardOutputCharacterLimit = limit,
+            StandardOutputCallback = stdout.Enqueue,
+            StandardErrorDataCallback = data => stderr.Write(data)
+        });
+        await process.StartAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, await process.WaitForExitAsync(TestContext.Current.CancellationToken).DefaultTimeout());
+
+        Assert.Equal(fits, process.HasDrainedOutput);
+        // Oversized stdout forwards no prefix that could be mistaken for a complete result.
+        Assert.Equal(fits ? [$"runtime:{ProcessTestFixture.RuntimeMajor}", "stdin:0", .. Enumerable.Range(0, 256).Select(i => $"stdout:{i}")] : [], stdout.ToArray());
+        Assert.Equal(Enumerable.Range(0, 256).Select(i => $"stderr:{i}"),
+            System.Text.Encoding.UTF8.GetString(stderr.ToArray()).Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [Fact]
+    public async Task WaitForExitAsync_DiscardsStandardErrorWhenStandardOutputIsData()
+    {
+        var sink = new TestSink();
+        var stdout = new MemoryStream();
+        await using var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("output", "0"),
+            new TestLogger("discarded stderr", sink, enabled: true),
+            new ChildProcessOptions
+            {
+                DiscardStandardError = true,
+                StandardOutputDataCallback = data => stdout.Write(data)
+            });
+        await process.StartAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, await process.WaitForExitAsync(TestContext.Current.CancellationToken).DefaultTimeout());
+
+        Assert.True(process.HasDrainedOutput);
+        Assert.Equal([$"runtime:{ProcessTestFixture.RuntimeMajor}", "stdin:0", .. Enumerable.Range(0, 256).Select(i => $"stdout:{i}")],
+            System.Text.Encoding.UTF8.GetString(stdout.ToArray()).Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries));
+        // Trace logging is enabled, so a decoded stderr line would have been logged next to the stdout byte counts.
+        var traces = sink.Writes.Where(write => write.LogLevel == LogLevel.Trace).Select(write => write.Message).ToArray();
+        Assert.NotEmpty(traces);
+        Assert.All(traces, message => Assert.Matches(@"\(\d+\) stdout: \d+ bytes$", message));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    public async Task WaitForExitAsync_AbandonsInputHeldOpenByDescendantAndDisposesWithoutSecondWait(int exitCode)
+    {
+        using var readiness = new ProcessTestReadiness();
+        var process = ProcessTestFixture.CreateProcess(
+            fixture.CreateStartInfo("hold-stdin", readiness.Name, exitCode.ToString(CultureInfo.InvariantCulture)),
+            new ChildProcessOptions
+            {
+                OutputDrainIdleTimeout = TimeSpan.FromMilliseconds(200),
+                TerminationTimeout = TimeSpan.FromSeconds(2),
+                // Larger than any pipe buffer, so the write blocks while the descendant holds stdin open.
+                StandardInput = new byte[8 * 1024 * 1024]
+            });
+        await process.StartAsync(TestContext.Current.CancellationToken);
+        var identities = await readiness.ReadTreeAsync();
+        try
+        {
+            Assert.Equal(exitCode, await process.WaitForExitAsync(TestContext.Current.CancellationToken).DefaultTimeout());
+
+            await process.DisposeAsync().AsTask().DefaultTimeout();
+        }
+        finally
+        {
+            await process.DisposeAsync();
+            foreach (var identity in identities)
+            {
+                ProcessTestFixture.KillIfRunning(identity);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task Shutdown_StopsBlockedStandardInputWriteAndCleansUpChild(bool dispose, bool descendantHoldsPipe)
+    {
+        using var readiness = new ProcessTestReadiness();
+        using var cancellation = new CancellationTokenSource();
+        var process = ProcessTestFixture.CreateProcess(
+            fixture.CreateStartInfo(descendantHoldsPipe ? "tree" : "wait", readiness.Name),
+            new ChildProcessOptions
+            {
+                OutputDrainIdleTimeout = descendantHoldsPipe ? TimeSpan.FromMilliseconds(200) : TimeSpan.FromMinutes(5),
+                TerminationTimeout = TimeSpan.FromSeconds(2),
+                KillEntireProcessTreeOnCancel = !descendantHoldsPipe,
+                // Larger than any pipe buffer, so WriteStandardInputAsync is blocked while the child runs.
+                StandardInput = new byte[8 * 1024 * 1024]
+            });
+        await process.StartAsync(TestContext.Current.CancellationToken);
+        ProcessTestIdentity[] identities = descendantHoldsPipe
+            ? await readiness.ReadTreeAsync()
+            : [await readiness.ReadTargetAsync()];
+        try
+        {
+            cancellation.Cancel();
+            if (dispose)
+            {
+                await process.DisposeAsync().AsTask().DefaultTimeout();
+            }
+            else
+            {
+                var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                    () => process.WaitForExitAsync(cancellation.Token)).DefaultTimeout();
+                Assert.Equal(cancellation.Token, exception.CancellationToken);
+                await process.DisposeAsync().AsTask().DefaultTimeout();
+            }
+
+            await ProcessTestFixture.AssertExitedAsync(identities[0]);
+        }
+        finally
+        {
+            await process.DisposeAsync();
+            foreach (var identity in identities)
+            {
+                ProcessTestFixture.KillIfRunning(identity);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public async Task WaitForExitAsync_UnreadInputReturnsExitCode(int exitCode)
+    {
+        await using var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("exit", exitCode.ToString(CultureInfo.InvariantCulture)), new ChildProcessOptions
+        {
+            // Larger than any pipe buffer, so the write fails with a broken pipe once the child exits.
+            StandardInput = new byte[8 * 1024 * 1024]
+        });
+        await process.StartAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(exitCode, await process.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30)));
+    }
+
+    [Fact]
+    public async Task WaitForExitAsync_CancellationEndsInputGraceAfterRootExit()
+    {
+        using var readiness = new ProcessTestReadiness();
+        using var cancellation = new CancellationTokenSource();
+        var process = ProcessTestFixture.CreateProcess(
+            fixture.CreateStartInfo("hold-stdin", readiness.Name, "0"),
+            new ChildProcessOptions
+            {
+                // Long enough that only cancellation can end the input grace within the test timeout.
+                OutputDrainIdleTimeout = TimeSpan.FromMinutes(5),
+                TerminationTimeout = TimeSpan.FromSeconds(2),
+                // Larger than any pipe buffer, so the write blocks while the descendant holds stdin open.
+                StandardInput = new byte[8 * 1024 * 1024]
+            });
+        await process.StartAsync(TestContext.Current.CancellationToken);
+        var identities = await readiness.ReadTreeAsync();
+        try
+        {
+            Assert.Equal(0, await process.WaitForRootExitAsync(TestContext.Current.CancellationToken).DefaultTimeout());
+
+            var exit = process.WaitForExitAsync(cancellation.Token);
+            cancellation.CancelAfter(TimeSpan.FromMilliseconds(200));
+
+            Assert.Equal(0, await exit.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+
+            // Release the inherited pipes so disposal's own output drain reaches EOF.
+            foreach (var identity in identities)
+            {
+                ProcessTestFixture.KillIfRunning(identity);
+            }
+            await process.DisposeAsync().AsTask().DefaultTimeout();
+        }
+        finally
+        {
+            await process.DisposeAsync();
+            foreach (var identity in identities)
+            {
+                ProcessTestFixture.KillIfRunning(identity);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(false, 1024)]
+    [InlineData(true, null)]
+    public async Task DisposeAsync_StopsReadingOutputHeldOpenByDescendant(bool readAsData, int? characterLimit)
+    {
+        using var readiness = new ProcessTestReadiness();
+        using var writeRequest = new NamedPipeServerStream($"{readiness.Name}-cleanup", PipeDirection.Out, 1,
+            PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        var resultPath = Path.Combine(fixture.CreateDirectory().FullName, "write-result");
+        var output = new ConcurrentQueue<string>();
+        var holderReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnOutput(string text)
+        {
+            output.Enqueue(text);
+            if (text.StartsWith("holder:ready", StringComparison.Ordinal))
+            {
+                holderReady.TrySetResult();
+            }
+        }
+        var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("hold-pipe", readiness.Name, resultPath), new ChildProcessOptions
+        {
+            // The descendant keeps stdout open, so draining ends at this idle budget rather than EOF.
+            OutputDrainIdleTimeout = TimeSpan.FromMilliseconds(200),
+            StandardOutputCharacterLimit = characterLimit,
+            StandardOutputCallback = readAsData ? null : OnOutput,
+            StandardOutputDataCallback = readAsData ? data => OnOutput(System.Text.Encoding.UTF8.GetString(data)) : null
+        });
+        await process.StartAsync(TestContext.Current.CancellationToken);
+        var identities = await readiness.ReadTreeAsync();
+        try
+        {
+            // pipe-holder writes "holder:ready\n" before connecting to the control pipe; character-limited
+            // capture withholds stdout until EOF, so wait for the pipe connection in that mode.
+            var holderConnected = writeRequest.WaitForConnectionAsync(TestContext.Current.CancellationToken);
+            if (characterLimit is null)
+            {
+                await holderReady.Task.DefaultTimeout();
+            }
+            else
+            {
+                await holderConnected.DefaultTimeout();
+            }
+
+            Assert.Equal(0, await process.WaitForExitAsync(TestContext.Current.CancellationToken).DefaultTimeout());
+            Assert.False(process.HasDrainedOutput);
+
+            await process.DisposeAsync().AsTask().DefaultTimeout();
+            Assert.False(process.HasDrainedOutput);
+
+            // Disposal must close this end of the pipe: a later write by the descendant fails
+            // rather than being read and delivered to a callback after disposal returned.
+            await holderConnected.DefaultTimeout();
+            await writeRequest.WriteAsync("write\n"u8.ToArray(), TestContext.Current.CancellationToken);
+            await writeRequest.FlushAsync(TestContext.Current.CancellationToken);
+            using var resultTimeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            resultTimeout.CancelAfter(TestConstants.LongTimeoutTimeSpan);
+            while (!File.Exists(resultPath) || new FileInfo(resultPath).Length == 0)
+            {
+                await Task.Delay(50, resultTimeout.Token);
+            }
+            Assert.Equal("broken", await File.ReadAllTextAsync(resultPath, TestContext.Current.CancellationToken));
+            Assert.Equal(characterLimit is not null ? [] : [readAsData ? "holder:ready\n" : "holder:ready"], output);
+        }
+        finally
+        {
+            await process.DisposeAsync();
+            foreach (var identity in identities)
+            {
+                ProcessTestFixture.KillIfRunning(identity);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("both-stdout-modes")]
+    [InlineData("both-stderr-modes")]
+    [InlineData("detached-streams")]
+    [InlineData("owned-stderr-data")]
+    [InlineData("owned-stdin")]
+    [InlineData("limited-stdout-data")]
+    [InlineData("discarded-stderr-read")]
+    public void Constructor_RejectsUnsupportedStreamOptions(string scenario)
+    {
+        var options = scenario switch
+        {
+            "both-stdout-modes" => new ChildProcessOptions { StandardOutputCallback = _ => { }, StandardOutputDataCallback = _ => { } },
+            "both-stderr-modes" => new ChildProcessOptions { StandardErrorCallback = _ => { }, StandardErrorDataCallback = _ => { } },
+            "detached-streams" => new ChildProcessOptions { Detached = true, StandardOutputDataCallback = _ => { } },
+            "owned-stderr-data" => new ChildProcessOptions { Lifetime = ChildProcessLifetime.OwnedTree, CompletionPath = "exit-code", StandardErrorDataCallback = _ => { } },
+            "limited-stdout-data" => new ChildProcessOptions { StandardOutputCharacterLimit = 16, StandardOutputDataCallback = _ => { } },
+            "discarded-stderr-read" => new ChildProcessOptions { DiscardStandardError = true, StandardErrorCallback = _ => { } },
+            _ => new ChildProcessOptions { Lifetime = ChildProcessLifetime.OwnedTree, CompletionPath = "exit-code", StandardInput = new byte[1] }
+        };
+
+        Assert.Throws<ArgumentException>(() => ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("exit", "0"), options));
     }
 
 #if NET11_0_OR_GREATER

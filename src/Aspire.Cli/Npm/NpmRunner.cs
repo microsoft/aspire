@@ -4,11 +4,11 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Telemetry;
 using Aspire.Shared;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Win32.SafeHandles;
 using Semver;
 
@@ -17,7 +17,7 @@ namespace Aspire.Cli.Npm;
 /// <summary>
 /// Runs npm CLI commands for package management operations.
 /// </summary>
-internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temporaryStorage, IProcessExecutionFactory processExecutionFactory, ILogger<NpmRunner> logger, ProfilingTelemetry profilingTelemetry) : INpmRunner
+internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temporaryStorage, IChildProcessFactory childProcessFactory, ILogger<NpmRunner> logger, ProfilingTelemetry profilingTelemetry) : INpmRunner
 {
     /// <summary>
     /// The canonical public npm registry URL. Commands that resolve, pack, or install
@@ -100,9 +100,9 @@ internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temp
                 // The factory gives npm a null stdin and force-kills it when the timeout cancels the
                 // wait. Stderr can include configured registry details, so it is discarded and the
                 // factory's own output logging is suppressed.
-                await using var execution = processExecutionFactory.CreateExecution(
+                await using var execution = childProcessFactory.Create(
                     startInfo,
-                    new ProcessInvocationOptions
+                    new ChildProcessOptions
                     {
                         StandardOutputCallback = line =>
                         {
@@ -117,7 +117,7 @@ internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temp
                         },
                         StandardOutputCharacterLimit = MetadataOutputCharacterLimit,
                         DiscardStandardError = true,
-                        SuppressLogging = true,
+                        Logger = NullLogger.Instance,
                         // Contain descendants before launch so cleanup works even after npm exits.
                         Lifetime = ChildProcessLifetime.OwnedTree,
                         OutputDrainIdleTimeout = TimeSpan.FromSeconds(3)

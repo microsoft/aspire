@@ -3,11 +3,11 @@
 
 using System.ComponentModel;
 using System.Text.RegularExpressions;
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils.EnvironmentChecker;
+using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Logging;
 
@@ -413,7 +413,7 @@ public sealed class GoAppHostToolingCheckTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task RunProbeAsync_ReturnsStandardOutput_WhenGoSucceeds()
     {
-        var processExecutionFactory = new TestProcessExecutionFactory
+        var childProcessFactory = new TestChildProcessFactory
         {
             AttemptCallback = (_, options) =>
             {
@@ -423,10 +423,10 @@ public sealed class GoAppHostToolingCheckTests(ITestOutputHelper outputHelper)
             }
         };
 
-        var output = await RunVersionProbeAsync(processExecutionFactory, new CapturingLogger<GoAppHostToolingCheck>());
+        var output = await RunVersionProbeAsync(childProcessFactory, new CapturingLogger<GoAppHostToolingCheck>());
 
         Assert.Equal($"go version go1.26.1 windows/amd64{Environment.NewLine}", output);
-        var execution = Assert.IsType<TestProcessExecution>(Assert.Single(processExecutionFactory.CreatedExecutions));
+        var execution = Assert.IsType<TestChildProcess>(Assert.Single(childProcessFactory.CreatedExecutions));
         Assert.Equal("/usr/bin/go", execution.FileName);
         Assert.Equal(["version"], execution.Arguments);
         Assert.Equal("local", execution.EnvironmentVariables["GOTOOLCHAIN"]);
@@ -436,7 +436,7 @@ public sealed class GoAppHostToolingCheckTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task RunProbeAsync_ReturnsNullAndLogsStandardError_WhenGoFails()
     {
-        var processExecutionFactory = new TestProcessExecutionFactory
+        var childProcessFactory = new TestChildProcessFactory
         {
             AttemptCallback = (_, options) =>
             {
@@ -446,7 +446,7 @@ public sealed class GoAppHostToolingCheckTests(ITestOutputHelper outputHelper)
         };
         var logger = new CapturingLogger<GoAppHostToolingCheck>();
 
-        var output = await RunVersionProbeAsync(processExecutionFactory, logger);
+        var output = await RunVersionProbeAsync(childProcessFactory, logger);
 
         Assert.Null(output);
         var entry = Assert.Single(logger.Entries);
@@ -457,9 +457,9 @@ public sealed class GoAppHostToolingCheckTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task RunProbeAsync_ReturnsNull_WhenGoDoesNotStart()
     {
-        var processExecutionFactory = CreateProbeFactory(startReturnValue: false);
+        var childProcessFactory = CreateProbeFactory(startReturnValue: false);
 
-        var output = await RunVersionProbeAsync(processExecutionFactory, new CapturingLogger<GoAppHostToolingCheck>());
+        var output = await RunVersionProbeAsync(childProcessFactory, new CapturingLogger<GoAppHostToolingCheck>());
 
         Assert.Null(output);
     }
@@ -471,10 +471,10 @@ public sealed class GoAppHostToolingCheckTests(ITestOutputHelper outputHelper)
     public async Task RunProbeAsync_ReturnsNullAndLogs_WhenGoCannotBeStarted(Type exceptionType)
     {
         var exception = (Exception)Activator.CreateInstance(exceptionType, "go could not be started")!;
-        var processExecutionFactory = CreateProbeFactory(startException: exception);
+        var childProcessFactory = CreateProbeFactory(startException: exception);
         var logger = new CapturingLogger<GoAppHostToolingCheck>();
 
-        var output = await RunVersionProbeAsync(processExecutionFactory, logger);
+        var output = await RunVersionProbeAsync(childProcessFactory, logger);
 
         Assert.Null(output);
         var entry = Assert.Single(logger.Entries);
@@ -485,20 +485,20 @@ public sealed class GoAppHostToolingCheckTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task RunProbeAsync_ReturnsNullAndLogs_WhenGoOutlastsTimeout()
     {
-        var processExecutionFactory = CreateProbeFactory(waitForExitAsyncCallback: async (_, cancellationToken) =>
+        var childProcessFactory = CreateProbeFactory(waitForExitAsyncCallback: async (_, cancellationToken) =>
         {
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             return 0;
         });
         var logger = new CapturingLogger<GoAppHostToolingCheck>();
 
-        var output = await RunVersionProbeAsync(processExecutionFactory, logger, timeout: TimeSpan.FromMilliseconds(100));
+        var output = await RunVersionProbeAsync(childProcessFactory, logger, timeout: TimeSpan.FromMilliseconds(100));
 
         Assert.Null(output);
         var entry = Assert.Single(logger.Entries);
         Assert.Equal(LogLevel.Debug, entry.Level);
         Assert.Equal("'go version' timed out after 0.1s.", entry.Message);
-        var execution = Assert.IsType<TestProcessExecution>(Assert.Single(processExecutionFactory.CreatedExecutions));
+        var execution = Assert.IsType<TestChildProcess>(Assert.Single(childProcessFactory.CreatedExecutions));
         Assert.Equal(1, execution.DisposeCount);
     }
 
@@ -506,7 +506,7 @@ public sealed class GoAppHostToolingCheckTests(ITestOutputHelper outputHelper)
     public async Task RunProbeAsync_PropagatesCancellation_WhenCallerCancels()
     {
         using var cts = new CancellationTokenSource();
-        var processExecutionFactory = CreateProbeFactory(waitForExitAsyncCallback: async (_, cancellationToken) =>
+        var childProcessFactory = CreateProbeFactory(waitForExitAsyncCallback: async (_, cancellationToken) =>
         {
             await cts.CancelAsync();
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
@@ -514,10 +514,10 @@ public sealed class GoAppHostToolingCheckTests(ITestOutputHelper outputHelper)
         });
         var logger = new CapturingLogger<GoAppHostToolingCheck>();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => RunVersionProbeAsync(processExecutionFactory, logger, cancellationToken: cts.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => RunVersionProbeAsync(childProcessFactory, logger, cancellationToken: cts.Token));
 
         Assert.Empty(logger.Entries);
-        var execution = Assert.IsType<TestProcessExecution>(Assert.Single(processExecutionFactory.CreatedExecutions));
+        var execution = Assert.IsType<TestChildProcess>(Assert.Single(childProcessFactory.CreatedExecutions));
         Assert.Equal(1, execution.DisposeCount);
     }
 
@@ -592,26 +592,26 @@ public sealed class GoAppHostToolingCheckTests(ITestOutputHelper outputHelper)
     }
 
     private static Task<string?> RunVersionProbeAsync(
-        TestProcessExecutionFactory processExecutionFactory,
+        TestChildProcessFactory childProcessFactory,
         CapturingLogger<GoAppHostToolingCheck> logger,
         TimeSpan? timeout = null,
         CancellationToken cancellationToken = default) =>
         GoAppHostToolingCheck.RunProbeAsync(
-            processExecutionFactory,
+            childProcessFactory,
             GoAppHostToolingCheck.CreateVersionProbeStartInfo("/usr/bin/go"),
             timeout ?? TimeSpan.FromMinutes(1),
             logger,
             cancellationToken).DefaultTimeout();
 
     // Scenarios that need to control how the fake process starts or waits; the default attempt callback is never used.
-    private static TestProcessExecutionFactory CreateProbeFactory(
+    private static TestChildProcessFactory CreateProbeFactory(
         bool startReturnValue = true,
         Exception? startException = null,
-        Func<ProcessInvocationOptions, CancellationToken, Task<int>>? waitForExitAsyncCallback = null) =>
+        Func<ChildProcessOptions, CancellationToken, Task<int>>? waitForExitAsyncCallback = null) =>
         new()
         {
             CreateExecutionWithFileNameCallback = (fileName, args, env, workingDirectory, options) =>
-                new TestProcessExecution(fileName, args, env, options, (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
+                new TestChildProcess(fileName, args, env, options, (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
                 {
                     StartReturnValue = startReturnValue,
                     StartException = startException,
