@@ -34,10 +34,11 @@ steps:
       artifact: ${{ parameters.nativeArchiveArtifactName }}
       itemPattern: '**/microsoft-aspire-cli*.tgz'
       targetPath: '$(Pipeline.Workspace)/npm-packages'
-  - task: NodeTool@0
+  # Use the agent's Node 24 task handler while keeping Node 22 for npm validation.
+  - task: UseNode@1
     displayName: 🟣Install Node.js
     inputs:
-      versionSpec: '22.x'
+      version: '22.x'
   - template: /eng/pipelines/templates/prepare-npm-cli-packages.yml@self
     parameters:
       npmPackagesDir: $(Pipeline.Workspace)/npm-packages
