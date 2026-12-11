@@ -1840,6 +1840,83 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
 
     private const string TestTimestamp = "2000-12-29T20:59:59.0000000Z";
 
+    private static readonly DateTimeOffset s_logStart = new(2000, 12, 29, 20, 59, 59, TimeSpan.Zero);
+
+    private static AuxiliaryBackchannelRpcTarget CreateRpcTarget(DistributedApplication app)
+    {
+        return new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services);
+    }
+
+    // ResourceLoggerService prefixes each line with its timestamp, for example:
+    //   2000-12-29T21:00:00.0000000Z def starting
+    private static string StripTimestamp(string content) => content[(content.IndexOf(' ') + 1)..];
+
+    private static void AssertLogLine(string expectedResourceName, string expectedText, ResourceLogLine log)
+    {
+        Assert.Equal(expectedResourceName, log.ResourceName);
+        Assert.Equal(expectedText, StripTimestamp(log.Content));
+    }
+
+    private static async Task<List<ResourceLogBatch>> CollectBatchesAsync(IAsyncEnumerable<ResourceLogBatch> batches)
+    {
+        var result = new List<ResourceLogBatch>();
+        await foreach (var batch in batches.WithCancellation(CancellationToken.None))
+        {
+            result.Add(batch);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Starts an app whose resource has two replicas with interleaved logs. Each replica's lines are written in one go,
+    /// so the order they are stored in doesn't match the order of their timestamps:
+    /// <code>
+    /// +1s def starting
+    /// +2s abc ready
+    /// +3s def failed: connection refused
+    /// +4s abc request 1
+    /// +5s def retry
+    /// +6s abc request 2
+    /// </code>
+    /// </summary>
+    private async Task<ReplicatedLogsApp> StartReplicatedLogsAppAsync()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        builder.AddResource(new CustomResource("myresource")).WithAnnotation(new DcpInstancesAnnotation([
+            new DcpInstance("myresource-abc123", "abc123", 0),
+            new DcpInstance("myresource-def456", "def456", 1)
+        ]));
+
+        var app = builder.Build();
+        var resourceLoggerService = app.Services.GetRequiredService<ResourceLoggerService>();
+        var time = new SettableTimeProvider();
+        resourceLoggerService.TimeProvider = time;
+
+        await app.StartAsync().DefaultTimeout();
+
+        void WriteLogs(string resourceName, params (int Seconds, string Text)[] lines)
+        {
+            var logger = resourceLoggerService.GetLogger(resourceName);
+            foreach (var (seconds, text) in lines)
+            {
+                time.UtcNow = s_logStart.AddSeconds(seconds);
+                logger.LogInformation("{Text}", text);
+            }
+
+            resourceLoggerService.Complete(resourceName);
+        }
+
+        WriteLogs("myresource-abc123", (2, "abc ready"), (4, "abc request 1"), (6, "abc request 2"));
+        WriteLogs("myresource-def456", (1, "def starting"), (3, "def failed: connection refused"), (5, "def retry"));
+
+        return new ReplicatedLogsApp(builder, app, CreateRpcTarget(app));
+    }
+
     [Fact]
     public async Task GetResourceLogsAsync_ReturnsLogs_ForSingleResource()
     {
@@ -2088,7 +2165,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task GetConsoleLogsAsync_DoesNotApplyTailAcrossMultipleResources()
+    public async Task GetConsoleLogsAsync_AppliesTailAcrossMultipleResources()
     {
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
 
@@ -2098,23 +2175,23 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         using var app = builder.Build();
 
         var resourceLoggerService = app.Services.GetRequiredService<ResourceLoggerService>();
-        resourceLoggerService.TimeProvider = new FixedTimeProvider();
+        var time = new SettableTimeProvider();
+        resourceLoggerService.TimeProvider = time;
 
         await app.StartAsync().DefaultTimeout();
 
-        var logger1 = resourceLoggerService.GetLogger("resource1");
-        logger1.LogInformation("resource1 log");
-        resourceLoggerService.Complete("resource1");
-
+        // resource2 is written first but logs later, so the tail is chosen by timestamp, not by arrival order.
         var logger2 = resourceLoggerService.GetLogger("resource2");
+        time.UtcNow = s_logStart.AddSeconds(2);
         logger2.LogInformation("resource2 log");
         resourceLoggerService.Complete("resource2");
 
-        var target = new AuxiliaryBackchannelRpcTarget(
-            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
-            app.Services.GetRequiredService<IConfiguration>(),
-            app.Services.GetRequiredService<ProfilingTelemetry>(),
-            app.Services);
+        var logger1 = resourceLoggerService.GetLogger("resource1");
+        time.UtcNow = s_logStart.AddSeconds(1);
+        logger1.LogInformation("resource1 log");
+        resourceLoggerService.Complete("resource1");
+
+        var target = CreateRpcTarget(app);
 
         var logs = new List<ResourceLogLine>();
         await foreach (var logLine in target.GetConsoleLogsAsync(new GetConsoleLogsRequest
@@ -2126,11 +2203,261 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
             logs.Add(logLine);
         }
 
-        Assert.Equal(2, logs.Count);
-        Assert.Contains(logs, log => log.ResourceName == "resource1");
-        Assert.Contains(logs, log => log.ResourceName == "resource2");
+        var log = Assert.Single(logs);
+        Assert.Equal("resource2", log.ResourceName);
+        Assert.Equal("resource2 log", StripTimestamp(log.Content));
 
         await app.StopAsync().DefaultTimeout(TestConstants.LongTimeoutTimeSpan);
+    }
+
+    [Fact]
+    public async Task GetConsoleLogsAsync_TailAcrossResourcesExcludesResourcesInHiddenState()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+
+        builder.AddResource(new CustomResource("visible"));
+        var hidden = builder.AddResource(new CustomResource("hidden"));
+
+        using var app = builder.Build();
+
+        var resourceLoggerService = app.Services.GetRequiredService<ResourceLoggerService>();
+        var time = new SettableTimeProvider();
+        resourceLoggerService.TimeProvider = time;
+
+        await app.StartAsync().DefaultTimeout();
+
+        // The CLI treats the legacy "Hidden" state as hidden and drops those lines after the AppHost bounds the
+        // snapshot, so the AppHost must leave them out before choosing the tail.
+        var notificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        await notificationService.PublishUpdateAsync(hidden.Resource, snapshot => snapshot with
+        {
+            State = "Hidden"
+        }).DefaultTimeout();
+
+        var visibleLogger = resourceLoggerService.GetLogger("visible");
+        time.UtcNow = s_logStart.AddSeconds(1);
+        visibleLogger.LogInformation("visible log");
+        resourceLoggerService.Complete("visible");
+
+        var hiddenLogger = resourceLoggerService.GetLogger("hidden");
+        time.UtcNow = s_logStart.AddSeconds(2);
+        hiddenLogger.LogInformation("hidden log");
+        resourceLoggerService.Complete("hidden");
+
+        var logs = new List<ResourceLogLine>();
+        await foreach (var logLine in CreateRpcTarget(app).GetConsoleLogsAsync(new GetConsoleLogsRequest
+        {
+            Tail = 1,
+            IncludeHidden = false
+        }))
+        {
+            logs.Add(logLine);
+        }
+
+        AssertLogLine("visible", "visible log", Assert.Single(logs));
+
+        await app.StopAsync().DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task GetConsoleLogBatchesAsync_Head_ReturnsFirstLinesOrderedAcrossReplicas()
+    {
+        await using var replicas = await StartReplicatedLogsAppAsync();
+
+        var batches = await CollectBatchesAsync(replicas.Target.GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
+        {
+            ResourceName = "myresource",
+            Head = 3,
+            IncludeHidden = true
+        }));
+
+        Assert.Collection(batches.SelectMany(b => b.Lines),
+            log => AssertLogLine("myresource-def456", "def starting", log),
+            log => AssertLogLine("myresource-abc123", "abc ready", log),
+            log => AssertLogLine("myresource-def456", "def failed: connection refused", log));
+        Assert.Equal(6, batches[^1].TotalMatchCount);
+    }
+
+    [Fact]
+    public async Task GetConsoleLogBatchesAsync_Tail_ReturnsLastLinesOrderedAcrossReplicas()
+    {
+        await using var replicas = await StartReplicatedLogsAppAsync();
+
+        var batches = await CollectBatchesAsync(replicas.Target.GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
+        {
+            ResourceName = "myresource",
+            Tail = 2,
+            IncludeHidden = true
+        }));
+
+        Assert.Collection(batches.SelectMany(b => b.Lines),
+            log => AssertLogLine("myresource-def456", "def retry", log),
+            log => AssertLogLine("myresource-abc123", "abc request 2", log));
+        Assert.Equal(6, batches[^1].TotalMatchCount);
+    }
+
+    [Fact]
+    public async Task GetConsoleLogBatchesAsync_HeadWithSearch_MatchesEveryFragmentAndCountsMatches()
+    {
+        await using var replicas = await StartReplicatedLogsAppAsync();
+
+        // The search is split into fragments like the CLI's --search, so "def refused" matches a line that contains
+        // both words even though the phrase itself doesn't appear.
+        var batches = await CollectBatchesAsync(replicas.Target.GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
+        {
+            ResourceName = "myresource",
+            Search = "def refused",
+            Head = 5,
+            IncludeHidden = true
+        }));
+
+        var batch = Assert.Single(batches);
+        var log = Assert.Single(batch.Lines);
+        AssertLogLine("myresource-def456", "def failed: connection refused", log);
+        Assert.Equal(1, batch.TotalMatchCount);
+    }
+
+    [Fact]
+    public async Task GetConsoleLogBatchesAsync_HeadWithNoMatch_ReturnsCountInEmptyBatch()
+    {
+        await using var replicas = await StartReplicatedLogsAppAsync();
+
+        var batches = await CollectBatchesAsync(replicas.Target.GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
+        {
+            ResourceName = "myresource",
+            Search = "no such line",
+            Head = 5,
+            IncludeHidden = true
+        }));
+
+        var batch = Assert.Single(batches);
+        Assert.Empty(batch.Lines);
+        Assert.Equal(0, batch.TotalMatchCount);
+    }
+
+    [Fact]
+    public async Task GetConsoleLogBatchesAsync_TailWithSearch_MatchesSingleInstanceResourceByDisplayNameOnly()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        var resource = builder.AddResource(new CustomResource("api")).WithAnnotation(new DcpInstancesAnnotation([
+            new DcpInstance("api-abc", "abc", 0)
+        ]));
+
+        using var app = builder.Build();
+
+        var resourceLoggerService = app.Services.GetRequiredService<ResourceLoggerService>();
+        var time = new SettableTimeProvider();
+        resourceLoggerService.TimeProvider = time;
+
+        await app.StartAsync().DefaultTimeout();
+
+        var notificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        await notificationService.PublishUpdateAsync(resource.Resource, snapshot => snapshot with { State = "Running" }).DefaultTimeout();
+
+        var logger = resourceLoggerService.GetLogger("api-abc");
+        time.UtcNow = s_logStart.AddSeconds(1);
+        logger.LogInformation("abc failed");
+        time.UtcNow = s_logStart.AddSeconds(2);
+        logger.LogInformation("ready");
+        resourceLoggerService.Complete("api-abc");
+
+        // The CLI shows "api" for a single instance. Matching the "api-abc" id would select "ready", which the CLI would
+        // then drop, losing "abc failed".
+        var batches = await CollectBatchesAsync(CreateRpcTarget(app).GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
+        {
+            ResourceName = "api",
+            Search = "abc",
+            Tail = 1,
+            IncludeHidden = true
+        }));
+
+        var batch = Assert.Single(batches);
+        AssertLogLine("api-abc", "abc failed", Assert.Single(batch.Lines));
+        Assert.Equal(1, batch.TotalMatchCount);
+
+        await app.StopAsync().DefaultTimeout();
+    }
+
+    [Theory]
+    // Without a client name, a replica's line is matched against its id, which is what the CLI shows.
+    [InlineData(null, "def456", 3)]
+    [InlineData(null, "myresource ready", 1)]
+    // A client name replaces it, so the id no longer matches and the client's name matches every line.
+    [InlineData("client-name", "def456", 0)]
+    [InlineData("client-name", "client-name", 6)]
+    public async Task GetConsoleLogBatchesAsync_HeadWithSearch_MatchesNameShownByClient(string? searchResourceName, string search, int expectedMatchCount)
+    {
+        await using var replicas = await StartReplicatedLogsAppAsync();
+
+        var batches = await CollectBatchesAsync(replicas.Target.GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
+        {
+            ResourceName = "myresource",
+            Search = search,
+            SearchResourceName = searchResourceName,
+            Head = 1,
+            IncludeHidden = true
+        }));
+
+        Assert.Equal(expectedMatchCount, Assert.Single(batches).TotalMatchCount);
+    }
+
+    [Theory]
+    // The AppHost knows both replicas and would match abc123's lines on their id, but the client only knew abc123 when it
+    // read its inventory and labels its lines "myresource". Those lines must not match on the id.
+    [InlineData(null, "abc123", 0)]
+    [InlineData(null, "myresource ready", 1)]
+    // def456 isn't in the client's map, so the client shows its id, and the AppHost matches the id too.
+    [InlineData(null, "def456", 3)]
+    // A single client name for every line wins over the map.
+    [InlineData("client-name", "client-name", 6)]
+    public async Task GetConsoleLogBatchesAsync_HeadWithSearch_MatchesClientNamesForEachReplica(string? searchResourceName, string search, int expectedMatchCount)
+    {
+        await using var replicas = await StartReplicatedLogsAppAsync();
+
+        var batches = await CollectBatchesAsync(replicas.Target.GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
+        {
+            ResourceName = "myresource",
+            Search = search,
+            SearchResourceName = searchResourceName,
+            // Keys use a different case than the replica ids: the client looks replicas up ignoring case.
+            SearchResourceNames = new Dictionary<string, string> { ["MYRESOURCE-ABC123"] = "myresource" },
+            Head = 1,
+            IncludeHidden = true
+        }));
+
+        Assert.Equal(expectedMatchCount, Assert.Single(batches).TotalMatchCount);
+    }
+
+    [Fact]
+    public async Task GetConsoleLogBatchesAsync_HeadWithMaxValue_ReturnsEveryLine()
+    {
+        await using var replicas = await StartReplicatedLogsAppAsync();
+
+        var batches = await CollectBatchesAsync(replicas.Target.GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
+        {
+            ResourceName = "myresource",
+            Head = int.MaxValue,
+            IncludeHidden = true
+        }));
+
+        var batch = Assert.Single(batches);
+        Assert.Equal(6, batch.Lines.Length);
+        Assert.Equal(6, batch.TotalMatchCount);
+    }
+
+    [Fact]
+    public async Task GetConsoleLogBatchesAsync_RejectsHeadCombinedWithTail()
+    {
+        await using var replicas = await StartReplicatedLogsAppAsync();
+
+        var exception = Assert.Throws<ArgumentException>(() => replicas.Target.GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
+        {
+            ResourceName = "myresource",
+            Head = 1,
+            Tail = 1
+        }));
+
+        Assert.Equal("request", exception.ParamName);
     }
 
     [Fact]
@@ -3083,5 +3410,24 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         var result = await target.GetAppHostInfoAsync().DefaultTimeout();
 
         Assert.Equal("/logs/cli_session.log", result.CliLogFilePath);
+    }
+
+    private sealed class SettableTimeProvider : TimeProvider
+    {
+        public DateTimeOffset UtcNow { get; set; } = s_logStart;
+
+        public override DateTimeOffset GetUtcNow() => UtcNow;
+    }
+
+    private sealed class ReplicatedLogsApp(Aspire.Hosting.Testing.IDistributedApplicationTestingBuilder builder, DistributedApplication app, AuxiliaryBackchannelRpcTarget target) : IAsyncDisposable
+    {
+        public AuxiliaryBackchannelRpcTarget Target => target;
+
+        public async ValueTask DisposeAsync()
+        {
+            await app.StopAsync().DefaultTimeout();
+            await app.DisposeAsync();
+            builder.Dispose();
+        }
     }
 }

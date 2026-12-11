@@ -41,6 +41,7 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
     public bool SupportsTerminalsV1 { get; set; } = true;
     public bool SupportsResourceSnapshotVersionsV1 { get; set; }
     public bool SupportsStopResourceCleanupV1 { get; set; } = true;
+    public bool SupportsConsoleLogSnapshotsV1 { get; set; }
 
     /// <summary>
     /// Gets or sets the resource snapshots to return from GetResourceSnapshotsAsync and WatchResourceSnapshotsAsync.

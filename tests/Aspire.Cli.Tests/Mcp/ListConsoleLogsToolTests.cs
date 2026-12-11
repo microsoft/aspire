@@ -654,6 +654,196 @@ public class ListConsoleLogsToolTests
     }
 
     [Fact]
+    public async Task ListConsoleLogsTool_WithSnapshotCapability_ReadsHeadFromAppHostWithoutStreamingHistory()
+    {
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        var requests = new List<GetConsoleLogsRequest>();
+        var connection = new TestAppHostAuxiliaryBackchannel
+        {
+            SupportsV3 = true,
+            SupportsConsoleLogSnapshotsV1 = true,
+            GetResourceLogsHandler = static (_, _, _) => throw new InvalidOperationException("The whole log history should not be streamed when the AppHost bounds the snapshot."),
+            GetConsoleLogBatchesHandler = (request, cancellationToken) =>
+            {
+                requests.Add(request);
+                return ToAsyncEnumerable(
+                [
+                    new ResourceLogBatch
+                    {
+                        Lines =
+                        [
+                            new ResourceLogLine { ResourceName = "api-service-def", LineNumber = 1, Content = "2026-01-01T00:00:01.0000000Z replica b failed to bind port", IsError = true },
+                            new ResourceLogLine { ResourceName = "api-service-abc", LineNumber = 4, Content = "2026-01-01T00:00:03.0000000Z replica a failed health check", IsError = true }
+                        ],
+                        TotalMatchCount = 7
+                    }
+                ]);
+            }
+        };
+        monitor.AddConnection("socket.hash1", connection);
+        var tool = new ListConsoleLogsTool(monitor, NullLogger<ListConsoleLogsTool>.Instance);
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["resourceName"] = JsonSerializer.SerializeToElement("api-service"),
+            ["search"] = JsonSerializer.SerializeToElement("failed"),
+            ["from"] = JsonSerializer.SerializeToElement("head"),
+            ["limit"] = JsonSerializer.SerializeToElement(2)
+        };
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).DefaultTimeout();
+
+        var request = Assert.Single(requests);
+        Assert.Equal("api-service", request.ResourceName);
+        Assert.False(request.Follow);
+        Assert.Equal("failed", request.Search);
+        Assert.Equal(2, request.Head);
+        Assert.Null(request.Tail);
+
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.StartsWith("Returned first 2 console logs. Later 5 console logs not returned because of the limit of 2.", text, StringComparison.Ordinal);
+        Assert.Equal(
+            "replica b failed to bind port\nreplica a failed health check",
+            ExtractCodeBlockContent(text).ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public async Task ListConsoleLogsTool_WithSnapshotCapability_ReadsTailFromAppHost()
+    {
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        var requests = new List<GetConsoleLogsRequest>();
+        var connection = new TestAppHostAuxiliaryBackchannel
+        {
+            SupportsV3 = true,
+            SupportsConsoleLogSnapshotsV1 = true,
+            GetResourceLogsHandler = static (_, _, _) => throw new InvalidOperationException("The whole log history should not be streamed when the AppHost bounds the snapshot."),
+            GetConsoleLogBatchesHandler = (request, cancellationToken) =>
+            {
+                requests.Add(request);
+                return ToAsyncEnumerable(
+                [
+                    new ResourceLogBatch
+                    {
+                        Lines = [new ResourceLogLine { ResourceName = "api-service", LineNumber = 9, Content = "2026-01-01T00:00:09.0000000Z latest line", IsError = false }],
+                        TotalMatchCount = 9
+                    }
+                ]);
+            }
+        };
+        monitor.AddConnection("socket.hash1", connection);
+        var tool = new ListConsoleLogsTool(monitor, NullLogger<ListConsoleLogsTool>.Instance);
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["resourceName"] = JsonSerializer.SerializeToElement("api-service"),
+            ["limit"] = JsonSerializer.SerializeToElement(1)
+        };
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).DefaultTimeout();
+
+        var request = Assert.Single(requests);
+        Assert.Null(request.Head);
+        Assert.Equal(1, request.Tail);
+        Assert.Equal("api-service", request.SearchResourceName);
+
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.StartsWith("Returned latest 1 console log. Earlier 8 console logs not returned because of the limit of 1.", text, StringComparison.Ordinal);
+        Assert.Equal("latest line", ExtractCodeBlockContent(text));
+    }
+
+    [Fact]
+    public async Task ListConsoleLogsTool_WithoutSnapshotCapability_SelectsHeadFromStreamedHistory()
+    {
+        // An AppHost without console-log-snapshots.v1 ignores Head, so the tool must not rely on it to bound the
+        // snapshot and instead streams the history and picks the lines itself.
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        var connection = new TestAppHostAuxiliaryBackchannel
+        {
+            SupportsV3 = true,
+            SupportsConsoleLogSnapshotsV1 = false,
+            GetConsoleLogBatchesHandler = static (_, _) => throw new InvalidOperationException("The snapshot query should not be used without the capability."),
+            LogLines =
+            [
+                new ResourceLogLine { ResourceName = "api-service-abc", LineNumber = 1, Content = "2026-01-01T00:00:02.0000000Z replica a started", IsError = false },
+                new ResourceLogLine { ResourceName = "api-service-def", LineNumber = 1, Content = "2026-01-01T00:00:01.0000000Z replica b failed to bind port", IsError = true },
+                new ResourceLogLine { ResourceName = "api-service-abc", LineNumber = 2, Content = "2026-01-01T00:00:03.0000000Z replica a serving", IsError = false }
+            ]
+        };
+        monitor.AddConnection("socket.hash1", connection);
+        var tool = new ListConsoleLogsTool(monitor, NullLogger<ListConsoleLogsTool>.Instance);
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["resourceName"] = JsonSerializer.SerializeToElement("api-service"),
+            ["from"] = JsonSerializer.SerializeToElement("head"),
+            ["limit"] = JsonSerializer.SerializeToElement(2)
+        };
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).DefaultTimeout();
+
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.StartsWith("Returned first 2 console logs. Later 1 console log not returned because of the limit of 2.", text, StringComparison.Ordinal);
+        Assert.Equal(
+            "replica b failed to bind port\nreplica a started",
+            ExtractCodeBlockContent(text).ReplaceLineEndings("\n"));
+    }
+
+    [Theory]
+    [InlineData("head", "replica def first\nreplica abc first")]
+    [InlineData("tail", "replica abc first\nreplica def second")]
+    public async Task ListConsoleLogsTool_WithoutSnapshotCapability_KeepsOrderOfUntimestampedStream(string from, string expectedContent)
+    {
+        // The native AppHost server sends every replica's lines in chronological order without timestamps. Arrival order
+        // is the only order they have, so it must be kept even though "def" sorts after "abc".
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        var connection = new TestAppHostAuxiliaryBackchannel
+        {
+            LogLines =
+            [
+                new ResourceLogLine { ResourceName = "api-service-def", LineNumber = 1, Content = "replica def first", IsError = false },
+                new ResourceLogLine { ResourceName = "api-service-abc", LineNumber = 1, Content = "replica abc first", IsError = false },
+                new ResourceLogLine { ResourceName = "api-service-def", LineNumber = 2, Content = "replica def second", IsError = false }
+            ]
+        };
+        monitor.AddConnection("socket.hash1", connection);
+        var tool = new ListConsoleLogsTool(monitor, NullLogger<ListConsoleLogsTool>.Instance);
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["resourceName"] = JsonSerializer.SerializeToElement("api-service"),
+            ["from"] = JsonSerializer.SerializeToElement(from),
+            ["limit"] = JsonSerializer.SerializeToElement(2)
+        };
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).DefaultTimeout();
+
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.Equal(expectedContent, ExtractCodeBlockContent(text).ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public async Task ListConsoleLogsTool_WithoutSnapshotCapability_SearchIgnoresAnsiControlSequences()
+    {
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        var connection = new TestAppHostAuxiliaryBackchannel
+        {
+            LogLines =
+            [
+                new ResourceLogLine { ResourceName = "api-service", LineNumber = 1, Content = "2026-01-01T00:00:01.0000000Z starting", IsError = false },
+                new ResourceLogLine { ResourceName = "api-service", LineNumber = 2, Content = "2026-01-01T00:00:02.0000000Z Re\u001b[31mady", IsError = false }
+            ]
+        };
+        monitor.AddConnection("socket.hash1", connection);
+        var tool = new ListConsoleLogsTool(monitor, NullLogger<ListConsoleLogsTool>.Instance);
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["resourceName"] = JsonSerializer.SerializeToElement("api-service"),
+            ["search"] = JsonSerializer.SerializeToElement("Ready")
+        };
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(arguments), CancellationToken.None).DefaultTimeout();
+
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        Assert.Equal("Ready", ExtractCodeBlockContent(text));
+    }
+
+    [Fact]
     public async Task ListConsoleLogsTool_HeadWithSearch_OrdersUntimestampedMatchesByPrecedingReplicaTimestamp()
     {
         // The untimestamped continuation line from replica a matches the search, but the timestamped
@@ -784,6 +974,16 @@ public class ListConsoleLogsToolTests
 
         Assert.Equal(ModelContextProtocol.McpErrorCode.InvalidParams, exception.ErrorCode);
         Assert.Equal(expectedMessage, exception.Message);
+    }
+
+    private static async IAsyncEnumerable<ResourceLogBatch> ToAsyncEnumerable(IEnumerable<ResourceLogBatch> batches)
+    {
+        foreach (var batch in batches)
+        {
+            yield return batch;
+        }
+
+        await Task.CompletedTask;
     }
 
     private static string ExtractCodeBlockContent(string text)

@@ -88,6 +88,42 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The --head and --tail options can&apos;t be combined..
+        /// </summary>
+        internal static string HeadAndTailCannotBeCombined {
+            get {
+                return ResourceManager.GetString("HeadAndTailCannotBeCombined", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The --head option can&apos;t be combined with --follow..
+        /// </summary>
+        internal static string HeadCannotBeCombinedWithFollow {
+            get {
+                return ResourceManager.GetString("HeadCannotBeCombinedWithFollow", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The --head value must be a positive number..
+        /// </summary>
+        internal static string HeadMustBePositive {
+            get {
+                return ResourceManager.GetString("HeadMustBePositive", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Number of lines to show from the start of logs (default: all).
+        /// </summary>
+        internal static string HeadOptionDescription {
+            get {
+                return ResourceManager.GetString("HeadOptionDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Include hidden resources in the output.
         /// </summary>
         internal static string IncludeHiddenOptionDescription {

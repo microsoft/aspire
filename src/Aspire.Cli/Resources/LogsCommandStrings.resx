@@ -138,6 +138,18 @@
   <data name="TailOptionDescription" xml:space="preserve">
     <value>Number of lines to show from the end of logs (default: all)</value>
   </data>
+  <data name="HeadAndTailCannotBeCombined" xml:space="preserve">
+    <value>The --head and --tail options can't be combined.</value>
+  </data>
+  <data name="HeadCannotBeCombinedWithFollow" xml:space="preserve">
+    <value>The --head option can't be combined with --follow.</value>
+  </data>
+  <data name="HeadMustBePositive" xml:space="preserve">
+    <value>The --head value must be a positive number.</value>
+  </data>
+  <data name="HeadOptionDescription" xml:space="preserve">
+    <value>Number of lines to show from the start of logs (default: all)</value>
+  </data>
   <data name="TailRequiresResource" xml:space="preserve">
     <value>The --tail option requires a resource name to be specified.</value>
   </data>

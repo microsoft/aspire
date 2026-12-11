@@ -108,6 +108,9 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
     /// <inheritdoc />
     public bool SupportsStopResourceCleanupV1 => _capabilities.Contains(AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1);
 
+    /// <inheritdoc />
+    public bool SupportsConsoleLogSnapshotsV1 => _capabilities.Contains(AuxiliaryBackchannelCapabilities.ConsoleLogSnapshots_V1);
+
     /// <summary>
     /// Gets the JSON-RPC proxy for communicating with the AppHost.
     /// </summary>

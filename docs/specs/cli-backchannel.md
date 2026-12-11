@@ -146,6 +146,7 @@ internal static class AuxiliaryBackchannelCapabilities
     public const string ResourceSnapshotVersions_V1 = "resource-snapshot-versions.v1";
     public const string ResourceInventory_V1 = "resource-inventory.v1";
     public const string StopResourceCleanup_V1 = "stop-resource-cleanup.v1";
+    public const string ConsoleLogSnapshots_V1 = "console-log-snapshots.v1";
 }
 ```
 
@@ -160,6 +161,12 @@ internal static class AuxiliaryBackchannelCapabilities
 ### Console Log Request Compatibility
 
 `GetConsoleLogsRequest.ResourceName` was required when the v2 console log methods shipped. In v3 it is optional: a `null` resource name requests logs for all resources. V2 callers that need all-resource logs should continue to use the legacy `GetResourceLogsAsync` method rather than sending a null `ResourceName` to v2 console log methods.
+
+### Console Log Snapshot Compatibility
+
+When the AppHost advertises `console-log-snapshots.v1`, a non-follow `GetConsoleLogsRequest` with `Head` or `Tail` returns the first or last matching lines of every requested resource and replica, merged in log order. Lines are ordered by their timestamp; an untimestamped line takes the timestamp of the previous line from the same replica, and ties are broken by replica name and then by position in the replica. Lines a replica writes before its first timestamped line come first, in the order they were read. The search is split into fragments with the same rules as the CLI's `--search`, and a line matches when every fragment is found in its content or resource name. The name is `SearchResourceName` when the client sets it, for a client that labels every line with one name. Otherwise it is the replica's entry in `SearchResourceNames`, a map from replica id to the name the client shows, or the replica id for a replica missing from the map. Without either, the AppHost uses the display name that `aspire logs` shows: the resource name, or the replica id when the resource has replicas. A bounded snapshot must match on the same name as the client, because a client can't recover lines that the bound left out. `aspire logs` sends `SearchResourceNames` with a bounded search, built from the resource inventory it labels the lines with, because the AppHost's own state can differ from that inventory when replicas start or stop during the request. For the same reason, a request for all resources with `IncludeHidden = false` leaves hidden resources out of the snapshot on the AppHost, and the client keeps every line of that snapshot instead of checking visibility again. `GetConsoleLogBatchesAsync` sets `ResourceLogBatch.TotalMatchCount` on the last batch of the snapshot (sending one empty batch when nothing matches), so a client can report how many matching lines the bound left out. `Head` and `Tail` can't both be set, and both are ignored on follow requests. `aspire logs --head` and the MCP `list_console_logs` tool use this query.
+
+Older AppHosts ignore `Head`, match `Search` as one substring, and only bound a single-replica resource with `Tail`, without ordering replicas. Without the capability, `aspire logs` applies search, head and tail to the full log on the client with the same ordering and tie-breaking as the AppHost's snapshot (it always re-applies them). A bounded search sends neither `Search` nor `Tail` to such an AppHost: the substring match could drop lines that match every fragment, and filtering removes the timestamped line an untimestamped match continues, which the client needs to place that match in the log, and `list_console_logs` streams the full history over the legacy `GetResourceLogsAsync` method and selects the lines itself.
 
 ### Resource Snapshot Version Compatibility
 

@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading.Channels;
@@ -1197,6 +1198,9 @@ public class LogsCommandTests(ITestOutputHelper outputHelper)
         using var provider = CreateLogsTestServices(workspace, outputWriter, disableAnsi: true,
             configureConnection: connection =>
             {
+                // An AppHost without console-log-snapshots.v1 gets neither Search nor Tail for a bounded search; see
+                // LogsCommand_TailWithSearch_WithoutSnapshotCapability_SelectsFromFullLog.
+                connection.SupportsConsoleLogSnapshotsV1 = true;
                 connection.GetConsoleLogsHandler = (request, cancellationToken) =>
                 {
                     requests.Add(request);
@@ -1220,6 +1224,103 @@ public class LogsCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task LogsCommand_TailWithSearch_WithoutSnapshotCapability_SelectsFromFullLog()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var requests = new List<GetConsoleLogsRequest>();
+
+        // The latest match is def456's stack frame, which has no timestamp and continues the 10:30:09 line. An AppHost
+        // that filtered by Search would drop that line, and the frame would lose its place in the log.
+        ResourceLogLine[] logLines =
+        [
+            new ResourceLogLine { ResourceName = "apiservice-def456", LineNumber = 1, Content = "2025-01-15T10:30:09.000Z def failing", IsError = true },
+            new ResourceLogLine { ResourceName = "apiservice-def456", LineNumber = 2, Content = "   at def error frame", IsError = true },
+            new ResourceLogLine { ResourceName = "apiservice-abc123", LineNumber = 1, Content = "2025-01-15T10:30:05.000Z abc error", IsError = true }
+        ];
+
+        using var provider = CreateLogsTestServices(workspace, outputWriter, disableAnsi: true, logLines: logLines,
+            configureConnection: connection =>
+            {
+                connection.GetConsoleLogsHandler = (request, cancellationToken) =>
+                {
+                    requests.Add(request);
+
+                    // Like an older AppHost, apply Search as one substring when it's sent.
+                    var lines = connection.GetResourceLogsAsync(request.ResourceName, request.Follow, cancellationToken);
+                    return request.Search is { } search
+                        ? lines.Where(line => line.Content.Contains(search, StringComparison.OrdinalIgnoreCase))
+                        : lines;
+                };
+            });
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("logs apiservice --tail 1 --search error --format json");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var request = Assert.Single(requests);
+        Assert.Null(request.Search);
+        Assert.Null(request.Tail);
+
+        var jsonOutput = outputWriter.Logs.FirstOrDefault(l => l.Contains("\"logs\"", StringComparison.Ordinal));
+        Assert.NotNull(jsonOutput);
+        var logsOutput = JsonSerializer.Deserialize(jsonOutput, LogsCommandJsonContext.Snapshot.LogsOutput);
+        Assert.NotNull(logsOutput);
+        Assert.Equal("   at def error frame", Assert.Single(logsOutput.Logs).Content);
+    }
+
+    [Theory]
+    // A capable AppHost already left hidden resources out when it picked the bounded lines, so its decision stands even
+    // when the CLI's own resource state says the resource is hidden by now.
+    [InlineData(true, "redis ready")]
+    // An older AppHost doesn't bound across resources, so the CLI drops the hidden resource's line and picks the latest
+    // visible line itself.
+    [InlineData(false, "api started")]
+    public async Task LogsCommand_TailAcrossResources_UsesTheAppHostsVisibilityForBoundedSnapshots(bool supportsSnapshots, string expectedContent)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+
+        ResourceLogLine[] fullLog =
+        [
+            new ResourceLogLine { ResourceName = "apiservice-abc123", LineNumber = 1, Content = "2025-01-15T10:30:01.000Z api started", IsError = false },
+            new ResourceLogLine { ResourceName = "redis", LineNumber = 1, Content = "2025-01-15T10:30:02.000Z redis ready", IsError = false }
+        ];
+
+        using var provider = CreateLogsTestServices(workspace, outputWriter, disableAnsi: true, logLines: fullLog,
+            configureConnection: connection =>
+            {
+                // redis became hidden after the AppHost picked its line as the latest visible one.
+                connection.ResourceSnapshots =
+                [
+                    new ResourceSnapshot { Name = "redis", DisplayName = "redis", ResourceType = "Container", State = "Running", IsHidden = true },
+                    .. connection.ResourceSnapshots.Where(snapshot => snapshot.Name != "redis")
+                ];
+                connection.SupportsV3 = true;
+                connection.SupportsConsoleLogSnapshotsV1 = supportsSnapshots;
+                connection.GetConsoleLogBatchesHandler = (request, cancellationToken) =>
+                {
+                    ResourceLogLine[] lines = supportsSnapshots ? [fullLog[1]] : fullLog;
+                    return EnumerateLogBatchesAsync([new ResourceLogBatch { Lines = lines, TotalMatchCount = supportsSnapshots ? 2 : null }], cancellationToken);
+                };
+            });
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("logs --tail 1 --format json");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var jsonOutput = outputWriter.Logs.FirstOrDefault(l => l.Contains("\"logs\"", StringComparison.Ordinal));
+        Assert.NotNull(jsonOutput);
+        var logsOutput = JsonSerializer.Deserialize(jsonOutput, LogsCommandJsonContext.Snapshot.LogsOutput);
+        Assert.NotNull(logsOutput);
+        Assert.Equal(expectedContent, Assert.Single(logsOutput.Logs).Content);
+    }
+
+    [Fact]
     public async Task LogsCommand_PrefersBatchedConsoleLogsWhenAvailable()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -1231,6 +1332,7 @@ public class LogsCommandTests(ITestOutputHelper outputHelper)
             configureConnection: connection =>
             {
                 connection.SupportsV3 = true;
+                connection.SupportsConsoleLogSnapshotsV1 = true;
                 connection.GetConsoleLogBatchesHandler = (request, cancellationToken) =>
                 {
                     batchRequests.Add(request);
@@ -1302,6 +1404,318 @@ public class LogsCommandTests(ITestOutputHelper outputHelper)
         Assert.NotNull(logsOutput);
         var log = Assert.Single(logsOutput.Logs);
         Assert.Equal("Second timeout error", log.Content);
+    }
+
+    [Fact]
+    public async Task LogsCommand_Head_ReturnsFirstLinesOrderedAcrossReplicas()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var requests = new List<GetConsoleLogsRequest>();
+
+        // Two replicas log alternately, one line per second: abc123 on even seconds and def456 on odd seconds. Each
+        // replica's history arrives in one block, so arrival order isn't log order.
+        var logLines = new List<ResourceLogLine>();
+        foreach (var (replica, firstSecond) in new[] { ("apiservice-def456", 1), ("apiservice-abc123", 0) })
+        {
+            for (var second = firstSecond; second < 30; second += 2)
+            {
+                logLines.Add(new ResourceLogLine
+                {
+                    ResourceName = replica,
+                    LineNumber = second / 2 + 1,
+                    Content = $"2025-01-15T10:30:{second:00}Z line {second}",
+                    IsError = false
+                });
+            }
+        }
+
+        using var provider = CreateLogsTestServices(workspace, outputWriter, disableAnsi: true, logLines: logLines,
+            configureConnection: connection =>
+            {
+                // An AppHost without console-log-snapshots.v1 ignores Head and returns the whole history, so the CLI
+                // has to pick the first lines itself.
+                connection.GetConsoleLogsHandler = (request, cancellationToken) =>
+                {
+                    requests.Add(request);
+                    return connection.GetResourceLogsAsync(request.ResourceName, request.Follow, cancellationToken);
+                };
+            });
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("logs apiservice --head 20 --format json");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+
+        var request = Assert.Single(requests);
+        Assert.Equal("apiservice", request.ResourceName);
+        Assert.Equal(20, request.Head);
+        Assert.Null(request.Tail);
+
+        var jsonOutput = outputWriter.Logs.FirstOrDefault(l => l.Contains("\"logs\"", StringComparison.Ordinal));
+        Assert.NotNull(jsonOutput);
+        var logsOutput = JsonSerializer.Deserialize(jsonOutput, LogsCommandJsonContext.Snapshot.LogsOutput);
+        Assert.NotNull(logsOutput);
+        Assert.Equal(
+            Enumerable.Range(0, 20).Select(second => $"line {second}"),
+            logsOutput.Logs.Select(log => log.Content));
+    }
+
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, "failed port")]
+    public async Task LogsCommand_HeadWithSearch_SendsSearchOnlyWithSnapshotCapability(bool supportsSnapshots, string? expectedSearch)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var requests = new List<GetConsoleLogsRequest>();
+
+        using var provider = CreateLogsTestServices(workspace, outputWriter, disableAnsi: true,
+            configureConnection: connection =>
+            {
+                connection.SupportsV3 = true;
+                connection.SupportsConsoleLogSnapshotsV1 = supportsSnapshots;
+                connection.GetConsoleLogBatchesHandler = (request, cancellationToken) =>
+                {
+                    requests.Add(request);
+
+                    ResourceLogLine[] lines =
+                    [
+                        new ResourceLogLine { ResourceName = "redis", LineNumber = 1, Content = "2025-01-15T10:30:00Z starting", IsError = false },
+                        new ResourceLogLine { ResourceName = "redis", LineNumber = 2, Content = "2025-01-15T10:30:01Z failed to bind port", IsError = true }
+                    ];
+
+                    // An AppHost without console-log-snapshots.v1 matches Search as one substring, which drops the line
+                    // that contains both words.
+                    if (!supportsSnapshots && request.Search is { } search)
+                    {
+                        lines = [.. lines.Where(line => line.Content.Contains(search, StringComparison.OrdinalIgnoreCase))];
+                    }
+
+                    return EnumerateLogBatchesAsync([new ResourceLogBatch { Lines = lines }], cancellationToken);
+                };
+            });
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("logs redis --head 20 --search \"failed port\" --format json");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(expectedSearch, Assert.Single(requests).Search);
+
+        var jsonOutput = outputWriter.Logs.FirstOrDefault(l => l.Contains("\"logs\"", StringComparison.Ordinal));
+        Assert.NotNull(jsonOutput);
+        var logsOutput = JsonSerializer.Deserialize(jsonOutput, LogsCommandJsonContext.Snapshot.LogsOutput);
+        Assert.NotNull(logsOutput);
+        Assert.Equal("failed to bind port", Assert.Single(logsOutput.Logs).Content);
+    }
+
+    [Theory]
+    [InlineData("--head 1 --search abc", true, true)]
+    [InlineData("--tail 1 --search abc", true, true)]
+    // The AppHost only matches names for a bounded search.
+    [InlineData("--head 1", true, false)]
+    [InlineData("--search abc", true, false)]
+    // An AppHost without console-log-snapshots.v1 doesn't bound across replicas, so the names aren't needed.
+    [InlineData("--tail 1 --search abc", false, false)]
+    public async Task LogsCommand_BoundedSearch_SendsNamesTheClientShows(string arguments, bool supportsSnapshots, bool expectNames)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var requests = new List<GetConsoleLogsRequest>();
+
+        using var provider = CreateLogsTestServices(workspace, outputWriter, disableAnsi: true,
+            configureConnection: connection =>
+            {
+                connection.SupportsV3 = true;
+                connection.SupportsConsoleLogSnapshotsV1 = supportsSnapshots;
+                connection.GetConsoleLogBatchesHandler = (request, cancellationToken) =>
+                {
+                    requests.Add(request);
+                    return EnumerateLogBatchesAsync([new ResourceLogBatch { Lines = [] }], cancellationToken);
+                };
+            });
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse($"logs {arguments} --format json");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var request = Assert.Single(requests);
+        if (expectNames)
+        {
+            // The labels this client gives each line: redis is unique, and apiservice has two replicas, shown by id.
+            Assert.NotNull(request.SearchResourceNames);
+            Assert.Equal(
+                [
+                    KeyValuePair.Create("apiservice-abc123", "apiservice-abc123"),
+                    KeyValuePair.Create("apiservice-def456", "apiservice-def456"),
+                    KeyValuePair.Create("redis", "redis")
+                ],
+                request.SearchResourceNames.OrderBy(pair => pair.Key, StringComparer.Ordinal));
+        }
+        else
+        {
+            Assert.Null(request.SearchResourceNames);
+        }
+    }
+
+    [Theory]
+    // Both replicas log their first line in the same millisecond, and abc123 follows it with an untimestamped
+    // continuation line. Ties break by replica name, and the continuation line stays with its replica, as on an AppHost
+    // with console-log-snapshots.v1.
+    [InlineData("--head 3", new[] { "abc first", "  at abc stack", "def first" })]
+    [InlineData("--tail 2", new[] { "def first", "def second" })]
+    public async Task LogsCommand_BoundedWithoutSnapshotCapability_OrdersTiedReplicasLikeTheAppHost(string arguments, string[] expectedContent)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+
+        // def456's history arrives first, so arrival order puts it ahead of abc123 for the tied millisecond.
+        ResourceLogLine[] logLines =
+        [
+            new ResourceLogLine { ResourceName = "apiservice-def456", LineNumber = 1, Content = "2025-01-15T10:30:00.000Z def first", IsError = false },
+            new ResourceLogLine { ResourceName = "apiservice-def456", LineNumber = 2, Content = "2025-01-15T10:30:01.000Z def second", IsError = false },
+            new ResourceLogLine { ResourceName = "apiservice-abc123", LineNumber = 1, Content = "2025-01-15T10:30:00.000Z abc first", IsError = false },
+            new ResourceLogLine { ResourceName = "apiservice-abc123", LineNumber = 2, Content = "  at abc stack", IsError = false }
+        ];
+
+        using var provider = CreateLogsTestServices(workspace, outputWriter, disableAnsi: true, logLines: logLines,
+            configureConnection: connection =>
+            {
+                // An AppHost without console-log-snapshots.v1 ignores Head and returns the whole history.
+                connection.GetConsoleLogsHandler = (request, cancellationToken) => connection.GetResourceLogsAsync(request.ResourceName, request.Follow, cancellationToken);
+            });
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse($"logs apiservice {arguments} --format json");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var jsonOutput = outputWriter.Logs.FirstOrDefault(l => l.Contains("\"logs\"", StringComparison.Ordinal));
+        Assert.NotNull(jsonOutput);
+        var logsOutput = JsonSerializer.Deserialize(jsonOutput, LogsCommandJsonContext.Snapshot.LogsOutput);
+        Assert.NotNull(logsOutput);
+        Assert.Equal(expectedContent, logsOutput.Logs.Select(log => log.Content));
+    }
+
+    [Theory]
+    [InlineData("--head 1", new[] { "def first" })]
+    [InlineData("--head 2", new[] { "def first", "abc first" })]
+    [InlineData("--tail 1", new[] { "def second" })]
+    public async Task LogsCommand_BoundedWithoutTimestamps_KeepsStreamOrder(string arguments, string[] expectedContent)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+
+        // The native AppHost server sends every replica's lines in chronological order without timestamps. Arrival order
+        // is the only order they have, so it must be kept even though def456 sorts after abc123.
+        ResourceLogLine[] logLines =
+        [
+            new ResourceLogLine { ResourceName = "apiservice-def456", LineNumber = 1, Content = "def first", IsError = false },
+            new ResourceLogLine { ResourceName = "apiservice-abc123", LineNumber = 1, Content = "abc first", IsError = false },
+            new ResourceLogLine { ResourceName = "apiservice-def456", LineNumber = 2, Content = "def second", IsError = false }
+        ];
+
+        using var provider = CreateLogsTestServices(workspace, outputWriter, disableAnsi: true, logLines: logLines,
+            configureConnection: connection =>
+            {
+                connection.GetConsoleLogsHandler = (request, cancellationToken) => connection.GetResourceLogsAsync(request.ResourceName, request.Follow, cancellationToken);
+            });
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse($"logs apiservice {arguments} --format json");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var jsonOutput = outputWriter.Logs.FirstOrDefault(l => l.Contains("\"logs\"", StringComparison.Ordinal));
+        Assert.NotNull(jsonOutput);
+        var logsOutput = JsonSerializer.Deserialize(jsonOutput, LogsCommandJsonContext.Snapshot.LogsOutput);
+        Assert.NotNull(logsOutput);
+        Assert.Equal(expectedContent, logsOutput.Logs.Select(log => log.Content));
+    }
+
+    [Fact]
+    public async Task LogsCommand_Head_KeepsLinesBoundedByAppHost()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var requests = new List<GetConsoleLogsRequest>();
+
+        using var provider = CreateLogsTestServices(workspace, outputWriter, disableAnsi: true,
+            configureConnection: connection =>
+            {
+                connection.SupportsV3 = true;
+                connection.SupportsConsoleLogSnapshotsV1 = true;
+                connection.GetResourceLogsHandler = static (_, _, _) => throw new InvalidOperationException("The whole log history should not be streamed when the AppHost bounds the snapshot.");
+                connection.GetConsoleLogBatchesHandler = (request, cancellationToken) =>
+                {
+                    requests.Add(request);
+                    return EnumerateLogBatchesAsync(
+                    [
+                        new ResourceLogBatch
+                        {
+                            Lines =
+                            [
+                                new ResourceLogLine { ResourceName = "apiservice-def456", LineNumber = 1, Content = "2025-01-15T10:30:00Z replica 2 failed to start", IsError = true },
+                                new ResourceLogLine { ResourceName = "apiservice-abc123", LineNumber = 1, Content = "2025-01-15T10:30:01Z replica 1 started", IsError = false }
+                            ],
+                            TotalMatchCount = 10
+                        }
+                    ], cancellationToken);
+                };
+            });
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("logs apiservice --head 2 --format json");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(2, Assert.Single(requests).Head);
+
+        var jsonOutput = outputWriter.Logs.FirstOrDefault(l => l.Contains("\"logs\"", StringComparison.Ordinal));
+        Assert.NotNull(jsonOutput);
+        var logsOutput = JsonSerializer.Deserialize(jsonOutput, LogsCommandJsonContext.Snapshot.LogsOutput);
+        Assert.NotNull(logsOutput);
+        Assert.Equal(["replica 2 failed to start", "replica 1 started"], logsOutput.Logs.Select(log => log.Content));
+    }
+
+    [Theory]
+    [InlineData("logs apiservice --head 0", nameof(LogsCommandStrings.HeadMustBePositive))]
+    [InlineData("logs apiservice --head 5 --tail 5", nameof(LogsCommandStrings.HeadAndTailCannotBeCombined))]
+    [InlineData("logs apiservice --head 5 --follow", nameof(LogsCommandStrings.HeadCannotBeCombinedWithFollow))]
+    public async Task LogsCommand_WithInvalidHead_ReturnsError(string commandLine, string expectedMessageName)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var errorWriter = new StringWriter();
+        var logRequests = 0;
+        using var provider = CreateLogsTestServices(workspace, outputWriter, disableAnsi: true,
+            configureConnection: connection =>
+            {
+                connection.GetResourceLogsHandler = (resourceName, follow, cancellationToken) =>
+                {
+                    Interlocked.Increment(ref logRequests);
+                    return EmptyLogsAsync(cancellationToken);
+                };
+            },
+            errorTextWriter: errorWriter);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse(commandLine);
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.Contains(LogsCommandStrings.ResourceManager.GetString(expectedMessageName, CultureInfo.CurrentUICulture)!, errorWriter.ToString(), StringComparison.Ordinal);
+        Assert.Equal(0, logRequests);
     }
 
     [Fact]
@@ -1657,6 +2071,13 @@ public class LogsCommandTests(ITestOutputHelper outputHelper)
         }
 
         await Task.CompletedTask;
+    }
+
+    private static async IAsyncEnumerable<ResourceLogLine> EmptyLogsAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await Task.CompletedTask;
+        cancellationToken.ThrowIfCancellationRequested();
+        yield break;
     }
 
     private static async IAsyncEnumerable<ResourceLogBatch> EnumerateLogBatchesAsync(

@@ -99,6 +99,10 @@ internal sealed class LogsCommand : BaseCommand
     {
         Description = LogsCommandStrings.TailOptionDescription
     };
+    private static readonly Option<int?> s_headOption = new("--head")
+    {
+        Description = LogsCommandStrings.HeadOptionDescription
+    };
     private static readonly Option<bool> s_timestampsOption = new("--timestamps", "-t")
     {
         Description = LogsCommandStrings.TimestampsOptionDescription
@@ -134,6 +138,7 @@ internal sealed class LogsCommand : BaseCommand
         Options.Add(s_followOption);
         Options.Add(s_formatOption);
         Options.Add(s_tailOption);
+        Options.Add(s_headOption);
         Options.Add(s_timestampsOption);
         Options.Add(s_includeHiddenOption);
         Options.Add(s_searchOption);
@@ -148,6 +153,7 @@ internal sealed class LogsCommand : BaseCommand
         var follow = parseResult.GetValue(s_followOption);
         var format = parseResult.GetValue(s_formatOption);
         var tail = parseResult.GetValue(s_tailOption);
+        var head = parseResult.GetValue(s_headOption);
         var timestamps = parseResult.GetValue(s_timestampsOption);
         var includeHidden = parseResult.GetValue(s_includeHiddenOption);
         var search = parseResult.GetValue(s_searchOption);
@@ -156,6 +162,23 @@ internal sealed class LogsCommand : BaseCommand
         if (tail.HasValue && tail.Value < 1)
         {
             return CommandResult.Failure(CliExitCodes.InvalidCommand, LogsCommandStrings.TailMustBePositive);
+        }
+
+        if (head.HasValue && head.Value < 1)
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, LogsCommandStrings.HeadMustBePositive);
+        }
+
+        if (head.HasValue && tail.HasValue)
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, LogsCommandStrings.HeadAndTailCannotBeCombined);
+        }
+
+        // --head returns the first lines of a finite snapshot. A follow stream has no fixed start to count from once
+        // it starts showing new lines, so the combination is rejected rather than guessing what it should mean.
+        if (head.HasValue && follow)
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, LogsCommandStrings.HeadCannotBeCombinedWithFollow);
         }
 
         await using var result = await _connectionResolver.ResolveConnectionAsync(
@@ -225,7 +248,7 @@ internal sealed class LogsCommand : BaseCommand
         }
         else
         {
-            return CommandResult.FromExitCode(await ExecuteGetAsync(connection, resourceWatcher, resourceName, format, tail, timestamps, search, cancellationToken));
+            return CommandResult.FromExitCode(await ExecuteGetAsync(connection, resourceWatcher, resourceName, format, head, tail, timestamps, search, cancellationToken));
         }
     }
 
@@ -234,6 +257,7 @@ internal sealed class LogsCommand : BaseCommand
         ResourceSnapshotWatcher resourceWatcher,
         string? resourceName,
         OutputFormat format,
+        int? head,
         int? tail,
         bool timestamps,
         string? search,
@@ -242,14 +266,21 @@ internal sealed class LogsCommand : BaseCommand
         // Collect all logs, parsing into LogEntry with resolved resource names sorted by timestamp
         var entries = await InteractionService.ShowStatusAsync(
             LogsCommandStrings.GettingLogs,
-            async () => await CollectLogsAsync(connection, resourceWatcher, resourceName, tail, search, cancellationToken).ConfigureAwait(false));
+            async () => await CollectLogsAsync(connection, resourceWatcher, resourceName, head, tail, search, cancellationToken).ConfigureAwait(false));
 
-        // Keep the client-side search and tail passes even when a v2 AppHost already applied
-        // them. Older AppHosts fall back to the legacy log stream, and this also preserves the
-        // CLI's parsed-log search semantics for any edge cases the server-side pre-filter misses.
+        // Keep the client-side search, head and tail passes even when the AppHost already applied
+        // them. Older AppHosts ignore Head (and older ones also Search and Tail) and return the full
+        // log, and this also preserves the CLI's parsed-log search semantics for any edge cases the
+        // server-side filter misses. On an AppHost that bounded the snapshot these passes keep
+        // every line it returned.
         if (!string.IsNullOrEmpty(search))
         {
             entries = entries.Where(e => MatchesSearch(e, search)).ToList();
+        }
+
+        if (head.HasValue && entries.Count > head.Value)
+        {
+            entries = entries.Take(head.Value).ToList();
         }
 
         if (tail.HasValue && entries.Count > tail.Value)
@@ -310,7 +341,7 @@ internal sealed class LogsCommand : BaseCommand
         {
             var entries = await InteractionService.ShowStatusAsync(
                 LogsCommandStrings.GettingLogs,
-                async () => await CollectLogsAsync(connection, resourceWatcher, resourceName, tail, search, cancellationToken).ConfigureAwait(false));
+                async () => await CollectLogsAsync(connection, resourceWatcher, resourceName, head: null, tail, search, cancellationToken).ConfigureAwait(false));
 
             // Apply full-text search filter before tail so tail count reflects matching entries
             if (!string.IsNullOrEmpty(search))
@@ -375,30 +406,69 @@ internal sealed class LogsCommand : BaseCommand
         IAppHostAuxiliaryBackchannel connection,
         ResourceSnapshotWatcher resourceWatcher,
         string? resourceName,
+        int? head,
         int? tail,
         string? search,
         CancellationToken cancellationToken)
     {
         var logParser = new LogParser(ConsoleColor.Black);
         var logEntries = new LogEntries(int.MaxValue) { BaseLineNumber = 1 };
-        // Snapshot the resource list once for the non-follow path since it doesn't change.
+        // Snapshot the resource list once for the non-follow path. Every line is labeled from this list, and a bounded
+        // search sends the same labels to the AppHost (see SearchResourceNames below), so both sides match on the same
+        // names even if replicas start or stop during the request.
         var allSnapshots = resourceWatcher.GetAllResources().ToList();
-        // For named resources, V2 AppHosts use Search/Tail to avoid sending non-matching
-        // logs over JSON-RPC. The client still applies the same filters after parsing for
-        // all-resource compatibility and to keep final output semantics centralized here.
+        var bounded = head is not null || tail is not null;
+        // AppHosts that support it use Search, Head and Tail to avoid sending non-matching or
+        // out-of-bound logs over JSON-RPC: AppHosts with console-log-snapshots.v1 bound the
+        // snapshot across every requested resource and replica, older v2 AppHosts only bound a
+        // single-replica resource with Tail. The client still applies the same filters after
+        // parsing so the output is the same whichever AppHost answers.
+        //
+        // AppHosts without console-log-snapshots.v1 match Search as one substring, so "failed port"
+        // drops "failed to bind port" before the client can match each word. Filtering also removes
+        // the timestamped line an untimestamped match (such as a stack frame) continues, so the
+        // collector below could no longer place that match in the log, and --tail could keep an
+        // older match instead. So a bounded search on those AppHosts sends neither Search nor Tail
+        // (they also ignore Head) and the client selects from the full log, which is slower but
+        // correct. An unbounded search still sends Search: the client filters again and nothing
+        // is bounded.
+        var capable = connection.SupportsConsoleLogSnapshotsV1;
+        var sendSearch = capable || !bounded;
+        var sendTail = capable || string.IsNullOrEmpty(search);
         var request = new GetConsoleLogsRequest
         {
             ResourceName = resourceName,
             Follow = false,
-            Search = search,
-            Tail = tail,
+            Search = sendSearch ? search : null,
+            // A capable AppHost bounds a searched snapshot before the lines get here, and lines it picks on a name this
+            // client doesn't show are dropped below, taking the place of lines that did match.
+            SearchResourceNames = bounded && capable && !string.IsNullOrEmpty(search)
+                ? GetDisplayNames(allSnapshots)
+                : null,
+            Head = head,
+            Tail = sendTail ? tail : null,
             IncludeHidden = resourceName is not null || resourceWatcher.IncludeHidden
         };
+
+        // An AppHost without console-log-snapshots.v1 ignores Head and only bounds a single-replica resource with Tail,
+        // so pick the bounded lines here with the collector a capable AppHost uses. LogEntries.InsertSorted keeps lines with equal
+        // timestamps in arrival order and puts untimestamped lines at the end, while the collector breaks ties by
+        // replica name and keeps untimestamped lines with their replica. DCP timestamps have millisecond precision, so
+        // replicas often tie, and --head 1 would otherwise pick a different replica's line on an older AppHost.
+        var collector = bounded && !capable
+            ? new ConsoleLogSnapshotCollector<LogEntry>(head ?? tail!.Value, fromHead: head is not null)
+            : null;
+
+        // A capable AppHost leaves hidden resources out of a bounded snapshot itself, with the same rule as
+        // ResourceSnapshotMapper.IsHiddenResource, before it picks the lines. Checking the live watcher again here could
+        // disagree with that decision (a resource hidden after the AppHost picked its line) and drop a line whose place
+        // a visible resource's line already gave up, so trust the AppHost's decision for those snapshots.
+        var filterHidden = resourceName is null && !resourceWatcher.IncludeHidden && !(bounded && capable);
 
         await foreach (var logLine in GetConsoleLogLinesAsync(connection, request, cancellationToken).ConfigureAwait(false))
         {
             // When streaming all resources, skip logs from hidden resources
-            if (resourceName is null && !resourceWatcher.IncludeHidden)
+            if (filterHidden)
             {
                 var resource = resourceWatcher.GetResource(logLine.ResourceName);
                 if (resource is not null && ResourceSnapshotMapper.IsHiddenResource(resource))
@@ -407,9 +477,34 @@ internal sealed class LogsCommand : BaseCommand
                 }
             }
 
-            logEntries.InsertSorted(ParseLogLine(logLine, logParser, allSnapshots));
+            var entry = ParseLogLine(logLine, logParser, allSnapshots);
+            if (collector is not null)
+            {
+                collector.Add(logLine.ResourceName, entry.Timestamp, string.IsNullOrEmpty(search) || MatchesSearch(entry, search), entry);
+            }
+            else
+            {
+                // A capable AppHost returns a bounded snapshot already in the collector's order, and InsertSorted keeps
+                // the order of lines that arrive sorted.
+                logEntries.InsertSorted(entry);
+            }
         }
-        return logEntries.GetEntries();
+
+        return collector is not null ? collector.GetLines() : logEntries.GetEntries();
+    }
+
+    /// <summary>
+    /// Gets the name <see cref="ResolveResourceName"/> shows for each replica, keyed by replica id.
+    /// </summary>
+    private static Dictionary<string, string> GetDisplayNames(List<ResourceSnapshot> snapshots)
+    {
+        var names = new Dictionary<string, string>(StringComparers.ResourceName);
+        foreach (var snapshot in snapshots)
+        {
+            names.TryAdd(snapshot.Name, ResourceSnapshotMapper.GetResourceName(snapshot, snapshots));
+        }
+
+        return names;
     }
 
     private static async IAsyncEnumerable<ResourceLogLine> GetConsoleLogLinesAsync(
