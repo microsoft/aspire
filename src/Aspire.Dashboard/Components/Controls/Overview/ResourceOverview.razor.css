@@ -121,3 +121,12 @@ a.overview-endpoint-name:hover,
 .overview-relationships-card ::deep .relationship-graph {
     flex: 0 1 auto;
 }
+
+/* An empty box with a stable gutter is exactly as wide as the list's gutter in every browser and theme. */
+.overview-property-list-gutter {
+    flex: none;
+    /* Cancel the header's gap so only the gutter width is added. */
+    margin-inline-start: calc(-1 * var(--aspire-space-2));
+    overflow-y: hidden;
+    scrollbar-gutter: stable;
+}

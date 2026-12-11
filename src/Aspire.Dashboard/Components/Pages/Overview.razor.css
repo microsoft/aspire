@@ -190,6 +190,12 @@
     color: var(--colorNeutralForeground1);
 }
 
+/* Keeps the eye above the rows' show/hide column when there's no action above their Copy column. */
+::deep .overview-card-actions .overview-card-action-spacer {
+    flex: none;
+    width: 26px;
+}
+
 ::deep .overview-card-actions {
     display: flex;
     align-items: center;
@@ -197,30 +203,29 @@
     margin-inline-start: auto;
 }
 
-/* Keep the header as tall as its title so the filter doesn't add space above the card content. */
-::deep .overview-card-actions .overview-card-filter {
-    width: 160px;
-    margin-block: -6px;
-}
-
+/* A full-width bar with an explicit label and chevron reads as "the list continues", unlike a link-colored footnote.
+   Neutral colors keep it quieter than the card's real links; the last row's separator already divides it from the list. */
 ::deep .overview-show-more {
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: var(--aspire-space-1);
     width: 100%;
-    margin-top: 2px;
-    padding: 6px 0;
+    /* Same height as a data row so the bar reads as the list's last row. */
+    height: var(--property-list-row-height, 28px);
+    padding: 0;
     border: 0;
+    border-radius: var(--aspire-radius-small);
     background: transparent;
-    color: var(--colorBrandForegroundLink);
+    color: var(--colorNeutralForeground2);
     font: inherit;
     font-size: var(--aspire-font-size-body);
-    text-align: start;
     cursor: pointer;
 }
 
 ::deep .overview-show-more:hover {
-    text-decoration: underline;
+    background: var(--property-grid-row-hover-color);
+    color: var(--colorNeutralForeground1);
 }
 
 ::deep .overview-show-more:focus-visible {
