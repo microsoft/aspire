@@ -13,6 +13,46 @@ public sealed class CustomTemplateTests(ITestOutputHelper output)
 {
     [Fact]
     [CaptureWorkspaceOnFailure]
+    public async Task MalformedDirectoryTemplateReportsParserDiagnostic()
+    {
+        var repoRoot = CliE2ETestHelpers.GetRepoRoot();
+        var testDirectory = Path.Combine(repoRoot, "tests", "Aspire.Cli.EndToEnd.Tests");
+        var strategy = CliInstallStrategy.Detect(output.WriteLine);
+        using var workspace = TemporaryWorkspace.Create(output);
+        var templateDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "template");
+        TestDirectoryHelpers.CopyDirectory(
+            Path.Combine(testDirectory, "Fixtures", "CustomTemplate"),
+            templateDirectory);
+        var configPath = Path.Combine(templateDirectory, ".template.config", "template.json");
+        await File.WriteAllTextAsync(configPath, "{ not json");
+
+        using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, workspace: workspace);
+        var counter = new SequenceCounter();
+        var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(
+            terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
+
+        await auto.PrepareDockerEnvironmentAsync(counter, workspace);
+        await auto.InstallAspireCliAsync(strategy, counter);
+        await auto.RunCommandAsync(
+            $"aspire new --template-path template --name Demo --output out --suppress-agent-init --non-interactive --nologo > stdout.txt 2> stderr.txt; test $? -eq {CliExitCodes.InvalidCommand}",
+            counter);
+        await auto.RunCommandAsync("test ! -e out", counter);
+        // The container owns the 0600 CLI log; export a readable copy for the host-side assertion.
+        await auto.RunCommandAsync(
+            "LOG=$(ls -t ~/.aspire/logs/cli_*.log 2>/dev/null | head -1); test -n \"$LOG\" && install -m 0644 \"$LOG\" cli.log",
+            counter);
+
+        var standardError = await File.ReadAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "stderr.txt"));
+        var log = await File.ReadAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "cli.log"));
+        Assert.Contains("template.json", standardError);
+        Assert.Contains("LineNumber: 0 | BytePositionInLine: 2.", standardError);
+        Assert.Contains("template.json", log);
+        Assert.Contains("LineNumber: 0 | BytePositionInLine: 2.", log);
+    }
+
+    [Fact]
+    [CaptureWorkspaceOnFailure]
     public Task DirectoryTemplatePromptsWithoutDotNetSdk() => CreateFromTemplateAsync(repository: false, nonInteractive: false, configured: false);
 
     [Fact]

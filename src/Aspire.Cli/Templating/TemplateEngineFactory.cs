@@ -101,7 +101,12 @@ internal sealed partial class TemplateEngineFactory(
         // https://github.com/dotnet/sdk/blob/main/src/TemplateEngine/Microsoft.TemplateEngine.Edge/DefaultTemplateEngineHost.cs
         var components = Microsoft.TemplateEngine.Edge.Components.AllComponents
             .Concat(Microsoft.TemplateEngine.Orchestrator.RunnableProjects.Components.AllComponents).ToList();
-        var host = new TemplateEngineHost(components);
+        var diagnostics = new TemplateEngineLoggerProvider();
+        // The engine host disposes its logger factory, which must not own the application's logger factory.
+        var engineLoggerFactory = LoggerFactory.Create(builder => builder
+            .SetMinimumLevel(LogLevel.Error)
+            .AddProvider(diagnostics));
+        var host = new TemplateEngineHost(components, engineLoggerFactory);
         _resources.Add(host);
         var settings = new EngineEnvironmentSettings(host, virtualizeSettings: true);
         _resources.Add(settings);
@@ -134,7 +139,17 @@ internal sealed partial class TemplateEngineFactory(
         cancellationToken.ThrowIfCancellationRequested();
         if (templates.Length == 0)
         {
+            var errors = diagnostics.Errors;
             logger.LogDebug("No templates were discovered in {TemplatePath}.", fullPath);
+            if (errors.Length > 0)
+            {
+                var diagnostic = string.Join(Environment.NewLine, errors);
+                logger.LogError("Template engine failed to load templates from {TemplatePath}: {Diagnostic}", fullPath, diagnostic);
+                throw new TemplateDiscoveryException(CliExitCodes.InvalidCommand,
+                    string.Format(CultureInfo.CurrentCulture, NewCommandStrings.LocalTemplateLoadFailed,
+                        TemplateEngineLoggerProvider.RemoveStackTraces(diagnostic)));
+            }
+
             throw new TemplateDiscoveryException(CliExitCodes.InvalidCommand,
                 string.Format(CultureInfo.CurrentCulture, NewCommandStrings.NoLocalTemplatesFound, fullPath));
         }
