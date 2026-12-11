@@ -170,9 +170,7 @@ For a full Aspire release that should also publish the extension, keep the norma
 
 The npm release path validates Windows, Linux, and macOS install summaries, publishes the seven RID packages first, waits for ESRP completion, waits for the configured propagation delay, and then publishes the top-level `@microsoft/aspire-cli` pointer package. After the pointer package publishes, the pipeline installs it from the live npm registry and runs `aspire --version` before channel promotion. This avoids installing a pointer package whose optional RID dependencies are not visible yet and catches registry propagation issues before the release is promoted. For prereleases, set `SkipNpmRidPublish=true` and `SkipNpmPointerPublish=true` unless the npm publishing path has gained explicit non-`latest` dist-tag support.
 
-NuGet publishing remains available for prereleases when npm publishing is skipped. Both routes verify the signed `.nupkg` files without rebuilding or repacking. ESRP stages the flattened artifact's root-level packages in a clean `nuget-esrp-submission` directory. The explicit `NuGetPublishRoute=direct` opt-out uses the existing 1ES NuGet.org task and its original artifact path and service connection.
-
-SBOMs, manifests, and `.snupkg` files are not submitted. Source `.nupkg` files are gathered recursively and flattened into the prepared artifact; duplicate filenames fail validation. Legacy `.symbols.nupkg` files, nested packages in the prepared artifact, and empty selections also fail validation.
+NuGet publishing remains available for prereleases when npm publishing is skipped. Both routes verify and publish signed packages from the selected build without rebuilding or repacking. Symbols are not published; legacy symbol packages are rejected. See the [release pipeline YAML](../eng/pipelines/release-publish-nuget.yml) for package selection and staging.
 
 `ReleaseJob` can publish npm packages or promote the build only after `NuGetPublishJob` succeeds or NuGet is explicitly skipped. The ESRP route waits for completion; the direct route waits for the 1ES push task. The jobs have separate timeouts: **360 minutes** for NuGet and **240 minutes** for npm and promotion.
 
@@ -362,7 +360,7 @@ If `NuGetPublishJob` succeeded but a downstream job failed, retrying **only fail
 | Validate Parameters | Fix the input parameters and re-run. |
 | Derive ReleaseVersion | Check that the build has a `release-version - X.Y.Z` tag, or pass `ReleaseVersion` explicitly. |
 | Extract BAR Build ID | Check that the build has a `BAR ID - NNNNNN` tag. |
-| Prepare/Stage/Verify NuGet Packages | Check that the selected source build produced nonempty `PackageArtifacts`, with unique package filenames and no symbol packages. |
+| Prepare/Stage/Verify NuGet Packages | Check the selected build's packages against the validation in the [release pipeline YAML](../eng/pipelines/release-publish-nuget.yml). |
 | Prepare/List npm Packages | Check that the selected source build produced all eight `microsoft-aspire-cli*.tgz` tarballs and matching `.tgz.sig` sidecars in `BlobArtifacts`. |
 | MicroBuild NuGet Publish | Inspect the ESRP release ID/status and every expected package ID/version on NuGet.org. Follow [NuGet publish failures](#nuget-publish-failures) before any resubmission. |
 | MicroBuild npm Publish | Check the ESRP release result. If RID packages published but the pointer package did not, re-run with `SkipNuGetPublish: true`, `SkipNpmRidPublish: true`, `SkipNpmPointerPublish: false`, and `SkipChannelPromotion: true`; do not set `SkipNpmPointerPublish` until the pointer package is published. |
