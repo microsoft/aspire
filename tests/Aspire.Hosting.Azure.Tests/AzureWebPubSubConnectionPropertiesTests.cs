@@ -71,4 +71,53 @@ public class AzureWebPubSubConnectionPropertiesTests(ITestOutputHelper testOutpu
                 Assert.Equal("chat", property.Value.ValueExpression);
             });
     }
+
+    [Theory]
+    [InlineData(DistributedApplicationOperation.Publish, "string", "prod-chat")]
+    [InlineData(DistributedApplicationOperation.Publish, "parameter", "{hubName.value}")]
+    [InlineData(DistributedApplicationOperation.Publish, "output", "{names.outputs.hubName}")]
+    [InlineData(DistributedApplicationOperation.Run, "string", "prod-chat")]
+    [InlineData(DistributedApplicationOperation.Run, "parameter", "{hubName.value}")]
+    public void ExistingAzureWebPubSubHubUsesExistingNameInConnectionValues(DistributedApplicationOperation operation, string nameKind, string expectedHubName)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(operation);
+        var hub = builder.AddAzureWebPubSub("webpubsub").AddHub("chat");
+
+        if (nameKind == "output")
+        {
+            var names = builder.AddBicepTemplateString("names", "output hubName string = 'prod-chat'");
+            hub.WithAnnotation(new ExistingAzureResourceAnnotation(names.GetOutput("hubName")));
+        }
+        else if (operation == DistributedApplicationOperation.Publish)
+        {
+            _ = nameKind == "parameter"
+                ? hub.PublishAsExisting(builder.AddParameter("hubName"), resourceGroupParameter: null)
+                : hub.PublishAsExisting("prod-chat", resourceGroup: null);
+        }
+        else
+        {
+            _ = nameKind == "parameter"
+                ? hub.RunAsExisting(builder.AddParameter("hubName"), resourceGroupParameter: null)
+                : hub.RunAsExisting("prod-chat", resourceGroup: null);
+        }
+
+        var resource = (IResourceWithConnectionString)hub.Resource;
+        var properties = resource.GetConnectionProperties().ToDictionary(x => x.Key, x => x.Value);
+
+        Assert.Equal($"Endpoint={{webpubsub.outputs.endpoint}};Hub={expectedHubName}", resource.ConnectionStringExpression.ValueExpression);
+        Assert.Equal(expectedHubName, properties["HubName"].ValueExpression);
+    }
+
+    [Fact]
+    public void EmulatedAzureWebPubSubHubKeepsHubNameWhenMarkedExisting()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var hub = builder.AddAzureWebPubSub("webpubsub").RunAsEmulator()
+            .AddHub("chat")
+            .RunAsExisting("prod-chat", resourceGroup: null);
+
+        var properties = ((IResourceWithConnectionString)hub.Resource).GetConnectionProperties().ToDictionary(x => x.Key, x => x.Value);
+
+        Assert.Equal("chat", properties["HubName"].ValueExpression);
+    }
 }
