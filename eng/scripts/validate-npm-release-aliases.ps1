@@ -14,11 +14,9 @@ the required owner aliases, approvers must be a single alias, and the two must n
 the same alias), and emits the normalized ("effective") sets so the pipeline can forward
 them to the publish template.
 
-The release job runs with `checkout: none`, so the pipeline cannot dot-source this file
-at runtime. The helper functions are mirrored inline in the pipeline YAML and the
-ReleasePublishNugetPipelineTests.NpmAliasValidationHelpersMatchScript test keeps the two
-copies in sync. This script exists so the same logic can be executed directly in unit
-tests (ValidateNpmReleaseAliasesTests).
+The preparation job runs with `checkout: none`, so the pipeline cannot dot-source this
+file at runtime. Keep these functions in sync with the inline copy in the pipeline YAML.
+This script lets ValidateNpmReleaseAliasesTests execute the logic directly.
 
 Dot-source the script to import only the helper functions without running validation:
 
@@ -135,8 +133,8 @@ function Invoke-NpmReleaseAliasValidation(
   $effectiveOwners = ($normalizedOwners | Sort-Object) -join ','
   $effectiveApprovers = ($normalizedApprovers | Sort-Object) -join ','
 
-  Write-Host "##vso[task.setvariable variable=NpmPublishOwnersEffective]$effectiveOwners"
-  Write-Host "##vso[task.setvariable variable=NpmPublishApproversEffective]$effectiveApprovers"
+  Write-Host "##vso[task.setvariable variable=NpmPublishOwnersEffective;isOutput=true]$effectiveOwners"
+  Write-Host "##vso[task.setvariable variable=NpmPublishApproversEffective;isOutput=true]$effectiveApprovers"
   Write-Host "npm ESRP owners and approvers were resolved and include the required release contacts."
 }
 # <<< END npm release alias helpers <<<
