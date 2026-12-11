@@ -153,7 +153,7 @@ internal static class AnalysisCommands
                 progress.SubjectPrNumber = analysis.Bundle.SubjectPr?.Number;
                 progress.HasRelevantFailures = true;
                 progress.Stage = "publication";
-                await new AnalysisPublisher(
+                var pending = await new AnalysisPublisher(
                     workingDirectory,
                     scratch.Requests,
                     historyDirectory,
@@ -163,7 +163,13 @@ internal static class AnalysisCommands
                     progress.Diagnostics,
                     github)
                     .PublishAsync(analysis, ct);
-                await invocation.WriteDiagnosticsAsync("published");
+                await invocation.WriteDiagnosticsAsync(pending > 0 ? "pending" : "published");
+                if (pending > 0)
+                {
+                    Console.WriteLine($"::notice::{pending} cause issues remain pending. Continue publication with the same evidence and proposal.");
+                    return 3;
+                }
+                return 0;
             }
             catch (Exception error)
             {
@@ -174,7 +180,6 @@ internal static class AnalysisCommands
                 throw;
             }
 
-            return 0;
         }));
 
         return rootCommand;
@@ -298,7 +303,8 @@ internal static class AnalysisCommands
                 Environment.GetEnvironmentVariable("PUBLICATION_RESULT"),
                 Environment.GetEnvironmentVariable("COLLECTION_STATUS"),
                 Environment.GetEnvironmentVariable("COLLECTION_RESULT"),
-                Environment.GetEnvironmentVariable("FALLBACK_OUTCOME"));
+                Environment.GetEnvironmentVariable("FALLBACK_OUTCOME"),
+                Environment.GetEnvironmentVariable("SOURCE_EVENT"));
             return Task.FromResult(result: 0);
         }));
         fallback.SetAction((result, ct) => AnalysisCommands.ExecuteAsync(

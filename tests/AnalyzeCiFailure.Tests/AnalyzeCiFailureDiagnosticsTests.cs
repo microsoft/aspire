@@ -73,6 +73,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     {
         await LaterIssueFailureKeepsEarlierLocalLinkAndAllDurableOccurrences();
         File.Delete(Path.Combine(_workspace.Path, "first-issue-published"));
+        File.Delete(Path.Combine(_workspace.Path, "issue.json"));
         var fakeGh = Assert.Single(Directory.GetFiles(_workspace.Path, "gh", SearchOption.AllDirectories));
         var result = await RunValidatorCommandAsync(
             ["publish", "--repo", "microsoft/aspire", "--evidence-dir", EvidenceDirectory,

@@ -645,33 +645,5 @@ jobs:
           echo "::error::Deployment test $TEST_SHORT_NAME failed. Check the test results artifact for details."
           exit 1
 
-  # File/append a single deduplicated issue on a scheduled-run failure. One issue
-  # is kept open per workflow and a row is appended per failed run; a human closes
-  # it once fixed. See docs/ci/pipeline-failure-issues.md.
-  create_issue_on_failure:
-    name: Create Issue on Failure
-    needs: [deploy-test]
-    runs-on: ubuntu-latest
-    if: ${{ failure() && github.event_name == 'schedule' && github.repository == 'microsoft/aspire' }}
-    permissions:
-      contents: read   # checkout to require the local .js modules
-      issues: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: main
-          persist-credentials: false
-
-      - name: File or update failure issue
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          WORKFLOW_FILE: deployment-tests.yml
-          DISPLAY_NAME: Deployment E2E Tests
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            await require('./.github/workflows/report-pipeline-failure.js').report({
-              github, context, core,
-              labels: ['automation-broken', 'area-testing', 'deployment-e2e'],
-              cc: '@microsoft/aspire-team',
-            });
+  # Scheduled failures are classified and published by analyze-ci-failure.
+  # The scheduled-workflow watchdog retains startup/timeout coverage.

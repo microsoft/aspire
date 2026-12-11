@@ -35,15 +35,10 @@ const WORKFLOW_RUN_PAGE_SIZE = 100;
 // schedule/queue delay cannot create a gap where a completed run is never seen.
 const POLLING_WINDOW_MS = 3 * 60 * 60 * 1000;
 
-// Backstop set for `selfReports` entries: workflows that file their own failure
-// issues in-pipeline via an `if: failure()` reporter job. That reporter cannot
-// catch two conclusions, so the watchdog backstops exactly these:
-//   - startup_failure: the run never started a job, so the reporter job never ran.
-//   - timed_out: a job-level timeout is *cancelled-class*, so `failure()` is false
-//     and the reporter job does not run (see GitHub's status-check functions docs).
-// Plain `failure` is deliberately EXCLUDED: the in-pipeline reporter owns it under
-// its own `ci-failure:<file>:…` marker, so recording it here would file a second,
-// duplicate issue under the watchdog's `automation-broken:<file>` marker.
+// `selfReports` delegates normal failures to Analyze CI Failure. Its workflow_run
+// trigger admits failure, not startup_failure/timed_out, so retain these source
+// backstops without duplicating signature issues. Analyzer failures have their
+// own full-watch entry.
 const BACKSTOP_CONCLUSIONS = new Set(['startup_failure', 'timed_out']);
 
 function buildMarker(workflowFile) {
@@ -70,22 +65,25 @@ function buildIssueTitle(displayName) {
 // cross-producer closer do so).
 //
 // `selfReports` entries are backstop-only (startup_failure / timed_out): their
-// normal failures are filed in-pipeline, so the body says so to avoid confusion
-// with the in-pipeline issue.
-function buildIssueBody({ marker, displayName, workflowFile, selfReports = false }) {
+// normal failures are analyzed separately.
+function buildIssueBody({ marker, displayName, workflowFile, selfReports = false, event = 'schedule', autoClose = true }) {
     const link = `[\`${workflowFile}\`](../../actions/workflows/${workflowFile})`;
     const lead = selfReports
-        ? `The scheduled workflow ${link} (**${displayName}**) had a run that **failed to start or timed out**. Its normal failures are reported separately by an in-pipeline job; this issue backstops runs that never produced a result.`
-        : `The scheduled workflow ${link} (**${displayName}**) is failing.`;
+        ? `The scheduled workflow ${link} (**${displayName}**) had a run that **failed to start or timed out**. Its normal failures are reported separately by Analyze CI Failure; this issue backstops runs outside that analysis trigger.`
+        : event === 'workflow_run'
+            ? `The reporting workflow ${link} (**${displayName}**) is failing. Inspect its collection, analysis, completion and publication logs for the source run and retained diagnostics.`
+            : `The scheduled workflow ${link} (**${displayName}**) is failing.`;
 
     return tracking.buildBody({
         marker,
-        autoClose: true,
+        autoClose,
         lead,
         note: [
             'Filed and updated automatically by the scheduled-workflow watchdog. Each',
-            'failed run is added as a comment below, and the issue is **closed',
-            'automatically** on the next successful run.',
+            'failed run is added as a comment below.',
+            autoClose
+                ? 'The issue is **closed automatically** on the next successful run.'
+                : 'Close this issue manually after verifying the reported failures. Unrelated or skipped analyzer runs do not establish recovery.',
             'See [docs/ci/monitor-scheduled-workflows.md](../../blob/main/docs/ci/monitor-scheduled-workflows.md).',
         ],
     });
@@ -93,11 +91,11 @@ function buildIssueBody({ marker, displayName, workflowFile, selfReports = false
 
 // Comment recorded per newly-observed failed run.
 // failure: { runUrl, runNumber, sha, conclusion }
-function formatComment({ runUrl, runNumber, sha, conclusion }) {
+function formatComment({ runUrl, runNumber, sha, conclusion, event = 'schedule' }) {
     const runLink = runUrl ? `[run #${runNumber ?? '?'}](${runUrl})` : `run #${runNumber ?? '?'}`;
     const shaPart = sha ? ` (commit \`${String(sha).slice(0, 8)}\`)` : '';
 
-    return `The scheduled run concluded \`${conclusion}\` in ${runLink}${shaPart}.`;
+    return `The ${event === 'workflow_run' ? 'reporting' : 'scheduled'} run concluded \`${conclusion}\` in ${runLink}${shaPart}.`;
 }
 
 function getRunTimestamp(run) {
@@ -133,9 +131,9 @@ function formatIssueReference(issue) {
 //
 // `failureConclusions` selects which conclusions count as "broken": the full set
 // for normal entries, or BACKSTOP_CONCLUSIONS for `selfReports` entries (which
-// own their plain failures in-pipeline). A conclusion not in the failure set and
+// delegate their plain failures). A conclusion not in the failure set and
 // not 'success' is a no-op — so for a `selfReports` entry a plain `failure` does
-// nothing here (the in-pipeline reporter handles it).
+// nothing here (Analyze CI Failure handles it).
 //   action: 'record' | 'close' | 'noop'
 function decideAction({ conclusion, issue, failureConclusions = FAILURE_CONCLUSIONS }) {
     const normalized = typeof conclusion === 'string' ? conclusion.toLowerCase() : null;
@@ -187,15 +185,17 @@ async function run({ github, context, core, dryRun = false, now = new Date() }) 
     for (const wf of watched) {
         let recentRuns;
         try {
-            // event: 'schedule' is required. Watched workflows commonly also have
+            // Default event: 'schedule' is required. Watched workflows commonly also have
             // workflow_dispatch (and some, e.g. warm-cli-e2e-image-cache.yml, a
             // push: trigger). Without this filter a completed run in the polling
             // window could be a manual or push run, so a manual/push success would
             // auto-close a real scheduled-failure issue (masking the silent failure
             // this watchdog exists to catch), and a manual/push failure would file
-            // a false issue.
+            // a false issue. The analyzer is the sole workflow_run exception: a
+            // failed/degraded analysis must remain visible after source reporters
+            // hand normal failures over to it. This watchdog is not analyzed itself.
             const runs = await github.rest.actions.listWorkflowRuns({
-                owner, repo, workflow_id: wf.file, branch: 'main', event: 'schedule', status: 'completed', per_page: WORKFLOW_RUN_PAGE_SIZE,
+                owner, repo, workflow_id: wf.file, branch: 'main', event: wf.event ?? 'schedule', status: 'completed', per_page: WORKFLOW_RUN_PAGE_SIZE,
             });
             recentRuns = selectRunsForPollingWindow(runs.data.workflow_runs, { now });
         } catch (error) {
@@ -232,12 +232,12 @@ async function run({ github, context, core, dryRun = false, now = new Date() }) 
 
             if (action === 'record') {
                 const comment = formatComment({
-                    runUrl: latest.html_url, runNumber: latest.run_number, sha: latest.head_sha, conclusion,
+                    runUrl: latest.html_url, runNumber: latest.run_number, sha: latest.head_sha, conclusion, event: wf.event,
                 });
                 // Optional per-entry labels (e.g. area-cli, deployment-e2e) ride alongside
                 // the lookup label; dedup keeps automation-broken single if also listed.
                 const issueLabels = [...new Set([label, ...(wf.labels ?? [])])];
-                const issueBody = buildIssueBody({ marker, displayName: wf.name, workflowFile: wf.file, selfReports: wf.selfReports === true });
+                const issueBody = buildIssueBody({ marker, displayName: wf.name, workflowFile: wf.file, selfReports: wf.selfReports === true, event: wf.event, autoClose: wf.autoClose !== false });
                 if (dryRun) {
                     const recordingIssue = tracking.findOpenIssueForMarker(issues, marker) ?? tracking.findIssueForMarker(issues, marker);
                     if (recordingIssue !== null &&
@@ -279,6 +279,12 @@ async function run({ github, context, core, dryRun = false, now = new Date() }) 
 
         const newestConclusion = typeof newest.conclusion === 'string' ? newest.conclusion.toLowerCase() : null;
         if (newestConclusion !== null && SUCCESS_CONCLUSIONS.has(newestConclusion)) {
+            // Analyzer successes include no-op runs and unrelated source failures.
+            // Without source-run correlation, green cannot establish recovery.
+            if (wf.autoClose === false) {
+                core.info(`${wf.file}: success does not establish recovery; manual closure required.`);
+                continue;
+            }
             const issue = tracking.findOpenIssueForMarker(issues, marker);
             const failureConclusions = wf.selfReports ? BACKSTOP_CONCLUSIONS : FAILURE_CONCLUSIONS;
             const { action, reason } = decideAction({ conclusion: newest.conclusion, issue, failureConclusions });

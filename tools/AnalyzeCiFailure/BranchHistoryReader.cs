@@ -15,8 +15,12 @@ internal sealed class BranchHistoryReader(AnalysisGitHubClient github, string re
     private readonly string _branchName = !string.IsNullOrWhiteSpace(branchName)
         ? branchName : throw new ValidationException("Branch name must not be empty.");
 
-    public async Task<JsonObject> FindLastSuccessfulRunAsync(string workflowId, string failedTime, long failedId)
+    public async Task<JsonObject> FindLastSuccessfulRunAsync(string workflowId, string failedTime, long failedId, string eventName)
     {
+        if (eventName is not ("push" or "schedule"))
+        {
+            throw new ValidationException("Unsupported baseline event.");
+        }
         if (!(failedId >= 0))
         {
             throw new ValidationException("Failed run ID must be numeric.");
@@ -30,7 +34,7 @@ internal sealed class BranchHistoryReader(AnalysisGitHubClient github, string re
         while (end > 0)
         {
             var start = Math.Max(0, end - span);
-            var found = await FindLastSuccessfulRunInWindowAsync(start, end, workflowId, failedTime, failedId);
+            var found = await FindLastSuccessfulRunInWindowAsync(start, end, workflowId, failedTime, failedId, eventName);
             if (found.ContainsKey("id"))
             {
                 return found;
@@ -42,13 +46,13 @@ internal sealed class BranchHistoryReader(AnalysisGitHubClient github, string re
         return [];
     }
 
-    private async Task<JsonObject> FindLastSuccessfulRunInWindowAsync(long start, long end, string workflowId, string failedTime, long failedId)
+    private async Task<JsonObject> FindLastSuccessfulRunInWindowAsync(long start, long end, string workflowId, string failedTime, long failedId, string eventName)
     {
         static string Time(long epoch) => DateTimeOffset.FromUnixTimeSeconds(epoch).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
 
         async Task<JsonNode?> ReadWorkflowRunsPageAsync(int number) => await github.GetAsync(
             $"repos/{repository}/actions/workflows/{workflowId}/runs?branch={Uri.EscapeDataString(_branchName)}" +
-            $"&event=push&status=success&per_page=100&page={number}&created={Uri.EscapeDataString($"{Time(start)}..{Time(end)}")}");
+            $"&event={eventName}&status=success&per_page=100&page={number}&created={Uri.EscapeDataString($"{Time(start)}..{Time(end)}")}");
 
         static bool HasValidWorkflowRunRows(JsonNode? page) => page is JsonObject && Field(page, "workflow_runs") is JsonArray rows &&
             rows.All(run => run is JsonObject && GitHubJson.TryReadId(Field(run, "id"), out _) &&
@@ -73,8 +77,8 @@ internal sealed class BranchHistoryReader(AnalysisGitHubClient github, string re
                 throw new ValidationException("A one-second workflow-run window reached GitHub's 1,000-result cap.");
             }
             var midpoint = start + (end - start) / 2;
-            var newer = await FindLastSuccessfulRunInWindowAsync(midpoint, end, workflowId, failedTime, failedId);
-            return newer.ContainsKey("id") ? newer : await FindLastSuccessfulRunInWindowAsync(start, midpoint, workflowId, failedTime, failedId);
+            var newer = await FindLastSuccessfulRunInWindowAsync(midpoint, end, workflowId, failedTime, failedId, eventName);
+            return newer.ContainsKey("id") ? newer : await FindLastSuccessfulRunInWindowAsync(start, midpoint, workflowId, failedTime, failedId, eventName);
         }
         var rows = ((JsonArray)first!["workflow_runs"]!).ToList();
         var count = rows.Count;

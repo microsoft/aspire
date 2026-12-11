@@ -230,6 +230,8 @@ internal sealed record CauseOccurrence
 {
     [JsonPropertyName("run_id")]
     public JsonElement? RunId { get; init; }
+    [JsonPropertyName("run_attempt"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? RunAttempt { get; init; }
     [JsonPropertyName("run_url")]
     public required string RunUrl { get; init; }
     [JsonPropertyName("job")]

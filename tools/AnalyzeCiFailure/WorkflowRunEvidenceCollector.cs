@@ -25,7 +25,8 @@ internal sealed partial class WorkflowRunEvidenceCollector
     private readonly string _repository;
     private readonly AnalysisScratchWorkspace _scratch;
     private readonly InvocationCapture _capture;
-    private readonly IGitHubWorkflowConventions _workflow;
+    private IGitHubWorkflowConventions _workflow;
+    private readonly bool _selectWorkflow;
     private readonly IReadOnlyDictionary<string, string>? _commandEnvironment;
     private readonly GitHubApiClient _githubApi;
     private AnalyzerCommandExecutor _command;
@@ -45,14 +46,14 @@ internal sealed partial class WorkflowRunEvidenceCollector
     /// <param name="repository">GitHub repository in owner/name form.</param>
     /// <param name="scratch">Invocation-owned checkout and test-result workspace.</param>
     /// <param name="capture">Caller-owned captures retained even when collection fails.</param>
-    /// <param name="workflow">Trusted conventions for the workflow being collected.</param>
+    /// <param name="workflow">Trusted conventions, or null to select a supported Aspire workflow from verified run metadata.</param>
     /// <param name="commandEnvironment">Subprocess overrides; null inherits the current environment.</param>
     public WorkflowRunEvidenceCollector(
         string workingDirectory,
         string repository,
         AnalysisScratchWorkspace scratch,
         InvocationCapture capture,
-        IGitHubWorkflowConventions workflow,
+        IGitHubWorkflowConventions? workflow,
         IReadOnlyDictionary<string, string>? commandEnvironment,
         GitHubApiClient github)
     {
@@ -67,7 +68,8 @@ internal sealed partial class WorkflowRunEvidenceCollector
         _capture = capture;
         _documents = capture.Documents;
         _attachments = capture.Attachments;
-        _workflow = workflow;
+        _selectWorkflow = workflow is null;
+        _workflow = workflow ?? new AspireCiWorkflowConventions();
         _commandEnvironment = commandEnvironment;
         _githubApi = github;
         _command = new AnalyzerCommandExecutor(workingDirectory, commandEnvironment);
@@ -124,15 +126,21 @@ internal sealed partial class WorkflowRunEvidenceCollector
 
         progress.RunAttempt = runAttempt;
 
-        // Admit supported CI runs; success or an unsupported scope is legitimate no-work.
+        if (_selectWorkflow)
+        {
+            _workflow = AspireScheduledWorkflowConventions.ForPath(Text(run["path"])) ?? new AspireCiWorkflowConventions();
+        }
+
+        // Admit supported runs; success or an unsupported scope is legitimate no-work.
         if (!(Text(run["path"]) == _workflow.WorkflowPath))
         {
             throw new ValidationException($"Run {runId} belongs to workflow '{Display(Text(run["path"]) ?? "")}', not '{Display(_workflow.WorkflowPath)}'");
         }
         RunScope? runScope = Text(run["event"]) switch
         {
-            "push" when Text(run["head_branch"]) == "main" => RunScope.Main,
-            "pull_request" or "pull_request_target" => RunScope.PullRequest,
+            "schedule" when AspireScheduledWorkflowConventions.IsSupportedPath(_workflow.WorkflowPath) && Text(run["head_branch"]) == "main" => RunScope.Main,
+            "push" when !AspireScheduledWorkflowConventions.IsSupportedPath(_workflow.WorkflowPath) && Text(run["head_branch"]) == "main" => RunScope.Main,
+            "pull_request" or "pull_request_target" when !AspireScheduledWorkflowConventions.IsSupportedPath(_workflow.WorkflowPath) => RunScope.PullRequest,
             _ => null,
         };
         if (runScope is null || Text(run["conclusion"]) == "success")
@@ -376,7 +384,8 @@ internal sealed partial class WorkflowRunEvidenceCollector
             lastSuccessfulRun = await mainHistory.FindLastSuccessfulRunAsync(
                 GetValueText(run["workflow_id"]),
                 Text(run["created_at"]) ?? "",
-                runId);
+                runId,
+                Text(run["event"]) == "schedule" ? "schedule" : "push");
         }
         catch (Exception ex) when (ex is ValidationException or JsonException or FormatException)
         {

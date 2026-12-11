@@ -47,6 +47,14 @@ internal sealed class GitHubFixtureHandler(
                 ["body"] = body?.DeepClone(),
             }.ToJsonString() + Environment.NewLine,
             cancellationToken);
+        var nextMutationStatus = Path.Combine(workingDirectory, "next-mutation-status");
+        if (request.Method != HttpMethod.Get && File.Exists(nextMutationStatus))
+        {
+            var status = (HttpStatusCode)int.Parse(await File.ReadAllTextAsync(nextMutationStatus, cancellationToken),
+                System.Globalization.CultureInfo.InvariantCulture);
+            File.Delete(nextMutationStatus);
+            return Response(status, """{"message":"Injected mutation failure"}""");
+        }
         var arguments = new List<string>();
         var paginated = false;
         var binary = false;

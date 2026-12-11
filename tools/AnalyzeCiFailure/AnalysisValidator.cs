@@ -272,7 +272,9 @@ internal sealed partial class AnalysisValidator
             throw new ValidationException("The evidence version, repository, run ID, attempt, scope, or GitHub run URL is invalid.");
         }
         var main = evidence.Run.Scope == RunScope.Main;
-        if (main != (evidence.Run.Event == "push" && evidence.Run.HeadBranch == "main") ||
+        if (main != (evidence.Run.HeadBranch == "main" &&
+                (evidence.Run.Event == "push" || evidence.Run.Event == "schedule" &&
+                 AspireScheduledWorkflowConventions.IsSupportedPath(evidence.Run.WorkflowPath))) ||
             !main && evidence.Run.Event is not ("pull_request" or "pull_request_target") ||
             main && evidence.SubjectPr is not null || main != (evidence.MainContext is not null) ||
             evidence.SubjectPr is { Number: <= 0 })
