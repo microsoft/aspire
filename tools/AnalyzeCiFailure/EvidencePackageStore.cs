@@ -20,6 +20,7 @@ internal static class EvidencePackageStore
         {
             ErrorExcerpts = ReportDetails.VerifyErrorExcerpts(paths, proposal),
             CauseIssueUrls = ReportDetails.ReadCauseIssueUrls(paths, analysis, repository),
+            CauseOccurrences = ReportDetails.ReadCauseOccurrences(paths, analysis.Causes, repository),
         };
     }
 

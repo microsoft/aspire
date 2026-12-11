@@ -279,15 +279,17 @@ internal static class AnalysisCommands
         var gate = new Command("check-completion", "Check that known relevant failures reached an accepted terminal outcome using collection, publication and pull-request fallback results.");
         gate.Aliases.Add("require-publication");
         var fallback = new Command("pr-fallback", "Hand a failed pull-request run without a published analysis decision back to the auto-rerun workflow, or explain it once retries are exhausted.");
+        var retryPassed = new Command("pr-retry-passed", "Mark a pull-request run's analysis comment as passed when a retried attempt of the run succeeds.");
         var workingDirectory = CommandLineOptions.CreateSingleUseStringOption("--working-dir", "Repository checkout directory used for relative paths and subprocesses. Defaults to the current directory.");
         var repository = CommandLineOptions.CreateSingleUseStringOption("--repo", "Repository in owner/name form.");
         repository.Required = true;
-        foreach (var command in new[] { gate, fallback })
+        foreach (var command in new[] { gate, fallback, retryPassed })
         {
             command.Options.Add(workingDirectory);
             group.Subcommands.Add(command);
         }
         fallback.Options.Add(repository);
+        retryPassed.Options.Add(repository);
         gate.SetAction((result, ct) => AnalysisCommands.ExecuteAsync(
             result.GetValue(workingDirectory),
             _ =>
@@ -307,6 +309,16 @@ internal static class AnalysisCommands
             {
                 using var github = createGitHubClient();
                 return await PullRequestFallback.RunAsync(
+                    result.GetValue(repository)!,
+                    github,
+                    ct);
+            }));
+        retryPassed.SetAction((result, ct) => AnalysisCommands.ExecuteAsync(
+            result.GetValue(workingDirectory),
+            async _ =>
+            {
+                using var github = createGitHubClient();
+                return await PullRequestRetryPassed.RunAsync(
                     result.GetValue(repository)!,
                     github,
                     ct);

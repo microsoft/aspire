@@ -165,15 +165,23 @@ internal sealed partial class AnalysisPublisher
         {
             // Rerun before commenting so a "retrying" comment is only posted once GitHub accepted the rerun.
             await effects.RerunFailedJobsAsync(run);
-            await effects.UpsertCommentAsync(run, PrCommentRenderer.RenderRetry(report, analysis.Evidence.Jobs, run.RunUrl, analysis.Summary, decision.RetryNumber));
+            await effects.UpsertCommentAsync(
+                run,
+                PrCommentRenderer.RenderRetry(report, analysis.Evidence.Jobs, run.RunUrl, PrCommentDetails.From(analysis, ""), decision.RetryNumber),
+                AttemptOutcome.Retried,
+                report.Verdict);
         }
         else
         {
-            await effects.UpsertCommentAsync(run, PrCommentRenderer.RenderFinalReport(
-                report,
-                analysis.Evidence.Jobs,
-                run.RunUrl,
-                PrCommentDetails.From(analysis, "**Not retried automatically**: " + decision.Reason)));
+            await effects.UpsertCommentAsync(
+                run,
+                PrCommentRenderer.RenderFinalReport(
+                    report,
+                    analysis.Evidence.Jobs,
+                    run.RunUrl,
+                    PrCommentDetails.From(analysis, "**Not retried automatically**: " + decision.Reason)),
+                AttemptOutcome.Reported,
+                report.Verdict);
         }
     }
 
@@ -422,7 +430,7 @@ internal sealed partial class AnalysisPublisher
         }
         var pr = GetValueText(occurrence["pr_number"]);
         var scope = pr != "0" ? $"#{pr}" : analysis.Run.Scope == RunScope.Main ? "main" : "unavailable";
-        var row = $"| {date} | [{GetValueText(runId)}]({Text(occurrence["run_url"])}) | {tableJobs} | {scope} |";
+        var row = CauseIssueRenderer.OccurrenceRow(date, GetValueText(runId), Text(occurrence["run_url"])!, tableJobs, scope);
         var canonical = CauseIssueRenderer.RenderCanonicalIssue(
             history,
             analysis.Evidence.Context,

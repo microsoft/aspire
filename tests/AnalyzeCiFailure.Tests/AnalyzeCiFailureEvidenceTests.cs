@@ -287,7 +287,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
 
         Assert.True(result.ExitCode == 0, result.Output);
         var comment = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "pr-comment.md"));
-        Assert.StartsWith("<!-- analyze-ci-failure run:123 attempt:1 -->\n", comment, StringComparison.Ordinal);
+        Assert.StartsWith("<!-- analyze-ci-failure run:123 -->\n<!-- analyze-ci-failure attempts:1=reported/code-issue -->\n", comment, StringComparison.Ordinal);
         Assert.Contains("**Not retried automatically**: ", comment, StringComparison.Ordinal);
         Assert.False(Directory.Exists(Path.Combine(_workspace.Path, "memory-repo", "runs")));
         var branch = await RunProcessAsync(

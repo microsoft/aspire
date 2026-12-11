@@ -15,7 +15,13 @@ internal static partial class CauseIssueRenderer
     private const string TestsEnd = "<!-- ci-failure-tests:end -->";
     private const string OccurrencesStart = "<!-- ci-failure-occurrences:start -->";
     private const string OccurrencesEnd = "<!-- ci-failure-occurrences:end -->";
-    private const string OccurrencesHeader = "| Date | Build | Job | Context |\n|------|-------|-----|----|";
+    internal const string OccurrencesHeader = "| Date | Build | Job | Context |\n|------|-------|-----|----|";
+
+    /// <summary>Renders one occurrence table row, shared by cause issues and pull-request comments.</summary>
+    /// <param name="tableJobs">Job names already formatted as table-safe code spans.</param>
+    /// <param name="context">The pull request reference (<c>#123</c>), <c>main</c>, or <c>unavailable</c>.</param>
+    internal static string OccurrenceRow(string date, string runId, string runUrl, string tableJobs, string context)
+        => $"| {date} | [{runId}]({runUrl}) | {tableJobs} | {context} |";
 
     /// <summary>Carries a rendered cause issue body, title and labels, including an unavailable body when rendering is unsafe.</summary>
     internal sealed record IssueDraft(string? Body, string Title, string Labels);

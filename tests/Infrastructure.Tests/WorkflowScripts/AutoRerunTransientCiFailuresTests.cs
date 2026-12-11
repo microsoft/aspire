@@ -1035,6 +1035,35 @@ public sealed class AutoRerunTransientCiFailuresTests : IDisposable
 
     [Fact]
     [RequiresTools(["node"])]
+    public async Task PullRequestCommentListsAtMostTenJobsAndTestsInCollapsedSections()
+    {
+        string result = await InvokeHarnessAsync<string>(
+            "buildPullRequestCommentBody",
+            new
+            {
+                failedAttemptUrl = "https://github.com/microsoft/aspire/actions/runs/123/attempts/1",
+                failedAttemptNumber = 1,
+                rerunAttemptUrl = "https://github.com/microsoft/aspire/actions/runs/123/attempts/2",
+                rerunAttemptNumber = 2,
+                retryableJobs = Enumerable.Range(1, 12).Select(index => new { name = $"Job {index}", reason = index <= 2 ? "Runner lost" : "Network timeout" }),
+                testPatternMatchedTests = Enumerable.Range(1, 11).Select(index => new { testName = $"Tests.Case{index}", reason = "Known flaky" }),
+            });
+
+        var lines = result.Split('\n');
+        // Repeated reasons are listed once, above the entries they explain.
+        Assert.Equal(["- Runner lost", "- Network timeout", "- Known flaky"], lines.Where(line => line.StartsWith("- ", StringComparison.Ordinal)));
+        Assert.Equal(Enumerable.Range(1, 10).Select(index => $"  - `Job {index}`"), lines.Where(line => line.StartsWith("  - `Job ", StringComparison.Ordinal)));
+        Assert.Equal(Enumerable.Range(1, 10).Select(index => $"  - `Tests.Case{index}`"), lines.Where(line => line.StartsWith("  - `Tests.", StringComparison.Ordinal)));
+        Assert.Equal(["Showing 10 of 12 retry-safe failed jobs.", "Showing 10 of 11 matched tests."], lines.Where(line => line.StartsWith("Showing ", StringComparison.Ordinal)));
+        Assert.Equal(["<summary><b>Failure details</b></summary>", "<summary>Retry-safe failed jobs (12)</summary>", "<summary>Matched tests (11)</summary>"], lines.Where(line => line.StartsWith("<summary>", StringComparison.Ordinal)));
+        Assert.Equal(["<details>", "<details open>", "<details>"], lines.Where(line => line.StartsWith("<details", StringComparison.Ordinal)));
+        Assert.Equal(
+            "[Failed CI run (attempt 1)](https://github.com/microsoft/aspire/actions/runs/123/attempts/1) · [Retry (attempt 2)](https://github.com/microsoft/aspire/actions/runs/123/attempts/2)",
+            lines[^1]);
+    }
+
+    [Fact]
+    [RequiresTools(["node"])]
     public async Task DoesNotApplyBroadNetworkOverrideWhenTestExecutionFailed()
     {
         WorkflowJob job = CreateJob(failedSteps: ["Run tests (Windows)"]);
@@ -2279,7 +2308,7 @@ public sealed class AutoRerunTransientCiFailuresTests : IDisposable
                 Assert.Equal("POST /repos/{owner}/{repo}/issues/{issue_number}/comments", request.Route);
                 Assert.Equal(15110, request.Payload.GetProperty("issue_number").GetInt32());
                 Assert.Equal(
-                    "Re-running the failed jobs in the CI workflow for this pull request because 2 jobs were identified as retry-safe transient failures in [the CI run attempt](https://github.com/microsoft/aspire/actions/runs/123/attempts/1).\nGitHub was asked to rerun all failed jobs for that attempt, and the rerun is being tracked in [the rerun attempt](https://github.com/microsoft/aspire/actions/runs/123/attempts/2).\nThe job links below point to the failed attempt jobs that matched the retry-safe transient failure rules.\n\n- [Tests / One](https://github.com/microsoft/aspire/actions/runs/123/job/11) - Reason one\n- [Tests / Two](https://github.com/microsoft/aspire/actions/runs/123/job/22) - Reason two",
+                    "🔁 **CI Failure: Retrying Failed Jobs**\n\n2 failed jobs matched known transient failure patterns, so the failed jobs are being retried.\n\n<details>\n<summary><b>Failure details</b></summary>\n\n<details open>\n<summary>Retry-safe failed jobs (2)</summary>\n\n- Reason one\n  - [Tests / One](https://github.com/microsoft/aspire/actions/runs/123/job/11)\n- Reason two\n  - [Tests / Two](https://github.com/microsoft/aspire/actions/runs/123/job/22)\n\n</details>\n\n</details>\n\n[Failed CI run (attempt 1)](https://github.com/microsoft/aspire/actions/runs/123/attempts/1) · [Retry (attempt 2)](https://github.com/microsoft/aspire/actions/runs/123/attempts/2)",
                     request.Payload.GetProperty("body").GetString());
             });
 

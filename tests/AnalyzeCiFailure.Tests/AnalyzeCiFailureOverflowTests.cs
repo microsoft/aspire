@@ -254,7 +254,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                     Ref = $"test-{index}", JobId = 123, Name = $"Tests.Case{index}", DisplayName = $"Tests.Case{index}",
                     Diagnostics = new CollectedDiagnostics
                     {
-                        Error = "Intermittent timeout",
+                        Error = $"Intermittent timeout {index}",
                         StackTrace = "",
                         StandardOutput = new string('x', count: 4500),
                         StandardError = new string('y', count: 4500),
@@ -282,67 +282,101 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             result.Report,
             result.Evidence.Jobs,
             result.Run.Url,
-            PrCommentDetails.From(result, "**Not retried automatically**: retry limit reached."));
+            PrCommentDetails.From(result, ""));
 
-        // Eleven tests with 9,000 characters of output each cannot fit at full detail, so the report keeps
-        // every test's error and reason but omits captured output.
+        // Ten listed errors with 9,000 characters of output each cannot fit at full detail, so the report keeps
+        // each listed error message but omits captured output.
         Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(comment), 1, 65000);
-        Assert.Equal(testCount, comment.Split("Intermittent timeout", StringSplitOptions.None).Length - 1);
-        Assert.Equal(testCount, comment.Split("Independent timeout evidence", StringSplitOptions.None).Length - 1);
+        Assert.Equal(10, comment.Split("Intermittent timeout ", StringSplitOptions.None).Length - 1);
+        // The shared reason is shown once above the tests it explains.
+        Assert.Equal(1, comment.Split("Independent timeout evidence", StringSplitOptions.None).Length - 1);
+        // Error messages and failed tests each list the first ten tests.
+        Assert.Equal([.. Enumerable.Range(1, 10), .. Enumerable.Range(1, 10)], ListedNumbers(comment, "Tests.Case"));
+        Assert.Contains("Showing 10 of 11 error messages.", comment, StringComparison.Ordinal);
+        Assert.Contains("Showing 10 of 11 failed tests.", comment, StringComparison.Ordinal);
         Assert.DoesNotContain("Standard Output", comment, StringComparison.Ordinal);
-        Assert.Contains("**Not retried automatically**: retry limit reached.", comment, StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData(false, 150, 40, true)]
-    [InlineData(false, 5, 200, false)]
-    [InlineData(true, 150, 40, true)]
-    [InlineData(true, 5, 200, false)]
-    public void PrCommentsOmitTrailingJobsAndTestsToFitTheCommentBudget(bool retry, int jobCount, int testCount, bool jobsOmitted)
+    [InlineData(false, 150, 200)]
+    [InlineData(false, 10, 10)]
+    [InlineData(true, 150, 40)]
+    [InlineData(true, 3, 1)]
+    public void PrCommentsListAtMostTenJobsAndTestsInCollapsedSections(bool retry, int jobCount, int testCount)
     {
         const string runUrl = "https://github.com/microsoft/aspire/actions/runs/123";
         var ids = Enumerable.Range(1, jobCount).Select(index => JsonSerializer.SerializeToElement(index)).ToArray();
         var report = new AnalysisReport
         {
             Verdict = AnalysisVerdict.CodeIssue,
-            Jobs = ids.Select(id => new AnalysisJob { Id = id, Classification = JobClassification.CodeIssue, Reason = new string('r', count: 500) }).ToImmutableArray(),
+            Jobs = ids.Select(id => new AnalysisJob { Id = id, Classification = JobClassification.CodeIssue, Reason = "Compilation failed" }).ToImmutableArray(),
             Tests = Enumerable.Range(1, testCount).Select(index => new AnalysisTest
             {
-                Name = $"Tests.Case{index}", Job = "Job 1", Classification = TestClassification.CodeIssue, Reason = new string('t', count: 500),
+                Name = $"Tests.Case{index}", Job = "Job 1", Classification = TestClassification.CodeIssue, Reason = "Assertion failed",
             }).ToImmutableArray(),
         };
         var jobs = ids.Select(id => new WorkflowJob { Id = id, Name = $"Job {id.GetInt32()}" }).ToArray();
 
         var comment = retry
-            ? PrCommentRenderer.RenderRetry(report, jobs, runUrl, summary: null, retryNumber: 1)
+            ? PrCommentRenderer.RenderRetry(report, jobs, runUrl, new PrCommentDetails(), retryNumber: 1)
             : PrCommentRenderer.RenderFinalReport(report, jobs, runUrl, new PrCommentDetails { Outcome = "**Not retried automatically**: code issue." });
 
-        var listedJobs = ListedNumbers(comment, "Job ");
-        var listedTests = ListedNumbers(comment, "Tests.Case");
-        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(comment), 1, 65000);
-        Assert.Contains($"[Source CI run]({runUrl})", comment, StringComparison.Ordinal);
-        Assert.Equal(Enumerable.Range(1, listedJobs.Length), listedJobs);
-        Assert.Equal(Enumerable.Range(1, listedTests.Length), listedTests);
-        Assert.Equal(jobsOmitted, listedJobs.Length < jobCount);
-        Assert.InRange(listedTests.Length, 0, testCount - 1);
-        Assert.Contains($"- … and {(testCount - listedTests.Length).ToString(System.Globalization.CultureInfo.InvariantCulture)} more", comment, StringComparison.Ordinal);
-        if (jobsOmitted)
-        {
-            // Tests are omitted before jobs, because each failed test belongs to a listed job.
-            Assert.Empty(listedTests);
-            Assert.NotEmpty(listedJobs);
-            Assert.Contains($"- … and {(jobCount - listedJobs.Length).ToString(System.Globalization.CultureInfo.InvariantCulture)} more", comment, StringComparison.Ordinal);
-        }
+        Assert.Equal(Enumerable.Range(1, Math.Min(jobCount, 10)), ListedNumbers(comment, "Job "));
+        Assert.Equal(Enumerable.Range(1, Math.Min(testCount, 10)), ListedNumbers(comment, "Tests.Case"));
+        Assert.Equal(
+            [
+                .. (jobCount > 10 ? [$"Showing 10 of {Text(jobCount)} failed jobs."] : Array.Empty<string>()),
+                .. (testCount > 10 ? [$"Showing 10 of {Text(testCount)} failed tests."] : Array.Empty<string>()),
+            ],
+            comment.Split('\n').Where(line => line.StartsWith("Showing ", StringComparison.Ordinal)));
+        Assert.Equal(
+            [
+                "<summary><b>Failure details</b></summary>",
+                jobCount == 1 ? "<summary>Failed job (1)</summary>" : $"<summary>Failed jobs ({Text(jobCount)})</summary>",
+                testCount == 1 ? "<summary>Failed test (1)</summary>" : $"<summary>Failed tests ({Text(testCount)})</summary>",
+            ],
+            comment.Split('\n').Where(line => line.StartsWith("<summary>", StringComparison.Ordinal)));
+        Assert.Equal(["<details>", "<details open>", "<details>"], comment.Split('\n').Where(line => line.StartsWith("<details", StringComparison.Ordinal)));
 
-        static int[] ListedNumbers(string comment, string prefix)
-            => comment.Split('\n')
-                .Where(line => line.StartsWith("- ` " + prefix, StringComparison.Ordinal))
-                .Select(line => int.Parse(line[("- ` " + prefix).Length..].Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture))
-                .ToArray();
+        static string Text(int value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PrCommentsOmitTrailingTestsBeforeJobsToFitTheCommentBudget(bool retry)
+    {
+        const string runUrl = "https://github.com/microsoft/aspire/actions/runs/123";
+        // Four-byte runes count once toward each display limit, so ten listed jobs and tests exceed the byte budget.
+        var wide = string.Concat(Enumerable.Repeat("\U0001F600", 490));
+        var ids = Enumerable.Range(1, 10).Select(index => JsonSerializer.SerializeToElement(index)).ToArray();
+        var jobs = ids.Select(id => new WorkflowJob { Id = id, Name = $"Job {id.GetInt32()} {wide}" }).ToArray();
+        var report = new AnalysisReport
+        {
+            Verdict = AnalysisVerdict.CodeIssue,
+            Jobs = ids.Select(id => new AnalysisJob { Id = id, Classification = JobClassification.CodeIssue, Reason = wide }).ToImmutableArray(),
+            Tests = Enumerable.Range(1, 10).Select(index => new AnalysisTest
+            {
+                Name = $"Tests.Case{index} {wide}", Job = jobs[0].Name, Classification = TestClassification.CodeIssue, Reason = wide,
+            }).ToImmutableArray(),
+        };
+
+        var comment = retry
+            ? PrCommentRenderer.RenderRetry(report, jobs, runUrl, new PrCommentDetails(), retryNumber: 1)
+            : PrCommentRenderer.RenderFinalReport(report, jobs, runUrl, new PrCommentDetails { Outcome = "**Not retried automatically**: code issue." });
+
+        var listedTests = ListedNumbers(comment, "Tests.Case");
+        var composed = PullRequestComment.Compose(123, runUrl, [new(1, retry ? AttemptOutcome.Retried : AttemptOutcome.Reported, AnalysisVerdict.CodeIssue)], comment);
+        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(composed), 1, 65000);
+        Assert.Contains($"[Failed CI run (attempt 1)]({runUrl}/attempts/1)", composed, StringComparison.Ordinal);
+        Assert.Equal(Enumerable.Range(1, 10), ListedNumbers(comment, "Job "));
+        Assert.Equal(Enumerable.Range(1, listedTests.Length), listedTests);
+        Assert.InRange(listedTests.Length, 1, 9);
+        Assert.Contains($"Showing {listedTests.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)} of 10 failed tests.", comment, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void PrFinalReportOmitsTrailingTrackedCausesBeforeJobsToFitTheCommentBudget()
+    public void PrFinalReportListsAtMostTenTrackedCauses()
     {
         const string runUrl = "https://github.com/microsoft/aspire/actions/runs/123";
         const int causeCount = 1000;
@@ -363,13 +397,23 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         });
         var minimal = PrCommentRenderer.RenderMinimalReport(report, jobs, runUrl);
 
-        var listedCauses = comment.Split('\n').Count(line => line.StartsWith("- [` tracked-cause-", StringComparison.Ordinal));
-        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(comment), 1, 65000);
-        Assert.InRange(listedCauses, 1, causeCount - 1);
-        Assert.Contains($"- … and {(causeCount - listedCauses).ToString(System.Globalization.CultureInfo.InvariantCulture)} more", comment, StringComparison.Ordinal);
-        Assert.Contains("- ` Job 3 `", comment, StringComparison.Ordinal);
-        // Validation budgets for the tracked-cause section before issue links are resolved.
+        Assert.Equal(10, comment.Split('\n').Count(line => line.StartsWith("[` tracked-cause-", StringComparison.Ordinal)));
+        Assert.Contains("Showing 10 of 1000 tracked causes.", comment, StringComparison.Ordinal);
+        Assert.Contains("  - [` Job 3 `](https://github.com/microsoft/aspire/actions/runs/123/job/3)", comment, StringComparison.Ordinal);
+        // Validation budgets for the tracked-causes section before issue links are resolved.
         Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(minimal), 1, 65000);
-        Assert.Contains("**Tracked causes:**", minimal, StringComparison.Ordinal);
+        Assert.Contains("<summary>Tracked causes (1000)</summary>", minimal, StringComparison.Ordinal);
     }
+
+    // Matches list items rendered either as a plain code span or as a linked job, including entries indented under
+    // a shared reason:
+    //   - ` Tests.Case7 ` in [` Job 1 `](https://github.com/.../job/1)
+    //   - [` Job 7 `](https://github.com/.../job/7) · failed step ` Build `
+    private static int[] ListedNumbers(string comment, string prefix)
+        => comment.Split('\n')
+            .Select(line => line.TrimStart(' '))
+            .Select(line => line.StartsWith("- [", StringComparison.Ordinal) ? "- " + line[3..] : line)
+            .Where(line => line.StartsWith("- ` " + prefix, StringComparison.Ordinal))
+            .Select(line => int.Parse(line[("- ` " + prefix).Length..].Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture))
+            .ToArray();
 }

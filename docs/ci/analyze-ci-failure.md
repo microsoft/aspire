@@ -540,27 +540,82 @@ cause issues or run summaries; it only reads the prior-cause catalogue.
 
 `PullRequestRetryPolicy` retries only `transient-infra` and `flaky-test`
 verdicts, at most twice per run (attempts 1 and 2), matching the JavaScript
-auto-rerun budget. `code-issue` and `mixed` verdicts are never retried. Each
-retry posts a short comment with the agent's summary, failed jobs and tests.
-When the failure is not retryable or retries are exhausted, the final report
-lists the summary, failed jobs with verified error excerpts, failed tests with
-their classifications, known cause issues and the reason for not retrying.
-A report that exceeds the comment budget drops stack traces and captured test
-output, then error details, and then lists only the leading failed tests, known
-cause issues and jobs that fit, followed by a count of the rest. Tests are
-dropped first, then cause issues, then jobs, and the budget is checked during
-validation with the longest possible issue link for each cause. Retry comments
-list at most 20 tests and drop entries the same way, so a large failure still
-gets its comment.
+auto-rerun budget. `code-issue` and `mixed` verdicts are never retried. A retry
+shows the agent's summary, and a final report gives the summary when the
+failure is not retryable or retries are exhausted. Only a `code-issue` report
+also states why it was not retried, because it asks the author to push a fix.
+
+Each PR run has one analysis comment, which is edited on every attempt instead
+of adding a comment per attempt. The comment shows the latest attempt's retry
+or report. Its last line links each failed attempt, followed by the retry
+attempt while a retry is pending, or the attempt that passed:
+
+```markdown
+[Failed CI run (attempt 1)](…/attempts/1) · [Failed CI run (attempt 2)](…/attempts/2) · [Retry (attempt 3)](…/attempts/3)
+```
+
+Edits do not notify PR subscribers, so only the first attempt of a run sends a
+notification.
+
+Both comment kinds keep their detail in `<details>` sections nested in one
+collapsed "Failure details" block, so the comment stays short by default.
+Opening that block shows the first non-empty section expanded and the others
+collapsed, followed by a note that the analysis is AI-generated. Each section
+title includes its entry count, and job names in every section link to the
+job's log in the failed attempt:
+
+- **Error messages**: distinct failed-test errors and verified job error
+  excerpts, de-duplicated by text. An error shared by several tests or jobs is
+  attributed to the first and counted as "and N others". Test errors include
+  the first stack frames and captured output when they fit.
+- **Failed jobs**: each job and its failed step, listed under its
+  classification (for example "Flaky" or "Caused by this PR") and reason.
+- **Failed tests**: each test and its job, listed under its classification and
+  reason.
+- **Tracked causes**: for each previously tracked cause, a link to its issue
+  and the most recent occurrences from its history, in the same table format as
+  the cause issue.
+
+Jobs or tests that share a classification and reason are listed together under
+one reason line, because a single cause often fails many jobs or tests. The
+agent's summary and reasons are rendered as escaped plain text: Markdown
+punctuation is backslash-escaped, paired backticks stay code, and a zero-width
+space breaks `@` mentions, `#` references and autolinks.
+
+Each section lists at most 10 entries, followed by a "Showing 10 of N …" line,
+because a broken build can fail every test job with the same error. A comment
+that still exceeds the comment budget drops stack traces and captured test
+output, and then lists only the leading entries that fit, followed by a count
+of the rest. Tests are dropped first, then tracked causes, then error messages,
+then jobs. The budget is checked during validation with the longest possible
+issue link for each cause, and reserves room for the comment's markers and
+attempt links, so a large failure still gets its comment.
 
 The agent's `summary` is sanitized and bounded. A job's `error_excerpt` is kept
 only when every nonblank line occurs in that job's captured log or annotations;
-otherwise it is dropped with a warning. Each comment starts with
-`<!-- analyze-ci-failure run:<id> attempt:<n> -->` and republishing edits the
-bot's existing comment for that attempt. Before any effect the publisher checks
-that the PR is open and unlocked, the run attempt is still current and a
-completed failure, and the PR head still matches the run; stale effects are
-skipped with a notice.
+otherwise it is dropped with a warning. Each comment starts with two hidden
+markers:
+
+```markdown
+<!-- analyze-ci-failure run:123 -->
+<!-- analyze-ci-failure attempts:1=retried/flaky-test,2=reported/code-issue -->
+```
+
+The first identifies the run's comment, and only the bot's comment that starts
+with it is edited. The second records each attempt's outcome and verdict so the
+attempt links can be rebuilt; an attempt that is already recorded is not
+published again. Before any effect the publisher checks that the PR is open and
+unlocked, the run attempt is still current and a completed failure, and the PR
+head still matches the run; stale effects are skipped with a notice.
+
+When a retried run passes, the `mark-pr-retry-passed` job in
+`auto-rerun-transient-ci-failures.yml` runs `workflow pr-retry-passed`. It
+replaces the comment's heading with "Retry Passed" and a link to the passing
+attempt, keeping the earlier failure's details below, and ends the attempt
+links with the passed attempt. It acts only in enforce
+mode, for a completed successful `pull_request` run on attempt 2 or later whose
+open, unlocked PR already has an analysis comment for an earlier attempt. A
+newer push does not stop it, because the comment describes this run.
 
 When a PR run in enforce mode has work but no published analysis decision, the
 `require-publication` job runs `workflow pr-fallback`, which hands the run back
@@ -576,7 +631,7 @@ results, dispatch inputs and collection outputs, never the agent's output, so a
 rejected proposal is never acted on.
 
 The fallback first revalidates the run like the publisher and skips it when the
-run is stale or the attempt already has its comment, because a decision that
+run is stale or the run's comment already records this attempt, because a decision that
 was already published stands. When collection failed before resolving the
 subject PR, the fallback reads the live run, stops if it is not a PR run, and
 resolves the PR the same way collection does; a PR that still cannot be resolved
@@ -585,8 +640,8 @@ dispatches `auto-rerun-transient-ci-failures.yml` with the run ID and
 `expected_run_attempt`. That workflow treats the dispatch as an automatic retry:
 it applies its retry policy and attempt cap, reruns nothing if the attempt has
 advanced, requires the PR head to still match the run, and comments when it
-retries. Once retries are exhausted the fallback comments that analysis
-was unavailable and the run was not retried. A successful fallback, including a
+retries. Once retries are exhausted the fallback records in the run's comment
+that analysis was unavailable and the run was not retried. A successful fallback, including a
 deliberate skip, is an accepted terminal outcome, so the completion check passes
 with a notice. A failed dispatch or comment fails the job; the completion check
 still runs and reports the fallback outcome.
