@@ -750,7 +750,7 @@ extends:
                     Write-Host "✓ VS Code extension artifact prepared for release publishing"
                   displayName: 'Prepare VS Code Extension Artifact'
 
-              # Validate npm inputs and the BAR ID before NuGet can publish.
+              # Validate npm contacts and prerelease eligibility, and resolve the BAR ID before NuGet can publish.
               - powershell: |
                   Write-Host "=== Release Pipeline Parameters ==="
                   Write-Host "Source Build Pipeline: aspire-build"
@@ -1160,6 +1160,30 @@ extends:
                   artifactName: NpmSignatureArtifacts
                   targetPath: '$(Pipeline.Workspace)/npm/signatures'
             steps:
+              # Azure resolves a missing cross-stage output to an empty value. Check the
+              # bindings before any npm submission or promotion, including in dry runs.
+              - ${{ if or(eq(parameters.SkipNpmRidPublish, false), eq(parameters.SkipNpmPointerPublish, false), eq(parameters.SkipChannelPromotion, false)) }}:
+                - pwsh: |
+                    if ("${{ parameters.SkipNpmRidPublish }}" -ne "true" -or "${{ parameters.SkipNpmPointerPublish }}" -ne "true") {
+                      if ($env:NPM_OWNERS -notmatch '\A[A-Za-z0-9][A-Za-z0-9._-]*\z' -or
+                          $env:NPM_APPROVERS -notmatch '\A[A-Za-z0-9][A-Za-z0-9._-]*\z') {
+                        throw 'Expected effective npm contacts from PrepareJob.validateParameters; check the PrepareArtifacts stage outputs before publishing npm.'
+                      }
+                      Write-Host 'Received effective npm contacts from PrepareJob.'
+                    }
+
+                    if ("${{ parameters.SkipChannelPromotion }}" -ne "true") {
+                      if ($env:BAR_BUILD_ID -notmatch '\A[0-9]+\z') {
+                        throw 'Expected a numeric BAR build ID from PrepareJob.extractBarBuildId; check the PrepareArtifacts stage outputs before promoting.'
+                      }
+                      Write-Host 'Received BAR build ID from PrepareJob.'
+                    }
+                  displayName: 'Verify Release Preparation Outputs'
+                  env:
+                    NPM_OWNERS: $(NpmPublishOwnersEffective)
+                    NPM_APPROVERS: $(NpmPublishApproversEffective)
+                    BAR_BUILD_ID: $(BarBuildId)
+
               - ${{ if eq(parameters.SkipNuGetPublish, true) }}:
                 - powershell: |
                     Write-Host "=== Skipping NuGet Publishing (SkipNuGetPublish=true) ==="
