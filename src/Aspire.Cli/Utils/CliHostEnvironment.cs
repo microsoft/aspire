@@ -114,21 +114,23 @@ internal sealed class CliHostEnvironment : ICliHostEnvironment
 
     private static bool DetectInteractiveInput(IConfiguration configuration)
     {
-        // Check if explicitly disabled via configuration
+        // The extension backchannel provides input independently of the terminal, so ambient CI
+        // markers, including ASPIRE_NON_INTERACTIVE inherited for console-output suppression,
+        // must not suppress prompts when the extension explicitly enables them. An explicit CLI
+        // --non-interactive option is handled by the constructor before this detection runs.
+        if (configuration[KnownConfigNames.ExtensionEndpoint] is not null &&
+            configuration[KnownConfigNames.ExtensionPromptEnabled] is "true")
+        {
+            return true;
+        }
+
+        // Check if explicitly disabled via configuration.
         var nonInteractive = configuration["ASPIRE_NON_INTERACTIVE"];
         if (!string.IsNullOrEmpty(nonInteractive) &&
             (nonInteractive.Equals("true", StringComparison.OrdinalIgnoreCase) ||
              nonInteractive.Equals("1", StringComparison.Ordinal)))
         {
             return false;
-        }
-
-        // The extension backchannel provides input independently of the terminal, so ambient CI
-        // markers must not suppress prompts when the extension explicitly enables them.
-        if (configuration[KnownConfigNames.ExtensionEndpoint] is not null &&
-            configuration[KnownConfigNames.ExtensionPromptEnabled] is "true")
-        {
-            return true;
         }
 
         // Check if running in CI environment (no interactive input possible)

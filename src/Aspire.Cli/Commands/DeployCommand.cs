@@ -42,6 +42,18 @@ internal sealed class DeployCommand : PipelineCommandBase
     protected override string OperationFailedPrefix => DeployCommandStrings.OperationFailedPrefix;
     protected override string GetOutputPathDescription() => DeployCommandStrings.OutputPathArgumentDescription;
 
+    protected override string? GetMinimumHostingVersionRequired(ParseResult parseResult)
+    {
+        // This is a runtime capability check: identity overrides must not make an older
+        // AppHost appear to support the newer state-consent behavior.
+        return parseResult.GetValue(_clearCacheOption) &&
+            !parseResult.GetValue(s_listStepsOption) &&
+            !parseResult.GetValue(_yesOption) &&
+            !SupportsInteractiveInput
+                ? VersionHelper.GetDefaultTemplateVersion()
+                : null;
+    }
+
     protected override Task<string[]> GetRunArgumentsAsync(string? fullyQualifiedOutputPath, string[] unmatchedTokens, string? targetStep, ParseResult parseResult, CancellationToken cancellationToken)
     {
         var baseArgs = new List<string> { "--operation", "publish", "--step", "deploy" };
@@ -55,12 +67,6 @@ internal sealed class DeployCommand : PipelineCommandBase
         if (clearCache)
         {
             baseArgs.AddRange(["--clear-cache", "true"]);
-        }
-
-        var yes = parseResult.GetValue(_yesOption);
-        if (yes)
-        {
-            baseArgs.AddRange(["--yes", "true"]);
         }
 
         // Add --log-level and --envionment flags if specified
@@ -84,6 +90,14 @@ internal sealed class DeployCommand : PipelineCommandBase
         }
 
         baseArgs.AddRange(unmatchedTokens);
+
+        var yes = parseResult.GetValue(_yesOption);
+        if (clearCache || yes)
+        {
+            // A forwarded AppHost argument must not grant cache-clear consent, but ordinary deploys
+            // should preserve existing forwarded confirmation options.
+            baseArgs.AddRange(["--yes", yes ? "true" : "false"]);
+        }
 
         return Task.FromResult<string[]>([.. baseArgs]);
     }

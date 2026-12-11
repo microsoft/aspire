@@ -78,6 +78,7 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
     [Theory]
     [InlineData("""{"Parameters":{"api-key":"value"}}""")]
     [InlineData("{ malformed")]
+    [InlineData("""{"Parameters":{"api-key":"one"},"Parameters":{"api-key":"two"}}""")]
     public async Task DeployPrereq_ClearCacheWithConfirmationInNonInteractiveModeClearsState(string persistedState)
     {
         using var builder = CreatePipelineTestBuilder(step: WellKnownPipelineSteps.DeployPrereq);
@@ -175,6 +176,28 @@ public class DistributedApplicationPipelineTests(ITestOutputHelper testOutputHel
 
         Assert.Contains("--yes", exception.Message);
         Assert.True(File.Exists(statePath));
+    }
+
+    [Fact]
+    public async Task DeployPrereq_ClearCacheHonorsAuthoritativeEmptyMigrationState()
+    {
+        using var builder = CreatePipelineTestBuilder(step: WellKnownPipelineSteps.DeployPrereq);
+        builder.Configuration["Pipeline:ClearCache"] = "true";
+        builder.Services.AddSingleton<IInteractionService>(new TestInteractionService { IsAvailable = false });
+
+        var pipeline = new DistributedApplicationPipeline();
+        using var app = builder.Build();
+        var context = CreateDeployingContext(app);
+        var stateManager = app.Services.GetRequiredService<IDeploymentStateManager>();
+        var statePath = stateManager.StateFilePath;
+        Assert.NotNull(statePath);
+        await stateManager.ClearAllStateAsync(TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(statePath, """{"Parameters":{"stale":"value"}}""");
+
+        await pipeline.ExecuteAsync(context).DefaultTimeout();
+
+        Assert.True(File.Exists(statePath));
+        Assert.Empty(await FileDeploymentStateManager.LoadEffectiveStateAsync(statePath, legacyStatePath: null));
     }
 
     [Fact]

@@ -7,6 +7,11 @@
         <target state="translated">清除与当前环境关联的部署缓存，且不保存部署状态</target>
         <note />
       </trans-unit>
+      <trans-unit id="ClearCacheRequiresNewerAppHost">
+        <source>The AppHost uses Aspire Hosting version '{0}', which cannot safely clear deployment state without confirmation. Use --yes to confirm, or update the AppHost to Aspire {1} or later.</source>
+        <target state="new">The AppHost uses Aspire Hosting version '{0}', which cannot safely clear deployment state without confirmation. Use --yes to confirm, or update the AppHost to Aspire {1} or later.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="DeploymentCanceled">
         <source>The deployment was canceled.</source>
         <target state="translated">已取消部署。</target>

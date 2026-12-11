@@ -94,37 +94,51 @@ internal sealed partial class FileDeploymentStateManager(
         }
 
         var legacyStatePath = GetLegacyStatePath();
-        if (!File.Exists(canonicalStatePath) &&
-            !File.Exists(GetMigrationStatePath(canonicalStatePath)) &&
-            (legacyStatePath is null || !File.Exists(legacyStatePath)))
-        {
-            return false;
-        }
-
+        var migrationStatePath = GetMigrationStatePath(canonicalStatePath);
+        var currentState = new JsonObject();
+        var migrationState = new MigrationState(false, [], [], null);
         try
         {
-            var effectiveState = await LoadEffectiveStateAsync(canonicalStatePath, legacyStatePath, cancellationToken).ConfigureAwait(false);
-            if (effectiveState.Count > 0)
+            // Only acquire the canonical lock when a canonical or migration file exists; otherwise
+            // a legacy-only lookup would create a new canonical directory and lock file.
+            if (File.Exists(canonicalStatePath) || File.Exists(migrationStatePath))
+            {
+                using (await AcquireStateLockAsync(canonicalStatePath, cancellationToken).ConfigureAwait(false))
+                {
+                    migrationState = await LoadMigrationStateFileAsync(canonicalStatePath, cancellationToken).ConfigureAwait(false);
+                    currentState = migrationState.CurrentState ??
+                        await LoadStateFileAsync(canonicalStatePath, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            if (currentState.Count > 0)
             {
                 return true;
             }
 
-            var migrationState = await LoadMigrationStateFileAsync(canonicalStatePath, cancellationToken).ConfigureAwait(false);
-            if (File.Exists(canonicalStatePath))
+            if (migrationState.LegacyFallbackDisabled)
             {
-                await LoadStateFileAsync(canonicalStatePath, cancellationToken).ConfigureAwait(false);
-            }
-            if (!migrationState.LegacyFallbackDisabled &&
-                legacyStatePath is not null &&
-                File.Exists(legacyStatePath))
-            {
-                await LoadStateFileAsync(legacyStatePath, cancellationToken).ConfigureAwait(false);
+                return false;
             }
 
-            return false;
+            JsonObject legacyState = [];
+            if (legacyStatePath is not null && File.Exists(legacyStatePath))
+            {
+                using (await AcquireStateLockAsync(legacyStatePath, cancellationToken).ConfigureAwait(false))
+                {
+                    legacyState = await LoadStateFileAsync(legacyStatePath, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            var effectiveState = MergeState(
+                MergeState(migrationState.LegacyStateSnapshot, legacyState),
+                currentState);
+            ApplyClaimedSections(effectiveState, currentState, migrationState.ClaimedSectionNames);
+            return effectiveState.Count > 0;
         }
         catch (Exception ex) when (IsUnavailableLegacyState(ex))
         {
+            // Corrupt or unreadable state is still persisted state: clearing it requires consent.
             return true;
         }
     }

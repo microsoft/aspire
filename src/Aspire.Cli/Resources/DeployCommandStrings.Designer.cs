@@ -70,6 +70,15 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The AppHost uses Aspire Hosting version '{0}', which cannot safely clear deployment state without confirmation. Use --yes to confirm, or update the AppHost to Aspire {1} or later..
+        /// </summary>
+        internal static string ClearCacheRequiresNewerAppHost {
+            get {
+                return ResourceManager.GetString("ClearCacheRequiresNewerAppHost", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The deployment was canceled..
         /// </summary>
         internal static string DeploymentCanceled {
