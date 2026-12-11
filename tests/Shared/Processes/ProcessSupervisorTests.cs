@@ -30,7 +30,6 @@ namespace Aspire.Shared.Tests;
 // inside the namespace so they take precedence over the enclosing Aspire.Shared namespace.
 using ChildProcessLifetime = RemoteHost::Aspire.Shared.ChildProcessLifetime;
 using ChildProcessOptions = RemoteHost::Aspire.Shared.ChildProcessOptions;
-using ProcessScope = RemoteHost::Aspire.Shared.ProcessScope;
 #endif
 
 [RequiresTools(["dotnet"])]
