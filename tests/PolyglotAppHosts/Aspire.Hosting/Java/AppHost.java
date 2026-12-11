@@ -115,6 +115,9 @@ void main() throws Exception {
         var endpointHost = endpoint.property(EndpointProperty.HOST);
         var endpointPort = endpoint.property(EndpointProperty.PORT);
         var endpointUrl = ReferenceExpression.refExpr("http://%s:%s", endpointHost, endpointPort);
+        // withConnectCommandLine — host client with the published port, and an in-container client
+        dockerContainer.withConnectCommandLine("curl", ConnectCommandLineLocation.HOST, ReferenceExpression.refExpr("curl -sS http://localhost:%s/", endpointPort), new WithConnectCommandLineOptions().append("<curl options>, for example -i").note("Requires curl on the host."));
+        container.withConnectCommandLine("nginx", ConnectCommandLineLocation.CONTAINER, ReferenceExpression.refExpr("exec nginx"));
         var builtConnectionString = builder.addConnectionString("customcs", expr);
         var envConnectionString = builder.addConnectionString("envcs");
         var expressionConnectionString = builder.addConnectionString("exprcs", expr);
