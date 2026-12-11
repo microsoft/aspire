@@ -94,8 +94,8 @@ Before starting a release:
 3. **Permissions and approvals**:
    - Access to run Azure DevOps pipelines with the publishing pool.
    - Permission to use the `AspireSecurePublishPipelineMarketplaceConnectionWithManagedIdentity` service connection if publishing the VS Code extension.
-   - Permission for release definition `1600` to use the existing shared `EsrpThirdPartyPackageManager` service connection.
-   - For NuGet via ESRP, review [the cutover checklist](#nuget-esrp-cutover-checklist). For the direct opt-out, definition `1600` needs its existing `NuGet.org - dotnet/aspire` service connection.
+   - Permission for release definition `1600` to use the shared ESRP publishing connection.
+   - For NuGet via ESRP, review [the cutover checklist](#nuget-esrp-cutover-checklist). For the direct opt-out, definition `1600` needs its existing NuGet.org publishing connection.
    - Confirmed ESRP owner and approver aliases for each enabled registry. The checked-in NuGet contacts do not establish service-side eligibility.
    - GitHub write access for creating tags, releases, and PRs if you need to run the GitHub workflow manually.
 4. **AzDO secrets** (already configured for chained dispatch):
@@ -211,10 +211,10 @@ Stable releases submit manifests through ESRP by default
 to wingetcreate, which uses `aspire-winget-bot-pat` from `Aspire-Secrets`; only
 one route runs.
 `SkipWinGetPublish=true` and prereleases make the selection a no-op. Live ESRP
-runs use the `Aspire-ESRP-Config` variable group and the
-`EsrpThirdPartyPackageManager` service connection, which npm publishing
-already uses through MicroBuild. Confirm that the release definition can
-access both resources. ESRP release onboarding is one-time; the WinGet guidance lists
+runs use the `Aspire-ESRP-Config` variable group and the shared ESRP publishing
+connection, which npm publishing already uses through MicroBuild. Confirm
+that the release definition can access both resources. ESRP release onboarding
+is one-time; the WinGet guidance lists
 no separate onboarding for the WinGet or file download link generation
 intents. Owners and approvers must be individual Microsoft aliases, not
 distribution lists or security groups. ESRP release support:
@@ -393,7 +393,7 @@ Re-run with the corresponding `skip_*` input set to `true` to skip steps that ha
 
 ### 1ES and MicroBuild compliance
 
-The AzDO pipeline extends the MicroBuild publish-enabled 1ES template (`azure-pipelines/MicroBuild.1ES.Official.Publish.yml@MicroBuildTemplate`). `MicroBuild.Publish.yml@MicroBuildTemplate` submits NuGet and npm through `EsrpThirdPartyPackageManager`. The source build creates, signs where platform signing applies, verifies, and stages the package artifacts; the release pipeline consumes those pre-built artifacts and does not rebuild or re-pack the CLI.
+The AzDO pipeline extends the MicroBuild publish-enabled 1ES template (`azure-pipelines/MicroBuild.1ES.Official.Publish.yml@MicroBuildTemplate`). `MicroBuild.Publish.yml@MicroBuildTemplate` submits NuGet and npm through the shared ESRP publishing connection. The source build creates, signs where platform signing applies, verifies, and stages the package artifacts; the release pipeline consumes those pre-built artifacts and does not rebuild or re-pack the CLI.
 
 The network isolation policy remains `Permissive,CFSClean2`. Public registry checks still need network access; replacing the direct NuGet push does not establish that a stricter policy supports the remaining release steps.
 
@@ -410,14 +410,14 @@ The legacy `VscePublishToken` PAT must not be retained as a fallback after the M
 
 ### Service connections
 
-| Connection name | Purpose |
-|-----------------|---------|
-| `EsrpThirdPartyPackageManager` | Shared ESRP service connection used by the MicroBuild wrapper for NuGet and npm and by the WinGet ESRP route. Pipeline permission to use this connection does not authorize publication to NuGet.org. |
-| `NuGet.org - dotnet/aspire` | Existing NuGet.org service connection used only when `NuGetPublishRoute=direct`. |
+| Connection | Purpose |
+|------------|---------|
+| Shared ESRP publishing | Used by the MicroBuild wrapper for NuGet and npm and by the WinGet ESRP route. Pipeline permission to use this connection does not authorize publication to NuGet.org. |
+| Direct NuGet.org publishing | Used only when `NuGetPublishRoute=direct`. |
 | `AspireSecurePublishPipelineMarketplaceConnectionWithManagedIdentity` | Azure Resource Manager workload-identity service connection used by `vsce --azure-credential` to publish the signed VS Code extension to the Visual Studio Marketplace. Its managed identity must be a Contributor on the `microsoft-aspire` Marketplace publisher. |
 | `Darc: Maestro Production` | Used for darc channel promotion. |
 
-The release definition must be approved for the 1ES and MicroBuild publishing templates and must have permission to use `EsrpThirdPartyPackageManager`.
+The release definition must be approved for the 1ES and MicroBuild publishing templates and must have permission to use the shared ESRP publishing connection.
 
 #### NuGet ESRP cutover checklist
 
@@ -425,11 +425,11 @@ The pipeline defaults to ESRP once the new YAML is selected. Use this checklist 
 
 - Inventory every package ID/version from the selected signed build, including new IDs with no NuGet.org package page. Verify that ESRP routes the existing publisher's ESRP client ID, the `aspire` NuGet organization, and each package ID to the correct per-organization AME app.
 - Verify that the organization's NuGet.org trust policy uses that app's **enterprise application object ID** and grants permission to push new packages and versions for every ID in the inventory. Use exact package IDs or prefixes ending in `.*`, not an unrestricted `*`. If the route or policy needs changes, follow ENG Hub's [Onboard a client for NuGet publishing](https://eng.ms/cid/ae98a320-3800-454b-8264-3f965284a194/fid/8dda2dc649e1bd83f7ef4511a9a4a8da2a034337e9ebe1597b3843ccb7f820ea), including its collaborator step as needed. ESRP Release UI uses the AME app's **application (client) ID**, not the object ID used by NuGet.org.
-- The [release YAML](../eng/pipelines/release-publish-nuget.yml) sets the NuGet owner (`joperezr`) and approver (`adamratzman`) directly. Change these contacts through a reviewed PR, not at queue time. Confirm their eligibility and the requester/approver rules with the ESRP service owners before a live run. The checked-in contacts do not establish service-side eligibility or a manual approval gate.
+- The [release YAML](../eng/pipelines/release-publish-nuget.yml) sets the NuGet owner and approver directly. Change these contacts through a reviewed PR, not at queue time. Confirm their eligibility and the requester/approver rules with the ESRP service owners before a live run. The checked-in contacts do not establish service-side eligibility or a manual approval gate.
 - Confirm which internal mirror branch supplies the YAML. In particular, ensure `release/17.0` exists there before selecting it; the source-build resource and `GitHubTasksWorkflowRef` do not control the release pipeline's YAML.
 - Preview the expanded YAML for dry-run, skip, and live configurations without queuing a live run. With authorization, run `DryRun=true` against the intended source build and inspect the staging/signature logs and excluded publish steps. With npm or promotion enabled, check `Verify Release Preparation Outputs` for the expected npm contacts or BAR ID handoff from `PrepareJob`. These checks do not prove the live route.
 - Follow the NuGet-only first run and conditional second run above, not just `SkipChannelPromotion=true`. Before enabling any remaining actions, retain the source build/revision, package inventory, ESRP Release ID and terminal status, and visibility evidence for every expected NuGet.org package ID/version.
-- Keep `NuGet.org - dotnet/aspire` valid while the explicit opt-out is supported. Retire the connection and remove the option together once the fallback is no longer needed.
+- Keep the direct NuGet publishing connection valid while the explicit opt-out is supported. Retire the connection and remove the option together once the fallback is no longer needed.
 
 #### Marketplace publishing identity
 
