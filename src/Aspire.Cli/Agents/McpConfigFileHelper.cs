@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -115,9 +116,34 @@ internal static class McpConfigFileHelper
         return serverContainer as JsonObject;
     }
 
+    public static bool CanUpdateDeprecatedCommand(JsonObject config, string serverContainerKey)
+    {
+        return TryGetDeprecatedAspireServer(config, serverContainerKey, out _);
+    }
+
     public static bool UpdateDeprecatedCommand(JsonObject config, string serverContainerKey)
     {
-        if (config[serverContainerKey] is not JsonObject servers || servers["aspire"] is not JsonObject aspire)
+        if (!TryGetDeprecatedAspireServer(config, serverContainerKey, out var aspire))
+        {
+            return false;
+        }
+
+        if (aspire["command"] is JsonArray)
+        {
+            aspire["command"] = new JsonArray("aspire", "agent", "mcp");
+        }
+        else
+        {
+            aspire["args"] = new JsonArray("agent", "mcp");
+        }
+
+        return true;
+    }
+
+    private static bool TryGetDeprecatedAspireServer(JsonObject config, string serverContainerKey, [NotNullWhen(true)] out JsonObject? aspire)
+    {
+        aspire = null;
+        if (config[serverContainerKey] is not JsonObject servers || servers["aspire"] is not JsonObject server)
         {
             return false;
         }
@@ -125,27 +151,22 @@ internal static class McpConfigFileHelper
         // Legacy MCP entries use command: "aspire", args: ["mcp", "start"], or OpenCode's
         // command: ["aspire", "mcp", "start"]. Only these exact deprecated forms are repaired;
         // custom commands and version-pinned server definitions are left intact.
-        if (MatchesArgument(aspire["command"], "aspire") &&
-            aspire["args"] is JsonArray { Count: 2 } args &&
-            MatchesArgument(args[0], "mcp") && MatchesArgument(args[1], "start"))
-        {
-            aspire["args"] = new JsonArray("agent", "mcp");
-        }
-        else if (aspire["command"] is JsonArray { Count: 3 } command &&
+        var isDeprecated = (MatchesArgument(server["command"], "aspire") &&
+            server["args"] is JsonArray { Count: 2 } args &&
+            MatchesArgument(args[0], "mcp") && MatchesArgument(args[1], "start")) ||
+            (server["command"] is JsonArray { Count: 3 } command &&
             MatchesArgument(command[0], "aspire") &&
-            MatchesArgument(command[1], "mcp") && MatchesArgument(command[2], "start"))
+            MatchesArgument(command[1], "mcp") && MatchesArgument(command[2], "start"));
+
+        if (isDeprecated)
         {
-            aspire["command"] = new JsonArray("aspire", "agent", "mcp");
-        }
-        else
-        {
-            return false;
+            aspire = server;
         }
 
-        return true;
+        return isDeprecated;
     }
 
-    private static bool MatchesArgument(JsonNode? argument, string expected)
+    internal static bool MatchesArgument(JsonNode? argument, string expected)
     {
         return argument is JsonValue value && value.TryGetValue<string>(out var text) && text == expected;
     }
