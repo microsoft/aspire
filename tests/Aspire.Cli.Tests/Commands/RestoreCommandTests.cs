@@ -189,6 +189,41 @@ public class RestoreCommandTests(ITestOutputHelper outputHelper)
         Assert.True(monitor.LastRequireIdentifiedLiveAppHosts);
     }
 
+    [Theory]
+    [InlineData("npm is not installed or not found in PATH.", true)]
+    [InlineData("npm could not resolve the workspace prefix", false)]
+    [RequiresTools(["npm"])]
+    public async Task RestoreCommand_DefersOnlyMissingNpmPrefixFailures(string diagnostic, bool shouldContinue)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var root = workspace.WorkspaceRoot;
+        var directory = root.CreateSubdirectory("app");
+        await File.WriteAllTextAsync(Path.Combine(root.FullName, "package.json"),
+            """{"name":"root","private":true,"workspaces":["app"]}""");
+        await File.WriteAllTextAsync(Path.Combine(root.FullName, "package-lock.json"), "{}");
+        await File.WriteAllTextAsync(Path.Combine(directory.FullName, "package.json"), """{"name":"app"}""");
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        var executionFactory = new TestProcessExecutionFactory { AttemptCallback = (_, _) => (-1, diagnostic) };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.DotNetCliExecutionFactoryFactory = _ => executionFactory;
+        });
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<Aspire.Cli.Commands.RestoreCommand>();
+
+        var result = await command.StopRunningGuestAppHostsAsync(
+            directory, new FileInfo(Path.Combine(directory.FullName, "apphost.ts")), KnownLanguageId.TypeScript, TestContext.Current.CancellationToken);
+
+        Assert.Equal(shouldContinue, result);
+        Assert.Equal("prefix", Assert.Single(Assert.IsType<string[]>(executionFactory.LastArguments)));
+        Assert.Equal(shouldContinue ? 1 : 0, monitor.ScanCallCount);
+        if (shouldContinue)
+        {
+            Assert.False(monitor.LastRequireIdentifiedLiveAppHosts);
+        }
+    }
+
     [Fact]
     [RequiresTools(["npm"])]
     public async Task RestoreCommand_StopsWorkspaceSiblingButNotIndependentAppHost()

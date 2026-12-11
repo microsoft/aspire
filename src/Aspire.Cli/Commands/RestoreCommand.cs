@@ -243,7 +243,14 @@ internal sealed class RestoreCommand : BaseCommand
         {
             var (installDirectory, _, output) = await GuestRuntime.ResolveNpmInstallDirectoryAsync(
                 directory, launcher, environmentVariables, cancellationToken);
-            if (installDirectory is null)
+            if (installDirectory is not null)
+            {
+                if (GuestRuntime.HasNpmLockfile(installDirectory))
+                {
+                    cleanInstallDirectory = new DirectoryInfo(PathNormalizer.ResolveToFilesystemPath(installDirectory.FullName));
+                }
+            }
+            else if (output is null || !MissingJavaScriptToolWarning.IsMatch(output.GetLines()))
             {
                 if (output is not null)
                 {
@@ -252,11 +259,8 @@ internal sealed class RestoreCommand : BaseCommand
 
                 return false;
             }
-
-            if (GuestRuntime.HasNpmLockfile(installDirectory))
-            {
-                cleanInstallDirectory = new DirectoryInfo(PathNormalizer.ResolveToFilesystemPath(installDirectory.FullName));
-            }
+            // Without npm there is no clean install. Let SDK generation apply its existing
+            // missing-tool policy based on whether npm integration hosts are needed.
         }
 
         // A clean npm restore can remove native executables still loaded by a running AppHost.
