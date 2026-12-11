@@ -1492,6 +1492,9 @@
       <trans-unit id="aspire-vscode.strings.codeLensSetUpDebugger">
         <source xml:lang="en">⚠️ Set up {0} debugger</source>
       </trans-unit>
+      <trans-unit id="configuration.aspire.enableContributedResourceDebuggers">
+        <source xml:lang="en">Use debuggers from extensions that declare 'aspireResourceDebuggers' in their package.json. When disabled, debugging .NET resources requires the C# extension. Changes take effect after reloading the window.</source>
+      </trans-unit>
     </body>
   </file>
 </xliff>
