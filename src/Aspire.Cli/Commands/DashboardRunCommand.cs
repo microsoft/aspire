@@ -120,8 +120,14 @@ internal sealed class DashboardRunCommand : BaseCommand
         // Build args from typed options. These are added before unmatched tokens
         // so that raw pass-through arguments (unmatched tokens) take precedence.
         var unmatchedTokens = parseResult.UnmatchedTokens;
-        var allowAnonymous = parseResult.GetValue(s_allowAnonymousOption);
         AddOptionArgs(parseResult, dashboardArgs, unmatchedTokens, _environment);
+        dashboardArgs.AddRange(unmatchedTokens);
+
+        // Resolve the effective anonymous-access setting from the finalized forwarded args
+        // (and environment fallback) so credential generation stays consistent with what
+        // actually reaches the child process.
+        var allowAnonymousValue = ResolveSettingValue(dashboardArgs, _environment, KnownConfigNames.DashboardUnsecuredAllowAnonymous);
+        var allowAnonymous = allowAnonymousValue is not null && bool.TryParse(allowAnonymousValue, out var parsedAllowAnonymous) && parsedAllowAnonymous;
 
         // Set a browser token for frontend auth unless anonymous access is enabled.
         // Tokens and keys are passed via environment variables (not command-line args)
@@ -135,7 +141,7 @@ internal sealed class DashboardRunCommand : BaseCommand
             [DashboardConfigNames.DashboardLaunchContextName.EnvVarName] = KnownDashboardLaunchContexts.Cli
         };
         layoutLease?.AddEnvironment(environmentVariables);
-        if (!allowAnonymous && !ConfigSettingHasValue(unmatchedTokens, _environment, KnownConfigNames.DashboardUnsecuredAllowAnonymous))
+        if (!allowAnonymous)
         {
             if (!ConfigSettingHasValue(unmatchedTokens, _environment, DashboardConfigNames.DashboardFrontendBrowserTokenName.EnvVarName))
             {
@@ -157,10 +163,8 @@ internal sealed class DashboardRunCommand : BaseCommand
             }
         }
 
-        dashboardArgs.AddRange(unmatchedTokens);
-
         // Resolve URLs for the summary display.
-        var dashboardInfo = ResolveDashboardInfo(dashboardArgs, unmatchedTokens, _environment, browserToken);
+        var dashboardInfo = ResolveDashboardInfo(dashboardArgs, _environment, browserToken);
 
         return await ExecuteForegroundAsync(dashboardPath, dashboardArgs, dashboardInfo, environmentVariables, cancellationToken).ConfigureAwait(false);
     }
@@ -203,12 +207,14 @@ internal sealed class DashboardRunCommand : BaseCommand
     private static void AddStringOptionArg(ParseResult parseResult, List<string> args, IReadOnlyList<string> unmatchedTokens,
         IEnvironment environment, Option<string?> option, string envVarName, string? defaultValue)
     {
-        if (ConfigSettingHasValue(unmatchedTokens, environment, envVarName))
+        var explicitResult = parseResult.GetResult(option);
+
+        if (explicitResult is null && ConfigSettingHasValue(unmatchedTokens, environment, envVarName))
         {
             return;
         }
 
-        var value = parseResult.GetResult(option) is not null
+        var value = explicitResult is not null
             ? parseResult.GetValue(option)
             : defaultValue;
 
@@ -221,18 +227,18 @@ internal sealed class DashboardRunCommand : BaseCommand
     private static void AddBoolOptionArg(ParseResult parseResult, List<string> args, IReadOnlyList<string> unmatchedTokens,
         IEnvironment environment, Option<bool> option, string envVarName, bool? defaultValue = null)
     {
-        if (ConfigSettingHasValue(unmatchedTokens, environment, envVarName))
+        var result = parseResult.GetResult(option);
+        var isExplicit = result is not null && !result.Implicit;
+        if (!isExplicit && ConfigSettingHasValue(unmatchedTokens, environment, envVarName))
         {
             return;
         }
-
-        var result = parseResult.GetResult(option);
 
         // When the user explicitly specified the option, use their value.
         // When a defaultValue is provided and the user did not specify the option, use the default.
         // Without a defaultValue, skip when the result comes from the option's default value rather
         // than explicit user input, to avoid always emitting e.g. "--ALLOW_ANONYMOUS=false".
-        if (result is not null && !result.Implicit)
+        if (isExplicit)
         {
             var value = parseResult.GetValue(option);
             args.Add($"--{envVarName}={value.ToString().ToLowerInvariant()}");
@@ -245,40 +251,15 @@ internal sealed class DashboardRunCommand : BaseCommand
 
     internal static bool ConfigSettingHasValue(IReadOnlyList<string> unmatchedTokens, IEnvironment environment, string envVarName)
     {
-        // Check if already provided via unmatched tokens.
-        var prefix = $"--{envVarName}=";
-        for (var i = 0; i < unmatchedTokens.Count; i++)
-        {
-            if (unmatchedTokens[i].StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            // Also handle bare "--KEY" (boolean flag) or "--KEY value" (space-separated) forms.
-            // A bare key is treated as present because it will be forwarded to the
-            // child process via AddRange(unmatchedTokens), which uses last-wins
-            // semantics. For booleans (e.g. "--ALLOW_ANONYMOUS") it means true;
-            // for strings the bare key overrides our default regardless.
-            if (unmatchedTokens[i].Equals($"--{envVarName}", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        // Check if already set as an environment variable.
-        if (environment.GetEnvironmentVariable(envVarName) is not null)
-        {
-            return true;
-        }
-
-        return false;
+        return ResolveArgsSettingValue(unmatchedTokens, envVarName) is not null ||
+            environment.GetEnvironmentVariable(envVarName) is not null;
     }
 
-    internal static DashboardInfo ResolveDashboardInfo(List<string> dashboardArgs, IReadOnlyList<string> unmatchedTokens, IEnvironment environment, string? browserToken)
+    internal static DashboardInfo ResolveDashboardInfo(IReadOnlyList<string> dashboardArgs, IEnvironment environment, string? browserToken)
     {
-        var frontendUrl = ResolveSettingValue(dashboardArgs, unmatchedTokens, environment, KnownAspNetCoreConfigNames.Urls) ?? "http://localhost:18888";
-        var otlpGrpcUrl = ResolveSettingValue(dashboardArgs, unmatchedTokens, environment, KnownConfigNames.DashboardOtlpGrpcEndpointUrl) ?? "http://localhost:4317";
-        var otlpHttpUrl = ResolveSettingValue(dashboardArgs, unmatchedTokens, environment, KnownConfigNames.DashboardOtlpHttpEndpointUrl) ?? "http://localhost:4318";
+        var frontendUrl = ResolveSettingValue(dashboardArgs, environment, KnownAspNetCoreConfigNames.Urls) ?? "http://localhost:18888";
+        var otlpGrpcUrl = ResolveSettingValue(dashboardArgs, environment, KnownConfigNames.DashboardOtlpGrpcEndpointUrl) ?? "http://localhost:4317";
+        var otlpHttpUrl = ResolveSettingValue(dashboardArgs, environment, KnownConfigNames.DashboardOtlpHttpEndpointUrl) ?? "http://localhost:4318";
 
         // Take the first URL if multiple are specified (semicolon-separated).
         var parts = frontendUrl.Split(';', StringSplitOptions.RemoveEmptyEntries);
@@ -292,42 +273,50 @@ internal sealed class DashboardRunCommand : BaseCommand
     }
 
     /// <summary>
-    /// Resolves a setting value by checking, in order: args (--KEY=value), unmatched tokens
-    /// (--KEY value with space separator), and environment variables.
+    /// Resolves a setting value from the finalized forwarded command-line arguments
+    /// (last-wins, mirroring <c>CommandLineConfigurationProvider</c>), falling back to environment variables.
     /// </summary>
-    internal static string? ResolveSettingValue(List<string> args, IReadOnlyList<string> unmatchedTokens, IEnvironment environment, string key)
+    internal static string? ResolveSettingValue(IReadOnlyList<string> args, IEnvironment environment, string key)
     {
-        // First check --KEY=value in args (last-wins).
-        var result = ResolveArgValue(args, key);
-        if (result is not null)
-        {
-            return result;
-        }
-
-        // Check unmatched tokens for space-separated form: --KEY value
-        var bareKey = $"--{key}";
-        for (var i = 0; i < unmatchedTokens.Count; i++)
-        {
-            if (unmatchedTokens[i].Equals(bareKey, StringComparison.OrdinalIgnoreCase) && i + 1 < unmatchedTokens.Count)
-            {
-                return unmatchedTokens[i + 1];
-            }
-        }
-
-        // Fall back to environment variable.
-        return environment.GetEnvironmentVariable(key);
+        return ResolveArgsSettingValue(args, key) ?? environment.GetEnvironmentVariable(key);
     }
 
-    internal static string? ResolveArgValue(List<string> args, string key)
+    private static string? ResolveArgsSettingValue(IReadOnlyList<string> args, string key)
     {
-        // Scan for --KEY=value (last-wins).
         string? result = null;
-        var prefix = $"--{key}=";
-        foreach (var arg in args)
+        for (var i = 0; i < args.Count; i++)
         {
-            if (arg.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            var arg = args[i];
+            if (!arg.StartsWith("--", StringComparison.Ordinal))
             {
-                result = arg.Substring(prefix.Length);
+                continue;
+            }
+
+            string parsedKey;
+            string parsedValue;
+            var separator = arg.IndexOf('=');
+            if (separator < 0)
+            {
+                // Mirror CommandLineConfigurationProvider: a bare "--KEY" always consumes the
+                // next token as its value (even if it starts with "--"), and a trailing bare
+                // key with no following token is silently ignored.
+                if (i + 1 >= args.Count)
+                {
+                    break;
+                }
+
+                parsedKey = arg[2..];
+                parsedValue = args[++i];
+            }
+            else
+            {
+                parsedKey = arg[2..separator];
+                parsedValue = arg[(separator + 1)..];
+            }
+
+            if (parsedKey.Equals(key, StringComparison.OrdinalIgnoreCase))
+            {
+                result = parsedValue;
             }
         }
 
