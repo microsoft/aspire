@@ -258,7 +258,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         Assert.Empty(instance._logEntries.GetEntries());
 
         // The placeholder has no ID; downloading uses the requested name.
-        Assert.StartsWith("missing-", instance.GetFileName());
+        Assert.StartsWith("missing-", instance.GetFileName("txt"));
     }
 
     [Fact]
@@ -712,6 +712,85 @@ public partial class ConsoleLogsTests : DashboardTestContext
         var search = OpenMobileToolbarAndFindSearch(cut, dialogProvider);
 
         Assert.Equal(loc[nameof(Resources.ControlsStrings.FilterPlaceholder)].Value, search.Instance.Label);
+    }
+
+    [Fact]
+    public async Task DownloadCsvLogs_UsesTwentyFourHourTimestampInFileName()
+    {
+        var testResource = ModelTestHelpers.CreateResource(resourceName: "test-resource", state: KnownResourceState.Running);
+        var consoleLogsChannel = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var resourceChannel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+        var dashboardClient = new TestDashboardClient(
+            isEnabled: true,
+            consoleLogsChannelProvider: _ => consoleLogsChannel,
+            resourceChannelProvider: () => resourceChannel,
+            initialResources: [testResource]);
+        var timeProvider = new TestTimeProvider
+        {
+            UtcNow = new DateTimeOffset(2025, 2, 8, 13, 16, 8, TimeSpan.Zero)
+        };
+        var viewport = CreateViewport(isDesktop: true);
+        SetupConsoleLogsServices(dashboardClient, timeProvider);
+        JSInterop.SetupVoid("downloadStreamAsFile", _ => true).SetVoidResult();
+
+        var cut = RenderConsoleLogsPage(viewport, resourceName: "test-resource");
+        cut.WaitForState(() => cut.Instance.PageViewModel.SelectedResource.Id?.InstanceId == testResource.Name);
+
+        var settingsMenu = cut.FindComponents<AspireMenuButton>()
+            .Single(menu => menu.Instance.Title == Resources.ConsoleLogs.ConsoleLogsSettings);
+        var downloadItem = Assert.Single(settingsMenu.Instance.ItemsProvider(), item => item.Text == Resources.ConsoleLogs.DownloadLogs);
+        var csvDownloadItem = Assert.Single(downloadItem.NestedMenuItems!, item => item.Text == Resources.ConsoleLogs.DownloadLogsAsCsv);
+        await cut.InvokeAsync(csvDownloadItem.OnClick!);
+
+        cut.WaitForAssertion(() =>
+        {
+            var invocation = Assert.Single(JSInterop.Invocations, i => i.Identifier == "downloadStreamAsFile");
+            Assert.Equal("test-resource-20250208141608.csv", invocation.Arguments[0]);
+        });
+    }
+
+    [Fact]
+    public async Task LegacyPage_DownloadLogs_UsesTwentyFourHourTimestampInFileName()
+    {
+        var testResource = ModelTestHelpers.CreateResource(resourceName: "test-resource", state: KnownResourceState.Running);
+        var consoleLogsChannel = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var resourceChannel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+        var dashboardClient = new TestDashboardClient(
+            isEnabled: true,
+            consoleLogsChannelProvider: _ => consoleLogsChannel,
+            resourceChannelProvider: () => resourceChannel,
+            initialResources: [testResource]);
+        // TestTimeProvider's local zone is UTC+1, so this is 14:16 local. A 12-hour format ("hh") would render "02".
+        var timeProvider = new TestTimeProvider
+        {
+            UtcNow = new DateTimeOffset(2025, 2, 8, 13, 16, 8, TimeSpan.Zero)
+        };
+        var viewport = CreateViewport(isDesktop: true);
+        SetupConsoleLogsServices(dashboardClient, timeProvider);
+        JSInterop.SetupVoid("downloadStreamAsFile", _ => true).SetVoidResult();
+
+        var dimensionManager = Services.GetRequiredService<DimensionManager>();
+        dimensionManager.InvokeOnViewportInformationChanged(viewport);
+
+        // The legacy page receives the viewport as a cascading value rather than a parameter.
+        var cut = Render<CascadingValue<ViewportInformation>>(builder =>
+        {
+            builder.Add(p => p.Value, viewport);
+            builder.AddChildContent<Components.Legacy.Pages.ConsoleLogs>(page => page.Add(p => p.ResourceName, "test-resource"));
+        });
+        var page = cut.FindComponent<Components.Legacy.Pages.ConsoleLogs>();
+        cut.WaitForState(() => page.Instance.PageViewModel.SelectedResource.Id?.InstanceId == testResource.Name);
+
+        var settingsMenu = cut.FindComponents<AspireMenuButton>()
+            .Single(menu => menu.Instance.Title == Resources.ConsoleLogs.ConsoleLogsSettings);
+        var downloadItem = Assert.Single(settingsMenu.Instance.ItemsProvider(), item => item.Text == Resources.ConsoleLogs.DownloadLogs);
+        await cut.InvokeAsync(downloadItem.OnClick!);
+
+        cut.WaitForAssertion(() =>
+        {
+            var invocation = Assert.Single(JSInterop.Invocations, i => i.Identifier == "downloadStreamAsFile");
+            Assert.Equal("test-resource-20250208141608.txt", invocation.Arguments[0]);
+        });
     }
 
     [Fact]
