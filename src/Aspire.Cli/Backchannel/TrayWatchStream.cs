@@ -201,10 +201,28 @@ internal sealed class TrayWatchStream(
                     }
 
                     candidates = [];
+
+                    // The tray identifies an AppHost by path, PID, and process lifetime, and rejects
+                    // a snapshot that repeats a PID. One process can expose several AppHosts, each
+                    // with its own backchannel socket (for example, tests that build multiple
+                    // DistributedApplications in parallel). Such instances cannot be addressed
+                    // individually, and `aspire stop --protocol-version` reports them as ambiguous,
+                    // so omit them rather than publishing a snapshot the tray must reject.
+                    var sharedProcessIds = connections.Current
+                        .Where(connection => connection.AppHostInfo is not null)
+                        .GroupBy(connection => connection.AppHostInfo!.ProcessId)
+                        .Where(group => group.Count() > 1)
+                        .Select(group => group.Key)
+                        .ToHashSet();
                     foreach (var connection in connections.Current)
                     {
                         if (connection.AppHostInfo is not { } info)
                         {
+                            continue;
+                        }
+                        if (sharedProcessIds.Contains(info.ProcessId))
+                        {
+                            logger.LogDebug("Omitting AppHost {AppHostPath} from the tray snapshot because PID {Pid} hosts multiple AppHost connections.", info.AppHostPath, info.ProcessId);
                             continue;
                         }
                         if (candidates.Count == TrayCliProtocol.MaximumAppHosts)
