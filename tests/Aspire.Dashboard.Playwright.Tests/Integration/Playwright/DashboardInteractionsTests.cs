@@ -1048,6 +1048,46 @@ public class DashboardInteractionsTests : PlaywrightTestsBase<DashboardInteracti
             """);
     }
 
+    [Fact]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task PasswordField_NativeRevealControl_IsSuppressedInsideShadowRoot()
+    {
+        await RunTestAsync(async page =>
+        {
+            await GoToResourcesAndWaitAsync(page);
+
+            await page.EvaluateAsync(
+                """
+                async () => {
+                    const field = document.createElement('fluent-text-input');
+                    field.id = 'password-reveal-test-field';
+                    field.setAttribute('type', 'password');
+                    await customElements.whenDefined('fluent-text-input');
+                    document.body.appendChild(field);
+                }
+                """);
+
+            // Only Edge parses ::-ms-reveal. Other Chromium builds, including Playwright's bundled browser,
+            // drop the rule while parsing and leave the adopted suppression sheet empty.
+            var result = await page.Locator("#password-reveal-test-field").EvaluateAsync<string>(
+                """
+                field => {
+                    const sheets = field.shadowRoot.adoptedStyleSheets;
+                    if (CSS.supports('selector(::-ms-reveal)')) {
+                        return sheets.flatMap(sheet => [...sheet.cssRules])
+                            .map(rule => rule.cssText)
+                            .find(text => text.includes('-ms-reveal')) ?? 'missing';
+                    }
+                    return sheets.some(sheet => sheet.cssRules.length === 0) ? 'empty-sheet-adopted' : 'missing';
+                }
+                """);
+            var expected = await page.EvaluateAsync<bool>("() => CSS.supports('selector(::-ms-reveal)')")
+                ? "input::-ms-reveal { display: none; }"
+                : "empty-sheet-adopted";
+            Assert.Equal(expected, result);
+        });
+    }
+
     private static async Task GoToResourcesAndWaitAsync(IPage page)
     {
         await page.GotoAsync("/");
