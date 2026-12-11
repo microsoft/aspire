@@ -70,12 +70,12 @@ Původ zdroje: {3}</target>
       </trans-unit>
       <trans-unit id="DoctorAdoptFix">
         <source>Run 'aspire update' to choose whether this AppHost should use the available configuration source.</source>
-        <target state="new">Run 'aspire update' to choose whether this AppHost should use the available configuration source.</target>
+        <target state="translated">Spusťte příkaz aspire update a zvolte, jestli má tento AppHost použít dostupný zdroj konfigurace.</target>
         <note>Do not translate "aspire update".</note>
       </trans-unit>
       <trans-unit id="DoctorAvailable">
         <source>A configuration source is available on this machine.</source>
-        <target state="new">A configuration source is available on this machine.</target>
+        <target state="translated">Na tomto počítači je k dispozici zdroj konfigurace.</target>
         <note />
       </trans-unit>
       <trans-unit id="DoctorBindingDetails">
@@ -91,39 +91,39 @@ Použitá verze: {3}</target>
       </trans-unit>
       <trans-unit id="DoctorBound">
         <source>AppHost uses a saved configuration source.</source>
-        <target state="new">AppHost uses a saved configuration source.</target>
+        <target state="translated">AppHost používá uložený zdroj konfigurace.</target>
         <note />
       </trans-unit>
       <trans-unit id="DoctorCandidateFailed">
         <source>The machine configuration source could not be resolved.</source>
-        <target state="new">The machine configuration source could not be resolved.</target>
+        <target state="translated">Nepodařilo se určit zdroj konfigurace počítače.</target>
         <note />
       </trans-unit>
       <trans-unit id="DoctorOptOut">
         <source>AppHost has explicitly opted out of configuration sources.</source>
-        <target state="new">AppHost has explicitly opted out of configuration sources.</target>
+        <target state="translated">V nastavení hostitele AppHost je výslovně zvolena možnost nepoužívat zdroje konfigurace.</target>
         <note />
       </trans-unit>
       <trans-unit id="DoctorProjectDetails">
         <source>AppHost: {0}
 Settings file: {1}</source>
-        <target state="new">AppHost: {0}
-Settings file: {1}</target>
+        <target state="translated">AppHost: {0}
+Soubor nastavení: {1}</target>
         <note>{0} is the AppHost file path and {1} is its settings file path.</note>
       </trans-unit>
       <trans-unit id="DoctorProjectFailed">
         <source>The AppHost configuration source could not be inspected.</source>
-        <target state="new">The AppHost configuration source could not be inspected.</target>
+        <target state="translated">Nepodařilo se zkontrolovat zdroj konfigurace hostitele AppHost.</target>
         <note />
       </trans-unit>
       <trans-unit id="DoctorUnavailable">
         <source>No configuration source is available on this machine.</source>
-        <target state="new">No configuration source is available on this machine.</target>
+        <target state="translated">Na tomto počítači není k dispozici žádný zdroj konfigurace.</target>
         <note />
       </trans-unit>
       <trans-unit id="DoctorUnbound">
         <source>A configuration source is available, but this AppHost has not selected a configuration source.</source>
-        <target state="new">A configuration source is available, but this AppHost has not selected a configuration source.</target>
+        <target state="translated">Je k dispozici zdroj konfigurace, ale tento AppHost nemá vybraný žádný zdroj konfigurace.</target>
         <note />
       </trans-unit>
       <trans-unit id="EmployeeOrigin">

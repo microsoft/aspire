@@ -70,12 +70,12 @@ Source origin: {3}</source>
       </trans-unit>
       <trans-unit id="DoctorAdoptFix">
         <source>Run 'aspire update' to choose whether this AppHost should use the available configuration source.</source>
-        <target state="new">Run 'aspire update' to choose whether this AppHost should use the available configuration source.</target>
+        <target state="translated">'aspire update'를 실행하여 이 AppHost에서 사용 가능한 구성 원본을 사용할지 선택하세요.</target>
         <note>Do not translate "aspire update".</note>
       </trans-unit>
       <trans-unit id="DoctorAvailable">
         <source>A configuration source is available on this machine.</source>
-        <target state="new">A configuration source is available on this machine.</target>
+        <target state="translated">이 컴퓨터에서 사용할 수 있는 구성 원본이 있습니다.</target>
         <note />
       </trans-unit>
       <trans-unit id="DoctorBindingDetails">
@@ -83,15 +83,15 @@ Source origin: {3}</source>
 Configuration file: {1}
 Configuration ref: {2}
 Applied version: {3}</source>
-        <target state="new">Configuration source: {0}
-Configuration file: {1}
-Configuration ref: {2}
-Applied version: {3}</target>
+        <target state="translated">구성 원본: {0}
+구성 파일: {1}
+구성 참조: {2}
+적용된 버전: {3}</target>
         <note>{0} is the Git repository address, {1} is the repository-relative configuration path, {2} is the selected ref or default-branch label, and {3} is the version last applied.</note>
       </trans-unit>
       <trans-unit id="DoctorBound">
         <source>AppHost uses a saved configuration source.</source>
-        <target state="new">AppHost uses a saved configuration source.</target>
+        <target state="translated">AppHost는 저장된 구성 원본을 사용합니다.</target>
         <note />
       </trans-unit>
       <trans-unit id="DoctorCandidateFailed">
@@ -101,19 +101,19 @@ Applied version: {3}</target>
       </trans-unit>
       <trans-unit id="DoctorOptOut">
         <source>AppHost has explicitly opted out of configuration sources.</source>
-        <target state="new">AppHost has explicitly opted out of configuration sources.</target>
+        <target state="translated">AppHost에서 구성 원본을 사용하지 않도록 명시적으로 선택했습니다.</target>
         <note />
       </trans-unit>
       <trans-unit id="DoctorProjectDetails">
         <source>AppHost: {0}
 Settings file: {1}</source>
-        <target state="new">AppHost: {0}
-Settings file: {1}</target>
+        <target state="translated">AppHost: {0}
+설정 파일: {1}</target>
         <note>{0} is the AppHost file path and {1} is its settings file path.</note>
       </trans-unit>
       <trans-unit id="DoctorProjectFailed">
         <source>The AppHost configuration source could not be inspected.</source>
-        <target state="new">The AppHost configuration source could not be inspected.</target>
+        <target state="translated">AppHost 구성 원본을 확인할 수 없습니다.</target>
         <note />
       </trans-unit>
       <trans-unit id="DoctorUnavailable">
@@ -123,7 +123,7 @@ Settings file: {1}</target>
       </trans-unit>
       <trans-unit id="DoctorUnbound">
         <source>A configuration source is available, but this AppHost has not selected a configuration source.</source>
-        <target state="new">A configuration source is available, but this AppHost has not selected a configuration source.</target>
+        <target state="translated">사용할 수 있는 구성 원본이 있지만 이 AppHost에서 구성 원본을 선택하지 않았습니다.</target>
         <note />
       </trans-unit>
       <trans-unit id="EmployeeOrigin">

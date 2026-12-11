@@ -79,12 +79,12 @@
       </trans-unit>
       <trans-unit id="DashboardRequestTimedOut">
         <source>Could not fetch telemetry data from the dashboard. The request to '{0}' timed out.</source>
-        <target state="new">Could not fetch telemetry data from the dashboard. The request to '{0}' timed out.</target>
+        <target state="translated">Z řídicího panelu se nepovedlo načíst telemetrická data. Vypršel časový limit požadavku na {0}.</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardRequestTimedOutHint">
         <source>Verify the dashboard is running and responsive.</source>
-        <target state="new">Verify the dashboard is running and responsive.</target>
+        <target state="translated">Ověřte, že je řídicí panel spuštěný a reaguje.</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardUrlAndAppHostExclusive">

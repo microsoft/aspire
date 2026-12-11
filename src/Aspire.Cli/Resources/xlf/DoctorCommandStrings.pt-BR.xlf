@@ -54,32 +54,32 @@
       </trans-unit>
       <trans-unit id="CliVersionNpmExecutionFailedDetailsFormat">
         <source>Could not run npm while resolving {0}.</source>
-        <target state="new">Could not run npm while resolving {0}.</target>
+        <target state="translated">Não foi possível executar o npm ao resolver {0}.</target>
         <note>{0} is an npm package specifier (e.g., "@microsoft/aspire-cli@latest").</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmExitedDetailsFormat">
         <source>npm exited with code {0} while resolving {1}.</source>
-        <target state="new">npm exited with code {0} while resolving {1}.</target>
+        <target state="translated">O npm foi encerrado com o código {0} ao resolver {1}.</target>
         <note>{0} is the npm process exit code. {1} is an npm package specifier.</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmIncompleteOutputDetailsFormat">
         <source>npm returned incomplete or oversized output while resolving {0} (limit: {1} characters).</source>
-        <target state="new">npm returned incomplete or oversized output while resolving {0} (limit: {1} characters).</target>
+        <target state="translated">Ao resolver {0}, o npm retornou uma saída incompleta ou maior que o permitido (limite: {1} caracteres).</target>
         <note>{0} is an npm package specifier. {1} is the maximum number of output characters.</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmInvalidVersionDetailsFormat">
         <source>npm returned an invalid version while resolving {0}; expected one version line but received {1}.</source>
-        <target state="new">npm returned an invalid version while resolving {0}; expected one version line but received {1}.</target>
+        <target state="translated">npm retornou uma versão inválida ao resolver {0}; Uma linha de versão era esperada, mas recebi {1}.</target>
         <note>{0} is an npm package specifier. {1} is the number of non-empty output lines.</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmNotFoundDetails">
         <source>npm is not installed or not found in PATH.</source>
-        <target state="new">npm is not installed or not found in PATH.</target>
+        <target state="translated">O npm não está instalado ou não foi encontrado em PATH.</target>
         <note>PATH is the environment variable name.</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmTimedOutDetailsFormat">
         <source>Timed out after {0} seconds while resolving {1} through npm.</source>
-        <target state="new">Timed out after {0} seconds while resolving {1} through npm.</target>
+        <target state="translated">O tempo limite de {0} segundos foi atingido ao resolver {1} por meio do npm.</target>
         <note>{0} is the timeout in seconds. {1} is an npm package specifier.</note>
       </trans-unit>
       <trans-unit id="CliVersionOutOfDateFixFormat">

@@ -84,7 +84,7 @@
       </trans-unit>
       <trans-unit id="DashboardRequestTimedOutHint">
         <source>Verify the dashboard is running and responsive.</source>
-        <target state="new">Verify the dashboard is running and responsive.</target>
+        <target state="translated">Panonun çalıştığını ve yanıt verdiğini doğrulayın.</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardUrlAndAppHostExclusive">

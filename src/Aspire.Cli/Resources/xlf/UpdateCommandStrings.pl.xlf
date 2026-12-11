@@ -401,7 +401,7 @@
       </trans-unit>
       <trans-unit id="RestoreRepositoryDotNetToolFormat">
         <source>Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</source>
-        <target state="new">Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</target>
+        <target state="translated">Uruchom '{0}' w repozytorium, aby użyć zaktualizowanego narzędzia platformy .NET. Upewnij się, że konfiguracja NuGet obejmuje kanał informacyjny wybranego kanału.</target>
         <note>{0} = the invariant command "dotnet tool restore".</note>
       </trans-unit>
       <trans-unit id="RestoreRepositoryNpmToolFormat">

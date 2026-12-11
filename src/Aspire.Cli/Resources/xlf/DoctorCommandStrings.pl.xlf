@@ -64,7 +64,7 @@
       </trans-unit>
       <trans-unit id="CliVersionNpmIncompleteOutputDetailsFormat">
         <source>npm returned incomplete or oversized output while resolving {0} (limit: {1} characters).</source>
-        <target state="new">npm returned incomplete or oversized output while resolving {0} (limit: {1} characters).</target>
+        <target state="translated">Menedżer npm zwrócił niekompletne lub zbyt duże dane wyjściowe podczas rozpoznawania {0} (limit: {1} znaków).</target>
         <note>{0} is an npm package specifier. {1} is the maximum number of output characters.</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmInvalidVersionDetailsFormat">

@@ -234,7 +234,7 @@
       </trans-unit>
       <trans-unit id="RunningAppHostSelectionUnavailable">
         <source>Cannot show the running AppHost picker. Pass --apphost to specify which AppHost to use.</source>
-        <target state="new">Cannot show the running AppHost picker. Pass --apphost to specify which AppHost to use.</target>
+        <target state="translated">실행 중인 AppHost 선택기를 표시할 수 없습니다. --apphost를 전달하여 사용할 AppHost를 지정하세요.</target>
         <note />
       </trans-unit>
       <trans-unit id="ScanningForRunningAppHosts">

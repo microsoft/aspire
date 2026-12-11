@@ -74,12 +74,12 @@
       </trans-unit>
       <trans-unit id="CommandFailedWithExitCodeAndOutputFormat">
         <source>Command '{0}' failed with exit code {1}:</source>
-        <target state="new">Command '{0}' failed with exit code {1}:</target>
+        <target state="translated">Comando ''{0}'' non riuscito con codice di uscita {1}:</target>
         <note>{0} is the command line that was run. {1} is the process exit code. The command's own output follows on indented lines.</note>
       </trans-unit>
       <trans-unit id="CommandFailedWithExitCodeFormat">
         <source>Command '{0}' failed with exit code {1}.</source>
-        <target state="new">Command '{0}' failed with exit code {1}.</target>
+        <target state="translated">Comando ''{0}' 'non riuscito con codice di uscita {1}.</target>
         <note>{0} is the command line that was run. {1} is the process exit code.</note>
       </trans-unit>
       <trans-unit id="ConditionalSdkEvaluationRequiredFormat">
@@ -221,17 +221,17 @@
       </trans-unit>
       <trans-unit id="FallbackParsingWarning">
         <source>Note: Update plan generated using fallback parsing because MSBuild could not evaluate the AppHost project. Dependency analysis may have reduced accuracy.</source>
-        <target state="new">Note: Update plan generated using fallback parsing because MSBuild could not evaluate the AppHost project. Dependency analysis may have reduced accuracy.</target>
+        <target state="translated">Nota: piano di aggiornamento generato tramite analisi di fallback perché MSBuild non è riuscito a valutare il progetto AppHost. L'analisi delle dipendenze potrebbe risultare meno accurata.</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingAddedFormat">
         <source>   Mapping: {0} (add)</source>
-        <target state="new">   Mapping: {0} (add)</target>
+        <target state="translated">   Mapping: {0} (aggiungere)</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingRemovedFormat">
         <source>   Mapping: {0} (remove)</source>
-        <target state="new">   Mapping: {0} (remove)</target>
+        <target state="translated">   Mapping: {0} (rimuovere)</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingRetainedFormat">
@@ -376,7 +376,7 @@
       </trans-unit>
       <trans-unit id="RemovedFeedFormat">
         <source>Remove: {0}</source>
-        <target state="new">Remove: {0}</target>
+        <target state="translated">Rimuovere: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="RemovedObsoleteAppHostPackage">
@@ -401,12 +401,12 @@
       </trans-unit>
       <trans-unit id="RestoreRepositoryDotNetToolFormat">
         <source>Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</source>
-        <target state="new">Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</target>
+        <target state="translated">Eseguire '{0}' nel repository per usare lo strumento .NET aggiornato. Assicurarsi che la configurazione NuGet includa il feed del canale selezionato.</target>
         <note>{0} = the invariant command "dotnet tool restore".</note>
       </trans-unit>
       <trans-unit id="RestoreRepositoryNpmToolFormat">
         <source>Lockfiles were not changed. Run your package manager's install command (for example, '{0}') to refresh the lockfile and use the updated npm tool.</source>
-        <target state="new">Lockfiles were not changed. Run your package manager's install command (for example, '{0}') to refresh the lockfile and use the updated npm tool.</target>
+        <target state="translated">I file di blocco non sono stati modificati. Eseguire il comando di installazione di Gestione pacchetti, ad esempio '{0}', per aggiornare il file di blocco e usare lo strumento npm aggiornato.</target>
         <note>{0} = the invariant command "npm install".</note>
       </trans-unit>
       <trans-unit id="RestoringPackagesAfterUpdate">
@@ -416,7 +416,7 @@
       </trans-unit>
       <trans-unit id="RetainedFeedFormat">
         <source>Keep: {0}</source>
-        <target state="new">Keep: {0}</target>
+        <target state="translated">Mantenere: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="SdkVersionUnknownPlaceholder">
