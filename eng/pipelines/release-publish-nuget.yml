@@ -132,23 +132,16 @@ parameters:
     type: string
     default: 'main'
 
-  # npm contacts are queue-time parameters and require valid literal defaults
-  # for unattended runs. NuGet and WinGet contacts are fixed below.
-  - name: NpmPublishOwners
-    displayName: '[Advanced] npm ESRP owner (single Microsoft alias or email; must be joperezr or ankj)'
-    type: string
-    default: 'joperezr'
-
-  - name: NpmPublishApprovers
-    displayName: '[Advanced] npm ESRP approver (single Microsoft alias or email; must differ from the owner)'
-    type: string
-    default: 'adamratzman'
-
 variables:
   - template: /eng/pipelines/common-variables.yml@self
   - template: /eng/common/templates-official/variables/pool-providers.yml@self
   - name: NPM_PUBLISH_REQUIRED_OWNERS
     value: joperezr,ankj
+  # Keep ESRP contacts in checked-in config, not queue-time inputs.
+  - name: NPM_PUBLISH_OWNERS
+    value: 'joperezr'
+  - name: NPM_PUBLISH_APPROVERS
+    value: 'adamratzman'
   - name: NUGET_PUBLISH_OWNER
     value: 'joperezr'
   - name: NUGET_PUBLISH_APPROVER
@@ -905,11 +898,6 @@ extends:
                     }
                     # <<< END npm release alias helpers <<<
 
-                    # Read queue-time owner/approver values from the environment instead of
-                    # interpolating template expressions into this script. Compile-time string
-                    # interpolation would let an operator-supplied value break out of the quoted
-                    # literal and run as code; passing them through the step's env block keeps the
-                    # values as data until ConvertTo-NpmReleaseAliasSet validates them.
                     $owners = $env:NPM_PUBLISH_OWNERS
                     $approvers = $env:NPM_PUBLISH_APPROVERS
                     $requiredNpmOwnersValue = $env:NPM_PUBLISH_REQUIRED_OWNERS
@@ -920,14 +908,9 @@ extends:
                   Write-Host "==================================="
                 name: validateParameters
                 displayName: 'Validate Parameters'
-                # Forward the queue-time owner/approver values (and the hard-coded required
-                # owners) as environment variables so the inline script reads them as data.
-                # Embedding template expressions inside a string scalar keeps Azure Pipelines from
-                # preserving expression-object typing for the env value while still avoiding
-                # interpolation into the PowerShell source.
                 env:
-                  NPM_PUBLISH_OWNERS: '${{ parameters.NpmPublishOwners }}'
-                  NPM_PUBLISH_APPROVERS: '${{ parameters.NpmPublishApprovers }}'
+                  NPM_PUBLISH_OWNERS: '${{ variables.NPM_PUBLISH_OWNERS }}'
+                  NPM_PUBLISH_APPROVERS: '${{ variables.NPM_PUBLISH_APPROVERS }}'
                   NPM_PUBLISH_REQUIRED_OWNERS: $(NPM_PUBLISH_REQUIRED_OWNERS)
 
               # ===== EXTRACT BAR BUILD ID =====
