@@ -8,7 +8,10 @@ namespace Aspire.Cli.Tests.TestServices;
 
 internal sealed class TestAppHostBackchannel : IAppHostCliBackchannel
 {
+    public bool RunCompletesOnDisconnect { get; set; }
+
     public TaskCompletionSource? RequestStopAsyncCalled { get; set; }
+    public bool StopAcknowledged { get; set; } = true;
     public Func<Task>? RequestStopAsyncCallback { get; set; }
     public Func<CancellationToken, Task<bool>>? WaitForTestCompletionAsyncCallback { get; set; }
     public Func<CancellationToken, IAsyncEnumerable<TestRunEvent>>? WatchTestRunAsyncCallback { get; set; }
@@ -37,17 +40,15 @@ internal sealed class TestAppHostBackchannel : IAppHostCliBackchannel
     public TaskCompletionSource? GetPipelineStepsAsyncCalled { get; set; }
     public Func<string?, CancellationToken, Task<GetPipelineStepsResponse>>? GetPipelineStepsAsyncCallback { get; set; }
 
-    public Task RequestStopAsync(CancellationToken cancellationToken)
+    public async Task<bool> RequestStopAsync(CancellationToken cancellationToken)
     {
         RequestStopAsyncCalled?.SetResult();
-        if (RequestStopAsyncCallback != null)
+        if (RequestStopAsyncCallback is { } callback)
         {
-            return RequestStopAsyncCallback.Invoke();
+            await callback();
         }
-        else
-        {
-            return Task.CompletedTask;
-        }
+
+        return StopAcknowledged;
     }
 
     public Task NotifyAppHostReadyAsync(CancellationToken cancellationToken)

@@ -21,8 +21,8 @@ internal sealed class DoCommand : PipelineCommandBase
     private readonly Argument<string> _stepArgument;
 
     public DoCommand(IDotNetCliRunner runner, IProjectLocator projectLocator, IFeatures features, ICliHostEnvironment hostEnvironment, IAppHostProjectFactory projectFactory, IConfiguration configuration, IEnvironment environment, AspireSecretsStoreResolver aspireSecretsStoreResolver, ILogger<DoCommand> logger, IAnsiConsole ansiConsole,
-        CommonCommandServices services)
-        : base("do", DoCommandStrings.Description, runner, projectLocator, features, hostEnvironment, projectFactory, configuration, environment, aspireSecretsStoreResolver, logger, ansiConsole, services)
+        TimeProvider timeProvider, CommonCommandServices services)
+        : base("do", DoCommandStrings.Description, runner, projectLocator, features, hostEnvironment, projectFactory, configuration, environment, aspireSecretsStoreResolver, logger, ansiConsole, timeProvider, services)
     {
         _stepArgument = new Argument<string>("step")
         {

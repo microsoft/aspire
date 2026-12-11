@@ -504,7 +504,9 @@ internal sealed class TestCommand : BaseCommand
             {
                 try
                 {
-                    await session.Backchannel.RequestStopAsync(cancellationToken)
+                    // In both the acknowledged and disconnected cases the process must exit
+                    // within this command's existing shutdown budget.
+                    _ = await session.Backchannel.RequestStopAsync(cancellationToken)
                         .WaitAsync(GracefulShutdownBudget, _timeProvider, cancellationToken).ConfigureAwait(false);
                     await session.RunTask.WaitAsync(GracefulShutdownBudget, _timeProvider, cancellationToken).ConfigureAwait(false);
                 }

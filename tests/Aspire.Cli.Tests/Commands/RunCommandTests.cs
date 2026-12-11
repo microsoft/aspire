@@ -3022,11 +3022,20 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, exitCode);
     }
 
-    [Fact]
-    public async Task RunCommand_WithCaptureProfile_TreatsRequestedStopAsSuccess()
+    [Theory]
+    [InlineData(true, 137, CliExitCodes.Success, false)]
+    [InlineData(false, 137, CliExitCodes.Success, false)]
+    [InlineData(false, 42, 42, false)]
+    [InlineData(false, null, CliExitCodes.FailedToBuildArtifacts, false)]
+    [InlineData(true, 0, CliExitCodes.Success, true)]
+    [InlineData(false, null, CliExitCodes.FailedToBuildArtifacts, true)]
+    public async Task RunCommand_WithCaptureProfile_ObservesAppHostExitAfterStop(bool acknowledged, int? processExitCode, int expectedExitCode, bool extensionLaunch)
     {
-        var appHostExitCode = new TaskCompletionSource<int>();
-        var requestStopCalled = new TaskCompletionSource();
+        var appHostExitCode = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var disconnected = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var requestStopCalled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var clock = new SignalingFakeTimeProvider(BackchannelDisconnectHelpers.s_stopDisconnectGracePeriod);
+        var interaction = new TestInteractionService();
 
         var runnerFactory = (IServiceProvider sp) =>
         {
@@ -3038,7 +3047,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
                 var backchannel = sp.GetRequiredService<IAppHostCliBackchannel>();
                 backchannelCompletionSource!.SetResult(backchannel);
 
-                return await appHostExitCode.Task.WaitAsync(ct);
+                return await (extensionLaunch ? disconnected.Task : appHostExitCode.Task).WaitAsync(ct);
             };
 
             return runner;
@@ -3047,15 +3056,19 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
+            options.TimeProvider = clock;
+            options.InteractionServiceFactory = _ => interaction;
             options.ProjectLocatorFactory = _ => new TestProjectLocator();
             options.AppHostBackchannelFactory = _ => new TestAppHostBackchannel
             {
                 RequestStopAsyncCalled = requestStopCalled,
+                StopAcknowledged = acknowledged,
                 RequestStopAsyncCallback = () =>
                 {
-                    appHostExitCode.SetResult(137);
+                    disconnected.TrySetResult(0);
                     return Task.CompletedTask;
                 },
+                RunCompletesOnDisconnect = extensionLaunch,
                 GetAppHostLogEntriesAsyncCallback = EmptyLogEntriesAsync
             };
             options.DotNetCliRunnerFactory = runnerFactory;
@@ -3063,12 +3076,37 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
-        var result = command.Parse("run --capture-profile");
+        var result = command.Parse("run --capture-profile --capture-profile-delay 0");
 
-        var exitCode = await result.InvokeAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        var invocation = result.InvokeAsync(cancellationToken: TestContext.Current.CancellationToken);
+        try
+        {
+            await requestStopCalled.Task.DefaultTimeout();
+            if (!acknowledged && !extensionLaunch)
+            {
+                await clock.TimerCreated.Task.DefaultTimeout();
+            }
 
-        Assert.Equal(CliExitCodes.Success, exitCode);
-        Assert.True(requestStopCalled.Task.IsCompleted, "Capture mode should stop the AppHost after startup.");
+            if (processExitCode is { } code)
+            {
+                appHostExitCode.SetResult(code);
+            }
+            else
+            {
+                clock.Advance(BackchannelDisconnectHelpers.s_stopDisconnectGracePeriod);
+            }
+
+            Assert.Equal(expectedExitCode, await invocation.DefaultTimeout());
+            if (processExitCode is null)
+            {
+                Assert.Contains(InteractionServiceStrings.AppHostConnectionLostGeneric, interaction.DisplayedErrors);
+            }
+        }
+        finally
+        {
+            disconnected.TrySetResult(0);
+            appHostExitCode.TrySetResult(0);
+        }
     }
 
     [Fact]
