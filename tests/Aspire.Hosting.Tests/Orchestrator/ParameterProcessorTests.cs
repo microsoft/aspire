@@ -2374,6 +2374,35 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
         Assert.Equal(timeProvider.GetUtcNow().UtcDateTime, GetStartTimeStamp(notificationService, parameter));
     }
 
+    [Fact]
+    public async Task OptionalParameter_IsRunningWithoutAValueAndKeepsStartTimeWhenCleared()
+    {
+        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 5, 10, 18, 34, 22, TimeSpan.Zero));
+        var startTime = timeProvider.GetUtcNow().UtcDateTime;
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var parameterProcessor = CreateParameterProcessor(notificationService: notificationService, timeProvider: timeProvider);
+        var parameter = ParameterResourceBuilderExtensions.CreateParameter(new ConfigurationBuilder().Build(), "testParam", secret: false);
+        parameter.Required = false;
+
+        await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+
+        Assert.Null(await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
+        Assert.True(notificationService.TryGetCurrentState(parameter.Name, out var initialEvent));
+        Assert.Equal(KnownResourceStates.Running, initialEvent.Snapshot.State?.Text);
+        Assert.Equal(startTime, initialEvent.Snapshot.StartTimeStamp);
+
+        timeProvider.Advance(TimeSpan.FromMinutes(1));
+        await parameterProcessor.SetParameterCoreAsync(parameter, CreateSetParameterArguments("userValue"), CancellationToken.None).DefaultTimeout();
+        Assert.Equal("userValue", await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
+
+        await parameterProcessor.DeleteParameterCoreAsync(parameter, CreateDeleteParameterArguments(), CancellationToken.None).DefaultTimeout();
+
+        Assert.Null(await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
+        Assert.True(notificationService.TryGetCurrentState(parameter.Name, out var clearedEvent));
+        Assert.Equal(KnownResourceStates.Running, clearedEvent.Snapshot.State?.Text);
+        Assert.Equal(startTime, clearedEvent.Snapshot.StartTimeStamp);
+    }
+
     private static DateTime? GetStartTimeStamp(ResourceNotificationService notificationService, ParameterResource parameter)
     {
         Assert.True(notificationService.TryGetCurrentState(parameter.Name, out var resourceEvent));

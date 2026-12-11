@@ -1032,8 +1032,8 @@ public sealed class ParameterProcessor(
                 ? properties.SetResourcePropertyRange([ParameterResource.CreateValueSourcePathSnapshotProperty(filePath)])
                 : properties.RemoveResourceProperty(KnownProperties.Parameter.ValueSourcePath);
 
-            // A parameter starts when its value resolves. Changing the value of a running parameter keeps the
-            // original start time, and a parameter without a value has no start time.
+            // Start time tracks entry into Running, not when a value is set. An optional parameter can enter
+            // Running without a value and stays Running when its value is cleared, keeping its start time.
             var isRunning = state?.Text == KnownResourceStates.Running;
             var wasRunning = s.State?.Text == KnownResourceStates.Running;
             var startTimeStamp = isRunning

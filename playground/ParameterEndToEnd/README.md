@@ -17,6 +17,8 @@ Configuration files show their file name when available. For file-backed sources
 | `sourceUserInput` | User input, after selecting **Edit value** and saving a value in the dashboard |
 | `optionalUnset` | No source |
 
+`optionalUnset` is **Running** from startup even without a value. If you set and then clear its value, it stays **Running** and keeps its original **Start time**.
+
 From this directory, seed the user-secrets example before starting the AppHost:
 
 ```powershell
