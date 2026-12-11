@@ -57,17 +57,26 @@ internal static class DotNetAppHostNuGetConfigBuilder
             ambientPatterns[group.Key] = [.. group.SelectMany(static mapping => mapping.Patterns)];
         }
         var ambientMapping = new PackageSourceMapping(ambientPatterns);
-        // Introducing the first mapping makes every unmapped dependency ineligible for
-        // restore. Keep mapping disabled rather than persisting ambient fallback policy.
-        // https://learn.microsoft.com/nuget/consume-packages/package-source-mapping#package-pattern-requirements
+        // Keep NuGet's ambient all-sources policy when the user has not enabled package source
+        // mapping. Do not broaden an existing mapping when adding a named integration source.
         var mappings = settings.PackageSourceMappings.Count == 0
             ? []
-            : integrationSources.Select(source => new NuGetPackageSourceMapping(source.Key,
-                [.. integrationMappings
+            : integrationSources.Select(source =>
+            {
+                var patterns = integrationMappings
                     .Where(mapping => PackageSourceIdentity.Comparer.Equals(mapping.Source, source.Source))
                     .Select(static mapping => mapping.PackageFilter)
                     .Where(pattern => !IsAlreadyRoutedToIntegrationSource(settings, workloadId, ambientMapping, source, pattern))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)]))
+                    // A private integration package can depend on packages that are only
+                    // available from the same feed. Keep that feed eligible for those
+                    // transitive dependencies while more-specific package mappings still win
+                    // over ambient catch-all mappings for the selected integration itself.
+                    .Append(PackageMapping.AllPackages)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+
+                return new NuGetPackageSourceMapping(source.Key, patterns);
+            })
                 .Where(static mapping => mapping.Patterns.Count > 0)
                 .ToArray();
         var selectedPatterns = selectedMappings.Count == 0
