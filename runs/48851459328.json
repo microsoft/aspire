@@ -1,0 +1,92 @@
+{
+  "run_id": 48851459328,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/48851459328",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-11T19:27:33Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23170,
+    "title": "Update .NET servicing dependencies to 10.0.16 and 11.0.1",
+    "author": "eerhardt",
+    "state": "closed",
+    "head_branch": "eerhardt-update-net10-servicing-10-0-16",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23170",
+    "merged_at": "2026-12-11T18:49:04Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "cce5fef5754155e256d7a10db1833457b3d7c165",
+    "failed_sha": "371d3b47d1fb814aeb4d594798b05de3186bbe88",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "371d3b47d1fb814aeb4d594798b05de3186bbe88",
+        "message": "Update .NET servicing dependencies to 10.0.16 and 11.0.1 (#23170) ## Description Picks up the December .NET servicing releases (2026-12-08): **.NET 10.0.16** and **.NET 11.0.1**, so Aspire builds with, and its packages depend on, the latest patched framework packages and SDK. ### .NET 10 servicing (10.0.16) - Update all `*Net10Version` pins in `eng/Versions.props` from **10.0.15** to **10.0.16**, the .NET 10 test runtime to **10.0.16**, and the .NET 10 test SDK to **10.0.405**. - Update the rema",
+        "html_url": "https://github.com/microsoft/aspire/commit/371d3b47d1fb814aeb4d594798b05de3186bbe88",
+        "pull_request": {
+          "number": 23170,
+          "title": "Update .NET servicing dependencies to 10.0.16 and 11.0.1",
+          "url": "https://github.com/microsoft/aspire/pull/23170",
+          "merged_at": "2026-12-11T18:49:04Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Windows, launch-profiles)",
+      "id": 150229012728,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/48851459328/job/150229012728",
+      "classification": "transient-infra",
+      "reason": "aspire init exited 4 while npm installing dependencies (npm cleanup EPERM warnings); npm registry fetch failure, test body never ran",
+      "failed_steps": [
+        "Run extension E2E tests"
+      ]
+    },
+    {
+      "name": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Linux, launch-profiles)",
+      "id": 150229012807,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/48851459328/job/150229012807",
+      "classification": "transient-infra",
+      "reason": "npm registry returned 404 for an eslint-scope tarball during aspire init dependency install",
+      "failed_steps": [
+        "Run extension E2E tests"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire launch profiles E2E debugs a Deno AppHost through the built-in JavaScript debugger",
+      "job": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Linux, launch-profiles)",
+      "error": "/tmp/aev-xR0gZa/cli/aspire init --language typescript --non-interactive --suppress-agent-init exited with code 4.\nstdout:\n⚙ Preparing Aspire server...\n\uD83D\uDCE6 Installing TypeScript (Node.js) dependencies...\nnpm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/eslint-scope/-/eslint-scope-9.1.3.tgz - Not found\nnpm error 404\nnpm error 404  'eslint-scope@https://registry.npmjs.org/eslint-scope/-/eslint-scope-9.1.3.tgz' is not in this registry.\nnpm error 404\nnpm error 404 Note that you can also install from a\nnpm error 404 tarball, folder, http url, or git url.\nnpm error A complete log of this run can be found in: /home/runner/.npm/_logs/2026-12-11T19_09_04_299Z-debug-0.log\n\nstderr:\n\n\uD83D\uDEA8 Aspire CLI is emulating identity 'local' version '17.1.0-ci'. Behavior may differ from the installed build; identity was overridden via environment variables\n   or the install sidecar.                                                                                                            ",
+      "stack_trace": "Error: /tmp/aev-xR0gZa/cli/aspire init --language typescript --non-interactive --suppress-agent-init exited with code 4.\nstdout:\n⚙ Preparing Aspire server...\n\uD83D\uDCE6 Installing TypeScript (Node.js) dependencies...\nnpm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/eslint-scope/-/eslint-scope-9.1.3.tgz - Not found\nnpm error 404\nnpm error 404  'eslint-scope@https://registry.npmjs.org/eslint-scope/-/eslint-scope-9.1.3.tgz' is not in this registry.\nnpm error 404\nnpm error 404 Note that you can also install from a\nnpm error 404 tarball, folder, http url, or git url.\nnpm error A complete log of this run can be found in: /home/runner/.npm/_logs/2026-12-11T19_09_04_299Z-debug-0.log\n\nstderr:\n\n\uD83D\uDEA8 Aspire CLI is emulating identity 'local' version '17.1.0-ci'. Behavior may differ from the installed build; identity was overridden via environment variables\n   or the install sidecar.                                                                                                                                      \n\n❌ The app could not be created.\n\uD83D\uDCC4 See logs at /tmp/aev-xR0gZa/aspire-home/logs/cli_20261211T190859_a0f8c53f.log\n\n    at ChildProcess.<anonymous> (out/test-e2e/test-e2e/helpers/process.js:68:24)\n    at ChildProcess.emit (node:events:519:28)\n    at maybeClose (node:internal/child_process:1101:16)\n    at ChildProcess._handle.onexit (node:internal/child_process:304:5)",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "transient-infra",
+      "reason": "Fixture setup failed on npm registry 404 during aspire init",
+      "job_id": 150229012807,
+      "result_file": "00001.json",
+      "result_format": "mocha"
+    },
+    {
+      "name": "Aspire launch profiles E2E debugs a Deno AppHost through the built-in JavaScript debugger",
+      "job": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Windows, launch-profiles)",
+      "error": "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\aev-QUvbDu\\cli\\aspire.exe init --language typescript --non-interactive --suppress-agent-init exited with code 4.\nstdout:\n⚙ Preparing Aspire server...\n\uD83D\uDCE6 Installing TypeScript (Node.js) dependencies...\nnpm warn cleanup Failed to remove some directories [\nnpm warn cleanup   [\nnpm warn cleanup     '\\\\\\\\?\\\\C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\aev-QUvbDu\\\\workspace\\\\DenoAppHost\\\\node_modules\\\\chokidar',\nnpm warn cleanup     [Error: EPERM: operation not permitted, rmdir \n'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\aev-QUvbDu\\workspace\\DenoAppHost\\node_modules\\chokidar'] {\nnpm warn cleanup       errno: -4048,\nnpm warn cleanup       code: 'EPERM',\nnpm warn cleanup       syscall: 'rmdir',\nnpm warn cleanup       path: 'C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\aev-QUvbDu\\\\workspace\\\\DenoAppHost\\\\node_modules\\\\chokidar'\nnpm warn cleanup     }\nnpm warn cleanup   ],\nnpm warn cleanup   [\nnpm warn cleanup     '\\\\\\\\?\\\\C:\\\\Users\\\\runneradmin\\\\AppData\\\\Lo",
+      "stack_trace": "Error: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\aev-QUvbDu\\cli\\aspire.exe init --language typescript --non-interactive --suppress-agent-init exited with code 4.\nstdout:\n⚙ Preparing Aspire server...\n\uD83D\uDCE6 Installing TypeScript (Node.js) dependencies...\nnpm warn cleanup Failed to remove some directories [\nnpm warn cleanup   [\nnpm warn cleanup     '\\\\\\\\?\\\\C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\aev-QUvbDu\\\\workspace\\\\DenoAppHost\\\\node_modules\\\\chokidar',\nnpm warn cleanup     [Error: EPERM: operation not permitted, rmdir \n'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\aev-QUvbDu\\workspace\\DenoAppHost\\node_modules\\chokidar'] {\nnpm warn cleanup       errno: -4048,\nnpm warn cleanup       code: 'EPERM',\nnpm warn cleanup       syscall: 'rmdir',\nnpm warn cleanup       path: 'C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\aev-QUvbDu\\\\workspace\\\\DenoAppHost\\\\node_modules\\\\chokidar'\nnpm warn cleanup     }\nnpm warn cleanup   ],\nnpm warn cleanup   [\nnpm warn cleanup     '\\\\\\\\?\\\\C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\aev-QUvbDu\\\\workspace\\\\DenoAppHost\\\\node_modules\\\\@typescript-eslint\\\\eslint-plugin',\nnpm warn cleanup     [Error: EPERM: operation not permitted, rmdir \n'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\aev-QUvbDu\\workspace\\DenoAppHost\\node_modules\\@typescript-eslint\\eslint-plugin\\dist\\rules'] {\nnpm warn cleanup       errno: -4048,\nnpm warn cleanup       code: 'EPERM',\nnpm warn cleanup       syscall: 'rmdir',\nnpm warn cleanup       path: \n'C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\aev-QUvbDu\\\\workspace\\\\DenoAppHost\\\\node_modules\\\\@typescript-eslint\\\\eslint-plugin\\\\dist\\\\rules'\nnpm warn cleanup     }\nnpm warn cleanup   ],\nnpm warn cleanup   [\nnpm warn cleanup     '\\\\\\\\?\\\\C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\aev-QUvbDu\\\\workspace\\\\DenoAppHost\\\\node_modules',\nnpm warn cleanup     [Error: EPERM: operation not permitted, rmdir \n'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\aev-QUvbDu\\workspace\\DenoAppHost\\node_modules\\eslint\\lib\\rules'] {\nnpm warn cleanup       errno: -404",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "transient-infra",
+      "reason": "Fixture setup failed in npm dependency install during aspire init (same exit code 4)",
+      "job_id": 150229012728,
+      "result_file": "00001.json",
+      "result_format": "mocha"
+    }
+  ],
+  "causes": [
+    "extension-e2e-launch-profiles-npm-install-init-failure"
+  ]
+}

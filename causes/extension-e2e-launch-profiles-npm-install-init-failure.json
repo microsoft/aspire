@@ -1,0 +1,15 @@
+{
+  "id": "extension-e2e-launch-profiles-npm-install-init-failure",
+  "type": "infra-failure",
+  "title": "VS Code extension E2E launch-profiles: aspire init fails installing npm dependencies (registry 404)",
+  "error_pattern": "aspire init --language typescript --non-interactive --suppress-agent-init exited with code 4.\nnpm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/eslint-scope/-/eslint-scope-9.1.3.tgz - Not found",
+  "occurrences": [
+    {
+      "run_id": 48851459328,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/48851459328",
+      "job": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Windows, launch-profiles), Tests / Run VS Code extension E2E tests / VS Code extension E2E (Linux, launch-profiles)",
+      "observed_at": "2026-12-11T19:27:33Z",
+      "pr_number": 0
+    }
+  ]
+}
