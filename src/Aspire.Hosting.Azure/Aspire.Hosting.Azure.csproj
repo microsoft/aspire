@@ -48,6 +48,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Aspire.Hosting.Azure.Tests" />
     <InternalsVisibleTo Include="Aspire.Hosting.Azure.ContainerRegistry" />
+    <!-- The App Service regional DNL host name lookup uses the internal provisioning context. -->
+    <InternalsVisibleTo Include="Aspire.Hosting.Azure.AppService" />
     <InternalsVisibleTo Include="Aspire.Hosting.Azure.EntraId.Tests" />
     <InternalsVisibleTo Include="Aspire.Hosting.Foundry" />
   </ItemGroup>

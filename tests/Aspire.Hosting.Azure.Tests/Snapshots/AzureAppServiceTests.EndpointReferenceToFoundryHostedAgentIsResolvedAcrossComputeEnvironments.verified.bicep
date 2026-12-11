@@ -13,6 +13,8 @@ param web_containerimage string
 
 param web_containerport string
 
+param webwebsiteHostName string = '${take('${toLower('web')}-${uniqueString(resourceGroup().id)}', 60)}.azurewebsites.net'
+
 param project_outputs_endpoint string
 
 param web_identity_outputs_id string

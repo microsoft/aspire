@@ -15,11 +15,15 @@ param vnet_outputs_app_service_subnet_id string
 
 param api_containerport string
 
+param apiwebsiteHostName string = '${take('${toLower('api')}-${uniqueString(resourceGroup().id)}', 60)}.azurewebsites.net'
+
 param env_outputs_azure_app_service_dashboard_uri string
 
 param env_outputs_azure_website_contributor_managed_identity_id string
 
 param env_outputs_azure_website_contributor_managed_identity_principal_id string
+
+param apiwebsiteSlotHostName string = '${take('${take('${toLower('api')}-${uniqueString(resourceGroup().id)}', 40)}-${toLower('stage')}', 59)}.azurewebsites.net'
 
 @onlyIfNotExists()
 resource mainContainer 'Microsoft.Web/sites/sitecontainers@2025-03-01' = {
