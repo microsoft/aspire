@@ -78,21 +78,22 @@ public class AspireRabbitMQLoggingTests
         using var host = builder.Build();
         host.Services.GetRequiredService<RabbitMQEventSourceLogForwarder>().Start();
 
-        var message = "This is an informational message.";
-        LogInfo(message);
+        // The process-wide source can also emit warnings from other connections.
+        LogWarn("An unrelated RabbitMQ warning.");
 
-        var logs = logger.Logs.ToArray();
-        Assert.Single(logs);
-        Assert.Equal(LogLevel.Information, logs[0].Level);
-        Assert.Equal(message, logs[0].Message);
+        const string infoMessage = "This is an informational message.";
+        const string warningMessage = "This is a warning message.";
+        LogInfo(infoMessage);
 
-        var warningMessage = "This is a warning message.";
+        var info = Assert.Single(logger.Logs.ToArray(), log => log.Message is infoMessage or warningMessage);
+        Assert.Equal((LogLevel.Information, infoMessage), (info.Level, info.Message));
+
         LogWarn(warningMessage);
 
-        logs = logger.Logs.ToArray();
-        Assert.Equal(2, logs.Length);
-        Assert.Equal(LogLevel.Warning, logs[1].Level);
-        Assert.Equal(warningMessage, logs[1].Message);
+        var logs = logger.Logs.ToArray()
+            .Where(log => log.Message is infoMessage or warningMessage)
+            .Select(log => (log.Level, log.Message));
+        Assert.Equal([(LogLevel.Information, infoMessage), (LogLevel.Warning, warningMessage)], logs);
     }
 
     [Fact]
