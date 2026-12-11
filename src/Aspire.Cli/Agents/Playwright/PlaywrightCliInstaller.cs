@@ -462,9 +462,45 @@ internal sealed class PlaywrightCliInstaller(
     internal static void SyncDirectory(string sourceDir, string targetDir)
     {
         Directory.CreateDirectory(targetDir);
+        if (IsLink(targetDir, File.GetAttributes(targetDir)))
+        {
+            throw new IOException("Cannot synchronize a skill into a linked directory.");
+        }
 
-        // Copy all files from source to target
-        foreach (var sourceFile in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+        // Remove links themselves before copying or cleaning up, never their targets.
+        var directories = new Stack<string>();
+        directories.Push(targetDir);
+        while (directories.TryPop(out var directory))
+        {
+            foreach (var entry in Directory.GetFileSystemEntries(directory))
+            {
+                var attributes = File.GetAttributes(entry);
+                if (IsLink(entry, attributes))
+                {
+                    if ((attributes & FileAttributes.Directory) != 0)
+                    {
+                        Directory.Delete(entry);
+                    }
+                    else
+                    {
+                        File.Delete(entry);
+                    }
+                }
+                else if ((attributes & FileAttributes.Directory) != 0)
+                {
+                    directories.Push(entry);
+                }
+            }
+        }
+
+        // Copy regular files without following links in the generated source skill.
+        var enumerationOptions = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+            IgnoreInaccessible = false
+        };
+        foreach (var sourceFile in Directory.GetFiles(sourceDir, "*", enumerationOptions))
         {
             var relativePath = Path.GetRelativePath(sourceDir, sourceFile);
             var targetFile = Path.Combine(targetDir, relativePath);
@@ -478,10 +514,19 @@ internal sealed class PlaywrightCliInstaller(
             File.Copy(sourceFile, targetFile, overwrite: true);
         }
 
+        // Links were removed above, so any reparse points left in the target are non-link entries
+        // such as OneDrive placeholders. Enumerate them so stale placeholder files are cleaned up too.
+        var targetCleanupOptions = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            AttributesToSkip = 0,
+            IgnoreInaccessible = false
+        };
+
         // Remove files in target that don't exist in source
         if (Directory.Exists(targetDir))
         {
-            foreach (var targetFile in Directory.GetFiles(targetDir, "*", SearchOption.AllDirectories))
+            foreach (var targetFile in Directory.GetFiles(targetDir, "*", targetCleanupOptions))
             {
                 var relativePath = Path.GetRelativePath(targetDir, targetFile);
                 var sourceFile = Path.Combine(sourceDir, relativePath);
@@ -493,7 +538,7 @@ internal sealed class PlaywrightCliInstaller(
             }
 
             // Remove empty directories in target
-            foreach (var dir in Directory.GetDirectories(targetDir, "*", SearchOption.AllDirectories)
+            foreach (var dir in Directory.GetDirectories(targetDir, "*", targetCleanupOptions)
                 .OrderByDescending(d => d.Length))
             {
                 if (Directory.Exists(dir) && Directory.GetFileSystemEntries(dir).Length == 0)
@@ -502,6 +547,19 @@ internal sealed class PlaywrightCliInstaller(
                 }
             }
         }
+    }
+
+    // ReparsePoint alone also marks non-link entries such as OneDrive/cloud-files placeholders,
+    // so only symbolic links and junctions (which report a LinkTarget) are treated as links.
+    private static bool IsLink(string path, FileAttributes attributes)
+    {
+        if ((attributes & FileAttributes.ReparsePoint) == 0)
+        {
+            return false;
+        }
+
+        FileSystemInfo info = (attributes & FileAttributes.Directory) != 0 ? new DirectoryInfo(path) : new FileInfo(path);
+        return info.LinkTarget is not null;
     }
 
     /// <summary>
