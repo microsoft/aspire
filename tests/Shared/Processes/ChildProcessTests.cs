@@ -739,8 +739,10 @@ public class ChildProcessTests(ProcessTestFixture fixture)
         Assert.True(process.HasDrainedOutput);
         Assert.Equal([$"runtime:{ProcessTestFixture.RuntimeMajor}", "stdin:0", .. Enumerable.Range(0, 256).Select(i => $"stdout:{i}")],
             System.Text.Encoding.UTF8.GetString(stdout.ToArray()).Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries));
-        // Trace logging is enabled, so a decoded stderr line would have been logged.
-        Assert.DoesNotContain(sink.Writes, write => write.Message?.Contains("stderr", StringComparison.Ordinal) == true);
+        // Trace logging is enabled, so a decoded stderr line would have been logged next to the stdout byte counts.
+        var traces = sink.Writes.Where(write => write.LogLevel == LogLevel.Trace).Select(write => write.Message).ToArray();
+        Assert.NotEmpty(traces);
+        Assert.All(traces, message => Assert.Matches(@"\(\d+\) stdout: \d+ bytes$", message));
     }
 
     [Theory]
@@ -762,15 +764,7 @@ public class ChildProcessTests(ProcessTestFixture fixture)
         var identities = await readiness.ReadTreeAsync();
         try
         {
-            var exit = process.WaitForExitAsync(TestContext.Current.CancellationToken).DefaultTimeout();
-            if (exitCode == 0)
-            {
-                await Assert.ThrowsAsync<IOException>(() => exit);
-            }
-            else
-            {
-                Assert.Equal(exitCode, await exit);
-            }
+            Assert.Equal(exitCode, await process.WaitForExitAsync(TestContext.Current.CancellationToken).DefaultTimeout());
 
             await process.DisposeAsync().AsTask().DefaultTimeout();
         }
@@ -837,24 +831,58 @@ public class ChildProcessTests(ProcessTestFixture fixture)
     [Theory]
     [InlineData(0)]
     [InlineData(3)]
-    public async Task WaitForExitAsync_UnreadInputFailsOnlyASuccessfulExit(int exitCode)
+    public async Task WaitForExitAsync_UnreadInputReturnsExitCode(int exitCode)
     {
         await using var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("exit", exitCode.ToString(CultureInfo.InvariantCulture)), new ChildProcessOptions
         {
-            // Larger than any pipe buffer, so the write cannot complete once the child exits.
+            // Larger than any pipe buffer, so the write fails with a broken pipe once the child exits.
             StandardInput = new byte[8 * 1024 * 1024]
         });
         await process.StartAsync(TestContext.Current.CancellationToken);
 
-        var exit = process.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(exitCode, await process.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30)));
+    }
 
-        if (exitCode == 0)
+    [Fact]
+    public async Task WaitForExitAsync_CancellationEndsInputGraceAfterRootExit()
+    {
+        using var readiness = new ProcessTestReadiness();
+        using var cancellation = new CancellationTokenSource();
+        var process = ProcessTestFixture.CreateProcess(
+            fixture.CreateStartInfo("hold-stdin", readiness.Name, "0"),
+            new ChildProcessOptions
+            {
+                // Long enough that only cancellation can end the input grace within the test timeout.
+                OutputDrainIdleTimeout = TimeSpan.FromMinutes(5),
+                TerminationTimeout = TimeSpan.FromSeconds(2),
+                // Larger than any pipe buffer, so the write blocks while the descendant holds stdin open.
+                StandardInput = new byte[8 * 1024 * 1024]
+            });
+        await process.StartAsync(TestContext.Current.CancellationToken);
+        var identities = await readiness.ReadTreeAsync();
+        try
         {
-            await Assert.ThrowsAsync<IOException>(() => exit);
+            Assert.Equal(0, await process.WaitForRootExitAsync(TestContext.Current.CancellationToken).DefaultTimeout());
+
+            var exit = process.WaitForExitAsync(cancellation.Token);
+            cancellation.CancelAfter(TimeSpan.FromMilliseconds(200));
+
+            Assert.Equal(0, await exit.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+
+            // Release the inherited pipes so disposal's own output drain reaches EOF.
+            foreach (var identity in identities)
+            {
+                ProcessTestFixture.KillIfRunning(identity);
+            }
+            await process.DisposeAsync().AsTask().DefaultTimeout();
         }
-        else
+        finally
         {
-            Assert.Equal(exitCode, await exit);
+            await process.DisposeAsync();
+            foreach (var identity in identities)
+            {
+                ProcessTestFixture.KillIfRunning(identity);
+            }
         }
     }
 

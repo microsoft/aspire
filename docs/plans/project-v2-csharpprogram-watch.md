@@ -1063,7 +1063,7 @@ limit. W27 is recurring maintenance outside the seven PRs.
 - **Upstream engagement starts first.** File the section 6 items marked "to file" before PR 2 starts, with
   a named assignee, so fixes can ship while the PRs land. U19 is held and is not filed with them.
 - **Rebase onto current `main`.** Known hazards: `aspire test` ([#21527][aspire-21527]) added
-  `AppHostProjectContext.IsTestRun`, a `DotNetCliOptions.DisableExtensionLaunch` with a different
+  `AppHostProjectContext.IsTestRun`, a `ProcessInvocationOptions.DisableExtensionLaunch` (now `DotNetCliOptions`) with a different
   meaning than the spike's property of the same name, and backchannel members and capabilities at the same
   places the spike edits; CLI temporary storage moved to a private helper ([#22688][aspire-22688]); and
   code-generation snapshots must be regenerated, not cherry-picked. After the plan's baseline, `main` also

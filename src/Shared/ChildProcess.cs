@@ -41,7 +41,7 @@ internal partial class ChildProcess : IChildProcess
     private Task _standardInputWritten = Task.CompletedTask;
     private readonly CancellationTokenSource _standardInputCancellation = new();
     private readonly CancellationToken _standardInputToken;
-    private Exception? _standardInputFailure;
+    private int _standardInputFailureReported;
     private int _standardInputStopTimedOut;
     private readonly CancellationTokenSource _outputReadCancellation = new();
     private readonly CancellationToken _outputReadToken;
@@ -510,13 +510,13 @@ internal partial class ChildProcess : IChildProcess
         }
         catch (Exception ex) when (_standardInputToken.IsCancellationRequested && ex is OperationCanceledException or ObjectDisposedException or IOException)
         {
-            RecordStandardInputFailure(new IOException("Standard input could not be fully written before the process exited or was stopped.", ex));
+            ReportStandardInputFailure(ex);
         }
         catch (Exception ex)
         {
-            // A child can reject input and close its pipe before emitting its final diagnostic.
-            // Keep draining output and wait for its exit; a nonzero result carries that diagnostic.
-            RecordStandardInputFailure(ex);
+            // A child can close its input before emitting its final diagnostic, or exit without
+            // reading it. Keep draining output and wait for its exit; the exit code decides success.
+            ReportStandardInputFailure(ex);
         }
         finally
         {
@@ -524,7 +524,22 @@ internal partial class ChildProcess : IChildProcess
         }
     }
 
-    private void RecordStandardInputFailure(Exception failure) => Interlocked.CompareExchange(ref _standardInputFailure, failure, null);
+    /// <summary>
+    /// Logs the first failure to deliver standard input without failing the process result.
+    /// </summary>
+    /// <remarks>
+    /// Delivery is best effort because a successful write only reaches the pipe buffer, not the child.
+    /// A small payload written before a child exits without reading it succeeds, while the same write
+    /// a moment after exit fails with a broken pipe. Failing on that race would make the result depend
+    /// on payload size and timing, so the child's exit code is the only success signal.
+    /// </remarks>
+    private void ReportStandardInputFailure(Exception? failure)
+    {
+        if (Interlocked.Exchange(ref _standardInputFailureReported, 1) == 0)
+        {
+            _logger.LogDebug(failure, "{FileName}({ProcessId}) standard input was not fully delivered", FileName, _processId);
+        }
+    }
 
     private void CloseStandardInputStream(Stream? stream)
     {
@@ -537,7 +552,7 @@ internal partial class ChildProcess : IChildProcess
             // Closing a pipe the child already closed can report the broken pipe again.
             if (ex is IOException ioException)
             {
-                RecordStandardInputFailure(ioException);
+                ReportStandardInputFailure(ioException);
             }
         }
     }
@@ -549,10 +564,11 @@ internal partial class ChildProcess : IChildProcess
     /// A descendant can inherit stdin and keep the pipe open after the root exits, leaving a write
     /// blocked indefinitely. Allow an in-flight write the output-drain budget to complete on normal
     /// exit, then cancel it and close the underlying pipe handle rather than retaining the payload
-    /// and leaking a stream that <c>Process.Dispose</c> skips once accessed. Writes to a synchronous
-    /// Windows pipe handle need not observe cancellation, so the wait after cancelling is bounded too.
+    /// and leaking a stream that <c>Process.Dispose</c> skips once accessed. Caller cancellation ends
+    /// the grace period early. Writes to a synchronous Windows pipe handle need not observe
+    /// cancellation, so the wait after cancelling is bounded too.
     /// </remarks>
-    private async Task CompleteStandardInputAsync(Process process, bool allowDrainGrace)
+    private async Task CompleteStandardInputAsync(Process process, bool allowDrainGrace, CancellationToken cancellationToken)
     {
         if (_standardInputWritten.IsCompleted || Volatile.Read(ref _standardInputStopTimedOut) != 0)
         {
@@ -562,15 +578,18 @@ internal partial class ChildProcess : IChildProcess
         {
             try
             {
-                await _standardInputWritten.WaitAsync(_options.OutputDrainIdleTimeout, _options.TimeProvider).ConfigureAwait(false);
+                await _standardInputWritten.WaitAsync(_options.OutputDrainIdleTimeout, _options.TimeProvider, cancellationToken).ConfigureAwait(false);
                 return;
             }
             catch (TimeoutException)
             {
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+            }
         }
 
-        RecordStandardInputFailure(new IOException("Standard input could not be fully written before the process exited or was stopped."));
+        ReportStandardInputFailure(null);
         _standardInputCancellation.Cancel();
         try
         {
@@ -582,7 +601,7 @@ internal partial class ChildProcess : IChildProcess
 
         try
         {
-            await _standardInputWritten.WaitAsync(_options.TerminationTimeout, _options.TimeProvider).ConfigureAwait(false);
+            await _standardInputWritten.WaitAsync(_options.TerminationTimeout, _options.TimeProvider, CancellationToken.None).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
@@ -631,7 +650,7 @@ internal partial class ChildProcess : IChildProcess
             // OCE and read ExitCode (e.g. the guest launcher distinguishing user-cancel from internal
             // teardown) — still get the full tail. Use a detached token + reset idle window so the drain
             // gets its whole budget even though the caller's token is already cancelled.
-            await CompleteStandardInputAsync(process, allowDrainGrace: false).ConfigureAwait(false);
+            await CompleteStandardInputAsync(process, allowDrainGrace: false, CancellationToken.None).ConfigureAwait(false);
             RecordActivity();
             await DrainOutputAsync(CancellationToken.None).ConfigureAwait(false);
 
@@ -645,7 +664,7 @@ internal partial class ChildProcess : IChildProcess
         }
         _logger.LogDebug("{FileName}({ProcessId}) exited with code: {ExitCode}", FileName, _processId, exitCode);
 
-        await CompleteStandardInputAsync(process, allowDrainGrace: true).ConfigureAwait(false);
+        await CompleteStandardInputAsync(process, allowDrainGrace: true, cancellationToken).ConfigureAwait(false);
 
         // Reset the idle window at exit so the drain budget is measured from "process gone", not
         // from the last line read. A consumer can block in a callback right up to exit and still
@@ -653,13 +672,6 @@ internal partial class ChildProcess : IChildProcess
         // ChildProcessTests.WaitForExitAsync_DrainsBufferedTailAfterLongIdlePeriod.
         RecordActivity();
         await DrainOutputAsync(cancellationToken).ConfigureAwait(false);
-
-        // A child that exits successfully without consuming its input did not do the requested work.
-        // A nonzero exit already reports the failure, and its output carries the child's diagnostic.
-        if (exitCode == 0 && Volatile.Read(ref _standardInputFailure) is { } inputFailure)
-        {
-            ExceptionDispatchInfo.Throw(inputFailure);
-        }
 
         return exitCode;
     }
@@ -968,7 +980,7 @@ internal partial class ChildProcess : IChildProcess
             {
                 await ShutdownOnCancelAsync(process).ConfigureAwait(false);
             }
-            await CompleteStandardInputAsync(process, allowDrainGrace: false).ConfigureAwait(false);
+            await CompleteStandardInputAsync(process, allowDrainGrace: false, CancellationToken.None).ConfigureAwait(false);
             await DrainOutputAsync(CancellationToken.None).ConfigureAwait(false);
         }
         finally

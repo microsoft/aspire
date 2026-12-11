@@ -34,9 +34,6 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
         _logger = logger;
         _fileLoggerProvider = fileLoggerProvider;
         _outputCollectorCreated = outputCollectorCreated;
-        // The guest launcher does its own per-line trace logging via the per-line callbacks below,
-        // so callers pass a factory whose execution logger is suppressed (NullLogger) to avoid
-        // double-logging each stdout/stderr line.
         _childProcessFactory = childProcessFactory;
     }
 
@@ -75,10 +72,10 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
         var firstStdoutSeen = 0;
         var firstStderrSeen = 0;
 
-        // The execution local is forward-referenced by the per-line callbacks so they can read the
-        // child's pid per line. ChildProcessOptions.StandardOutputCallback is Action<string>
-        // (line only), but the guest wants the pid in each trace line. ChildProcess publishes the
-        // child pid before it starts stdout/stderr pumps so immediate output can read ProcessId.
+        // The execution local is forward-referenced by the per-line callbacks so first-output events
+        // can carry the child's pid; ChildProcessOptions.StandardOutputCallback receives only the line.
+        // ChildProcess publishes the pid before it starts the stdout/stderr pumps, and it already
+        // traces each line, so the callbacks don't log them again.
         IChildProcess execution = null!;
 
         void HandleStdoutLine(string line)
@@ -89,7 +86,6 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
                 AddEvent(activity, ProfilingTelemetry.Events.GuestFirstStdout, TelemetryConstants.Tags.ProcessPid, pid);
             }
 
-            _logger.LogTrace("{Language}({ProcessId}) stdout: {Line}", _language, pid, line);
             outputCollector.AppendOutput(line);
         }
 
@@ -101,7 +97,6 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
                 AddEvent(activity, ProfilingTelemetry.Events.GuestFirstStderr, TelemetryConstants.Tags.ProcessPid, pid);
             }
 
-            _logger.LogTrace("{Language}({ProcessId}) stderr: {Line}", _language, pid, line);
             outputCollector.AppendError(line);
         }
 

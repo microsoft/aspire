@@ -157,8 +157,9 @@ public sealed class CliChildProcessFactoryEnvironmentTests(ITestOutputHelper out
             new ChildProcessOptions());
 
         var messages = logger.Collector.GetSnapshot().Select(record => record.Message).ToArray();
-        Assert.Contains(messages, message => message.Contains("ASPIRE_TEST_SECRET", StringComparison.Ordinal));
-        Assert.All(messages, message => Assert.DoesNotContain(secret, message, StringComparison.Ordinal));
+        Assert.Collection(messages,
+            message => Assert.Equal($"Running dotnet in {WorkingDirectory} with args: build", message),
+            message => Assert.Equal("dotnet env overrides: ASPIRE_TEST_SECRET", message));
     }
 
     [Fact]
