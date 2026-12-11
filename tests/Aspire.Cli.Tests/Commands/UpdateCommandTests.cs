@@ -4,6 +4,7 @@
 using System.Collections;
 using System.Formats.Tar;
 using System.IO.Compression;
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Aspire.Cli.Acquisition;
@@ -20,6 +21,7 @@ using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Spectre.Console;
 using Spectre.Console.Rendering;
@@ -1604,6 +1606,69 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
         var expectedReason = string.Format(PackagingStrings.StagingChannelUnavailableOnDailyCli, identityChannel);
         Assert.Equal($"Failed to update CLI: {expectedReason}", Assert.Single(interactionService.DisplayedErrors));
+    }
+
+    [Theory]
+    [InlineData("archive")]
+    [InlineData("checksum")]
+    public async Task UpdateCommand_SelfUpdate_WhenDownloadInterrupted_ReportsFailedTransferAndKeepsInstalledCli(string interruptedTransfer)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var installDirectory = workspace.CreateDirectory("install");
+        var processPath = Path.Combine(installDirectory.FullName, GetAspireExecutableName());
+        const string originalExecutable = "original cli payload";
+        await File.WriteAllTextAsync(processPath, originalExecutable);
+
+        var interactionService = new TestInteractionService();
+        var temporaryStorage = new RecordingTemporaryStorage(workspace.WorkspaceRoot.FullName);
+        var interruption = new HttpRequestException("The response ended prematurely.", new IOException("Unexpected end of stream."));
+
+        using var handler = new MockHttpMessageHandler(request =>
+        {
+            var isChecksum = request.RequestUri!.AbsolutePath.EndsWith(".sha512", StringComparison.Ordinal);
+            if ((isChecksum && interruptedTransfer == "checksum")
+                || (!isChecksum && interruptedTransfer == "archive"))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StreamContent(new FaultingReadStream([0x1, 0x2, 0x3], interruption))
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(isChecksum ? [0x31] : [0x1, 0x2, 0x3])
+            };
+        });
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            UseProcessPath(options, processPath);
+            options.InteractionServiceFactory = _ => interactionService;
+            options.PackagingServiceFactory = _ => new TestPackagingService
+            {
+                GetChannelsAsyncCallback = _ => Task.FromResult<IEnumerable<PackageChannel>>(
+                    [CreatePackageChannelWithGuestSdkVersion("13.5.0", "https://example.test/aspire")])
+            };
+            options.CliDownloaderFactory = sp => ActivatorUtilities.CreateInstance<CliDownloader>(sp);
+        });
+        services.Replace(ServiceDescriptor.Singleton<IHttpClientFactory>(new MockHttpClientFactory(handler)));
+        services.Replace(ServiceDescriptor.Singleton<Aspire.Shared.ITemporaryStorage>(temporaryStorage));
+
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("update --self --channel stable");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        var error = Assert.Single(interactionService.DisplayedErrors);
+        Assert.Contains(interruptedTransfer, error, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("The installed CLI was not changed", error, StringComparison.Ordinal);
+        Assert.Contains("retry 'aspire update --self'", error, StringComparison.Ordinal);
+        Assert.Equal(originalExecutable, await File.ReadAllTextAsync(processPath));
+        Assert.Empty(Directory.GetDirectories(workspace.WorkspaceRoot.FullName, "download-*"));
     }
 
     [Fact]
