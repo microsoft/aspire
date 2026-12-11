@@ -20,8 +20,8 @@ internal static class ChildProcessCaptureExtensions
     /// <param name="cancellationToken">Stops the process tree and throws when canceled.</param>
     /// <remarks>
     /// A missing executable throws the <see cref="System.ComponentModel.Win32Exception"/> raised by
-    /// <see cref="System.Diagnostics.Process.Start()"/>. A zero exit that left standard input unconsumed
-    /// throws the input failure; a nonzero exit is returned with the child's diagnostics.
+    /// <see cref="System.Diagnostics.Process.Start()"/>. Standard input delivery is best effort: the
+    /// exit code alone decides the result, and a nonzero exit is returned with the child's diagnostics.
     /// </remarks>
     public static async Task<ProcessCaptureResult> RunAndCaptureTextAsync(
         this IChildProcessFactory factory,
