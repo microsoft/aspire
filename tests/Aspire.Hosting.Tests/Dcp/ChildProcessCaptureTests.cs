@@ -140,6 +140,19 @@ public class ChildProcessCaptureTests(ITestOutputHelper outputHelper)
         Assert.Equal(0, recordingFactory.CreateCount);
     }
 
+    [Fact]
+    public async Task Capture_PostExitDrainCancellationThrowsOperationCanceledAfterDisposingProcess()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var factory = new PostExitDrainCanceledFactory(cancellation);
+
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            factory.RunAndCaptureTextAsync(CreateStartInfo("git", ["status"], Environment.CurrentDirectory), standardInput: null, cancellation.Token));
+
+        Assert.Equal(cancellation.Token, exception.CancellationToken);
+        Assert.Equal(1, factory.DisposeCount);
+    }
+
     [Theory]
     [InlineData(nameof(ChildProcessLifetime.OwnedTree), false)]
     [InlineData(nameof(ChildProcessLifetime.AppHost), false)]
@@ -230,6 +243,51 @@ public class ChildProcessCaptureTests(ITestOutputHelper outputHelper)
         {
             CreateCount++;
             throw new InvalidOperationException("Pre-canceled calls must not create a child process.");
+        }
+    }
+
+    private sealed class PostExitDrainCanceledFactory(CancellationTokenSource cancellation) : IChildProcessFactory
+    {
+        public int DisposeCount { get; private set; }
+
+        public IChildProcess Create(ProcessStartInfo startInfo, ChildProcessOptions options) =>
+            new DrainCanceledProcess(this, startInfo, options, cancellation);
+
+        private sealed class DrainCanceledProcess(
+            PostExitDrainCanceledFactory owner,
+            ProcessStartInfo startInfo,
+            ChildProcessOptions options,
+            CancellationTokenSource cancellation) : IChildProcess
+        {
+            public string FileName => startInfo.FileName;
+            public IReadOnlyList<string> Arguments => startInfo.ArgumentList;
+            public IReadOnlyDictionary<string, string?> EnvironmentVariables => startInfo.Environment.ToDictionary();
+            public int ProcessId => 1;
+            public DateTimeOffset? StartTime => null;
+            public bool HasExited => true;
+            public int ExitCode => 0;
+
+            public Task<bool> StartAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+
+            public Task<int> WaitForExitAsync(CancellationToken cancellationToken)
+            {
+                // Mirror ChildProcess.WaitForExitAsync when cancellation arrives during post-exit
+                // DrainOutputAsync: partial output was delivered, cancellation was requested, and
+                // WaitForExitAsync returns the child's exit code without throwing.
+                options.StandardOutputDataCallback!("partial"u8);
+                cancellation.Cancel();
+                return Task.FromResult(0);
+            }
+
+            public void Kill(bool entireProcessTree)
+            {
+            }
+
+            public ValueTask DisposeAsync()
+            {
+                owner.DisposeCount++;
+                return ValueTask.CompletedTask;
+            }
         }
     }
 }

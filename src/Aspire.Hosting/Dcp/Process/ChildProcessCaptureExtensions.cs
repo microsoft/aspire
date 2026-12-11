@@ -57,6 +57,10 @@ internal static class ChildProcessCaptureExtensions
             exitCode = await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        // WaitForExitAsync swallows cancellation that arrives during post-exit output draining and
+        // returns exitCode with partial buffers, so recheck after disposal before returning output.
+        cancellationToken.ThrowIfCancellationRequested();
+
         // Read the buffers only after disposal. WaitForExitAsync stops waiting for output after the
         // drain budget when a descendant keeps an inherited pipe open, but the pumps keep calling
         // back until disposal stops them.
