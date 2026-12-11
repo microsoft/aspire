@@ -1072,7 +1072,7 @@ internal sealed class ProfilingTelemetry(IConfiguration configuration) : IDispos
             SetProcessInvocation(executablePath, args);
         }
 
-        public void SetGitOutputLengths(int stdoutLength, int stderrLength)
+        public void SetGitOutputLengths(int? stdoutLength, int? stderrLength)
         {
             SetTag(Tags.GitStdoutLength, stdoutLength);
             SetTag(Tags.GitStderrLength, stderrLength);

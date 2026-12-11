@@ -3,9 +3,11 @@
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using Aspire.Cli.Git;
 using Aspire.Cli.Mcp;
 using Aspire.Cli.Telemetry;
+using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Tests;
 using Microsoft.AspNetCore.InternalTesting;
@@ -197,6 +199,62 @@ public class GitRepositoryTests(ITestOutputHelper outputHelper)
 
         Assert.NotNull(result);
         Assert.Contains(Path.GetFullPath(trackedFile), result!);
+    }
+
+    [Fact]
+    [PlatformSpecific(TestPlatforms.Linux | TestPlatforms.OSX)]
+    public void GetIncludedFilesAsync_StdoutHeldOpenAfterGitExits_ReturnsNull() =>
+        AssertRetainedPipe(holdStdout: true);
+
+    [Fact]
+    [PlatformSpecific(TestPlatforms.Linux | TestPlatforms.OSX)]
+    public void GetIncludedFilesAsync_StderrHeldOpenAfterGitExits_ReturnsCompleteFileList() =>
+        AssertRetainedPipe(holdStdout: false);
+
+    private void AssertRetainedPipe(bool holdStdout)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var pidPath = Path.Combine(workspace.Path, "pipe-holder.pid");
+        var closeOtherStream = holdStdout ? "2>/dev/null" : ">/dev/null";
+        ProcessTestHelpers.CreateScript(workspace.WorkspaceRoot, "git", $"""
+            printf 'AppHost.csproj\000'
+            /bin/sleep 60 {closeOtherStream} &
+            printf '%s\n' "$!" > pipe-holder.pid
+            exit 0
+            """, "");
+
+        var options = new RemoteInvokeOptions();
+        options.StartInfo.Environment["PATH"] = workspace.Path;
+        try
+        {
+            RemoteExecutor.Invoke(static async (directoryPath, holdStdout) =>
+            {
+                var directory = new DirectoryInfo(directoryPath);
+                var context = new CliExecutionContext(directory, directory, directory, directory, directory, "unused.log", "local");
+                using var profilingTelemetry = CreateProfilingTelemetry();
+                var repository = new GitRepository(context, new TestEnvironment(), NullLogger<GitRepository>.Instance, profilingTelemetry);
+
+                var result = await repository.GetIncludedFilesAsync(directory, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(15));
+
+                var pid = int.Parse(File.ReadAllText(Path.Combine(directoryPath, "pipe-holder.pid")), CultureInfo.InvariantCulture);
+                Assert.False(ProcessTestHelpers.IsProcessExited(pid));
+                if (bool.Parse(holdStdout))
+                {
+                    Assert.Null(result);
+                }
+                else
+                {
+                    Assert.Equal([Path.Combine(directoryPath, "AppHost.csproj")], Assert.IsAssignableFrom<IReadOnlySet<string>>(result));
+                }
+            }, workspace.Path, holdStdout.ToString(), options).Dispose();
+        }
+        finally
+        {
+            if (File.Exists(pidPath) && int.TryParse(File.ReadAllText(pidPath), CultureInfo.InvariantCulture, out var pid))
+            {
+                ProcessTestHelpers.TryKillProcess(pid);
+            }
+        }
     }
 
     [Fact]
