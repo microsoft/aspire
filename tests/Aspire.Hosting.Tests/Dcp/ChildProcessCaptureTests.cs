@@ -7,13 +7,18 @@ using System.IO.Pipes;
 using System.Text;
 using Aspire.Hosting.Dcp.Process;
 using Aspire.Hosting.Tests.Utils;
+using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aspire.Hosting.Tests.Dcp;
 
 [Trait("Partition", "4")]
-public class ProcessCaptureTests(ITestOutputHelper outputHelper)
+public class ChildProcessCaptureTests(ITestOutputHelper outputHelper)
 {
+    private static readonly IChildProcessFactory s_factory = new HostingChildProcessFactory(NullLogger<HostingChildProcessFactory>.Instance, new TemporaryStorage());
+
     [Theory]
     [InlineData("")]
     [InlineData("NUL\0ü日本語\r\n\nno final newline")]
@@ -30,10 +35,9 @@ public class ProcessCaptureTests(ITestOutputHelper outputHelper)
             await Console.OpenStandardError().WriteAsync(bytes);
             """);
 
-        IProcessRunner runner = new DefaultProcessRunner();
-        var result = await runner.RunAndCaptureTextAsync(DotnetFileAppProcess.ResolvedExecutablePath,
-            DotnetFileAppProcess.CreateArguments(app), workspace.Path, standardInput: Encoding.UTF8.GetBytes(input),
-            cancellationToken: TestContext.Current.CancellationToken).DefaultTimeout(TestConstants.LongTimeoutDuration);
+        var result = await s_factory.RunAndCaptureTextAsync(CreateStartInfo(DotnetFileAppProcess.ResolvedExecutablePath,
+            DotnetFileAppProcess.CreateArguments(app), workspace.Path), Encoding.UTF8.GetBytes(input),
+            TestContext.Current.CancellationToken).DefaultTimeout(TestConstants.LongTimeoutDuration);
 
         Assert.Equal(new ProcessCaptureResult(0, input, input), result);
     }
@@ -50,12 +54,16 @@ public class ProcessCaptureTests(ITestOutputHelper outputHelper)
             """);
         var arguments = new[] { "space value", "quote\"value", "", "日本語" };
 
-        var result = await new DefaultProcessRunner().RunAndCaptureTextAsync(DotnetFileAppProcess.ResolvedExecutablePath,
-            DotnetFileAppProcess.CreateArguments(app, arguments), workspace.Path,
-            new Dictionary<string, string> { ["CAPTURE_OVERLAY"] = "ü", ["TF_BUILD"] = "overridden" },
-            cancellationToken: TestContext.Current.CancellationToken).DefaultTimeout(TestConstants.LongTimeoutDuration);
+        var startInfo = CreateStartInfo(DotnetFileAppProcess.ResolvedExecutablePath, DotnetFileAppProcess.CreateArguments(app, arguments), workspace.Path);
+        startInfo.Environment["CAPTURE_OVERLAY"] = "ü";
+        startInfo.Environment["TF_BUILD"] = "overridden";
 
-        Assert.Equal(new ProcessCaptureResult(0, "overridden|" + inheritedPath + "|ü|" + workspace.Path + "|" + string.Join("|", arguments), ""), result);
+        var result = await s_factory.RunAndCaptureTextAsync(startInfo, standardInput: null,
+            TestContext.Current.CancellationToken).DefaultTimeout(TestConstants.LongTimeoutDuration);
+
+        // macOS uses firmlinks/symlinks for /var -> /private/var and /tmp -> /private/tmp, which getcwd resolves in the child.
+        var expectedWorkingDirectory = OperatingSystem.IsMacOS() ? PathNormalizer.ResolveToFilesystemPath(workspace.Path) : workspace.Path;
+        Assert.Equal(new ProcessCaptureResult(0, "overridden|" + inheritedPath + "|ü|" + expectedWorkingDirectory + "|" + string.Join("|", arguments), ""), result);
     }
 
     [Theory]
@@ -84,9 +92,9 @@ public class ProcessCaptureTests(ITestOutputHelper outputHelper)
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         cancellation.CancelAfter(TestConstants.LongTimeoutDuration);
 
-        var result = await new DefaultProcessRunner().RunAndCaptureTextAsync(DotnetFileAppProcess.ResolvedExecutablePath,
-            DotnetFileAppProcess.CreateArguments(app, [errorFirst.ToString()]), workspace.Path,
-            standardInput: Encoding.UTF8.GetBytes(input), cancellationToken: cancellation.Token);
+        var result = await s_factory.RunAndCaptureTextAsync(CreateStartInfo(DotnetFileAppProcess.ResolvedExecutablePath,
+            DotnetFileAppProcess.CreateArguments(app, [errorFirst.ToString()]), workspace.Path),
+            Encoding.UTF8.GetBytes(input), cancellation.Token);
 
         Assert.Equal(new ProcessCaptureResult(0, prefix + input, prefix + input), result);
     }
@@ -108,8 +116,8 @@ public class ProcessCaptureTests(ITestOutputHelper outputHelper)
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         cancellation.CancelAfter(TestConstants.LongTimeoutDuration);
 
-        var result = await new DefaultProcessRunner().RunAndCaptureTextAsync(DotnetFileAppProcess.ResolvedExecutablePath,
-            DotnetFileAppProcess.CreateArguments(app), workspace.Path, standardInput: new byte[inputSize], cancellationToken: cancellation.Token);
+        var result = await s_factory.RunAndCaptureTextAsync(CreateStartInfo(DotnetFileAppProcess.ResolvedExecutablePath,
+            DotnetFileAppProcess.CreateArguments(app), workspace.Path), new byte[inputSize], cancellation.Token);
 
         Assert.Equal(new ProcessCaptureResult(128, "output\0no newline", new string('E', 220000) + "late ü\0\r\n"), result);
     }
@@ -120,20 +128,55 @@ public class ProcessCaptureTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var missing = Path.Combine(workspace.Path, "missing-executable");
         Assert.False(File.Exists(missing));
-        var runner = new DefaultProcessRunner();
-        await Assert.ThrowsAsync<Win32Exception>(() => runner.RunAndCaptureTextAsync(missing, [], workspace.Path));
+        var startInfo = CreateStartInfo(missing, [], workspace.Path);
+        Assert.False(startInfo.CreateNoWindow);
+        await Assert.ThrowsAsync<Win32Exception>(() => s_factory.RunAndCaptureTextAsync(startInfo, standardInput: null, CancellationToken.None));
+        Assert.True(startInfo.CreateNoWindow);
+
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => runner.RunAndCaptureTextAsync(missing, [], workspace.Path, cancellationToken: cancellation.Token));
+        var recordingFactory = new RecordingFactory();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => recordingFactory.RunAndCaptureTextAsync(CreateStartInfo(missing, [], workspace.Path), standardInput: null, cancellation.Token));
+        Assert.Equal(0, recordingFactory.CreateCount);
+    }
+
+    [Fact]
+    public async Task Capture_PostExitDrainCancellationThrowsOperationCanceledAfterDisposingProcess()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var factory = new PostExitDrainCanceledFactory(cancellation);
+
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            factory.RunAndCaptureTextAsync(CreateStartInfo("git", ["status"], Environment.CurrentDirectory), standardInput: null, cancellation.Token));
+
+        Assert.Equal(cancellation.Token, exception.CancellationToken);
+        Assert.Equal(1, factory.DisposeCount);
+    }
+
+    [Theory]
+    [InlineData(nameof(ChildProcessLifetime.OwnedTree), false)]
+    [InlineData(nameof(ChildProcessLifetime.AppHost), false)]
+    [InlineData(nameof(ChildProcessLifetime.CallerManaged), true)]
+    public void HostingFactory_RejectsSupervisedLifetimesAndKillOnParentExit(string lifetimeName, bool killOnParentExit)
+    {
+        var lifetime = Enum.Parse<ChildProcessLifetime>(lifetimeName);
+        Assert.Throws<NotSupportedException>(() => s_factory.Create(
+            new ProcessStartInfo("dotnet"),
+            new ChildProcessOptions
+            {
+                Lifetime = lifetime,
+                KillOnParentExit = killOnParentExit
+            }));
     }
 
     [Fact]
     public async Task Capture_CancellationStopsChildTreeAndSettlesBlockedInputBeforeThrowing()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var name = "capture-" + Guid.NewGuid().ToString("N");
+        // Keep the Unix domain socket path ($TMPDIR + CoreFxPipe_<name>) within macOS's 104-byte sun_path limit.
+        var name = "cap-" + Guid.NewGuid().ToString("N")[..16];
         await using var parentPipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
-        await using var childPipe = new NamedPipeServerStream(name + "-child", PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        await using var childPipe = new NamedPipeServerStream(name + "-c", PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
         var app = DotnetFileAppProcess.WriteApp(workspace.Path, "cancel.cs", """
             #:sdk Microsoft.NET.Sdk
             using System.Diagnostics;
@@ -148,7 +191,7 @@ public class ProcessCaptureTests(ITestOutputHelper outputHelper)
                 {
                     start.ArgumentList.Add(Assembly.GetExecutingAssembly().Location);
                 }
-                start.ArgumentList.Add(args[0] + "-child");
+                start.ArgumentList.Add(args[0] + "-c");
                 start.ArgumentList.Add("child");
                 Process.Start(start)!.Dispose();
             }
@@ -160,8 +203,8 @@ public class ProcessCaptureTests(ITestOutputHelper outputHelper)
             """);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         cancellation.CancelAfter(TestConstants.LongTimeoutDuration);
-        var capture = new DefaultProcessRunner().RunAndCaptureTextAsync(DotnetFileAppProcess.ResolvedExecutablePath,
-            DotnetFileAppProcess.CreateArguments(app, [name]), workspace.Path, standardInput: new byte[2000000], cancellationToken: cancellation.Token);
+        var capture = s_factory.RunAndCaptureTextAsync(CreateStartInfo(DotnetFileAppProcess.ResolvedExecutablePath,
+            DotnetFileAppProcess.CreateArguments(app, [name]), workspace.Path), new byte[2000000], cancellation.Token);
         try
         {
             await Task.WhenAll(parentPipe.WaitForConnectionAsync(cancellation.Token), childPipe.WaitForConnectionAsync(cancellation.Token));
@@ -186,6 +229,65 @@ public class ProcessCaptureTests(ITestOutputHelper outputHelper)
         {
             await cancellation.CancelAsync();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => capture).DefaultTimeout(TestConstants.LongTimeoutDuration);
+        }
+    }
+
+    private static ProcessStartInfo CreateStartInfo(string fileName, IEnumerable<string> arguments, string workingDirectory) =>
+        new(fileName, arguments) { WorkingDirectory = workingDirectory };
+
+    private sealed class RecordingFactory : IChildProcessFactory
+    {
+        public int CreateCount { get; private set; }
+
+        public IChildProcess Create(ProcessStartInfo startInfo, ChildProcessOptions options)
+        {
+            CreateCount++;
+            throw new InvalidOperationException("Pre-canceled calls must not create a child process.");
+        }
+    }
+
+    private sealed class PostExitDrainCanceledFactory(CancellationTokenSource cancellation) : IChildProcessFactory
+    {
+        public int DisposeCount { get; private set; }
+
+        public IChildProcess Create(ProcessStartInfo startInfo, ChildProcessOptions options) =>
+            new DrainCanceledProcess(this, startInfo, options, cancellation);
+
+        private sealed class DrainCanceledProcess(
+            PostExitDrainCanceledFactory owner,
+            ProcessStartInfo startInfo,
+            ChildProcessOptions options,
+            CancellationTokenSource cancellation) : IChildProcess
+        {
+            public string FileName => startInfo.FileName;
+            public IReadOnlyList<string> Arguments => startInfo.ArgumentList;
+            public IReadOnlyDictionary<string, string?> EnvironmentVariables => startInfo.Environment.ToDictionary();
+            public int ProcessId => 1;
+            public DateTimeOffset? StartTime => null;
+            public bool HasExited => true;
+            public int ExitCode => 0;
+
+            public Task<bool> StartAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+
+            public Task<int> WaitForExitAsync(CancellationToken cancellationToken)
+            {
+                // Mirror ChildProcess.WaitForExitAsync when cancellation arrives during post-exit
+                // DrainOutputAsync: partial output was delivered, cancellation was requested, and
+                // WaitForExitAsync returns the child's exit code without throwing.
+                options.StandardOutputDataCallback!("partial"u8);
+                cancellation.Cancel();
+                return Task.FromResult(0);
+            }
+
+            public void Kill(bool entireProcessTree)
+            {
+            }
+
+            public ValueTask DisposeAsync()
+            {
+                owner.DisposeCount++;
+                return ValueTask.CompletedTask;
+            }
         }
     }
 }

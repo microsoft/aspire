@@ -1,9 +1,15 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+extern alias RemoteHost;
+
 using System.Collections.ObjectModel;
 using System.Diagnostics;
-using Aspire.Shared;
+// Aspire.Hosting and Aspire.Hosting.RemoteHost both compile the shared process primitives as internal
+// types visible to this project; the aliases select RemoteHost's copies.
+using ChildProcessOptions = RemoteHost::Aspire.Shared.ChildProcessOptions;
+using IChildProcess = RemoteHost::Aspire.Shared.IChildProcess;
+using IChildProcessFactory = RemoteHost::Aspire.Shared.IChildProcessFactory;
 
 namespace Aspire.Hosting.RemoteHost.Tests;
 

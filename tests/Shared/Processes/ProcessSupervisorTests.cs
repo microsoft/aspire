@@ -24,6 +24,14 @@ using TestProcessStartInfoHelper = RemoteHost::ProcessStartInfoHelper;
 
 namespace Aspire.Shared.Tests;
 
+#if !NET11_0_OR_GREATER
+// Aspire.Hosting and Aspire.Hosting.RemoteHost both compile the shared process primitives as
+// internal types visible to this project, so select RemoteHost's copies. The aliases are declared
+// inside the namespace so they take precedence over the enclosing Aspire.Shared namespace.
+using ChildProcessLifetime = RemoteHost::Aspire.Shared.ChildProcessLifetime;
+using ChildProcessOptions = RemoteHost::Aspire.Shared.ChildProcessOptions;
+#endif
+
 [RequiresTools(["dotnet"])]
 [Collection(ProcessTestCollection.Name)]
 public class ProcessSupervisorTests(ProcessTestFixture fixture)
