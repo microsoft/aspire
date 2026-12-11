@@ -8,6 +8,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dcp.Process;
 using Aspire.Hosting.Internal;
@@ -15,6 +16,7 @@ using Aspire.Hosting.Utils;
 using Aspire.Shared;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Aspire.Hosting.Publishing;
 
@@ -224,9 +226,11 @@ internal sealed class ResourceContainerImageManager(
     IContainerRuntimeResolver containerRuntimeResolver,
     IProcessRunner processRunner,
     IServiceProvider serviceProvider,
+    IOptions<ContainerRegistryMirrorOptions>? registryMirrorOptions = null,
     DistributedApplicationExecutionContext? executionContext = null) :
     IResourceContainerImageManager,
-    IDotnetProgramContainerImageManager
+    IDotnetProgramContainerImageManager,
+    IDisposable
 {
     private const string CrossOsAotDiagnostic = "Cross-OS native compilation is not supported.";
 
@@ -255,6 +259,12 @@ internal sealed class ResourceContainerImageManager(
 
     // Disable concurrent builds for project resources to avoid issues with overlapping msbuild projects
     private readonly SemaphoreSlim _throttle = new(1);
+
+    private ContainerRegistryMirrorOptions? RegistryMirrorOptions { get; } = registryMirrorOptions?.Value;
+
+    private readonly object _registryMirrorTargetsFileLock = new();
+    private string? _registryMirrorTargetsFilePath;
+    private TempDirectory? _registryMirrorTargetsDirectory;
 
     private async Task<IContainerRuntime> GetContainerRuntimeAsync(CancellationToken cancellationToken)
         => await containerRuntimeResolver.ResolveAsync(cancellationToken).ConfigureAwait(false);
@@ -656,6 +666,13 @@ internal sealed class ResourceContainerImageManager(
             {
                 Interlocked.Exchange(ref crossOsAotDiagnosticSeen, 1);
             }
+        }
+
+        // Inject registry mirror targets if configured
+        if (GetRegistryMirrorTargetsFilePath() is string registryMirrorTargetsFile)
+        {
+            arguments.Add(MsBuildResponseFileFactory.CreatePropertyArgument("CustomAfterMicrosoftCommonTargets", registryMirrorTargetsFile));
+            logger.LogDebug("Injecting registry mirror targets from {TargetsFile}", registryMirrorTargetsFile);
         }
 
         var spec = new ProcessSpec("dotnet")
@@ -1160,6 +1177,97 @@ internal sealed class ResourceContainerImageManager(
         }
 
         return false;
+    }
+
+    internal string? GetRegistryMirrorTargetsFilePath()
+    {
+        if (RegistryMirrorOptions is not { Mirrors.Count: > 0 } options)
+        {
+            return null;
+        }
+
+        lock (_registryMirrorTargetsFileLock)
+        {
+            if (_registryMirrorTargetsFilePath is null)
+            {
+                // The targets file is shared by every container build performed by this manager, so it lives in a
+                // private temp subdirectory owned by the manager and is removed when the manager is disposed.
+                var directory = serviceProvider.GetRequiredService<IFileSystemService>().TempDirectory.CreateTempSubdirectory("aspire-registry-mirror-");
+                try
+                {
+                    _registryMirrorTargetsFilePath = WriteRegistryMirrorTargetsFile(options, directory.Path);
+                    _registryMirrorTargetsDirectory = directory;
+                }
+                catch
+                {
+                    directory.Dispose();
+                    throw;
+                }
+            }
+
+            return _registryMirrorTargetsFilePath;
+        }
+    }
+
+    /// <summary>
+    /// Writes an MSBuild targets file for registry mirror rewriting into <paramref name="directory"/>.
+    /// </summary>
+    internal static string WriteRegistryMirrorTargetsFile(ContainerRegistryMirrorOptions options, string directory)
+    {
+        var targetsPath = Path.Combine(directory, "aspire-registry-mirror.targets");
+
+        var sb = new StringBuilder();
+        sb.AppendLine("<Project>");
+        sb.AppendLine("  <Target Name=\"_AspireOverrideContainerBaseRegistry\"");
+        sb.AppendLine("          AfterTargets=\"ComputeContainerBaseImage\"");
+        sb.AppendLine("          BeforeTargets=\"ComputeContainerConfig\">");
+        sb.AppendLine("    <PropertyGroup>");
+
+        foreach (var mirror in options.Mirrors)
+        {
+            // Escape single quotes for MSBuild
+            var sourceRegistry = EscapeXmlText(mirror.Key.Replace("'", "''"));
+            var mirrorRegistry = EscapeXmlText(mirror.Value.Replace("'", "''"));
+            sb.AppendLine(CultureInfo.InvariantCulture, $"      <ContainerBaseImage>$(ContainerBaseImage.Replace('{sourceRegistry}', '{mirrorRegistry}'))</ContainerBaseImage>");
+        }
+
+        sb.AppendLine("    </PropertyGroup>");
+        sb.AppendLine("  </Target>");
+        sb.AppendLine("</Project>");
+
+        File.WriteAllText(targetsPath, sb.ToString());
+        return targetsPath;
+    }
+
+    private static string EscapeXmlText(string value)
+        => value.Replace("&", "&amp;", StringComparison.Ordinal)
+                .Replace("<", "&lt;", StringComparison.Ordinal)
+                .Replace(">", "&gt;", StringComparison.Ordinal);
+
+    public void Dispose()
+    {
+        TempDirectory? directory;
+
+        lock (_registryMirrorTargetsFileLock)
+        {
+            directory = _registryMirrorTargetsDirectory;
+            _registryMirrorTargetsDirectory = null;
+            _registryMirrorTargetsFilePath = null;
+        }
+
+        if (directory is null)
+        {
+            return;
+        }
+
+        try
+        {
+            directory.Dispose();
+        }
+        catch (Exception ex)
+        {
+            logger.LogDebug(ex, "Failed to delete registry mirror targets directory '{TargetsDirectory}'.", directory.Path);
+        }
     }
 
 }
