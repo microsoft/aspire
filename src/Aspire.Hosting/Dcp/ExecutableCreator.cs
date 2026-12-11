@@ -355,7 +355,7 @@ internal sealed class ExecutableCreator(
         int replicaIndex)
     {
         executable.Annotate(CustomResource.OtelServiceNameAnnotation, resource.Name);
-        executable.Annotate(CustomResource.OtelServiceInstanceIdAnnotation, resource.GetOtelServiceInstanceId(instance));
+        executable.Annotate(CustomResource.OtelServiceInstanceIdAnnotation, ResourceExtensions.GetOtelServiceInstanceId(instance));
         executable.Annotate(CustomResource.ResourceNameAnnotation, resource.Name);
         executable.Annotate(CustomResource.ResourceReplicaCount, replicaCount.ToString(CultureInfo.InvariantCulture));
         executable.Annotate(CustomResource.ResourceReplicaIndex, replicaIndex.ToString(CultureInfo.InvariantCulture));
