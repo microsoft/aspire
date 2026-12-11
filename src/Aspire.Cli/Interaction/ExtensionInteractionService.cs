@@ -321,12 +321,19 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
         }
     }
 
+    // VS Code run/debug sessions set ASPIRE_NON_INTERACTIVE=true to disable Spectre live output
+    // while still routing prompts through the extension backchannel, so console interactivity
+    // must not gate extension selection prompts (matching the string, file, and confirm prompts).
+    private bool UseExtensionSelectionPrompts => _extensionPromptEnabled;
+
+    public bool SupportsSelectionPrompts => UseExtensionSelectionPrompts || _consoleInteractionService.SupportsSelectionPrompts;
+
     public Task<T> PromptForSelectionAsync<T>(string promptText, IEnumerable<T> choices, Func<T, string> choiceFormatter,
         Func<T, SelectionChoiceGroup?> choiceGroup, Func<T, string> groupedChoiceFormatter, PromptBinding<string?>? binding = null, bool echoSelected = true, CancellationToken cancellationToken = default) where T : notnull
     {
         // Keep the extension's legacy string[] RPC unchanged. Source-qualified labels
         // remain sufficient when the client cannot render the optional group headings.
-        return _extensionPromptEnabled
+        return UseExtensionSelectionPrompts
             ? PromptForSelectionAsync(promptText, choices, choiceFormatter, binding, echoSelected, cancellationToken)
             : _consoleInteractionService.PromptForSelectionAsync(promptText, choices, choiceFormatter, choiceGroup, groupedChoiceFormatter, binding, echoSelected, cancellationToken);
     }
@@ -340,7 +347,7 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
             return _consoleInteractionService.MatchChoiceOrThrow(value, binding!, choices, choiceFormatter);
         }
 
-        if (_extensionPromptEnabled)
+        if (UseExtensionSelectionPrompts)
         {
             var tcs = new TaskCompletionSource<T>();
 
@@ -379,7 +386,7 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
             return _consoleInteractionService.MatchChoicesOrThrow(value, binding!, validationChoices, choiceFormatter);
         }
 
-        if (_extensionPromptEnabled)
+        if (UseExtensionSelectionPrompts)
         {
             var tcs = new TaskCompletionSource<IReadOnlyList<T>>();
 
@@ -417,7 +424,38 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
     }
 
     public void DisplayError(string errorMessage, bool allowMarkup = false)
+        => QueueDiagnostic(
+            LogLevel.Error, KnownEmojis.CrossMark, errorMessage, allowMarkup, ConsoleOutput.Error,
+            () => Backchannel.DisplayErrorAsync(allowMarkup ? StringUtils.RemoveMarkup(errorMessage) : errorMessage, _cancellationToken),
+            () => _consoleInteractionService.DisplayError(errorMessage, allowMarkup, logMessage: false));
+
+    public void DisplayError(string errorMessage, IReadOnlyList<InteractionMessageAction> actions, bool allowMarkup = false)
     {
+        var materializedActions = actions.ToArray();
+        QueueDiagnostic(
+            LogLevel.Error, KnownEmojis.CrossMark, errorMessage, allowMarkup, ConsoleOutput.Error,
+            () => Backchannel.DisplayErrorAsync(allowMarkup ? StringUtils.RemoveMarkup(errorMessage) : errorMessage, materializedActions, _cancellationToken),
+            () => _consoleInteractionService.DisplayError(errorMessage, allowMarkup, logMessage: false));
+    }
+
+    public void DisplayWarning(string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
+        => QueueDiagnostic(
+            LogLevel.Warning, KnownEmojis.PoliceCarLight, message, allowMarkup, consoleOverride,
+            () => Backchannel.DisplayMessageAsync(KnownEmojis.PoliceCarLight.Name, StringUtils.RemoveMarkup(message), _cancellationToken),
+            () => _consoleInteractionService.DisplayWarning(message, allowMarkup, consoleOverride, logMessage: false));
+
+    private void QueueDiagnostic(
+        LogLevel level,
+        KnownEmoji emoji,
+        string message,
+        bool allowMarkup,
+        ConsoleOutput? consoleOverride,
+        Func<Task> displayInExtension,
+        Action displayInConsole)
+    {
+        // Record the diagnostic locally now: an earlier stalled RPC can prevent either display from running.
+        _consoleInteractionService.LogQueuedDiagnostic(level, emoji, message, allowMarkup, consoleOverride);
+
         // Serialize the local console write onto the same channel as the backchannel call so
         // it stays ordered with prior queued operations (e.g. DisplayLines). Otherwise the
         // synchronous Spectre write would land in the IDE debug console (via stdout/stderr
@@ -425,19 +463,8 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
         // out-of-order output like an error message preceding the lines that explain it.
         var result = _extensionTaskChannel.Writer.TryWrite(async () =>
         {
-            await Backchannel.DisplayErrorAsync(allowMarkup ? StringUtils.RemoveMarkup(errorMessage) : errorMessage, _cancellationToken);
-            _consoleInteractionService.DisplayError(errorMessage, allowMarkup);
-        });
-        Debug.Assert(result);
-    }
-
-    public void DisplayError(string errorMessage, IReadOnlyList<InteractionMessageAction> actions, bool allowMarkup = false)
-    {
-        var materializedActions = actions.ToArray();
-        var result = _extensionTaskChannel.Writer.TryWrite(async () =>
-        {
-            await Backchannel.DisplayErrorAsync(allowMarkup ? StringUtils.RemoveMarkup(errorMessage) : errorMessage, materializedActions, _cancellationToken);
-            _consoleInteractionService.DisplayError(errorMessage, allowMarkup);
+            await displayInExtension();
+            displayInConsole();
         });
         Debug.Assert(result);
     }

@@ -4,7 +4,6 @@
 using System.Collections.Concurrent;
 using Aspire.Dashboard.Model;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.FluentUI.AspNetCore.Components;
 
 namespace Aspire.Dashboard.Components;
@@ -83,19 +82,11 @@ public partial class ResourcePaneFilter
 
     private void TogglePopover() => _isOpen = !_isOpen;
 
-    private void Close() => _isOpen = false;
-
-    private void OnOpenedChanged(bool opened) => _isOpen = opened;
-
-    private async Task OnKeyDownAsync(KeyboardEventArgs args)
+    private async Task FocusButtonAsync()
     {
-        if (args.Key == "Escape")
+        if (_button is not null)
         {
-            _isOpen = false;
-            if (_button is not null)
-            {
-                await _button.Element.FocusAsync(preventScroll: true);
-            }
+            await _button.Element.FocusAsync(preventScroll: true);
         }
     }
 

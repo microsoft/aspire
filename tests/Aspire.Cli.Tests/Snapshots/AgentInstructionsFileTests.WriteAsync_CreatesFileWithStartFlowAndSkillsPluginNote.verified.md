@@ -8,10 +8,10 @@ That path is relative to the directory holding AGENTS.md, so run the commands be
 
 ### Run it
 1. Start it: `aspire start --apphost 'src/My App.AppHost/My App.AppHost.csproj' --non-interactive --isolated`.
-2. `aspire describe --apphost 'src/My App.AppHost/My App.AppHost.csproj'` lists every resource of the running app
-   with its state, health and endpoint URLs. That list names the resources to wait on.
-3. `aspire wait <resource-name> --apphost 'src/My App.AppHost/My App.AppHost.csproj'` for each resource the task needs,
-   with `<resource-name>` taken from that list. It returns when the resource is healthy.
+2. Wait for resources to be healthy or finish successfully: `aspire wait --all --apphost 'src/My App.AppHost/My App.AppHost.csproj'`.
+
+For one resource, use `aspire wait <resource-name> --apphost 'src/My App.AppHost/My App.AppHost.csproj'` instead.
+`aspire describe --apphost 'src/My App.AppHost/My App.AppHost.csproj'` shows resource state, health and endpoint URLs.
 
 `aspire logs <resource-name> --apphost 'src/My App.AppHost/My App.AppHost.csproj'` prints that resource's console output.
 

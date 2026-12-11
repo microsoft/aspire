@@ -55,13 +55,13 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void GenerateChildLogFilePath_UsesDetachChildNamingWithoutProcessId()
+    public void GenerateDetachedChildLogFilePath_UsesDetachChildNamingWithoutProcessId()
     {
         var logsDirectory = Path.Combine(Path.GetTempPath(), "aspire-cli-tests");
         var now = new DateTimeOffset(2026, 02, 12, 18, 00, 00, TimeSpan.Zero);
         var timeProvider = new FixedTimeProvider(now);
 
-        var path = AppHostLauncher.GenerateChildLogFilePath(logsDirectory, timeProvider);
+        var path = AutomaticLogFiles.GenerateDetachedChildLogFilePath(logsDirectory, timeProvider);
         var fileName = Path.GetFileName(path);
 
         Assert.StartsWith(logsDirectory, path, StringComparison.OrdinalIgnoreCase);
@@ -150,6 +150,10 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
         var statusFile = Assert.IsType<string>(harness.ProcessFactory.CreatedEnvironmentVariables[KnownConfigNames.CliStartupStatusFile]);
         Assert.StartsWith(harness.TemporaryStoragePath, statusFile, StringComparison.Ordinal);
         Assert.True(File.Exists(statusFile));
+        var childArguments = Assert.IsAssignableFrom<IReadOnlyList<string>>(harness.ProcessFactory.CreatedArguments);
+        var logFileIndex = Array.IndexOf(childArguments.ToArray(), "--log-file");
+        Assert.InRange(logFileIndex, 0, childArguments.Count - 2);
+        Assert.True(AutomaticLogFiles.IsDetachedChildLogFileName(Path.GetFileName(childArguments[logFileIndex + 1])));
 
         readiness.SetResult(new WaitForAppHostReadyResponse { IsReady = true });
 

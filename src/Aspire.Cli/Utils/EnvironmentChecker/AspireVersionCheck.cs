@@ -374,7 +374,12 @@ internal sealed class AspireVersionCheck(
             return (false, null);
         }
 
-        var validationResult = await project.ValidateAppHostAsync(appHostFile, cancellationToken);
+        var validationResult = await project.ValidateExistingAppHostAsync(appHostFile, logger, cancellationToken);
+        if (validationResult is null)
+        {
+            return (false, null);
+        }
+
         if (validationResult.IsValid)
         {
             return (true, validationResult.AspireHostingVersion ?? await project.GetAspireHostingVersionAsync(appHostFile, cancellationToken));

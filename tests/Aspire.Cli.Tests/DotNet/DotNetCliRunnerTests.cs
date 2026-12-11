@@ -866,6 +866,48 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task BuildAsyncSupportsDiscardStandardErrorWithoutConflictingLineWrapper()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var projectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        await File.WriteAllTextAsync(projectFile.FullName, "Not a real project file.");
+
+        var stdout = new List<string>();
+        var realFactory = new CliChildProcessFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<CliChildProcessFactory>.Instance);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.DotNetCliExecutionFactoryFactory = _ => new TestChildProcessFactory
+            {
+                CreateExecutionWithFileNameCallback = (fileName, args, env, workingDirectory, processOptions) =>
+                {
+                    // Validate against the real factory so ChildProcess's option checks run.
+                    var validated = realFactory.Create(fileName, args, env, workingDirectory, processOptions);
+                    validated.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                    Assert.True(processOptions.DiscardStandardError);
+                    Assert.Null(processOptions.StandardErrorCallback);
+                    Assert.Null(processOptions.StandardErrorDataCallback);
+                    return new TestChildProcess(fileName, args, env, processOptions, (_, _, _) => Task.FromResult((0, (string?)"line-out")), () => 1);
+                }
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+        var runner = provider.GetRequiredService<IDotNetCliRunner>();
+
+        var exitCode = await runner.BuildAsync(
+            projectFile,
+            noRestore: true,
+            new DotNetCliOptions
+            {
+                DiscardStandardError = true,
+                StandardOutputCallback = stdout.Add
+            },
+            TestContext.Current.CancellationToken).DefaultTimeout();
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal(["line-out"], stdout);
+    }
+
+    [Fact]
     public async Task BuildAsyncPreservesCallerEnvironmentAndSuppressesCliRunHook()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

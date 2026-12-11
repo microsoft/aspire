@@ -46,6 +46,7 @@ internal interface IInteractionService
     Task<IReadOnlyList<T>> PromptForSelectionsAsync<T>(string promptText, IEnumerable<T> choices, Func<T, string> choiceFormatter, IEnumerable<T>? preSelected = null, bool optional = false, PromptBinding<string?>? binding = null, bool echoSelected = true, IEnumerable<T>? bindingChoices = null, CancellationToken cancellationToken = default) where T : notnull;
     int DisplayIncompatibleVersionError(AppHostIncompatibleException ex, string appHostHostingVersion);
     void DisplayError(string errorMessage, bool allowMarkup = false);
+    void DisplayWarning(string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null);
     void DisplayMessage(KnownEmoji emoji, string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null);
     void DisplayPlainText(string text);
     void DisplayRawText(string text, ConsoleOutput? consoleOverride = null);
@@ -70,6 +71,7 @@ internal interface IInteractionService
     /// Gets a value indicating whether the current console supports clickable hyperlinks.
     /// </summary>
     bool SupportsLinks { get; }
+    bool SupportsSelectionPrompts { get; }
 
     void DisplayVersionUpdateNotification(string newerVersion, string? updateCommand = null);
     // The semantic type is stringly-typed because some values originate from backchannel payloads.

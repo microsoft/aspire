@@ -1,0 +1,8 @@
+<Project>
+  <!-- Stops a parent Directory.Build.targets from applying; see Directory.Build.props. -->
+  <ItemGroup>
+    <!-- Each app's tests live in tests/<app>.tests.cs and reach the app's internal types through
+         `#:ref ../<app>.cs`. -->
+    <InternalsVisibleTo Include="$(AssemblyName).tests" />
+  </ItemGroup>
+</Project>

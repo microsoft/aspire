@@ -3,9 +3,12 @@
 
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using Aspire.Cli.Resources;
 using Aspire.Cli.Telemetry;
 using Aspire.Shared;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Win32.SafeHandles;
 using Semver;
 
@@ -14,7 +17,7 @@ namespace Aspire.Cli.Npm;
 /// <summary>
 /// Runs npm CLI commands for package management operations.
 /// </summary>
-internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temporaryStorage, ILogger<NpmRunner> logger, ProfilingTelemetry profilingTelemetry) : INpmRunner
+internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temporaryStorage, IChildProcessFactory childProcessFactory, ILogger<NpmRunner> logger, ProfilingTelemetry profilingTelemetry) : INpmRunner
 {
     /// <summary>
     /// The canonical public npm registry URL. Commands that resolve, pack, or install
@@ -26,11 +29,162 @@ internal sealed class NpmRunner(IEnvironment environment, ITemporaryStorage temp
     /// See https://github.com/microsoft/aspire/issues/19370.
     /// </summary>
     private const string PublicRegistry = "https://registry.npmjs.org/";
+    private const string LatestDistTag = "latest";
+    // The command should return one version line; allow whitespace without buffering arbitrary output.
+    private const int MetadataOutputCharacterLimit = 1024;
+    private static readonly TimeSpan s_metadataLookupTimeout = TimeSpan.FromSeconds(10);
 
-    private readonly Lazy<string?> _npmPath = new(() => PathLookupHelper.FindFullPathFromPath("npm"));
+    private readonly Lazy<string?> _npmPath = new(() =>
+        PathLookupHelper.FindAllFullPathsFromPath(
+            "npm",
+            environment.GetEnvironmentVariable("PATH"),
+            environment.GetEnvironmentVariable("PATHEXT")).FirstOrDefault());
 
     /// <inheritdoc />
     public bool IsAvailable => _npmPath.Value is not null;
+
+    /// <inheritdoc />
+    public async Task<SemVersion> GetLatestVersionAsync(string packageName, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(packageName);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var npmPath = FindNpmPath();
+        if (npmPath is null)
+        {
+            throw new InvalidOperationException(DoctorCommandStrings.CliVersionNpmNotFoundDetails);
+        }
+
+        var packageSpecifier = NpmPackageInfo.FormatPackageSpecifier(packageName, LatestDistTag);
+        logger.LogDebug("Resolving npm package {PackageSpecifier} using global npm configuration.", packageSpecifier);
+
+        // `--global` applies the same registry, proxy, certificate, and authentication configuration
+        // as the update command while excluding a project .npmrc. Running from an isolated directory
+        // also prevents unrelated project discovery from affecting any other npm behavior.
+        // Map temp-directory failures to the localized message so `aspire doctor` does not
+        // surface raw file-system exception text.
+        string tempDir;
+        try
+        {
+            tempDir = CreateIsolatedTempDirectory();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException(string.Format(CultureInfo.CurrentCulture,
+                DoctorCommandStrings.CliVersionNpmExecutionFailedDetailsFormat, packageSpecifier), ex);
+        }
+
+        try
+        {
+            var args = new[]
+            {
+                "view",
+                packageSpecifier,
+                "version",
+                "--global",
+                "--json=false",
+                "--color=false",
+                "--loglevel=error"
+            };
+            var startInfo = CreateNpmProcessStartInfo(npmPath, args, tempDir, environment, standardInput: null);
+            using var activity = profilingTelemetry.StartNpmCommand(npmPath, args, tempDir);
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(s_metadataLookupTimeout);
+
+            string? outputLine = null;
+            var outputLineCount = 0;
+            int exitCode;
+            try
+            {
+                // The factory gives npm a null stdin and force-kills it when the timeout cancels the
+                // wait. Stderr can include configured registry details, so it is discarded and the
+                // factory's own output logging is suppressed.
+                await using var execution = childProcessFactory.Create(
+                    startInfo,
+                    new ChildProcessOptions
+                    {
+                        StandardOutputCallback = line =>
+                        {
+                            if (!string.IsNullOrWhiteSpace(line))
+                            {
+                                outputLineCount++;
+                                if (outputLineCount == 1)
+                                {
+                                    outputLine = line;
+                                }
+                            }
+                        },
+                        StandardOutputCharacterLimit = MetadataOutputCharacterLimit,
+                        DiscardStandardError = true,
+                        Logger = NullLogger.Instance,
+                        // Contain descendants before launch so cleanup works even after npm exits.
+                        Lifetime = ChildProcessLifetime.OwnedTree,
+                        OutputDrainIdleTimeout = TimeSpan.FromSeconds(3)
+                    });
+
+                if (!await execution.StartAsync(timeoutCts.Token).ConfigureAwait(false))
+                {
+                    activity.SetError("npm could not be started.");
+                    throw new InvalidOperationException(string.Format(CultureInfo.CurrentCulture,
+                        DoctorCommandStrings.CliVersionNpmExecutionFailedDetailsFormat, packageSpecifier));
+                }
+
+                activity.SetProcessId(execution.ProcessId);
+                exitCode = await execution.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
+                timeoutCts.Token.ThrowIfCancellationRequested();
+                if (!execution.HasDrainedOutput)
+                {
+                    activity.SetError("npm output was incomplete or exceeded the capture limit.");
+                    throw new InvalidDataException(string.Format(CultureInfo.CurrentCulture,
+                        DoctorCommandStrings.CliVersionNpmIncompleteOutputDetailsFormat, packageSpecifier, MetadataOutputCharacterLimit));
+                }
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                activity.SetError($"npm timed out after {s_metadataLookupTimeout.TotalSeconds:g} seconds.");
+                throw new TimeoutException(string.Format(CultureInfo.CurrentCulture,
+                    DoctorCommandStrings.CliVersionNpmTimedOutDetailsFormat, s_metadataLookupTimeout.TotalSeconds, packageSpecifier));
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException)
+            {
+                activity.SetError(ex.Message);
+                throw new InvalidOperationException(string.Format(CultureInfo.CurrentCulture,
+                    DoctorCommandStrings.CliVersionNpmExecutionFailedDetailsFormat, packageSpecifier), ex);
+            }
+
+            activity.SetProcessExitCode(exitCode);
+            if (exitCode != 0)
+            {
+                activity.SetError($"npm exited with code {exitCode}.");
+                throw new InvalidOperationException(string.Format(CultureInfo.CurrentCulture,
+                    DoctorCommandStrings.CliVersionNpmExitedDetailsFormat, exitCode, packageSpecifier));
+            }
+
+            return ParseLatestVersionOutput(packageSpecifier, outputLine, outputLineCount);
+        }
+        finally
+        {
+            CleanupTempDirectory(tempDir);
+        }
+    }
+
+    // `npm view <pkg>@latest version` prints exactly one version line, for example:
+    //   13.4.6
+    // Anything else (several lines when a range matches multiple versions, quoted values, or
+    // trailing text) is rejected rather than guessed at, so a misconfigured registry cannot
+    // produce a misleading update notification.
+    internal static SemVersion ParseLatestVersionOutput(string packageSpecifier, string? outputLine, int outputLineCount)
+    {
+        if (outputLineCount != 1 ||
+            !SemVersion.TryParse(outputLine?.Trim(), SemVersionStyles.Strict, out var version))
+        {
+            throw new InvalidDataException(string.Format(CultureInfo.CurrentCulture,
+                DoctorCommandStrings.CliVersionNpmInvalidVersionDetailsFormat, packageSpecifier, outputLineCount));
+        }
+
+        return version;
+    }
 
     /// <inheritdoc />
     public async Task<NpmPackageInfo?> ResolvePackageAsync(string packageName, string versionRange, CancellationToken cancellationToken)

@@ -2,6 +2,7 @@
   "resources": {
     "env1-acr": {
       "type": "azure.bicep.v0",
+      "connectionString": "{env1-acr.outputs.loginServer}",
       "path": "env1-acr.module.bicep"
     },
     "env1": {
@@ -14,6 +15,7 @@
     },
     "env2-acr": {
       "type": "azure.bicep.v0",
+      "connectionString": "{env2-acr.outputs.loginServer}",
       "path": "env2-acr.module.bicep"
     },
     "env2": {

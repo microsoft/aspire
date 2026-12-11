@@ -682,6 +682,72 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
         Assert.Equal(InteractionServiceStrings.UnbuildableAppHostsDetected, errorMessage);
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task UseOrFindAppHostProjectFileReportsExplicitFileThatDisappearsDuringValidation(bool isValid, bool possiblyUnbuildable)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var directory = workspace.WorkspaceRoot.CreateSubdirectory("removed");
+        var file = new FileInfo(Path.Combine(directory.FullName, "AppHost.csproj"));
+        await File.WriteAllTextAsync(file.FullName, "<Project />");
+        var projectFactory = new TestAppHostProjectFactory
+        {
+            ValidateAppHostCallback = _ =>
+            {
+                directory.Delete(recursive: true);
+                return new AppHostValidationResult(IsValid: isValid, IsPossiblyUnbuildable: possiblyUnbuildable);
+            }
+        };
+        var locator = CreateProjectLocator(CreateExecutionContext(workspace.WorkspaceRoot), projectFactory: projectFactory);
+
+        var ex = await Assert.ThrowsAsync<ProjectLocatorException>(() => locator.UseOrFindAppHostProjectFileAsync(
+            file, MultipleAppHostProjectsFoundBehavior.Throw, createSettingsFile: false, CancellationToken.None));
+
+        Assert.Equal(ProjectLocatorFailureReason.ProjectFileDoesntExist, ex.FailureReason);
+    }
+
+    [Fact]
+    public async Task UseOrFindAppHostProjectFileReportsExplicitFileReplacedByDirectoryDuringValidation()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var file = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        await File.WriteAllTextAsync(file.FullName, "<Project />");
+        var projectFactory = new TestAppHostProjectFactory
+        {
+            ValidateAppHostCallback = _ =>
+            {
+                File.Delete(file.FullName);
+                Directory.CreateDirectory(file.FullName);
+                return new AppHostValidationResult(IsValid: true);
+            }
+        };
+        var locator = CreateProjectLocator(CreateExecutionContext(workspace.WorkspaceRoot), projectFactory: projectFactory);
+
+        var ex = await Assert.ThrowsAsync<ProjectLocatorException>(() => locator.UseOrFindAppHostProjectFileAsync(
+            file, MultipleAppHostProjectsFoundBehavior.Throw, createSettingsFile: false, CancellationToken.None));
+
+        Assert.Equal(ProjectLocatorFailureReason.ProjectFileDoesntExist, ex.FailureReason);
+    }
+
+    [Fact]
+    public async Task UseOrFindAppHostProjectFileReportsExplicitDirectoryThatDisappearsBeforeScan()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var removed = workspace.WorkspaceRoot.CreateSubdirectory("removed");
+        await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "Other.AppHost.csproj"), "<Project />");
+        var interaction = new TestInteractionService { ShowStatusCallback = _ => removed.Delete() };
+        var locator = CreateProjectLocator(CreateExecutionContext(workspace.WorkspaceRoot), interactionService: interaction);
+
+        var ex = await Assert.ThrowsAsync<ProjectLocatorException>(() => locator.UseOrFindAppHostProjectFileAsync(
+            new FileInfo(removed.FullName), MultipleAppHostProjectsFoundBehavior.Throw, createSettingsFile: false, CancellationToken.None));
+
+        Assert.Equal(ProjectLocatorFailureReason.ProjectFileDoesntExist, ex.FailureReason);
+        Assert.Equal((CliExitCodes.FailedToFindProject, InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts),
+            ProjectLocatorErrorHelper.GetExitCodeAndMessage(ex, projectOptionSpecifiedAsDirectory: true));
+    }
+
     [Fact]
     public async Task UseOrFindAppHostProjectFileThrowsSpecificDiagnosticWhenExplicitFileIsMissing()
     {
@@ -3675,6 +3741,38 @@ builder.Build().Run();");
         var selected = await locator.UseOrFindAppHostProjectFileAsync(
             projectFile, createSettingsFile: false, CancellationToken.None).DefaultTimeout();
         AssertSameFileSystemPath(projectFile.FullName, selected?.FullName);
+    }
+
+    [Fact]
+    public async Task FindAppHostProjectsAsync_ContinuesWhenMetadataProbeWorkingDirectoryDisappears()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var sibling = await CreateSingleFileAppHostAsync(workspace.CreateDirectory("Sibling"));
+        var removed = workspace.CreateDirectory("Removed");
+        await File.WriteAllTextAsync(Path.Combine(removed.FullName, "Server.csproj"), """<Project Sdk="Aspire.AppHost.Sdk" />""");
+
+        using var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.DotNetCliExecutionFactoryFactory = sp => new TestChildProcessFactory
+            {
+                CreateExecutionWithFileNameCallback = (fileName, args, env, workingDirectory, invocationOptions) =>
+                {
+                    Assert.Equal("msbuild", args[0]);
+                    Assert.Equal(removed.FullName, workingDirectory.FullName);
+                    removed.Delete(recursive: true);
+                    return ActivatorUtilities.CreateInstance<CliChildProcessFactory>(sp)
+                        .Create(fileName, args, env, workingDirectory, invocationOptions);
+                }
+            };
+        }).BuildServiceProvider();
+        var locator = services.GetRequiredService<IProjectLocator>();
+
+        var candidates = await locator.FindAppHostProjectsAsync(workspace.WorkspaceRoot, AppHostDiscoveryScope.AllFiles, CancellationToken.None).DefaultTimeout();
+
+        Assert.False(Directory.Exists(removed.FullName));
+        var candidate = Assert.Single(candidates);
+        Assert.Equal(sibling.FullName, candidate.AppHostFile.FullName);
+        Assert.Equal(AppHostProjectCandidateStatus.Buildable, candidate.Status);
     }
 
     [Fact]

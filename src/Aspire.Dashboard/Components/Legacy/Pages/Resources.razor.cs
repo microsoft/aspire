@@ -714,6 +714,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
                 showTerminalItem: true,
                 showConsoleLogsItem: true,
                 showUrls: true);
+            ResourceMenuBuilder.AddViewJsonMenuItem(_contextMenuItems, resource, _resourceByName);
 
             await contextMenu.OpenAsync(clientX, clientY);
             StateHasChanged();

@@ -221,7 +221,7 @@
       </trans-unit>
       <trans-unit id="FallbackParsingWarning">
         <source>Note: Update plan generated using fallback parsing because MSBuild could not evaluate the AppHost project. Dependency analysis may have reduced accuracy.</source>
-        <target state="needs-review-translation">Nota: il piano di aggiornamento è stato generato usando l'analisi di fallback perché AppHost SDK non è risolvibile. L'analisi delle dipendenze potrebbe risultare meno accurata.</target>
+        <target state="new">Note: Update plan generated using fallback parsing because MSBuild could not evaluate the AppHost project. Dependency analysis may have reduced accuracy.</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingAddedFormat">
@@ -384,10 +384,10 @@
         <target state="translated">Rimosso riferimento al pacchetto Aspire.Hosting.AppHost obsoleto</target>
         <note />
       </trans-unit>
-      <trans-unit id="RepositoryToolUpdateFormat">
-        <source>{0}: [bold yellow]{1}[/] [bold green]{2}[/] to [bold green]{3}[/]</source>
-        <target state="translated">{0}: [bold yellow]{1}[/] [bold green]{2}[/] a [bold green]{3}[/]</target>
-        <note>{0} = manifest path, {1} = package ID, {2} = current version, {3} = new version. Values are markup-escaped.</note>
+      <trans-unit id="RepositoryToolVersionChangeFormat">
+        <source>{0}: {1} {2} to {3}</source>
+        <target state="new">{0}: {1} {2} to {3}</target>
+        <note>{0} = manifest path, {1} = package ID, {2} = current version, {3} = new version.</note>
       </trans-unit>
       <trans-unit id="RepositoryToolsUpToDate">
         <source>Repository Aspire CLI references are up to date.</source>
@@ -399,15 +399,15 @@
         <target state="translated">Riferimenti alla CLI di Aspire nel repository aggiornati. La CLI in esecuzione non è stata sostituita.</target>
         <note />
       </trans-unit>
-      <trans-unit id="RestoreRepositoryDotNetTool">
-        <source>Run 'dotnet tool restore' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</source>
-        <target state="translated">Eseguire 'dotnet tool restore' nel repository per usare lo strumento .NET aggiornato. Assicurarsi che la configurazione di NuGet includa il feed del canale selezionato.</target>
-        <note />
+      <trans-unit id="RestoreRepositoryDotNetToolFormat">
+        <source>Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</source>
+        <target state="new">Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</target>
+        <note>{0} = the invariant command "dotnet tool restore".</note>
       </trans-unit>
-      <trans-unit id="RestoreRepositoryNpmTool">
-        <source>Lockfiles were not changed. Run your package manager's install command (for example, 'npm install') to refresh the lockfile and use the updated npm tool.</source>
-        <target state="translated">I file di blocco non sono stati modificati. Eseguire il comando di installazione del gestore di pacchetti, ad esempio 'npm install', per aggiornare il file di blocco e usare lo strumento npm aggiornato.</target>
-        <note />
+      <trans-unit id="RestoreRepositoryNpmToolFormat">
+        <source>Lockfiles were not changed. Run your package manager's install command (for example, '{0}') to refresh the lockfile and use the updated npm tool.</source>
+        <target state="new">Lockfiles were not changed. Run your package manager's install command (for example, '{0}') to refresh the lockfile and use the updated npm tool.</target>
+        <note>{0} = the invariant command "npm install".</note>
       </trans-unit>
       <trans-unit id="RestoringPackagesAfterUpdate">
         <source>Restoring packages...</source>

@@ -282,12 +282,29 @@
   <data name="InteractiveInputNotSupported" xml:space="preserve">
     <value>This prompt requires interactive input but the CLI is running in non-interactive mode. This operation does not yet support non-interactive execution.</value>
   </data>
+  <data name="SelectAppHostLanguage" xml:space="preserve">
+    <value>Which language would you like to use?</value>
+  </data>
+  <data name="SelectionPromptUnavailableForChoice" xml:space="preserve">
+    <value>Cannot show the selection prompt: {0}
+Rerun in an interactive terminal with ANSI support.</value>
+    <comment>{0} is the text of the selection prompt that could not be shown.</comment>
+  </data>
+  <data name="SelectionPromptUnavailableWithAlternative" xml:space="preserve">
+    <value>Cannot show the selection prompt: {0}
+Use {1} or rerun in an interactive terminal with ANSI support.</value>
+    <comment>{0} is the text of the selection prompt. {1} is a command-line example that skips the prompt and should not be translated.</comment>
+  </data>
   <data name="InvalidSelection" xml:space="preserve">
     <value>Invalid selection.</value>
   </data>
   <data name="NonInteractiveOptionRequired" xml:space="preserve">
     <value>The {0} option must be specified when running in non-interactive mode.</value>
     <comment>{0} is the option/argument display name like '--publisher' or '&lt;integration&gt;'</comment>
+  </data>
+  <data name="NonInteractiveRequiredInputNotProvided" xml:space="preserve">
+    <value>Required input {0} was not provided in non-interactive mode.</value>
+    <comment>{0} is the name of the required input, such as '--publisher' or 'template'.</comment>
   </data>
   <data name="NonInteractiveInvalidValue" xml:space="preserve">
     <value>The value '{0}' is not valid for {1}.</value>

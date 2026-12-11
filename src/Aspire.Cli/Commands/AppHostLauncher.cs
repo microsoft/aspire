@@ -225,7 +225,7 @@ internal sealed class AppHostLauncher(
         await StopExistingInstancesAsync(effectiveAppHostFile, cancellationToken);
 
         // Build child process arguments
-        var childLogFile = GenerateChildLogFilePath(executionContext.LogsDirectory.FullName, timeProvider);
+        var childLogFile = AutomaticLogFiles.GenerateDetachedChildLogFilePath(executionContext.LogsDirectory.FullName, timeProvider);
         executionContext.AppHostCliLogFilePath = childLogFile;
         var (executablePath, childArgs) = BuildChildProcessArgs(effectiveAppHostFile, childLogFile, isolatedOption, globalArgs, additionalArgs);
 
@@ -470,8 +470,8 @@ internal sealed class AppHostLauncher(
         {
             try
             {
-                var environment = CreateDetachedChildEnvironment(Activity.Current, appHostSelectionOrigin);
-                environment[KnownConfigNames.CliStartupStatusFile] = startupStatusFile ?? string.Empty;
+                var childEnvironment = CreateDetachedChildEnvironment(Activity.Current, appHostSelectionOrigin);
+                childEnvironment[KnownConfigNames.CliStartupStatusFile] = startupStatusFile ?? string.Empty;
                 childProcess = childProcessFactory.Create(
                     new ProcessStartInfo(executablePath, childArgs) { WorkingDirectory = executionContext.WorkingDirectory.FullName },
                     new ChildProcessOptions
@@ -479,7 +479,7 @@ internal sealed class AppHostLauncher(
                         Detached = true,
                         IsolateConsole = true,
                         EnvironmentVariableFilter = IsExtensionEnvironmentVariable,
-                        EnvironmentVariables = environment
+                        EnvironmentVariables = childEnvironment
                     });
 
                 await childProcess.StartAsync(cancellationToken).ConfigureAwait(false);
@@ -1031,17 +1031,6 @@ internal sealed class AppHostLauncher(
 
     internal static bool IsSuccessfulDetachedEarlyExit(int childExitCode)
         => childExitCode == CliExitCodes.Success;
-
-    /// <summary>
-    /// Generates a unique log file path for a detached child CLI process.
-    /// </summary>
-    internal static string GenerateChildLogFilePath(string logsDirectory, TimeProvider timeProvider)
-    {
-        var timestamp = timeProvider.GetUtcNow().ToString("yyyyMMddTHHmmssfff", CultureInfo.InvariantCulture);
-        var uniqueId = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
-        var fileName = $"cli_{timestamp}_detach-child_{uniqueId}.log";
-        return Path.Combine(logsDirectory, fileName);
-    }
 
     internal static IReadOnlyList<string> ReadChildLogTail(string childLogFile, int maxLines = 80)
     {
