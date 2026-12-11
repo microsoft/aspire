@@ -1,0 +1,15 @@
+{
+  "id": "dotnet-install-decryption-failure-windows",
+  "type": "infra-failure",
+  "title": ".NET SDK download via dotnet-install fails on Windows runner with decryption error copying content to a stream",
+  "error_pattern": "dotnet-install: Downloading from \"primary\" link has failed with error:\nError: Error while copying content to a stream.\nThe decryption operation failed, see inner exception.",
+  "occurrences": [
+    {
+      "run_id": 46075130443,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/46075130443",
+      "job": "Tests / No-package tests (regular, Aspire.Microsoft.Azure.Cosmos.Tests, Microsoft.Azure.Cosmos, Microsoft... / Microsoft.Azure.Cosmos (windows-latest)",
+      "observed_at": "2026-12-11T22:05:01Z",
+      "pr_number": 0
+    }
+  ]
+}

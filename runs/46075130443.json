@@ -1,0 +1,54 @@
+{
+  "run_id": 46075130443,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/46075130443",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-11T22:05:01Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 22656,
+    "title": "Respect hidden resources in dashboard telemetry views",
+    "author": "JamesNK",
+    "state": "closed",
+    "head_branch": "jamesnk/dashboard-hidden-resource-telemetry",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/22656",
+    "merged_at": "2026-11-27T22:11:51Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "adcb4c4a9a3ffdc65242b72c0ae5036090e252a1",
+    "failed_sha": "4d785b6ab7da7a58b69f266743b7896c9dfc9317",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "4d785b6ab7da7a58b69f266743b7896c9dfc9317",
+        "message": "Respect hidden resources in dashboard telemetry views (#22656)",
+        "html_url": "https://github.com/microsoft/aspire/commit/4d785b6ab7da7a58b69f266743b7896c9dfc9317",
+        "pull_request": {
+          "number": 22656,
+          "title": "Respect hidden resources in dashboard telemetry views",
+          "url": "https://github.com/microsoft/aspire/pull/22656",
+          "merged_at": "2026-11-27T22:11:51Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Microsoft.Azure.Cosmos.Tests, Microsoft.Azure.Cosmos, Microsoft... / Microsoft.Azure.Cosmos (windows-latest)",
+      "id": 140761620157,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/46075130443/job/140761620157",
+      "classification": "transient-infra",
+      "reason": "dotnet-install download of the SDK failed with a decryption/stream copy error on the Windows runner; tests never ran.",
+      "failed_steps": [
+        "Build test project"
+      ]
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "dotnet-install-decryption-failure-windows"
+  ]
+}
