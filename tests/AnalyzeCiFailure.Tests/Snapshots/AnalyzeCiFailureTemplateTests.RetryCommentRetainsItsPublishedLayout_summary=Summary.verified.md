@@ -38,5 +38,3 @@
 
 </details>
 
-[Failed CI run (attempt 1)](https://github.com/microsoft/aspire/actions/runs/123/attempts/1) · [Retry (attempt 2)](https://github.com/microsoft/aspire/actions/runs/123/attempts/2)
-

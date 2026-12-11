@@ -1399,7 +1399,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             collected.Evidence,
             collected.CapturedPublication!,
             "2026-08-31T12:00:00Z");
-        var comment = AnalyzeCiFailure.PrCommentRenderer.RenderFinalReport(collected.Report, collected.Evidence.Jobs, collected.Run.Url, attempt: 1, new AnalyzeCiFailure.PrCommentDetails());
+        var comment = AnalyzeCiFailure.PrCommentRenderer.RenderFinalReport(collected.Report, collected.Evidence.Jobs, collected.Run.Url, new AnalyzeCiFailure.PrCommentDetails());
         var projection = new JsonObject
         {
             ["occurrence"] = occurrence.DeepClone(),

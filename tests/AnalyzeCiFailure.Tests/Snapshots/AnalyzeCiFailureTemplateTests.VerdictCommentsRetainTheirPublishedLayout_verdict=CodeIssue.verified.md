@@ -59,5 +59,3 @@ The CI build failed due to issue(s) caused by changes in this PR.
 
 </details>
 
-[Failed CI run (attempt 3)](https://github.com/microsoft/aspire/actions/runs/123/attempts/3)
-

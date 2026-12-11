@@ -57,5 +57,3 @@ The CI build contains both transient and non-transient failures.
 
 </details>
 
-[Failed CI run (attempt 3)](https://github.com/microsoft/aspire/actions/runs/123/attempts/3)
-
