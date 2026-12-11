@@ -26,6 +26,7 @@ internal sealed class ProcessTreeGracefulShutdownService(
 {
     private static readonly TimeSpan s_processTerminationTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan s_processTerminationPollInterval = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan s_shutdownHandleGracePeriod = TimeSpan.FromSeconds(3);
 
     /// <summary>
     /// Stops only the connected AppHost, without signalling its launcher or escalating to process-tree cleanup.
@@ -110,7 +111,19 @@ internal sealed class ProcessTreeGracefulShutdownService(
         var gracefulShutdownRequested = await TryRequestGracefulShutdownAsync(requestGracefulShutdownAsync, cancellationToken).ConfigureAwait(false);
         if (gracefulShutdownRequested && await MonitorProcessesForTerminationAsync(processesToMonitor, cancellationToken).ConfigureAwait(false))
         {
-            ForceKillRemainingProcesses(processesToForceKill.Except(processesToMonitor), afterTimeout: false);
+            var shutdownHandles = processesToForceKill.Except(processesToMonitor).ToList();
+            try
+            {
+                await WaitForShutdownHandlesToExitAsync(shutdownHandles, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                // The graceful request already told these shutdown handles to stop, so cleanup must
+                // run even when the wait is cancelled. Otherwise a cancelled `aspire stop` can leak
+                // the launcher process tree. The cancellation still propagates after the kill.
+                ForceKillRemainingProcesses(shutdownHandles, afterTimeout: false);
+            }
+
             return true;
         }
 
@@ -358,6 +371,48 @@ internal sealed class ProcessTreeGracefulShutdownService(
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Gives the remaining shutdown handles (notably the launcher CLI identified by
+    /// <see cref="AppHostInformation.CliProcessId"/>) a short, bounded window to exit on their own
+    /// before the caller force-kills whatever is left. On Unix, killing the launcher's process tree
+    /// as soon as the AppHost exits sends SIGKILL before <c>aspire run</c> can finish its own cleanup
+    /// and telemetry (and can leave the terminal cursor hidden). The launcher is a shutdown handle,
+    /// not the success condition, so it must never extend the wait past this grace period.
+    /// Windows keeps its existing behavior because its success path intentionally does not tree-kill.
+    /// See https://github.com/microsoft/aspire/issues/23093.
+    /// </summary>
+    private async Task WaitForShutdownHandlesToExitAsync(IReadOnlyCollection<ProcessTarget> shutdownHandles, CancellationToken cancellationToken)
+    {
+        if (environment.IsWindows())
+        {
+            return;
+        }
+
+        // Use the provider's monotonic timestamp rather than wall-clock time: GetUtcNow() can jump
+        // backwards (clock adjustment) and make the grace window exceed its bound.
+        var startTimestamp = timeProvider.GetTimestamp();
+        while (timeProvider.GetElapsedTime(startTimestamp) < s_shutdownHandleGracePeriod)
+        {
+            if (shutdownHandles.All(IsProcessStopped))
+            {
+                return;
+            }
+
+            // Cap the final poll so the wait never overshoots the grace period. The liveness probe
+            // above can cross the deadline, in which case there is no time left to wait.
+            var remaining = s_shutdownHandleGracePeriod - timeProvider.GetElapsedTime(startTimestamp);
+            if (remaining <= TimeSpan.Zero)
+            {
+                break;
+            }
+
+            await Task.Delay(
+                remaining < s_processTerminationPollInterval ? remaining : s_processTerminationPollInterval,
+                timeProvider,
+                cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private bool IsProcessStopped(ProcessTarget process)
