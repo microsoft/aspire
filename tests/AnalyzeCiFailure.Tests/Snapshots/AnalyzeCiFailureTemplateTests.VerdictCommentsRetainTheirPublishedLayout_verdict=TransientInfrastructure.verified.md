@@ -59,5 +59,3 @@ The CI build failed due to transient infrastructure issues.
 
 You can re-run the failed jobs from the [workflow run page](https://github.com/microsoft/aspire/actions/runs/123).
 
-[Failed CI run (attempt 3)](https://github.com/microsoft/aspire/actions/runs/123/attempts/3)
-

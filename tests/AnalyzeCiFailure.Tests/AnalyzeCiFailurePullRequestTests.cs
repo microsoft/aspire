@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -149,7 +150,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
 
             Details
             <!-- analyze-ci-failure history -->
-            **History**: [attempt 1](https://github.com/microsoft/aspire/actions/runs/123/attempts/1) flaky, retried · [attempt 2](https://github.com/microsoft/aspire/actions/runs/123/attempts/2) caused by this PR, not retried
+            [Failed CI run (attempt 1)](https://github.com/microsoft/aspire/actions/runs/123/attempts/1) · [Failed CI run (attempt 2)](https://github.com/microsoft/aspire/actions/runs/123/attempts/2)
 
             """.ReplaceLineEndings("\n"),
             text);
@@ -166,6 +167,34 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             Assert.Empty(tamperedHistory);
             Assert.Equal("Heading\n\nDetails\n", tamperedBody);
         }
+    }
+
+    // "R" stands for the run URL to keep the expected footers readable.
+    [Theory]
+    [InlineData("1=retried", "[Failed CI run (attempt 1)](R/attempts/1) · [Retry (attempt 2)](R/attempts/2)")]
+    [InlineData("1=retried,2=retried", "[Failed CI run (attempt 1)](R/attempts/1) · [Failed CI run (attempt 2)](R/attempts/2) · [Retry (attempt 3)](R/attempts/3)")]
+    [InlineData("1=retried,2=reported", "[Failed CI run (attempt 1)](R/attempts/1) · [Failed CI run (attempt 2)](R/attempts/2)")]
+    [InlineData("1=retried,2=unavailable", "[Failed CI run (attempt 1)](R/attempts/1) · [Failed CI run (attempt 2)](R/attempts/2)")]
+    [InlineData("1=retried,2=retried,3=passed", "[Failed CI run (attempt 1)](R/attempts/1) · [Failed CI run (attempt 2)](R/attempts/2) · [Passed CI run (attempt 3)](R/attempts/3)")]
+    [InlineData("1=retried,4=passed", "[Failed CI run (attempt 1)](R/attempts/1) · [Passed CI run (attempt 4)](R/attempts/4)")]
+    public void PullRequestCommentFooterLinksFailedAttemptsThenTheRetryOrPassedAttempt(string attempts, string footer)
+    {
+        const string runUrl = "https://github.com/microsoft/aspire/actions/runs/123";
+        var history = attempts.Split(',').Select(entry => entry.Split('=') switch
+        {
+            [var attempt, "retried"] => new AttemptRecord(int.Parse(attempt, CultureInfo.InvariantCulture), AttemptOutcome.Retried, AnalysisVerdict.FlakyTest),
+            [var attempt, "reported"] => new AttemptRecord(int.Parse(attempt, CultureInfo.InvariantCulture), AttemptOutcome.Reported, AnalysisVerdict.CodeIssue),
+            [var attempt, "unavailable"] => new AttemptRecord(int.Parse(attempt, CultureInfo.InvariantCulture), AttemptOutcome.Unavailable),
+            [var attempt, _] => new AttemptRecord(int.Parse(attempt, CultureInfo.InvariantCulture), AttemptOutcome.Passed),
+            _ => throw new ArgumentException(entry, nameof(attempts)),
+        }).ToList();
+
+        var text = PullRequestComment.Compose(123, runUrl, history, "Heading\n\n");
+
+        Assert.EndsWith(
+            "Heading\n\n<!-- analyze-ci-failure history -->\n" + footer.Replace("(R/", "(" + runUrl + "/", StringComparison.Ordinal) + "\n",
+            text,
+            StringComparison.Ordinal);
     }
 
     [Theory]

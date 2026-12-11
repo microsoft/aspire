@@ -29,23 +29,27 @@ internal sealed record AttemptRecord(int Attempt, AttemptOutcome Outcome, Analys
 /// <remarks>
 /// Each analyzed attempt edits the run's comment instead of adding another, so retries do not stack comments on the
 /// PR. The comment shows the latest attempt's report and records every attempt in a hidden history line, which also
-/// tells the fallback whether an attempt was already reported:
+/// tells the fallback whether an attempt was already reported. A footer below the report links each failed attempt,
+/// followed by the pending retry or the attempt that passed:
 /// <code>
 /// &lt;!-- analyze-ci-failure run:24500000000 --&gt;
-/// &lt;!-- analyze-ci-failure attempts:1=retried/flaky-test,2=reported/code-issue --&gt;
-/// ❌ **CI Failure Analysis: Code Issue Detected**
+/// &lt;!-- analyze-ci-failure attempts:1=retried/flaky-test,2=retried/transient-infrastructure --&gt;
+/// 🔁 **CI Failure Analysis: Retrying Failed Jobs (retry 2 of 2)**
 /// ...latest attempt's report...
 /// &lt;!-- analyze-ci-failure history --&gt;
-/// **History**: [attempt 1](…/attempts/1) flaky, retried · [attempt 2](…/attempts/2) caused by this PR, not retried
+/// [Failed CI run (attempt 1)](…/attempts/1) · [Failed CI run (attempt 2)](…/attempts/2) · [Retry (attempt 3)](…/attempts/3)
 /// </code>
-/// The visible history line is shown only once there is more than one attempt. Only comments written by
-/// <see cref="PullRequestEffects.CommentAuthor"/> are read, and the history line is parsed strictly; a malformed history
-/// is discarded rather than trusted.
+/// Only comments written by <see cref="PullRequestEffects.CommentAuthor"/> are read, and the history line is parsed
+/// strictly; a malformed history is discarded rather than trusted.
 /// </remarks>
 internal static partial class PullRequestComment
 {
-    /// <summary>Bytes kept free in the comment budget for the marker, history, and retry-passed lines.</summary>
-    internal const int ReservedBytes = 2000;
+    /// <summary>Bytes kept free in the comment budget for the marker, history, footer, and retry-passed lines.</summary>
+    /// <remarks>
+    /// The footer has up to one link per history entry plus one, and each link can be about 240 bytes for the longest
+    /// owner and repository names.
+    /// </remarks>
+    internal const int ReservedBytes = 4000;
 
     // Analysis covers at most MaxAutomaticRetries + 1 attempts and a run passes once, so this only bounds the
     // history of a comment that was edited unexpectedly.
@@ -67,11 +71,10 @@ internal static partial class PullRequestComment
             .Append(" -->\n")
             .Append(body)
             .Append(HistoryDelimiter).Append('\n');
-        if (history.Count > 1)
+        var footer = Footer(runUrl, history);
+        if (footer.Count > 0)
         {
-            builder.Append("**History**: ")
-                .AppendJoin(" · ", history.Select(record => $"[attempt {record.Attempt.ToString(CultureInfo.InvariantCulture)}]({runUrl}/attempts/{record.Attempt.ToString(CultureInfo.InvariantCulture)}) {Describe(record)}"))
-                .Append('\n');
+            builder.AppendJoin(" · ", footer).Append('\n');
         }
         return builder.ToString();
     }
@@ -151,22 +154,34 @@ internal static partial class PullRequestComment
         return [.. history.DistinctBy(record => record.Attempt).OrderBy(record => record.Attempt).TakeLast(MaximumHistoryEntries)];
     }
 
-    private static string Describe(AttemptRecord record) => record.Outcome switch
+    /// <summary>Links every failed attempt in order, then the rerun of a retried attempt or the attempt that passed.</summary>
+    /// <remarks>
+    /// The rerun link is only added while a retry is the latest record. Once an attempt passes, the passed attempt is
+    /// linked instead because it is that rerun, or a later manual rerun.
+    /// </remarks>
+    private static List<string> Footer(string runUrl, IReadOnlyList<AttemptRecord> history)
     {
-        AttemptOutcome.Retried => VerdictLabel(record.Verdict) + ", retried",
-        AttemptOutcome.Reported => VerdictLabel(record.Verdict) + ", not retried",
-        AttemptOutcome.Unavailable => "analysis unavailable",
-        _ => "passed",
-    };
+        string Link(string label, long attempt)
+        {
+            var text = attempt.ToString(CultureInfo.InvariantCulture);
+            return $"[{label} (attempt {text})]({runUrl}/attempts/{text})";
+        }
 
-    private static string VerdictLabel(AnalysisVerdict? verdict) => verdict switch
-    {
-        AnalysisVerdict.TransientInfrastructure => "transient",
-        AnalysisVerdict.FlakyTest => "flaky",
-        AnalysisVerdict.CodeIssue => "caused by this PR",
-        AnalysisVerdict.MainRepositoryBreakage => "broken on main",
-        _ => "mixed",
-    };
+        var links = history
+            .Where(record => record.Outcome != AttemptOutcome.Passed)
+            .Select(record => Link("Failed CI run", record.Attempt))
+            .ToList();
+        switch (history.Count > 0 ? history[^1] : null)
+        {
+            case { Outcome: AttemptOutcome.Retried } retried:
+                links.Add(Link("Retry", retried.Attempt + 1L));
+                break;
+            case { Outcome: AttemptOutcome.Passed } passed:
+                links.Add(Link("Passed CI run", passed.Attempt));
+                break;
+        }
+        return links;
+    }
 
     private static string OutcomeText(AttemptOutcome outcome) => outcome switch
     {

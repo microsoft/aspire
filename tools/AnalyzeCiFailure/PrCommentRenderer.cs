@@ -46,7 +46,7 @@ internal sealed record PrCommentDetails
 /// </remarks>
 internal static class PrCommentRenderer
 {
-    // Leaves room for the marker, attempt history and retry-passed lines that PullRequestEffects adds.
+    // Leaves room for the marker, attempt history, attempt links and retry-passed lines that PullRequestComment adds.
     private const int MaximumBodyBytes = ValidationRules.MaximumCommentBytes - PullRequestComment.ReservedBytes;
     // A broken build can fail every test job with the same error, so long lists repeat one diagnosis. The leading
     // entries show the failure and the failed run link covers the rest. Also caps occurrence rows per cause.
@@ -54,8 +54,6 @@ internal static class PrCommentRenderer
     private const int MaximumStackFrames = 5;
     // Longest issue URL for the longest permitted owner/repository names and a maximum issue number.
     private static readonly string StandInCauseIssueUrl = $"https://github.com/{new string('o', 39)}/{new string('r', 100)}/issues/{int.MaxValue}";
-    // Validation runs before the publishing attempt is known, so budget checks assume the longest attempt number.
-    private const int StandInAttempt = int.MaxValue;
 
     /// <summary>Detail tiers tried in order until the comment fits the comment budget.</summary>
     private enum DetailLevel
@@ -73,22 +71,20 @@ internal static class PrCommentRenderer
     /// entry listed.
     /// </remarks>
     internal static string RenderMinimalReport(AnalysisReport analysis, IEnumerable<WorkflowJob> collectedJobs, string runUrl)
-        => RenderFinal(analysis, Sanitize(collectedJobs), runUrl, StandInAttempt, new PrCommentDetails
+        => RenderFinal(analysis, Sanitize(collectedJobs), runUrl, new PrCommentDetails
         {
             CauseIssueUrls = analysis.Causes.Distinct(StringComparer.Ordinal).ToImmutableDictionary(cause => cause, _ => StandInCauseIssueUrl, StringComparer.Ordinal),
         }, DetailLevel.Compact);
 
     /// <summary>Renders the most detailed final report that fits the comment budget.</summary>
-    /// <param name="attempt">The failed run attempt the report describes.</param>
-    internal static string RenderFinalReport(AnalysisReport analysis, IEnumerable<WorkflowJob> collectedJobs, string runUrl, int attempt, PrCommentDetails details)
+    internal static string RenderFinalReport(AnalysisReport analysis, IEnumerable<WorkflowJob> collectedJobs, string runUrl, PrCommentDetails details)
     {
         var jobs = Sanitize(collectedJobs);
-        return RenderFitting(level => RenderFinal(analysis, jobs, runUrl, attempt, details, level));
+        return RenderFitting(level => RenderFinal(analysis, jobs, runUrl, details, level));
     }
 
     /// <summary>Renders the most detailed retry comment that fits the comment budget.</summary>
-    /// <param name="attempt">The failed run attempt being retried. The accepted rerun becomes the next attempt.</param>
-    internal static string RenderRetry(AnalysisReport analysis, IEnumerable<WorkflowJob> collectedJobs, string runUrl, int attempt, PrCommentDetails details, int retryNumber)
+    internal static string RenderRetry(AnalysisReport analysis, IEnumerable<WorkflowJob> collectedJobs, string runUrl, PrCommentDetails details, int retryNumber)
     {
         var jobs = Sanitize(collectedJobs);
         var description = details.Summary is { } text
@@ -105,19 +101,11 @@ internal static class PrCommentRenderer
             "CommentRetry",
             ("RETRY_NUMBER", retryNumber.ToString(CultureInfo.InvariantCulture)),
             ("MAX_RETRIES", PullRequestRetryPolicy.MaxAutomaticRetries.ToString(CultureInfo.InvariantCulture)),
-            ("SUMMARY", description),
-            ("RUN_URL", runUrl),
-            ("ATTEMPT", attempt.ToString(CultureInfo.InvariantCulture)),
-            ("NEXT_ATTEMPT", (attempt + 1L).ToString(CultureInfo.InvariantCulture))));
+            ("SUMMARY", description)));
     }
 
-    /// <param name="attempt">The failed run attempt the comment describes.</param>
-    internal static string RenderAnalysisUnavailable(string runUrl, int attempt, string outcome)
-        => MarkdownTemplate.Render(
-            "CommentAnalysisUnavailable",
-            ("OUTCOME", outcome),
-            ("RUN_URL", runUrl),
-            ("ATTEMPT", attempt.ToString(CultureInfo.InvariantCulture))) + "\n";
+    internal static string RenderAnalysisUnavailable(string outcome)
+        => MarkdownTemplate.Render("CommentAnalysisUnavailable", ("OUTCOME", outcome)) + "\n";
 
     private static string RenderFitting(Func<DetailLevel, string> render)
     {
@@ -125,18 +113,16 @@ internal static class PrCommentRenderer
         return Fits(body) ? body : render(DetailLevel.Compact);
     }
 
-    private static string RenderFinal(AnalysisReport analysis, WorkflowJob[] jobs, string runUrl, int attempt, PrCommentDetails details, DetailLevel level)
+    private static string RenderFinal(AnalysisReport analysis, WorkflowJob[] jobs, string runUrl, PrCommentDetails details, DetailLevel level)
     {
         (string Name, string Value)[] values =
         [
             ("SUMMARY_SECTION", details.Summary is { } summary ? "\n\n**Summary**: " + MarkdownFormatting.PlainText(summary) : ""),
-            ("RUN_URL", runUrl),
-            ("ATTEMPT", attempt.ToString(CultureInfo.InvariantCulture)),
         ];
         return analysis.Verdict switch
         {
-            AnalysisVerdict.TransientInfrastructure => RenderReport(analysis, jobs, runUrl, details, level, "CommentTransientInfrastructure", values),
-            AnalysisVerdict.FlakyTest => RenderReport(analysis, jobs, runUrl, details, level, "CommentFlakyTests", values),
+            AnalysisVerdict.TransientInfrastructure => RenderReport(analysis, jobs, runUrl, details, level, "CommentTransientInfrastructure", [.. values, ("RUN_URL", runUrl)]),
+            AnalysisVerdict.FlakyTest => RenderReport(analysis, jobs, runUrl, details, level, "CommentFlakyTests", [.. values, ("RUN_URL", runUrl)]),
             AnalysisVerdict.CodeIssue => RenderReport(analysis, jobs, runUrl, details, level, "CommentCodeIssue", [.. values, ("OUTCOME", details.Outcome)]),
             _ => RenderReport(analysis, jobs, runUrl, details, level, "CommentMixedFailures", values),
         };

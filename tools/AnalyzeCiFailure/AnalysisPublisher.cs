@@ -167,7 +167,7 @@ internal sealed partial class AnalysisPublisher
             await effects.RerunFailedJobsAsync(run);
             await effects.UpsertCommentAsync(
                 run,
-                PrCommentRenderer.RenderRetry(report, analysis.Evidence.Jobs, run.RunUrl, run.Attempt, PrCommentDetails.From(analysis, ""), decision.RetryNumber),
+                PrCommentRenderer.RenderRetry(report, analysis.Evidence.Jobs, run.RunUrl, PrCommentDetails.From(analysis, ""), decision.RetryNumber),
                 AttemptOutcome.Retried,
                 report.Verdict);
         }
@@ -179,7 +179,6 @@ internal sealed partial class AnalysisPublisher
                     report,
                     analysis.Evidence.Jobs,
                     run.RunUrl,
-                    run.Attempt,
                     PrCommentDetails.From(analysis, "**Not retried automatically**: " + decision.Reason)),
                 AttemptOutcome.Reported,
                 report.Verdict);

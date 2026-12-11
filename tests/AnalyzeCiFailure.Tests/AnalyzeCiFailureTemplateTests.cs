@@ -43,7 +43,6 @@ public sealed class AnalyzeCiFailureTemplateTests
             report,
             [new WorkflowJob { Id = id, Name = "Tests" }],
             "https://github.com/microsoft/aspire/actions/runs/123",
-            attempt: 3,
             new PrCommentDetails
             {
                 Summary = "Tests failed after a classified failure.",
@@ -73,7 +72,6 @@ public sealed class AnalyzeCiFailureTemplateTests
             report,
             [new WorkflowJob { Id = id, Name = "Tests" }],
             "https://github.com/microsoft/aspire/actions/runs/123",
-            attempt: 1,
             new PrCommentDetails
             {
                 Summary = summary,
@@ -95,8 +93,6 @@ public sealed class AnalyzeCiFailureTemplateTests
     public async Task AnalysisUnavailableCommentRetainsItsPublishedLayout()
     {
         var body = PrCommentRenderer.RenderAnalysisUnavailable(
-            "https://github.com/microsoft/aspire/actions/runs/123",
-            attempt: 3,
             "**Not retried automatically**: the failure analysis did not complete.");
 
         await Verifier.Verify(body, "md").UseDirectory("Snapshots");
@@ -109,8 +105,7 @@ public sealed class AnalyzeCiFailureTemplateTests
             "CommentTransientInfrastructure",
             ("SUMMARY_SECTION", ""),
             ("DETAILS_SECTION", "diagnostic ##RUN_URL## $1 ${name}"),
-            ("RUN_URL", "https://example.invalid/run"),
-            ("ATTEMPT", "1"));
+            ("RUN_URL", "https://example.invalid/run"));
 
         Assert.Contains("diagnostic ##RUN_URL## $1 ${name}", result, StringComparison.Ordinal);
         Assert.Contains("[workflow run page](https://example.invalid/run)", result, StringComparison.Ordinal);

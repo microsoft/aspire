@@ -282,7 +282,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             result.Report,
             result.Evidence.Jobs,
             result.Run.Url,
-            attempt: 1,
             PrCommentDetails.From(result, ""));
 
         // Ten listed errors with 9,000 characters of output each cannot fit at full detail, so the report keeps
@@ -319,8 +318,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         var jobs = ids.Select(id => new WorkflowJob { Id = id, Name = $"Job {id.GetInt32()}" }).ToArray();
 
         var comment = retry
-            ? PrCommentRenderer.RenderRetry(report, jobs, runUrl, attempt: 1, new PrCommentDetails(), retryNumber: 1)
-            : PrCommentRenderer.RenderFinalReport(report, jobs, runUrl, attempt: 1, new PrCommentDetails { Outcome = "**Not retried automatically**: code issue." });
+            ? PrCommentRenderer.RenderRetry(report, jobs, runUrl, new PrCommentDetails(), retryNumber: 1)
+            : PrCommentRenderer.RenderFinalReport(report, jobs, runUrl, new PrCommentDetails { Outcome = "**Not retried automatically**: code issue." });
 
         Assert.Equal(Enumerable.Range(1, Math.Min(jobCount, 10)), ListedNumbers(comment, "Job "));
         Assert.Equal(Enumerable.Range(1, Math.Min(testCount, 10)), ListedNumbers(comment, "Tests.Case"));
@@ -363,12 +362,13 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         };
 
         var comment = retry
-            ? PrCommentRenderer.RenderRetry(report, jobs, runUrl, attempt: 1, new PrCommentDetails(), retryNumber: 1)
-            : PrCommentRenderer.RenderFinalReport(report, jobs, runUrl, attempt: 1, new PrCommentDetails { Outcome = "**Not retried automatically**: code issue." });
+            ? PrCommentRenderer.RenderRetry(report, jobs, runUrl, new PrCommentDetails(), retryNumber: 1)
+            : PrCommentRenderer.RenderFinalReport(report, jobs, runUrl, new PrCommentDetails { Outcome = "**Not retried automatically**: code issue." });
 
         var listedTests = ListedNumbers(comment, "Tests.Case");
-        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(comment), 1, 65000);
-        Assert.Contains($"[Failed CI run (attempt 1)]({runUrl}/attempts/1)", comment, StringComparison.Ordinal);
+        var composed = PullRequestComment.Compose(123, runUrl, [new(1, retry ? AttemptOutcome.Retried : AttemptOutcome.Reported, AnalysisVerdict.CodeIssue)], comment);
+        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(composed), 1, 65000);
+        Assert.Contains($"[Failed CI run (attempt 1)]({runUrl}/attempts/1)", composed, StringComparison.Ordinal);
         Assert.Equal(Enumerable.Range(1, 10), ListedNumbers(comment, "Job "));
         Assert.Equal(Enumerable.Range(1, listedTests.Length), listedTests);
         Assert.InRange(listedTests.Length, 1, 9);
@@ -390,7 +390,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         };
         var jobs = ids.Select(id => new WorkflowJob { Id = id, Name = $"Job {id.GetInt32()}" }).ToArray();
 
-        var comment = PrCommentRenderer.RenderFinalReport(report, jobs, runUrl, attempt: 1, new PrCommentDetails
+        var comment = PrCommentRenderer.RenderFinalReport(report, jobs, runUrl, new PrCommentDetails
         {
             CauseIssueUrls = causes.ToImmutableDictionary(cause => cause, _ => "https://github.com/microsoft/aspire/issues/12345"),
             Outcome = "**Not retried automatically**: code issue.",

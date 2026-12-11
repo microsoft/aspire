@@ -541,16 +541,21 @@ cause issues or run summaries; it only reads the prior-cause catalogue.
 `PullRequestRetryPolicy` retries only `transient-infra` and `flaky-test`
 verdicts, at most twice per run (attempts 1 and 2), matching the JavaScript
 auto-rerun budget. `code-issue` and `mixed` verdicts are never retried. A retry
-shows the agent's summary and links to the failed attempt and the retry attempt.
-When the failure is not retryable or retries are exhausted, the final report
-gives the summary and links to the failed attempt. Only a `code-issue` report
+shows the agent's summary, and a final report gives the summary when the
+failure is not retryable or retries are exhausted. Only a `code-issue` report
 also states why it was not retried, because it asks the author to push a fix.
 
 Each PR run has one analysis comment, which is edited on every attempt instead
 of adding a comment per attempt. The comment shows the latest attempt's retry
-or report, followed by a **History** line linking each recorded attempt and its
-outcome once there are two or more. Edits do not notify PR subscribers, so only
-the first attempt of a run sends a notification.
+or report. Its last line links each failed attempt, followed by the retry
+attempt while a retry is pending, or the attempt that passed:
+
+```markdown
+[Failed CI run (attempt 1)](…/attempts/1) · [Failed CI run (attempt 2)](…/attempts/2) · [Retry (attempt 3)](…/attempts/3)
+```
+
+Edits do not notify PR subscribers, so only the first attempt of a run sends a
+notification.
 
 Both comment kinds keep their detail in `<details>` sections nested in one
 collapsed "Failure details" block, so the comment stays short by default.
@@ -584,7 +589,7 @@ output, and then lists only the leading entries that fit, followed by a count
 of the rest. Tests are dropped first, then tracked causes, then error messages,
 then jobs. The budget is checked during validation with the longest possible
 issue link for each cause, and reserves room for the comment's markers and
-history, so a large failure still gets its comment.
+attempt links, so a large failure still gets its comment.
 
 The agent's `summary` is sanitized and bounded. A job's `error_excerpt` is kept
 only when every nonblank line occurs in that job's captured log or annotations;
@@ -598,7 +603,7 @@ markers:
 
 The first identifies the run's comment, and only the bot's comment that starts
 with it is edited. The second records each attempt's outcome and verdict so the
-History line can be rebuilt; an attempt that is already recorded is not
+attempt links can be rebuilt; an attempt that is already recorded is not
 published again. Before any effect the publisher checks that the PR is open and
 unlocked, the run attempt is still current and a completed failure, and the PR
 head still matches the run; stale effects are skipped with a notice.
@@ -606,7 +611,8 @@ head still matches the run; stale effects are skipped with a notice.
 When a retried run passes, the `mark-pr-retry-passed` job in
 `auto-rerun-transient-ci-failures.yml` runs `workflow pr-retry-passed`. It
 replaces the comment's heading with "Retry Passed" and a link to the passing
-attempt, keeping the earlier failure's details below. It acts only in enforce
+attempt, keeping the earlier failure's details below, and ends the attempt
+links with the passed attempt. It acts only in enforce
 mode, for a completed successful `pull_request` run on attempt 2 or later whose
 open, unlocked PR already has an analysis comment for an earlier attempt. A
 newer push does not stop it, because the comment describes this run.
