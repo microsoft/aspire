@@ -149,6 +149,41 @@ public class TrayWatchStreamTests
             message => Assert.Empty(message.AppHosts!));
     }
 
+    [Fact]
+    public async Task AppHostsSharingAProcessAreOmittedUntilTheirPidIsUnique()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var snapshots = Channel.CreateUnbounded<IReadOnlyList<IAppHostAuxiliaryBackchannel>>();
+        var monitor = new TestAuxiliaryBackchannelMonitor { WatchConnectionsHandler = token => snapshots.Reader.ReadAllAsync(token) };
+        var single = Connection("/project/a.cs", 10);
+        var shared = Connection("/project/tests.csproj", 20);
+        var sharedSibling = Connection("/project/tests.csproj", 20);
+        snapshots.Writer.TryWrite([single, shared, sharedSibling]);
+        var messages = new List<TrayWatchMessage>();
+        var stream = CreateStream(monitor, new FakeTimeProvider());
+
+        var result = await stream.RunAsync((json, _) =>
+        {
+            messages.Add(Deserialize(json));
+            if (messages.Count == 1)
+            {
+                snapshots.Writer.TryWrite([single, shared]);
+            }
+            else
+            {
+                cancellation.Cancel();
+            }
+            return Task.CompletedTask;
+        }, cancellation.Token).DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, result);
+        Assert.Collection(messages,
+            message => Assert.Equal(10, Assert.Single(message.AppHosts!).AppHostPid),
+            message => Assert.Collection(message.AppHosts!,
+                host => Assert.Equal(10, host.AppHostPid),
+                host => Assert.Equal(20, host.AppHostPid)));
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
