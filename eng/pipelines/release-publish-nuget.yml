@@ -110,19 +110,6 @@ parameters:
     type: boolean
     default: false
 
-  # Azure DevOps manual string parameters cannot be left blank. Keep these
-  # defaults valid for unattended queue submissions: the owners must include a
-  # required ESRP owner alias, and the approver must be a single distinct alias.
-  - name: NpmPublishOwners
-    displayName: '[Advanced] npm ESRP owner (single Microsoft alias or email; must be joperezr or ankj)'
-    type: string
-    default: 'joperezr'
-
-  - name: NpmPublishApprovers
-    displayName: '[Advanced] npm ESRP approver (single Microsoft alias or email; must differ from the owner)'
-    type: string
-    default: 'adamratzman'
-
   - name: NpmRegistryPropagationDelayMinutes
     displayName: '[Advanced] Minutes to wait between npm RID and pointer package submissions'
     type: number
@@ -145,11 +132,31 @@ parameters:
     type: string
     default: 'main'
 
+  # npm contacts are queue-time parameters and require valid literal defaults
+  # for unattended runs. NuGet and WinGet contacts are fixed below.
+  - name: NpmPublishOwners
+    displayName: '[Advanced] npm ESRP owner (single Microsoft alias or email; must be joperezr or ankj)'
+    type: string
+    default: 'joperezr'
+
+  - name: NpmPublishApprovers
+    displayName: '[Advanced] npm ESRP approver (single Microsoft alias or email; must differ from the owner)'
+    type: string
+    default: 'adamratzman'
+
 variables:
   - template: /eng/pipelines/common-variables.yml@self
   - template: /eng/common/templates-official/variables/pool-providers.yml@self
   - name: NPM_PUBLISH_REQUIRED_OWNERS
     value: joperezr,ankj
+  - name: NUGET_PUBLISH_OWNER
+    value: 'joperezr'
+  - name: NUGET_PUBLISH_APPROVER
+    value: 'adamratzman'
+  - name: WINGET_ESRP_OWNER
+    value: 'joperezr@microsoft.com'
+  - name: WINGET_ESRP_APPROVER
+    value: 'ankj@microsoft.com'
   # Variable group containing aspire-repo-bot credentials.
   # Note: NuGet and VS Code Marketplace publishing use service connections instead of API keys.
   - group: Aspire-Release-Secrets
@@ -1131,8 +1138,8 @@ extends:
                     contentSource: 'Folder'
                     folderLocation: '$(Pipeline.Workspace)\nuget-esrp-submission'
                     waitForReleaseCompletion: true
-                    owners: 'joperezr'
-                    approvers: 'adamratzman'
+                    owners: ${{ variables.NUGET_PUBLISH_OWNER }}
+                    approvers: ${{ variables.NUGET_PUBLISH_APPROVER }}
 
               # Keep the pre-ESRP 1ES task and original prepared artifact path for the explicit opt-out.
               # useDotNetTask: false is required for the existing encrypted API key.
@@ -2551,6 +2558,8 @@ extends:
                   parameters:
                     releaseRoot: $(Pipeline.Workspace)/winget/winget-esrp-release
                     dryRun: ${{ parameters.DryRun }}
+                    owner: ${{ variables.WINGET_ESRP_OWNER }}
+                    approver: ${{ variables.WINGET_ESRP_APPROVER }}
 
       # ===== STAGE 3: GITHUB TASKS =====
       # Three responsibilities, all running as (or against) the aspire-repo-bot
