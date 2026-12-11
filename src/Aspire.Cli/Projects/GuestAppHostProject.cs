@@ -676,6 +676,10 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             {
                 launchSettingsEnvVars[KnownConfigNames.AspireSecretsFile] = aspireSecretsFile;
             }
+            if (context.EnvironmentVariables.TryGetValue(KnownConfigNames.InteractivityEnabled, out var interactivityEnabled))
+            {
+                launchSettingsEnvVars[KnownConfigNames.InteractivityEnabled] = interactivityEnabled;
+            }
             if (context.IsTestRun && context.EnvironmentVariables.TryGetValue(KnownConfigNames.TestOutputPath, out var testOutputPath))
             {
                 // Hosting executes test setup in the server, not in the guest AppHost client.
@@ -1540,6 +1544,10 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             if (context.EnvironmentVariables.TryGetValue(KnownConfigNames.AspireSecretsFile, out var aspireSecretsFile))
             {
                 launchSettingsEnvVars[KnownConfigNames.AspireSecretsFile] = aspireSecretsFile;
+            }
+            if (context.EnvironmentVariables.TryGetValue(KnownConfigNames.InteractivityEnabled, out var interactivityEnabled))
+            {
+                launchSettingsEnvVars[KnownConfigNames.InteractivityEnabled] = interactivityEnabled;
             }
 
             var environmentVariables = CreateGuestEnvironmentVariables(

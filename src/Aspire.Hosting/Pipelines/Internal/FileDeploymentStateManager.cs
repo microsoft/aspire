@@ -85,6 +85,64 @@ internal sealed partial class FileDeploymentStateManager(
     internal static string GetMigrationStatePath(string canonicalStatePath) =>
         $"{canonicalStatePath}.migration";
 
+    internal async Task<bool> HasPersistedStateAsync(CancellationToken cancellationToken = default)
+    {
+        var canonicalStatePath = GetCanonicalStatePath();
+        if (canonicalStatePath is null)
+        {
+            return false;
+        }
+
+        var legacyStatePath = GetLegacyStatePath();
+        var migrationStatePath = GetMigrationStatePath(canonicalStatePath);
+        var currentState = new JsonObject();
+        var migrationState = new MigrationState(false, [], [], null);
+        try
+        {
+            // Only acquire the canonical lock when a canonical or migration file exists; otherwise
+            // a legacy-only lookup would create a new canonical directory and lock file.
+            if (File.Exists(canonicalStatePath) || File.Exists(migrationStatePath))
+            {
+                using (await AcquireStateLockAsync(canonicalStatePath, cancellationToken).ConfigureAwait(false))
+                {
+                    migrationState = await LoadMigrationStateFileAsync(canonicalStatePath, cancellationToken).ConfigureAwait(false);
+                    currentState = migrationState.CurrentState ??
+                        await LoadStateFileAsync(canonicalStatePath, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            if (currentState.Count > 0)
+            {
+                return true;
+            }
+
+            if (migrationState.LegacyFallbackDisabled)
+            {
+                return false;
+            }
+
+            JsonObject legacyState = [];
+            if (legacyStatePath is not null && File.Exists(legacyStatePath))
+            {
+                using (await AcquireStateLockAsync(legacyStatePath, cancellationToken).ConfigureAwait(false))
+                {
+                    legacyState = await LoadStateFileAsync(legacyStatePath, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            var effectiveState = MergeState(
+                MergeState(migrationState.LegacyStateSnapshot, legacyState),
+                currentState);
+            ApplyClaimedSections(effectiveState, currentState, migrationState.ClaimedSectionNames);
+            return effectiveState.Count > 0;
+        }
+        catch (Exception ex) when (IsUnavailableLegacyState(ex))
+        {
+            // Corrupt or unreadable state is still persisted state: clearing it requires consent.
+            return true;
+        }
+    }
+
     internal static async Task<JsonObject> LoadEffectiveStateAsync(
         string canonicalStatePath,
         string? legacyStatePath,

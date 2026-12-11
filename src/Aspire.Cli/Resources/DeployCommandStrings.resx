@@ -135,4 +135,10 @@
   <data name="ClearCacheOptionDescription" xml:space="preserve">
     <value>Clear the deployment cache associated with the current environment and do not save deployment state</value>
   </data>
+  <data name="YesOptionDescription" xml:space="preserve">
+    <value>Do not prompt for confirmation before clearing deployment state</value>
+  </data>
+  <data name="ClearCacheRequiresNewerAppHost" xml:space="preserve">
+    <value>The AppHost uses Aspire Hosting version '{0}', which cannot safely clear deployment state without confirmation. Use --yes to confirm, or update the AppHost to Aspire {1} or later.</value>
+  </data>
 </root>

@@ -148,6 +148,10 @@ internal abstract class PipelineCommandBase : BaseCommand
     protected abstract Task<string[]> GetRunArgumentsAsync(string? fullyQualifiedOutputPath, string[] unmatchedTokens, string? targetStep, ParseResult parseResult, CancellationToken cancellationToken);
     protected abstract string GetProgressMessage(ParseResult parseResult);
 
+    protected virtual string? GetMinimumHostingVersionRequired(ParseResult parseResult) => null;
+
+    protected bool SupportsInteractiveInput => _hostEnvironment.SupportsInteractiveInput;
+
     /// <summary>
     /// Gets the target pipeline step name for this invocation.
     /// In list mode, a null target shows all steps.
@@ -184,7 +188,8 @@ internal abstract class PipelineCommandBase : BaseCommand
             return CommandResult.Failure(CliExitCodes.InvalidCommand, InvalidListStepsFormatMessage);
         }
 
-        if (ExtensionHelper.IsExtensionHost(InteractionService, out var extensionInteractionService, out _)
+        if (!parseResult.GetValue(RootCommand.NonInteractiveOption)
+            && ExtensionHelper.IsExtensionHost(InteractionService, out var extensionInteractionService, out _)
             && string.IsNullOrEmpty(_configuration[KnownConfigNames.ExtensionDebugSessionId])
             && !listSteps)
         {
@@ -192,7 +197,10 @@ internal abstract class PipelineCommandBase : BaseCommand
             // so the user is prompted if needed and we can pass it along.
             if (passedAppHostProjectFile is null)
             {
-                var searchResult = await _projectLocator.UseOrFindAppHostProjectFileAsync(passedAppHostProjectFile, MultipleAppHostProjectsFoundBehavior.Prompt, createSettingsFile: true, cancellationToken);
+                var multipleAppHostBehavior = _hostEnvironment.SupportsInteractiveInput
+                    ? MultipleAppHostProjectsFoundBehavior.Prompt
+                    : MultipleAppHostProjectsFoundBehavior.Throw;
+                var searchResult = await _projectLocator.UseOrFindAppHostProjectFileAsync(passedAppHostProjectFile, multipleAppHostBehavior, createSettingsFile: true, cancellationToken);
                 passedAppHostProjectFile = searchResult.SelectedProjectFile;
 
                 if (passedAppHostProjectFile is null)
@@ -201,7 +209,22 @@ internal abstract class PipelineCommandBase : BaseCommand
                 }
             }
 
-            var commandArgs = GetCommandArgs(parseResult).Concat(parseResult.UnmatchedTokens).ToArray();
+            var forwardedArguments = ParseResultHelper.GetForwardedArguments(
+                parseResult,
+                s_appHostOption.InnerOption,
+                s_appHostOption.LegacyOption,
+                _outputPathOption);
+            var outputPath = parseResult.GetValue(_outputPathOption);
+            if (outputPath is not null)
+            {
+                // The extension may launch from the AppHost directory, so resolve this CLI-owned
+                // relative path against the original CLI working directory before forwarding it.
+                forwardedArguments.InsertCliOption(
+                    "--output-path",
+                    Path.GetFullPath(outputPath, ExecutionContext.WorkingDirectory.FullName));
+            }
+
+            var commandArgs = GetCommandArgs(parseResult).Concat(forwardedArguments.Tokens).ToArray();
 
             extensionInteractionService.DisplayConsolePlainText($"Detected aspire {Name} inside the Aspire extension, starting a debug session in VS Code...");
             await extensionInteractionService.StartDebugSessionAsync(
@@ -241,7 +264,10 @@ internal abstract class PipelineCommandBase : BaseCommand
         {
             using var activity = Telemetry.StartDiagnosticActivity(this.Name);
 
-            var searchResult = await _projectLocator.UseOrFindAppHostProjectFileAsync(passedAppHostProjectFile, MultipleAppHostProjectsFoundBehavior.Prompt, createSettingsFile: true, cancellationToken);
+            var multipleAppHostBehavior = _hostEnvironment.SupportsInteractiveInput
+                ? MultipleAppHostProjectsFoundBehavior.Prompt
+                : MultipleAppHostProjectsFoundBehavior.Throw;
+            var searchResult = await _projectLocator.UseOrFindAppHostProjectFileAsync(passedAppHostProjectFile, multipleAppHostBehavior, createSettingsFile: true, cancellationToken);
             var effectiveAppHostFile = searchResult.SelectedProjectFile;
 
             if (effectiveAppHostFile is null)
@@ -252,6 +278,25 @@ internal abstract class PipelineCommandBase : BaseCommand
             }
 
             var project = _projectFactory.GetProject(effectiveAppHostFile);
+            if (GetMinimumHostingVersionRequired(parseResult) is { } minimumHostingVersion)
+            {
+                var hostingVersion = await project.GetAspireHostingVersionAsync(effectiveAppHostFile, cancellationToken);
+                if (!SemVersion.TryParse(hostingVersion, SemVersionStyles.Any, out var parsedHostingVersion) ||
+                    !SemVersion.TryParse(minimumHostingVersion, SemVersionStyles.Any, out var parsedMinimumVersion) ||
+                    parsedHostingVersion.ComparePrecedenceTo(parsedMinimumVersion) < 0)
+                {
+                    var message = string.Format(
+                        CultureInfo.CurrentCulture,
+                        DeployCommandStrings.ClearCacheRequiresNewerAppHost,
+                        hostingVersion ?? StopCommandStrings.UnknownAspireHostingVersion,
+                        minimumHostingVersion);
+                    throw new AppHostIncompatibleException(
+                        message,
+                        requiredCapability: "deployment-state-clear-cache-consent",
+                        aspireHostingVersion: hostingVersion);
+                }
+            }
+
             if (listSteps)
             {
                 var aspireHostingVersion = await project.GetAspireHostingVersionAsync(effectiveAppHostFile, cancellationToken);

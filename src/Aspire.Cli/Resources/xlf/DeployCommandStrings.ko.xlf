@@ -7,6 +7,11 @@
         <target state="translated">현재 환경과 연결된 배포 캐시를 지우고 배포 상태는 저장하지 마세요.</target>
         <note />
       </trans-unit>
+      <trans-unit id="ClearCacheRequiresNewerAppHost">
+        <source>The AppHost uses Aspire Hosting version '{0}', which cannot safely clear deployment state without confirmation. Use --yes to confirm, or update the AppHost to Aspire {1} or later.</source>
+        <target state="new">The AppHost uses Aspire Hosting version '{0}', which cannot safely clear deployment state without confirmation. Use --yes to confirm, or update the AppHost to Aspire {1} or later.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="DeploymentCanceled">
         <source>The deployment was canceled.</source>
         <target state="translated">배포를 취소했습니다.</target>
@@ -30,6 +35,11 @@
       <trans-unit id="OutputPathArgumentDescription">
         <source>The optional output path for deployment artifacts</source>
         <target state="translated">배포 아티팩트용 선택적 출력 경로</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="YesOptionDescription">
+        <source>Do not prompt for confirmation before clearing deployment state</source>
+        <target state="new">Do not prompt for confirmation before clearing deployment state</target>
         <note />
       </trans-unit>
     </body>
