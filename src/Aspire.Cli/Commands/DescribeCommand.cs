@@ -330,6 +330,10 @@ internal sealed class DescribeCommand : BaseCommand
             : string.Join(", ", response.Slices.Select(group => group.EscapeMarkup()));
 
         InteractionService.DisplayMarkupLine($"[bold]{DescribeCommandStrings.SelectedSliceLabel.EscapeMarkup()}[/] {selectedSlice}");
+        if (response.SelectedTag is { } selectedTag)
+        {
+            InteractionService.DisplayMarkupLine($"[bold]{DescribeCommandStrings.SelectedSliceTagLabel.EscapeMarkup()}[/] {selectedTag.EscapeMarkup()}");
+        }
         InteractionService.DisplayMarkupLine($"[bold]{DescribeCommandStrings.SlicesLabel.EscapeMarkup()}[/] {groups}");
 
         var table = new Table();

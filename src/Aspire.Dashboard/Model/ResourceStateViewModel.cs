@@ -149,7 +149,10 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
                 ? resource.TryGetResolvedWaitingForDependencies(allResources, out var dependencies)
                 : resource.TryGetWaitingForDependencies(out dependencies))
             {
-                return loc.GetString(nameof(Columns.StateColumnResourceWaitingFor), string.Join(", ", dependencies));
+                var description = loc.GetString(nameof(Columns.StateColumnResourceWaitingFor), string.Join(", ", dependencies));
+                return resource.TryGetSliceBlockerPaths(out var paths)
+                    ? $"{description} ({string.Join("; ", paths)})"
+                    : description;
             }
 
             return loc[nameof(Columns.StateColumnResourceWaiting)];
@@ -159,6 +162,13 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
             if (GetSliceStateDescription(resource) is { } description)
             {
                 return loc.GetString(description.ResourceName, description.Group);
+            }
+
+            if (resource.Slice is { ExclusionReason: SliceExclusionReason.NotInSelectedSlice, SelectedTag: { } tag } slice)
+            {
+                return loc.GetString(slice.BuildType == SliceBuildType.Deferred
+                    ? nameof(Columns.StateColumnResourceNotInSliceTagDeferred)
+                    : nameof(Columns.StateColumnResourceNotInSliceTag), tag);
             }
 
             return loc[nameof(Columns.StateColumnResourceNotStarted)];

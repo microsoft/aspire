@@ -349,6 +349,15 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Selected slice tag:.
+        /// </summary>
+        internal static string SelectedSliceTagLabel {
+            get {
+                return ResourceManager.GetString("SelectedSliceTagLabel", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Default startup.
         /// </summary>
         internal static string StartupAutomatic {

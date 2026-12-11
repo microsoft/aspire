@@ -241,9 +241,10 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("--launch-profile")]
-    [InlineData("-lp")]
-    public async Task StartCommand_DetachedChild_PreservesOptionShapedLaunchProfileAndAppHostArguments(string launchProfileOption)
+    [InlineData("--launch-profile", false)]
+    [InlineData("-lp", false)]
+    [InlineData("--launch-profile", true)]
+    public async Task StartCommand_DetachedChild_PreservesOptionShapedLaunchProfileAndAppHostArguments(string launchProfileOption, bool useTag)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var appHostFile = CreateAppHostFile(workspace);
@@ -282,7 +283,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
             "--apphost", appHostFile.FullName,
             "--no-build",
             $"{launchProfileOption}=--no-build",
-            "--slice=--option-shaped",
+            useTag ? "--slice-tag=--option-shaped" : "--slice=--option-shaped",
             "--",
             .. expectedAppHostArguments
         ]);
@@ -290,7 +291,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
         Assert.Empty(result.Errors);
         Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, await result.InvokeAsync().DefaultTimeout());
 
-        AssertDetachedChildArguments(command, processFactory.LastArguments, "--no-build", expectedAppHostArguments);
+        AssertDetachedChildArguments(command, processFactory.LastArguments, "--no-build", expectedAppHostArguments, useTag);
     }
 
     [Fact]
@@ -727,7 +728,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
         return socketPath;
     }
 
-    private static void AssertDetachedChildArguments(RootCommand command, string[]? childArguments, string expectedLaunchProfile, string[] expectedAppHostArguments)
+    private static void AssertDetachedChildArguments(RootCommand command, string[]? childArguments, string expectedLaunchProfile, string[] expectedAppHostArguments, bool useTag)
     {
         var forwardedArguments = ExtractForwardedRunArguments(Assert.IsType<string[]>(childArguments));
         var separatorIndex = Array.IndexOf(forwardedArguments, "--");
@@ -737,13 +738,14 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
         Assert.True(separatorIndex > 0, "Expected a single child/AppHost separator.");
         Assert.True(noBuildIndex > 0, "Expected detached child arguments to include --no-build.");
         Assert.Equal(1, forwardedArguments.Count(argument => argument == "--no-build"));
-        Assert.Equal(["--no-build", $"--launch-profile={expectedLaunchProfile}", "--slice=--option-shaped", "--", .. expectedAppHostArguments], forwardedArguments[noBuildIndex..]);
+        var sliceOption = useTag ? AppHostLauncher.s_sliceTagOption : AppHostLauncher.s_sliceOption;
+        Assert.Equal(["--no-build", $"--launch-profile={expectedLaunchProfile}", $"{sliceOption.Name}=--option-shaped", "--", .. expectedAppHostArguments], forwardedArguments[noBuildIndex..]);
         Assert.DoesNotContain("--detach", forwardedArguments.Take(separatorIndex));
         var childParseResult = command.Parse(forwardedArguments);
 
         Assert.Empty(childParseResult.Errors);
         Assert.Equal(expectedLaunchProfile, childParseResult.GetValue(AppHostLauncher.s_launchProfileOption));
-        Assert.Equal("--option-shaped", childParseResult.GetValue(AppHostLauncher.s_sliceOption));
+        Assert.Equal("--option-shaped", childParseResult.GetValue(sliceOption));
         Assert.Equal(expectedAppHostArguments, childParseResult.UnmatchedTokens);
     }
 

@@ -49,6 +49,7 @@ public static class SliceExtensions
         }
 
         var definition = new SliceDefinitionResource(handle);
+        definition.Annotations.Add(NameValidationPolicyAnnotation.None);
         builder.AddResource(definition)
             .ExcludeFromManifest()
             .WithAnnotation(new HiddenAnnotation(HiddenBehavior.Always));

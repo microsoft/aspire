@@ -214,6 +214,33 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The --slice-tag option requires a non-empty tag..
+        /// </summary>
+        internal static string InvalidSliceTag {
+            get {
+                return ResourceManager.GetString("InvalidSliceTag", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Start resources in slices with the specified tag.
+        /// </summary>
+        internal static string SliceTagOptionDescription {
+            get {
+                return ResourceManager.GetString("SliceTagOptionDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Specify either --slice or --slice-tag, not both..
+        /// </summary>
+        internal static string SliceAndSliceTagMutualExclusion {
+            get {
+                return ResourceManager.GetString("SliceAndSliceTagMutualExclusion", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The --launch-profile option is not supported for {0} AppHosts..
         /// </summary>
         internal static string LaunchProfileNotSupported {

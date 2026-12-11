@@ -48,8 +48,8 @@ slice. Definitions added to the builder's configuration before
 
 ## Selecting a slice
 
-Use `--slice` with `aspire run` or `aspire start`. The option works with C#
-and polyglot AppHosts, including detached runs and AppHost watch mode.
+Use `--slice` with `aspire run` or `aspire start`. Named slices work with C# and
+polyglot AppHosts, including detached runs and AppHost watch mode.
 
 C# and polyglot AppHosts require Aspire.Hosting 17.1 or later, including 17.1
 previews. The CLI rejects an explicit selector for older AppHosts before
@@ -60,9 +60,13 @@ aspire start --apphost playground\TestShop\TestShop.AppHost\TestShop.AppHost.csp
 aspire run --apphost .\apphost.mts --slice basket
 ```
 
-The option overrides the AppHost's `Aspire:Slice` configuration value from
-environment variables, JSON, and launch profiles. Without the option, standard
-AppHost configuration still applies:
+In a C# AppHost, use `builder.AddSlice("catalog", catalog).WithTags("backend")`
+to tag a slice. `aspire run --slice-tag backend` selects the combined membership
+of all slices with that tag. Use one selector, not both.
+
+An explicit CLI selector takes precedence over `Aspire:Slice` and `Aspire:SliceTag`
+defaults from environment variables, JSON, and launch profiles. Without a CLI
+selector, standard AppHost configuration still applies:
 
 ```powershell
 $env:Aspire__Slice = "catalog"
@@ -90,14 +94,14 @@ integration actually initialized.
 
 ### Membership, inheritance, and overrides
 
-Structural children (`IResourceWithParent`) without their own slices inherit their
-parent's effective memberships, including through multiple levels. A child's own
-slices replace that inherited default. `WithParentRelationship` display links,
-references, waits, and connection-string redirects do not provide membership or
-select dependencies. Use `WithSlices` for resources shared by multiple slices.
+Structural children (`IResourceWithParent`) inherit their parents' slice memberships,
+including through multiple levels. A child's own slices add to that membership.
+`WithParentRelationship` display links, references, waits, and connection-string
+redirects do not provide membership or select dependencies. Use `WithSlices` for
+resources shared by multiple slices.
 
 For example, `catalogdb` inherits both slices from its PostgreSQL server, while
-`operationsdb` declares its own slice and replaces the inherited default:
+`operationsdb` also belongs to `operations`:
 
 ```csharp
 var postgres = builder.AddPostgres("postgres").WithSlices("catalog", "frontend");
@@ -105,11 +109,8 @@ var catalogDb = postgres.AddDatabase("catalogdb");
 var operationsDb = postgres.AddDatabase("operationsdb").WithSlices("operations");
 ```
 
-The same lookup is recursive. A structural child below `catalogdb` with no direct
-membership also resolves to `postgres`. A child below `operationsdb` resolves to the
-nearer `operationsdb` declaration instead. This does not start or select `postgres`
-if it is omitted: a selected resource that requires either database still requires
-its server to be selected and automatically startable.
+This does not select `postgres` when only `operations` is selected. A selected
+resource that requires `operationsdb` waits for `postgres` to start.
 
 Membership can describe more than one useful run without making a resource automatic:
 
@@ -126,13 +127,14 @@ var diagnostics = builder.AddExecutable("diagnostics", "dotnet", ".")
 in both slices. Its memberships are available to discovery tools, but selecting either
 slice does not start it or its dependencies.
 
-Before startup, Aspire validates required, declaratively recorded local dependencies
+Before startup, Aspire finds required, declaratively recorded local dependencies
 of automatically starting resources, including transitive dependencies. These include
 reference relationships, `WaitFor`, `WaitForStart`, `WaitForCompletion`, and
 connection-string redirects. If a required local dependency would not start
-automatically, startup fails with the full dependency path from the automatically
-starting resource to the blocked resource. The path identifies reference, wait,
-connection-string redirect, and passive-child lifetime-owner hops. This includes
+automatically, the dependent resource stays in **Waiting**. Start the dependency
+manually and the dependent resumes automatically once its wait is satisfied.
+Aspire records the dependency path, including references, waits, connection-string
+redirects, and passive-child lifetime owners. This includes
 dependencies marked with `WithExplicitStart`, even if they belong to the slice.
 Parameters, connection-string resources, external services, and standalone resources
 without a lifetime are not local execution dependencies. Cloud resources initialized
@@ -143,24 +145,23 @@ startup. A `WaitForCompletion` on a resource without a lifetime is ignored. `Wai
 and `WaitForStart` can still add a separate wait for its parent.
 
 For example, if `frontend` references `database` and waits for its excluded
-`server`, the error identifies the full path and the wait:
+`server`, the dependency path is:
 
 ```text
-Resource 'frontend' requires local resource 'server' (the lifetime owner of 'database'), which is not included in slice 'frontend'. Dependency path: frontend -> database -> server. Edges: frontend --reference--> database; database --lifetime owner--> server. Add 'server' to slice 'frontend'. The wait from 'frontend' to 'server' requires automatic startup.
+frontend --reference--> database --lifetime owner--> server
 ```
 
-Add required dependencies to the slice; they are not added automatically.
+Add required dependencies to the slice if you want them to start automatically.
 `WithReference` does not imply a readiness wait: use `WaitFor` when the dependent
 must wait for readiness. If a dependency is genuinely optional at startup, use
 `WithOptionalSliceReference(dependency)` on the dependent resource. This
-marks the reference optional for slice validation; it does not remove a
+marks the reference optional for slice startup; it does not remove a
 separate `WaitFor` or make the application able to run without the dependency.
 
-Preflight does not execute `WithEnvironment` or `WithArgs` callbacks. Declarative
-arguments passed to `AddExecutable` or `WithArgs` record their references. A
-dependency used only inside a callback must also be declared with
-`WithReferenceRelationship` to be validated. The guarantee covers declared model
-dependencies, not arbitrary callback code.
+Dependency discovery does not execute `WithEnvironment` or `WithArgs` callbacks.
+Declarative arguments passed to `AddExecutable` or `WithArgs` record their references.
+If a callback uses a dependency the model doesn't otherwise record, declare it with
+`WithReferenceRelationship` so Aspire knows to wait for it.
 
 After startup, manual Start and Restart use the ordinary resource lifecycle. They
 do not enforce the slice or automatically start dependencies. Start those
@@ -182,8 +183,8 @@ Coordinated builds: initial: (none); eager for persistent resources: (none); sha
 ```
 
 The summary reports decisions, not dependency activation. A required dependency that
-is missing from the slice still fails preflight instead of moving into the eligible
-list. Effective-persistent projects and compatible registrations that share one
+is missing from the slice stays excluded; the selected resource waits for it.
+Effective-persistent projects and compatible registrations that share one
 physical project identity can appear in the initial build list even when one resource
 is excluded. Legacy AppHost project references can also build eagerly outside the
 coordinated plan.
@@ -385,8 +386,8 @@ builder.AddDotnetProject("frontend", "../Frontend/Frontend.csproj")
 ```
 
 This relationship does not wait for readiness. Add `.WaitFor(backend)` if needed.
-If `backend` is instead assigned only to another slice, selecting `frontend`
-fails preflight rather than starting it implicitly.
+If `backend` is instead assigned only to another slice, `frontend` waits for it
+rather than starting it implicitly.
 
 ### Try the eager exceptions
 

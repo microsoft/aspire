@@ -665,28 +665,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 launchSettingsEnvVars["DcpPublisher__RandomizePorts"] = "true";
             }
             await _appHostConfigurationProjector.ApplyEnvironmentVariablesAsync(launchSettingsEnvVars, directory, cancellationToken);
-            // Slice selection belongs to the managed model, not the guest client process.
-            // Apply the explicit CLI option last so it overrides JSON and profile configuration.
-            if (context.Slice is { } slice)
-            {
-                foreach (var key in launchSettingsEnvVars.Keys
-                    .Where(AppHostServerEnvironment.IsSliceVariable)
-                    .ToArray())
-                {
-                    launchSettingsEnvVars.Remove(key);
-                }
-                launchSettingsEnvVars[AppHostServerEnvironment.SliceVariableName] = slice;
-            }
-            if (context.SliceTag is { } sliceTag)
-            {
-                foreach (var key in launchSettingsEnvVars.Keys
-                    .Where(AppHostServerEnvironment.IsSliceVariable)
-                    .ToArray())
-                {
-                    launchSettingsEnvVars.Remove(key);
-                }
-                launchSettingsEnvVars[AppHostServerEnvironment.SliceTagVariableName] = sliceTag;
-            }
+            AppHostServerEnvironment.ApplyExplicitSlice(launchSettingsEnvVars, context);
             launchSettingsEnvVars[KnownConfigNames.DcpWorkloadId] = AppHostWorkloadId.Create(appHostFile);
             if (appHostServerProject is NativeAppHostServerProject)
             {

@@ -90,7 +90,7 @@ internal sealed class AppHostLauncher(
     };
     internal static readonly Option<string?> s_sliceTagOption = new("--slice-tag")
     {
-        Description = "Selects slices with the specified tag."
+        Description = SharedCommandStrings.SliceTagOptionDescription
     };
 
     /// <summary>
@@ -110,13 +110,18 @@ internal sealed class AppHostLauncher(
             if (result.GetResult(s_sliceOption) is { Tokens.Count: > 0 } &&
                 result.GetResult(s_sliceTagOption) is { Tokens.Count: > 0 })
             {
-                result.AddError("--slice and --slice-tag cannot be combined.");
+                result.AddError(SharedCommandStrings.SliceAndSliceTagMutualExclusion);
             }
             if (result.GetResult(s_sliceOption) is { Tokens.Count: > 0 } optionResult &&
                 optionResult.GetValueOrDefault<string?>() is { } group &&
                 (string.IsNullOrWhiteSpace(group) || group != group.Trim() || group.Contains(',') || group.Contains(';')))
             {
                 result.AddError(SharedCommandStrings.InvalidSliceName);
+            }
+            if (result.GetResult(s_sliceTagOption) is { Tokens.Count: > 0 } tagResult &&
+                tagResult.GetValueOrDefault<string?>() is { } tag && string.IsNullOrWhiteSpace(tag))
+            {
+                result.AddError(SharedCommandStrings.InvalidSliceTag);
             }
         });
     }

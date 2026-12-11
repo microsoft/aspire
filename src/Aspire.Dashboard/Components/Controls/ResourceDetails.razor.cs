@@ -146,6 +146,11 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
             _displayedResourcePropertyViewModels.Clear();
             foreach (var property in _resource.Properties.Values)
             {
+                if (property.Name is KnownProperties.Resource.SliceBlockedBy or KnownProperties.Resource.SliceBlockedByReason or KnownProperties.Resource.SliceBlockedByPath)
+                {
+                    continue;
+                }
+
                 var displayedProperty = property;
 
                 // An unresolved secret parameter has no value to hide, so keep the placeholder visible

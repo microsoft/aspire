@@ -24,20 +24,14 @@ public class SliceDependencyOwnershipTests
         {
             database.WithSlices("frontend");
         }
-        builder.AddExecutable("frontend", "unused", ".")
+        var frontend = builder.AddExecutable("frontend", "unused", ".")
             .WithSlices("frontend")
             .WithReference(database);
         await using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(
-            "Resource 'frontend' requires local resource 'server' (the lifetime owner of 'database'), " +
-            "which is not included in slice 'frontend'. Dependency path: frontend -> database -> server. " +
-            "Edges: frontend --reference--> database; database --lifetime owner--> server. Add 'server' to slice 'frontend'. " +
-            "If the reference from 'frontend' to 'database' is optional, mark it with WithOptionalSliceReference.",
-            exception.Message);
+        AssertBlockedBy(frontend.Resource, server.Resource, "frontend --reference--> database --lifetime owner--> server");
     }
 
     [Fact]
@@ -72,21 +66,14 @@ public class SliceDependencyOwnershipTests
             server.WithAnnotation(new ExcludeFromSliceSelectionAnnotation());
         }
         var database = server.AddDatabase("database");
-        builder.AddExecutable("frontend", "unused", ".")
+        var frontend = builder.AddExecutable("frontend", "unused", ".")
             .WithSlices("frontend")
             .WithReference(database);
         await using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(
-            "Resource 'frontend' requires local resource 'server' (the lifetime owner of 'database'), " +
-            "which is marked for explicit start. Dependency path: frontend -> database -> server. " +
-            "Edges: frontend --reference--> database; database --lifetime owner--> server. " +
-            "Remove explicit start from 'server' and ensure it is included in slice 'frontend'. " +
-            "If the reference from 'frontend' to 'database' is optional, mark it with WithOptionalSliceReference.",
-            exception.Message);
+        AssertBlockedBy(frontend.Resource, server.Resource, "frontend --reference--> database --lifetime owner--> server", excluded: false);
     }
 
     [Fact]
@@ -135,20 +122,14 @@ public class SliceDependencyOwnershipTests
         var server = builder.AddPostgres("server").WithSlices("frontend");
         var dependency = builder.AddExecutable("dependency", "unused", ".").WithSlices("backend");
         var database = server.AddDatabase("database").WithReferenceRelationship(dependency);
-        builder.AddExecutable("frontend", "unused", ".")
+        var frontend = builder.AddExecutable("frontend", "unused", ".")
             .WithSlices("frontend")
             .WithReference(database);
         await using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(
-            "Resource 'frontend' requires local resource 'dependency', which is not included in slice 'frontend'. " +
-            "Dependency path: frontend -> database -> dependency. Edges: frontend --reference--> database; database --reference--> dependency. " +
-            "Add 'dependency' to slice 'frontend'. " +
-            "If the reference from 'database' to 'dependency' is optional, mark it with WithOptionalSliceReference.",
-            exception.Message);
+        AssertBlockedBy(frontend.Resource, dependency.Resource, "frontend --reference--> database --reference--> dependency");
     }
 
     [Fact]
@@ -231,12 +212,9 @@ public class SliceDependencyOwnershipTests
 
         if (passive)
         {
-            var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-                () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+            await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-            Assert.Contains("local resource 'owner' (the lifetime owner of 'child')", exception.Message);
-            Assert.Contains("Dependency path: frontend -> child -> owner.", exception.Message);
-            Assert.Contains("frontend --reference--> child; child --lifetime owner--> owner", exception.Message);
+            AssertBlockedBy(frontend.Resource, owner.Resource, "frontend --reference--> child --lifetime owner--> owner");
         }
         else
         {
@@ -366,17 +344,11 @@ public class SliceDependencyOwnershipTests
             .WithReferenceRelationship(dependency);
         await using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(
-            "Resource 'child' requires local resource 'dependency', which is not included in slice 'frontend'. " +
-            "Dependency path: child -> dependency. Edges: child --reference--> dependency. " +
-            "Add 'dependency' to slice 'frontend'. " +
-            "If the reference from 'child' to 'dependency' is optional, mark it with WithOptionalSliceReference.",
-            exception.Message);
+        AssertBlockedBy(child.Resource, dependency.Resource, "child --reference--> dependency");
         Assert.False(child.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.False(dependency.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+        Assert.True(dependency.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 
     [Fact]
@@ -424,7 +396,7 @@ public class SliceDependencyOwnershipTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task WaitErrorsDoNotRecommendOptionalReferences(bool alsoReferenced)
+    public async Task BlockerPathDistinguishesAHealthWaitFromAReference(bool alsoReferenced)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         builder.Configuration["Aspire:Slice"] = "frontend";
@@ -438,38 +410,27 @@ public class SliceDependencyOwnershipTests
         }
         await using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(
-            "Resource 'frontend' requires local resource 'backend', which is not included in slice 'frontend'. " +
-            $"Dependency path: frontend -> backend. Edges: frontend --{(alsoReferenced ? "reference/wait" : "wait")}--> backend. " +
-            "Add 'backend' to slice 'frontend'. The wait from 'frontend' to 'backend' requires automatic startup.",
-            exception.Message);
+        AssertBlockedBy(frontend.Resource, backend.Resource, $"frontend --{(alsoReferenced ? "reference/health wait" : "health wait")}--> backend");
     }
 
     [Fact]
-    public async Task DatabaseReferenceWithServerWaitDoesNotRecommendOptionalReferences()
+    public async Task DatabaseReferenceAndServerWaitShareABlocker()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         builder.Configuration["Aspire:Slice"] = "frontend";
         var server = builder.AddPostgres("server").WithSlices("backend");
         var database = server.AddDatabase("database").WithSlices("frontend");
-        builder.AddExecutable("frontend", "unused", ".")
+        var frontend = builder.AddExecutable("frontend", "unused", ".")
             .WithSlices("frontend")
             .WithReference(database)
             .WaitFor(server);
         await using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(
-            "Resource 'frontend' requires local resource 'server' (the lifetime owner of 'database'), " +
-            "which is not included in slice 'frontend'. Dependency path: frontend -> database -> server. " +
-            "Edges: frontend --reference--> database; database --lifetime owner--> server. Add 'server' to slice 'frontend'. " +
-            "The wait from 'frontend' to 'server' requires automatic startup.",
-            exception.Message);
+        AssertBlockedBy(frontend.Resource, server.Resource, "frontend --reference--> database --lifetime owner--> server");
     }
 
     [Theory]
@@ -492,15 +453,9 @@ public class SliceDependencyOwnershipTests
 
         if (alsoReferenced)
         {
-            var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-                () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+            await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-            Assert.Equal(
-                "Resource 'frontend' requires local resource 'server' (the lifetime owner of 'child'), " +
-                "which is not included in slice 'frontend'. Dependency path: frontend -> child -> server. " +
-                "Edges: frontend --reference--> child; child --lifetime owner--> server. Add 'server' to slice 'frontend'. " +
-                "If the reference from 'frontend' to 'child' is optional, mark it with WithOptionalSliceReference.",
-                exception.Message);
+            AssertBlockedBy(frontend.Resource, server.Resource, "frontend --reference--> child --lifetime owner--> server");
         }
         else
         {
@@ -529,33 +484,25 @@ public class SliceDependencyOwnershipTests
         }
         await using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(
-            "Resource 'frontend' requires local resource 'server', which is not included in slice 'frontend'. " +
-            "Dependency path: frontend -> server. Edges: frontend --wait--> server. " +
-            "Add 'server' to slice 'frontend'. The wait from 'frontend' to 'server' requires automatic startup.",
-            exception.Message);
+        AssertBlockedBy(frontend.Resource, server.Resource, $"frontend --{(waitForStart ? "wait" : "health wait")}--> server");
     }
 
     [Fact]
-    public async Task RedirectErrorsDoNotRecommendOptionalReferences()
+    public async Task RedirectsContributeToTheBlockerPath()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         builder.Configuration["Aspire:Slice"] = "frontend";
         var target = builder.AddRedis("target").WithSlices("backend");
         var redirect = builder.AddRedis("redirect").WithSlices("frontend")
             .WithConnectionStringRedirection(target.Resource);
-        builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend").WithReference(redirect);
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend").WithReference(redirect);
         await using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Contains("Dependency path: frontend -> redirect -> target.", exception.Message);
-        Assert.Contains("redirect --redirect--> target", exception.Message);
-        Assert.EndsWith("The connection string redirection from 'redirect' to 'target' requires automatic startup.", exception.Message);
+        AssertBlockedBy(frontend.Resource, target.Resource, "frontend --reference--> redirect --redirect--> target");
     }
 
     [Fact]
@@ -567,23 +514,18 @@ public class SliceDependencyOwnershipTests
         var redirect = builder.AddRedis("redirect").WithSlices("frontend")
             .WithOptionalSliceReference(target)
             .WithConnectionStringRedirection(target.Resource);
-        builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend").WithReference(redirect);
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend").WithReference(redirect);
         await using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(
-            "Resource 'frontend' requires local resource 'target', which is not included in slice 'frontend'. " +
-            "Dependency path: frontend -> redirect -> target. Edges: frontend --reference--> redirect; redirect --redirect--> target. " +
-            "Add 'target' to slice 'frontend'. The connection string redirection from 'redirect' to 'target' requires automatic startup.",
-            exception.Message);
+        AssertBlockedBy(frontend.Resource, target.Resource, "frontend --reference--> redirect --redirect--> target");
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ExplicitStartErrorExplainsThatMembershipIsNotEnough(bool wait)
+    public async Task ExplicitStartBlockerIsNotReportedAsExcluded(bool wait)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         builder.Configuration["Aspire:Slice"] = "frontend";
@@ -597,22 +539,13 @@ public class SliceDependencyOwnershipTests
         }
         await using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        var edgeGuidance = wait
-            ? "The wait from 'frontend' to 'dependency' requires automatic startup."
-            : "If the reference from 'frontend' to 'dependency' is optional, mark it with WithOptionalSliceReference.";
-        Assert.Equal(
-            "Resource 'frontend' requires local resource 'dependency', which is marked for explicit start. " +
-            $"Dependency path: frontend -> dependency. Edges: frontend --{(wait ? "reference/wait" : "reference")}--> dependency. " +
-            "Remove explicit start from 'dependency' and ensure it is included in slice 'frontend'. " +
-            edgeGuidance,
-            exception.Message);
+        AssertBlockedBy(frontend.Resource, dependency.Resource, $"frontend --{(wait ? "reference/health wait" : "reference")}--> dependency", excluded: false);
     }
 
     [Fact]
-    public async Task TransitiveFailureReportsTheFullPathFromTheDependentRoot()
+    public async Task TransitiveBlockerReportsTheFullPathFromTheDependentRoot()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         builder.Configuration["Aspire:Slice"] = "frontend";
@@ -620,17 +553,14 @@ public class SliceDependencyOwnershipTests
         var api = builder.AddExecutable("api", "unused", ".")
             .WithSlices("frontend")
             .WithReferenceRelationship(database);
-        builder.AddExecutable("frontend", "unused", ".")
+        var frontend = builder.AddExecutable("frontend", "unused", ".")
             .WithSlices("frontend")
             .WithReferenceRelationship(api);
         await using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Contains("Dependency path: frontend -> api -> database.", exception.Message);
-        Assert.Contains("frontend --reference--> api", exception.Message);
-        Assert.Contains("api --reference--> database", exception.Message);
+        AssertBlockedBy(frontend.Resource, database.Resource, "frontend --reference--> api --reference--> database");
     }
 
     [Fact]
@@ -643,17 +573,14 @@ public class SliceDependencyOwnershipTests
             .WithSlices("frontend")
             .WithOptionalSliceReference(target)
             .WaitFor(target);
-        builder.AddExecutable("frontend", "unused", ".")
+        var frontend = builder.AddExecutable("frontend", "unused", ".")
             .WithSlices("frontend")
             .WithReferenceRelationship(api);
         await using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Contains("Dependency path: frontend -> api -> target.", exception.Message);
-        Assert.Contains("api --wait--> target", exception.Message);
-        Assert.EndsWith("The wait from 'api' to 'target' requires automatic startup.", exception.Message);
+        AssertBlockedBy(frontend.Resource, target.Resource, "frontend --reference--> api --health wait--> target");
     }
 
     [Fact]
@@ -666,16 +593,14 @@ public class SliceDependencyOwnershipTests
             .WithSlices("frontend")
             .WithReferenceRelationship(cache);
         var database = server.AddDatabase("database");
-        builder.AddExecutable("frontend", "unused", ".")
+        var frontend = builder.AddExecutable("frontend", "unused", ".")
             .WithSlices("frontend")
             .WithReference(database);
         await using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Contains("Dependency path: frontend -> database -> server -> cache.", exception.Message);
-        Assert.Contains("database --lifetime owner--> server", exception.Message);
+        AssertBlockedBy(frontend.Resource, cache.Resource, "frontend --reference--> database --lifetime owner--> server --reference--> cache");
     }
 
     [Fact]
@@ -690,14 +615,13 @@ public class SliceDependencyOwnershipTests
         api.WithReferenceRelationship(frontend).WithReferenceRelationship(database);
         await using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Contains("Dependency path: frontend -> api -> database.", exception.Message);
+        AssertBlockedBy(frontend.Resource, database.Resource, "frontend --reference--> api --reference--> database");
     }
 
     [Fact]
-    public async Task SharedPathsAndCycleReportTheMissingEdgeWithoutMutatingResources()
+    public async Task SharedPathsAndCycleReportTheMissingEdgeWithoutEvaluatingCallbacks()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         builder.Configuration["Aspire:Slice"] = "frontend";
@@ -725,19 +649,13 @@ public class SliceDependencyOwnershipTests
         }, requiredBy: WellKnownPipelineSteps.BeforeStart);
         await using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(
-            "Resource 'frontend' requires local resource 'missing', which is not included in slice 'frontend'. " +
-            "Dependency path: frontend -> right -> missing. Edges: frontend --reference--> right; right --reference--> missing. " +
-            "Add 'missing' to slice 'frontend'. " +
-            "If the reference from 'right' to 'missing' is optional, mark it with WithOptionalSliceReference.",
-            exception.Message);
+        AssertBlockedBy(frontend.Resource, missing.Resource, "frontend --reference--> right --reference--> missing");
         Assert.Equal(resources.Length, annotationsBefore.Count);
         for (var index = 0; index < resources.Length; index++)
         {
-            Assert.Equal(annotationsBefore[index], resources[index].Annotations.ToArray());
+            Assert.Equal(annotationsBefore[index], resources[index].Annotations.Take(annotationsBefore[index].Length));
         }
         Assert.Equal(0, argumentCallbacks);
         Assert.Equal(0, environmentCallbacks);
@@ -761,6 +679,14 @@ public class SliceDependencyOwnershipTests
             () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
 
         Assert.Contains("circular structural parent chain", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void AssertBlockedBy(IResource resource, IResource dependency, string path, bool excluded = true)
+    {
+        var blocker = Assert.Single(Assert.Single(resource.Annotations.OfType<SliceBlockAnnotation>()).Blockers);
+        Assert.Same(dependency, blocker.Resource);
+        Assert.Equal(path, blocker.Path);
+        Assert.Equal(excluded, blocker.Excluded);
     }
 
     private sealed class ChildExecutableResource(string name, IResource parent)

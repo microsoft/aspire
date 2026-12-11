@@ -91,7 +91,8 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
             var dashboardUri = await app.GetDashboardUrlAsync(cancellationTokenSource.Token);
             await using var context = await playwrightFixture.CreateContextAsync(new BrowserNewContextOptions
             {
-                BaseURL = dashboardUri.GetLeftPart(UriPartial.Authority)
+                BaseURL = dashboardUri.GetLeftPart(UriPartial.Authority),
+                Locale = CultureInfo.CurrentUICulture.Name
             });
             var page = await context.NewPageAsync();
             await page.SetViewportSizeAsync(1440, 900);
@@ -161,12 +162,19 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
             Assert.False(string.IsNullOrEmpty(firstReplicaName));
             await firstReplicaRow.Locator(".resource-row-link").ClickAsync();
             await Assertions.Expect(page.Locator("h1.resource-title")).ToHaveTextAsync(firstReplicaName);
+            await page.Locator("#tab-Overview").ClickAsync();
             await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceSlicesEffectiveMembership, FrontendGroup);
             await AssertOverviewPropertyAbsentAsync(page, Resources.Resources.ResourceSlicesInheritedFrom);
             await AssertOverviewPropertyAbsentAsync(page, Resources.Resources.ResourceSlicesExplicitStart);
 
             var statusGroup = page.Locator("[aria-labelledby='overview-status-title'] .slice-value").First;
-            var propertiesGroup = page.Locator("[aria-labelledby='overview-properties-title'] .slice-value").First;
+            var propertiesCard = page.Locator("[aria-labelledby='overview-properties-title']");
+            var expandProperties = propertiesCard.Locator(".overview-show-more[aria-expanded='false']");
+            if (await expandProperties.IsVisibleAsync())
+            {
+                await expandProperties.ClickAsync();
+            }
+            var propertiesGroup = propertiesCard.Locator(".slice-value").First;
             const string visibleMembers = "frontend-child, frontend-replica";
             await Assertions.Expect(statusGroup).ToHaveAttributeAsync("data-tooltip", visibleMembers);
             await Assertions.Expect(propertiesGroup).ToHaveAttributeAsync("data-tooltip", visibleMembers);
@@ -182,14 +190,16 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
             await Assertions.Expect(tooltip).ToHaveTextAsync(visibleMembers);
             await page.ScreenshotAsync(new() { Path = Path.Combine(AppContext.BaseDirectory, "slices-overview.png"), FullPage = true });
 
-            var viewOptions = page.GetByRole(AriaRole.Button, new() { Name = Resources.Resources.ResourcesChangeViewOptions, Exact = true });
-            await viewOptions.ClickAsync();
-            await page.GetByRole(AriaRole.Menuitem, new() { Name = Resources.ControlsStrings.ShowHiddenResources, Exact = true }).ClickAsync();
+            var showHidden = filter.GetByRole(AriaRole.Checkbox, new() { Name = Resources.ControlsStrings.ShowHiddenResources, Exact = true });
+            await filterTrigger.ClickAsync();
+            await showHidden.CheckAsync();
+            await filterTrigger.ClickAsync();
             const string allMembers = "frontend-child, frontend-replica, frontend-replica-rebuilder";
             await Assertions.Expect(statusGroup).ToHaveAttributeAsync("data-tooltip", allMembers);
             await Assertions.Expect(propertiesGroup).ToHaveAttributeAsync("data-tooltip", allMembers);
-            await viewOptions.ClickAsync();
-            await page.GetByRole(AriaRole.Menuitem, new() { Name = Resources.ControlsStrings.ShowHiddenResources, Exact = true }).ClickAsync();
+            await filterTrigger.ClickAsync();
+            await showHidden.UncheckAsync();
+            await filterTrigger.ClickAsync();
             await Assertions.Expect(statusGroup).ToHaveAttributeAsync("data-tooltip", visibleMembers);
 
             await OpenResourceAsync(page, ChildResourceName);
@@ -220,10 +230,7 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
             var stateDetails = page.Locator("[aria-labelledby='overview-status-title'] .slice-value").First;
             await Assertions.Expect(stateDetails).ToHaveTextAsync(FrontendGroup);
             await Assertions.Expect(stateDetails).ToHaveAttributeAsync("data-tooltip", visibleMembers);
-            await stateDetails.FocusAsync();
-            await Assertions.Expect(tooltip).ToHaveTextAsync(visibleMembers);
-            await stateDetails.HoverAsync();
-            await Assertions.Expect(tooltip).ToHaveTextAsync(visibleMembers);
+            await Assertions.Expect(stateDetails).ToHaveAccessibleDescriptionAsync(visibleMembers);
 
             await OpenResourceAsync(page, ChildResourceName);
             await filterTrigger.ClickAsync();
@@ -316,23 +323,24 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
         await Assertions.Expect(row).ToHaveCountAsync(1);
         await row.Locator(".resource-row-link").ClickAsync();
         await Assertions.Expect(page.Locator("h1.resource-title")).ToHaveTextAsync(resourceName);
+        await page.Locator("#tab-Overview").ClickAsync();
     }
 
     private static async Task AssertOverviewPropertyAsync(IPage page, string label, string expectedValue)
     {
-        var properties = page.Locator(".overview-properties");
-        var propertyLabel = properties.Locator("dt")
-            .Filter(new() { HasTextRegex = new Regex($"^{Regex.Escape(label)}$") });
-        await Assertions.Expect(propertyLabel).ToHaveCountAsync(1);
-        await Assertions.Expect(propertyLabel.Locator("xpath=following-sibling::dd[1]")).ToHaveTextAsync(expectedValue);
+        var property = GetOverviewProperty(page, label);
+        await Assertions.Expect(property.GetByText(expectedValue, new() { Exact = true })).ToBeVisibleAsync();
     }
 
     private static async Task AssertOverviewPropertyAbsentAsync(IPage page, string label)
     {
-        var propertyLabel = page.Locator(".overview-properties dt")
-            .Filter(new() { HasTextRegex = new Regex($"^{Regex.Escape(label)}$") });
-        await Assertions.Expect(propertyLabel).ToHaveCountAsync(0);
+        await Assertions.Expect(GetOverviewProperty(page, label)).ToHaveCountAsync(0);
     }
+
+    private static ILocator GetOverviewProperty(IPage page, string label) =>
+        page.Locator("[aria-labelledby='overview-status-title']")
+            .GetByText(label, new() { Exact = true })
+            .Locator("xpath=ancestor::tr[1]");
 
     private static void CopyFixtureToWorkspace(string workspacePath)
     {

@@ -28,12 +28,16 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
     private string[]? _slices;
     private GetSlicesResponse? _information;
     private string? _selectedTag;
+    private IReadOnlySet<IResource>? _selectedMembers;
 
-    internal void CaptureSelection(IEnumerable<IResource> resources, string? selectedSlice, IEnumerable<string> slices, string? selectedTag = null)
+    private bool HasSelection => _selectedSlice is not null || _selectedTag is not null;
+
+    internal void CaptureSelection(IEnumerable<IResource> resources, SliceSelection selection)
     {
-        _selectedSlice = selectedSlice;
-        _selectedTag = selectedTag;
-        _slices = SortSlices(slices);
+        _selectedSlice = selection.Name;
+        _selectedTag = selection.Tag;
+        _selectedMembers = selection.Members;
+        _slices = SortSlices(selection.DefinedNames);
         _selection.Clear();
         foreach (var resource in resources)
         {
@@ -41,21 +45,22 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
         }
     }
 
-    internal void ValidateBuildSelection(string? selectedSlice, Func<IResource, bool> hasUserExplicitStart)
+    internal void ValidateBuildSelection(SliceSelection selection, Func<IResource, bool> hasUserExplicitStart)
     {
         if (_builds.Count == 0)
         {
             return;
         }
 
-        if (!StringComparer.OrdinalIgnoreCase.Equals(_selectedSlice, selectedSlice))
+        if (!StringComparer.OrdinalIgnoreCase.Equals(_selectedSlice, selection.Name) ||
+            !StringComparer.OrdinalIgnoreCase.Equals(_selectedTag, selection.Tag))
         {
             throw new DistributedApplicationException(
                 "The slice selection changed after the coordinated .NET build plan was materialized. " +
-                "Set Aspire:Slice before the before-start pipeline runs.");
+                "Set Aspire:Slice or Aspire:SliceTag before the before-start pipeline runs.");
         }
 
-        if (selectedSlice is null)
+        if (!HasSelection)
         {
             return;
         }
@@ -70,7 +75,7 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
             var excludedFromSelection = resource.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>();
             var exclusionReason = excludedFromSelection
                 ? SliceExclusionReason.ExemptFromSelection
-                : !SliceResolver.IsMember(resource, selectedSlice)
+                : !selection.Members.Contains(resource)
                     ? SliceExclusionReason.NotInSelectedSlice
                     : SliceExclusionReason.None;
             if (previous.ExplicitStart != hasUserExplicitStart(resource) ||
@@ -99,7 +104,7 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
             ExplicitStart: !_generatedBuilds.Contains(resource) && resource.HasAnnotationOfType<ExplicitStartupAnnotation>(),
             ExclusionReason: excludedFromSelection
                 ? SliceExclusionReason.ExemptFromSelection
-                : _selectedSlice is not null && !slices.Contains(_selectedSlice, StringComparer.OrdinalIgnoreCase)
+                : HasSelection && _selectedMembers?.Contains(resource) != true
                     ? SliceExclusionReason.NotInSelectedSlice
                     : SliceExclusionReason.None));
     }
@@ -117,7 +122,7 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
         {
             null => SliceBuildType.Pending,
             false => SliceBuildType.Deferred,
-            true when _selectedSlice is not null && (selection.ExplicitStart || selection.ExclusionReason == SliceExclusionReason.NotInSelectedSlice) =>
+            true when HasSelection && (selection.ExplicitStart || selection.ExclusionReason == SliceExclusionReason.NotInSelectedSlice) =>
                 hasPersistentLifetime ? SliceBuildType.InitialPersistent : SliceBuildType.InitialShared,
             true => SliceBuildType.Initial
         };
@@ -171,7 +176,7 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
             Resources = resources
         };
 
-        if (_selectedSlice is not null)
+        if (HasSelection)
         {
             var localResources = model.Resources
                 .Where(SliceService.IsLocalExecutionResource)
@@ -182,7 +187,7 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
                 .ToArray();
             logger.LogInformation(
                 "Slice '{Slice}' (visible resources): eligible for automatic startup: {Eligible}; excluded by slice: {Excluded}; explicit start: {Explicit}.",
-                _selectedSlice,
+                _selectedSlice ?? _selectedTag,
                 FormatNames(localResources.Where(resource => !resource.ExplicitStart && resource.ExclusionReason != SliceExclusionReason.NotInSelectedSlice &&
                     resource.BuildType is not SliceBuildType.Deferred)),
                 FormatNames(localResources.Where(resource => resource.ExclusionReason == SliceExclusionReason.NotInSelectedSlice)),

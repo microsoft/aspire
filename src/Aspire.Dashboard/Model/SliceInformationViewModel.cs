@@ -49,7 +49,10 @@ public sealed class SliceInformationViewModel
                 resource.HasInheritedFrom ? resource.InheritedFrom : null,
                 resource.ExplicitStart,
                 resource.ExclusionReason,
-                resource.BuildType);
+                resource.BuildType)
+            {
+                SelectedTag = selectedTag
+            };
         }
         foreach (var item in information.SliceMetadata)
         {
@@ -197,7 +200,10 @@ internal sealed record ResourceSliceViewModel(
     string? InheritedFrom,
     bool ExplicitStart,
     SliceExclusionReason ExclusionReason,
-    SliceBuildType BuildType);
+    SliceBuildType BuildType)
+{
+    internal string? SelectedTag { get; init; }
+}
 
 internal static class SliceDisplayHelpers
 {

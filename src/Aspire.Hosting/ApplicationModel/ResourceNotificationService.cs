@@ -672,13 +672,22 @@ public class ResourceNotificationService : IDisposable
         // Resources with no instances managed by Aspire do not "start" from Aspire's perspective, 
         // so they are always allowed to transition to Waiting if they are waiting on dependencies.
         var allowNotStarted = !resource.HasAnnotationOfType<ExplicitStartupAnnotation>() || !resource.TryGetInstances(out _);
+        var blockers = resource.TryGetLastAnnotation<SliceBlockAnnotation>(out var annotation)
+            ? annotation.Blockers.Where(blocker => blocker.Resource.GetResolvedResourceNames().Any(name =>
+                waitingFor.Contains(name, StringComparers.ResourceName))).ToArray()
+            : [];
 
         return PublishUpdateAsync(resource, s =>
             CanTransitionToWaiting(s.State?.Text, allowNotStarted)
                 ? s with
                 {
                     State = KnownResourceStates.Waiting,
-                    Properties = s.Properties.SetResourceProperty(KnownProperties.Resource.WaitingFor, waitingFor)
+                    Properties = blockers.Length > 0
+                        ? s.Properties.SetResourceProperty(KnownProperties.Resource.WaitingFor, waitingFor)
+                            .SetResourceProperty(KnownProperties.Resource.SliceBlockedBy, blockers.Select(blocker => blocker.Resource.Name).ToArray())
+                            .SetResourceProperty(KnownProperties.Resource.SliceBlockedByReason, blockers.Select(blocker => blocker.Excluded ? "not-in-slice" : "explicit-start").ToArray())
+                            .SetResourceProperty(KnownProperties.Resource.SliceBlockedByPath, blockers.Select(blocker => blocker.Path).ToArray())
+                        : ClearSliceBlockerProperties(s.Properties).SetResourceProperty(KnownProperties.Resource.WaitingFor, waitingFor)
                 }
                 : s);
     }
@@ -694,9 +703,14 @@ public class ResourceNotificationService : IDisposable
     {
         return PublishUpdateAsync(resource, s => s with
         {
-            Properties = s.Properties.RemoveResourceProperty(KnownProperties.Resource.WaitingFor)
+            Properties = ClearSliceBlockerProperties(s.Properties).RemoveResourceProperty(KnownProperties.Resource.WaitingFor)
         });
     }
+
+    private static ImmutableArray<ResourcePropertySnapshot> ClearSliceBlockerProperties(ImmutableArray<ResourcePropertySnapshot> properties) =>
+        properties.RemoveResourceProperty(KnownProperties.Resource.SliceBlockedBy)
+            .RemoveResourceProperty(KnownProperties.Resource.SliceBlockedByReason)
+            .RemoveResourceProperty(KnownProperties.Resource.SliceBlockedByPath);
 
     /// <summary>
     /// Waits until a resource satisfies the specified predicate.
@@ -954,7 +968,7 @@ public class ResourceNotificationService : IDisposable
             {
                 newState = newState with
                 {
-                    Properties = newState.Properties.RemoveResourceProperty(KnownProperties.Resource.WaitingFor)
+                    Properties = ClearSliceBlockerProperties(newState.Properties).RemoveResourceProperty(KnownProperties.Resource.WaitingFor)
                 };
             }
 

@@ -35,23 +35,19 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
             .WithReference(blobs);
         await using var app = builder.Build();
 
+        await ExecuteBeforeStartHooksAsync(app, TestContext.Current.CancellationToken);
+
         if (useEmulator)
         {
-            var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-                () => ExecuteBeforeStartHooksAsync(app, TestContext.Current.CancellationToken));
-            Assert.Equal(
-                "Resource 'frontend' requires local resource 'storage' (the lifetime owner of 'blobs'), " +
-                "which is not included in slice 'frontend'. Dependency path: frontend -> blobs -> storage. " +
-                "Edges: frontend --reference--> blobs; blobs --lifetime owner--> storage. " +
-                "Add 'storage' to slice 'frontend'. " +
-                "If the reference from 'frontend' to 'blobs' is optional, mark it with WithOptionalSliceReference.",
-                exception.Message);
+            var wait = Assert.Single(frontend.Resource.Annotations.OfType<WaitAnnotation>());
+            Assert.Same(storage.Resource, wait.Resource);
+            Assert.Equal(WaitType.WaitUntilStarted, wait.WaitType);
         }
         else
         {
-            await ExecuteBeforeStartHooksAsync(app, TestContext.Current.CancellationToken);
-            Assert.False(frontend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+            Assert.Empty(frontend.Resource.Annotations.OfType<WaitAnnotation>());
         }
+        Assert.False(frontend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 
     [Theory]

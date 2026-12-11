@@ -1549,16 +1549,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         var isSingleFileAppHost = !IsProjectFile(effectiveAppHostFile);
 
         var env = new Dictionary<string, string>(context.EnvironmentVariables);
-        if (context.Slice is { } slice)
-        {
-            env["Aspire__Slice"] = slice;
-            env.Remove("Aspire__SliceTag");
-        }
-        if (context.SliceTag is { } sliceTag)
-        {
-            env["Aspire__SliceTag"] = sliceTag;
-            env.Remove("Aspire__Slice");
-        }
+        AppHostServerEnvironment.ApplyExplicitSlice(env, context);
 
         // Handle isolated mode - randomize ports and isolate user secrets
         string? isolatedUserSecretsId = null;
@@ -1837,10 +1828,11 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
             // Older Hosting ignores the selector and would start the full application. Check before
             // either launch path can create a process, including when the AppHost build was skipped.
-            if (context.Slice is not null && !VersionHelper.SupportsSlices(compatibilityCheck.AspireHostingVersion))
+            if ((context.Slice is not null || context.SliceTag is not null) &&
+                !VersionHelper.SupportsSlices(compatibilityCheck.AspireHostingVersion))
             {
                 _interactionService.DisplayError(string.Format(System.Globalization.CultureInfo.CurrentCulture,
-                    ErrorStrings.AppHostIncompatibleWithCli, "--slice"));
+                    ErrorStrings.AppHostIncompatibleWithCli, context.Slice is not null ? "--slice" : "--slice-tag"));
                 context.BuildCompletionSource?.TrySetResult(false);
                 return (CliExitCodes.FailedToDotnetRunAppHost, builtByCli, deferBuildCompletion);
             }

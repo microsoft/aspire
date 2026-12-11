@@ -1531,6 +1531,7 @@ internal sealed class RunCommand : BaseCommand
         var noBuild = parseResult.GetValue(s_noBuildOption);
         var launchProfile = parseResult.GetValue(AppHostLauncher.s_launchProfileOption);
         var slice = parseResult.GetValue(AppHostLauncher.s_sliceOption);
+        var sliceTag = parseResult.GetValue(AppHostLauncher.s_sliceTagOption);
         var waitForDebugger = parseResult.GetValue(RootCommand.WaitForDebuggerOption);
         var globalArgs = RootCommand.GetChildProcessArgs(parseResult);
         var appHostArgs = parseResult.UnmatchedTokens;
@@ -1553,6 +1554,10 @@ internal sealed class RunCommand : BaseCommand
         if (slice is not null)
         {
             additionalArgs.Add($"{AppHostLauncher.s_sliceOption.Name}={slice}");
+        }
+        if (sliceTag is not null)
+        {
+            additionalArgs.Add($"{AppHostLauncher.s_sliceTagOption.Name}={sliceTag}");
         }
 
         if (appHostArgs.Count > 0)

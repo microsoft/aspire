@@ -603,6 +603,9 @@ internal static partial class DotnetProjectBuildCoordinator
                     // Group membership and dependencies can change in later final actions.
                     // Keep the existing timing for AppHosts that do not use slices.
                     if (builder.Configuration.GetSection("Aspire:Slice").Exists() ||
+                        builder.Configuration.GetSection("Aspire:SliceTag").Exists() ||
+                        builder.Configuration.GetSection("Aspire:CliSlice").Exists() ||
+                        builder.Configuration.GetSection("Aspire:CliSliceTag").Exists() ||
                         builder.Configuration.GetSection("Aspire:Slices").Exists() ||
                         stepContext.Model.Resources.Any(resource => resource.HasAnnotationOfType<SliceAnnotation>()))
                     {
@@ -1156,7 +1159,10 @@ internal static partial class DotnetProjectBuildCoordinator
                 }
 
                 ValidateBuildEntries(buildEntries);
-                var hasSelectedSlice = !string.IsNullOrEmpty(_builder.Configuration["Aspire:Slice"]);
+                var hasSelectedSlice = !string.IsNullOrEmpty(_builder.Configuration["Aspire:Slice"]) ||
+                    !string.IsNullOrEmpty(_builder.Configuration["Aspire:SliceTag"]) ||
+                    !string.IsNullOrEmpty(_builder.Configuration["Aspire:CliSlice"]) ||
+                    !string.IsNullOrEmpty(_builder.Configuration["Aspire:CliSliceTag"]);
                 var initialBuildEntries = GetInitialBuildEntries(buildEntries, hasSelectedSlice);
                 var initialBuildRegistrations = initialBuildEntries
                     .Select(entry => entry.Registration)

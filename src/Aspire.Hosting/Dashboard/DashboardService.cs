@@ -91,7 +91,7 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
             slices.SelectedTag = metadata.SelectedTag;
         }
         slices.Slices.AddRange(metadata.Slices);
-        foreach (var metadataItem in metadata.SliceMetadata)
+        foreach (var metadataItem in metadata.SliceMetadata ?? [])
         {
             var item = new SliceMetadata
             {

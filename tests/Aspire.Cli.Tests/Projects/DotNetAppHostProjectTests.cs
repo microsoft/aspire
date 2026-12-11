@@ -1327,13 +1327,13 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             Assert.Equal(appHostCommand.FullName, command);
             Assert.Equal("e2e", options.LaunchProfile);
             Assert.Equal(["--from-profile", "E2E"], args);
-            Assert.Equal(slice is null ? null : "catalog", env!.TryGetValue("Aspire__Slice", out var sliceValue) ? sliceValue : null);
             Assert.NotNull(env);
             Assert.Equal("e2e", env!["DOTNET_LAUNCH_PROFILE"]);
             Assert.Equal("http://localhost:16000", env[KnownAspNetCoreConfigNames.Urls]);
             Assert.Equal("from-context", env["SELECTED_PROFILE"]);
             Assert.Equal("E2E", env["PROFILE_ONLY"]);
-            Assert.Equal("basket", env["Aspire__Slice"]);
+            Assert.Equal(slice ?? "basket", env["Aspire__Slice"]);
+            Assert.Equal(slice, env.TryGetValue("Aspire__CliSlice", out var explicitSlice) ? explicitSlice : null);
             return Task.FromResult(125);
         };
 
@@ -1806,17 +1806,19 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     }
 
     [Theory]
-    [InlineData("9.2.0", "catalog", false, false, false)]
-    [InlineData("13.6.0", "catalog", false, true, false)]
-    [InlineData("17.0.0", "catalog", true, false, false)]
-    [InlineData("17.0.0", "catalog", false, true, false)]
-    [InlineData("17.1.0-preview.1", "catalog", false, false, true)]
-    [InlineData("17.1.0-preview.1", "catalog", true, false, true)]
-    [InlineData("17.1.0", "catalog", false, true, true)]
-    [InlineData("13.6.0", null, false, false, true)]
-    [InlineData("13.6.0", null, true, true, true)]
+    [InlineData("9.2.0", "catalog", null, false, false, false)]
+    [InlineData("13.6.0", "catalog", null, false, true, false)]
+    [InlineData("17.0.0", "catalog", null, true, false, false)]
+    [InlineData("17.0.0", "catalog", null, false, true, false)]
+    [InlineData("17.1.0-preview.1", "catalog", null, false, false, true)]
+    [InlineData("17.1.0-preview.1", "catalog", null, true, false, true)]
+    [InlineData("17.1.0", "catalog", null, false, true, true)]
+    [InlineData("13.6.0", null, null, false, false, true)]
+    [InlineData("13.6.0", null, null, true, true, true)]
+    [InlineData("17.0.0", null, "backend", false, true, false)]
+    [InlineData("17.1.0", null, "backend", false, true, true)]
     public async Task RunAsync_SliceRejectsUnsupportedHostingBeforeStartingAppHost(
-        string hostingVersion, string? slice, bool watch, bool noBuild, bool expectedSuccess)
+        string hostingVersion, string? slice, string? sliceTag, bool watch, bool noBuild, bool expectedSuccess)
     {
         var appHostFile = CreateProjectAppHost();
         var appHostCommand = CreateBuiltAppHostCommand("AppHost");
@@ -1863,6 +1865,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         {
             AppHostFile = appHostFile,
             Slice = slice,
+            SliceTag = sliceTag,
             NoBuild = noBuild,
             BuildCompletionSource = buildCompletion,
             WorkingDirectory = _workspace.WorkspaceRoot
@@ -1920,6 +1923,8 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
                 ? ["--UserOption=true"]
                 : [], args);
             Assert.Equal("catalog", env!["Aspire__Slice"]);
+            Assert.Equal("catalog", env["Aspire__CliSlice"]);
+            Assert.Empty(env["Aspire__CliSliceTag"]);
             return Task.FromResult(0);
         };
 

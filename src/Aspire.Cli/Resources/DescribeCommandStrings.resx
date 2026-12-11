@@ -135,6 +135,9 @@
   <data name="SelectedSliceLabel" xml:space="preserve">
     <value>Selected slice:</value>
   </data>
+  <data name="SelectedSliceTagLabel" xml:space="preserve">
+    <value>Selected slice tag:</value>
+  </data>
   <data name="SlicesLabel" xml:space="preserve">
     <value>Slices:</value>
   </data>

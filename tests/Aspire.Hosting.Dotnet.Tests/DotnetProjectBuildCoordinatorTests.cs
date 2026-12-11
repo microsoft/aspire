@@ -80,19 +80,21 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         AssertBuildDependency(second.Resource, build);
     }
 
-    [Fact]
-    public async Task SliceMetadataReportsActualCoordinatedBuildDecisions()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SliceMetadataReportsActualCoordinatedBuildDecisions(bool selectByTag)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
-        builder.Configuration["Aspire:Slice"] = "selected";
+        builder.Configuration[selectByTag ? "Aspire:SliceTag" : "Aspire:Slice"] = "selected";
         var sharedPath = CreateProject(workspace.Path, "Shared", "Shared.csproj");
         var deferredPath = CreateProject(workspace.Path, "Deferred", "Deferred.csproj");
         var persistentPath = CreateProject(workspace.Path, "Persistent", "Persistent.csproj");
-        builder.AddDotnetProject("selected", sharedPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("selected");
+        var selected = builder.AddDotnetProject("selected", sharedPath, options => options.ExcludeLaunchProfile = true);
+        builder.AddSlice("selected", selected).WithTags("selected");
         builder.AddDotnetProject("shared", sharedPath, options => options.ExcludeLaunchProfile = true)
             .WithSlices("other");
         builder.AddDotnetProject("deferred", deferredPath, options => options.ExcludeLaunchProfile = true)

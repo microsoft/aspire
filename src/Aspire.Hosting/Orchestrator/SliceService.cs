@@ -16,6 +16,8 @@ internal sealed class SliceService(
 {
     private readonly Dictionary<IResource, ExplicitStartupAnnotation> _selectionAnnotations =
         new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<IResource, List<IResourceAnnotation>> _dependencyAnnotations =
+        new(ReferenceEqualityComparer.Instance);
 
     public void Configure(DistributedApplicationModel model)
     {
@@ -25,17 +27,13 @@ internal sealed class SliceService(
         }
 
         var selection = SliceResolver.Resolve(model.Resources, configuration);
-        metadata.ValidateBuildSelection(selection.Name, HasUserExplicitStart);
-        if (selection.Name is { } selectedSlice)
-        {
-            ValidateSelectedSliceDependencies(model.Resources, selectedSlice, selection.Members);
-        }
-
+        metadata.ValidateBuildSelection(selection, HasUserExplicitStart);
         ClearSelectionAnnotations();
+        ClearDependencyAnnotations();
         // Keep user-requested explicit start distinct from the annotation applied by selection.
-        metadata.CaptureSelection(model.Resources, selection.Name, selection.DefinedNames, selection.Tag);
+        metadata.CaptureSelection(model.Resources, selection);
 
-        if (selection.Name is null)
+        if (selection.Name is null && selection.Tag is null)
         {
             return;
         }
@@ -51,6 +49,8 @@ internal sealed class SliceService(
                 _selectionAnnotations.Add(resource, annotation);
             }
         }
+
+        AddSliceDependencyWaits(model.Resources, selection.Members);
     }
 
     private void ClearSelectionAnnotations()
@@ -70,126 +70,92 @@ internal sealed class SliceService(
             .Any(annotation => !ReferenceEquals(annotation, selectionAnnotation));
     }
 
-    private void ValidateSelectedSliceDependencies(IEnumerable<IResource> resources, string selectedSlice, IReadOnlySet<IResource> members)
+    private void ClearDependencyAnnotations()
     {
-        var resourceList = resources.ToArray();
-        var automaticStartResources = new HashSet<IResource>(
-            resourceList.Where(resource => !HasUserExplicitStart(resource) &&
-                (members.Contains(resource) || resource.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>())),
-            ReferenceEqualityComparer.Instance);
-        var roots = resourceList
-            .Where(automaticStartResources.Contains)
-            .Where(IsLocalExecutionResource)
-            .Where(resource => resource is not IResourceWithParent || ApplicationOrchestrator.ResourceHasOwnLifetime(resource))
-            .ToArray();
-        var rootSet = new HashSet<IResource>(roots, ReferenceEqualityComparer.Instance);
-        var referencedRoots = new HashSet<IResource>(ReferenceEqualityComparer.Instance);
-        var scanned = new HashSet<IResource>(ReferenceEqualityComparer.Instance);
-        var pending = new Stack<IResource>(roots);
-
-        // Prefer entry points over resources they depend on so diagnostics retain
-        // the complete path even when an intermediate resource was registered first.
-        while (pending.TryPop(out var current))
+        foreach (var (resource, annotations) in _dependencyAnnotations)
         {
-            if (!scanned.Add(current))
+            foreach (var annotation in annotations)
             {
-                continue;
-            }
-
-            foreach (var edge in GetDependencies(current))
-            {
-                if (rootSet.Contains(edge.Target) && !ReferenceEquals(current, edge.Target))
-                {
-                    referencedRoots.Add(edge.Target);
-                }
-
-                pending.Push(edge.Target);
+                resource.Annotations.Remove(annotation);
             }
         }
 
-        foreach (var resource in roots.OrderBy(referencedRoots.Contains))
+        _dependencyAnnotations.Clear();
+    }
+
+    private void AddSliceDependencyWaits(IEnumerable<IResource> resources, IReadOnlySet<IResource> members)
+    {
+        var blockedResources = resources
+            .Where(resource => members.Contains(resource) || resource.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>())
+            .Where(IsLocalExecutionResource)
+            .Where(resource => resource is not IResourceWithParent || ApplicationOrchestrator.ResourceHasOwnLifetime(resource))
+            .Select(resource => (Resource: resource, Blockers: FindSliceBlockers(resource, members)))
+            .Where(item => item.Blockers.Count > 0)
+            .ToArray();
+
+        foreach (var (resource, blockers) in blockedResources)
         {
-            ValidateDependencies(
-                resource,
-                resource,
-                selectedSlice,
-                automaticStartResources,
-                new HashSet<IResource>(ReferenceEqualityComparer.Instance),
-                []);
+            var annotations = new List<IResourceAnnotation>();
+            foreach (var blocker in blockers)
+            {
+                // An authored health or completion wait is stronger than a synthetic start wait.
+                if (resource.Annotations.OfType<WaitAnnotation>().Any(wait => ReferenceEquals(wait.Resource, blocker.Resource)))
+                {
+                    continue;
+                }
+
+                annotations.Add(new WaitAnnotation(blocker.Resource, WaitType.WaitUntilStarted)
+                {
+                    WaitBehavior = WaitBehavior.WaitOnResourceUnavailable
+                });
+            }
+
+            annotations.Add(new SliceBlockAnnotation(blockers));
+            foreach (var annotation in annotations)
+            {
+                resource.Annotations.Add(annotation);
+            }
+            _dependencyAnnotations.Add(resource, annotations);
         }
     }
 
-    private void ValidateDependencies(
-        IResource root,
-        IResource current,
-        string selectedSlice,
-        HashSet<IResource> automaticStartResources,
-        HashSet<IResource> visited,
-        List<DependencyEdge> path)
+    private List<SliceBlocker> FindSliceBlockers(IResource root, IReadOnlySet<IResource> members)
     {
-        if (!visited.Add(current))
-        {
-            return;
-        }
+        var blockers = new Dictionary<IResource, SliceBlocker>(ReferenceEqualityComparer.Instance);
+        var visited = new HashSet<IResource>(ReferenceEqualityComparer.Instance) { root };
+        var pending = new Queue<(IResource Resource, string Path)>();
+        pending.Enqueue((root, root.Name));
 
-        foreach (var edge in GetDependencies(current))
+        while (pending.TryDequeue(out var item))
         {
-            var dependency = edge.Target;
-            var lifetimeChain = GetLifetimeChain(dependency);
-            var lifetimeOwner = lifetimeChain[^1];
-            path.Add(edge);
-            if (IsLocalExecutionResource(lifetimeOwner) &&
-                !automaticStartResources.Contains(lifetimeOwner))
+            foreach (var edge in GetDependencies(item.Resource))
             {
-                for (var index = 1; index < lifetimeChain.Count; index++)
+                var lifetimeChain = GetLifetimeChain(edge.Target);
+                var lifetimeOwner = lifetimeChain[^1];
+                var path = $"{item.Path} --{DescribeDependencyKind(edge.Kind)}--> {edge.Target.Name}";
+                var excluded = !members.Contains(lifetimeOwner) &&
+                    !lifetimeOwner.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>();
+                if (!ReferenceEquals(lifetimeOwner, root) && IsLocalExecutionResource(lifetimeOwner) &&
+                    (excluded || HasUserExplicitStart(lifetimeOwner)))
                 {
-                    path.Add(new DependencyEdge(lifetimeChain[index - 1], lifetimeChain[index], DependencyKind.LifetimeOwner));
+                    for (var index = 1; index < lifetimeChain.Count; index++)
+                    {
+                        path += $" --lifetime owner--> {lifetimeChain[index].Name}";
+                    }
+
+                    var blocker = new SliceBlocker(lifetimeOwner, excluded, path);
+                    blockers.TryAdd(lifetimeOwner, blocker);
+                    continue;
                 }
 
-                var explicitStart = HasUserExplicitStart(lifetimeOwner);
-                var reason = explicitStart
-                    ? "is marked for explicit start"
-                    : $"is not included in slice '{selectedSlice}'";
-                var dependencyDescription = ReferenceEquals(dependency, lifetimeOwner)
-                    ? $"local resource '{lifetimeOwner.Name}'"
-                    : $"local resource '{lifetimeOwner.Name}' (the lifetime owner of '{dependency.Name}')";
-                var remedy = explicitStart
-                    ? $"Remove explicit start from '{lifetimeOwner.Name}' and ensure it is included in slice '{selectedSlice}'."
-                    : $"Add '{lifetimeOwner.Name}' to slice '{selectedSlice}'.";
-
-                // WaitFor on a passive child can target its server. Making the child reference
-                // optional does not remove a wait or redirection to that same lifetime owner.
-                var waitDependency = current.Annotations.OfType<WaitAnnotation>()
-                    .Where(annotation => annotation.Resource is not IResourceWithoutLifetime)
-                    .Select(annotation => annotation.Resource)
-                    .FirstOrDefault(resource => ReferenceEquals(GetLifetimeOwner(resource), lifetimeOwner));
-                var redirectDependency = current.Annotations.OfType<ConnectionStringRedirectAnnotation>()
-                    .Select(annotation => annotation.Resource)
-                    .FirstOrDefault(resource => ReferenceEquals(GetLifetimeOwner(resource), lifetimeOwner));
-                if (waitDependency is not null)
+                if (visited.Add(edge.Target))
                 {
-                    remedy += $" The wait from '{current.Name}' to '{waitDependency.Name}' requires automatic startup.";
+                    pending.Enqueue((edge.Target, path));
                 }
-                if (redirectDependency is not null)
-                {
-                    remedy += $" The connection string redirection from '{current.Name}' to '{redirectDependency.Name}' requires automatic startup.";
-                }
-                if (waitDependency is null && redirectDependency is null && edge.Kind.HasFlag(DependencyKind.Reference))
-                {
-                    remedy += $" If the reference from '{current.Name}' to '{dependency.Name}' is optional, mark it with " +
-                        $"{nameof(SliceExtensions.WithOptionalSliceReference)}.";
-                }
-
-                var names = string.Join(" -> ", path.Select(item => item.Source.Name).Append(path[^1].Target.Name));
-                var edges = string.Join("; ", path.Select(item => $"{item.Source.Name} --{DescribeDependencyKind(item.Kind)}--> {item.Target.Name}"));
-                throw new DistributedApplicationException(
-                    $"Resource '{root.Name}' requires {dependencyDescription}, which {reason}. " +
-                    $"Dependency path: {names}. Edges: {edges}. {remedy}");
             }
-
-            ValidateDependencies(root, dependency, selectedSlice, automaticStartResources, visited, path);
-            path.RemoveAt(path.Count - 1);
         }
+
+        return [.. blockers.Values];
     }
 
     private static List<DependencyEdge> GetDependencies(IResource current)
@@ -205,7 +171,7 @@ internal sealed class SliceService(
             var index = dependencies.FindIndex(edge => ReferenceEquals(edge.Target, target));
             if (index < 0)
             {
-                dependencies.Add(new DependencyEdge(current, target, kind));
+                dependencies.Add(new DependencyEdge(target, kind));
             }
             else
             {
@@ -215,7 +181,9 @@ internal sealed class SliceService(
 
         foreach (var annotation in current.Annotations.OfType<ResourceRelationshipAnnotation>())
         {
-            if (annotation.Type == KnownRelationshipTypes.Reference && !optionalReferences.Contains(annotation.Resource))
+            if (annotation.Type == KnownRelationshipTypes.Reference &&
+                annotation.Resource is not ParameterResource &&
+                !optionalReferences.Contains(annotation.Resource))
             {
                 Add(annotation.Resource, DependencyKind.Reference);
             }
@@ -227,7 +195,12 @@ internal sealed class SliceService(
         {
             if (annotation.Resource is not IResourceWithoutLifetime)
             {
-                Add(annotation.Resource, DependencyKind.Wait);
+                Add(annotation.Resource, annotation.WaitType switch
+                {
+                    WaitType.WaitUntilHealthy => DependencyKind.HealthWait,
+                    WaitType.WaitForCompletion => DependencyKind.CompletionWait,
+                    _ => DependencyKind.Wait
+                });
             }
         }
 
@@ -255,6 +228,14 @@ internal sealed class SliceService(
         {
             parts.Add("wait");
         }
+        if (kind.HasFlag(DependencyKind.HealthWait))
+        {
+            parts.Add("health wait");
+        }
+        if (kind.HasFlag(DependencyKind.CompletionWait))
+        {
+            parts.Add("wait-for-completion");
+        }
         if (kind.HasFlag(DependencyKind.Redirect))
         {
             parts.Add("redirect");
@@ -266,8 +247,6 @@ internal sealed class SliceService(
 
         return string.Join("/", parts);
     }
-
-    private static IResource GetLifetimeOwner(IResource resource) => GetLifetimeChain(resource)[^1];
 
     private static List<IResource> GetLifetimeChain(IResource resource)
     {
@@ -303,8 +282,10 @@ internal sealed class SliceService(
         Reference = 1,
         Wait = 2,
         Redirect = 4,
-        LifetimeOwner = 8
+        LifetimeOwner = 8,
+        HealthWait = 16,
+        CompletionWait = 32
     }
 
-    private readonly record struct DependencyEdge(IResource Source, IResource Target, DependencyKind Kind);
+    private readonly record struct DependencyEdge(IResource Target, DependencyKind Kind);
 }

@@ -152,6 +152,24 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Not in any slice tagged &apos;{0}&apos;.
+        /// </summary>
+        public static string StateColumnResourceNotInSliceTag {
+            get {
+                return ResourceManager.GetString("StateColumnResourceNotInSliceTag", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Not in any slice tagged &apos;{0}&apos;, deferred build.
+        /// </summary>
+        public static string StateColumnResourceNotInSliceTagDeferred {
+            get {
+                return ResourceManager.GetString("StateColumnResourceNotInSliceTagDeferred", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Resource is not configured to start automatically..
         /// </summary>
         public static string StateColumnResourceNotStarted {

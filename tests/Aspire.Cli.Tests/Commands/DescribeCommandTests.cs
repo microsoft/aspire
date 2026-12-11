@@ -1301,6 +1301,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
                 connection.SupportsSlicesV1 = true;
                 connection.SlicesResponse = new GetSlicesResponse
                 {
+                    SelectedTag = "backend",
                     Slices = ["empty"],
                     Resources = []
                 };

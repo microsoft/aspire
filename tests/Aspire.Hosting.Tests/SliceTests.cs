@@ -14,6 +14,7 @@ using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Orchestrator;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Utils;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -219,7 +220,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task FinalActionRequiredDependencyFailsPreflightWithoutEvaluatingCallbacks()
+    public async Task FinalActionRequiredDependencyAddsWaitWithoutEvaluatingCallbacks()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         builder.Configuration["Aspire:Slice"] = "frontend";
@@ -238,19 +239,105 @@ public class SliceTests(ITestOutputHelper outputHelper)
         });
         await using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
         Assert.Multiple(
             () => Assert.True(finalActionRan),
-            () => Assert.Equal(
-                "Resource 'frontend' requires local resource 'backend', which is not included in slice 'frontend'. " +
-                "Dependency path: frontend -> backend. Edges: frontend --reference--> backend. " +
-                "Add 'backend' to slice 'frontend'. " +
-                "If the reference from 'frontend' to 'backend' is optional, mark it with WithOptionalSliceReference.",
-                exception.Message),
+            () => Assert.Same(backend.Resource, Assert.Single(frontend.Resource.Annotations.OfType<WaitAnnotation>()).Resource),
+            () => Assert.True(backend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>()),
             () => Assert.Equal(0, argumentCallbacks),
             () => Assert.Equal(0, environmentCallbacks));
+    }
+
+    [Fact]
+    public async Task MemberWaitsUntilAnExcludedDependencyStarts()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var backend = builder.AddExecutable("backend", "unused", ".").WithSlices("backend");
+        var frontend = builder.AddExecutable("frontend", "unused", ".")
+            .WithSlices("frontend").WithReferenceRelationship(backend);
+        await using var app = builder.Build();
+        using var timeout = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        await app.ExecuteBeforeStartHooksAsync(timeout.Token);
+
+        var notifications = app.ResourceNotifications;
+        var dependencies = notifications.WaitForDependenciesAsync(frontend.Resource, timeout.Token);
+        var waiting = await notifications.WaitForResourceAsync(frontend.Resource.Name,
+            resourceEvent => resourceEvent.Snapshot.State?.Text == KnownResourceStates.Waiting, timeout.Token);
+        Assert.False(dependencies.IsCompleted);
+        Assert.Equal(["backend"], GetValues(waiting.Snapshot, KnownProperties.Resource.SliceBlockedBy));
+        Assert.Equal(["not-in-slice"], GetValues(waiting.Snapshot, KnownProperties.Resource.SliceBlockedByReason));
+        Assert.Equal(["frontend --reference--> backend"], GetValues(waiting.Snapshot, KnownProperties.Resource.SliceBlockedByPath));
+
+        await notifications.PublishUpdateAsync(backend.Resource, snapshot => snapshot with { State = KnownResourceStates.Running });
+        await dependencies;
+
+        await notifications.WaitForResourceAsync(frontend.Resource.Name, resourceEvent =>
+            !resourceEvent.Snapshot.Properties.Any(property =>
+                property.Name is KnownProperties.Resource.SliceBlockedBy or KnownProperties.Resource.SliceBlockedByReason or KnownProperties.Resource.SliceBlockedByPath),
+            timeout.Token);
+
+        static string[] GetValues(CustomResourceSnapshot snapshot, string name) =>
+            Assert.IsType<string[]>(Assert.Single(snapshot.Properties, property => property.Name == name).Value);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StartingExcludedDependencyResumesSelectedResource(bool selectByTag)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        builder.Configuration[selectByTag ? "Aspire:SliceTag" : "Aspire:Slice"] = "frontend";
+        var backend = AddLongRunningExecutable("backend").WithSlices("backend");
+        var frontend = AddLongRunningExecutable("frontend")
+            .WithReferenceRelationship(backend);
+        builder.AddSlice("frontend", frontend).WithTags("frontend");
+
+        await using var app = builder.Build();
+        using var timeout = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
+        var startTask = app.StartAsync(timeout.Token);
+
+        await app.ResourceNotifications.WaitForResourceAsync(frontend.Resource.Name, KnownResourceStates.Waiting, timeout.Token);
+        await app.ResourceNotifications.WaitForResourceAsync(backend.Resource.Name, KnownResourceStates.NotStarted, timeout.Token);
+
+        var result = await app.ResourceCommands.ExecuteCommandAsync(backend.Resource, KnownResourceCommands.StartCommand, timeout.Token);
+        Assert.True(result.Success, result.Message);
+        await startTask;
+        await app.ResourceNotifications.WaitForResourceAsync(frontend.Resource.Name, KnownResourceStates.Running, timeout.Token);
+
+        IResourceBuilder<ExecutableResource> AddLongRunningExecutable(string name) =>
+            OperatingSystem.IsWindows()
+                ? builder.AddExecutable(name, "ping.exe", ".", "-n", "120", "127.0.0.1")
+                : builder.AddExecutable(name, "/bin/sleep", ".", "120");
+    }
+
+    [Fact]
+    public async Task SliceTagStartsOnlyResourcesInTaggedSlices()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        builder.Configuration["Aspire:Slice"] = "unrelated";
+        builder.Configuration["Aspire:SliceTag"] = "profile-default";
+        builder.Configuration["Aspire:CliSliceTag"] = "backend";
+        var catalog = builder.AddExecutable("catalog", "unused", ".");
+        var checkout = builder.AddExecutable("checkout", "unused", ".");
+        var frontend = builder.AddExecutable("frontend", "unused", ".");
+        builder.AddSlice("catalog", catalog).WithTags("backend");
+        builder.AddSlice("checkout", checkout).WithTags("backend");
+        builder.AddSlice("frontend", frontend);
+        checkout.WithReferenceRelationship(frontend);
+        frontend.WithParentRelationship(catalog);
+
+        await using var app = builder.Build();
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
+
+        var metadata = app.Services.GetRequiredService<SliceMetadataService>().GetInformation();
+        Assert.Equal("backend", metadata.SelectedTag);
+        Assert.Equal(SliceExclusionReason.NotInSelectedSlice, Assert.Single(metadata.Resources, resource => resource.Name == "frontend").ExclusionReason);
+        Assert.False(catalog.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+        Assert.False(checkout.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+        Assert.True(frontend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+        Assert.Same(frontend.Resource, Assert.Single(checkout.Resource.Annotations.OfType<WaitAnnotation>()).Resource);
     }
 
     [Theory]
@@ -326,12 +413,12 @@ public class SliceTests(ITestOutputHelper outputHelper)
         var metadata = app.Services.GetRequiredService<SliceMetadataService>();
         var originalInformation = metadata.GetInformation();
         var originalAnnotation = Assert.Single(backend.Resource.Annotations.OfType<ExplicitStartupAnnotation>());
-        frontend.WithReferenceRelationship(backend);
+        builder.Configuration["Aspire:Slice"] = "undefined";
 
         var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
             () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
 
-        Assert.Contains("frontend -> backend", exception.Message);
+        Assert.Contains("undefined", exception.Message);
         Assert.Same(originalInformation, metadata.GetInformation());
         Assert.Same(originalAnnotation, Assert.Single(backend.Resource.Annotations.OfType<ExplicitStartupAnnotation>()));
         Assert.False(frontend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
@@ -512,7 +599,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task MissingReferencedResourcesFailWithoutEvaluatingCallbacks(bool expression)
+    public async Task MissingReferencedResourcesAddWaitWithoutEvaluatingCallbacks(bool expression)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         builder.Configuration["Aspire:Slices:0"] = "frontend";
@@ -527,12 +614,10 @@ public class SliceTests(ITestOutputHelper outputHelper)
         frontend.WithArgs(context => { Interlocked.Increment(ref callbacks); });
         await using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Contains("frontend", exception.Message);
-        Assert.Contains("backend", exception.Message);
-        Assert.False(dependency.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+        Assert.Same(dependency.Resource, Assert.Single(frontend.Resource.Annotations.OfType<WaitAnnotation>()).Resource);
+        Assert.True(dependency.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.False(frontend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.Equal(0, callbacks);
     }
@@ -572,19 +657,17 @@ public class SliceTests(ITestOutputHelper outputHelper)
         }
         await using var app = builder.Build();
 
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
         if (declareRelationship)
         {
-            var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-                () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
-            Assert.Contains("frontend", exception.Message);
-            Assert.Contains("backend", exception.Message);
+            Assert.Same(backend.Resource, Assert.Single(frontend.Resource.Annotations.OfType<WaitAnnotation>()).Resource);
         }
         else
         {
-            await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-            Assert.False(frontend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-            Assert.True(backend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+            Assert.Empty(frontend.Resource.Annotations.OfType<WaitAnnotation>());
         }
+        Assert.False(frontend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+        Assert.True(backend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.Equal(0, callbacks);
     }
 
@@ -640,7 +723,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task SelectedResourceRejectsExplicitlyStartedDependencyEvenWhenBothAreMembers()
+    public async Task SelectedResourceWaitsForExplicitlyStartedDependencyEvenWhenBothAreMembers()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         builder.Configuration["Aspire:Slice"] = "frontend";
@@ -650,12 +733,11 @@ public class SliceTests(ITestOutputHelper outputHelper)
             .WithSlices("frontend").WithReferenceRelationship(backend);
         await using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Contains("frontend", exception.Message);
-        Assert.Contains("backend", exception.Message);
-        Assert.Contains("explicit", exception.Message, StringComparison.OrdinalIgnoreCase);
+        var blocker = Assert.Single(Assert.Single(frontend.Resource.Annotations.OfType<SliceBlockAnnotation>()).Blockers);
+        Assert.Same(backend.Resource, blocker.Resource);
+        Assert.False(blocker.Excluded);
         Assert.True(backend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.False(frontend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
@@ -664,7 +746,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
     [InlineData(WaitType.WaitUntilHealthy)]
     [InlineData(WaitType.WaitUntilStarted)]
     [InlineData(WaitType.WaitForCompletion)]
-    public async Task SelectedResourceRejectsMissingWaitDependency(WaitType waitType)
+    public async Task SelectedResourcePreservesAuthoredWaitForExcludedDependency(WaitType waitType)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         builder.Configuration["Aspire:Slice"] = "frontend";
@@ -686,11 +768,11 @@ public class SliceTests(ITestOutputHelper outputHelper)
         }
         await using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Contains("frontend", exception.Message);
-        Assert.Contains("backend", exception.Message);
+        var wait = Assert.Single(frontend.Resource.Annotations.OfType<WaitAnnotation>());
+        Assert.Same(backend.Resource, wait.Resource);
+        Assert.Equal(waitType, wait.WaitType);
     }
 
     [Fact]
@@ -705,13 +787,11 @@ public class SliceTests(ITestOutputHelper outputHelper)
             .WithSlices("frontend").WithReference(connection, optional: true);
         await using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Contains("database", exception.Message);
-        Assert.Contains("frontend", exception.Message);
+        Assert.Same(database.Resource, Assert.Single(frontend.Resource.Annotations.OfType<WaitAnnotation>()).Resource);
         Assert.False(frontend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.False(database.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+        Assert.True(database.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 
     [Theory]
@@ -814,7 +894,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task SelectionRejectsMissingWaitReferenceOrConnectionStringDependencies()
+    public async Task SelectionWaitsForTheFirstExcludedDependencyOnAPath()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         builder.Configuration["Aspire:Slice"] = "frontend";
@@ -830,16 +910,14 @@ public class SliceTests(ITestOutputHelper outputHelper)
         var unrelated = builder.AddContainer("unrelated", "image").WithSlices("backend");
         await using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
         foreach (var resource in new IResource[] { database.Resource, child.Resource, migration.Resource, api.Resource, unrelated.Resource })
         {
-            Assert.False(resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+            Assert.True(resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         }
         Assert.False(frontend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.Contains("frontend", exception.Message);
-        Assert.Contains("api", exception.Message);
+        Assert.Same(api.Resource, Assert.Single(frontend.Resource.Annotations.OfType<WaitAnnotation>()).Resource);
     }
 
     [Theory]
@@ -968,7 +1046,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task ReferenceCycleRejectsMissingMemberWithoutChangingSelection()
+    public async Task ReferenceCycleWaitsForExcludedMember()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         builder.Configuration["Aspire:Slice"] = "selected";
@@ -978,13 +1056,11 @@ public class SliceTests(ITestOutputHelper outputHelper)
         second.WithReferenceRelationship(first);
 
         await using var app = builder.Build();
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Contains("first", exception.Message);
-        Assert.Contains("second", exception.Message);
+        Assert.Same(second.Resource, Assert.Single(first.Resource.Annotations.OfType<WaitAnnotation>()).Resource);
         Assert.False(first.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.False(second.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+        Assert.True(second.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 
     [Fact]

@@ -142,6 +142,11 @@
         <target state="new">Selected slice:</target>
         <note />
       </trans-unit>
+      <trans-unit id="SelectedSliceTagLabel">
+        <source>Selected slice tag:</source>
+        <target state="new">Selected slice tag:</target>
+        <note />
+      </trans-unit>
       <trans-unit id="SlicesLabel">
         <source>Slices:</source>
         <target state="new">Slices:</target>
