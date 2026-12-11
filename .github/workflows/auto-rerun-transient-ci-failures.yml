@@ -77,8 +77,9 @@ jobs:
           # Temporary PR/manual force mode bypasses classification. Main ignores
           # this flag and always uses its narrow allowlist and one-shot retry cap.
           FORCE_RERUN_ALL: 'true'
-          # 'enforce' hands automatic PR retries to analyze-ci-failure once dispatch-pr-analysis started it.
-          CI_PR_ANALYSIS_MODE: ${{ vars.CI_PR_ANALYSIS_MODE }}
+          # 'enforce' (the default when the variable is unset) hands automatic PR retries to
+          # analyze-ci-failure once dispatch-pr-analysis started it.
+          CI_PR_ANALYSIS_MODE: ${{ vars.CI_PR_ANALYSIS_MODE || 'enforce' }}
           PR_ANALYSIS_DISPATCH_RESULT: ${{ needs.dispatch-pr-analysis.result }}
         with:
           script: |
@@ -136,7 +137,9 @@ jobs:
   # Start the agentic analysis of a failed pull-request CI run. analyze-ci-failure cannot use
   # workflow_run for pull-request runs: gh-aw strict mode requires a positive branch scope and
   # pull-request head branches can have any name. 'shadow' analyzes and reports only; 'enforce'
-  # also lets the analysis retry the run and comment on the pull request. Attempts up to
+  # also lets the analysis retry the run and comment on the pull request. An unset
+  # CI_PR_ANALYSIS_MODE means 'enforce'; any other value, such as 'off', disables the
+  # dispatch. Attempts up to
   # PullRequestRetryPolicy.MaxAutomaticRetries + 1 are analyzed, so the final automatic attempt
   # still gets a report comment; later attempts come from manual reruns and are not analyzed.
   dispatch-pr-analysis:
@@ -148,7 +151,7 @@ jobs:
           github.event.workflow_run.event == 'pull_request' &&
           github.event.workflow_run.conclusion == 'failure' &&
           github.event.workflow_run.run_attempt <= 3 &&
-          (vars.CI_PR_ANALYSIS_MODE == 'shadow' || vars.CI_PR_ANALYSIS_MODE == 'enforce')
+          (vars.CI_PR_ANALYSIS_MODE == '' || vars.CI_PR_ANALYSIS_MODE == 'shadow' || vars.CI_PR_ANALYSIS_MODE == 'enforce')
       }}
     runs-on: ubuntu-latest
     permissions:

@@ -76,18 +76,18 @@ agentic [Analyze CI Failure](analyze-ci-failure.md#pull-request-runs) workflow:
 
 | Value | Behavior |
 |-------|----------|
-| unset or other | No PR analysis is dispatched; this workflow owns PR retries. |
-| `shadow` | The `dispatch-pr-analysis` job dispatches the analyzer for each failed PR run within the attempt cap. The analyzer only reports its decision; this workflow still owns PR retries. |
-| `enforce` | The analyzer is dispatched and owns automatic PR retries and comments. Automatic PR runs here report "No jobs were rerun." If the `dispatch-pr-analysis` job did not succeed, this workflow warns and keeps the retry. Manual dispatch keeps its existing behavior. |
+| unset or `enforce` | The `dispatch-pr-analysis` job dispatches the analyzer for each failed PR run within the attempt cap. The analyzer owns automatic PR retries and comments. Automatic PR runs here report "No jobs were rerun." If the `dispatch-pr-analysis` job did not succeed, this workflow warns and keeps the retry. Manual dispatch keeps its existing behavior. |
+| `shadow` | The analyzer is dispatched but only reports its decision; this workflow still owns PR retries. |
+| any other value, such as `off` | No PR analysis is dispatched; this workflow owns PR retries. |
 
 The analyzer retries only transient-infrastructure and flaky-test failures, with
 the same two-retry budget, and posts a report instead of retrying deterministic
 failures such as compilation errors. When the analyzer cannot reach a decision,
 for example because collection failed or the agent failed, it dispatches this
 workflow for the run with `expected_run_attempt` so the pattern-based policy
-still applies, with the same attempt cap and head checks as an automatic retry. Start
-with `shadow`, compare its decisions with this workflow's reruns, then switch to
-`enforce`.
+still applies, with the same attempt cap and head checks as an automatic retry. Set
+`shadow` to compare the analyzer's decisions with this workflow's reruns without
+acting on them, or `off` to stop dispatching PR analysis.
 
 The pull request attempt cap is defined in
 [`auto-rerun/common.js`](../../.github/workflows/auto-rerun/common.js), and the

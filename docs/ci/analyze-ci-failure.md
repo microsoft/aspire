@@ -527,9 +527,9 @@ The repository variable `CI_PR_ANALYSIS_MODE` controls PR analysis:
 
 | Value | Behavior |
 | --- | --- |
-| unset or other | PR runs are not dispatched. |
+| unset or `enforce` | The analyzer retries and comments. The JavaScript auto-rerun skips automatic PR runs whose analysis was dispatched but still serves manual dispatch. |
 | `shadow` | PR runs are analyzed; the decision is written to the step summary and a notice. The JavaScript auto-rerun still owns PR retries. |
-| `enforce` | The analyzer retries and comments. The JavaScript auto-rerun skips automatic PR runs whose analysis was dispatched but still serves manual dispatch. |
+| any other value, such as `off` | PR runs are not dispatched. |
 
 Main analyses share the `analyze-ci-failure` concurrency group so history and
 issue writes stay serialized; the name is stable so queued and in-progress main
