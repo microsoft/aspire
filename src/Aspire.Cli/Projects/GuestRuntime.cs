@@ -275,21 +275,13 @@ internal sealed class GuestRuntime
                         options: null,
                         installCts.Token));
             }
-            catch (OperationCanceledException) when (installCts.IsCancellationRequested)
+            catch (OperationCanceledException) when (isNpmInstall && installCts.IsCancellationRequested)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 exitCode = -1;
             }
 
-            // ProcessGuestLauncher kills the process tree, drains output, and may return an exit code
-            // instead of throwing on cancellation. Never turn caller cancellation into a timeout error.
-            cancellationToken.ThrowIfCancellationRequested();
             output ??= outputCollector;
-            if (timeoutCts.IsCancellationRequested)
-            {
-                exitCode = -1;
-                output.AppendError(string.Format(CultureInfo.CurrentCulture, ErrorStrings.NpmInstallTimedOut, args[0], NpmInstallTimeout.TotalMinutes));
-            }
 
             if (pnpmWorkspaceFilePath is not null)
             {
@@ -313,6 +305,15 @@ internal sealed class GuestRuntime
             }
 
             activity.SetProcessExitCode(exitCode);
+            // The launcher can return captured output on cancellation. Let pnpm's rollback
+            // use that output before propagating caller cancellation.
+            cancellationToken.ThrowIfCancellationRequested();
+            if (timeoutCts.IsCancellationRequested)
+            {
+                exitCode = -1;
+                output.AppendError(string.Format(CultureInfo.CurrentCulture, ErrorStrings.NpmInstallTimedOut, args[0], NpmInstallTimeout.TotalMinutes));
+            }
+
             if (exitCode != 0)
             {
                 activity.SetError($"{_spec.DisplayName} dependency installation exited with code {exitCode}.");

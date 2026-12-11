@@ -952,6 +952,43 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task InstallDependenciesAsync_RestoresPnpmWorkspaceFileBeforePropagatingCancellation()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var cancellation = new CancellationTokenSource();
+        var directory = workspace.WorkspaceRoot;
+        var workspaceFilePath = Path.Combine(directory.FullName, "pnpm-workspace.yaml");
+        const string originalContents = "# keep existing workspace settings\r\npackages: []\r\n";
+        File.WriteAllText(workspaceFilePath, originalContents);
+        var runtime = CreateRuntime(new RuntimeSpec
+        {
+            Language = KnownLanguageId.TypeScript,
+            DisplayName = "TypeScript (pnpm)",
+            CodeGenLanguage = "typescript",
+            DetectionPatterns = ["apphost.mts"],
+            InstallDependencies = new CommandSpec { Command = "pnpm", Args = ["install"] },
+            Execute = new CommandSpec { Command = "pnpm", Args = ["exec", "tsx", "{appHostFile}"] }
+        });
+        var launcher = new RecordingLauncher
+        {
+            OnLaunchAsync = _ =>
+            {
+                File.WriteAllText(workspaceFilePath, "allowBuilds:\n  esbuild: set this to true or false\n");
+                cancellation.Cancel();
+                return Task.CompletedTask;
+            }
+        };
+        launcher.ExitCodes.Enqueue(-1);
+        launcher.Output.AppendError("ERR_PNPM_IGNORED_BUILDS");
+
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => runtime.InstallDependenciesAsync(
+            directory, new Dictionary<string, string>(), updateDependencies: false, launcher, TimeProvider.System, cancellation.Token));
+
+        Assert.Equal(cancellation.Token, exception.CancellationToken);
+        Assert.Equal(originalContents, File.ReadAllText(workspaceFilePath));
+    }
+
+    [Fact]
     public async Task InstallDependenciesAsync_DoesNotRestorePnpmWorkspaceFileForUnrelatedFailures()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
