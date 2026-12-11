@@ -1232,15 +1232,49 @@ suite('InteractionService endpoints', () => {
 		}
 	});
 
+	test("displayDashboardUrls writes the dashboard URL to the debug console as CLI messages", async () => {
+		const sandbox = sinon.createSandbox();
+
+		try {
+			sandbox.stub(extensionLogOutputChannel, 'info');
+			sandbox.stub(vscode.workspace, 'getConfiguration').returns(createAspireConfiguration({
+				dashboardBrowser: 'integratedBrowser',
+				enableAspireDashboardAutoLaunch: 'off'
+			}));
+			const sentMessages: { addNewLine: boolean; source: string }[] = [];
+			const mockDebugSession = {
+				configuration: {},
+				openDashboard: sandbox.stub().resolves(),
+				sendMessage: (_message: string, addNewLine: boolean, _category: 'stdout' | 'stderr', source: string) => {
+					sentMessages.push({ addNewLine, source });
+				}
+			} as unknown as AspireDebugSession;
+			const testInfo = await createTestRpcServer(null, () => mockDebugSession, createTestMemento());
+
+			await testInfo.interactionService.displayDashboardUrls({
+				BaseUrlWithLoginToken: 'http://localhost/login?t=base-secret'
+			});
+
+			// The label is written without a newline, so the URL continues the same CLI message line.
+			assert.deepStrictEqual(sentMessages, [
+				{ addNewLine: false, source: 'cliMessage' },
+				{ addNewLine: true, source: 'cliMessage' }
+			]);
+		}
+		finally {
+			sandbox.restore();
+		}
+	});
+
 	test("displayLines endpoint", async () => {
 		const sandbox = sinon.createSandbox();
 
 		try {
 			sandbox.stub(extensionLogOutputChannel, 'info');
-			const sentMessages: { message: string; category: string }[] = [];
+			const sentMessages: { message: string; category: string; source: string }[] = [];
 			const mockDebugSession = {
-				sendMessage: (message: string, addNewLine: boolean, category: 'stdout' | 'stderr') => {
-					sentMessages.push({ message, category });
+				sendMessage: (message: string, addNewLine: boolean, category: 'stdout' | 'stderr', source: string) => {
+					sentMessages.push({ message, category, source });
 				}
 			} as unknown as AspireDebugSession;
 			const testInfo = await createTestRpcServer(null, () => mockDebugSession);
@@ -1250,11 +1284,10 @@ suite('InteractionService endpoints', () => {
 				{ Stream: 'stderr', Line: 'line2' }
 			]);
 
-			assert.strictEqual(sentMessages.length, 2, 'Should send two messages to debug session');
-			assert.strictEqual(sentMessages[0].message, 'line1');
-			assert.strictEqual(sentMessages[0].category, 'stdout');
-			assert.strictEqual(sentMessages[1].message, 'line2');
-			assert.strictEqual(sentMessages[1].category, 'stderr');
+			assert.deepStrictEqual(sentMessages, [
+				{ message: 'line1', category: 'stdout', source: 'cli' },
+				{ message: 'line2', category: 'stderr', source: 'cli' }
+			]);
 		}
 		finally {
 			sandbox.restore();
