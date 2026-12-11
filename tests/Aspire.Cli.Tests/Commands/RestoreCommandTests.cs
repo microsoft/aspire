@@ -128,14 +128,20 @@ public class RestoreCommandTests(ITestOutputHelper outputHelper)
 
     // On Windows, npm ci can fail with EPERM while the running AppHost holds esbuild.exe.
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task RestoreCommand_WithRunningTypeScriptAppHost_StopsBeforeDependencyRestore(bool stopSucceeds)
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [RequiresTools(["npm"])]
+    public async Task RestoreCommand_WithRunningTypeScriptAppHost_StopsOnlyBeforeCleanInstall(bool hasLockfile, bool stopSucceeds)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var appHostFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.ts"));
         await File.WriteAllTextAsync(appHostFile.FullName, "");
-        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "package-lock.json"), "{}");
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "package.json"), """{"name":"app"}""");
+        if (hasLockfile)
+        {
+            await File.WriteAllTextAsync(Path.Combine(workspace.Path, "package-lock.json"), "{}");
+        }
 
         var monitor = new TestAuxiliaryBackchannelMonitor();
         monitor.AddConnection(
@@ -171,7 +177,14 @@ public class RestoreCommandTests(ITestOutputHelper outputHelper)
             KnownLanguageId.TypeScript,
             CancellationToken.None);
 
-        Assert.Equal(stopSucceeds, stopSucceeded);
+        Assert.Equal(!hasLockfile || stopSucceeds, stopSucceeded);
+        if (!hasLockfile)
+        {
+            Assert.Empty(stopper.StopRequests);
+            Assert.Equal(0, monitor.ScanCallCount);
+            return;
+        }
+
         if (stopSucceeds)
         {
             Assert.Equal(
@@ -217,11 +230,7 @@ public class RestoreCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(shouldContinue, result);
         Assert.Equal("prefix", Assert.Single(Assert.IsType<string[]>(executionFactory.LastArguments)));
-        Assert.Equal(shouldContinue ? 1 : 0, monitor.ScanCallCount);
-        if (shouldContinue)
-        {
-            Assert.False(monitor.LastRequireIdentifiedLiveAppHosts);
-        }
+        Assert.Equal(0, monitor.ScanCallCount);
     }
 
     [Fact]

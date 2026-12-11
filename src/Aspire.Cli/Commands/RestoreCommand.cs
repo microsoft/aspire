@@ -230,45 +230,51 @@ internal sealed class RestoreCommand : BaseCommand
         string languageId,
         CancellationToken cancellationToken)
     {
+        if (languageId is not (KnownLanguageId.TypeScript or KnownLanguageId.TypeScriptAlias) ||
+            TypeScriptAppHostToolchainResolver.Resolve(directory, _environment, _logger) != TypeScriptAppHostToolchain.Npm ||
+            !PathLookupHelper.TryResolveExecutablePath("npm", out _))
+        {
+            return true;
+        }
+
+        var launcher = new ProcessGuestLauncher(languageId, _logger, fileLoggerProvider: null, _processExecutionFactory, outputCollectorCreated: null);
+        var environmentVariables = new Dictionary<string, string>();
+        var (installDirectory, _, prefixOutput) = await GuestRuntime.ResolveNpmInstallDirectoryAsync(
+            directory, launcher, environmentVariables, cancellationToken);
+        if (installDirectory is null)
+        {
+            if (prefixOutput is not null)
+            {
+                var lines = prefixOutput.GetLines();
+                if (MissingJavaScriptToolWarning.IsMatch(lines))
+                {
+                    // SDK generation applies its own missing-tool policy.
+                    return true;
+                }
+
+                _interactionService.DisplayLines(lines);
+            }
+
+            return false;
+        }
+
+        if (!GuestRuntime.HasNpmLockfile(installDirectory))
+        {
+            return true;
+        }
+
+        var cleanInstallDirectory = new DirectoryInfo(PathNormalizer.ResolveToFilesystemPath(installDirectory.FullName));
         var canonicalDirectory = PathNormalizer.ResolveToFilesystemPath(directory.FullName);
         var canonicalAppHostPath = appHostFile is null
             ? null
             : PathNormalizer.ResolveToFilesystemPath(appHostFile.FullName);
-
-        var launcher = new ProcessGuestLauncher(languageId, _logger, fileLoggerProvider: null, _processExecutionFactory, outputCollectorCreated: null);
-        var environmentVariables = new Dictionary<string, string>();
-        DirectoryInfo? cleanInstallDirectory = null;
-        if (languageId is KnownLanguageId.TypeScript or KnownLanguageId.TypeScriptAlias &&
-            TypeScriptAppHostToolchainResolver.Resolve(directory, _environment, _logger) == TypeScriptAppHostToolchain.Npm)
-        {
-            var (installDirectory, _, output) = await GuestRuntime.ResolveNpmInstallDirectoryAsync(
-                directory, launcher, environmentVariables, cancellationToken);
-            if (installDirectory is not null)
-            {
-                if (GuestRuntime.HasNpmLockfile(installDirectory))
-                {
-                    cleanInstallDirectory = new DirectoryInfo(PathNormalizer.ResolveToFilesystemPath(installDirectory.FullName));
-                }
-            }
-            else if (output is null || !MissingJavaScriptToolWarning.IsMatch(output.GetLines()))
-            {
-                if (output is not null)
-                {
-                    _interactionService.DisplayLines(output.GetLines());
-                }
-
-                return false;
-            }
-            // Without npm there is no clean install. Let SDK generation apply its existing
-            // missing-tool policy based on whether npm integration hosts are needed.
-        }
 
         // A clean npm restore can remove native executables still loaded by a running AppHost.
         await _backchannelMonitor.ScanAsync(
             cancellationToken,
             pruneOrphanedSockets: false,
             throwOnDiscoveryFailure: true,
-            requireIdentifiedLiveAppHosts: cleanInstallDirectory is not null).ConfigureAwait(false);
+            requireIdentifiedLiveAppHosts: true).ConfigureAwait(false);
 
         foreach (var connection in _backchannelMonitor.Connections.ToArray())
         {
@@ -283,7 +289,7 @@ internal sealed class RestoreCommand : BaseCommand
                 : Path.GetDirectoryName(canonicalRunningPath) is { } runningDirectory &&
                     StringComparers.FileSystemPath.Equals(runningDirectory, canonicalDirectory);
 
-            if (!matchesAppHost && cleanInstallDirectory is not null)
+            if (!matchesAppHost)
             {
                 var runningAppHost = new FileInfo(canonicalRunningPath);
                 if (runningAppHost.Extension.ToLowerInvariant() is ".ts" or ".mts" or ".cts" or ".js" or ".mjs" or ".cjs" &&
