@@ -315,6 +315,23 @@ is available, the cell shows only the state. This presentation applies only to
 the table without `--follow`; JSON and NDJSON retain the separate `state` and
 numeric `exitCode` fields.
 
+When a resource is waiting on a slice dependency, the snapshot table adds a **Blocked by**
+column with the reason and the edge-labelled dependency path. JSON includes `blockedBy`
+with `resource`, `reason`, and `path`. When multiple blockers apply, `blockers` contains
+all of them, including the first one. For example:
+
+```json
+{
+  "resource": "inventory",
+  "reason": "not-in-slice",
+  "path": "web --reference--> api --wait--> inventory"
+}
+```
+
+These fields are absent once the wait clears and when the AppHost does not report slice
+blockers. The existing `waitingFor` field is unchanged. The MCP `list_resources` tool
+includes the same details as `blocked_by` and `blockers`.
+
 Without `--follow`, when the dashboard reports no telemetry from a `Running` resource
 whose AppHost configured OTLP export for it, the table is followed by a note naming those
 resources and explaining that the `OTEL_*` settings only take effect when the app registers

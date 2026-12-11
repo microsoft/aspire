@@ -6,6 +6,7 @@
 #pragma warning disable ASPIRECOMMAND001 // Required-command annotations are removed to keep these launch-policy tests hermetic.
 #pragma warning disable ASPIREEXTENSION001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIRECERTIFICATES001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+#pragma warning disable ASPIRESLICES001 // Exercise named-volume provisioning in a sliced run.
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
@@ -24,6 +25,7 @@ using Aspire.Hosting.Dcp;
 using Aspire.Hosting.Dcp.Model;
 using Aspire.Hosting.DevTunnels;
 using Aspire.Hosting.Diagnostics;
+using Aspire.Hosting.Orchestrator;
 using Aspire.Hosting.Publishing;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
@@ -13261,6 +13263,64 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         DcpExecutor.EnsureContainerVolumesReady([volume]);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NamedVolumesAreProvisionedOnlyForContainersThatStartInASlicedRun(bool selectSlice)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
+        if (selectSlice)
+        {
+            builder.Configuration["Aspire:Slice"] = "frontend";
+        }
+
+        var web = builder.AddContainer("web", "test").WithVolume("web-data", "/data").WithSlices(frontendSlice);
+        var firstWorker = builder.AddContainer("first-worker", "test").WithVolume("worker-data", "/data");
+        var secondWorker = builder.AddContainer("second-worker", "test").WithVolume("worker-data", "/data");
+        var unused = builder.AddContainer("unused", "test").WithVolume("unused-data", "/data");
+        await using var app = builder.Build();
+        await app.ExecuteBeforeStartHooksAsync(cancellationToken);
+
+        var kubernetesService = new TestKubernetesService(beforeCreate: resource =>
+        {
+            if (resource is ContainerVolume volume)
+            {
+                volume.Status = new ContainerVolumeStatus { State = ContainerVolumeState.Ready };
+            }
+        });
+        await using var executor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            kubernetesService: kubernetesService,
+            sliceMetadata: app.Services.GetRequiredService<SliceMetadataService>());
+        await executor.RunApplicationAsync(cancellationToken);
+
+        if (selectSlice)
+        {
+            Assert.Equal(["web-data"], CreatedVolumeNames());
+            Assert.Equal([web.Resource.Name], CreatedContainerNames());
+
+            await Task.WhenAll(
+                executor.StartResourceAsync(executor.GetResource(DcpExecutor.GetDcpInstance(firstWorker.Resource, instanceIndex: 0).Name), cancellationToken),
+                executor.StartResourceAsync(executor.GetResource(DcpExecutor.GetDcpInstance(secondWorker.Resource, instanceIndex: 0).Name), cancellationToken));
+
+            Assert.Equal(["web-data", "worker-data"], CreatedVolumeNames());
+            Assert.Equal([firstWorker.Resource.Name, secondWorker.Resource.Name, web.Resource.Name], CreatedContainerNames());
+        }
+        else
+        {
+            Assert.Equal(["unused-data", "web-data", "worker-data"], CreatedVolumeNames());
+            Assert.Equal([firstWorker.Resource.Name, secondWorker.Resource.Name, unused.Resource.Name, web.Resource.Name], CreatedContainerNames());
+        }
+
+        string?[] CreatedVolumeNames() => kubernetesService.CreatedResources
+            .OfType<ContainerVolume>().Select(volume => volume.Spec.Name).Order(StringComparer.Ordinal).ToArray();
+
+        string?[] CreatedContainerNames() => kubernetesService.CreatedResources
+            .OfType<Container>().Select(container => container.AppModelResourceName).Order(StringComparer.Ordinal).ToArray();
+    }
+
     private static PersistentPortAllocationStore CreatePersistentPortAllocationStore(IConfiguration configuration)
     {
         var stateStore = new AppHostLocalStateStore(configuration, NullLogger<AppHostLocalStateStore>.Instance);
@@ -13323,7 +13383,8 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         DistributedApplicationOptions? distributedApplicationOptions = null,
         ProxylessEndpointPortAllocator? proxylessEndpointPortAllocator = null,
         IDcpDependencyCheckService? dcpDependencyCheckService = null,
-        DistributedApplicationExecutionContext? executionContext = null)
+        DistributedApplicationExecutionContext? executionContext = null,
+        SliceMetadataService? sliceMetadata = null)
     {
         if (configuration == null)
         {
@@ -13442,7 +13503,8 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
             containerCreator,
             containerNetworkEndpointProvisioner,
             new ProfilingTelemetry(configuration),
-            persistentPortAllocator);
+            persistentPortAllocator,
+            sliceMetadata ?? new SliceMetadataService(NullLogger<SliceMetadataService>.Instance));
     }
 
     private static async Task<string?> GetPlainExecutableSslCertDirAsync(Action<IResourceBuilder<TestExecutableResource>>? configure = null)

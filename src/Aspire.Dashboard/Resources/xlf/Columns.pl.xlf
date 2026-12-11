@@ -84,6 +84,66 @@ Aby uzyskać więcej informacji, zobacz https://aka.ms/aspire/container-runtime-
         <target state="translated">Oczekiwanie na parametry: {0}</target>
         <note>{0} is a comma-separated list of unresolved parameter resource names.</note>
       </trans-unit>
+      <trans-unit id="StateColumnResourceWaitingForSliceBlocker">
+        <source>Waiting for {0}.</source>
+        <target state="new">Waiting for {0}.</target>
+        <note>{0} is the name of the resource blocking startup.</note>
+      </trans-unit>
+      <trans-unit id="StateColumnResourceWaitingForSliceBlockerExplicitStart">
+        <source>Waiting for {0}, which must be started explicitly.</source>
+        <target state="new">Waiting for {0}, which must be started explicitly.</target>
+        <note>{0} is the name of the resource blocking startup.</note>
+      </trans-unit>
+      <trans-unit id="StateColumnResourceWaitingForSliceBlockerExplicitStartVia">
+        <source>Waiting for {0}, which must be started explicitly, via {1}.</source>
+        <target state="new">Waiting for {0}, which must be started explicitly, via {1}.</target>
+        <note>{0} is the name of the resource blocking startup. {1} is the resource immediately before it in the dependency path.</note>
+      </trans-unit>
+      <trans-unit id="StateColumnResourceWaitingForSliceBlockerNotInSlice">
+        <source>Waiting for {0}, which isn't in the selected slice.</source>
+        <target state="new">Waiting for {0}, which isn't in the selected slice.</target>
+        <note>{0} is the name of the resource blocking startup.</note>
+      </trans-unit>
+      <trans-unit id="StateColumnResourceWaitingForSliceBlockerNotInSliceVia">
+        <source>Waiting for {0}, which isn't in the selected slice, via {1}.</source>
+        <target state="new">Waiting for {0}, which isn't in the selected slice, via {1}.</target>
+        <note>{0} is the name of the resource blocking startup. {1} is the resource immediately before it in the dependency path.</note>
+      </trans-unit>
+      <trans-unit id="StateColumnResourceWaitingForSliceBlockerVia">
+        <source>Waiting for {0} via {1}.</source>
+        <target state="new">Waiting for {0} via {1}.</target>
+        <note>{0} is the name of the resource blocking startup. {1} is the resource immediately before it in the dependency path.</note>
+      </trans-unit>
+      <trans-unit id="StateColumnResourceWaitingSliceBlocker">
+        <source>Waiting: {0}</source>
+        <target state="new">Waiting: {0}</target>
+        <note>{0} is the name of the resource blocking startup.</note>
+      </trans-unit>
+      <trans-unit id="StateColumnResourceWaitingSliceBlockerExplicitStart">
+        <source>Waiting: {0} must be started explicitly</source>
+        <target state="new">Waiting: {0} must be started explicitly</target>
+        <note>{0} is the name of the resource blocking startup.</note>
+      </trans-unit>
+      <trans-unit id="StateColumnResourceWaitingSliceBlockerExplicitStartVia">
+        <source>Waiting: {0} must be started explicitly, via {1}</source>
+        <target state="new">Waiting: {0} must be started explicitly, via {1}</target>
+        <note>{0} is the name of the resource blocking startup. {1} is the resource immediately before it in the dependency path.</note>
+      </trans-unit>
+      <trans-unit id="StateColumnResourceWaitingSliceBlockerNotInSlice">
+        <source>Waiting: {0} isn't in the selected slice</source>
+        <target state="new">Waiting: {0} isn't in the selected slice</target>
+        <note>{0} is the name of the resource blocking startup.</note>
+      </trans-unit>
+      <trans-unit id="StateColumnResourceWaitingSliceBlockerNotInSliceVia">
+        <source>Waiting: {0} isn't in the selected slice, via {1}</source>
+        <target state="new">Waiting: {0} isn't in the selected slice, via {1}</target>
+        <note>{0} is the name of the resource blocking startup. {1} is the resource immediately before it in the dependency path.</note>
+      </trans-unit>
+      <trans-unit id="StateColumnResourceWaitingSliceBlockerVia">
+        <source>Waiting: {0}, via {1}</source>
+        <target state="new">Waiting: {0}, via {1}</target>
+        <note>{0} is the name of the resource blocking startup. {1} is the resource immediately before it in the dependency path.</note>
+      </trans-unit>
       <trans-unit id="UnknownStateLabel">
         <source>Unknown</source>
         <target state="translated">Nieznane</target>

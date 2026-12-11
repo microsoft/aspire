@@ -2051,21 +2051,24 @@ public class GuestAppHostProjectTests : IDisposable
     [Theory]
     [InlineData("catalog", null, "--slice")]
     [InlineData(null, "catalog", "--slice-tag")]
-    public async Task RunAsync_SliceRejectsUnsupportedHostingBeforePreparingServer(string? slice, string? sliceTag, string option)
+    public async Task RunAsync_SliceRejectsServerWithoutArtifactMarkerBeforeStartingIt(string? slice, string? sliceTag, string option)
     {
         var directory = _workspace.WorkspaceRoot;
         var appHostPath = Path.Combine(directory.FullName, "apphost.mts");
         await File.WriteAllTextAsync(appHostPath, "// test apphost", TestContext.Current.CancellationToken);
-        new AspireConfigFile { SdkVersion = "17.0.0" }.Save(directory.FullName);
+        new AspireConfigFile { SdkVersion = "17.1.0" }.Save(directory.FullName);
 
         var interactionService = new TestInteractionService();
+        var serverProject = new FakeSucceedingAppHostServerProject(directory.FullName);
         var projectFactory = new TestAppHostServerProjectFactory
         {
-            CreateAsyncCallback = (_, _) => throw new InvalidOperationException("The server must not be prepared.")
+            CreateAsyncCallback = (_, _) => Task.FromResult<IAppHostServerProject>(serverProject)
         };
+        var serverSession = new FakeAppHostServerSession();
         var project = CreateGuestAppHostProject(
             interactionService: interactionService,
             appHostServerProjectFactory: projectFactory,
+            serverSessionFactory: new FakeAppHostServerSessionFactory { Session = serverSession },
             identityVersion: "17.1.0");
         var buildCompletion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -2080,6 +2083,7 @@ public class GuestAppHostProjectTests : IDisposable
 
         Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
         Assert.False(await buildCompletion.Task.DefaultTimeout());
+        Assert.False(serverSession.StartAsyncCalled);
         Assert.Equal(string.Format(CultureInfo.CurrentCulture, ErrorStrings.AppHostIncompatibleWithCli, option),
             Assert.Single(interactionService.DisplayedErrors));
     }
@@ -2123,7 +2127,7 @@ public class GuestAppHostProjectTests : IDisposable
         var projectFactory = new TestAppHostServerProjectFactory
         {
             CreateAsyncCallback = (path, _) =>
-                Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+                Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path) { SupportsSlices = true })
         };
 
         var serverSession = new FakeAppHostServerSession

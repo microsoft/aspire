@@ -1,7 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIRESLICES001 // Internal use of the experimental slice annotation.
+#pragma warning disable ASPIRESLICES001 // Internal use of the experimental slice API.
 
 using System.Diagnostics.CodeAnalysis;
 using Aspire.Hosting.ApplicationModel;
@@ -21,16 +21,19 @@ public static class SliceExtensions
     /// <param name="name">The case-insensitive slice name.</param>
     /// <param name="members">Resources to add as explicit slice members.</param>
     /// <returns>A handle for configuring slice metadata.</returns>
+    /// <exception cref="ArgumentNullException">The builder, name, or members are null.</exception>
+    /// <exception cref="ArgumentException">The name is invalid or a member belongs to another application.</exception>
+    /// <exception cref="DistributedApplicationException">A slice with this name is already declared.</exception>
     [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
-    [AspireExportIgnore(Reason = "The handle overload is for C# only; polyglot hosts use string slice names.")]
+    [AspireExportIgnore(Reason = "Polyglot hosts add members using WithSlices.")]
     public static SliceHandle AddSlice(
         this IDistributedApplicationBuilder builder,
         string name,
         params IResourceBuilder<IResource>[] members)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        SliceAnnotation.ValidateName(name, nameof(name));
         ArgumentNullException.ThrowIfNull(members);
+        var handle = new SliceHandle(name);
 
         foreach (var resource in builder.Resources)
         {
@@ -41,11 +44,13 @@ public static class SliceExtensions
             }
         }
 
-        var handle = new SliceHandle(name);
         foreach (var member in members)
         {
             ArgumentNullException.ThrowIfNull(member);
-            member.WithSlices(handle);
+            if (!ReferenceEquals(member.ApplicationBuilder.Resources, builder.Resources))
+            {
+                throw new ArgumentException($"Resource '{member.Resource.Name}' belongs to another application.", nameof(members));
+            }
         }
 
         var definition = new SliceDefinitionResource(handle);
@@ -54,73 +59,76 @@ public static class SliceExtensions
             .ExcludeFromManifest()
             .WithAnnotation(new HiddenAnnotation(HiddenBehavior.Always));
 
+        foreach (var member in members)
+        {
+            member.WithSlices(handle);
+        }
+
         return handle;
     }
 
     /// <summary>
-    /// Adds a resource to one or more slices.
+    /// Declares a named slice for a polyglot AppHost.
     /// </summary>
-    /// <typeparam name="T">The resource type.</typeparam>
-    /// <param name="builder">The resource builder.</param>
-    /// <param name="sliceNames">The case-insensitive slice names.</param>
-    /// <returns>The resource builder.</returns>
-    /// <remarks>
-    /// Repeated calls add membership rather than replacing it. Select one slice with the <c>Aspire:Slice</c>
-    /// configuration setting. Selecting a slice marks resources without that membership for explicit start,
-    /// including ungrouped resources, unless they have an <see cref="ExcludeFromSliceSelectionAnnotation"/>.
-    /// Structural children without their own memberships inherit their parent's memberships. Their own memberships
-    /// override that default. Display relationships and references do not inherit membership or select dependencies.
-    /// Valid slice names are inferred from membership unless explicitly defined in <c>Aspire:Slices</c>.
-    /// Use the <c>Aspire__Slice</c> environment variable or <c>dotnet run -- Aspire:Slice=catalog</c>
-    /// to select a slice. No selection preserves normal startup, and publishing is unaffected.
-    /// Selection does not change lifecycle commands.
-    /// Unselected resources can be started later from the dashboard or resource commands.
-    /// </remarks>
-    /// <example>
-    /// <code lang="csharp">
-    /// builder.AddContainer("cache", "redis").WithSlices("catalog", "basket");
-    /// </code>
-    /// </example>
-    /// <exception cref="ArgumentNullException">The builder, slice names array, or a slice name is null.</exception>
-    /// <exception cref="ArgumentException">A slice name is invalid.</exception>
-    [AspireExport]
+    /// <param name="builder">The distributed application builder.</param>
+    /// <param name="name">The case-insensitive slice name.</param>
+    /// <returns>A handle for configuring slice metadata and assigning members.</returns>
     [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
-    public static IResourceBuilder<T> WithSlices<T>(this IResourceBuilder<T> builder, params string[] sliceNames) where T : IResource
+    [AspireExport("addSlice")]
+    internal static SliceHandle AddSliceForPolyglot(
+        this IDistributedApplicationBuilder builder,
+        string name)
     {
-        ArgumentNullException.ThrowIfNull(builder);
-        ArgumentNullException.ThrowIfNull(sliceNames);
-        foreach (var name in sliceNames)
-        {
-            SliceAnnotation.ValidateName(name, nameof(sliceNames));
-        }
-
-        var annotations = sliceNames.Select(name => new SliceAnnotation(name)).ToArray();
-        foreach (var annotation in annotations)
-        {
-            if (!builder.Resource.Annotations.OfType<SliceAnnotation>()
-                .Any(existing => StringComparer.OrdinalIgnoreCase.Equals(existing.SliceName, annotation.SliceName)))
-            {
-                builder.WithAnnotation(annotation, ResourceAnnotationMutationBehavior.Append);
-            }
-        }
-
-        return builder;
+        return builder.AddSlice(name);
     }
 
     /// <summary>
     /// Adds a resource to one or more declared slices.
     /// </summary>
+    /// <typeparam name="T">The resource type.</typeparam>
+    /// <param name="builder">The resource builder.</param>
+    /// <param name="slices">The slice handles returned by <see cref="AddSlice"/>.</param>
+    /// <returns>The resource builder.</returns>
+    /// <remarks>
+    /// Repeated calls add membership rather than replacing it. Children inherit membership through structural
+    /// and display parent links; their own membership adds to what they inherit. References and waits do not
+    /// add membership. Select a slice with <c>aspire run --slice</c> or a union with <c>aspire run --slice-tag</c>.
+    /// No selection preserves normal startup, and publishing is unaffected.
+    /// </remarks>
+    /// <example>
+    /// <code lang="csharp">
+    /// var catalog = builder.AddSlice("catalog");
+    /// var basket = builder.AddSlice("basket");
+    /// builder.AddContainer("cache", "redis").WithSlices(catalog, basket);
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException">The builder, slices array, or a slice handle is null.</exception>
+    /// <exception cref="ArgumentException">A slice handle is not declared in the resource's application.</exception>
     [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
-    [AspireExportIgnore(Reason = "The handle overload is for C# only; polyglot hosts use string slice names.")]
+    [AspireExport]
     public static IResourceBuilder<T> WithSlices<T>(this IResourceBuilder<T> builder, params SliceHandle[] slices) where T : IResource
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(slices);
-        return builder.WithSlices(slices.Select(slice =>
+        foreach (var slice in slices)
         {
             ArgumentNullException.ThrowIfNull(slice);
-            return slice.Name;
-        }).ToArray());
+            if (!builder.ApplicationBuilder.Resources.OfType<SliceDefinitionResource>()
+                .Any(definition => ReferenceEquals(definition.Definition, slice)))
+            {
+                throw new ArgumentException($"Slice '{slice.Name}' is not declared in this application.", nameof(slices));
+            }
+        }
+
+        foreach (var slice in slices)
+        {
+            if (!builder.Resource.Annotations.OfType<SliceHandle>().Contains(slice))
+            {
+                builder.WithAnnotation(slice, ResourceAnnotationMutationBehavior.Append);
+            }
+        }
+
+        return builder;
     }
 
     /// <summary>
@@ -138,8 +146,9 @@ public static class SliceExtensions
     /// </remarks>
     /// <example>
     /// <code lang="csharp">
+    /// var frontendSlice = builder.AddSlice("frontend");
     /// var frontend = builder.AddProject("frontend", "../Frontend/Frontend.csproj")
-    ///     .WithSlices("frontend")
+    ///     .WithSlices(frontendSlice)
     ///     .WithOptionalSliceReference(metrics);
     /// </code>
     /// </example>

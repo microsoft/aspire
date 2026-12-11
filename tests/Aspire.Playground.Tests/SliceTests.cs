@@ -54,7 +54,7 @@ public class SliceTests(ITestOutputHelper output)
         AssertSlices(postgres, "catalog", "frontend");
 
         var database = Assert.Single(builder.Resources, resource => resource.Name == "catalogdb");
-        Assert.Empty(database.Annotations.OfType<SliceAnnotation>());
+        Assert.Empty(database.Annotations.OfType<SliceHandle>());
         Assert.Same(postgres, Assert.IsAssignableFrom<IResourceWithParent>(database).Parent);
 
         var pgAdmin = Assert.Single(builder.Resources, resource => resource.Name == "pgadmin");
@@ -80,7 +80,7 @@ public class SliceTests(ITestOutputHelper output)
         AssertSlices(GetResource(builder, "messaging"), "basket", "orders", "frontend");
         AssertSlices(GetResource(builder, "frontend"), "frontend");
         AssertSlices(GetResource(builder, "apigateway"), "frontend");
-        AssertSlices(GetResource(builder, "orderprocessor"), "orders");
+        AssertSlices(GetResource(builder, "orderprocessor"), "orders", "order-worker");
         AssertSlices(GetResource(builder, "storefront-promotion"), "frontend");
         AssertSlices(GetResource(builder, "low-stock-threshold"), "catalog", "frontend");
         AssertSlices(GetResource(builder, "checkout-signing-key"), "basket", "frontend");
@@ -119,12 +119,18 @@ public class SliceTests(ITestOutputHelper output)
             "orders",
             ["messaging", "orderprocessor"],
             ["catalogservice", "frontend"]);
+        await AssertSliceSelectionAsync(
+            "order-worker",
+            ["orderprocessor"],
+            ["catalogservice", "frontend", "messaging"],
+            verifyOrderWorkerWait: true);
     }
 
     private static async Task AssertSliceSelectionAsync(
         string slice,
         string[] selectedResourceNames,
-        string[] excludedResourceNames)
+        string[] excludedResourceNames,
+        bool verifyOrderWorkerWait = false)
     {
         await using var factory = new PreflightOnlyDistributedApplicationFactory(
             typeof(Projects.TestShop_AppHost),
@@ -157,6 +163,31 @@ public class SliceTests(ITestOutputHelper output)
                 Assert.True(
                     GetResource(model, name).HasAnnotationOfType<ExplicitStartupAnnotation>(),
                     $"Resource '{name}' should be excluded by slice '{slice}'.")));
+
+        if (verifyOrderWorkerWait)
+        {
+            var notifications = app.ResourceNotifications;
+            var messaging = GetResource(model, "messaging");
+            var worker = GetResource(model, "orderprocessor");
+            await notifications.PublishUpdateAsync(messaging, snapshot => snapshot with { State = KnownResourceStates.NotStarted });
+            using var waitCancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            waitCancellation.CancelAfter(TimeSpan.FromSeconds(15));
+            var wait = notifications.WaitForDependenciesAsync(worker, waitCancellation.Token);
+            try
+            {
+                var waiting = await notifications.WaitForResourceAsync(worker.Name,
+                    e => e.Snapshot.State?.Text == KnownResourceStates.Waiting, waitCancellation.Token);
+                var properties = waiting.Snapshot.Properties;
+                Assert.Equal(["messaging"], Assert.IsType<string[]>(Assert.Single(properties, p => p.Name == "resource.sliceBlockedBy").Value));
+                Assert.Equal(["not-in-slice"], Assert.IsType<string[]>(Assert.Single(properties, p => p.Name == "resource.sliceBlockedByReason").Value));
+                Assert.Equal(["orderprocessor --reference/health wait--> messaging"], Assert.IsType<string[]>(Assert.Single(properties, p => p.Name == "resource.sliceBlockedByPath").Value));
+            }
+            finally
+            {
+                await waitCancellation.CancelAsync();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => wait);
+            }
+        }
     }
 
     // TestShop adds the Redis tools inside `#if !SKIP_DASHBOARD_REFERENCE`. CI builds playground AppHosts with
@@ -186,8 +217,8 @@ public class SliceTests(ITestOutputHelper output)
     private static void AssertSlices(IResource resource, params string[] expected)
     {
         var actual = resource.Annotations
-            .OfType<SliceAnnotation>()
-            .Select(annotation => annotation.SliceName)
+            .OfType<SliceHandle>()
+            .Select(slice => slice.Name)
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 

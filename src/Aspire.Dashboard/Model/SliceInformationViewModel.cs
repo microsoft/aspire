@@ -33,6 +33,10 @@ public sealed class SliceInformationViewModel
     internal ImmutableArray<string> Slices { get; }
     internal ImmutableDictionary<string, SliceMetadataViewModel> Metadata { get; }
     internal ImmutableDictionary<string, ResourceSliceViewModel> Resources { get; }
+    internal SliceMetadataViewModel? SelectedSliceMetadata =>
+        SelectedSlice is { } selectedSlice ? Metadata.GetValueOrDefault(selectedSlice) : null;
+    internal string? SelectedSliceDisplayName => SelectedSliceMetadata?.DisplayName ?? SelectedSlice;
+    internal string? SelectedSliceDescription => SelectedSliceMetadata?.Description;
 
     internal static SliceInformationViewModel Create(SliceInformation information)
     {
@@ -137,20 +141,37 @@ public sealed class SliceInformationViewModel
         }
     }
 
-    internal static void SetHiddenGroups(ConcurrentDictionary<string, bool> visibility, IEnumerable<string> hiddenGroups)
+    internal static void ReconcileVisibility(
+        SliceInformationViewModel? information,
+        ConcurrentDictionary<string, bool> visibility,
+        IEnumerable<string> hiddenGroups)
     {
-        foreach (var group in visibility.Keys)
+        var current = information?.CreateVisibility() ?? new ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var hidden = hiddenGroups.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // Add or update current keys before removing stale ones. Resource updates and rendering can run concurrently,
+        // so clearing first would expose a partially rebuilt filter and make valid slice options briefly disappear.
+        foreach (var group in current.Keys)
         {
-            visibility[group] = true;
+            visibility[group] = !hidden.Contains(group);
         }
 
-        // Ignore stale filter keys that the current AppHost no longer advertises.
-        foreach (var group in hiddenGroups)
+        foreach (var group in visibility.Keys)
         {
-            if (visibility.ContainsKey(group))
+            if (!current.ContainsKey(group))
             {
-                visibility[group] = false;
+                visibility.TryRemove(group, out _);
             }
+        }
+    }
+
+    internal static void SetHiddenGroups(ConcurrentDictionary<string, bool> visibility, IEnumerable<string> hiddenGroups)
+    {
+        var hidden = hiddenGroups.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var group in visibility.Keys)
+        {
+            // Stale stored keys are ignored because only current visibility keys are updated.
+            visibility[group] = !hidden.Contains(group);
         }
     }
 
@@ -169,6 +190,9 @@ public sealed class SliceInformationViewModel
 
         return slice.Slices.Any(group => !visibility.TryGetValue(group, out var visible) || visible);
     }
+
+    internal static bool IsExcludedFromSelection(ResourceViewModel resource) =>
+        resource.Slice is { ExclusionReason: SliceExclusionReason.NotInSelectedSlice };
 
     internal static IEnumerable<string> GetFilterKeys(ResourceViewModel resource)
     {

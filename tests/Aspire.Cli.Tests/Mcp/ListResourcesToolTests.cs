@@ -9,6 +9,7 @@ using Aspire.Cli.Mcp.Tools;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Dashboard.Model;
+using Aspire.Hosting.ApplicationModel;
 using Aspire.Otlp.Serialization;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -272,6 +273,37 @@ public class ListResourcesToolTests(ITestOutputHelper outputHelper)
             json.RootElement
                 .EnumerateArray()
                 .Select(resource => resource.GetProperty("name").GetString()));
+    }
+
+    [Fact]
+    public async Task ListResourcesTool_ProjectsSliceBlockerOnlyWhileWaiting()
+    {
+        var properties = new Dictionary<string, JsonNode?>
+        {
+            [KnownProperties.Resource.SliceBlockedBy] = new JsonArray("redis"),
+            [KnownProperties.Resource.SliceBlockedByReason] = new JsonArray("not-in-slice"),
+            [KnownProperties.Resource.SliceBlockedByPath] = new JsonArray("api --reference--> redis")
+        };
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        monitor.AddConnection("hash1", "socket.hash1", CreateConnection(
+            new ResourceSnapshot { Name = "api", State = KnownResourceStates.Waiting, Properties = properties },
+            new ResourceSnapshot { Name = "running", State = KnownResourceStates.Running, Properties = properties },
+            new ResourceSnapshot { Name = "waiting-without-metadata", State = KnownResourceStates.Waiting }));
+        var tool = new ListResourcesTool(monitor, s_httpClientFactory, NullLogger<ListResourcesTool>.Instance);
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(), TestContext.Current.CancellationToken).DefaultTimeout();
+
+        using var json = GetResourceData(result);
+        Assert.Collection(json.RootElement.EnumerateArray(),
+            waiting =>
+            {
+                var blocker = waiting.GetProperty("blocked_by");
+                Assert.Equal("redis", blocker.GetProperty("resource").GetString());
+                Assert.Equal("not-in-slice", blocker.GetProperty("reason").GetString());
+                Assert.Equal("api --reference--> redis", blocker.GetProperty("path").GetString());
+            },
+            running => Assert.False(running.TryGetProperty("blocked_by", out _)),
+            oldHost => Assert.False(oldHost.TryGetProperty("blocked_by", out _)));
     }
 
     [Fact]

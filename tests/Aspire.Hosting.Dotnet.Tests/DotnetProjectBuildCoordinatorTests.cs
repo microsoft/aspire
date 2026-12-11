@@ -58,15 +58,16 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
+        var selectedSlice = builder.AddSlice("selected");
         builder.Configuration["Aspire:Slice"] = "selected";
-        builder.AddParameter("selected").WithSlices("selected");
+        builder.AddParameter("selected").WithSlices(selectedSlice);
         var filePath = Path.Combine(workspace.Path, "worker.cs");
         File.WriteAllText(filePath, "System.Console.WriteLine(\"Started\");");
         var first = builder.AddDotnetProject("first", filePath, options => options.ExcludeLaunchProfile = true);
         var second = builder.AddDotnetProject("second", filePath, options => options.ExcludeLaunchProfile = true);
         if (initiallySelected)
         {
-            first.WithSlices("selected");
+            first.WithSlices(selectedSlice);
         }
 
         await using var app = builder.Build();
@@ -89,6 +90,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
+        var otherSlice = builder.AddSlice("other");
         builder.Configuration[selectByTag ? "Aspire:SliceTag" : "Aspire:Slice"] = "selected";
         var sharedPath = CreateProject(workspace.Path, "Shared", "Shared.csproj");
         var deferredPath = CreateProject(workspace.Path, "Deferred", "Deferred.csproj");
@@ -96,11 +98,11 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         var selected = builder.AddDotnetProject("selected", sharedPath, options => options.ExcludeLaunchProfile = true);
         builder.AddSlice("selected", selected).WithTags("selected");
         builder.AddDotnetProject("shared", sharedPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("other");
+            .WithSlices(otherSlice);
         builder.AddDotnetProject("deferred", deferredPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("other");
+            .WithSlices(otherSlice);
         builder.AddDotnetProject("persistent", persistentPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("other")
+            .WithSlices(otherSlice)
             .WithPersistentLifetime()
             .WithExplicitStart();
         await using var app = builder.Build();
@@ -126,17 +128,19 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
+        var selectedSlice = builder.AddSlice("selected");
+        var otherSlice = builder.AddSlice("other");
         builder.Configuration["Aspire:Slice"] = "selected";
-        builder.AddParameter("anchor", "value").WithSlices("selected");
+        builder.AddParameter("anchor", "value").WithSlices(selectedSlice);
         if (hasInitialProject)
         {
             var selectedPath = CreateProject(workspace.Path, "Selected", "Selected.csproj");
             builder.AddDotnetProject("selected", selectedPath, options => options.ExcludeLaunchProfile = true)
-                .WithSlices("selected");
+                .WithSlices(selectedSlice);
         }
         var deferredPath = CreateProject(workspace.Path, "Deferred", "Deferred.csproj");
         builder.AddDotnetProject("deferred", deferredPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("other");
+            .WithSlices(otherSlice);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
@@ -164,13 +168,14 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
+        var selectedSlice = builder.AddSlice("selected");
         builder.Configuration["Aspire:Slice"] = "selected";
         var directory = Directory.CreateDirectory(Path.Combine(workspace.Path, "worker")).FullName;
         var filePath = Path.Combine(directory, "worker.cs");
         File.WriteAllText(filePath, "System.Console.WriteLine(\"Started\");");
         var aliasPath = CreateFileAppPathAlias(filePath, "symlink");
         var selected = builder.AddDotnetProject("selected", filePath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("selected");
+            .WithSlices(selectedSlice);
         var deferred = builder.AddDotnetProject("deferred", aliasPath, options => options.ExcludeLaunchProfile = true);
         await using var app = builder.Build();
 
@@ -195,11 +200,12 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
+        var selectedSlice = builder.AddSlice("selected");
         builder.Configuration["Aspire:Slice"] = "selected";
         var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
         builder.Configuration["AppHost:BuildConfiguration"] = "Debug";
         var selected = builder.AddDotnetProject("selected", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("selected");
+            .WithSlices(selectedSlice);
         builder.Configuration["AppHost:BuildConfiguration"] = "Release";
         var deferred = builder.AddDotnetProject("deferred", projectPath, options => options.ExcludeLaunchProfile = true);
         await using var app = builder.Build();
@@ -225,12 +231,14 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
+        var selectedSlice = builder.AddSlice("selected");
+        var otherSlice = builder.AddSlice("other");
         builder.Configuration["Aspire:Slice"] = "selected";
         var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
         var selected = builder.AddDotnetProject("selected", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("selected");
+            .WithSlices(selectedSlice);
         var excluded = builder.AddDotnetProject("excluded", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("other");
+            .WithSlices(otherSlice);
         (selectedHasBuildEnvironment ? selected : excluded).WithBuildEnvironment("BUILD_FLAVOR", "custom");
         await using var app = builder.Build();
 
@@ -256,18 +264,20 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
+        var selectedSlice = builder.AddSlice("selected");
+        var otherSlice = builder.AddSlice("other");
         builder.Configuration["Aspire:Slice"] = "selected";
-        builder.AddParameter("anchor", "value").WithSlices("selected");
+        builder.AddParameter("anchor", "value").WithSlices(selectedSlice);
         var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
         var project = builder.AddDotnetProject("worker", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(initialGroup);
+            .WithSlices(initialGroup == "selected" ? selectedSlice : otherSlice);
         builder.Pipeline.WithFinalAction(
             WellKnownPipelineSteps.BeforeStart,
             _ =>
             {
-                var previous = Assert.Single(project.Resource.Annotations.OfType<SliceAnnotation>());
+                var previous = Assert.Single(project.Resource.Annotations.OfType<SliceHandle>());
                 project.Resource.Annotations.Remove(previous);
-                project.WithSlices(finalGroup);
+                project.WithSlices(finalGroup == "selected" ? selectedSlice : otherSlice);
                 return Task.CompletedTask;
             });
         await using var app = builder.Build();
@@ -299,11 +309,13 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
+        var selectedSlice = builder.AddSlice("selected");
+        var otherSlice = builder.AddSlice("other");
         builder.Configuration["Aspire:Slice"] = "selected";
-        builder.AddParameter("anchor", "value").WithSlices("selected");
+        builder.AddParameter("anchor", "value").WithSlices(selectedSlice);
         var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
         var project = builder.AddDotnetProject("worker", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(initialGroup);
+            .WithSlices(initialGroup == "selected" ? selectedSlice : otherSlice);
         if (initiallyExplicit)
         {
             project.WithExplicitStart();
@@ -328,9 +340,9 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
 
         if (initialGroup != finalGroup)
         {
-            var membership = Assert.Single(project.Resource.Annotations.OfType<SliceAnnotation>());
+            var membership = Assert.Single(project.Resource.Annotations.OfType<SliceHandle>());
             project.Resource.Annotations.Remove(membership);
-            project.WithSlices(finalGroup);
+            project.WithSlices(finalGroup == "selected" ? selectedSlice : otherSlice);
         }
         if (initiallyExplicit != finallyExplicit)
         {
@@ -344,7 +356,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
                 project.Resource.Annotations.Remove(explicitStart);
             }
         }
-        var memberships = project.Resource.Annotations.OfType<SliceAnnotation>().ToArray();
+        var memberships = project.Resource.Annotations.OfType<SliceHandle>().ToArray();
         var projectStarts = project.Resource.Annotations.OfType<ExplicitStartupAnnotation>().ToArray();
         var buildStarts = build.Annotations.OfType<ExplicitStartupAnnotation>().ToArray();
 
@@ -353,7 +365,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
 
         Assert.Contains("worker", exception.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("build plan", exception.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(memberships, project.Resource.Annotations.OfType<SliceAnnotation>());
+        Assert.Equal(memberships, project.Resource.Annotations.OfType<SliceHandle>());
         Assert.Equal(projectStarts, project.Resource.Annotations.OfType<ExplicitStartupAnnotation>());
         Assert.Equal(buildStarts, build.Annotations.OfType<ExplicitStartupAnnotation>());
         Assert.Same(build, Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>()));
@@ -374,13 +386,15 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
+        var firstSlice = builder.AddSlice("first");
+        var secondSlice = builder.AddSlice("second");
         builder.Configuration["Aspire:Slice"] = "first";
         var firstPath = CreateProject(workspace.Path, "First", "First.csproj");
         var secondPath = CreateProject(workspace.Path, "Second", "Second.csproj");
         var first = builder.AddDotnetProject("first", firstPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("first");
+            .WithSlices(firstSlice);
         var second = builder.AddDotnetProject("second", secondPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("second");
+            .WithSlices(secondSlice);
         var conflict = new ParameterResource($"{DotnetProjectBuildCoordinator.BuildResourceName}-2", _ => "conflict");
         conflict.Annotations.Add(NameValidationPolicyAnnotation.None);
         builder.AddResource(conflict);
@@ -398,10 +412,10 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         }
         else
         {
-            first.Resource.Annotations.Remove(Assert.Single(first.Resource.Annotations.OfType<SliceAnnotation>()));
-            second.Resource.Annotations.Remove(Assert.Single(second.Resource.Annotations.OfType<SliceAnnotation>()));
-            first.WithSlices("second");
-            second.WithSlices("first");
+            first.Resource.Annotations.Remove(Assert.Single(first.Resource.Annotations.OfType<SliceHandle>()));
+            second.Resource.Annotations.Remove(Assert.Single(second.Resource.Annotations.OfType<SliceHandle>()));
+            first.WithSlices(secondSlice);
+            second.WithSlices(firstSlice);
         }
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
@@ -433,13 +447,15 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
+        var selectedSlice = builder.AddSlice("selected");
+        var otherSlice = builder.AddSlice("other");
         builder.Configuration["Aspire:Slice"] = null;
         var selectedPath = CreateProject(workspace.Path, "Selected", "Selected.csproj");
         var otherPath = CreateProject(workspace.Path, "Other", "Other.csproj");
         builder.AddDotnetProject("selected", selectedPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("selected");
+            .WithSlices(selectedSlice);
         builder.AddDotnetProject("other", otherPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("other");
+            .WithSlices(otherSlice);
         var selectionChangedAfterMaterialization = false;
         builder.Pipeline.WithFinalAction(
             WellKnownPipelineSteps.BeforeStart,
@@ -475,10 +491,11 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper).WithResourceCleanUp(true);
+        var selectedSlice = builder.AddSlice("selected");
         builder.Configuration["Aspire:Slice"] = "selected";
         builder.AddDotnetProject("selected", filePath, options => options.ExcludeLaunchProfile = true)
             .WithArgs(selectedSentinel)
-            .WithSlices("selected");
+            .WithSlices(selectedSlice);
         builder.AddDotnetProject("deferred", aliasPath, options => options.ExcludeLaunchProfile = true)
             .WithArgs(deferredSentinel);
         await using var app = builder.Build();
@@ -509,11 +526,12 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper).WithResourceCleanUp(true);
+        var selectedSlice = builder.AddSlice("selected");
         builder.Configuration["Aspire:Slice"] = "selected";
         builder.Configuration["AppHost:BuildConfiguration"] = "Debug";
         builder.AddDotnetProject("selected", projectPath, options => options.ExcludeLaunchProfile = true)
             .WithArgs(selectedSentinel)
-            .WithSlices("selected");
+            .WithSlices(selectedSlice);
         builder.Configuration["AppHost:BuildConfiguration"] = "Release";
         builder.AddDotnetProject("deferred", projectPath, options => options.ExcludeLaunchProfile = true)
             .WithArgs(deferredSentinel);
@@ -547,8 +565,9 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper).WithResourceCleanUp(true);
+        var selectedSlice = builder.AddSlice("selected");
         builder.Configuration["Aspire:Slice"] = "selected";
-        builder.AddParameter("selected", "value").WithSlices("selected");
+        builder.AddParameter("selected", "value").WithSlices(selectedSlice);
         var worker = builder.AddDotnetProject("worker", projectPath, options => options.ExcludeLaunchProfile = true)
             .WithArgs(sentinel);
         await using var app = builder.Build();
@@ -580,11 +599,13 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         var workerSentinel = Path.Combine(workspace.Path, "worker-ran.txt");
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path, outputHelper).WithResourceCleanUp(true);
+        var catalogSlice = builder.AddSlice("catalog");
+        var basketSlice = builder.AddSlice("basket");
         builder.Configuration["Aspire:Slice"] = "catalog";
         var api = builder.AddDotnetProject("api", apiProject, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(apiSentinel).WithSlices("catalog");
+            .WithArgs(apiSentinel).WithSlices(catalogSlice);
         var worker = builder.AddDotnetProject("worker", workerProject, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(workerSentinel).WithSlices("basket");
+            .WithArgs(workerSentinel).WithSlices(basketSlice);
         if (separateBuildEnvironment)
         {
             worker.WithBuildEnvironment("BUILD_FLAVOR", "worker");
@@ -642,13 +663,15 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper).WithResourceCleanUp(true);
+        var catalogSlice = builder.AddSlice("catalog");
+        var basketSlice = builder.AddSlice("basket");
         builder.Configuration["Aspire:Slice"] = "catalog";
         builder.AddDotnetProject("api", apiProject, options => options.ExcludeLaunchProfile = true)
             .WithArgs(apiSentinel)
-            .WithSlices("catalog");
+            .WithSlices(catalogSlice);
         builder.AddDotnetProject("worker", workerProject, options => options.ExcludeLaunchProfile = true)
             .WithArgs(workerSentinel)
-            .WithSlices("basket");
+            .WithSlices(basketSlice);
         await using var app = builder.Build();
 
         using (var startup = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan))
@@ -694,16 +717,18 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper).WithResourceCleanUp(true);
+        var catalogSlice = builder.AddSlice("catalog");
+        var basketSlice = builder.AddSlice("basket");
         builder.Configuration["Aspire:Slice"] = "catalog";
         builder.AddDotnetProject("api", apiProject, options => options.ExcludeLaunchProfile = true)
             .WithArgs(apiSentinel)
-            .WithSlices("catalog");
+            .WithSlices(catalogSlice);
         builder.AddDotnetProject("worker1", workerProject, options => options.ExcludeLaunchProfile = true)
             .WithArgs(firstSentinel)
-            .WithSlices("basket");
+            .WithSlices(basketSlice);
         builder.AddDotnetProject("worker2", workerProject, options => options.ExcludeLaunchProfile = true)
             .WithArgs(secondSentinel)
-            .WithSlices("basket");
+            .WithSlices(basketSlice);
         await using var app = builder.Build();
 
         using var timeout = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
@@ -730,13 +755,15 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
+        var selectedSlice = builder.AddSlice("selected");
+        var otherSlice = builder.AddSlice("other");
         builder.Configuration["Aspire:Slice"] = "selected";
-        builder.AddParameter("selected", "value").WithSlices("selected");
+        builder.AddParameter("selected", "value").WithSlices(selectedSlice);
         var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
         var first = builder.AddDotnetProject("first", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("other");
+            .WithSlices(otherSlice);
         var second = builder.AddDotnetProject("second", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("other");
+            .WithSlices(otherSlice);
         TaskCompletionSource[] started =
         [
             new(TaskCreationOptions.RunContinuationsAsynchronously),
@@ -848,13 +875,15 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
+        var selectedSlice = builder.AddSlice("selected");
+        var otherSlice = builder.AddSlice("other");
         builder.Configuration["Aspire:Slice"] = "selected";
-        builder.AddParameter("selected", "value").WithSlices("selected");
+        builder.AddParameter("selected", "value").WithSlices(selectedSlice);
         var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
         var first = builder.AddDotnetProject("first", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("other");
+            .WithSlices(otherSlice);
         var second = builder.AddDotnetProject("second", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("other");
+            .WithSlices(otherSlice);
         var buildStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseBuild = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var starts = 0;
@@ -923,10 +952,11 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper).WithResourceCleanUp(true);
+        var catalogSlice = builder.AddSlice("catalog");
         builder.Configuration["Aspire:Slice"] = "catalog";
         builder.AddDotnetProject("api", apiProject, options => options.ExcludeLaunchProfile = true)
             .WithArgs(apiSentinel)
-            .WithSlices("catalog");
+            .WithSlices(catalogSlice);
         builder.AddDotnetProject("worker1", filePath, options => options.ExcludeLaunchProfile = true)
             .WithArgs(firstSentinel);
         builder.AddDotnetProject("worker2", filePath, options => options.ExcludeLaunchProfile = true)
@@ -963,16 +993,19 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper).WithResourceCleanUp(true);
+        var catalogSlice = builder.AddSlice("catalog");
+        var basketSlice = builder.AddSlice("basket");
+        var ordersSlice = builder.AddSlice("orders");
         builder.Configuration["Aspire:Slice"] = "catalog";
         builder.AddDotnetProject("api", apiProject, options => options.ExcludeLaunchProfile = true)
             .WithArgs(apiSentinel)
-            .WithSlices("catalog");
+            .WithSlices(catalogSlice);
         builder.AddDotnetProject("basket", basketProject, options => options.ExcludeLaunchProfile = true)
             .WithArgs(basketSentinel)
-            .WithSlices("basket");
+            .WithSlices(basketSlice);
         builder.AddDotnetProject("orders", ordersProject, options => options.ExcludeLaunchProfile = true)
             .WithArgs(ordersSentinel)
-            .WithSlices("orders");
+            .WithSlices(ordersSlice);
         await using var app = builder.Build();
 
         using var timeout = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
@@ -1006,11 +1039,13 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
+        var selectedSlice = builder.AddSlice("selected");
+        var otherSlice = builder.AddSlice("other");
         builder.Configuration["Aspire:Slice"] = "selected";
         var selected = builder.AddDotnetProject("selected", selectedProject, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("selected");
+            .WithSlices(selectedSlice);
         builder.AddDotnetProject("deferred", deferredProject, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("other");
+            .WithSlices(otherSlice);
         await using var app = builder.Build();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         timeout.CancelAfter(TestConstants.DefaultTimeoutTimeSpan);
@@ -1060,6 +1095,69 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             });
     }
 
+    [Fact]
+    public async Task DeferredStartRetriesAfterCompatibleRebuildOverwritesSuccessfulBuild()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.ProjectDirectory = workspace.Path,
+            outputHelper);
+        var selectedSlice = builder.AddSlice("selected");
+        var otherSlice = builder.AddSlice("other");
+        builder.Configuration["Aspire:Slice"] = "selected";
+        builder.AddParameter("selected", "value").WithSlices(selectedSlice);
+        var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
+        var worker = builder.AddDotnetProject("worker", projectPath, options => options.ExcludeLaunchProfile = true)
+            .WithSlices(otherSlice);
+        var sibling = builder.AddDotnetProject("sibling", projectPath, options => options.ExcludeLaunchProfile = true)
+            .WithSlices(otherSlice);
+        var starts = 0;
+        builder.Services.AddKeyedSingleton<Func<IResource, CancellationToken, Task>>(
+            DistributedApplicationBuilder.ResourceStarterServiceKey,
+            (services, _) => async (resource, cancellationToken) =>
+            {
+                var notifications = services.GetRequiredService<ResourceNotificationService>();
+                Interlocked.Increment(ref starts);
+                await notifications.PublishUpdateAsync(resource, snapshot => snapshot with
+                {
+                    State = KnownResourceStates.Starting,
+                    ExitCode = null
+                });
+                await builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(resource, services), cancellationToken);
+                await notifications.PublishUpdateAsync(resource, snapshot => snapshot with
+                {
+                    State = KnownResourceStates.Finished,
+                    ExitCode = 0
+                });
+            });
+        await using var app = builder.Build();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TestConstants.DefaultTimeoutTimeSpan);
+        await app.ExecuteBeforeStartHooksAsync(timeout.Token);
+
+        var rebuilder = Assert.Single(builder.Resources.OfType<ProjectRebuilderResource>(),
+            resource => ReferenceEquals(resource.Parent, worker.Resource));
+        var firstCompletion = Assert.Single(worker.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
+        var siblingCompletion = Assert.Single(sibling.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
+        await firstCompletion.Callback(app.Services, timeout.Token);
+        Assert.Equal(1, Volatile.Read(ref starts));
+
+        await app.ResourceNotifications.PublishUpdateAsync(rebuilder, snapshot => snapshot with
+        {
+            State = KnownResourceStates.Starting,
+            ExitCode = null
+        });
+        await builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(rebuilder, app.Services), timeout.Token);
+        await app.ResourceNotifications.PublishUpdateAsync(rebuilder, snapshot => snapshot with
+        {
+            State = KnownResourceStates.Finished,
+            ExitCode = 1
+        });
+
+        await siblingCompletion.Callback(app.Services, timeout.Token);
+        Assert.Equal(2, Volatile.Read(ref starts));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
@@ -1069,12 +1167,14 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
+        var selectedSlice = builder.AddSlice("selected");
+        var otherSlice = builder.AddSlice("other");
         builder.Configuration["Aspire:Slice"] = "selected";
         var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
         var selected = builder.AddDotnetProject("selected", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("selected");
+            .WithSlices(selectedSlice);
         var duplicate = builder.AddDotnetProject("duplicate", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("other");
+            .WithSlices(otherSlice);
         await using var app = builder.Build();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         timeout.CancelAfter(TestConstants.DefaultTimeoutTimeSpan);
@@ -1146,13 +1246,15 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
+        var selectedSlice = builder.AddSlice("selected");
+        var otherSlice = builder.AddSlice("other");
         builder.Configuration["Aspire:Slice"] = "selected";
-        builder.AddParameter("selected", "value").WithSlices("selected");
+        builder.AddParameter("selected", "value").WithSlices(selectedSlice);
         var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
         var first = builder.AddDotnetProject("first", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("other");
+            .WithSlices(otherSlice);
         var second = builder.AddDotnetProject("second", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("other");
+            .WithSlices(otherSlice);
         var startCount = 0;
         builder.Services.AddKeyedSingleton<Func<IResource, CancellationToken, Task>>(
             DistributedApplicationBuilder.ResourceStarterServiceKey,
@@ -1238,12 +1340,14 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
+        var selectedSlice = builder.AddSlice("selected");
+        var otherSlice = builder.AddSlice("other");
         builder.Configuration["Aspire:Slice"] = "selected";
         var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
         var selected = builder.AddDotnetProject("selected", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("selected");
+            .WithSlices(selectedSlice);
         var duplicate = builder.AddDotnetProject("duplicate", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("other");
+            .WithSlices(otherSlice);
         await using var app = builder.Build();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         timeout.CancelAfter(TestConstants.DefaultTimeoutTimeSpan);
@@ -1305,6 +1409,8 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper).WithResourceCleanUp(true);
+        var selectedSlice = builder.AddSlice("selected");
+        var otherSlice = builder.AddSlice("other");
         builder.Configuration["Aspire:Slice"] = "selected";
         builder.Eventing.Subscribe<BeforeResourceStartedEvent>((@event, _) =>
         {
@@ -1317,10 +1423,10 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         });
         var selected = builder.AddDotnetProject("selected", projectPath, options => options.ExcludeLaunchProfile = true)
             .WithArgs(selectedSentinel)
-            .WithSlices("selected");
+            .WithSlices(selectedSlice);
         var duplicate = builder.AddDotnetProject("duplicate", projectPath, options => options.ExcludeLaunchProfile = true)
             .WithArgs(duplicateSentinel)
-            .WithSlices("other");
+            .WithSlices(otherSlice);
         await using var app = builder.Build();
 
         try
@@ -1408,8 +1514,10 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper).WithResourceCleanUp(true);
+        var selectedSlice = builder.AddSlice("selected");
+        var otherSlice = builder.AddSlice("other");
         builder.Configuration["Aspire:Slice"] = "selected";
-        builder.AddParameter("selected", "value").WithSlices("selected");
+        builder.AddParameter("selected", "value").WithSlices(selectedSlice);
         builder.Eventing.Subscribe<BeforeResourceStartedEvent>((@event, _) =>
         {
             if (@event.Resource is DotnetProjectBuildResource)
@@ -1425,10 +1533,10 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         });
         var first = builder.AddDotnetProject("first", projectPath, options => options.ExcludeLaunchProfile = true)
             .WithArgs(firstSentinel)
-            .WithSlices("other");
+            .WithSlices(otherSlice);
         var second = builder.AddDotnetProject("second", projectPath, options => options.ExcludeLaunchProfile = true)
             .WithArgs(secondSentinel)
-            .WithSlices("other");
+            .WithSlices(otherSlice);
         await using var app = builder.Build();
 
         try
@@ -1514,10 +1622,12 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper).WithResourceCleanUp(true);
+        var selectedSlice = builder.AddSlice("selected");
+        var otherSlice = builder.AddSlice("other");
         builder.Configuration["Aspire:Slice"] = "selected";
         var selected = builder.AddDotnetProject("selected", selectedProject, options => options.ExcludeLaunchProfile = true)
             .WithArgs(selectedSentinel)
-            .WithSlices("selected")
+            .WithSlices(selectedSlice)
             .WithBuildEnvironment(async context =>
             {
                 if (Volatile.Read(ref blockRebuild) != 0)
@@ -1530,7 +1640,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             });
         builder.AddDotnetProject("deferred", deferredProject, options => options.ExcludeLaunchProfile = true)
             .WithArgs(deferredSentinel)
-            .WithSlices("other");
+            .WithSlices(otherSlice);
         builder.Eventing.Subscribe<BeforeResourceStartedEvent>((@event, _) =>
         {
             if (@event.Resource is DotnetProjectBuildResource build &&
@@ -1644,13 +1754,15 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper).WithResourceCleanUp(true);
+        var catalogSlice = builder.AddSlice("catalog");
+        var basketSlice = builder.AddSlice("basket");
         builder.Configuration["Aspire:Slice"] = "catalog";
         builder.AddDotnetProject("api", apiProject, options => options.ExcludeLaunchProfile = true)
             .WithArgs(apiSentinel)
-            .WithSlices("catalog");
+            .WithSlices(catalogSlice);
         builder.AddDotnetProject("worker", workerProject, options => options.ExcludeLaunchProfile = true)
             .WithArgs(workerSentinel)
-            .WithSlices("basket")
+            .WithSlices(basketSlice)
             .WithBuildEnvironment(context =>
             {
                 if (Interlocked.Increment(ref buildEvaluations) == 2)
@@ -1704,13 +1816,15 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper).WithResourceCleanUp(true);
+        var catalogSlice = builder.AddSlice("catalog");
+        var basketSlice = builder.AddSlice("basket");
         builder.Configuration["Aspire:Slice"] = "catalog";
         builder.AddDotnetProject("api", apiProject, options => options.ExcludeLaunchProfile = true)
             .WithArgs(Path.Combine(workspace.Path, "api-ran.txt"))
-            .WithSlices("catalog");
+            .WithSlices(catalogSlice);
         builder.AddDotnetProject("worker", workerProject, options => options.ExcludeLaunchProfile = true)
             .WithArgs(workerSentinel)
-            .WithSlices("basket")
+            .WithSlices(basketSlice)
             .WithBuildEnvironment(context =>
             {
                 if (Interlocked.Increment(ref evaluations) == 1)
@@ -1754,13 +1868,15 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper).WithResourceCleanUp(true);
+        var catalogSlice = builder.AddSlice("catalog");
+        var basketSlice = builder.AddSlice("basket");
         builder.Configuration["Aspire:Slice"] = "catalog";
         builder.AddDotnetProject("api", apiProject, options => options.ExcludeLaunchProfile = true)
             .WithArgs(Path.Combine(workspace.Path, "api-ran.txt"))
-            .WithSlices("catalog");
+            .WithSlices(catalogSlice);
         builder.AddDotnetProject("worker", workerProject, options => options.ExcludeLaunchProfile = true)
             .WithArgs(workerSentinel)
-            .WithSlices("basket");
+            .WithSlices(basketSlice);
         await using var app = builder.Build();
 
         using var timeout = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
@@ -1806,13 +1922,15 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper).WithResourceCleanUp(true);
+        var selectedSlice = builder.AddSlice("selected");
+        var otherSlice = builder.AddSlice("other");
         builder.Configuration["Aspire:Slice"] = "selected";
         var selected = builder.AddDotnetProject("selected", selectedProject, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("selected");
+            .WithSlices(selectedSlice);
         var deferred = builder.AddDotnetProject("deferred", deferredProject, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("other");
+            .WithSlices(otherSlice);
         builder.AddDotnetProject("unrelated", unrelatedProject, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("other");
+            .WithSlices(otherSlice);
         await using var app = builder.Build();
 
         using (var startup = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan))
@@ -1920,13 +2038,15 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper).WithResourceCleanUp(true);
+        var catalogSlice = builder.AddSlice("catalog");
+        var basketSlice = builder.AddSlice("basket");
         builder.Configuration["Aspire:Slice"] = "catalog";
         builder.AddDotnetProject("api", apiProject, options => options.ExcludeLaunchProfile = true)
             .WithArgs(Path.Combine(workspace.Path, "api-ran.txt"))
-            .WithSlices("catalog");
+            .WithSlices(catalogSlice);
         var worker = builder.AddDotnetProject("worker", workerProject, options => options.ExcludeLaunchProfile = true)
             .WithArgs(workerSentinel)
-            .WithSlices("basket");
+            .WithSlices(basketSlice);
         await using var app = builder.Build();
 
         using var timeout = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
@@ -1973,8 +2093,9 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
+        var catalogSlice = builder.AddSlice("catalog");
         builder.Configuration["Aspire:Slice"] = "catalog";
-        builder.AddParameter("selected").WithSlices("catalog");
+        builder.AddParameter("selected").WithSlices(catalogSlice);
         var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
         var project = builder.AddDotnetProject("worker", projectPath, options => options.ExcludeLaunchProfile = true);
         await using var app = builder.Build();
@@ -1998,13 +2119,14 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
+        var catalogSlice = builder.AddSlice("catalog");
         builder.Configuration["Aspire:Slice"] = "catalog";
-        builder.AddParameter("selected").WithSlices("catalog");
+        builder.AddParameter("selected").WithSlices(catalogSlice);
         if (hasInitialProject)
         {
             var initialPath = CreateProject(workspace.Path, "Catalog", "Catalog.csproj");
             builder.AddDotnetProject("catalog", initialPath, options => options.ExcludeLaunchProfile = true)
-                .WithSlices("catalog");
+                .WithSlices(catalogSlice);
         }
 
         var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
@@ -2058,8 +2180,9 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
+        var catalogSlice = builder.AddSlice("catalog");
         builder.Configuration["Aspire:Slice"] = "catalog";
-        builder.AddParameter("selected").WithSlices("catalog");
+        builder.AddParameter("selected").WithSlices(catalogSlice);
         var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
         var project = builder.AddDotnetProject("worker", projectPath, options => options.ExcludeLaunchProfile = true)
             .WithExplicitStart();
@@ -2946,6 +3069,8 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
+        var selectedSlice = builder.AddSlice("selected");
+        var otherSlice = builder.AddSlice("other");
         builder.Configuration["DEBUG_SESSION_PORT"] = "localhost:12345";
         builder.Configuration["Aspire:Slice"] = "selected";
 
@@ -2953,9 +3078,9 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         var projectPath = CreateConsoleProject(workspace.Path, "Api", sharedProject);
         var filePath = CreateFileApp(workspace.Path, "Worker", sharedProject);
         var project = builder.AddDotnetProject("api", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(projectSelected ? "selected" : "other");
+            .WithSlices(projectSelected ? selectedSlice : otherSlice);
         var fileApp = builder.AddDotnetProject("worker", filePath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("selected");
+            .WithSlices(selectedSlice);
 
         await using var app = builder.Build();
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
@@ -7332,11 +7457,13 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
+        var selectedSlice = builder.AddSlice("selected");
+        var otherSlice = builder.AddSlice("other");
         builder.Configuration["Aspire:Slice"] = "selected";
-        builder.AddParameter("selected", "value").WithSlices("selected");
+        builder.AddParameter("selected", "value").WithSlices(selectedSlice);
         var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
         var project = builder.AddDotnetProject("worker", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("other");
+            .WithSlices(otherSlice);
         var dcpExecutor = new TestDcpExecutor();
         var starterEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var starterCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -7491,10 +7618,11 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path, outputHelper);
+        var selectedSlice = builder.AddSlice("selected");
         builder.Configuration["Aspire:Slice"] = materializeBeforeFailure ? "selected" : "missing";
         var projectPath = CreateProject(workspace.Path, "Api", "Api.csproj");
         var project = builder.AddDotnetProject("api", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("selected");
+            .WithSlices(selectedSlice);
         var completion = Assert.Single(project.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
         using var waitCancellation = new CancellationTokenSource();
         var waits = new List<Task>();
@@ -7622,10 +7750,11 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path, outputHelper);
+        var selectedSlice = builder.AddSlice("selected");
         builder.Configuration["Aspire:Slice"] = "selected";
         var projectPath = CreateProject(workspace.Path, "Api", "Api.csproj");
         var project = builder.AddDotnetProject("api", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices("selected");
+            .WithSlices(selectedSlice);
         var completion = Assert.Single(project.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
         using var waitCancellation = new CancellationTokenSource();
         var waits = new List<Task>();

@@ -588,22 +588,6 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         {
             var config = LoadConfiguration(directory);
             var sdkVersion = GetPrepareSdkVersion(config);
-            // Older Hosting ignores the selector and would start the full application.
-            if (context.Slice is not null && !VersionHelper.SupportsSlices(sdkVersion))
-            {
-                _interactionService.DisplayError(string.Format(CultureInfo.CurrentCulture,
-                    ErrorStrings.AppHostIncompatibleWithCli, "--slice"));
-                context.BuildCompletionSource?.TrySetResult(false);
-                return CliExitCodes.FailedToDotnetRunAppHost;
-            }
-            if (context.SliceTag is not null && !VersionHelper.SupportsSlices(sdkVersion))
-            {
-                _interactionService.DisplayError(string.Format(CultureInfo.CurrentCulture,
-                    ErrorStrings.AppHostIncompatibleWithCli, "--slice-tag"));
-                context.BuildCompletionSource?.TrySetResult(false);
-                return CliExitCodes.FailedToDotnetRunAppHost;
-            }
-
             if (KnownFeatures.IsAppHostServerV2Enabled(config) && context.Debug)
             {
                 throw new NotSupportedException("AppHost Server v2 does not support server debugging.");
@@ -666,6 +650,15 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             }
             await _appHostConfigurationProjector.ApplyEnvironmentVariablesAsync(launchSettingsEnvVars, directory, cancellationToken);
             AppHostServerEnvironment.ApplyExplicitSlice(launchSettingsEnvVars, context);
+            var selectorOption = AppHostServerEnvironment.GetSliceOption(launchSettingsEnvVars, _environment);
+            if (selectorOption is not null && !appHostServerProject.SupportsSlices)
+            {
+                _interactionService.DisplayError(string.Format(CultureInfo.CurrentCulture,
+                    ErrorStrings.AppHostIncompatibleWithCli, selectorOption));
+                context.BuildCompletionSource?.TrySetResult(false);
+                return CliExitCodes.FailedToDotnetRunAppHost;
+            }
+
             launchSettingsEnvVars[KnownConfigNames.DcpWorkloadId] = AppHostWorkloadId.Create(appHostFile);
             if (appHostServerProject is NativeAppHostServerProject)
             {

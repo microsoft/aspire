@@ -16,6 +16,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.ComponentModel;
+using System.Reflection;
+using System.Reflection.Emit;
 using System.Text.Json;
 
 namespace Aspire.Cli.Tests.Projects;
@@ -372,12 +374,17 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData("catalog")]
-    public async Task RunAsync_SingleFileAppHostWithoutRunJsonPassesDevelopmentEnvironmentToRunner(string? slice)
+    [InlineData(null, null, "17.0.0", true)]
+    [InlineData("catalog", null, "17.0.0", false)]
+    [InlineData(null, "backend", "17.0.0", false)]
+    [InlineData("catalog", null, "17.1.0", true)]
+    [InlineData(null, "backend", "17.1.0", true)]
+    [InlineData(null, "backend", "17.1.0", false)]
+    public async Task RunAsync_SingleFileAppHostRequiresArtifactMarkerForSelectors(string? slice, string? sliceTag, string hostingVersion, bool shouldLaunch)
     {
-        var appHostFile = CreateSingleFileAppHost();
+        var appHostFile = CreateSingleFileAppHost(sdkVersion: hostingVersion);
         var expectedWorkloadId = AppHostWorkloadId.Create(appHostFile);
+        var targetPath = shouldLaunch && (slice is not null || sliceTag is not null) ? CreateSliceCapableHostingOutput() : null;
         var runner = new TestDotNetCliRunner
         {
             BuildAsyncCallback = (projectFile, noRestore, _, _) =>
@@ -385,12 +392,16 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
                 Assert.Equal(appHostFile.FullName, projectFile.FullName);
                 Assert.False(noRestore);
                 return 0;
-            }
+            },
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) =>
+                (0, CreateAppHostInfoJson(runCommand: null, targetPath: targetPath, hostingVersion: hostingVersion))
         };
         var project = CreateDotNetAppHostProject(runner);
+        var launched = false;
 
         runner.RunAsyncCallback = (projectFile, watch, noBuild, noRestore, args, env, _, options, _) =>
         {
+            launched = true;
             Assert.Equal(appHostFile.FullName, projectFile.FullName);
             Assert.False(watch);
             Assert.True(noBuild);
@@ -402,8 +413,9 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             Assert.False(env.ContainsKey(KnownAspNetCoreConfigNames.Environment));
             Assert.Equal("https://localhost:17193;http://localhost:15069", env[KnownAspNetCoreConfigNames.Urls]);
             Assert.Equal(expectedWorkloadId, env[KnownConfigNames.DcpWorkloadId]);
-            Assert.Equal(slice is null ? [] : [], args);
-            Assert.Equal(slice is null ? null : "catalog", env!.TryGetValue("Aspire__Slice", out var sliceValue) ? sliceValue : null);
+            Assert.Empty(args);
+            Assert.Equal(slice, env.TryGetValue("Aspire__Slice", out var sliceValue) ? sliceValue : null);
+            Assert.Equal(sliceTag, env.TryGetValue("Aspire__SliceTag", out var tagValue) ? tagValue : null);
             return Task.FromResult(0);
         };
 
@@ -413,11 +425,13 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             NoBuild = true,
             NoRestore = true,
             Slice = slice,
+            SliceTag = sliceTag,
             WorkingDirectory = _workspace.WorkspaceRoot,
             EnvironmentVariables = new Dictionary<string, string>()
         }, CancellationToken.None);
 
-        Assert.Equal(0, exitCode);
+        Assert.Equal(shouldLaunch ? 0 : CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+        Assert.Equal(shouldLaunch, launched);
     }
 
     [Fact]
@@ -1300,10 +1314,11 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             }
             """);
 
+        var targetPath = CreateSliceCapableHostingOutput();
         var runner = new TestDotNetCliRunner
         {
             BuildAsyncCallback = (_, _, _, _) => 0,
-            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => (0, CreateAppHostInfoJson(runCommand: appHostCommand.FullName)),
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => (0, CreateAppHostInfoJson(runCommand: appHostCommand.FullName, targetPath: targetPath)),
             RunAsyncCallback = (_, _, _, _, _, _, _, _, _) => throw new InvalidOperationException("dotnet run should not be used for a selected Project launch profile.")
         };
         var project = CreateDotNetAppHostProject(runner);
@@ -1810,6 +1825,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     [InlineData("13.6.0", "catalog", null, false, true, false)]
     [InlineData("17.0.0", "catalog", null, true, false, false)]
     [InlineData("17.0.0", "catalog", null, false, true, false)]
+    [InlineData("17.1.0", "catalog", null, false, true, false)]
     [InlineData("17.1.0-preview.1", "catalog", null, false, false, true)]
     [InlineData("17.1.0-preview.1", "catalog", null, true, false, true)]
     [InlineData("17.1.0", "catalog", null, false, true, true)]
@@ -1851,7 +1867,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
                 IsUsingCliBundle: false,
                 UserSecretsId: null,
                 RunCommand: appHostCommand.FullName,
-                TargetPath: null,
+                TargetPath: expectedSuccess && (slice is not null || sliceTag is not null) ? CreateSliceCapableHostingOutput() : null,
                 RunWorkingDirectory: null,
                 RunArguments: null,
                 TargetFramework: "net10.0",
@@ -1907,10 +1923,11 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             WriteAspireConfigJson(appHostFile.DirectoryName!, """{ "dotnetAppHostDirectLaunchDisabled": "true" }""");
         }
 
+        var targetPath = CreateSliceCapableHostingOutput();
         var runner = new TestDotNetCliRunner
         {
             BuildAsyncCallback = (_, _, _, _) => 0,
-            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => (0, CreateAppHostInfoJson(runCommand: appHostCommand.FullName)),
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => (0, CreateAppHostInfoJson(runCommand: appHostCommand.FullName, targetPath: targetPath)),
             RunAppHostCommandAsyncCallback = (_, _, _, _, _, _, _, _) => throw new InvalidOperationException("Expected SDK launch.")
         };
         var project = CreateDotNetAppHostProject(runner, configureServices: options =>
@@ -1967,10 +1984,11 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
               }
             }
             """);
+        var targetPath = CreateSliceCapableHostingOutput();
         var runner = new TestDotNetCliRunner
         {
             BuildAsyncCallback = (_, _, _, _) => 0,
-            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => (0, CreateAppHostInfoJson(runCommand: "dotnet")),
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => (0, CreateAppHostInfoJson(runCommand: "dotnet", targetPath: targetPath)),
             RunAppHostCommandAsyncCallback = (_, _, _, _, _, _, _, _) => throw new InvalidOperationException("Expected SDK launch."),
             RunAsyncCallback = (_, _, _, _, args, env, _, options, _) =>
             {
@@ -2005,10 +2023,11 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     {
         var appHostFile = CreateProjectAppHost();
         File.WriteAllText(Path.ChangeExtension(appHostFile.FullName, ".run.json"), launchSettings);
+        var targetPath = CreateSliceCapableHostingOutput();
         var runner = new TestDotNetCliRunner
         {
             BuildAsyncCallback = (_, _, _, _) => 0,
-            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => (0, CreateAppHostInfoJson(runCommand: "dotnet")),
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => (0, CreateAppHostInfoJson(runCommand: "dotnet", targetPath: targetPath)),
             RunAppHostCommandAsyncCallback = (_, _, _, _, _, _, _, _) => throw new InvalidOperationException("Expected SDK launch."),
             RunAsyncCallback = (_, _, _, _, args, env, _, options, _) =>
             {
@@ -5247,18 +5266,31 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         return new FileInfo(path);
     }
 
+    private string CreateSliceCapableHostingOutput()
+    {
+        var output = _workspace.WorkspaceRoot.CreateSubdirectory("slice-capable-output");
+        var marker = new CustomAttributeBuilder(
+            typeof(AssemblyMetadataAttribute).GetConstructor([typeof(string), typeof(string)])!,
+            ["Aspire.Hosting.Slices", "1"]);
+        var assembly = new PersistedAssemblyBuilder(new AssemblyName("Aspire.Hosting"), typeof(object).Assembly, [marker]);
+        assembly.DefineDynamicModule("Aspire.Hosting");
+        assembly.Save(Path.Combine(output.FullName, "Aspire.Hosting.dll"));
+        return Path.Combine(output.FullName, "AppHost.dll");
+    }
+
     private static JsonDocument CreateAppHostInfoJson(
         string? runCommand,
         string? targetPath = null,
         string? runWorkingDirectory = null,
         string? runArguments = null,
-        string? targetFrameworks = null)
+        string? targetFrameworks = null,
+        string? hostingVersion = null)
     {
         var properties = new Dictionary<string, string?>
         {
             ["MSBuildVersion"] = "17.0.0",
             ["IsAspireHost"] = "true",
-            ["AspireHostingSDKVersion"] = VersionHelper.GetDefaultTemplateVersion(),
+            ["AspireHostingSDKVersion"] = hostingVersion ?? VersionHelper.GetDefaultTemplateVersion(),
             ["RunCommand"] = runCommand,
             ["TargetPath"] = targetPath,
             ["RunWorkingDirectory"] = runWorkingDirectory,

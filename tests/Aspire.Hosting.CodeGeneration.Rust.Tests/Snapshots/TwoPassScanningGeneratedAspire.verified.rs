@@ -3270,11 +3270,12 @@ impl CSharpAppResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Adds a resource to one or more slices.
-    pub fn with_slices(&self, slice_names: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Adds a resource to one or more declared slices.
+    pub fn with_slices(&self, slices: Vec<SliceHandle>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
-        args.insert("sliceNames".to_string(), serde_json::to_value(&slice_names).unwrap_or(Value::Null));
+        let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
+        args.insert("slices".to_string(), Value::Array(handles));
         let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
@@ -4855,11 +4856,12 @@ impl ContainerRegistryResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Adds a resource to one or more slices.
-    pub fn with_slices(&self, slice_names: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Adds a resource to one or more declared slices.
+    pub fn with_slices(&self, slices: Vec<SliceHandle>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
-        args.insert("sliceNames".to_string(), serde_json::to_value(&slice_names).unwrap_or(Value::Null));
+        let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
+        args.insert("slices".to_string(), Value::Array(handles));
         let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
@@ -6384,11 +6386,12 @@ impl ContainerResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Adds a resource to one or more slices.
-    pub fn with_slices(&self, slice_names: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Adds a resource to one or more declared slices.
+    pub fn with_slices(&self, slices: Vec<SliceHandle>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
-        args.insert("sliceNames".to_string(), serde_json::to_value(&slice_names).unwrap_or(Value::Null));
+        let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
+        args.insert("slices".to_string(), Value::Array(handles));
         let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
@@ -8416,11 +8419,12 @@ impl DotnetToolResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Adds a resource to one or more slices.
-    pub fn with_slices(&self, slice_names: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Adds a resource to one or more declared slices.
+    pub fn with_slices(&self, slices: Vec<SliceHandle>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
-        args.insert("sliceNames".to_string(), serde_json::to_value(&slice_names).unwrap_or(Value::Null));
+        let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
+        args.insert("slices".to_string(), Value::Array(handles));
         let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
@@ -10438,11 +10442,12 @@ impl ExecutableResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Adds a resource to one or more slices.
-    pub fn with_slices(&self, slice_names: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Adds a resource to one or more declared slices.
+    pub fn with_slices(&self, slices: Vec<SliceHandle>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
-        args.insert("sliceNames".to_string(), serde_json::to_value(&slice_names).unwrap_or(Value::Null));
+        let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
+        args.insert("slices".to_string(), Value::Array(handles));
         let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
@@ -11367,11 +11372,12 @@ impl ExternalServiceResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Adds a resource to one or more slices.
-    pub fn with_slices(&self, slice_names: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Adds a resource to one or more declared slices.
+    pub fn with_slices(&self, slices: Vec<SliceHandle>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
-        args.insert("sliceNames".to_string(), serde_json::to_value(&slice_names).unwrap_or(Value::Null));
+        let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
+        args.insert("slices".to_string(), Value::Array(handles));
         let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
@@ -12562,6 +12568,16 @@ impl IDistributedApplicationBuilder {
         let result = self.client.invoke_capability("Aspire.Hosting/addCSharpApp", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(CSharpAppResource::new(handle, self.client.clone()))
+    }
+
+    /// Declares a named slice for a polyglot AppHost.
+    pub fn add_slice(&self, name: &str) -> Result<SliceHandle, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/addSlice", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(SliceHandle::new(handle, self.client.clone()))
     }
 
     /// Gets the application configuration.
@@ -15058,11 +15074,12 @@ impl ParameterResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Adds a resource to one or more slices.
-    pub fn with_slices(&self, slice_names: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Adds a resource to one or more declared slices.
+    pub fn with_slices(&self, slices: Vec<SliceHandle>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
-        args.insert("sliceNames".to_string(), serde_json::to_value(&slice_names).unwrap_or(Value::Null));
+        let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
+        args.insert("slices".to_string(), Value::Array(handles));
         let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
@@ -16900,11 +16917,12 @@ impl ProjectResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Adds a resource to one or more slices.
-    pub fn with_slices(&self, slice_names: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Adds a resource to one or more declared slices.
+    pub fn with_slices(&self, slices: Vec<SliceHandle>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
-        args.insert("sliceNames".to_string(), serde_json::to_value(&slice_names).unwrap_or(Value::Null));
+        let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
+        args.insert("slices".to_string(), Value::Array(handles));
         let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
@@ -18159,6 +18177,132 @@ impl ResourceUrlsEditor {
     }
 }
 
+/// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.SliceHandle
+pub struct SliceHandle {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for SliceHandle {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl SliceHandle {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
+    }
+
+    /// Gets the slice name.
+    pub fn name(&self) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/SliceHandle.name", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Gets the stable identifier for the slice.
+    pub fn id(&self) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/SliceHandle.id", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Gets the display name.
+    pub fn display_name(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/SliceHandle.displayName", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Sets the DisplayName property
+    pub fn set_display_name(&self, value: Option<&str>) -> Result<SliceHandle, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/SliceHandle.setDisplayName", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(SliceHandle::new(handle, self.client.clone()))
+    }
+
+    /// Gets the description.
+    pub fn description(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/SliceHandle.description", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Sets the Description property
+    pub fn set_description(&self, value: Option<&str>) -> Result<SliceHandle, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/SliceHandle.setDescription", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(SliceHandle::new(handle, self.client.clone()))
+    }
+
+    /// Gets the tags associated with the slice.
+    pub fn tags(&self) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/SliceHandle.tags", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Sets the Tags property
+    pub fn set_tags(&self, value: Vec<String>) -> Result<SliceHandle, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("value".to_string(), serde_json::to_value(&value).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/SliceHandle.setTags", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(SliceHandle::new(handle, self.client.clone()))
+    }
+
+    /// Sets the display name.
+    pub fn with_display_name(&self, display_name: &str) -> Result<SliceHandle, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("displayName".to_string(), serde_json::to_value(&display_name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/SliceHandle.withDisplayName", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(SliceHandle::new(handle, self.client.clone()))
+    }
+
+    /// Sets the description.
+    pub fn with_description(&self, description: &str) -> Result<SliceHandle, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("description".to_string(), serde_json::to_value(&description).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/SliceHandle.withDescription", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(SliceHandle::new(handle, self.client.clone()))
+    }
+
+    /// Sets the tags associated with the slice.
+    pub fn with_tags(&self, tags: Vec<String>) -> Result<SliceHandle, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("tags".to_string(), serde_json::to_value(&tags).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/SliceHandle.withTags", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(SliceHandle::new(handle, self.client.clone()))
+    }
+}
+
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCallbackContext
 pub struct TestCallbackContext {
     handle: Handle,
@@ -19396,11 +19540,12 @@ impl TestDatabaseResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Adds a resource to one or more slices.
-    pub fn with_slices(&self, slice_names: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Adds a resource to one or more declared slices.
+    pub fn with_slices(&self, slices: Vec<SliceHandle>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
-        args.insert("sliceNames".to_string(), serde_json::to_value(&slice_names).unwrap_or(Value::Null));
+        let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
+        args.insert("slices".to_string(), Value::Array(handles));
         let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
@@ -21129,11 +21274,12 @@ impl TestRedisResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Adds a resource to one or more slices.
-    pub fn with_slices(&self, slice_names: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Adds a resource to one or more declared slices.
+    pub fn with_slices(&self, slices: Vec<SliceHandle>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
-        args.insert("sliceNames".to_string(), serde_json::to_value(&slice_names).unwrap_or(Value::Null));
+        let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
+        args.insert("slices".to_string(), Value::Array(handles));
         let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
@@ -23082,11 +23228,12 @@ impl TestVaultResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
-    /// Adds a resource to one or more slices.
-    pub fn with_slices(&self, slice_names: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
+    /// Adds a resource to one or more declared slices.
+    pub fn with_slices(&self, slices: Vec<SliceHandle>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
-        args.insert("sliceNames".to_string(), serde_json::to_value(&slice_names).unwrap_or(Value::Null));
+        let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
+        args.insert("slices".to_string(), Value::Array(handles));
         let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))

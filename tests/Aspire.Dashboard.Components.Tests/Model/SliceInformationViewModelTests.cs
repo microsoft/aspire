@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Threading.Channels;
+using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Tests.Shared;
 using Aspire.DashboardService.Proto.V1;
@@ -19,6 +21,13 @@ public class SliceInformationViewModelTests
             SelectedSlice = "Web"
         };
         information.Slices.AddRange(["Web", "Data", "Empty", "web"]);
+        information.SliceMetadata.Add(new SliceMetadata
+        {
+            Name = "Web",
+            Id = "slice:web",
+            DisplayName = "Web tier",
+            Description = "Frontend and API resources"
+        });
         information.Resources.Add(CreateResourceInformation(
             name: "api",
             groups: ["Web", "Shared", "shared"],
@@ -30,6 +39,8 @@ public class SliceInformationViewModelTests
         var model = SliceInformationViewModel.Create(information);
 
         Assert.Equal("Web", model.SelectedSlice);
+        Assert.Equal("Web tier", model.SelectedSliceDisplayName);
+        Assert.Equal("Frontend and API resources", model.SelectedSliceDescription);
         Assert.Equal(["Web", "Data", "Empty"], model.Slices);
 
         var resource = Assert.IsType<ResourceSliceViewModel>(model.FindResource("API"));
@@ -91,11 +102,55 @@ public class SliceInformationViewModelTests
     }
 
     [Fact]
+    public void ReconcileVisibility_RemovesStaleKeysAndPreservesCompatibleHiddenGroups()
+    {
+        var first = new SliceInformation();
+        first.Slices.AddRange(["Web", "Data"]);
+        var visibility = SliceInformationViewModel.Create(first).CreateVisibility();
+        visibility["Data"] = false;
+
+        var second = new SliceInformation();
+        second.Slices.AddRange(["Data", "Worker"]);
+        SliceInformationViewModel.ReconcileVisibility(
+            SliceInformationViewModel.Create(second),
+            visibility,
+            visibility.Where(pair => !pair.Value).Select(pair => pair.Key).ToList());
+
+        Assert.Equal(["Data", "Worker"], visibility.Keys.Order(StringComparer.Ordinal));
+        Assert.False(visibility["Data"]);
+        Assert.True(visibility["Worker"]);
+    }
+
+    [Fact]
+    public void IsExcludedFromSelection_OnlyMatchesActiveSliceExclusion()
+    {
+        var resource = ModelTestHelpers.CreateResource("api");
+        resource.Slice = new ResourceSliceViewModel(
+            "Web", ["Data"], null, false, SliceExclusionReason.NotInSelectedSlice, SliceBuildType.Deferred);
+
+        Assert.True(SliceInformationViewModel.IsExcludedFromSelection(resource));
+
+        resource.Slice = resource.Slice with { ExclusionReason = SliceExclusionReason.ExemptFromSelection };
+        Assert.False(SliceInformationViewModel.IsExcludedFromSelection(resource));
+    }
+
+    [Fact]
     public void DashboardClient_DefaultSlices_IsNull()
     {
         IDashboardClient client = new TestDashboardClient();
 
         Assert.Null(client.Slices);
+    }
+
+    [Fact]
+    public void SliceTestDashboardClient_ExposesSlicesThroughInterface()
+    {
+        IDashboardClient client = new SliceTestDashboardClient(
+            new SliceInformation { Slices = { "Web" } },
+            [],
+            Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>);
+
+        Assert.Equal(["Web"], client.Slices?.Slices);
     }
 
     [Fact]

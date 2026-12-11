@@ -3,7 +3,7 @@
 
 #pragma warning disable ASPIRESLICES001 // Internal use of slice membership annotations.
 
-using System.Globalization;
+using Aspire.Dashboard.Model;
 using Microsoft.Extensions.Configuration;
 
 namespace Aspire.Hosting.ApplicationModel;
@@ -11,30 +11,13 @@ namespace Aspire.Hosting.ApplicationModel;
 /// <summary>
 /// Resolves the selected slices and their effective resource membership.
 /// </summary>
-internal static class SliceResolver
+internal static class SliceMembership
 {
     private const string SelectionKey = "Aspire:Slice";
     private const string SelectionTagKey = "Aspire:SliceTag";
 
-    internal static SliceSelection Resolve(IEnumerable<IResource> resources, IConfiguration configuration)
+    internal static SliceSelection Resolve(DistributedApplicationModel model, IConfiguration configuration)
     {
-        var model = new DistributedApplicationModel(resources);
-        var configuredNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var definitions = configuration.GetSection("Aspire:Slices");
-        if (definitions.Value is not null)
-        {
-            throw new DistributedApplicationException("Aspire:Slices must be an array of slice names.");
-        }
-        foreach (var entry in definitions.GetChildren())
-        {
-            if (!int.TryParse(entry.Key, NumberStyles.None, CultureInfo.InvariantCulture, out _) ||
-                entry.Value is not { } name)
-            {
-                throw new DistributedApplicationException("Aspire:Slices must be an array of slice names.");
-            }
-            configuredNames.Add(SliceAnnotation.ValidateName(name, "Aspire:Slices"));
-        }
-
         var cliSlice = configuration[KnownConfigNames.CliSlice];
         var cliTag = configuration[KnownConfigNames.CliSliceTag];
         var hasCliSelection = !string.IsNullOrEmpty(cliSlice) || !string.IsNullOrEmpty(cliTag);
@@ -63,43 +46,30 @@ internal static class SliceResolver
             throw new DistributedApplicationException("Aspire:Slice and Aspire:SliceTag cannot be used together.");
         }
 
-        return ResolveMembership(model, selectedSlice, selectedTag, configuredNames);
+        return ResolveMembership(model, selectedSlice, selectedTag);
     }
 
     private static SliceSelection ResolveMembership(
         DistributedApplicationModel model,
         string? selectedSlice,
-        string? selectedTag,
-        HashSet<string> configuredNames)
+        string? selectedTag)
     {
         var definitions = model.Resources.OfType<SliceDefinitionResource>()
             .Select(resource => resource.Definition)
-            .ToArray();
-        var names = new HashSet<string>(configuredNames, StringComparer.OrdinalIgnoreCase);
-        names.UnionWith(definitions.Select(definition => definition.Name));
-        var resources = model.Resources.Where(resource => resource is not SliceDefinitionResource).ToArray();
+            .ToHashSet();
+        var names = definitions.Select(definition => definition.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var memberships = new Dictionary<IResource, EffectiveSliceMembership>(ReferenceEqualityComparer.Instance);
 
-        foreach (var resource in resources)
+        foreach (var resource in model.Resources.Where(resource => resource is not SliceDefinitionResource))
         {
-            var source = GetEffectiveSource(resource);
-            if (source is null)
+            var membership = GetMembership(resource);
+            if (!membership.Slices.IsSubsetOf(definitions))
             {
-                continue;
+                var invalid = membership.Slices.First(slice => !definitions.Contains(slice));
+                throw new DistributedApplicationException($"Resource '{resource.Name}' belongs to slice '{invalid.Name}', which is not declared in this application.");
             }
 
-            foreach (var membership in source.Annotations.OfType<SliceAnnotation>())
-            {
-                if (configuredNames.Count > 0 && !configuredNames.Contains(membership.SliceName))
-                {
-                    throw new DistributedApplicationException(
-                        $"Resource '{resource.Name}' belongs to undefined slice '{membership.SliceName}'.");
-                }
-
-                if (configuredNames.Count == 0)
-                {
-                    names.Add(membership.SliceName);
-                }
-            }
+            memberships.Add(resource, membership);
         }
 
         if (selectedSlice is not null && !names.Contains(selectedSlice))
@@ -136,79 +106,76 @@ internal static class SliceResolver
         var members = new HashSet<IResource>(ReferenceEqualityComparer.Instance);
         if (selectedSlices.Count > 0)
         {
-            foreach (var resource in resources)
+            foreach (var (resource, membership) in memberships)
             {
-                if (GetEffectiveMembership(resource).Overlaps(selectedSlices))
+                if (membership.Slices.Any(slice => selectedSlices.Contains(slice.Name)))
                 {
                     members.Add(resource);
                 }
             }
         }
 
-        return new SliceSelection(selectedSlice, selectedTag, selectedSlices, names, members, definitions);
+        return new SliceSelection(selectedSlice, selectedTag, names, members, memberships);
     }
 
-    internal static bool IsMember(IResource resource, string slice) =>
-        resource.Annotations.OfType<SliceAnnotation>()
-            .Any(annotation => StringComparer.OrdinalIgnoreCase.Equals(annotation.SliceName, slice));
-
-    internal static IResource? GetEffectiveSource(IResource resource)
+    internal static EffectiveSliceMembership GetMembership(IResource resource)
     {
-        var explicitSource = resource.Annotations.OfType<SliceAnnotation>().Any()
-            ? resource
-            : null;
-        if (explicitSource is not null)
-        {
-            return explicitSource;
-        }
-
-        var visited = new HashSet<IResource>(ReferenceEqualityComparer.Instance) { resource };
+        // A structural cycle is also invalid for lifetime resolution, regardless of which node
+        // declares a slice. Keep that diagnostic distinct from revisiting a display relationship.
+        var structuralAncestors = new HashSet<IResource>(ReferenceEqualityComparer.Instance) { resource };
         var current = resource;
         while (current is IResourceWithParent child)
         {
             current = child.Parent;
-            if (!visited.Add(current))
+            if (!structuralAncestors.Add(current))
             {
                 throw new DistributedApplicationException(
                     $"A circular structural parent chain prevents determining slice membership for resource '{resource.Name}'.");
             }
-            if (current.Annotations.OfType<SliceAnnotation>().Any())
-            {
-                return current;
-            }
         }
 
-        return null;
-    }
-
-    internal static IReadOnlySet<string> GetEffectiveMembership(IResource resource)
-    {
-        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var slices = new HashSet<SliceHandle>();
+        string? inheritedFrom = null;
         var visited = new HashSet<IResource>(ReferenceEqualityComparer.Instance);
-        var current = resource;
-        while (visited.Add(current))
+        var pending = new Queue<IResource>();
+        pending.Enqueue(resource);
+        while (pending.TryDequeue(out var source))
         {
-            foreach (var annotation in current.Annotations.OfType<SliceAnnotation>())
+            if (!visited.Add(source))
             {
-                result.Add(annotation.SliceName);
+                continue;
             }
 
-            if (current is not IResourceWithParent child)
+            foreach (var slice in source.Annotations.OfType<SliceHandle>())
             {
-                break;
+                if (slices.Add(slice) && !ReferenceEquals(source, resource))
+                {
+                    inheritedFrom ??= source.Name;
+                }
             }
 
-            current = child.Parent;
+            if (source is IResourceWithParent structuralChild)
+            {
+                pending.Enqueue(structuralChild.Parent);
+            }
+
+            var displayParent = source.Annotations.OfType<ResourceRelationshipAnnotation>()
+                .LastOrDefault(relationship => relationship.Type == KnownRelationshipTypes.Parent);
+            if (displayParent is not null)
+            {
+                pending.Enqueue(displayParent.Resource);
+            }
         }
 
-        return result;
+        return new EffectiveSliceMembership(slices, inheritedFrom);
     }
 }
+
+internal sealed record EffectiveSliceMembership(IReadOnlySet<SliceHandle> Slices, string? InheritedFrom);
 
 internal sealed record SliceSelection(
     string? Name,
     string? Tag,
-    IReadOnlySet<string> SelectedSlices,
     IReadOnlySet<string> DefinedNames,
     IReadOnlySet<IResource> Members,
-    IReadOnlyList<SliceHandle> Definitions);
+    IReadOnlyDictionary<IResource, EffectiveSliceMembership> Memberships);

@@ -2,7 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIRESLICES001 // Internal use of slice annotations.
+#pragma warning disable ASPIRERESOURCETRAITS001 // Slice membership is exposed as a built-in trait.
 
+using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Backchannel;
 using Microsoft.Extensions.Logging;
@@ -29,14 +31,16 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
     private GetSlicesResponse? _information;
     private string? _selectedTag;
     private IReadOnlySet<IResource>? _selectedMembers;
+    private IReadOnlyDictionary<IResource, EffectiveSliceMembership>? _memberships;
 
-    private bool HasSelection => _selectedSlice is not null || _selectedTag is not null;
+    internal bool HasSelection => _selectedSlice is not null || _selectedTag is not null;
 
     internal void CaptureSelection(IEnumerable<IResource> resources, SliceSelection selection)
     {
         _selectedSlice = selection.Name;
         _selectedTag = selection.Tag;
         _selectedMembers = selection.Members;
+        _memberships = selection.Memberships;
         _slices = SortSlices(selection.DefinedNames);
         _selection.Clear();
         foreach (var resource in resources)
@@ -95,12 +99,11 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
             return;
         }
 
-        var slices = SortSlices(SliceResolver.GetEffectiveMembership(resource));
-        var source = SliceResolver.GetEffectiveSource(resource);
+        var membership = _memberships?.GetValueOrDefault(resource) ?? SliceMembership.GetMembership(resource);
         var excludedFromSelection = resource.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>();
         _selection.Add(resource, new ResourceSelection(
-            Slices: slices,
-            InheritedFrom: source is not null && !ReferenceEquals(source, resource) ? source.Name : null,
+            Slices: [.. membership.Slices.OrderBy(slice => slice.Name, StringComparer.OrdinalIgnoreCase)],
+            InheritedFrom: membership.InheritedFrom,
             ExplicitStart: !_generatedBuilds.Contains(resource) && resource.HasAnnotationOfType<ExplicitStartupAnnotation>(),
             ExclusionReason: excludedFromSelection
                 ? SliceExclusionReason.ExemptFromSelection
@@ -130,13 +133,27 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
 
     internal void FinalizeModel(DistributedApplicationModel model)
     {
+        var definitions = model.Resources.OfType<SliceDefinitionResource>()
+            .Select(resource => resource.Definition)
+            .ToArray();
         foreach (var resource in model.Resources)
         {
             CaptureResource(resource);
+            var oldTraits = resource.Annotations.OfType<TraitAnnotation>()
+                .Where(trait => trait.Name == KnownResourceTraits.Slice).ToArray();
+            foreach (var trait in oldTraits)
+            {
+                resource.Annotations.Remove(trait);
+            }
+            foreach (var slice in _selection[resource].Slices)
+            {
+                resource.Annotations.Add(new TraitAnnotation(KnownResourceTraits.Slice, slice.Id));
+            }
         }
 
-        var slices = _slices ?? SortSlices(_selection.Values.SelectMany(selection => selection.Slices));
+        var slices = _slices ?? SortSlices(definitions.Select(slice => slice.Name));
         var resources = model.Resources
+            .Where(resource => resource is not SliceDefinitionResource)
             .OrderBy(resource => resource.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(resource => resource.Name, StringComparer.Ordinal)
             .Select(resource =>
@@ -145,7 +162,7 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
                 return new SliceResourceInfo
                 {
                     Name = resource.Name,
-                    Slices = selection.Slices,
+                    Slices = [.. selection.Slices.Select(slice => slice.Name)],
                     InheritedFrom = selection.InheritedFrom,
                     ExplicitStart = selection.ExplicitStart,
                     ExclusionReason = selection.ExclusionReason,
@@ -159,9 +176,7 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
             SelectedSlice = _selectedSlice,
             SelectedTag = _selectedTag,
             Slices = slices,
-            SliceMetadata = model.Resources
-                .OfType<SliceDefinitionResource>()
-                .Select(resource => resource.Definition)
+            SliceMetadata = definitions
                 .Select(handle => new SliceMetadataInfo
                 {
                     Name = handle.Name,
@@ -223,7 +238,7 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
     }
 
     private sealed record ResourceSelection(
-        string[] Slices,
+        SliceHandle[] Slices,
         string? InheritedFrom,
         bool ExplicitStart,
         SliceExclusionReason ExclusionReason);

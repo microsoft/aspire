@@ -29,7 +29,7 @@ public class DashboardResourceTests(ITestOutputHelper testOutputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.DisableDashboard = false, testOutputHelper: testOutputHelper)
             .WithResourceCleanUp(true);
-        builder.Configuration["Aspire:Slices:0"] = "catalog";
+        builder.AddSlice("catalog");
         builder.Configuration["Aspire:Slice"] = "catalog";
         builder.Configuration[KnownAspNetCoreConfigNames.Urls] = "http://127.0.0.1:0";
         builder.Configuration[KnownConfigNames.DashboardOtlpGrpcEndpointUrl] = "http://127.0.0.1:0";
@@ -61,7 +61,7 @@ public class DashboardResourceTests(ITestOutputHelper testOutputHelper)
     {
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.DisableDashboard = false, testOutputHelper: testOutputHelper);
-        builder.Configuration["Aspire:Slices:0"] = "catalog";
+        builder.AddSlice("catalog");
         builder.Configuration["Aspire:Slice"] = "catalog";
         var dashboard = builder.AddExecutable(KnownResourceNames.AspireDashboard, "unused", ".");
         if (explicitStart)

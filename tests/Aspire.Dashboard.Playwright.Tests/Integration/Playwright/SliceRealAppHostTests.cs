@@ -30,6 +30,8 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
     private const string BackendResourceName = "backend-service";
     private const string DeferredResourceName = "deferred-project";
     private const string CallbackResourceName = "callback-resource";
+    private const string BlockedResourceName = "orderprocessor";
+    private const string BlockerResourceName = "messaging";
 
     [Fact]
     [OuterloopTest("Resource-intensive Playwright browser test")]
@@ -49,15 +51,29 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
                 new DistributedApplicationTestingBuilderOptions { EnableDashboard = true },
                 []);
             builder.Configuration["Aspire:Slice"] = FrontendGroup;
+            var frontendSlice = builder.AddSlice(FrontendGroup);
+            var backendSlice = builder.AddSlice(BackendGroup);
 
             var replica = builder.AddDotnetProject(
                     ReplicaResourceName,
                     replicaSourcePath,
                     options => options.ExcludeLaunchProfile = true)
-                .WithSlices(FrontendGroup)
+                .WithSlices(frontendSlice)
                 .WithReplicas(2);
 
-            // Slice inheritance follows IResourceWithParent structural chains, not UI-only relationship annotations.
+            var blocker = builder.AddDotnetProject(
+                    BlockerResourceName,
+                    replicaSourcePath,
+                    options => options.ExcludeLaunchProfile = true)
+                .WithExplicitStart();
+
+            builder.AddDotnetProject(
+                    BlockedResourceName,
+                    replicaSourcePath,
+                    options => options.ExcludeLaunchProfile = true)
+                .WithSlices(frontendSlice)
+                .WaitFor(blocker);
+
             builder.AddResource(new ChildExecutableResource(ChildResourceName, replica.Resource, workspacePath))
                 .WithExplicitStart()
                 .WithArgs("--info");
@@ -67,7 +83,7 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
                 .WithReferenceRelationship(replica);
 
             builder.AddExecutable(BackendResourceName, "dotnet", workspacePath, "--info")
-                .WithSlices(BackendGroup);
+                .WithSlices(backendSlice);
 
             builder.AddDotnetProject(
                     DeferredResourceName,
@@ -111,7 +127,8 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
                 ReferencedResourceName,
                 BackendResourceName,
                 DeferredResourceName,
-                CallbackResourceName
+                CallbackResourceName,
+                BlockerResourceName
             ];
             foreach (var resourceName in notStartedResources)
             {
@@ -119,13 +136,22 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
                 await Assertions.Expect(row).ToHaveCountAsync(1);
                 await Assertions.Expect(DashboardResourceAssertions.RowState(row, "Not started")).ToBeVisibleAsync();
             }
+            var blockedRow = GetRowsByDisplayName(page, BlockedResourceName);
+            await Assertions.Expect(blockedRow).ToHaveCountAsync(1);
+            await Assertions.Expect(DashboardResourceAssertions.RowState(
+                blockedRow,
+                string.Format(
+                    CultureInfo.CurrentCulture,
+                    Resources.Columns.StateColumnResourceWaitingSliceBlockerExplicitStart,
+                    BlockerResourceName))).ToBeVisibleAsync();
 
             var trackedResourceNames = await GetActualResourceNamesAsync(replicaRows);
             foreach (var resourceName in notStartedResources)
             {
                 trackedResourceNames.UnionWith(await GetActualResourceNamesAsync(GetRowsByDisplayName(page, resourceName)));
             }
-            Assert.Equal(7, trackedResourceNames.Count);
+            trackedResourceNames.UnionWith(await GetActualResourceNamesAsync(blockedRow));
+            Assert.Equal(9, trackedResourceNames.Count);
             var initialStates = await GetResourceStatesAsync(page, trackedResourceNames);
 
             var filterTrigger = page.GetByRole(
@@ -243,6 +269,7 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
 
             await Assertions.Expect(GetRowsByDisplayName(page, ReplicaResourceName)).ToHaveCountAsync(2);
             await Assertions.Expect(GetRowsByDisplayName(page, ChildResourceName)).ToHaveCountAsync(1);
+            await Assertions.Expect(GetRowsByDisplayName(page, BlockedResourceName)).ToHaveCountAsync(1);
             foreach (var resourceName in notStartedResources.Where(name => name != ChildResourceName))
             {
                 await Assertions.Expect(GetRowsByDisplayName(page, resourceName)).ToHaveCountAsync(0);
@@ -253,6 +280,7 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
                 new() { Name = FrontendGroup, Exact = true }).UncheckAsync();
             await Assertions.Expect(GetRowsByDisplayName(page, ReplicaResourceName)).ToHaveCountAsync(0);
             await Assertions.Expect(GetRowsByDisplayName(page, ChildResourceName)).ToHaveCountAsync(0);
+            await Assertions.Expect(GetRowsByDisplayName(page, BlockedResourceName)).ToHaveCountAsync(0);
 
             await filter.GetByRole(
                 AriaRole.Button,
@@ -262,6 +290,7 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
             {
                 await Assertions.Expect(GetRowsByDisplayName(page, resourceName)).ToHaveCountAsync(1);
             }
+            await Assertions.Expect(GetRowsByDisplayName(page, BlockedResourceName)).ToHaveCountAsync(1);
 
             var finalStates = await GetResourceStatesAsync(page, trackedResourceNames);
             Assert.Equal(
@@ -270,6 +299,41 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
             Assert.False(File.Exists(buildMarkerPath), "Filtering the Dashboard built the deferred project.");
             Assert.Equal(0, Volatile.Read(ref argumentCallbackCount));
             Assert.Equal(0, Volatile.Read(ref environmentCallbackCount));
+
+            await OpenResourceAsync(page, BlockedResourceName);
+            await AssertOverviewPropertyAsync(
+                page,
+                Resources.Resources.ResourcesDetailsStateProperty,
+                string.Format(
+                    CultureInfo.CurrentCulture,
+                    Resources.Columns.StateColumnResourceWaitingSliceBlockerExplicitStart,
+                    BlockerResourceName));
+            var blockerSection = page.Locator(".overview-slice-blocker");
+            await Assertions.Expect(blockerSection.GetByRole(
+                AriaRole.Heading,
+                new() { Name = Resources.Resources.ResourceOverviewSliceBlockerTitle, Exact = true })).ToBeVisibleAsync();
+            await Assertions.Expect(blockerSection).ToContainTextAsync(BlockedResourceName);
+            await Assertions.Expect(blockerSection).ToContainTextAsync(BlockerResourceName);
+            var startBlocker = blockerSection.GetByRole(
+                AriaRole.Button,
+                new()
+                {
+                    Name = string.Format(
+                        CultureInfo.CurrentCulture,
+                        Resources.Resources.ResourceOverviewSliceBlockerStartAction,
+                        BlockerResourceName),
+                    Exact = true
+                });
+            await Assertions.Expect(startBlocker).ToBeVisibleAsync();
+            await page.ScreenshotAsync(new() { Path = Path.Combine(AppContext.BaseDirectory, "slices-blocker-waiting.png"), FullPage = true });
+            await startBlocker.ClickAsync();
+            await Assertions.Expect(DashboardResourceAssertions.RowState(
+                GetRowsByDisplayName(page, BlockerResourceName),
+                "Running")).ToBeVisibleAsync(new() { Timeout = TestConstants.LongTimeoutDuration });
+            await Assertions.Expect(DashboardResourceAssertions.RowState(
+                GetRowsByDisplayName(page, BlockedResourceName),
+                "Running")).ToBeVisibleAsync(new() { Timeout = TestConstants.LongTimeoutDuration });
+            await page.ScreenshotAsync(new() { Path = Path.Combine(AppContext.BaseDirectory, "slices-blocker-running.png"), FullPage = true });
         }
     }
 

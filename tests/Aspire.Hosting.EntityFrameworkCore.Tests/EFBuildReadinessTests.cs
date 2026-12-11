@@ -44,11 +44,13 @@ public class EFBuildReadinessTests(ITestOutputHelper output)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             output).WithResourceCleanUp(true);
+        var selectedSlice = builder.AddSlice("selected");
+        var otherSlice = builder.AddSlice("other");
         builder.Configuration["Aspire:Slice"] = "selected";
-        builder.AddParameter("selected", "value").WithSlices("selected");
+        builder.AddParameter("selected", "value").WithSlices(selectedSlice);
         var project = builder.AddDotnetProject("api", projectPath, options => options.ExcludeLaunchProfile = true)
             .WithArgs(startupMarker)
-            .WithSlices("other");
+            .WithSlices(otherSlice);
         var migrations = project.AddEFMigrations("migrations");
         project.WaitFor(migrations);
         var tool = new TestEfTool

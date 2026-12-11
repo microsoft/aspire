@@ -43,6 +43,17 @@
         "Aspire__Slice": "frontend"
       }
     },
+    "https_order_worker": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "dotnetRunMessages": true,
+      "applicationUrl": "https://TestShop.dev.localhost:16319;http://TestShop.dev.localhost:16320",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "DOTNET_ENVIRONMENT": "Development",
+        "Aspire__Slice": "order-worker"
+      }
+    },
     "https (profiling)": {
       "commandName": "Project",
       "launchBrowser": true,

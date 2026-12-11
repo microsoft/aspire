@@ -21,7 +21,7 @@ internal sealed class ResourceFilter
     public bool Matches(ResourceViewModel resource) => Matches(resource, TextFilter);
 
     // Grouped views pass an empty text filter when they also need to match against the group name.
-    public bool Matches(ResourceViewModel resource, string textFilter, bool ignoreResourceType = false)
+    public bool Matches(ResourceViewModel resource, string textFilter, bool ignoreResourceType = false, bool includeExcludedFromSelection = false)
     {
         return (ignoreResourceType || IsKeyValueTrue(resource.ResourceType, ResourceTypesToVisibility))
                && IsKeyValueTrue(resource.State ?? string.Empty, ResourceStatesToVisibility)
@@ -29,7 +29,8 @@ internal sealed class ResourceFilter
                && IsResourceTagVisible(resource)
                && SliceInformationViewModel.IsVisible(resource, ResourceSlicesToVisibility)
                && (textFilter.Length == 0 || resource.MatchesFilter(textFilter))
-               && !resource.IsResourceHidden(ShowHiddenResources);
+               && !resource.IsResourceHidden(ShowHiddenResources)
+               && (ShowHiddenResources || includeExcludedFromSelection || !SliceInformationViewModel.IsExcludedFromSelection(resource));
     }
 
     private bool IsResourceTagVisible(ResourceViewModel resource)

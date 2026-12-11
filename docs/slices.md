@@ -11,58 +11,56 @@ Suppress `ASPIRESLICES001` to opt in when calling them from C#.
 ```csharp
 #pragma warning disable ASPIRESLICES001
 
-var database = builder.AddPostgres("database").WithSlices("catalog");
-var cache = builder.AddRedis("cache").WithSlices("basket");
+var catalogSlice = builder.AddSlice("catalog")
+    .WithDisplayName("Catalog")
+    .WithDescription("Catalog API and database.")
+    .WithTags("backend");
+var basketSlice = builder.AddSlice("basket").WithTags("backend");
+
+var database = builder.AddPostgres("database").WithSlices(catalogSlice);
+var cache = builder.AddRedis("cache").WithSlices(basketSlice);
 var catalog = builder.AddDotnetProject("catalog", "../Catalog/Catalog.csproj")
-    .WithSlices("catalog")
+    .WithSlices(catalogSlice)
     .WithReference(database)
     .WaitFor(database);
 ```
 
-`WithSlices` accepts one or more names and is additive. Names are case-insensitive.
-Valid slice names are inferred from resource membership.
-To explicitly define the valid names, including slices with no members,
-use the `Aspire:Slices` configuration array. Configuration definitions enable
-slice support automatically, without any slice API calls.
-`WithSlices` also registers the required support.
-Undefined membership and invalid selections fail before resources start. Select
-exactly one scalar name, not an array, object, or comma- or semicolon-separated list.
-Selecting a slice when no names or resource memberships are defined also fails
-before resources start; it does not fall back to running the full application.
+Declare slices in the AppHost. `AddSlice` returns a handle you can reuse on multiple
+resources, and can declare a slice that has no members yet. `WithSlices` adds
+membership without replacing existing memberships. Names and tags are case-insensitive.
+TypeScript, Python, Go, Java, and Rust AppHosts can also declare slices, set their
+metadata, and attach handles to resources using their generated bindings.
 
-For example, define slices in the AppHost's `appsettings.json`:
+Configuration selects a slice; it doesn't define one. For example, put this
+default in the AppHost's `appsettings.json`:
 
 ```json
 {
   "Aspire": {
-    "Slices": ["catalog", "basket", "frontend"],
     "Slice": "catalog"
   }
 }
 ```
 
-`Aspire:Slices` defines the valid names; resource membership is still configured
-with `WithSlices`. `Aspire:Slice` selects the active
-slice. Definitions added to the builder's configuration before
-`Build()` are also supported. Configuration changes do not switch a running session.
+Use a single name or tag, not a list. A selection that doesn't match a declared
+slice or tag fails before resources start, rather than running the full application.
 
 ## Selecting a slice
 
 Use `--slice` with `aspire run` or `aspire start`. Named slices work with C# and
 polyglot AppHosts, including detached runs and AppHost watch mode.
 
-C# and polyglot AppHosts require Aspire.Hosting 17.1 or later, including 17.1
-previews. The CLI rejects an explicit selector for older AppHosts before
-starting them, rather than silently starting the full application.
+The CLI checks the built Hosting assembly for slice support before launching an
+AppHost with a CLI or environment selector. If the artifact doesn't declare support,
+update the AppHost SDK or bundle. A version number alone doesn't enable slices.
 
 ```powershell
 aspire start --apphost playground\TestShop\TestShop.AppHost\TestShop.AppHost.csproj --slice catalog --isolated
 aspire run --apphost .\apphost.mts --slice basket
 ```
 
-In a C# AppHost, use `builder.AddSlice("catalog", catalog).WithTags("backend")`
-to tag a slice. `aspire run --slice-tag backend` selects the combined membership
-of all slices with that tag. Use one selector, not both.
+`aspire run --slice-tag backend` selects the combined membership of all slices
+with that tag. Use one selector, not both.
 
 An explicit CLI selector takes precedence over `Aspire:Slice` and `Aspire:SliceTag`
 defaults from environment variables, JSON, and launch profiles. Without a CLI
@@ -74,9 +72,9 @@ aspire start --apphost playground\TestShop\TestShop.AppHost\TestShop.AppHost.csp
 ```
 
 For IDE run/debug, put `"Aspire__Slice": "catalog"` in the AppHost launch profile's
-`environmentVariables`. TestShop provides `https_catalog`, `https_basket`, and
-`https_frontend` profiles. The CLI option is also preserved when an Aspire terminal
-delegates run/debug to VS Code.
+`environmentVariables`. TestShop includes `https_catalog`, `https_basket`,
+`https_frontend`, and `https_order_worker` profiles. The CLI option is also
+preserved when an Aspire terminal delegates run/debug to VS Code.
 
 Omit the selection to preserve the existing full-application run.
 
@@ -94,19 +92,21 @@ integration actually initialized.
 
 ### Membership, inheritance, and overrides
 
-Structural children (`IResourceWithParent`) inherit their parents' slice memberships,
-including through multiple levels. A child's own slices add to that membership.
-`WithParentRelationship` display links, references, waits, and connection-string
-redirects do not provide membership or select dependencies. Use `WithSlices` for
-resources shared by multiple slices.
+Structural children (`IResourceWithParent`) and children linked with `WithParentRelationship`
+inherit their parents' slice memberships, including through multiple levels. A child's own
+slices add to that membership. References, waits, and connection-string redirects don't
+provide membership. Use `WithSlices` for resources shared by multiple slices.
 
 For example, `catalogdb` inherits both slices from its PostgreSQL server, while
 `operationsdb` also belongs to `operations`:
 
 ```csharp
-var postgres = builder.AddPostgres("postgres").WithSlices("catalog", "frontend");
+var catalog = builder.AddSlice("catalog");
+var frontend = builder.AddSlice("frontend");
+var operations = builder.AddSlice("operations");
+var postgres = builder.AddPostgres("postgres").WithSlices(catalog, frontend);
 var catalogDb = postgres.AddDatabase("catalogdb");
-var operationsDb = postgres.AddDatabase("operationsdb").WithSlices("operations");
+var operationsDb = postgres.AddDatabase("operationsdb").WithSlices(operations);
 ```
 
 This does not select `postgres` when only `operations` is selected. A selected
@@ -115,11 +115,16 @@ resource that requires `operationsdb` waits for `postgres` to start.
 Membership can describe more than one useful run without making a resource automatic:
 
 ```csharp
+var basket = builder.AddSlice("basket");
+var orders = builder.AddSlice("orders");
+var frontend = builder.AddSlice("frontend");
+var catalog = builder.AddSlice("catalog");
+
 var messaging = builder.AddRabbitMQ("messaging")
-    .WithSlices("basket", "orders", "frontend");
+    .WithSlices(basket, orders, frontend);
 
 var diagnostics = builder.AddExecutable("diagnostics", "dotnet", ".")
-    .WithSlices("catalog", "frontend")
+    .WithSlices(catalog, frontend)
     .WithExplicitStart();
 ```
 
@@ -165,7 +170,9 @@ If a callback uses a dependency the model doesn't otherwise record, declare it w
 
 After startup, manual Start and Restart use the ordinary resource lifecycle. They
 do not enforce the slice or automatically start dependencies. Start those
-dependencies yourself if the resource needs them.
+dependencies yourself if the resource needs them. Starting the waiting resource
+itself forces it past its dependency waits; it doesn't start the blockers or
+bypass unresolved parameters.
 
 ### Startup summary
 
@@ -217,7 +224,7 @@ aspire describe --slices
 aspire describe --slices --format json
 ```
 
-The table shows the selected slice, every known slice (including configured empty
+The table shows the selected slice, every known slice (including declared empty
 slices), and each resource's effective memberships, inheritance source, startup
 decision, and build type. Explicit startup and exclusion are independent: a
 resource can require an explicit Start and also be outside the selected slice.
@@ -226,8 +233,10 @@ that a passive child resource starts a process of its own.
 
 This is the finalized startup plan, not live resource state. Starting an excluded
 resource later does not rewrite the plan. Use ordinary `aspire describe` to see
-what is running now. Inspection reads the captured metadata without evaluating
-callbacks, starting resources, or triggering builds.
+what is running now. Its **Blocked by** column appears when a resource is waiting
+on a slice blocker. JSON output and the MCP resource list include the blocker
+name, reason, and dependency path while the wait is pending. Inspection does not
+evaluate callbacks, start resources, or trigger builds.
 
 The inspection includes hidden helpers, so `--include-hidden` is unnecessary and
 cannot be combined with `--slices`. A resource name, `--follow`, Mermaid
@@ -237,11 +246,13 @@ falling back to the ordinary resource list.
 
 ## Inspecting slices in the Dashboard
 
-The Dashboard Resources page shows effective slice memberships and can
-filter the current resource list by slice. Inherited slices are shown the same as
-direct memberships, and a resource with multiple memberships can match each slice.
-Filtering only changes the visible rows. It does not change automatic startup,
-lifecycle controls, or the AppHost's selected slice.
+The Dashboard Resources page shows the active slice and its description, if set.
+Resources excluded at startup are hidden by default. Turn on **Show hidden
+resources**, or open a direct link to an excluded resource, to see it marked
+**Not in slice**. Slice filters work alongside resource tag filters and don't
+change which resources started. The resource graph draws separate boundaries for
+slices and resource tags. A resource in more than one group still appears as one
+node. Tags on a slice organize selection; they aren't applied to its resources.
 
 Resource details show **Slices** (the resource's effective memberships)
 in both Status and Properties, without repeating the AppHost's active slice.
@@ -252,8 +263,31 @@ and explicit-start setting when relevant. For a resource excluded from initial
 startup, **State details** explains **Not in active slice 'catalog'**.
 If its build is deferred, the explanation adds **, deferred build**.
 Hover over or focus the active slice's name in the explanation to see its members.
-After a manual Start, state details describe the current lifecycle state instead,
-including any startup failure, rather than continuing to show the initial exclusion.
+When a selected resource is waiting, the overview shows **Blocked by** with the
+reason and dependency path. Use the blocker's **Start** action (for example,
+**Start messaging**) to start just that resource. If Start isn't available,
+**View** opens the blocker's details. The dependent resumes when its wait is satisfied.
+
+### Try it in TestShop
+
+From the repository root, with a container runtime running:
+
+```bash
+app=playground/TestShop/TestShop.AppHost/TestShop.AppHost.csproj
+aspire start --apphost "$app" --slice order-worker --isolated
+aspire describe orderprocessor --apphost "$app"
+```
+
+In the Dashboard, `orderprocessor` waits for `messaging`, which isn't in
+`order-worker`. Turn on **Show hidden resources** to see it, or open
+`orderprocessor` and start `messaging` from **Blocked by**. To do the same from
+the terminal:
+
+```bash
+aspire resource messaging start --apphost "$app"
+aspire wait orderprocessor --status up --timeout 120 --apphost "$app"
+aspire stop --apphost "$app"
+```
 
 ## Project builds
 
@@ -266,6 +300,10 @@ A shared project identity is built initially when any compatible registration ne
 it initially, even if another registration is excluded from automatic startup.
 A compile-time reference can still build a project whose resource is excluded from
 runtime startup; building it does not start that resource.
+
+For sliced runs, named container volumes are provisioned when a container that
+uses them starts. An excluded container's volumes aren't created just because it
+is present in the model. Shared volumes are provisioned once.
 
 An ordinary Start of an excluded, never-built non-persistent .NET project builds
 it before launch. A separate Rebuild is not required. Build-completion consumers,
@@ -327,8 +365,10 @@ projects. Run the commands from the AppHost directory.
 #pragma warning disable ASPIRESLICES001
 
 var builder = DistributedApplication.CreateBuilder(args);
-builder.AddDotnetProject("alpha", "../Alpha/Alpha.csproj").WithSlices("alpha");
-builder.AddDotnetProject("beta", "../Beta/Beta.csproj").WithSlices("beta");
+var alpha = builder.AddSlice("alpha");
+var beta = builder.AddSlice("beta");
+builder.AddDotnetProject("alpha", "../Alpha/Alpha.csproj").WithSlices(alpha);
+builder.AddDotnetProject("beta", "../Beta/Beta.csproj").WithSlices(beta);
 builder.Build().Run();
 ```
 
@@ -361,10 +401,11 @@ snippets, `Backend` is a web project with an `http` launch-profile endpoint.
 Use either snippet in place of the resources in the earlier AppHost:
 
 ```csharp
+var frontend = builder.AddSlice("frontend");
 var backend = builder.AddDotnetProject("backend", "../Backend/Backend.csproj")
-    .WithSlices("frontend");
+    .WithSlices(frontend);
 builder.AddDotnetProject("frontend", "../Frontend/Frontend.csproj")
-    .WithSlices("frontend")
+    .WithSlices(frontend)
     .WithReference(backend)
     .WaitFor(backend);
 ```
@@ -377,10 +418,11 @@ If the frontend only uses the backend inside a callback, use this alternative an
 declare the relationship explicitly so preflight can see it:
 
 ```csharp
+var frontend = builder.AddSlice("frontend");
 var backend = builder.AddDotnetProject("backend", "../Backend/Backend.csproj")
-    .WithSlices("frontend");
+    .WithSlices(frontend);
 builder.AddDotnetProject("frontend", "../Frontend/Frontend.csproj")
-    .WithSlices("frontend")
+    .WithSlices(frontend)
     .WithReferenceRelationship(backend.Resource)
     .WithEnvironment(context => context.EnvironmentVariables["BACKEND_URL"] = backend.GetEndpoint("http"));
 ```
@@ -406,7 +448,7 @@ registration with:
 #pragma warning disable ASPIREPERSISTENCE001
 
 builder.AddDotnetProject("beta", "../Beta/Beta.csproj")
-    .WithSlices("beta")
+    .WithSlices(beta)
     .WithPersistentLifetime();
 ```
 

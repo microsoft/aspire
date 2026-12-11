@@ -22,10 +22,14 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
     /// <summary>
     /// Gets data needed to populate the content of the state column.
     /// </summary>
-    internal static ResourceStateViewModel GetStateViewModel(ResourceViewModel resource, IStringLocalizer<Columns> loc, bool showCustomProgress = false)
+    internal static ResourceStateViewModel GetStateViewModel(
+        ResourceViewModel resource,
+        IStringLocalizer<Columns> loc,
+        bool showCustomProgress = false,
+        bool showSliceBlockerReason = false)
     {
         var (icon, color) = GetStateIcon(resource, showCustomProgress);
-        var text = GetStateText(resource, loc);
+        var text = GetStateText(resource, loc, showSliceBlockerReason);
 
         return new ResourceStateViewModel(text, icon, color);
     }
@@ -145,14 +149,30 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
         }
         else if (resource.IsWaiting())
         {
+            if (resource.TryGetSliceBlockers(out var blockers))
+            {
+                var blocker = blockers[0];
+                return (blocker.Reason, blocker.Via) switch
+                {
+                    (ResourceViewModelExtensions.SliceBlockerViewModel.NotInSliceReason, { } via) =>
+                        loc.GetString(nameof(Columns.StateColumnResourceWaitingForSliceBlockerNotInSliceVia), blocker.Name, via),
+                    (ResourceViewModelExtensions.SliceBlockerViewModel.NotInSliceReason, null) =>
+                        loc.GetString(nameof(Columns.StateColumnResourceWaitingForSliceBlockerNotInSlice), blocker.Name),
+                    (ResourceViewModelExtensions.SliceBlockerViewModel.ExplicitStartReason, { } via) =>
+                        loc.GetString(nameof(Columns.StateColumnResourceWaitingForSliceBlockerExplicitStartVia), blocker.Name, via),
+                    (ResourceViewModelExtensions.SliceBlockerViewModel.ExplicitStartReason, null) =>
+                        loc.GetString(nameof(Columns.StateColumnResourceWaitingForSliceBlockerExplicitStart), blocker.Name),
+                    (_, { } via) =>
+                        loc.GetString(nameof(Columns.StateColumnResourceWaitingForSliceBlockerVia), blocker.Name, via),
+                    _ => loc.GetString(nameof(Columns.StateColumnResourceWaitingForSliceBlocker), blocker.Name)
+                };
+            }
+
             if (allResources is not null
                 ? resource.TryGetResolvedWaitingForDependencies(allResources, out var dependencies)
                 : resource.TryGetWaitingForDependencies(out dependencies))
             {
-                var description = loc.GetString(nameof(Columns.StateColumnResourceWaitingFor), string.Join(", ", dependencies));
-                return resource.TryGetSliceBlockerPaths(out var paths)
-                    ? $"{description} ({string.Join("; ", paths)})"
-                    : description;
+                return loc.GetString(nameof(Columns.StateColumnResourceWaitingFor), string.Join(", ", dependencies));
             }
 
             return loc[nameof(Columns.StateColumnResourceWaiting)];
@@ -175,7 +195,7 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
         }
 
         // Fallback to text displayed in column.
-        return GetStateText(resource, loc);
+        return GetStateText(resource, loc, showSliceBlockerReason: false);
     }
 
     internal static (string ResourceName, string Group)? GetSliceStateDescription(ResourceViewModel resource)
@@ -194,8 +214,27 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
         return null;
     }
 
-    private static string GetStateText(ResourceViewModel resource, IStringLocalizer<Columns> loc)
+    private static string GetStateText(ResourceViewModel resource, IStringLocalizer<Columns> loc, bool showSliceBlockerReason)
     {
+        if (showSliceBlockerReason && resource.IsWaiting() && resource.TryGetSliceBlockers(out var blockers))
+        {
+            var blocker = blockers[0];
+            return (blocker.Reason, blocker.Via) switch
+            {
+                (ResourceViewModelExtensions.SliceBlockerViewModel.NotInSliceReason, { } via) =>
+                    loc.GetString(nameof(Columns.StateColumnResourceWaitingSliceBlockerNotInSliceVia), blocker.Name, via),
+                (ResourceViewModelExtensions.SliceBlockerViewModel.NotInSliceReason, null) =>
+                    loc.GetString(nameof(Columns.StateColumnResourceWaitingSliceBlockerNotInSlice), blocker.Name),
+                (ResourceViewModelExtensions.SliceBlockerViewModel.ExplicitStartReason, { } via) =>
+                    loc.GetString(nameof(Columns.StateColumnResourceWaitingSliceBlockerExplicitStartVia), blocker.Name, via),
+                (ResourceViewModelExtensions.SliceBlockerViewModel.ExplicitStartReason, null) =>
+                    loc.GetString(nameof(Columns.StateColumnResourceWaitingSliceBlockerExplicitStart), blocker.Name),
+                (_, { } via) =>
+                    loc.GetString(nameof(Columns.StateColumnResourceWaitingSliceBlockerVia), blocker.Name, via),
+                _ => loc.GetString(nameof(Columns.StateColumnResourceWaitingSliceBlocker), blocker.Name)
+            };
+        }
+
         return resource switch
         {
             { State: null or "" } => loc[Columns.UnknownStateLabel],

@@ -374,6 +374,9 @@ type ResourceUrlsCallbackContextHandle = Handle<'Aspire.Hosting/Aspire.Hosting.A
 /** Provides an ATS-first editor for resource URLs within polyglot callbacks. */
 type ResourceUrlsEditorHandle = Handle<'Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsEditor'>;
 
+/** Represents a declared named slice. */
+type SliceHandleHandle = Handle<'Aspire.Hosting/Aspire.Hosting.ApplicationModel.SliceHandle'>;
+
 /**
  * Provides the output destination for the current `aspire test` invocation.
  *
@@ -9137,6 +9140,227 @@ const ResourceUrlsEditorPromiseImpl = $aspireCreateFluentPromiseClass<ResourceUr
 }));
 
 // ============================================================================
+// SliceHandle
+// ============================================================================
+
+/** Represents a declared named slice. */
+export interface SliceHandle {
+    toJSON(): MarshalledHandle;
+    /**
+     * Gets the slice name.
+     * @experimental
+     */
+    name(): Promise<string>;
+    /**
+     * Gets the stable identifier for the slice.
+     * @experimental
+     */
+    id(): Promise<string>;
+    /**
+     * Gets the display name.
+     * @experimental
+     */
+    displayName: {
+        get: () => Promise<string | null>;
+        set: (value: string | null) => Promise<void>;
+    };
+    /**
+     * Gets the description.
+     * @experimental
+     */
+    description: {
+        get: () => Promise<string | null>;
+        set: (value: string | null) => Promise<void>;
+    };
+    /**
+     * Gets the tags associated with the slice.
+     * @experimental
+     */
+    tags: {
+        get: () => Promise<string[]>;
+        set: (value: string[]) => Promise<void>;
+    };
+    /**
+     * Sets the display name.
+     * @experimental
+     */
+    withDisplayName(displayName: string): SliceHandlePromise;
+    /**
+     * Sets the description.
+     * @experimental
+     */
+    withDescription(description: string): SliceHandlePromise;
+    /**
+     * Sets the tags associated with the slice.
+     * @experimental
+     */
+    withTags(tags: string[]): SliceHandlePromise;
+}
+
+export interface SliceHandlePromise extends PromiseLike<SliceHandle> {
+    /**
+     * Gets the slice name.
+     * @experimental
+     */
+    name(): Promise<string>;
+    /**
+     * Gets the stable identifier for the slice.
+     * @experimental
+     */
+    id(): Promise<string>;
+    /**
+     * Sets the display name.
+     * @experimental
+     */
+    withDisplayName(displayName: string): SliceHandlePromise;
+    /**
+     * Sets the description.
+     * @experimental
+     */
+    withDescription(description: string): SliceHandlePromise;
+    /**
+     * Sets the tags associated with the slice.
+     * @experimental
+     */
+    withTags(tags: string[]): SliceHandlePromise;
+}
+
+// ============================================================================
+// SliceHandleImpl
+// ============================================================================
+
+/** Represents a declared named slice. */
+class SliceHandleImpl implements SliceHandle {
+    constructor(private _handle: SliceHandleHandle, private _client: AspireClientRpc) {}
+
+    /** Serialize for JSON-RPC transport */
+    toJSON(): MarshalledHandle { return this._handle.toJSON(); }
+
+    async name(): Promise<string> {
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting.ApplicationModel/SliceHandle.name',
+            { context: this._handle }
+        );
+    }
+
+    async id(): Promise<string> {
+        return await this._client.invokeCapability<string>(
+            'Aspire.Hosting.ApplicationModel/SliceHandle.id',
+            { context: this._handle }
+        );
+    }
+
+    displayName = {
+        get: async (): Promise<string | null> => {
+            return await this._client.invokeCapability<string | null>(
+                'Aspire.Hosting.ApplicationModel/SliceHandle.displayName',
+                { context: this._handle }
+            );
+        },
+        set: async (value: string | null): Promise<void> => {
+            await this._client.invokeCapability<void>(
+                'Aspire.Hosting.ApplicationModel/SliceHandle.setDisplayName',
+                { context: this._handle, value }
+            );
+        }
+    };
+
+    description = {
+        get: async (): Promise<string | null> => {
+            return await this._client.invokeCapability<string | null>(
+                'Aspire.Hosting.ApplicationModel/SliceHandle.description',
+                { context: this._handle }
+            );
+        },
+        set: async (value: string | null): Promise<void> => {
+            await this._client.invokeCapability<void>(
+                'Aspire.Hosting.ApplicationModel/SliceHandle.setDescription',
+                { context: this._handle, value }
+            );
+        }
+    };
+
+    tags = {
+        get: async (): Promise<string[]> => {
+            return await this._client.invokeCapability<string[]>(
+                'Aspire.Hosting.ApplicationModel/SliceHandle.tags',
+                { context: this._handle }
+            );
+        },
+        set: async (value: string[]): Promise<void> => {
+            await this._client.invokeCapability<void>(
+                'Aspire.Hosting.ApplicationModel/SliceHandle.setTags',
+                { context: this._handle, value }
+            );
+        }
+    };
+
+    /** @internal */
+    async _withDisplayNameInternal(displayName: string): Promise<SliceHandle> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle, displayName };
+        const result = await this._client.invokeCapability<SliceHandleHandle>(
+            'Aspire.Hosting.ApplicationModel/SliceHandle.withDisplayName',
+            rpcArgs
+        );
+        return new SliceHandleImpl(result, this._client);
+    }
+
+    /**
+     * Sets the display name.
+     * @experimental
+     */
+    withDisplayName(displayName: string): SliceHandlePromise {
+        return new SliceHandlePromiseImpl(this._withDisplayNameInternal(displayName), this._client);
+    }
+
+    /** @internal */
+    async _withDescriptionInternal(description: string): Promise<SliceHandle> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle, description };
+        const result = await this._client.invokeCapability<SliceHandleHandle>(
+            'Aspire.Hosting.ApplicationModel/SliceHandle.withDescription',
+            rpcArgs
+        );
+        return new SliceHandleImpl(result, this._client);
+    }
+
+    /**
+     * Sets the description.
+     * @experimental
+     */
+    withDescription(description: string): SliceHandlePromise {
+        return new SliceHandlePromiseImpl(this._withDescriptionInternal(description), this._client);
+    }
+
+    /** @internal */
+    async _withTagsInternal(tags: string[]): Promise<SliceHandle> {
+        const rpcArgs: Record<string, unknown> = { context: this._handle, tags };
+        const result = await this._client.invokeCapability<SliceHandleHandle>(
+            'Aspire.Hosting.ApplicationModel/SliceHandle.withTags',
+            rpcArgs
+        );
+        return new SliceHandleImpl(result, this._client);
+    }
+
+    /**
+     * Sets the tags associated with the slice.
+     * @experimental
+     */
+    withTags(tags: string[]): SliceHandlePromise {
+        return new SliceHandlePromiseImpl(this._withTagsInternal(tags), this._client);
+    }
+
+}
+
+/** @internal */
+const SliceHandlePromiseImpl = $aspireCreateFluentPromiseClass<SliceHandle, SliceHandlePromise>((): $aspireFluentPromiseTransitions => ({
+    ["name"]: null,
+    ["id"]: null,
+    ["withDisplayName"]: () => SliceHandlePromiseImpl,
+    ["withDescription"]: () => SliceHandlePromiseImpl,
+    ["withTags"]: () => SliceHandlePromiseImpl,
+}));
+
+// ============================================================================
 // TestCallbackContext
 // ============================================================================
 
@@ -10317,6 +10541,13 @@ export interface DistributedApplicationBuilder {
      */
     addCSharpApp(name: string, path: string, options?: AddCSharpAppOptions): CSharpAppResourcePromise;
     /**
+     * Declares a named slice for a polyglot AppHost.
+     * @param name The case-insensitive slice name.
+     * @returns A handle for configuring slice metadata and assigning members.
+     * @experimental
+     */
+    addSlice(name: string): SliceHandlePromise;
+    /**
      * Gets the application configuration.
      * @returns The configuration handle.
      */
@@ -10541,6 +10772,13 @@ export interface DistributedApplicationBuilderPromise extends PromiseLike<Distri
      * @deprecated Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.
      */
     addCSharpApp(name: string, path: string, options?: AddCSharpAppOptions): CSharpAppResourcePromise;
+    /**
+     * Declares a named slice for a polyglot AppHost.
+     * @param name The case-insensitive slice name.
+     * @returns A handle for configuring slice metadata and assigning members.
+     * @experimental
+     */
+    addSlice(name: string): SliceHandlePromise;
     /**
      * Gets the application configuration.
      * @returns The configuration handle.
@@ -11070,6 +11308,26 @@ class DistributedApplicationBuilderImpl implements DistributedApplicationBuilder
     }
 
     /** @internal */
+    async _addSliceInternal(name: string): Promise<SliceHandle> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, name };
+        const result = await this._client.invokeCapability<SliceHandleHandle>(
+            'Aspire.Hosting/addSlice',
+            rpcArgs
+        );
+        return new SliceHandleImpl(result, this._client);
+    }
+
+    /**
+     * Declares a named slice for a polyglot AppHost.
+     * @param name The case-insensitive slice name.
+     * @returns A handle for configuring slice metadata and assigning members.
+     * @experimental
+     */
+    addSlice(name: string): SliceHandlePromise {
+        return new SliceHandlePromiseImpl(this._addSliceInternal(name), this._client);
+    }
+
+    /** @internal */
     async _getConfigurationInternal(): Promise<Configuration> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle };
         const result = await this._client.invokeCapability<IConfigurationHandle>(
@@ -11321,6 +11579,7 @@ const DistributedApplicationBuilderPromiseImpl = $aspireCreateFluentPromiseClass
     ["withOutputDiffing"]: () => DistributedApplicationBuilderPromiseImpl,
     ["addProject"]: () => ProjectResourcePromiseImpl,
     ["addCSharpApp"]: () => CSharpAppResourcePromiseImpl,
+    ["addSlice"]: () => SliceHandlePromiseImpl,
     ["getConfiguration"]: () => ConfigurationPromiseImpl,
     ["subscribeBeforeStart"]: null,
     ["subscribeBeforePublish"]: null,
@@ -13711,23 +13970,10 @@ export interface ContainerRegistryResource {
      */
     withDisplayOrder(order: number): ContainerRegistryResourcePromise;
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): ContainerRegistryResourcePromise;
+    withSlices(slices: SliceHandle[]): ContainerRegistryResourcePromise;
     /**
      * Declares a local resource reference that is optional during initial slice selection.
      *
@@ -14135,23 +14381,10 @@ export interface ContainerRegistryResourcePromise extends PromiseLike<ContainerR
      */
     withDisplayOrder(order: number): ContainerRegistryResourcePromise;
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): ContainerRegistryResourcePromise;
+    withSlices(slices: SliceHandle[]): ContainerRegistryResourcePromise;
     /**
      * Declares a local resource reference that is optional during initial slice selection.
      *
@@ -15109,8 +15342,8 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
     }
 
     /** @internal */
-    private async _withSlicesInternal(sliceNames: string[]): Promise<ContainerRegistryResource> {
-        const rpcArgs: Record<string, unknown> = { builder: this._handle, sliceNames };
+    private async _withSlicesInternal(slices: SliceHandle[]): Promise<ContainerRegistryResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, slices };
         const result = await this._client.invokeCapability<ContainerRegistryResourceHandle>(
             'Aspire.Hosting/withSlices',
             rpcArgs
@@ -15119,24 +15352,11 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
     }
 
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): ContainerRegistryResourcePromise {
-        return new ContainerRegistryResourcePromiseImpl(this._withSlicesInternal(sliceNames), this._client);
+    withSlices(slices: SliceHandle[]): ContainerRegistryResourcePromise {
+        return new ContainerRegistryResourcePromiseImpl(this._withSlicesInternal(slices), this._client);
     }
 
     /** @internal */
@@ -16632,23 +16852,10 @@ export interface ContainerResource {
      */
     withDisplayOrder(order: number): ContainerResourcePromise;
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): ContainerResourcePromise;
+    withSlices(slices: SliceHandle[]): ContainerResourcePromise;
     /**
      * Declares a local resource reference that is optional during initial slice selection.
      *
@@ -17553,23 +17760,10 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      */
     withDisplayOrder(order: number): ContainerResourcePromise;
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): ContainerResourcePromise;
+    withSlices(slices: SliceHandle[]): ContainerResourcePromise;
     /**
      * Declares a local resource reference that is optional during initial slice selection.
      *
@@ -19957,8 +20151,8 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
     }
 
     /** @internal */
-    private async _withSlicesInternal(sliceNames: string[]): Promise<ContainerResource> {
-        const rpcArgs: Record<string, unknown> = { builder: this._handle, sliceNames };
+    private async _withSlicesInternal(slices: SliceHandle[]): Promise<ContainerResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, slices };
         const result = await this._client.invokeCapability<ContainerResourceHandle>(
             'Aspire.Hosting/withSlices',
             rpcArgs
@@ -19967,24 +20161,11 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
     }
 
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): ContainerResourcePromise {
-        return new ContainerResourcePromiseImpl(this._withSlicesInternal(sliceNames), this._client);
+    withSlices(slices: SliceHandle[]): ContainerResourcePromise {
+        return new ContainerResourcePromiseImpl(this._withSlicesInternal(slices), this._client);
     }
 
     /** @internal */
@@ -21468,23 +21649,10 @@ export interface CSharpAppResource {
      */
     withDisplayOrder(order: number): CSharpAppResourcePromise;
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): CSharpAppResourcePromise;
+    withSlices(slices: SliceHandle[]): CSharpAppResourcePromise;
     /**
      * Declares a local resource reference that is optional during initial slice selection.
      *
@@ -22229,23 +22397,10 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      */
     withDisplayOrder(order: number): CSharpAppResourcePromise;
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): CSharpAppResourcePromise;
+    withSlices(slices: SliceHandle[]): CSharpAppResourcePromise;
     /**
      * Declares a local resource reference that is optional during initial slice selection.
      *
@@ -24221,8 +24376,8 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
     }
 
     /** @internal */
-    private async _withSlicesInternal(sliceNames: string[]): Promise<CSharpAppResource> {
-        const rpcArgs: Record<string, unknown> = { builder: this._handle, sliceNames };
+    private async _withSlicesInternal(slices: SliceHandle[]): Promise<CSharpAppResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, slices };
         const result = await this._client.invokeCapability<CSharpAppResourceHandle>(
             'Aspire.Hosting/withSlices',
             rpcArgs
@@ -24231,24 +24386,11 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
     }
 
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): CSharpAppResourcePromise {
-        return new CSharpAppResourcePromiseImpl(this._withSlicesInternal(sliceNames), this._client);
+    withSlices(slices: SliceHandle[]): CSharpAppResourcePromise {
+        return new CSharpAppResourcePromiseImpl(this._withSlicesInternal(slices), this._client);
     }
 
     /** @internal */
@@ -25770,23 +25912,10 @@ export interface DotnetToolResource {
      */
     withDisplayOrder(order: number): DotnetToolResourcePromise;
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): DotnetToolResourcePromise;
+    withSlices(slices: SliceHandle[]): DotnetToolResourcePromise;
     /**
      * Declares a local resource reference that is optional during initial slice selection.
      *
@@ -26567,23 +26696,10 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      */
     withDisplayOrder(order: number): DotnetToolResourcePromise;
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): DotnetToolResourcePromise;
+    withSlices(slices: SliceHandle[]): DotnetToolResourcePromise;
     /**
      * Declares a local resource reference that is optional during initial slice selection.
      *
@@ -28674,8 +28790,8 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
     }
 
     /** @internal */
-    private async _withSlicesInternal(sliceNames: string[]): Promise<DotnetToolResource> {
-        const rpcArgs: Record<string, unknown> = { builder: this._handle, sliceNames };
+    private async _withSlicesInternal(slices: SliceHandle[]): Promise<DotnetToolResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, slices };
         const result = await this._client.invokeCapability<DotnetToolResourceHandle>(
             'Aspire.Hosting/withSlices',
             rpcArgs
@@ -28684,24 +28800,11 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
     }
 
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): DotnetToolResourcePromise {
-        return new DotnetToolResourcePromiseImpl(this._withSlicesInternal(sliceNames), this._client);
+    withSlices(slices: SliceHandle[]): DotnetToolResourcePromise {
+        return new DotnetToolResourcePromiseImpl(this._withSlicesInternal(slices), this._client);
     }
 
     /** @internal */
@@ -30177,23 +30280,10 @@ export interface ExecutableResource {
      */
     withDisplayOrder(order: number): ExecutableResourcePromise;
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): ExecutableResourcePromise;
+    withSlices(slices: SliceHandle[]): ExecutableResourcePromise;
     /**
      * Declares a local resource reference that is optional during initial slice selection.
      *
@@ -30935,23 +31025,10 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      */
     withDisplayOrder(order: number): ExecutableResourcePromise;
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): ExecutableResourcePromise;
+    withSlices(slices: SliceHandle[]): ExecutableResourcePromise;
     /**
      * Declares a local resource reference that is optional during initial slice selection.
      *
@@ -32932,8 +33009,8 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
     }
 
     /** @internal */
-    private async _withSlicesInternal(sliceNames: string[]): Promise<ExecutableResource> {
-        const rpcArgs: Record<string, unknown> = { builder: this._handle, sliceNames };
+    private async _withSlicesInternal(slices: SliceHandle[]): Promise<ExecutableResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, slices };
         const result = await this._client.invokeCapability<ExecutableResourceHandle>(
             'Aspire.Hosting/withSlices',
             rpcArgs
@@ -32942,24 +33019,11 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
     }
 
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): ExecutableResourcePromise {
-        return new ExecutableResourcePromiseImpl(this._withSlicesInternal(sliceNames), this._client);
+    withSlices(slices: SliceHandle[]): ExecutableResourcePromise {
+        return new ExecutableResourcePromiseImpl(this._withSlicesInternal(slices), this._client);
     }
 
     /** @internal */
@@ -34112,23 +34176,10 @@ export interface ExternalServiceResource {
      */
     withDisplayOrder(order: number): ExternalServiceResourcePromise;
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): ExternalServiceResourcePromise;
+    withSlices(slices: SliceHandle[]): ExternalServiceResourcePromise;
     /**
      * Declares a local resource reference that is optional during initial slice selection.
      *
@@ -34541,23 +34592,10 @@ export interface ExternalServiceResourcePromise extends PromiseLike<ExternalServ
      */
     withDisplayOrder(order: number): ExternalServiceResourcePromise;
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): ExternalServiceResourcePromise;
+    withSlices(slices: SliceHandle[]): ExternalServiceResourcePromise;
     /**
      * Declares a local resource reference that is optional during initial slice selection.
      *
@@ -35539,8 +35577,8 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
     }
 
     /** @internal */
-    private async _withSlicesInternal(sliceNames: string[]): Promise<ExternalServiceResource> {
-        const rpcArgs: Record<string, unknown> = { builder: this._handle, sliceNames };
+    private async _withSlicesInternal(slices: SliceHandle[]): Promise<ExternalServiceResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, slices };
         const result = await this._client.invokeCapability<ExternalServiceResourceHandle>(
             'Aspire.Hosting/withSlices',
             rpcArgs
@@ -35549,24 +35587,11 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
     }
 
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): ExternalServiceResourcePromise {
-        return new ExternalServiceResourcePromiseImpl(this._withSlicesInternal(sliceNames), this._client);
+    withSlices(slices: SliceHandle[]): ExternalServiceResourcePromise {
+        return new ExternalServiceResourcePromiseImpl(this._withSlicesInternal(slices), this._client);
     }
 
     /** @internal */
@@ -36619,23 +36644,10 @@ export interface ParameterResource {
      */
     withDisplayOrder(order: number): ParameterResourcePromise;
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): ParameterResourcePromise;
+    withSlices(slices: SliceHandle[]): ParameterResourcePromise;
     /**
      * Declares a local resource reference that is optional during initial slice selection.
      *
@@ -37091,23 +37103,10 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      */
     withDisplayOrder(order: number): ParameterResourcePromise;
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): ParameterResourcePromise;
+    withSlices(slices: SliceHandle[]): ParameterResourcePromise;
     /**
      * Declares a local resource reference that is optional during initial slice selection.
      *
@@ -38168,8 +38167,8 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
     }
 
     /** @internal */
-    private async _withSlicesInternal(sliceNames: string[]): Promise<ParameterResource> {
-        const rpcArgs: Record<string, unknown> = { builder: this._handle, sliceNames };
+    private async _withSlicesInternal(slices: SliceHandle[]): Promise<ParameterResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, slices };
         const result = await this._client.invokeCapability<ParameterResourceHandle>(
             'Aspire.Hosting/withSlices',
             rpcArgs
@@ -38178,24 +38177,11 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
     }
 
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): ParameterResourcePromise {
-        return new ParameterResourcePromiseImpl(this._withSlicesInternal(sliceNames), this._client);
+    withSlices(slices: SliceHandle[]): ParameterResourcePromise {
+        return new ParameterResourcePromiseImpl(this._withSlicesInternal(slices), this._client);
     }
 
     /** @internal */
@@ -39573,23 +39559,10 @@ export interface ProjectResource {
      */
     withDisplayOrder(order: number): ProjectResourcePromise;
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): ProjectResourcePromise;
+    withSlices(slices: SliceHandle[]): ProjectResourcePromise;
     /**
      * Declares a local resource reference that is optional during initial slice selection.
      *
@@ -40334,23 +40307,10 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      */
     withDisplayOrder(order: number): ProjectResourcePromise;
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): ProjectResourcePromise;
+    withSlices(slices: SliceHandle[]): ProjectResourcePromise;
     /**
      * Declares a local resource reference that is optional during initial slice selection.
      *
@@ -42327,8 +42287,8 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
     }
 
     /** @internal */
-    private async _withSlicesInternal(sliceNames: string[]): Promise<ProjectResource> {
-        const rpcArgs: Record<string, unknown> = { builder: this._handle, sliceNames };
+    private async _withSlicesInternal(slices: SliceHandle[]): Promise<ProjectResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, slices };
         const result = await this._client.invokeCapability<ProjectResourceHandle>(
             'Aspire.Hosting/withSlices',
             rpcArgs
@@ -42337,24 +42297,11 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
     }
 
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): ProjectResourcePromise {
-        return new ProjectResourcePromiseImpl(this._withSlicesInternal(sliceNames), this._client);
+    withSlices(slices: SliceHandle[]): ProjectResourcePromise {
+        return new ProjectResourcePromiseImpl(this._withSlicesInternal(slices), this._client);
     }
 
     /** @internal */
@@ -43995,23 +43942,10 @@ export interface TestDatabaseResource {
      */
     withDisplayOrder(order: number): TestDatabaseResourcePromise;
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): TestDatabaseResourcePromise;
+    withSlices(slices: SliceHandle[]): TestDatabaseResourcePromise;
     /**
      * Declares a local resource reference that is optional during initial slice selection.
      *
@@ -44916,23 +44850,10 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      */
     withDisplayOrder(order: number): TestDatabaseResourcePromise;
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): TestDatabaseResourcePromise;
+    withSlices(slices: SliceHandle[]): TestDatabaseResourcePromise;
     /**
      * Declares a local resource reference that is optional during initial slice selection.
      *
@@ -47319,8 +47240,8 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
     }
 
     /** @internal */
-    private async _withSlicesInternal(sliceNames: string[]): Promise<TestDatabaseResource> {
-        const rpcArgs: Record<string, unknown> = { builder: this._handle, sliceNames };
+    private async _withSlicesInternal(slices: SliceHandle[]): Promise<TestDatabaseResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, slices };
         const result = await this._client.invokeCapability<TestDatabaseResourceHandle>(
             'Aspire.Hosting/withSlices',
             rpcArgs
@@ -47329,24 +47250,11 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
     }
 
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._withSlicesInternal(sliceNames), this._client);
+    withSlices(slices: SliceHandle[]): TestDatabaseResourcePromise {
+        return new TestDatabaseResourcePromiseImpl(this._withSlicesInternal(slices), this._client);
     }
 
     /** @internal */
@@ -49007,23 +48915,10 @@ export interface TestRedisResource {
      */
     withDisplayOrder(order: number): TestRedisResourcePromise;
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): TestRedisResourcePromise;
+    withSlices(slices: SliceHandle[]): TestRedisResourcePromise;
     /**
      * Declares a local resource reference that is optional during initial slice selection.
      *
@@ -50012,23 +49907,10 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      */
     withDisplayOrder(order: number): TestRedisResourcePromise;
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): TestRedisResourcePromise;
+    withSlices(slices: SliceHandle[]): TestRedisResourcePromise;
     /**
      * Declares a local resource reference that is optional during initial slice selection.
      *
@@ -52519,8 +52401,8 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
     }
 
     /** @internal */
-    private async _withSlicesInternal(sliceNames: string[]): Promise<TestRedisResource> {
-        const rpcArgs: Record<string, unknown> = { builder: this._handle, sliceNames };
+    private async _withSlicesInternal(slices: SliceHandle[]): Promise<TestRedisResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, slices };
         const result = await this._client.invokeCapability<TestRedisResourceHandle>(
             'Aspire.Hosting/withSlices',
             rpcArgs
@@ -52529,24 +52411,11 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
     }
 
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withSlicesInternal(sliceNames), this._client);
+    withSlices(slices: SliceHandle[]): TestRedisResourcePromise {
+        return new TestRedisResourcePromiseImpl(this._withSlicesInternal(slices), this._client);
     }
 
     /** @internal */
@@ -54484,23 +54353,10 @@ export interface TestVaultResource {
      */
     withDisplayOrder(order: number): TestVaultResourcePromise;
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): TestVaultResourcePromise;
+    withSlices(slices: SliceHandle[]): TestVaultResourcePromise;
     /**
      * Declares a local resource reference that is optional during initial slice selection.
      *
@@ -55407,23 +55263,10 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      */
     withDisplayOrder(order: number): TestVaultResourcePromise;
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): TestVaultResourcePromise;
+    withSlices(slices: SliceHandle[]): TestVaultResourcePromise;
     /**
      * Declares a local resource reference that is optional during initial slice selection.
      *
@@ -57812,8 +57655,8 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
     }
 
     /** @internal */
-    private async _withSlicesInternal(sliceNames: string[]): Promise<TestVaultResource> {
-        const rpcArgs: Record<string, unknown> = { builder: this._handle, sliceNames };
+    private async _withSlicesInternal(slices: SliceHandle[]): Promise<TestVaultResource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, slices };
         const result = await this._client.invokeCapability<TestVaultResourceHandle>(
             'Aspire.Hosting/withSlices',
             rpcArgs
@@ -57822,24 +57665,11 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
     }
 
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._withSlicesInternal(sliceNames), this._client);
+    withSlices(slices: SliceHandle[]): TestVaultResourcePromise {
+        return new TestVaultResourcePromiseImpl(this._withSlicesInternal(slices), this._client);
     }
 
     /** @internal */
@@ -59311,23 +59141,10 @@ export interface Resource {
      */
     withDisplayOrder(order: number): ResourcePromise;
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): ResourcePromise;
+    withSlices(slices: SliceHandle[]): ResourcePromise;
     /**
      * Declares a local resource reference that is optional during initial slice selection.
      *
@@ -59735,23 +59552,10 @@ export interface ResourcePromise extends PromiseLike<Resource> {
      */
     withDisplayOrder(order: number): ResourcePromise;
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): ResourcePromise;
+    withSlices(slices: SliceHandle[]): ResourcePromise;
     /**
      * Declares a local resource reference that is optional during initial slice selection.
      *
@@ -60710,8 +60514,8 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
     }
 
     /** @internal */
-    private async _withSlicesInternal(sliceNames: string[]): Promise<Resource> {
-        const rpcArgs: Record<string, unknown> = { builder: this._handle, sliceNames };
+    private async _withSlicesInternal(slices: SliceHandle[]): Promise<Resource> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, slices };
         const result = await this._client.invokeCapability<IResourceHandle>(
             'Aspire.Hosting/withSlices',
             rpcArgs
@@ -60720,24 +60524,11 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
     }
 
     /**
-     * Adds a resource to one or more slices.
-     *
-     * Repeated calls add membership rather than replacing it. Select one slice with the `Aspire:Slice`
-     * configuration setting. Selecting a slice marks resources without that membership for explicit start,
-     * including ungrouped resources, unless they have an `ExcludeFromSliceSelectionAnnotation`.
-     * Structural children without their own memberships inherit their parent's memberships. Their own memberships
-     * override that default. Display relationships and references do not inherit membership or select dependencies.
-     * Valid slice names are inferred from membership unless explicitly defined in `Aspire:Slices`.
-     * Use the `Aspire__Slice` environment variable or `dotnet run -- Aspire:Slice=catalog`
-     * to select a slice. No selection preserves normal startup, and publishing is unaffected.
-     * Selection does not change lifecycle commands.
-     * Unselected resources can be started later from the dashboard or resource commands.
-     * @param sliceNames The case-insensitive slice names.
-     * @returns The resource builder.
+     * Adds a resource to one or more declared slices.
      * @experimental
      */
-    withSlices(sliceNames: string[]): ResourcePromise {
-        return new ResourcePromiseImpl(this._withSlicesInternal(sliceNames), this._client);
+    withSlices(slices: SliceHandle[]): ResourcePromise {
+        return new ResourcePromiseImpl(this._withSlicesInternal(slices), this._client);
     }
 
     /** @internal */
@@ -63622,6 +63413,7 @@ registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceSt
 registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceTestingContext', (handle, client) => new ResourceTestingContextImpl(handle as ResourceTestingContextHandle, client));
 registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsCallbackContext', (handle, client) => new ResourceUrlsCallbackContextImpl(handle as ResourceUrlsCallbackContextHandle, client));
 registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsEditor', (handle, client) => new ResourceUrlsEditorImpl(handle as ResourceUrlsEditorHandle, client));
+registerHandleWrapper('Aspire.Hosting/Aspire.Hosting.ApplicationModel.SliceHandle', (handle, client) => new SliceHandleImpl(handle as SliceHandleHandle, client));
 registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCallbackContext', (handle, client) => new TestCallbackContextImpl(handle as TestCallbackContextHandle, client));
 registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCollectionContext', (handle, client) => new TestCollectionContextImpl(handle as TestCollectionContextHandle, client));
 registerHandleWrapper('Aspire.Hosting.CodeGeneration.TypeScript.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestEnvironmentContext', (handle, client) => new TestEnvironmentContextImpl(handle as TestEnvironmentContextHandle, client));

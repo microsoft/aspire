@@ -800,9 +800,10 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     {
         var resources = ResourceGraphMapper.OrderResources(GetResourcesInScope(ShowHiddenResources));
         var tagsByResource = TagStore.GetTagsByResource(resources);
+        var slices = DashboardClient.Slices;
         return resources
             .Select(resource => ResourceGraphMapper.MapResource(resource, resources, _resourceByName, ColumnsLoc, ShowHiddenResources, IconResolver,
-                tagsByResource.GetValueOrDefault(resource.DisplayName) ?? []))
+                tagsByResource.GetValueOrDefault(resource.DisplayName) ?? [], slices))
             .ToList();
     }
 

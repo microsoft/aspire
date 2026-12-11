@@ -17,15 +17,17 @@ public class SliceDependencyOwnershipTests
     public async Task ReferencedDatabaseRequiresItsServerRegardlessOfChildMembership(bool childSelected)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var backendSlice = builder.AddSlice("backend");
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var server = builder.AddPostgres("server").WithSlices("backend");
+        var server = builder.AddPostgres("server").WithSlices(backendSlice);
         var database = server.AddDatabase("database");
         if (childSelected)
         {
-            database.WithSlices("frontend");
+            database.WithSlices(frontendSlice);
         }
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices("frontend")
+            .WithSlices(frontendSlice)
             .WithReference(database);
         await using var app = builder.Build();
 
@@ -38,11 +40,12 @@ public class SliceDependencyOwnershipTests
     public async Task ReferencedDatabaseDoesNotNeedMembershipWhenItsServerIsSelected()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var server = builder.AddPostgres("server").WithSlices("frontend");
+        var server = builder.AddPostgres("server").WithSlices(frontendSlice);
         var database = server.AddDatabase("database");
         builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices("frontend")
+            .WithSlices(frontendSlice)
             .WithReference(database);
         await using var app = builder.Build();
 
@@ -50,7 +53,7 @@ public class SliceDependencyOwnershipTests
 
         Assert.False(server.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.False(database.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.Empty(database.Resource.Annotations.OfType<SliceAnnotation>());
+        Assert.Empty(database.Resource.Annotations.OfType<SliceHandle>());
     }
 
     [Theory]
@@ -59,15 +62,16 @@ public class SliceDependencyOwnershipTests
     public async Task ReferencedDatabaseRequiresItsExplicitStartServer(bool excludedFromSelection)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var server = builder.AddPostgres("server").WithSlices("frontend").WithExplicitStart();
+        var server = builder.AddPostgres("server").WithSlices(frontendSlice).WithExplicitStart();
         if (excludedFromSelection)
         {
             server.WithAnnotation(new ExcludeFromSliceSelectionAnnotation());
         }
         var database = server.AddDatabase("database");
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices("frontend")
+            .WithSlices(frontendSlice)
             .WithReference(database);
         await using var app = builder.Build();
 
@@ -80,12 +84,13 @@ public class SliceDependencyOwnershipTests
     public async Task ReferencedDatabaseCanUseServerExcludedFromSelection()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
         var server = builder.AddPostgres("server")
             .WithAnnotation(new ExcludeFromSliceSelectionAnnotation());
         var database = server.AddDatabase("database");
         builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices("frontend")
+            .WithSlices(frontendSlice)
             .WithReference(database);
         await using var app = builder.Build();
 
@@ -99,13 +104,15 @@ public class SliceDependencyOwnershipTests
     public async Task SelectedPassiveChildIsNotAnAutomaticStartRoot()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var backendSlice = builder.AddSlice("backend");
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var server = builder.AddPostgres("server").WithSlices("backend");
-        var dependency = builder.AddExecutable("dependency", "unused", ".").WithSlices("backend");
+        var server = builder.AddPostgres("server").WithSlices(backendSlice);
+        var dependency = builder.AddExecutable("dependency", "unused", ".").WithSlices(backendSlice);
         server.AddDatabase("database")
-            .WithSlices("frontend")
+            .WithSlices(frontendSlice)
             .WithReferenceRelationship(dependency);
-        builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
+        builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
@@ -118,12 +125,14 @@ public class SliceDependencyOwnershipTests
     public async Task ReferencedPassiveChildDependenciesAreValidated()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
+        var backendSlice = builder.AddSlice("backend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var server = builder.AddPostgres("server").WithSlices("frontend");
-        var dependency = builder.AddExecutable("dependency", "unused", ".").WithSlices("backend");
+        var server = builder.AddPostgres("server").WithSlices(frontendSlice);
+        var dependency = builder.AddExecutable("dependency", "unused", ".").WithSlices(backendSlice);
         var database = server.AddDatabase("database").WithReferenceRelationship(dependency);
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices("frontend")
+            .WithSlices(frontendSlice)
             .WithReference(database);
         await using var app = builder.Build();
 
@@ -136,12 +145,13 @@ public class SliceDependencyOwnershipTests
     public async Task ReferencedExecutableChildDoesNotRequireItsStructuralParent()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
         var parent = builder.AddExecutable("parent", "unused", ".");
         var child = builder.AddResource(new ChildExecutableResource("child", parent.Resource))
-            .WithSlices("frontend");
+            .WithSlices(frontendSlice);
         builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices("frontend")
+            .WithSlices(frontendSlice)
             .WithReferenceRelationship(child);
         await using var app = builder.Build();
 
@@ -155,11 +165,12 @@ public class SliceDependencyOwnershipTests
     public async Task ReferencedExecutableChildInheritsItsParentsMembership()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var parent = builder.AddExecutable("parent", "unused", ".").WithSlices("frontend");
+        var parent = builder.AddExecutable("parent", "unused", ".").WithSlices(frontendSlice);
         var child = builder.AddResource(new ChildExecutableResource("child", parent.Resource));
         builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices("frontend")
+            .WithSlices(frontendSlice)
             .WithReferenceRelationship(child);
         await using var app = builder.Build();
 
@@ -167,29 +178,25 @@ public class SliceDependencyOwnershipTests
 
         Assert.False(parent.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.False(child.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.Empty(child.Resource.Annotations.OfType<SliceAnnotation>());
+        Assert.Empty(child.Resource.Annotations.OfType<SliceHandle>());
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ChildInheritsGroupsFromParentOutsideModel(bool configureGroup)
+    [Fact]
+    public async Task ChildKeepsInheritedSliceFromParentOutsideModelAlongsideExplicitSlice()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         builder.Configuration["Aspire:Slice"] = "catalog";
-        if (configureGroup)
-        {
-            builder.Configuration["Aspire:Slices:0"] = "catalog";
-        }
-        var parent = builder.AddExecutable("parent", "unused", ".").WithSlices("catalog");
-        var child = builder.AddResource(new ChildExecutableResource("child", parent.Resource));
+        var catalogSlice = builder.AddSlice("catalog");
+        var basketSlice = builder.AddSlice("basket");
+        var parent = builder.AddExecutable("parent", "unused", ".").WithSlices(catalogSlice);
+        var child = builder.AddResource(new ChildExecutableResource("child", parent.Resource)).WithSlices(basketSlice);
         builder.Resources.Remove(parent.Resource);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
         Assert.False(child.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.Empty(child.Resource.Annotations.OfType<SliceAnnotation>());
+        Assert.Same(basketSlice, Assert.Single(child.Resource.Annotations.OfType<SliceHandle>()));
     }
 
     [Theory]
@@ -198,23 +205,26 @@ public class SliceDependencyOwnershipTests
     public async Task ReferencedChildrenRespectLifetimeWhenParentIsOutsideModel(bool passive)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
         var owner = builder.AddExecutable("owner", "unused", ".");
         IResource childResource = passive
             ? new ChildWithoutLifetime("child", owner.Resource)
             : new ChildExecutableResource("child", owner.Resource);
-        var child = builder.AddResource(childResource).WithSlices("frontend");
+        var child = builder.AddResource(childResource).WithSlices(frontendSlice);
         builder.Resources.Remove(owner.Resource);
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices("frontend")
+            .WithSlices(frontendSlice)
             .WithReferenceRelationship(child);
         await using var app = builder.Build();
 
         if (passive)
         {
-            await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-
-            AssertBlockedBy(frontend.Resource, owner.Resource, "frontend --reference--> child --lifetime owner--> owner");
+            var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() =>
+                app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+            Assert.Equal(
+                "The slice dependency path 'frontend --reference--> child --lifetime owner--> owner' requires 'owner', which is not registered in the application model.",
+                exception.Message);
         }
         else
         {
@@ -225,24 +235,21 @@ public class SliceDependencyOwnershipTests
         }
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("other")]
-    public async Task UndefinedInheritedGroupFromParentOutsideModelFails(string? selection)
+    [Fact]
+    public async Task EmptySliceDoesNotIncludeMembershipInheritedFromParentOutsideModel()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:Slice"] = selection;
-        builder.Configuration["Aspire:Slices:0"] = "other";
-        var parent = builder.AddExecutable("parent", "unused", ".").WithSlices("catalog");
+        var catalogSlice = builder.AddSlice("catalog");
+        builder.Configuration["Aspire:Slice"] = "other";
+        builder.AddSlice("other");
+        var parent = builder.AddExecutable("parent", "unused", ".").WithSlices(catalogSlice);
         var child = builder.AddResource(new ChildExecutableResource("child", parent.Resource));
         builder.Resources.Remove(parent.Resource);
         await using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal("Resource 'child' belongs to undefined slice 'catalog'.", exception.Message);
-        Assert.False(child.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+        Assert.True(child.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 
     [Theory]
@@ -259,15 +266,18 @@ public class SliceDependencyOwnershipTests
         bool explicitLeafExplicit)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var catalogSlice = builder.AddSlice("catalog");
+        var sharedSlice = builder.AddSlice("shared");
+        var basketSlice = builder.AddSlice("basket");
         builder.Configuration["Aspire:Slice"] = selection;
-        var parent = builder.AddExecutable("parent", "unused", ".").WithSlices("catalog", "shared");
+        var parent = builder.AddExecutable("parent", "unused", ".").WithSlices(catalogSlice, sharedSlice);
         var child = builder.AddResource(new ChildExecutableResource("child", parent.Resource));
         var grandchild = builder.AddResource(new ChildExecutableResource("grandchild", child.Resource));
         var overridden = builder.AddResource(new ChildExecutableResource("overridden", parent.Resource))
-            .WithSlices("basket", "shared").WithSlices("BASKET");
+            .WithSlices(basketSlice, sharedSlice).WithSlices(basketSlice);
         var overrideChild = builder.AddResource(new ChildExecutableResource("override-child", overridden.Resource));
         var explicitLeaf = builder.AddResource(new ChildExecutableResource("explicit-leaf", overridden.Resource))
-            .WithSlices("catalog");
+            .WithSlices(catalogSlice);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
@@ -283,23 +293,25 @@ public class SliceDependencyOwnershipTests
                 overrideChild.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>(),
                 explicitLeaf.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>()
             });
-        Assert.Equal(["catalog", "shared"], parent.Resource.Annotations.OfType<SliceAnnotation>().Select(a => a.SliceName));
-        Assert.Equal(["basket", "shared"], overridden.Resource.Annotations.OfType<SliceAnnotation>().Select(a => a.SliceName));
-        Assert.Empty(child.Resource.Annotations.OfType<SliceAnnotation>());
-        Assert.Empty(grandchild.Resource.Annotations.OfType<SliceAnnotation>());
-        Assert.Empty(overrideChild.Resource.Annotations.OfType<SliceAnnotation>());
+        Assert.Equal(["catalog", "shared"], parent.Resource.Annotations.OfType<SliceHandle>().Select(slice => slice.Name));
+        Assert.Equal(["basket", "shared"], overridden.Resource.Annotations.OfType<SliceHandle>().Select(slice => slice.Name));
+        Assert.Empty(child.Resource.Annotations.OfType<SliceHandle>());
+        Assert.Empty(grandchild.Resource.Annotations.OfType<SliceHandle>());
+        Assert.Empty(overrideChild.Resource.Annotations.OfType<SliceHandle>());
     }
 
     [Fact]
     public void ResolveSliceIncludesStructuralChildrenWithoutApplyingStartupPolicy()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var catalogSlice = builder.AddSlice("catalog");
+        var basketSlice = builder.AddSlice("basket");
         builder.Configuration["Aspire:Slice"] = "CATALOG";
-        var parent = builder.AddExecutable("parent", "unused", ".").WithSlices("catalog").WithExplicitStart();
+        var parent = builder.AddExecutable("parent", "unused", ".").WithSlices(catalogSlice).WithExplicitStart();
         var child = builder.AddResource(new ChildExecutableResource("child", parent.Resource));
-        var unrelated = builder.AddContainer("unrelated", "unused").WithSlices("basket");
+        var unrelated = builder.AddContainer("unrelated", "unused").WithSlices(basketSlice);
 
-        var selection = SliceResolver.Resolve(builder.Resources, builder.Configuration);
+        var selection = SliceMembership.Resolve(new DistributedApplicationModel(builder.Resources), builder.Configuration);
 
         Assert.Equal("CATALOG", selection.Name);
         Assert.Equal(["basket", "catalog"], selection.DefinedNames.Order(StringComparer.Ordinal));
@@ -310,36 +322,61 @@ public class SliceDependencyOwnershipTests
     }
 
     [Theory]
-    [InlineData("catalog", false, false)]
-    [InlineData("backend", false, true)]
-    public async Task NearestStructuralSlicesWinOverConflictingDisplayParent(string selection, bool childExplicit, bool rootExplicit)
+    [InlineData("catalog", false)]
+    [InlineData("backend", true)]
+    public async Task StructuralAndDisplayParentMembershipsAreAdditive(string selection, bool rootExplicit)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var catalogSlice = builder.AddSlice("catalog");
+        var backendSlice = builder.AddSlice("backend");
         builder.Configuration["Aspire:Slice"] = selection;
-        var root = builder.AddExecutable("root", "unused", ".").WithSlices("catalog");
+        var root = builder.AddExecutable("root", "unused", ".").WithSlices(catalogSlice);
         var nearest = builder.AddResource(new ChildExecutableResource("nearest", root.Resource))
-            .WithSlices("backend");
-        var displayParent = builder.AddExecutable("display", "unused", ".").WithSlices("catalog");
+            .WithSlices(backendSlice);
+        var displayParent = builder.AddExecutable("display", "unused", ".").WithSlices(catalogSlice);
         var child = builder.AddResource(new ChildExecutableResource("child", nearest.Resource))
             .WithParentRelationship(displayParent);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(childExplicit, nearest.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.Equal(childExplicit, child.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+        Assert.False(nearest.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+        Assert.False(child.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.Equal(rootExplicit, root.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.Equal(rootExplicit, displayParent.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.Empty(child.Resource.Annotations.OfType<SliceAnnotation>());
+        Assert.Empty(child.Resource.Annotations.OfType<SliceHandle>());
+    }
+
+    [Fact]
+    public void InheritedNamesIncludeAncestorsOutsideTheModel()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var catalogSlice = builder.AddSlice("catalog");
+        var backendSlice = builder.AddSlice("backend");
+        builder.Configuration["Aspire:Slice"] = "catalog";
+        var root = builder.AddExecutable("root", "unused", ".").WithSlices(catalogSlice);
+        var nearest = builder.AddResource(new ChildExecutableResource("nearest", root.Resource))
+            .WithSlices(backendSlice);
+        var child = builder.AddResource(new ChildExecutableResource("child", nearest.Resource));
+
+        builder.Resources.Remove(root.Resource);
+        builder.Resources.Remove(nearest.Resource);
+
+        var selection = SliceMembership.Resolve(new DistributedApplicationModel(builder.Resources), builder.Configuration);
+
+        Assert.Equal(["backend", "catalog"], selection.DefinedNames.Order(StringComparer.Ordinal));
+        Assert.Same(child.Resource, Assert.Single(selection.Members));
     }
 
     [Fact]
     public async Task InheritedChildStillRequiresItsDeclaredDependencies()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
+        var backendSlice = builder.AddSlice("backend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var parent = builder.AddExecutable("parent", "unused", ".").WithSlices("frontend");
-        var dependency = builder.AddExecutable("dependency", "unused", ".").WithSlices("backend");
+        var parent = builder.AddExecutable("parent", "unused", ".").WithSlices(frontendSlice);
+        var dependency = builder.AddExecutable("dependency", "unused", ".").WithSlices(backendSlice);
         var child = builder.AddResource(new ChildExecutableResource("child", parent.Resource))
             .WithReferenceRelationship(dependency);
         await using var app = builder.Build();
@@ -355,10 +392,12 @@ public class SliceDependencyOwnershipTests
     public async Task InheritedMembershipPreservesExplicitStartAndSelectionExclusions()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
+        var backendSlice = builder.AddSlice("backend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var selectedParent = builder.AddExecutable("selected-parent", "unused", ".").WithSlices("frontend");
-        var otherParent = builder.AddExecutable("other-parent", "unused", ".").WithSlices("backend");
-        var dependency = builder.AddExecutable("dependency", "unused", ".").WithSlices("backend");
+        var selectedParent = builder.AddExecutable("selected-parent", "unused", ".").WithSlices(frontendSlice);
+        var otherParent = builder.AddExecutable("other-parent", "unused", ".").WithSlices(backendSlice);
+        var dependency = builder.AddExecutable("dependency", "unused", ".").WithSlices(backendSlice);
         var explicitChild = builder.AddResource(new ChildExecutableResource("explicit-child", selectedParent.Resource))
             .WithExplicitStart().WithReferenceRelationship(dependency);
         var excludedChild = builder.AddResource(new ChildExecutableResource("excluded-child", otherParent.Resource))
@@ -378,8 +417,9 @@ public class SliceDependencyOwnershipTests
     public async Task CyclicStructuralParentsFailBeforeChangingSelection()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var parent = builder.AddExecutable("parent", "unused", ".").WithSlices("frontend");
+        var parent = builder.AddExecutable("parent", "unused", ".").WithSlices(frontendSlice);
         var first = builder.AddResource(new ChildExecutableResource("first", parent.Resource));
         var second = builder.AddResource(new ChildExecutableResource("second", first.Resource));
         first.Resource.Parent = second.Resource;
@@ -399,10 +439,12 @@ public class SliceDependencyOwnershipTests
     public async Task BlockerPathDistinguishesAHealthWaitFromAReference(bool alsoReferenced)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var backendSlice = builder.AddSlice("backend");
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var backend = builder.AddExecutable("backend", "unused", ".").WithSlices("backend");
+        var backend = builder.AddExecutable("backend", "unused", ".").WithSlices(backendSlice);
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices("frontend")
+            .WithSlices(frontendSlice)
             .WaitFor(backend);
         if (alsoReferenced)
         {
@@ -419,11 +461,13 @@ public class SliceDependencyOwnershipTests
     public async Task DatabaseReferenceAndServerWaitShareABlocker()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var backendSlice = builder.AddSlice("backend");
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var server = builder.AddPostgres("server").WithSlices("backend");
-        var database = server.AddDatabase("database").WithSlices("frontend");
+        var server = builder.AddPostgres("server").WithSlices(backendSlice);
+        var database = server.AddDatabase("database").WithSlices(frontendSlice);
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices("frontend")
+            .WithSlices(frontendSlice)
             .WithReference(database)
             .WaitFor(server);
         await using var app = builder.Build();
@@ -439,11 +483,13 @@ public class SliceDependencyOwnershipTests
     public async Task CompletionWaitOnResourceWithoutLifetimeDoesNotRequireItsOwner(bool alsoReferenced)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var backendSlice = builder.AddSlice("backend");
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var server = builder.AddExecutable("server", "unused", ".").WithSlices("backend");
+        var server = builder.AddExecutable("server", "unused", ".").WithSlices(backendSlice);
         var child = builder.AddResource(new ChildWithoutLifetime("child", server.Resource));
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices("frontend")
+            .WithSlices(frontendSlice)
             .WaitForCompletion(child);
         if (alsoReferenced)
         {
@@ -470,10 +516,12 @@ public class SliceDependencyOwnershipTests
     public async Task WaitOnResourceWithoutLifetimeStillRequiresItsExplicitParentWait(bool waitForStart)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var backendSlice = builder.AddSlice("backend");
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var server = builder.AddExecutable("server", "unused", ".").WithSlices("backend");
+        var server = builder.AddExecutable("server", "unused", ".").WithSlices(backendSlice);
         var child = builder.AddResource(new ChildWithoutLifetime("child", server.Resource));
-        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice);
         if (waitForStart)
         {
             frontend.WaitForStart(child);
@@ -493,11 +541,13 @@ public class SliceDependencyOwnershipTests
     public async Task RedirectsContributeToTheBlockerPath()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var backendSlice = builder.AddSlice("backend");
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var target = builder.AddRedis("target").WithSlices("backend");
-        var redirect = builder.AddRedis("redirect").WithSlices("frontend")
+        var target = builder.AddRedis("target").WithSlices(backendSlice);
+        var redirect = builder.AddRedis("redirect").WithSlices(frontendSlice)
             .WithConnectionStringRedirection(target.Resource);
-        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend").WithReference(redirect);
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice).WithReference(redirect);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
@@ -509,12 +559,14 @@ public class SliceDependencyOwnershipTests
     public async Task OptionalReferenceDoesNotRemoveRequiredConnectionStringRedirection()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var backendSlice = builder.AddSlice("backend");
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var target = builder.AddRedis("target").WithSlices("backend");
-        var redirect = builder.AddRedis("redirect").WithSlices("frontend")
+        var target = builder.AddRedis("target").WithSlices(backendSlice);
+        var redirect = builder.AddRedis("redirect").WithSlices(frontendSlice)
             .WithOptionalSliceReference(target)
             .WithConnectionStringRedirection(target.Resource);
-        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend").WithReference(redirect);
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice).WithReference(redirect);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
@@ -528,11 +580,12 @@ public class SliceDependencyOwnershipTests
     public async Task ExplicitStartBlockerIsNotReportedAsExcluded(bool wait)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
         var dependency = builder.AddExecutable("dependency", "unused", ".")
-            .WithSlices("frontend").WithExplicitStart();
+            .WithSlices(frontendSlice).WithExplicitStart();
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices("frontend").WithReferenceRelationship(dependency);
+            .WithSlices(frontendSlice).WithReferenceRelationship(dependency);
         if (wait)
         {
             frontend.WaitFor(dependency);
@@ -548,13 +601,15 @@ public class SliceDependencyOwnershipTests
     public async Task TransitiveBlockerReportsTheFullPathFromTheDependentRoot()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var backendSlice = builder.AddSlice("backend");
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var database = builder.AddExecutable("database", "unused", ".").WithSlices("backend");
+        var database = builder.AddExecutable("database", "unused", ".").WithSlices(backendSlice);
         var api = builder.AddExecutable("api", "unused", ".")
-            .WithSlices("frontend")
+            .WithSlices(frontendSlice)
             .WithReferenceRelationship(database);
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices("frontend")
+            .WithSlices(frontendSlice)
             .WithReferenceRelationship(api);
         await using var app = builder.Build();
 
@@ -563,18 +618,69 @@ public class SliceDependencyOwnershipTests
         AssertBlockedBy(frontend.Resource, database.Resource, "frontend --reference--> api --reference--> database");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TransitiveCompletionBlockerKeepsItsExitCodeRequirement(bool referencesSetupDirectly)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var backendSlice = builder.AddSlice("backend");
+        var frontendSlice = builder.AddSlice("frontend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var setup = builder.AddExecutable("setup", "unused", ".").WithSlices(backendSlice);
+        var api = builder.AddExecutable("api", "unused", ".").WithSlices(frontendSlice)
+            .WaitForCompletion(setup, exitCode: 42);
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice)
+            .WithReferenceRelationship(api);
+        if (referencesSetupDirectly)
+        {
+            frontend.WithReferenceRelationship(setup);
+        }
+        await using var app = builder.Build();
+
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
+
+        var wait = Assert.Single(frontend.Resource.Annotations.OfType<WaitAnnotation>());
+        Assert.Same(setup.Resource, wait.Resource);
+        Assert.Equal(WaitType.WaitForCompletion, wait.WaitType);
+        Assert.Equal(42, wait.ExitCode);
+        AssertBlockedBy(frontend.Resource, setup.Resource, "frontend --reference--> api --wait-for-completion--> setup");
+    }
+
+    [Fact]
+    public async Task InferredReferenceWaitDoesNotCreateACycleWithAnAuthoredWait()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
+        var backendSlice = builder.AddSlice("backend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice);
+        var backend = builder.AddExecutable("backend", "unused", ".").WithSlices(backendSlice)
+            .WaitForStart(frontend);
+        frontend.WithReferenceRelationship(backend);
+        await using var app = builder.Build();
+
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
+
+        Assert.Empty(frontend.Resource.Annotations.OfType<WaitAnnotation>());
+        Assert.Same(frontend.Resource, Assert.Single(backend.Resource.Annotations.OfType<WaitAnnotation>()).Resource);
+        Assert.True(backend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+    }
+
     [Fact]
     public async Task PathDistinguishesAnOptionalReferenceFromARequiredWait()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var backendSlice = builder.AddSlice("backend");
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var target = builder.AddExecutable("target", "unused", ".").WithSlices("backend");
+        var target = builder.AddExecutable("target", "unused", ".").WithSlices(backendSlice);
         var api = builder.AddExecutable("api", "unused", ".")
-            .WithSlices("frontend")
+            .WithSlices(frontendSlice)
             .WithOptionalSliceReference(target)
             .WaitFor(target);
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices("frontend")
+            .WithSlices(frontendSlice)
             .WithReferenceRelationship(api);
         await using var app = builder.Build();
 
@@ -587,14 +693,16 @@ public class SliceDependencyOwnershipTests
     public async Task PathIncludesThePassiveDependencyAndItsLifetimeOwner()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var backendSlice = builder.AddSlice("backend");
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var cache = builder.AddExecutable("cache", "unused", ".").WithSlices("backend");
+        var cache = builder.AddExecutable("cache", "unused", ".").WithSlices(backendSlice);
         var server = builder.AddPostgres("server")
-            .WithSlices("frontend")
+            .WithSlices(frontendSlice)
             .WithReferenceRelationship(cache);
         var database = server.AddDatabase("database");
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices("frontend")
+            .WithSlices(frontendSlice)
             .WithReference(database);
         await using var app = builder.Build();
 
@@ -607,10 +715,12 @@ public class SliceDependencyOwnershipTests
     public async Task ReferenceCyclesStillReportTheReachableMissingDependency()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
+        var backendSlice = builder.AddSlice("backend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
-        var api = builder.AddExecutable("api", "unused", ".").WithSlices("frontend");
-        var database = builder.AddExecutable("database", "unused", ".").WithSlices("backend");
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice);
+        var api = builder.AddExecutable("api", "unused", ".").WithSlices(frontendSlice);
+        var database = builder.AddExecutable("database", "unused", ".").WithSlices(backendSlice);
         frontend.WithReferenceRelationship(api);
         api.WithReferenceRelationship(frontend).WithReferenceRelationship(database);
         await using var app = builder.Build();
@@ -624,12 +734,14 @@ public class SliceDependencyOwnershipTests
     public async Task SharedPathsAndCycleReportTheMissingEdgeWithoutEvaluatingCallbacks()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
+        var backendSlice = builder.AddSlice("backend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
-        var left = builder.AddExecutable("left", "unused", ".").WithSlices("frontend");
-        var right = builder.AddExecutable("right", "unused", ".").WithSlices("frontend");
-        var shared = builder.AddExecutable("shared", "unused", ".").WithSlices("frontend");
-        var missing = builder.AddExecutable("missing", "unused", ".").WithSlices("backend");
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice);
+        var left = builder.AddExecutable("left", "unused", ".").WithSlices(frontendSlice);
+        var right = builder.AddExecutable("right", "unused", ".").WithSlices(frontendSlice);
+        var shared = builder.AddExecutable("shared", "unused", ".").WithSlices(frontendSlice);
+        var missing = builder.AddExecutable("missing", "unused", ".").WithSlices(backendSlice);
         frontend.WithReferenceRelationship(left).WithReferenceRelationship(right);
         left.WithReferenceRelationship(shared);
         shared.WithReferenceRelationship(left);
@@ -665,13 +777,14 @@ public class SliceDependencyOwnershipTests
     public async Task PassiveLifetimeOwnerCyclesFailInsteadOfHanging()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var parent = builder.AddExecutable("parent", "unused", ".").WithSlices("frontend");
-        var first = builder.AddResource(new ChildWithoutLifetime("first", parent.Resource)).WithSlices("frontend");
-        var second = builder.AddResource(new ChildWithoutLifetime("second", first.Resource)).WithSlices("frontend");
+        var parent = builder.AddExecutable("parent", "unused", ".").WithSlices(frontendSlice);
+        var first = builder.AddResource(new ChildWithoutLifetime("first", parent.Resource)).WithSlices(frontendSlice);
+        var second = builder.AddResource(new ChildWithoutLifetime("second", first.Resource)).WithSlices(frontendSlice);
         first.Resource.Parent = second.Resource;
         builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices("frontend")
+            .WithSlices(frontendSlice)
             .WithReferenceRelationship(first);
         await using var app = builder.Build();
 

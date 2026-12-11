@@ -22,6 +22,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
     public async Task SliceRequiresStorageOnlyWhenItRunsLocally(bool useEmulator)
     {
         using var builder = TestDistributedApplicationBuilder.Create(output);
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
         var storage = builder.AddAzureStorage("storage");
         if (useEmulator)
@@ -31,7 +32,7 @@ public class AzureStorageExtensionsTests(ITestOutputHelper output)
 
         var blobs = storage.AddBlobs("blobs");
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices("frontend")
+            .WithSlices(frontendSlice)
             .WithReference(blobs);
         await using var app = builder.Build();
 

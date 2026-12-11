@@ -670,9 +670,11 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
         var subscriptionsStarted = Channel.CreateUnbounded<int>();
         var subscriptionCount = 0;
         string? selectedSlice = "frontend";
+        var applicationName = "FrontendApp";
         await using var client = CreateResourceServiceClient();
         client.SetDashboardServiceClient(new MockDashboardServiceClient
         {
+            ApplicationNameProvider = () => Volatile.Read(ref applicationName),
             SlicesProvider = () => Volatile.Read(ref selectedSlice) is { } group
                 ? new SliceInformation
                 {
@@ -696,15 +698,18 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
         };
         await first.Writer.WriteAsync(new WatchResourcesUpdate { InitialData = initialData });
         await ready.DefaultTimeout();
+        Assert.Equal("FrontendApp", client.ApplicationName);
         Assert.Equal("frontend", client.Slices?.SelectedSlice);
         Assert.Equal("frontend", Assert.Single(client.GetResources()).Slice?.SelectedSlice);
 
         Volatile.Write(ref selectedSlice, clearMetadata ? null : "backend");
+        Volatile.Write(ref applicationName, "BackendApp");
         first.Writer.Complete(new RpcException(new Status(StatusCode.Unavailable, "Resource stream disconnected")));
         Assert.Equal(2, await subscriptionsStarted.Reader.ReadAsync().AsTask().DefaultTimeout());
         await second.Writer.WriteAsync(new WatchResourcesUpdate { InitialData = initialData });
         await client.WhenResourcesReady.DefaultTimeout();
 
+        Assert.Equal("BackendApp", client.ApplicationName);
         var resource = Assert.Single(client.GetResources());
         if (clearMetadata)
         {
@@ -1294,6 +1299,7 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
         public bool FailOnExecuteResourceCommand { get; init; }
         public bool CancelExecuteResourceCommandOnCallCancellation { get; init; }
         public string ApplicationName { get; init; } = "TestApplication";
+        public Func<string>? ApplicationNameProvider { get; init; }
         public string MinDashboardVersion { get; init; } = "";
         public Func<SliceInformation?>? SlicesProvider { get; init; }
         public IReadOnlyList<WatchResourceConsoleLogsUpdate> ConsoleLogUpdates { get; init; } = [];
@@ -1353,7 +1359,7 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
             return new AsyncUnaryCall<ApplicationInformationResponse>(
                 Task.FromResult(new ApplicationInformationResponse
                 {
-                    ApplicationName = ApplicationName,
+                    ApplicationName = ApplicationNameProvider?.Invoke() ?? ApplicationName,
                     MinDashboardVersion = MinDashboardVersion,
                     Slices = SlicesProvider?.Invoke()
                 }),

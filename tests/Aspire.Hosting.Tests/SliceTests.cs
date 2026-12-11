@@ -26,13 +26,12 @@ public class SliceTests(ITestOutputHelper outputHelper)
     [Fact]
     public void PublicSliceApisUseSharedExperimentalDiagnostic()
     {
-        var types = new[] { typeof(SliceExtensions), typeof(SliceAnnotation), typeof(SliceHandle), typeof(ExcludeFromSliceSelectionAnnotation) };
+        var types = new[] { typeof(SliceExtensions), typeof(SliceHandle), typeof(ExcludeFromSliceSelectionAnnotation) };
         var methods = typeof(SliceExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly);
         Assert.Equal(
             [
                 nameof(SliceExtensions.AddSlice),
                 nameof(SliceExtensions.WithOptionalSliceReference),
-                nameof(SliceExtensions.WithSlices),
                 nameof(SliceExtensions.WithSlices)
             ],
             methods.Select(method => method.Name).Order(StringComparer.Ordinal));
@@ -49,14 +48,13 @@ public class SliceTests(ITestOutputHelper outputHelper)
     [InlineData(null)]
     [InlineData("CATALOG")]
     [InlineData("basket")]
-    public async Task AppSettingsDefinitionsEnableSlicesWithoutBuilderApis(string? selection)
+    public async Task AppSettingsSelectsCodeDefinedSlices(string? selection)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var settings = JsonSerializer.Serialize(new
         {
             Aspire = new
             {
-                Slices = new[] { "catalog", "basket" },
                 Slice = selection
             }
         });
@@ -67,10 +65,12 @@ public class SliceTests(ITestOutputHelper outputHelper)
             ContentRootPath = workspace.Path,
             DisableDashboard = true
         });
+        var catalogSlice = builder.AddSlice("catalog");
+        var basketSlice = builder.AddSlice("basket");
         var catalog = builder.AddExecutable("catalog", "unused", ".")
-            .WithAnnotation(new SliceAnnotation("catalog"));
+            .WithSlices(catalogSlice);
         var basket = builder.AddExecutable("basket", "unused", ".")
-            .WithAnnotation(new SliceAnnotation("basket"));
+            .WithSlices(basketSlice);
         var ungrouped = builder.AddExecutable("ungrouped", "unused", ".");
         var explicitResource = builder.AddExecutable("explicit", "unused", ".").WithExplicitStart();
         await using var app = builder.Build();
@@ -85,13 +85,13 @@ public class SliceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task ConfigurationDefinitionsAddedAfterBuilderCreationEnableSlices()
+    public async Task ConfigurationCanSelectAnEmptyDeclaredSlice()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var backgroundSlice = builder.AddSlice("background");
         var resource = builder.AddExecutable("worker", "unused", ".")
-            .WithAnnotation(new SliceAnnotation("background"));
-        builder.Configuration["Aspire:Slices:0"] = "background";
-        builder.Configuration["Aspire:Slices:1"] = "empty";
+            .WithSlices(backgroundSlice);
+        builder.AddSlice("empty");
         builder.Configuration["Aspire:Slice"] = "empty";
         await using var app = builder.Build();
 
@@ -106,11 +106,13 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task LegacyProjectRespectsSliceSelection(string selectedSlice, bool explicitStart)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var backendSlice = builder.AddSlice("backend");
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = selectedSlice;
 #pragma warning disable CS0618 // Exercise the legacy ProjectResource path.
-        var legacy = builder.AddProject<Projects.ServiceA>("legacy").WithSlices("backend");
+        var legacy = builder.AddProject<Projects.ServiceA>("legacy").WithSlices(backendSlice);
 #pragma warning restore CS0618
-        builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
+        builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice);
         var rebuilder = Assert.Single(builder.Resources.OfType<ProjectRebuilderResource>());
         await using var app = builder.Build();
 
@@ -125,15 +127,17 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task BeforeStartMembershipsAreIncludedInSelectionAndMetadata()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
+        var lateGroupSlice = builder.AddSlice("late-group");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice);
         var early = builder.AddExecutable("early", "unused", ".");
         var other = builder.AddExecutable("other", "unused", ".");
         builder.OnBeforeStart((_, _) =>
         {
-            frontend.WithSlices("late-group");
-            early.WithSlices("frontend");
-            other.WithSlices("late-group");
+            frontend.WithSlices(lateGroupSlice);
+            early.WithSlices(frontendSlice);
+            other.WithSlices(lateGroupSlice);
             return Task.CompletedTask;
         });
         await using var app = builder.Build();
@@ -159,15 +163,17 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task LateRegistrationsKeepSelectionAndMetadataConsistent()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
+        var lateGroupSlice = builder.AddSlice("late-group");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice);
         var early = builder.AddExecutable("early", "unused", ".");
         var late = new ExecutableResource("late", "unused", ".");
-        late.Annotations.Add(new SliceAnnotation("late-group"));
+        late.Annotations.Add(lateGroupSlice);
         builder.Pipeline.WithFinalAction(WellKnownPipelineSteps.BeforeStart, context =>
         {
-            frontend.WithSlices("late-group");
-            early.WithSlices("frontend");
+            frontend.WithSlices(lateGroupSlice);
+            early.WithSlices(frontendSlice);
             context.Model.Resources.Add(late);
             return Task.CompletedTask;
         });
@@ -191,15 +197,16 @@ public class SliceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task SelectedSliceCanBeInferredFromFinalActionMembership()
+    public async Task FinalActionCanAddMembershipToTheSelectedSlice()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
         var frontend = builder.AddExecutable("frontend", "unused", ".");
         var other = builder.AddExecutable("other", "unused", ".");
         builder.Pipeline.WithFinalAction(WellKnownPipelineSteps.BeforeStart, _ =>
         {
-            frontend.WithSlices("frontend");
+            frontend.WithSlices(frontendSlice);
             return Task.CompletedTask;
         });
         await using var app = builder.Build();
@@ -223,9 +230,11 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task FinalActionRequiredDependencyAddsWaitWithoutEvaluatingCallbacks()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
+        var backendSlice = builder.AddSlice("backend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
-        var backend = builder.AddExecutable("backend", "unused", ".").WithSlices("backend");
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice);
+        var backend = builder.AddExecutable("backend", "unused", ".").WithSlices(backendSlice);
         var argumentCallbacks = 0;
         var environmentCallbacks = 0;
         var finalActionRan = false;
@@ -250,13 +259,18 @@ public class SliceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task MemberWaitsUntilAnExcludedDependencyStarts()
+    public async Task MemberWaitsForAllBlockersIncludingInstallerCompletion()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var backendSlice = builder.AddSlice("backend");
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var backend = builder.AddExecutable("backend", "unused", ".").WithSlices("backend");
+        var backend = builder.AddExecutable("backend", "unused", ".").WithSlices(backendSlice);
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices("frontend").WithReferenceRelationship(backend);
+            .WithSlices(frontendSlice).WithReferenceRelationship(backend);
+        var installer = builder.AddExecutable("installer", "unused", ".")
+            .WithParentRelationship(frontend).WithExplicitStart();
+        frontend.WaitForCompletion(installer);
         await using var app = builder.Build();
         using var timeout = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
         await app.ExecuteBeforeStartHooksAsync(timeout.Token);
@@ -266,11 +280,23 @@ public class SliceTests(ITestOutputHelper outputHelper)
         var waiting = await notifications.WaitForResourceAsync(frontend.Resource.Name,
             resourceEvent => resourceEvent.Snapshot.State?.Text == KnownResourceStates.Waiting, timeout.Token);
         Assert.False(dependencies.IsCompleted);
-        Assert.Equal(["backend"], GetValues(waiting.Snapshot, KnownProperties.Resource.SliceBlockedBy));
-        Assert.Equal(["not-in-slice"], GetValues(waiting.Snapshot, KnownProperties.Resource.SliceBlockedByReason));
-        Assert.Equal(["frontend --reference--> backend"], GetValues(waiting.Snapshot, KnownProperties.Resource.SliceBlockedByPath));
+        Assert.Equal(["backend", "installer"], GetValues(waiting.Snapshot, KnownProperties.Resource.SliceBlockedBy));
+        Assert.Equal(["not-in-slice", "explicit-start"], GetValues(waiting.Snapshot, KnownProperties.Resource.SliceBlockedByReason));
+        Assert.Equal(
+            ["frontend --reference--> backend", "frontend --wait-for-completion--> installer"],
+            GetValues(waiting.Snapshot, KnownProperties.Resource.SliceBlockedByPath));
 
+        await notifications.PublishUpdateAsync(installer.Resource, snapshot => snapshot with { State = KnownResourceStates.Running });
         await notifications.PublishUpdateAsync(backend.Resource, snapshot => snapshot with { State = KnownResourceStates.Running });
+        var waitingForInstaller = await notifications.WaitForResourceAsync(frontend.Resource.Name,
+            resourceEvent => resourceEvent.Snapshot.Properties.Any(property =>
+                property.Name == KnownProperties.Resource.SliceBlockedBy &&
+                property.Value is string[] blockers && blockers is ["installer"]),
+            timeout.Token);
+        Assert.False(dependencies.IsCompleted);
+        Assert.Equal(KnownResourceStates.Waiting, waitingForInstaller.Snapshot.State?.Text);
+
+        await notifications.PublishUpdateAsync(installer.Resource, snapshot => snapshot with { State = KnownResourceStates.Finished, ExitCode = 0 });
         await dependencies;
 
         await notifications.WaitForResourceAsync(frontend.Resource.Name, resourceEvent =>
@@ -283,16 +309,19 @@ public class SliceTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task StartingExcludedDependencyResumesSelectedResource(bool selectByTag)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ManualStartResumesSelectedResourceWithoutChangingMembership(bool selectByTag, bool forceStart)
     {
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        var backendSlice = builder.AddSlice("backend");
         builder.Configuration[selectByTag ? "Aspire:SliceTag" : "Aspire:Slice"] = "frontend";
-        var backend = AddLongRunningExecutable("backend").WithSlices("backend");
+        var backend = AddLongRunningExecutable("backend").WithSlices(backendSlice);
         var frontend = AddLongRunningExecutable("frontend")
             .WithReferenceRelationship(backend);
-        builder.AddSlice("frontend", frontend).WithTags("frontend");
+        var independent = AddLongRunningExecutable("independent");
+        builder.AddSlice("frontend", frontend, independent).WithTags("frontend");
 
         await using var app = builder.Build();
         using var timeout = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
@@ -300,11 +329,21 @@ public class SliceTests(ITestOutputHelper outputHelper)
 
         await app.ResourceNotifications.WaitForResourceAsync(frontend.Resource.Name, KnownResourceStates.Waiting, timeout.Token);
         await app.ResourceNotifications.WaitForResourceAsync(backend.Resource.Name, KnownResourceStates.NotStarted, timeout.Token);
+        await app.ResourceNotifications.WaitForResourceAsync(independent.Resource.Name, KnownResourceStates.Running, timeout.Token);
 
-        var result = await app.ResourceCommands.ExecuteCommandAsync(backend.Resource, KnownResourceCommands.StartCommand, timeout.Token);
+        var startResource = forceStart ? frontend.Resource : backend.Resource;
+        var result = await app.ResourceCommands.ExecuteCommandAsync(startResource, KnownResourceCommands.StartCommand, timeout.Token);
         Assert.True(result.Success, result.Message);
         await startTask;
-        await app.ResourceNotifications.WaitForResourceAsync(frontend.Resource.Name, KnownResourceStates.Running, timeout.Token);
+        var running = await app.ResourceNotifications.WaitForResourceAsync(frontend.Resource.Name,
+            resourceEvent => resourceEvent.Snapshot.State?.Text == KnownResourceStates.Running, timeout.Token);
+        Assert.DoesNotContain(running.Snapshot.Properties, property => property.Name == KnownProperties.Resource.SliceBlockedBy);
+        Assert.True(app.ResourceNotifications.TryGetCurrentState(backend.Resource.Name, out var backendState));
+        Assert.Equal(forceStart ? KnownResourceStates.NotStarted : KnownResourceStates.Running, backendState.Snapshot.State?.Text);
+        var metadata = app.Services.GetRequiredService<SliceMetadataService>().GetInformation();
+        var backendInfo = Assert.Single(metadata.Resources, info => info.Name == backend.Resource.Name);
+        Assert.Equal(["backend"], backendInfo.Slices);
+        Assert.Equal(SliceExclusionReason.NotInSelectedSlice, backendInfo.ExclusionReason);
 
         IResourceBuilder<ExecutableResource> AddLongRunningExecutable(string name) =>
             OperatingSystem.IsWindows()
@@ -326,8 +365,6 @@ public class SliceTests(ITestOutputHelper outputHelper)
         builder.AddSlice("checkout", checkout).WithTags("backend");
         builder.AddSlice("frontend", frontend);
         checkout.WithReferenceRelationship(frontend);
-        frontend.WithParentRelationship(catalog);
-
         await using var app = builder.Build();
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
@@ -346,16 +383,18 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task FinalActionExplicitStartIsPreservedForPreviouslyExcludedResource(bool becomesSelected)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
+        var backendSlice = builder.AddSlice("backend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
-        var backend = builder.AddExecutable("backend", "unused", ".").WithSlices("backend");
+        builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice);
+        var backend = builder.AddExecutable("backend", "unused", ".").WithSlices(backendSlice);
         var explicitStart = new ExplicitStartupAnnotation();
         builder.Pipeline.WithFinalAction(WellKnownPipelineSteps.BeforeStart, _ =>
         {
             backend.WithAnnotation(explicitStart);
             if (becomesSelected)
             {
-                backend.WithSlices("frontend");
+                backend.WithSlices(frontendSlice);
             }
             return Task.CompletedTask;
         });
@@ -376,16 +415,18 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task RepeatedBeforeStartRefreshesSelectionAndPreservesUserExplicitStart()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
+        var backendSlice = builder.AddSlice("backend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
-        var promoted = builder.AddExecutable("promoted", "unused", ".").WithSlices("backend");
-        var manual = builder.AddExecutable("manual", "unused", ".").WithSlices("backend");
+        builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice);
+        var promoted = builder.AddExecutable("promoted", "unused", ".").WithSlices(backendSlice);
+        var manual = builder.AddExecutable("manual", "unused", ".").WithSlices(backendSlice);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
         var explicitStart = new ExplicitStartupAnnotation();
-        promoted.WithSlices("frontend");
-        manual.WithSlices("frontend").WithAnnotation(explicitStart);
+        promoted.WithSlices(frontendSlice);
+        manual.WithSlices(frontendSlice).WithAnnotation(explicitStart);
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
         var information = app.Services.GetRequiredService<SliceMetadataService>().GetInformation();
@@ -404,9 +445,11 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task FailedRepeatedBeforeStartPreservesSelectionAndMetadata()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
+        var backendSlice = builder.AddSlice("backend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
-        var backend = builder.AddExecutable("backend", "unused", ".").WithSlices("backend");
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice);
+        var backend = builder.AddExecutable("backend", "unused", ".").WithSlices(backendSlice);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
@@ -428,10 +471,12 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task ClearingSelectionRemovesOnlySyntheticExplicitStart()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
+        var backendSlice = builder.AddSlice("backend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
-        var automatic = builder.AddExecutable("automatic", "unused", ".").WithSlices("backend");
-        var manual = builder.AddExecutable("manual", "unused", ".").WithSlices("backend");
+        builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice);
+        var automatic = builder.AddExecutable("automatic", "unused", ".").WithSlices(backendSlice);
+        var manual = builder.AddExecutable("manual", "unused", ".").WithSlices(backendSlice);
         var explicitStart = new ExplicitStartupAnnotation();
         manual.WithAnnotation(explicitStart);
         await using var app = builder.Build();
@@ -453,10 +498,10 @@ public class SliceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task ConfigurationOnlyInvalidSelectionFailsBeforeStarting()
+    public async Task InvalidSelectionListsEmptyDeclaredSlice()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:Slices:0"] = "local";
+        builder.AddSlice("local");
         builder.Configuration["Aspire:Slice"] = "missing";
         await using var app = builder.Build();
 
@@ -517,6 +562,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task NonScalarSelectionsFailBeforeStarting(string selection, string? scalarValue, bool useMembershipApi)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var catalogSlice = builder.AddSlice("catalog");
         using var json = new MemoryStream(Encoding.UTF8.GetBytes(
             $$$"""{"Aspire": {"Slice": {{{selection}}}}}"""));
         builder.Configuration.AddJsonStream(json);
@@ -527,7 +573,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
         var resource = builder.AddExecutable("catalog", "unused", ".");
         if (useMembershipApi)
         {
-            resource.WithSlices("catalog");
+            resource.WithSlices(catalogSlice);
         }
         await using var app = builder.Build();
 
@@ -545,11 +591,12 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task PublishingIgnoresNonScalarSelection(bool useMembershipApi)
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var catalogSlice = builder.AddSlice("catalog");
         builder.Configuration["Aspire:Slice:0"] = "catalog";
         var resource = builder.AddExecutable("catalog", "unused", ".");
         if (useMembershipApi)
         {
-            resource.WithSlices("catalog");
+            resource.WithSlices(catalogSlice);
         }
         await using var app = builder.Build();
 
@@ -564,16 +611,18 @@ public class SliceTests(ITestOutputHelper outputHelper)
     [InlineData("[null]")]
     [InlineData("[[\"local\"]]")]
     [InlineData("{\"name\":\"local\"}")]
-    public async Task InvalidConfigurationDefinitionsFailBeforeStarting(string definitions)
+    public async Task LegacyConfigurationDefinitionsAreIgnored(string definitions)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         using var json = new MemoryStream(Encoding.UTF8.GetBytes(
             $$$"""{"Aspire": {"Slices": {{{definitions}}}}}"""));
         builder.Configuration.AddJsonStream(json);
+        builder.Configuration["Aspire:Slice"] = "local";
         await using var app = builder.Build();
 
-        await Assert.ThrowsAsync<DistributedApplicationException>(
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
             () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("Slice 'local' is invalid. No slices have been defined.", exception.Message);
     }
 
     [Theory]
@@ -584,7 +633,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
         if (defineGroups)
         {
-            builder.Configuration["Aspire:Slices:0"] = "local";
+            builder.AddSlice("local");
         }
         builder.Configuration["Aspire:Slice"] = "missing";
         var resource = builder.AddExecutable("worker", "unused", ".");
@@ -602,14 +651,14 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task MissingReferencedResourcesAddWaitWithoutEvaluatingCallbacks(bool expression)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:Slices:0"] = "frontend";
-        builder.Configuration["Aspire:Slices:1"] = "backend";
+        var backendSlice = builder.AddSlice("backend");
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
         var dependency = builder.AddExecutable("backend", "unused", ".")
-            .WithHttpEndpoint().WithSlices("backend");
+            .WithHttpEndpoint().WithSlices(backendSlice);
         var endpoint = dependency.GetEndpoint("http");
         object argument = expression ? ReferenceExpression.Create($"--server={endpoint}") : endpoint;
-        var frontend = builder.AddExecutable("frontend", "unused", ".", new object[] { argument }).WithSlices("frontend");
+        var frontend = builder.AddExecutable("frontend", "unused", ".", new object[] { argument }).WithSlices(frontendSlice);
         var callbacks = 0;
         frontend.WithArgs(context => { Interlocked.Increment(ref callbacks); });
         await using var app = builder.Build();
@@ -630,10 +679,12 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task CallbackOnlyReferencesCanBeDeclaredWithoutEvaluatingCallbacks(bool argumentCallback, bool declareRelationship)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var backendSlice = builder.AddSlice("backend");
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
         var backend = builder.AddExecutable("backend", "unused", ".")
-            .WithHttpEndpoint().WithSlices("backend");
-        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
+            .WithHttpEndpoint().WithSlices(backendSlice);
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice);
         var callbacks = 0;
         if (argumentCallback)
         {
@@ -677,12 +728,13 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task SelectedReferencesDoNotAddReadinessWaits(bool expression)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
         var backend = builder.AddExecutable("backend", "unused", ".")
-            .WithHttpEndpoint().WithSlices("frontend");
+            .WithHttpEndpoint().WithSlices(frontendSlice);
         var endpoint = backend.GetEndpoint("http");
         object argument = expression ? ReferenceExpression.Create($"--server={endpoint}") : endpoint;
-        var frontend = builder.AddExecutable("frontend", "unused", ".", new object[] { argument }).WithSlices("frontend");
+        var frontend = builder.AddExecutable("frontend", "unused", ".", new object[] { argument }).WithSlices(frontendSlice);
         var callbacks = 0;
         frontend.WithArgs(context => Interlocked.Increment(ref callbacks));
         await using var app = builder.Build();
@@ -702,10 +754,12 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task OptionalExecutionDependencyCanBeExcludedFromInitialSelection()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var backendSlice = builder.AddSlice("backend");
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var backend = builder.AddExecutable("backend", "unused", ".").WithSlices("backend");
+        var backend = builder.AddExecutable("backend", "unused", ".").WithSlices(backendSlice);
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices("frontend")
+            .WithSlices(frontendSlice)
             .WithOptionalSliceReference(backend);
         var callbacks = 0;
         frontend.WithArgs(_ => Interlocked.Increment(ref callbacks));
@@ -726,11 +780,12 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task SelectedResourceWaitsForExplicitlyStartedDependencyEvenWhenBothAreMembers()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
         var backend = builder.AddExecutable("backend", "unused", ".")
-            .WithSlices("frontend").WithExplicitStart();
+            .WithSlices(frontendSlice).WithExplicitStart();
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices("frontend").WithReferenceRelationship(backend);
+            .WithSlices(frontendSlice).WithReferenceRelationship(backend);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
@@ -749,9 +804,11 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task SelectedResourcePreservesAuthoredWaitForExcludedDependency(WaitType waitType)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var backendSlice = builder.AddSlice("backend");
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var backend = builder.AddExecutable("backend", "unused", ".").WithSlices("backend");
-        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices("frontend");
+        var backend = builder.AddExecutable("backend", "unused", ".").WithSlices(backendSlice);
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice);
         switch (waitType)
         {
             case WaitType.WaitUntilHealthy:
@@ -779,12 +836,14 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task ConnectionStringReferencesAreValidatedTransitively()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var backendSlice = builder.AddSlice("backend");
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var database = builder.AddContainer("database", "image").WithSlices("backend")
+        var database = builder.AddContainer("database", "image").WithSlices(backendSlice)
             .WithEndpoint(name: "tcp", scheme: "tcp", targetPort: 1234);
         var connection = builder.AddConnectionString("connection", ReferenceExpression.Create($"{database.GetEndpoint("tcp")}"));
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices("frontend").WithReference(connection, optional: true);
+            .WithSlices(frontendSlice).WithReference(connection, optional: true);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
@@ -803,10 +862,12 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task SelectionStartsOnlyDirectMembersAndPreservesFullRuns(string? selection)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var catalogSlice = builder.AddSlice("catalog");
+        var basketSlice = builder.AddSlice("basket");
         builder.Configuration["Aspire:Slice"] = selection;
-        var catalog = builder.AddContainer("catalog", "image").WithSlices("catalog");
-        var basket = builder.AddExecutable("basket", "unused", ".").WithSlices("basket");
-        var shared = builder.AddExecutable("shared", "unused", ".").WithSlices("basket", "catalog");
+        var catalog = builder.AddContainer("catalog", "image").WithSlices(catalogSlice);
+        var basket = builder.AddExecutable("basket", "unused", ".").WithSlices(basketSlice);
+        var shared = builder.AddExecutable("shared", "unused", ".").WithSlices(basketSlice, catalogSlice);
         var ungrouped = builder.AddExecutable("ungrouped", "unused", ".");
         await using var app = builder.Build();
 
@@ -822,13 +883,15 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task SelectionDoesNotModifyOptedOutResources()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var catalogSlice = builder.AddSlice("catalog");
+        var basketSlice = builder.AddSlice("basket");
         builder.Configuration["Aspire:Slice"] = "catalog";
-        builder.AddExecutable("catalog", "unused", ".").WithSlices("catalog");
+        builder.AddExecutable("catalog", "unused", ".").WithSlices(catalogSlice);
         var automatic = builder.AddExecutable("automatic", "unused", ".")
             .WithAnnotation(new ExcludeFromSliceSelectionAnnotation());
         var manual = builder.AddExecutable("manual", "unused", ".").WithExplicitStart()
             .WithAnnotation(new ExcludeFromSliceSelectionAnnotation());
-        var differentGroup = builder.AddExecutable("different-group", "unused", ".").WithSlices("basket")
+        var differentGroup = builder.AddExecutable("different-group", "unused", ".").WithSlices(basketSlice)
             .WithAnnotation(new ExcludeFromSliceSelectionAnnotation());
         var ungrouped = builder.AddExecutable("ungrouped", "unused", ".");
         await using var app = builder.Build();
@@ -846,25 +909,24 @@ public class SliceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task MembershipIsAdditiveAndImplicitlyDeclaresNames()
+    public async Task AddSliceAndWithSlicesAreAdditive()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var resource = builder.AddExecutable("worker", "unused", ".");
+        var firstSlice = builder.AddSlice("first", resource);
+        var secondSlice = builder.AddSlice("second");
         builder.Configuration["Aspire:Slice"] = "second";
-        var resource = builder.AddExecutable("worker", "unused", ".")
-            .WithSlices("first")
-            .WithSlices("FIRST", "second");
+        resource.WithSlices(firstSlice, secondSlice);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(["first", "second"], resource.Resource.Annotations.OfType<SliceAnnotation>().Select(annotation => annotation.SliceName));
+        Assert.Equal(["first", "second"], resource.Resource.Annotations.OfType<SliceHandle>().Select(slice => slice.Name));
         Assert.False(resource.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task GroupNamesUseOrdinalIgnoreCaseUnderTurkishCulture(bool declared)
+    [Fact]
+    public async Task GroupNamesUseOrdinalIgnoreCaseUnderTurkishCulture()
     {
         var originalCulture = CultureInfo.CurrentCulture;
         try
@@ -872,20 +934,17 @@ public class SliceTests(ITestOutputHelper outputHelper)
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
             using var builder = TestDistributedApplicationBuilder.Create();
             builder.Configuration["Aspire:Slice"] = "FILE";
-            if (declared)
-            {
-                builder.Configuration["Aspire:Slices:0"] = "file";
-                builder.Configuration["Aspire:Slices:1"] = "fıle";
-            }
-            var selected = builder.AddExecutable("selected", "unused", ".").WithSlices("file", "FILE");
-            var other = builder.AddExecutable("other", "unused", ".").WithSlices("fıle");
+            var fileSlice = builder.AddSlice("file");
+            var otherSlice = builder.AddSlice("fıle");
+            var selected = builder.AddExecutable("selected", "unused", ".").WithSlices(fileSlice);
+            var other = builder.AddExecutable("other", "unused", ".").WithSlices(otherSlice);
             await using var app = builder.Build();
 
             await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
             Assert.False(selected.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
             Assert.True(other.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-            Assert.Equal(["file"], selected.Resource.Annotations.OfType<SliceAnnotation>().Select(annotation => annotation.SliceName));
+            Assert.Equal(["file"], selected.Resource.Annotations.OfType<SliceHandle>().Select(slice => slice.Name));
         }
         finally
         {
@@ -897,17 +956,19 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task SelectionWaitsForTheFirstExcludedDependencyOnAPath()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var backendSlice = builder.AddSlice("backend");
+        var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var database = builder.AddContainer("database", "image").WithSlices("backend");
+        var database = builder.AddContainer("database", "image").WithSlices(backendSlice);
         var child = builder.AddConnectionString("connection", ReferenceExpression.Create($"{database.GetEndpoint("tcp")}"));
         database.WithEndpoint(name: "tcp", scheme: "tcp", targetPort: 1234);
         var migration = builder.AddExecutable("migration", "unused", ".")
-            .WithSlices("backend").WaitFor(database);
+            .WithSlices(backendSlice).WaitFor(database);
         var api = builder.AddExecutable("api", "unused", ".")
-            .WithSlices("backend").WaitForCompletion(migration).WithReference(child);
+            .WithSlices(backendSlice).WaitForCompletion(migration).WithReference(child);
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices("frontend").WithReferenceRelationship(api);
-        var unrelated = builder.AddContainer("unrelated", "image").WithSlices("backend");
+            .WithSlices(frontendSlice).WithReferenceRelationship(api);
+        var unrelated = builder.AddContainer("unrelated", "image").WithSlices(backendSlice);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
@@ -923,20 +984,24 @@ public class SliceTests(ITestOutputHelper outputHelper)
     [Theory]
     [InlineData("catalog")]
     [InlineData("basket")]
-    public async Task DisplayAndReferenceRelationshipsDoNotInheritMembershipOrSelectParents(string parentGroup)
+    public async Task DisplayChildrenInheritMembershipButReferencesDoNot(string parentGroup)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var catalogSlice = builder.AddSlice("catalog");
+        var basketSlice = builder.AddSlice("basket");
         builder.Configuration["Aspire:Slice"] = "catalog";
-        var parent = builder.AddContainer("cache", "image").WithSlices(parentGroup);
+        var parent = builder.AddContainer("cache", "image").WithSlices(parentGroup == "catalog" ? catalogSlice : basketSlice);
         var child = builder.AddExecutable("admin", "unused", ".").WithParentRelationship(parent);
+        var grandchild = builder.AddExecutable("nested-admin", "unused", ".").WithParentRelationship(child);
         var overrideChild = builder.AddExecutable("other-admin", "unused", ".")
-            .WithParentRelationship(parent).WithSlices("catalog");
+            .WithParentRelationship(parent).WithSlices(catalogSlice);
         var reference = builder.AddExecutable("reference", "unused", ".").WithReferenceRelationship(parent);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.True(child.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+        Assert.Equal(parentGroup != "catalog", child.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+        Assert.Equal(parentGroup != "catalog", grandchild.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.True(reference.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.False(overrideChild.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.Equal(parentGroup != "catalog", parent.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
@@ -946,12 +1011,12 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task ExplicitStartIsPreservedAndDoesNotSelectItsDependencies()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var basketSlice = builder.AddSlice("basket");
+        var catalogSlice = builder.AddSlice("catalog");
         builder.Configuration["Aspire:Slice"] = "catalog";
-        builder.Configuration["Aspire:Slices:0"] = "catalog";
-        builder.Configuration["Aspire:Slices:1"] = "basket";
-        var dependency = builder.AddContainer("cache", "image").WithSlices("basket");
+        var dependency = builder.AddContainer("cache", "image").WithSlices(basketSlice);
         var explicitResource = builder.AddExecutable("explicit", "unused", ".")
-            .WithSlices("catalog").WithExplicitStart().WaitFor(dependency);
+            .WithSlices(catalogSlice).WithExplicitStart().WaitFor(dependency);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
@@ -961,13 +1026,13 @@ public class SliceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task ConfigurationDefinitionsAllowGroupsWithoutMembers()
+    public async Task AddSliceCanDeclareAnEmptySlice()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:Slices:0"] = "catalog";
+        var catalogSlice = builder.AddSlice("catalog");
         builder.Configuration["Aspire:Slice"] = "BASKET";
-        builder.Configuration["Aspire:Slices:1"] = "basket";
-        var resource = builder.AddExecutable("catalog", "unused", ".").WithSlices("catalog");
+        builder.AddSlice("basket");
+        var resource = builder.AddExecutable("catalog", "unused", ".").WithSlices(catalogSlice);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
@@ -983,10 +1048,10 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task InvalidSelectionsFailBeforeStarting(string selection)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var catalogSlice = builder.AddSlice("catalog");
         builder.Configuration["Aspire:Slice"] = selection;
-        builder.Configuration["Aspire:Slices:0"] = "catalog";
-        builder.Configuration["Aspire:Slices:1"] = "basket";
-        var resource = builder.AddExecutable("catalog", "unused", ".").WithSlices("catalog");
+        builder.AddSlice("basket");
+        var resource = builder.AddExecutable("catalog", "unused", ".").WithSlices(catalogSlice);
         await using var app = builder.Build();
 
         await Assert.ThrowsAsync<DistributedApplicationException>(
@@ -996,15 +1061,18 @@ public class SliceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task UndefinedMembershipFailsEvenWithoutSelection()
+    public async Task ConfigurationDoesNotDeclareSlices()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var basketSlice = builder.AddSlice("basket");
         builder.Configuration["Aspire:Slices:0"] = "catalog";
-        builder.AddExecutable("basket", "unused", ".").WithSlices("basket");
+        builder.Configuration["Aspire:Slice"] = "catalog";
+        builder.AddExecutable("basket", "unused", ".").WithSlices(basketSlice);
         await using var app = builder.Build();
 
-        await Assert.ThrowsAsync<DistributedApplicationException>(
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
             () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("Slice 'catalog' is invalid. Select one of: basket.", exception.Message);
     }
 
     [Theory]
@@ -1015,29 +1083,48 @@ public class SliceTests(ITestOutputHelper outputHelper)
     [InlineData("catalog ")]
     [InlineData("catalog,basket")]
     [InlineData("catalog;basket")]
-    public void InvalidNamesAreRejectedWithPublicParameterNames(string? name)
+    public void AddSliceRejectsInvalidNames(string? name)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        var resource = builder.AddExecutable("worker", "unused", ".");
+        var exception = Assert.ThrowsAny<ArgumentException>(() => builder.AddSlice(name!));
 
-        var annotationException = Assert.ThrowsAny<ArgumentException>(() => new SliceAnnotation(name!));
-        var singleGroupException = Assert.ThrowsAny<ArgumentException>(() => resource.WithSlices([name!]));
-        var multipleGroupsException = Assert.ThrowsAny<ArgumentException>(() => resource.WithSlices("valid", name!));
+        Assert.Equal("name", exception.ParamName);
+        Assert.Equal(name is null ? typeof(ArgumentNullException) : typeof(ArgumentException), exception.GetType());
+        Assert.Empty(builder.Resources.OfType<SliceDefinitionResource>());
+    }
 
-        Assert.Equal("sliceName", annotationException.ParamName);
-        Assert.Equal("sliceNames", singleGroupException.ParamName);
-        Assert.Equal("sliceNames", multipleGroupsException.ParamName);
-        Assert.All(new[] { annotationException, singleGroupException, multipleGroupsException },
-            exception => Assert.Equal(name is null ? typeof(ArgumentNullException) : typeof(ArgumentException), exception.GetType()));
-        Assert.Empty(resource.Resource.Annotations.OfType<SliceAnnotation>());
+    [Fact]
+    public void AddSliceRejectsDuplicateNamesIgnoringCase()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var slice = builder.AddSlice("catalog");
+
+        var exception = Assert.Throws<DistributedApplicationException>(() => builder.AddSlice("CATALOG"));
+
+        Assert.Equal("A slice named 'CATALOG' has already been declared.", exception.Message);
+        Assert.Same(slice, Assert.Single(builder.Resources.OfType<SliceDefinitionResource>()).Definition);
+    }
+
+    [Fact]
+    public void WithSlicesRejectsForeignHandlesWithoutAssigningMembership()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        using var otherBuilder = TestDistributedApplicationBuilder.Create();
+        var slice = builder.AddSlice("catalog");
+        var foreignSlice = otherBuilder.AddSlice("catalog");
+        var worker = builder.AddExecutable("worker", "unused", ".");
+
+        Assert.Throws<ArgumentException>("slices", () => worker.WithSlices(slice, foreignSlice));
+        Assert.Empty(worker.Resource.Annotations.OfType<SliceHandle>());
     }
 
     [Fact]
     public async Task PublishingIgnoresSliceSelection()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var catalogSlice = builder.AddSlice("catalog");
         builder.Configuration["Aspire:Slice"] = "invalid";
-        var resource = builder.AddContainer("catalog", "image").WithSlices("catalog");
+        var resource = builder.AddContainer("catalog", "image").WithSlices(catalogSlice);
         await using var app = builder.Build();
 
         app.Services.GetRequiredService<SliceService>().Configure(app.Services.GetRequiredService<DistributedApplicationModel>());
@@ -1049,8 +1136,9 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task ReferenceCycleWaitsForExcludedMember()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var selectedSlice = builder.AddSlice("selected");
         builder.Configuration["Aspire:Slice"] = "selected";
-        var first = builder.AddExecutable("first", "unused", ".").WithSlices("selected");
+        var first = builder.AddExecutable("first", "unused", ".").WithSlices(selectedSlice);
         var second = builder.AddExecutable("second", "unused", ".");
         first.WithReferenceRelationship(second);
         second.WithReferenceRelationship(first);
@@ -1067,9 +1155,10 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task ReferenceCycleWithSelectedMembersSucceeds()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var selectedSlice = builder.AddSlice("selected");
         builder.Configuration["Aspire:Slice"] = "selected";
-        var first = builder.AddExecutable("first", "unused", ".").WithSlices("selected");
-        var second = builder.AddExecutable("second", "unused", ".").WithSlices("selected");
+        var first = builder.AddExecutable("first", "unused", ".").WithSlices(selectedSlice);
+        var second = builder.AddExecutable("second", "unused", ".").WithSlices(selectedSlice);
         first.WithReferenceRelationship(second);
         second.WithReferenceRelationship(first);
         await using var app = builder.Build();
@@ -1087,12 +1176,12 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task StartingExcludedResourceDoesNotStartDependenciesOrPrepareSnapshots(string dependencyState)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var basketSlice = builder.AddSlice("basket");
         builder.Configuration["Aspire:Slice"] = "catalog";
-        builder.Configuration["Aspire:Slices:0"] = "catalog";
-        builder.Configuration["Aspire:Slices:1"] = "basket";
+        builder.AddSlice("catalog");
         var started = new ConcurrentQueue<string>();
-        var dependency = builder.AddExecutable("dependency", "unused", ".").WithSlices("basket");
-        var resource = builder.AddExecutable("worker", "unused", ".").WithSlices("basket").WaitFor(dependency);
+        var dependency = builder.AddExecutable("dependency", "unused", ".").WithSlices(basketSlice);
+        var resource = builder.AddExecutable("worker", "unused", ".").WithSlices(basketSlice).WaitFor(dependency);
         foreach (var member in new[] { dependency, resource })
         {
             member.WithCommand(KnownResourceCommands.StartCommand, "Start", _ =>

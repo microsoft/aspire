@@ -36,7 +36,11 @@
                             <ResourceNameValue Resource="@appResource" Value="@property.Text" FormatName="@FormatName" />
                             break;
                         case StatusPropertyKind.State:
-                            <ResourceStateValue Resource="@appResource" Value="@property.Text" HighlightText="" ShowCustomProgress="true" />
+                            <ResourceStateValue Resource="@appResource"
+                                                Value="@property.Text"
+                                                HighlightText=""
+                                                ShowCustomProgress="true"
+                                                ShowSliceBlockerReason="true" />
                             break;
                         case StatusPropertyKind.HealthState:
                             <ResourceHealthStateValue Resource="@appResource" Value="@property.Text" HighlightText="" />
@@ -66,4 +70,38 @@
             </ContentAfterValue>
         </PropertyGrid>
     </div>
+    @if (_sliceBlocker is { } blocker)
+    {
+        var blockerResource = FindSliceBlockerResource(blocker);
+        var startCommand = GetEnabledStartCommand(blockerResource);
+        var isStarting = blockerResource is not null &&
+            startCommand is not null &&
+            ResourcesLayout?.IsResourceCommandExecuting(blockerResource, startCommand) == true;
+
+        <div class="overview-slice-blocker">
+            <h3>@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewSliceBlockerTitle)]</h3>
+            <p>@GetSliceBlockerReason(blocker)</p>
+            <dl>
+                <dt>@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewSliceBlockerPath)]</dt>
+                <dd>@blocker.DisplayPath</dd>
+            </dl>
+            @if (startCommand is not null && blockerResource is not null)
+            {
+                <FluentButton Appearance="ButtonAppearance.Default"
+                              IconStart="@(new Icons.Regular.Size16.Play())"
+                              Disabled="@isStarting"
+                              OnClick="@(() => ExecuteSliceBlockerStartAsync(blockerResource, startCommand))">
+                    @Loc.GetString(nameof(Dashboard.Resources.Resources.ResourceOverviewSliceBlockerStartAction), blocker.Name)
+                </FluentButton>
+            }
+            else
+            {
+                <a class="overview-slice-blocker-view"
+                   href="@DashboardUrls.ResourceOverviewUrl(blockerResource is not null ? FormatName(blockerResource) : blocker.Name)">
+                    <FluentIcon Value="@(new Icons.Regular.Size16.Open())" Width="16px" Color="Color.Custom" CustomColor="currentColor" />
+                    <span>@ControlsLoc[nameof(Dashboard.Resources.ControlsStrings.ViewAction)]</span>
+                </a>
+            }
+        </div>
+    }
 </section>

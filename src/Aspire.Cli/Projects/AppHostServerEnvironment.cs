@@ -17,7 +17,7 @@ internal static class AppHostServerEnvironment
             return;
         }
 
-        foreach (var key in environment.Keys.Where(IsSliceVariable).ToArray())
+        foreach (var key in environment.Keys.Where(key => IsSliceVariable(key) || IsCliSliceVariable(key)).ToArray())
         {
             environment.Remove(key);
         }
@@ -37,8 +37,41 @@ internal static class AppHostServerEnvironment
     }
 
     internal static bool IsSliceVariable(string name) =>
+        IsSliceNameVariable(name) || IsSliceTagVariable(name);
+
+    private static bool IsCliSliceVariable(string name) => IsCliSliceNameVariable(name) || IsCliSliceTagVariable(name);
+
+    private static bool IsCliSliceNameVariable(string name) =>
+        name.Equals("Aspire__CliSlice", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals(KnownConfigNames.CliSlice, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsCliSliceTagVariable(string name) =>
+        name.Equals("Aspire__CliSliceTag", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals(KnownConfigNames.CliSliceTag, StringComparison.OrdinalIgnoreCase);
+
+    internal static string? GetSliceOption(IReadOnlyDictionary<string, string> environment, IEnvironment inheritedEnvironment)
+    {
+        var inherited = inheritedEnvironment.GetEnvironmentVariables().ToArray();
+        return HasValue(IsCliSliceNameVariable) ? "--slice"
+            : HasValue(IsCliSliceTagVariable) ? "--slice-tag"
+            : HasValue(IsSliceNameVariable) ? "--slice"
+            : HasValue(IsSliceTagVariable) ? "--slice-tag"
+            : null;
+
+        bool HasValue(Func<string, bool> matches)
+        {
+            var local = environment.Where(pair => matches(pair.Key)).ToArray();
+            return local.Length > 0
+                ? local.Any(pair => !string.IsNullOrEmpty(pair.Value))
+                : inherited.Any(pair => matches(pair.Name) && !string.IsNullOrEmpty(pair.Value));
+        }
+    }
+
+    private static bool IsSliceNameVariable(string name) =>
         name.Equals(SliceVariableName, StringComparison.OrdinalIgnoreCase) ||
-        name.Equals("Aspire:Slice", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("Aspire:Slice", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsSliceTagVariable(string name) =>
         name.Equals(SliceTagVariableName, StringComparison.OrdinalIgnoreCase) ||
         name.Equals("Aspire:SliceTag", StringComparison.OrdinalIgnoreCase);
 
@@ -51,18 +84,26 @@ internal static class AppHostServerEnvironment
             return;
         }
 
+        if (overrides.Keys.Any(IsSliceVariable))
+        {
+            // Replace the inherited selection as a pair, not one key at a time. When the
+            // profile supplies both selectors, Hosting must see both to validate them.
+            foreach (var inheritedKey in environment.Keys.Where(IsSliceVariable).ToArray())
+            {
+                environment.Remove(inheritedKey);
+            }
+        }
+
         foreach (var (key, value) in overrides)
         {
-            if (IsSliceVariable(key))
+            Func<string, bool>? isAlias = IsSliceNameVariable(key)
+                ? IsSliceNameVariable
+                : IsSliceTagVariable(key) ? IsSliceTagVariable : null;
+            if (isAlias is not null)
             {
-                // Environment names can differ by case or use ':' instead of '__', but .NET
-                // configuration folds them into one key. Remove inherited spellings before
-                // setting the profile or CLI selection.
-                foreach (var inheritedKey in environment.Keys
-                    .Where(IsSliceVariable)
-                    .ToArray())
+                foreach (var alias in environment.Keys.Where(isAlias).ToArray())
                 {
-                    environment.Remove(inheritedKey);
+                    environment.Remove(alias);
                 }
             }
 

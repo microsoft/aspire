@@ -29,10 +29,11 @@ public class WithTerminalTests : IAsyncLifetime
     public async Task SliceSelectionStartsTerminalHostsAndSupportsManualWorkloadStart(int replicas)
     {
         using var builder = CreateBuilder().WithResourceCleanUp(true);
+        var catalogSlice = builder.AddSlice("catalog");
         builder.Configuration["Aspire:Slice"] = "catalog";
         var shell = OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh";
         var selected = builder.AddExecutable("selected", shell, ".")
-            .WithTerminal().WithAnnotation(new ReplicaAnnotation(replicas)).WithSlices("catalog");
+            .WithTerminal().WithAnnotation(new ReplicaAnnotation(replicas)).WithSlices(catalogSlice);
         var excluded = builder.AddExecutable("excluded", shell, ".").WithTerminal();
         await using var app = builder.Build();
 

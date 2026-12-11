@@ -6,13 +6,15 @@
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.Orchestrator;
 
 internal sealed class SliceService(
     IConfiguration configuration,
     DistributedApplicationExecutionContext executionContext,
-    SliceMetadataService metadata)
+    SliceMetadataService metadata,
+    ILogger<SliceService> logger)
 {
     private readonly Dictionary<IResource, ExplicitStartupAnnotation> _selectionAnnotations =
         new(ReferenceEqualityComparer.Instance);
@@ -26,7 +28,7 @@ internal sealed class SliceService(
             return;
         }
 
-        var selection = SliceResolver.Resolve(model.Resources, configuration);
+        var selection = SliceMembership.Resolve(model, configuration);
         metadata.ValidateBuildSelection(selection, HasUserExplicitStart);
         ClearSelectionAnnotations();
         ClearDependencyAnnotations();
@@ -40,7 +42,8 @@ internal sealed class SliceService(
 
         foreach (var resource in model.Resources)
         {
-            if (!resource.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>() &&
+            if (resource is not SliceDefinitionResource &&
+                !resource.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>() &&
                 !resource.HasAnnotationOfType<ExplicitStartupAnnotation>() &&
                 !selection.Members.Contains(resource))
             {
@@ -85,43 +88,94 @@ internal sealed class SliceService(
 
     private void AddSliceDependencyWaits(IEnumerable<IResource> resources, IReadOnlySet<IResource> members)
     {
+        var modelResources = resources.ToHashSet<IResource>(ReferenceEqualityComparer.Instance);
         var blockedResources = resources
             .Where(resource => members.Contains(resource) || resource.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>())
             .Where(IsLocalExecutionResource)
             .Where(resource => resource is not IResourceWithParent || ApplicationOrchestrator.ResourceHasOwnLifetime(resource))
-            .Select(resource => (Resource: resource, Blockers: FindSliceBlockers(resource, members)))
+            .Select(resource => (Resource: resource, Blockers: FindSliceBlockers(resource, members, modelResources)))
             .Where(item => item.Blockers.Count > 0)
             .ToArray();
 
-        foreach (var (resource, blockers) in blockedResources)
+        foreach (var (resource, candidates) in blockedResources)
         {
             var annotations = new List<IResourceAnnotation>();
-            foreach (var blocker in blockers)
+            var blockers = new List<SliceBlocker>();
+            foreach (var (blocker, dependencyWaits) in candidates)
             {
-                // An authored health or completion wait is stronger than a synthetic start wait.
+                // Keep the root's authored wait when it already expresses the dependency.
                 if (resource.Annotations.OfType<WaitAnnotation>().Any(wait => ReferenceEquals(wait.Resource, blocker.Resource)))
+                {
+                    blockers.Add(blocker);
+                    continue;
+                }
+
+                // Selection must not change what an explicit start authored by the user waits for.
+                if (HasUserExplicitStart(resource))
                 {
                     continue;
                 }
 
-                annotations.Add(new WaitAnnotation(blocker.Resource, WaitType.WaitUntilStarted)
+                if (DependsOnByWait(blocker.Resource, resource))
                 {
-                    WaitBehavior = WaitBehavior.WaitOnResourceUnavailable
-                });
+                    logger.LogWarning("Skipping an inferred slice wait because it would create a dependency cycle: {Path}. '{Blocker}' already waits for '{Resource}'.",
+                        blocker.Path, blocker.Resource.Name, resource.Name);
+                    continue;
+                }
+
+                // A setup job can have finished before the root begins waiting. Waiting for
+                // Running instead of honoring the transitive completion check would then hang.
+                WaitAnnotation[] waits = dependencyWaits.Length > 0
+                    ? dependencyWaits
+                    : [new WaitAnnotation(blocker.Resource, WaitType.WaitUntilStarted) { WaitBehavior = WaitBehavior.WaitOnResourceUnavailable }];
+                foreach (var wait in waits)
+                {
+                    resource.Annotations.Add(wait);
+                    annotations.Add(wait);
+                }
+                blockers.Add(blocker);
             }
 
-            annotations.Add(new SliceBlockAnnotation(blockers));
-            foreach (var annotation in annotations)
+            if (blockers.Count > 0)
             {
+                var annotation = new SliceBlockAnnotation(blockers);
                 resource.Annotations.Add(annotation);
+                annotations.Add(annotation);
+                _dependencyAnnotations.Add(resource, annotations);
             }
-            _dependencyAnnotations.Add(resource, annotations);
         }
     }
 
-    private List<SliceBlocker> FindSliceBlockers(IResource root, IReadOnlySet<IResource> members)
+    private static bool DependsOnByWait(IResource resource, IResource dependency)
     {
-        var blockers = new Dictionary<IResource, SliceBlocker>(ReferenceEqualityComparer.Instance);
+        var visited = new HashSet<IResource>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<IResource>();
+        pending.Push(resource);
+        while (pending.TryPop(out var current))
+        {
+            if (ReferenceEquals(current, dependency))
+            {
+                return true;
+            }
+
+            if (visited.Add(current))
+            {
+                foreach (var wait in current.Annotations.OfType<WaitAnnotation>().Where(wait => wait.Resource is not IResourceWithoutLifetime))
+                {
+                    pending.Push(wait.Resource);
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private List<(SliceBlocker Blocker, WaitAnnotation[] DependencyWaits)> FindSliceBlockers(
+        IResource root,
+        IReadOnlySet<IResource> members,
+        IReadOnlySet<IResource> modelResources)
+    {
+        var blockers = new Dictionary<IResource, (SliceBlocker Blocker, WaitAnnotation[] DependencyWaits)>(ReferenceEqualityComparer.Instance);
         var visited = new HashSet<IResource>(ReferenceEqualityComparer.Instance) { root };
         var pending = new Queue<(IResource Resource, string Path)>();
         pending.Enqueue((root, root.Name));
@@ -143,8 +197,22 @@ internal sealed class SliceService(
                         path += $" --lifetime owner--> {lifetimeChain[index].Name}";
                     }
 
-                    var blocker = new SliceBlocker(lifetimeOwner, excluded, path);
-                    blockers.TryAdd(lifetimeOwner, blocker);
+                    if (!modelResources.Contains(lifetimeOwner))
+                    {
+                        throw new DistributedApplicationException(
+                            $"The slice dependency path '{path}' requires '{lifetimeOwner.Name}', which is not registered in the application model.");
+                    }
+
+                    var dependencyWaits = item.Resource.Annotations.OfType<WaitAnnotation>()
+                        .Where(wait => ReferenceEquals(wait.Resource, lifetimeOwner))
+                        .ToArray();
+                    // A shorter reference-only path must not replace an authored condition.
+                    // For example, waiting for Running would hang if a setup job already completed.
+                    if (!blockers.TryGetValue(lifetimeOwner, out var existing) ||
+                        (existing.DependencyWaits.Length == 0 && dependencyWaits.Length > 0))
+                    {
+                        blockers[lifetimeOwner] = (new SliceBlocker(lifetimeOwner, excluded, path), dependencyWaits);
+                    }
                     continue;
                 }
 

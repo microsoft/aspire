@@ -49,6 +49,19 @@ public class AtsTypeScriptCodeGeneratorTests
     }
 
     [Fact]
+    public void GeneratedCode_IncludesSliceHandleApi()
+    {
+        var source = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies())["aspire.mts"];
+
+        Assert.Contains("Aspire.Hosting/addSlice", source);
+        Assert.Contains("Aspire.Hosting/withSlices", source);
+        Assert.Contains("withSlices(slices: SliceHandle[]):", source);
+        Assert.Contains("Aspire.Hosting.ApplicationModel/SliceHandle.withDisplayName", source);
+        Assert.Contains("Aspire.Hosting.ApplicationModel/SliceHandle.withDescription", source);
+        Assert.Contains("Aspire.Hosting.ApplicationModel/SliceHandle.withTags", source);
+    }
+
+    [Fact]
     public async Task GenerateDistributedApplication_WithoutManagedBootstrap()
     {
         var context = new AtsContext { Capabilities = [], HandleTypes = [], DtoTypes = [], EnumTypes = [] };

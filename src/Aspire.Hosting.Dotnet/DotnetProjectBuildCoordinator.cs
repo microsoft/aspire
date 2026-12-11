@@ -195,7 +195,7 @@ internal static partial class DotnetProjectBuildCoordinator
                     buildResource.Name,
                     resourceEvent => resourceEvent.ResourceId == starting.ResourceId &&
                         ReferenceEquals(resourceEvent.Resource, buildResource) &&
-                        KnownResourceStates.TerminalStates.Contains(resourceEvent.Snapshot.State?.Text),
+                        IsSettledBuildSnapshot(resourceEvent.Snapshot),
                     observerCancellation.Token);
                 try
                 {
@@ -606,8 +606,7 @@ internal static partial class DotnetProjectBuildCoordinator
                         builder.Configuration.GetSection("Aspire:SliceTag").Exists() ||
                         builder.Configuration.GetSection("Aspire:CliSlice").Exists() ||
                         builder.Configuration.GetSection("Aspire:CliSliceTag").Exists() ||
-                        builder.Configuration.GetSection("Aspire:Slices").Exists() ||
-                        stepContext.Model.Resources.Any(resource => resource.HasAnnotationOfType<SliceAnnotation>()))
+                        stepContext.Model.Resources.Any(resource => resource.HasAnnotationOfType<SliceHandle>()))
                     {
                         return Task.CompletedTask;
                     }
@@ -775,7 +774,7 @@ internal static partial class DotnetProjectBuildCoordinator
 
                     if (waitForFinalBuild)
                     {
-                        await EnsureBuildStartedAsync(finalBuildResource, services, cancellationToken).ConfigureAwait(false);
+                        await EnsureBuildStartedAsync(finalBuildResource, registration.BuildIdentity, services, cancellationToken).ConfigureAwait(false);
                     }
                 }
 
@@ -822,6 +821,7 @@ internal static partial class DotnetProjectBuildCoordinator
 
         public async Task EnsureBuildStartedAsync(
             DotnetProjectBuildResource buildResource,
+            (string Path, string? Configuration)? buildIdentity,
             IServiceProvider services,
             CancellationToken cancellationToken)
         {
@@ -838,7 +838,7 @@ internal static partial class DotnetProjectBuildCoordinator
                     var applicationStopping = services.GetService<IHostApplicationLifetime>()?.ApplicationStopping
                         ?? CancellationToken.None;
                     existing = Task.Run(
-                        () => StartBuildIfNeededAsync(buildResource, services, applicationStopping),
+                        () => StartBuildIfNeededAsync(buildResource, buildIdentity, services, applicationStopping),
                         CancellationToken.None);
                     _buildStarts[buildResource] = existing;
                 }
@@ -849,8 +849,9 @@ internal static partial class DotnetProjectBuildCoordinator
             await startTask.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        private static async Task StartBuildIfNeededAsync(
+        private async Task StartBuildIfNeededAsync(
             DotnetProjectBuildResource buildResource,
+            (string Path, string? Configuration)? buildIdentity,
             IServiceProvider services,
             CancellationToken cancellationToken)
         {
@@ -859,11 +860,11 @@ internal static partial class DotnetProjectBuildCoordinator
             {
                 var snapshot = current.Snapshot;
                 var state = snapshot.State?.Text;
-                // Join an active attempt and reuse a successful one. Start again only when the build never ran or
-                // its latest attempt failed, so a stale failure is retried with freshly evaluated inputs.
+                // A failed Rebuild may have overwritten these outputs after this helper succeeded.
+                // Recheck the latest writer inside the shared start task so retries still coalesce.
                 if (!string.Equals(state, KnownResourceStates.NotStarted, StringComparison.Ordinal) &&
                     (!IsSettledBuildSnapshot(snapshot) ||
-                     (state == KnownResourceStates.Finished && snapshot.ExitCode is 0)))
+                     (IsSuccessfulBuildSnapshot(snapshot) && !HasNewerFailedWriter())))
                 {
                     return;
                 }
@@ -872,6 +873,22 @@ internal static partial class DotnetProjectBuildCoordinator
             var startResource = services.GetRequiredKeyedService<Func<IResource, CancellationToken, Task>>(
                 ResourceStarterServiceKey);
             await startResource(buildResource, cancellationToken).ConfigureAwait(false);
+
+            bool HasNewerFailedWriter()
+            {
+                if (buildIdentity is not { } identity)
+                {
+                    return false;
+                }
+
+                lock (_outputWriterLock)
+                {
+                    return _latestOutputWriters.GetValueOrDefault(identity) is { } latest &&
+                        !ReferenceEquals(latest.Resource, buildResource) &&
+                        notifications.TryGetCurrentState(latest.Resource.Name, out var latestState) &&
+                        IsFailedBuildSnapshot(latestState.Snapshot);
+                }
+            }
         }
 
         /// <summary>

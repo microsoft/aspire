@@ -1015,6 +1015,24 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Not in slice.
+        /// </summary>
+        public static string ResourceSlicesNotInSelected {
+            get {
+                return ResourceManager.GetString("ResourceSlicesNotInSelected", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Selected slice:.
+        /// </summary>
+        public static string ResourceSlicesSelected {
+            get {
+                return ResourceManager.GetString("ResourceSlicesSelected", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Inherited from.
         /// </summary>
         public static string ResourceSlicesInheritedFrom {
@@ -1410,6 +1428,60 @@ namespace Aspire.Dashboard.Resources {
             }
         }
         
+        /// <summary>
+        ///   Looks up a localized string similar to {0} must be started explicitly..
+        /// </summary>
+        public static string ResourceOverviewSliceBlockerExplicitStart {
+            get {
+                return ResourceManager.GetString("ResourceOverviewSliceBlockerExplicitStart", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} isn&apos;t in the selected slice..
+        /// </summary>
+        public static string ResourceOverviewSliceBlockerNotInSlice {
+            get {
+                return ResourceManager.GetString("ResourceOverviewSliceBlockerNotInSlice", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Dependency path.
+        /// </summary>
+        public static string ResourceOverviewSliceBlockerPath {
+            get {
+                return ResourceManager.GetString("ResourceOverviewSliceBlockerPath", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Start {0}.
+        /// </summary>
+        public static string ResourceOverviewSliceBlockerStartAction {
+            get {
+                return ResourceManager.GetString("ResourceOverviewSliceBlockerStartAction", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Blocked by.
+        /// </summary>
+        public static string ResourceOverviewSliceBlockerTitle {
+            get {
+                return ResourceManager.GetString("ResourceOverviewSliceBlockerTitle", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} is preventing this resource from starting..
+        /// </summary>
+        public static string ResourceOverviewSliceBlockerUnknown {
+            get {
+                return ResourceManager.GetString("ResourceOverviewSliceBlockerUnknown", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Status.
         /// </summary>

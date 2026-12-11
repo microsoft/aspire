@@ -4,6 +4,7 @@
 using System.Text.Json.Nodes;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Utils;
+using Aspire.Hosting.ApplicationModel;
 using Aspire.Shared;
 using Aspire.Shared.Model;
 using Aspire.Shared.Model.Serialization;
@@ -89,6 +90,7 @@ internal static class ResourceSnapshotMapper
             p => p.Value?.DeepClone());
 
         var waitingFor = GetResolvedWaitingForDependencies(snapshot, allSnapshots);
+        var blockers = GetSliceBlockers(snapshot).ToArray();
 
         // Build relationships by matching DisplayName
         var relationships = new List<ResourceRelationshipJson>();
@@ -152,6 +154,8 @@ internal static class ResourceSnapshotMapper
             ResourceTypeDisplayName = snapshot.ResourceTypeDisplayName,
             State = snapshot.State,
             WaitingFor = waitingFor,
+            BlockedBy = blockers.FirstOrDefault(),
+            Blockers = blockers.Length > 1 ? blockers : null,
             StateStyle = snapshot.StateStyle,
             HealthStatus = snapshot.HealthStatus,
             Source = sourceViewModel?.Value,
@@ -168,6 +172,29 @@ internal static class ResourceSnapshotMapper
             Relationships = relationships.ToArray(),
             Commands = commands
         };
+    }
+
+    internal static IEnumerable<ResourceBlockerJson> GetSliceBlockers(ResourceSnapshot snapshot)
+    {
+        if (snapshot.State != KnownResourceStates.Waiting ||
+            snapshot.Properties.GetValueOrDefault(KnownProperties.Resource.SliceBlockedBy) is not JsonArray names ||
+            snapshot.Properties.GetValueOrDefault(KnownProperties.Resource.SliceBlockedByReason) is not JsonArray reasons ||
+            snapshot.Properties.GetValueOrDefault(KnownProperties.Resource.SliceBlockedByPath) is not JsonArray paths ||
+            names.Count != reasons.Count || names.Count != paths.Count)
+        {
+            yield break;
+        }
+
+        // The three arrays are aligned: ["inventory"], ["not-in-slice"], ["web --reference--> inventory"].
+        for (var index = 0; index < names.Count; index++)
+        {
+            if (TryConvertJsonNodeToString(names[index], out var resource) && !string.IsNullOrWhiteSpace(resource) &&
+                TryConvertJsonNodeToString(reasons[index], out var reason) && !string.IsNullOrWhiteSpace(reason) &&
+                TryConvertJsonNodeToString(paths[index], out var path) && !string.IsNullOrWhiteSpace(path))
+            {
+                yield return new ResourceBlockerJson(resource, reason, path);
+            }
+        }
     }
 
     private static string[]? GetResolvedWaitingForDependencies(ResourceSnapshot snapshot, IReadOnlyList<ResourceSnapshot> allSnapshots)

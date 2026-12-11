@@ -187,6 +187,11 @@
         <target state="translated">{0} 擷取已暫停</target>
         <note>{0} is the type of captured data.</note>
       </trans-unit>
+      <trans-unit id="ResourceGraphSliceLabel">
+        <source>Slice: {0}</source>
+        <target state="new">Slice: {0}</target>
+        <note>{0} is the slice display name.</note>
+      </trans-unit>
       <trans-unit id="ResourcesContainerGraphAccessibleLabel">
         <source>Graph. For an accessible view please navigate to the Resources tab</source>
         <target state="translated">圖表。如需可存取的檢視，請瀏覽至 [資源] 索引標籤</target>

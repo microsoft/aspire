@@ -459,9 +459,7 @@ internal sealed class DashboardClient : IDashboardClient
                 var request = new ApplicationInformationRequest();
                 var response = await _client!.GetApplicationInformationAsync(request, headers: _headers, cancellationToken: cancellationToken);
 
-                _applicationName = response.ApplicationName;
-                _minRequiredVersion = string.IsNullOrEmpty(response.MinDashboardVersion) ? null : response.MinDashboardVersion;
-                UpdateSlices(response);
+                UpdateApplicationInformation(response);
 
                 // MinDashboardVersion is empty when the server predates this field or hasn't set it,
                 // which means the dashboard is always considered supported.
@@ -623,7 +621,7 @@ internal sealed class DashboardClient : IDashboardClient
                     new ApplicationInformationRequest(),
                     headers: _headers,
                     cancellationToken: cancellationToken).ConfigureAwait(false);
-                UpdateSlices(applicationInformation);
+                UpdateApplicationInformation(applicationInformation);
             }
 
             List<ResourceViewModelChange>? changes = null;
@@ -1397,8 +1395,10 @@ internal sealed class DashboardClient : IDashboardClient
         return viewModel;
     }
 
-    private void UpdateSlices(ApplicationInformationResponse response)
+    private void UpdateApplicationInformation(ApplicationInformationResponse response)
     {
+        _applicationName = response.ApplicationName;
+        _minRequiredVersion = string.IsNullOrEmpty(response.MinDashboardVersion) ? null : response.MinDashboardVersion;
         Slices = response.Slices is null ? null : SliceInformationViewModel.Create(response.Slices);
     }
 

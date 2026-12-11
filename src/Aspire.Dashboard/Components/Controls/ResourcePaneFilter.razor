@@ -61,6 +61,7 @@
                 {
                     <div class="filter-options">
                         <FluentCheckbox Label="@ControlsStringsLoc[nameof(ControlsStrings.LabelAll)]"
+                                        @key="@($"{group.Id}:all")"
                                         Class="aspire-checkbox"
                                         ThreeState="true"
                                         ShowIndeterminate="false"
@@ -73,6 +74,7 @@
                             var label = group.GetText?.Invoke(key) ?? (string.IsNullOrEmpty(key) ? ResourcesLoc[nameof(Aspire.Dashboard.Resources.Resources.ResourceFilterOptionEmpty)] : key);
                             <div class="filter-option" @key="@($"{group.Id}:{key}")">
                                 <FluentCheckbox Label="@label"
+                                                @key="@($"{group.Id}:{key}")"
                                                 Class="aspire-checkbox"
                                                 data-tooltip="@label"
                                                 @bind-Value:get="isChecked"
@@ -85,6 +87,7 @@
                             var isVisible = option.IsVisible();
                             <div class="filter-option" @key="@($"{group.Id}:trailing:{option.Key}")">
                                 <FluentCheckbox Label="@option.Label"
+                                                @key="@($"{group.Id}:trailing:{option.Key}")"
                                                 Class="aspire-checkbox"
                                                 data-tooltip="@option.Label"
                                                 @bind-Value:get="isVisible"

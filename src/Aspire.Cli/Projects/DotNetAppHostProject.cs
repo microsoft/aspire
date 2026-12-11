@@ -1583,8 +1583,8 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
         var cliBundleLease = await AcquireCliBundleLayoutAsync(cancellationToken);
         using var cliBundleLeaseScope = cliBundleLease;
-        // The build needs the bundle path and lease, but launch selection must wait for
-        // the Hosting version so a temporary compatibility path cannot become an override.
+        // Provide the bundle path to the build. Configure its launch environment only after
+        // resolving the built AppHost's Hosting assembly and version.
         ConfigureCliBundleBuildEnvironment(env, cliBundleLease);
 
         // The dotnet run hook passes --no-build after building the AppHost. Starting dotnet watch
@@ -1614,6 +1614,33 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         // File-based AppHosts also complete a safety build for --no-build, so their
         // Hosting version is available before selecting the terminal launch contract.
         var appHostInfo = await _appHostInfoResolver.GetAppHostInfoAsync(effectiveAppHostFile, cancellationToken);
+        if (isSingleFileAppHost)
+        {
+            ConfigureSingleFileRunEnvironment(effectiveAppHostFile, env, args: context.UnmatchedTokens);
+        }
+
+        var launchProfile = context.LaunchProfile ?? GetEffectiveEnvironmentValue(env, "DOTNET_LAUNCH_PROFILE");
+        var selectorEnvironment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (!isSingleFileAppHost)
+        {
+            TryApplyLaunchSettings(effectiveAppHostFile, selectorEnvironment, [], noLaunchProfile: false,
+                launchProfile, hasExplicitApplicationArgs: true, hasRunArguments: true, argumentsOnly: false);
+        }
+
+        foreach (var (name, value) in env)
+        {
+            selectorEnvironment[name] = value;
+        }
+
+        var selectorOption = AppHostServerEnvironment.GetSliceOption(selectorEnvironment, _environment);
+        if (selectorOption is not null && !AppHostInfoResolver.SupportsSlices(appHostInfo, _logger))
+        {
+            _interactionService.DisplayError(string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                ErrorStrings.AppHostIncompatibleWithCli, selectorOption));
+            context.BuildCompletionSource?.TrySetResult(false);
+            return CliExitCodes.FailedToDotnetRunAppHost;
+        }
+
         var injectDcpAndDashboard = appHostInfo.IsUsingCliBundle;
         ConfigureCliBundleEnvironment(env, cliBundleLease, injectDcpAndDashboard, appHostInfo.AspireHostingVersion);
 
@@ -1659,7 +1686,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             // its selected profile through DOTNET_LAUNCH_PROFILE rather than a CLI argument.
             // Preserve that selection for both direct launch and the dotnet run fallback,
             // while allowing an explicit Aspire CLI option to take precedence.
-            LaunchProfile = context.LaunchProfile ?? GetEffectiveEnvironmentValue(env, "DOTNET_LAUNCH_PROFILE"),
+            LaunchProfile = launchProfile,
             ExtensionAppHostLaunchCompletedAsync = deferBuildCompletion
                 ? () =>
                 {
@@ -1673,10 +1700,6 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         // We signal this when the backchannel is ready, RunCommand uses it for UX
         var backchannelCompletionSource = context.BackchannelCompletionSource ?? new TaskCompletionSource<IAppHostCliBackchannel>();
 
-        if (isSingleFileAppHost)
-        {
-            ConfigureSingleFileRunEnvironment(effectiveAppHostFile, env, args: context.UnmatchedTokens);
-        }
         if (context.IsTestRun && context.EnvironmentVariables.TryGetValue(KnownConfigNames.TestOutputPath, out var testOutputPath))
         {
             env[KnownConfigNames.TestOutputPath] = testOutputPath;
@@ -1685,7 +1708,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         env[KnownConfigNames.DcpWorkloadId] = AppHostWorkloadId.Create(effectiveAppHostFile);
 
         var directRun = !isSingleFileAppHost && !watch && !isExtensionHost
-            ? await TryCreateDirectRunSpecAsync(effectiveAppHostFile, env, context.UnmatchedTokens, runOptions.NoLaunchProfile, runOptions.LaunchProfile, cancellationToken)
+            ? await TryCreateDirectRunSpecAsync(effectiveAppHostFile, appHostInfo, env, context.UnmatchedTokens, runOptions.NoLaunchProfile, runOptions.LaunchProfile, cancellationToken)
             : null;
 
         // Start the apphost - the runner will signal the backchannel when ready
@@ -1819,22 +1842,14 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                 return (buildExitCode, builtByCli, deferBuildCompletion);
             }
 
-            var compatibilityCheck = await CheckAppHostCompatibilityAsync(effectiveAppHostFile, isSingleFileAppHost, cancellationToken);
-            if (!compatibilityCheck.IsCompatibleAppHost)
+            if (!isSingleFileAppHost)
             {
-                context.BuildCompletionSource?.TrySetResult(false);
-                return (CliExitCodes.FailedToDotnetRunAppHost, builtByCli, deferBuildCompletion);
-            }
-
-            // Older Hosting ignores the selector and would start the full application. Check before
-            // either launch path can create a process, including when the AppHost build was skipped.
-            if ((context.Slice is not null || context.SliceTag is not null) &&
-                !VersionHelper.SupportsSlices(compatibilityCheck.AspireHostingVersion))
-            {
-                _interactionService.DisplayError(string.Format(System.Globalization.CultureInfo.CurrentCulture,
-                    ErrorStrings.AppHostIncompatibleWithCli, context.Slice is not null ? "--slice" : "--slice-tag"));
-                context.BuildCompletionSource?.TrySetResult(false);
-                return (CliExitCodes.FailedToDotnetRunAppHost, builtByCli, deferBuildCompletion);
+                var compatibilityCheck = await CheckAppHostCompatibilityAsync(effectiveAppHostFile, cancellationToken);
+                if (!compatibilityCheck.IsCompatibleAppHost)
+                {
+                    context.BuildCompletionSource?.TrySetResult(false);
+                    return (CliExitCodes.FailedToDotnetRunAppHost, builtByCli, deferBuildCompletion);
+                }
             }
 
             return (null, builtByCli, deferBuildCompletion);
@@ -1904,20 +1919,8 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
     private async Task<(bool IsCompatibleAppHost, string? AspireHostingVersion, bool IsUsingCliBundle)> CheckAppHostCompatibilityAsync(
         FileInfo effectiveAppHostFile,
-        bool isSingleFileAppHost,
         CancellationToken cancellationToken)
     {
-        if (isSingleFileAppHost)
-        {
-            // A single-file apphost pins its Aspire.Hosting version via the
-            // `#:package Aspire.Hosting.AppHost@<version>` directive, which uses IdentitySdkVersion (the
-            // identity version with build metadata stripped, matching the published NuGet package
-            // version). Report that same value here so the compatibility check reflects what the
-            // apphost actually pins, honoring ASPIRE_CLI_VERSION / sidecar overrides rather than
-            // the physical assembly version.
-            return (true, _executionContext.IdentitySdkVersion, IsUsingCliBundle: true);
-        }
-
         using var compatibilityActivity = _profilingTelemetry.StartAppHostCheckCompatibility();
 
         // Reuse the cached MSBuild result from ValidateAppHostAsync so we do not pay for a
@@ -1942,6 +1945,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
     private async Task<DirectAppHostRunSpec?> TryCreateDirectRunSpecAsync(
         FileInfo effectiveAppHostFile,
+        AppHostProjectInfo info,
         Dictionary<string, string> env,
         string[] unmatchedTokens,
         bool noLaunchProfile,
@@ -1954,14 +1958,6 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             return null;
         }
 
-        // Direct launch intentionally uses the same cached AppHost inspection as validation. The
-        // disk cache fingerprint includes the project file and conventional imported build files
-        // (Directory.Build.*, Directory.Packages.*, global.json, and project.assets.json), so edits
-        // that change AssemblyName/OutputPath/UseAppHost through those inputs force a fresh
-        // ComputeRunArguments probe before RunCommand is used. If a project relies on custom
-        // imports outside that tracked set, the cache can be disabled with
-        // dotnetAppHostInfoCacheDisabled rather than paying an extra MSBuild evaluation on every run.
-        var info = await _appHostInfoResolver.GetAppHostInfoAsync(effectiveAppHostFile, cancellationToken).ConfigureAwait(false);
         var arguments = ParseArguments(info.RunArguments);
         var hasRunArguments = arguments.Count > 0;
 
@@ -2541,7 +2537,6 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             // populated. Issue #17197.
             var compatibilityCheck = await CheckAppHostCompatibilityAsync(
                 effectiveAppHostFile,
-                isSingleFileAppHost: false,
                 cancellationToken);
 
             if (!compatibilityCheck.IsCompatibleAppHost)

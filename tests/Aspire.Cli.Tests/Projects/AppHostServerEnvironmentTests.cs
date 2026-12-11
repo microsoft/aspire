@@ -94,6 +94,44 @@ public class AppHostServerEnvironmentTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("catalog", "backend", false)]
+    [InlineData("catalog", "backend", true)]
+    [InlineData("catalog", "", false)]
+    [InlineData("catalog", "", true)]
+    [InlineData("", "backend", false)]
+    [InlineData("", "backend", true)]
+    public void Apply_PreservesBothSelectorsFromOneProfile(string slice, string tag, bool tagFirst)
+    {
+        var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["ASPIRE:SLICE"] = "inherited-slice",
+            ["ASPIRE:SLICETAG"] = "inherited-tag",
+        };
+
+        var overrides = tagFirst
+            ? new Dictionary<string, string> { ["Aspire__SliceTag"] = tag, ["Aspire__Slice"] = slice }
+            : new Dictionary<string, string> { ["Aspire__Slice"] = slice, ["Aspire__SliceTag"] = tag };
+        AppHostServerEnvironment.Apply(environment, overrides);
+
+        Assert.Equal(2, environment.Count);
+        Assert.Equal(slice, environment["Aspire__Slice"]);
+        Assert.Equal(tag, environment["Aspire__SliceTag"]);
+    }
+
+    [Theory]
+    [InlineData("", null)]
+    [InlineData(" ", "--slice")]
+    public void GetSliceOption_OnlyAnEmptyValueClearsTheSelector(string value, string? expected)
+    {
+        var actual = AppHostServerEnvironment.GetSliceOption(new Dictionary<string, string>
+        {
+            ["Aspire__Slice"] = value,
+        }, new TestEnvironment());
+
+        Assert.Equal(expected, actual);
+    }
+
+    [Theory]
     [InlineData("development", false, "ASPIRE__SLICE")]
     [InlineData("development", true, "ASPIRE__SLICE")]
     [InlineData("prebuilt", false, "ASPIRE__SLICE")]

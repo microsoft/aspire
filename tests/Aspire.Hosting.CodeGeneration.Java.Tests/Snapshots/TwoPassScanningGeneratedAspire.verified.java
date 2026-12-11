@@ -2005,6 +2005,7 @@ public class AspireRegistrations {
         AspireClient.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceTestingContext", (h, c) -> new ResourceTestingContext(h, c));
         AspireClient.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsCallbackContext", (h, c) -> new ResourceUrlsCallbackContext(h, c));
         AspireClient.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsEditor", (h, c) -> new ResourceUrlsEditor(h, c));
+        AspireClient.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.SliceHandle", (h, c) -> new SliceHandle(h, c));
         AspireClient.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.TestingContext", (h, c) -> new TestingContext(h, c));
         AspireClient.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.Docker.DockerfileBuilder", (h, c) -> new DockerfileBuilder(h, c));
         AspireClient.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.Docker.DockerfileStage", (h, c) -> new DockerfileStage(h, c));
@@ -3533,11 +3534,11 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Adds a resource to one or more slices. */
-    public CSharpAppResource withSlices(String[] sliceNames) {
+    /** Adds a resource to one or more declared slices. */
+    public CSharpAppResource withSlices(SliceHandle[] slices) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("sliceNames", AspireClient.serializeValue(sliceNames));
+        reqArgs.put("slices", AspireClient.serializeValue(slices));
         getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
         return this;
     }
@@ -6032,11 +6033,11 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds a resource to one or more slices. */
-    public ContainerRegistryResource withSlices(String[] sliceNames) {
+    /** Adds a resource to one or more declared slices. */
+    public ContainerRegistryResource withSlices(SliceHandle[] slices) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("sliceNames", AspireClient.serializeValue(sliceNames));
+        reqArgs.put("slices", AspireClient.serializeValue(slices));
         getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
         return this;
     }
@@ -8096,11 +8097,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds a resource to one or more slices. */
-    public ContainerResource withSlices(String[] sliceNames) {
+    /** Adds a resource to one or more declared slices. */
+    public ContainerResource withSlices(SliceHandle[] slices) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("sliceNames", AspireClient.serializeValue(sliceNames));
+        reqArgs.put("slices", AspireClient.serializeValue(slices));
         getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
         return this;
     }
@@ -10989,11 +10990,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Adds a resource to one or more slices. */
-    public DotnetToolResource withSlices(String[] sliceNames) {
+    /** Adds a resource to one or more declared slices. */
+    public DotnetToolResource withSlices(SliceHandle[] slices) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("sliceNames", AspireClient.serializeValue(sliceNames));
+        reqArgs.put("slices", AspireClient.serializeValue(slices));
         getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
         return this;
     }
@@ -13583,11 +13584,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds a resource to one or more slices. */
-    public ExecutableResource withSlices(String[] sliceNames) {
+    /** Adds a resource to one or more declared slices. */
+    public ExecutableResource withSlices(SliceHandle[] slices) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("sliceNames", AspireClient.serializeValue(sliceNames));
+        reqArgs.put("slices", AspireClient.serializeValue(slices));
         getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
         return this;
     }
@@ -14822,11 +14823,11 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds a resource to one or more slices. */
-    public ExternalServiceResource withSlices(String[] sliceNames) {
+    /** Adds a resource to one or more declared slices. */
+    public ExternalServiceResource withSlices(SliceHandle[] slices) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("sliceNames", AspireClient.serializeValue(sliceNames));
+        reqArgs.put("slices", AspireClient.serializeValue(slices));
         getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
         return this;
     }
@@ -16707,6 +16708,15 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         }
         var result = getClient().invokeCapability("Aspire.Hosting/addCSharpApp", reqArgs);
         return (CSharpAppResource) result;
+    }
+
+    /** Declares a named slice for a polyglot AppHost. */
+    public SliceHandle addSlice(String name) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("name", AspireClient.serializeValue(name));
+        var result = getClient().invokeCapability("Aspire.Hosting/addSlice", reqArgs);
+        return (SliceHandle) result;
     }
 
     /** Gets the application configuration. */
@@ -19807,11 +19817,11 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds a resource to one or more slices. */
-    public ParameterResource withSlices(String[] sliceNames) {
+    /** Adds a resource to one or more declared slices. */
+    public ParameterResource withSlices(SliceHandle[] slices) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("sliceNames", AspireClient.serializeValue(sliceNames));
+        reqArgs.put("slices", AspireClient.serializeValue(slices));
         getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
         return this;
     }
@@ -22306,11 +22316,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds a resource to one or more slices. */
-    public ProjectResource withSlices(String[] sliceNames) {
+    /** Adds a resource to one or more declared slices. */
+    public ProjectResource withSlices(SliceHandle[] slices) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("sliceNames", AspireClient.serializeValue(sliceNames));
+        reqArgs.put("slices", AspireClient.serializeValue(slices));
         getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
         return this;
     }
@@ -24321,6 +24331,117 @@ public final class SetValueAsyncOptions {
 
 }
 
+// ===== aspire/SliceHandle.java =====
+// SliceHandle.java - GENERATED CODE - DO NOT EDIT
+
+package aspire;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/** Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.SliceHandle. */
+@SuppressWarnings({"all", "unchecked", "serial"})
+public class SliceHandle extends HandleWrapperBase {
+    SliceHandle(Handle handle, AspireClient client) {
+        super(handle, client);
+    }
+
+    /** Gets the slice name. */
+    public String name() {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
+        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/SliceHandle.name", reqArgs);
+        return (String) result;
+    }
+
+    /** Gets the stable identifier for the slice. */
+    public String id() {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
+        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/SliceHandle.id", reqArgs);
+        return (String) result;
+    }
+
+    /** Gets the display name. */
+    public String displayName() {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
+        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/SliceHandle.displayName", reqArgs);
+        return result == null ? null : (String) result;
+    }
+
+    /** Sets the DisplayName property */
+    public SliceHandle setDisplayName(String value) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("value", AspireClient.serializeValue(value));
+        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/SliceHandle.setDisplayName", reqArgs);
+        return (SliceHandle) result;
+    }
+
+    /** Gets the description. */
+    public String description() {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
+        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/SliceHandle.description", reqArgs);
+        return result == null ? null : (String) result;
+    }
+
+    /** Sets the Description property */
+    public SliceHandle setDescription(String value) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("value", AspireClient.serializeValue(value));
+        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/SliceHandle.setDescription", reqArgs);
+        return (SliceHandle) result;
+    }
+
+    /** Gets the tags associated with the slice. */
+    public String[] tags() {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
+        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/SliceHandle.tags", reqArgs);
+        return (String[]) AspireClient.convertArray(result, String[].class.getComponentType(), item0 -> (String) item0);
+    }
+
+    /** Sets the Tags property */
+    public SliceHandle setTags(String[] value) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("value", AspireClient.serializeValue(value));
+        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/SliceHandle.setTags", reqArgs);
+        return (SliceHandle) result;
+    }
+
+    /** Sets the display name. */
+    public SliceHandle withDisplayName(String displayName) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("displayName", AspireClient.serializeValue(displayName));
+        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/SliceHandle.withDisplayName", reqArgs);
+        return (SliceHandle) result;
+    }
+
+    /** Sets the description. */
+    public SliceHandle withDescription(String description) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("description", AspireClient.serializeValue(description));
+        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/SliceHandle.withDescription", reqArgs);
+        return (SliceHandle) result;
+    }
+
+    /** Sets the tags associated with the slice. */
+    public SliceHandle withTags(String[] tags) {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
+        reqArgs.put("tags", AspireClient.serializeValue(tags));
+        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/SliceHandle.withTags", reqArgs);
+        return (SliceHandle) result;
+    }
+
+}
+
 // ===== aspire/TerminalOptions.java =====
 // TerminalOptions.java - GENERATED CODE - DO NOT EDIT
 
@@ -26046,11 +26167,11 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Adds a resource to one or more slices. */
-    public TestDatabaseResource withSlices(String[] sliceNames) {
+    /** Adds a resource to one or more declared slices. */
+    public TestDatabaseResource withSlices(SliceHandle[] slices) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("sliceNames", AspireClient.serializeValue(sliceNames));
+        reqArgs.put("slices", AspireClient.serializeValue(slices));
         getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
         return this;
     }
@@ -28477,11 +28598,11 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Adds a resource to one or more slices. */
-    public TestRedisResource withSlices(String[] sliceNames) {
+    /** Adds a resource to one or more declared slices. */
+    public TestRedisResource withSlices(SliceHandle[] slices) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("sliceNames", AspireClient.serializeValue(sliceNames));
+        reqArgs.put("slices", AspireClient.serializeValue(slices));
         getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
         return this;
     }
@@ -31109,11 +31230,11 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
-    /** Adds a resource to one or more slices. */
-    public TestVaultResource withSlices(String[] sliceNames) {
+    /** Adds a resource to one or more declared slices. */
+    public TestVaultResource withSlices(SliceHandle[] slices) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("sliceNames", AspireClient.serializeValue(sliceNames));
+        reqArgs.put("slices", AspireClient.serializeValue(slices));
         getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
         return this;
     }
@@ -32897,6 +33018,7 @@ public final class WithVolumeOptions {
 .aspire/modules/aspire/ResourceUrlsEditor.java
 .aspire/modules/aspire/RunConfiguration.java
 .aspire/modules/aspire/SetValueAsyncOptions.java
+.aspire/modules/aspire/SliceHandle.java
 .aspire/modules/aspire/TerminalOptions.java
 .aspire/modules/aspire/TestCallbackContext.java
 .aspire/modules/aspire/TestCollectionContext.java

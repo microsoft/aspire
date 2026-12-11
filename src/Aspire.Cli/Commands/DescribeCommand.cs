@@ -598,9 +598,11 @@ internal sealed class DescribeCommand : BaseCommand
         }
 
         // Get display names for all resources
-        var orderedItems = snapshots.Select(s => (Snapshot: s, DisplayName: ResourceSnapshotMapper.GetResourceName(s, snapshots)))
+        var orderedItems = snapshots.Select(s => (Snapshot: s, DisplayName: ResourceSnapshotMapper.GetResourceName(s, snapshots),
+                Blockers: ResourceSnapshotMapper.GetSliceBlockers(s).ToArray()))
             .OrderBy(x => x.DisplayName)
             .ToList();
+        var showBlockers = orderedItems.Any(item => item.Blockers.Length > 0);
 
         var rowLinkDashboardUrl = TelemetryCommandHelpers.GetRowLinkDashboardUrl(HostEnvironment, dashboardBaseUrl);
 
@@ -610,8 +612,12 @@ internal sealed class DescribeCommand : BaseCommand
         table.AddBoldColumn(DescribeCommandStrings.HeaderState);
         table.AddBoldColumn(DescribeCommandStrings.HeaderHealth);
         table.AddBoldColumn(DescribeCommandStrings.HeaderURLs);
+        if (showBlockers)
+        {
+            table.AddBoldColumn("Blocked by");
+        }
 
-        foreach (var (snapshot, displayName) in orderedItems)
+        foreach (var (snapshot, displayName, blockers) in orderedItems)
         {
             var endpoints = snapshot.Urls.Length > 0
                 ? string.Join(", ", OrderUrls(snapshot.Urls.Where(e => !e.IsInternal))
@@ -633,7 +639,14 @@ internal sealed class DescribeCommand : BaseCommand
                 nameMarkup = displayName.EscapeMarkup();
             }
 
-            table.AddRow(ColorResourceName(displayName, nameMarkup), type, stateText, healthText, endpoints);
+            string[] columns = [ColorResourceName(displayName, nameMarkup), type, stateText, healthText, endpoints];
+            if (showBlockers)
+            {
+                var details = blockers.Length == 0 ? "-" : string.Join('\n', blockers.Select(blocker => $"{blocker.Reason}: {blocker.Path}"));
+                columns = [.. columns, details.EscapeMarkup()];
+            }
+
+            table.AddRow(columns);
         }
 
         InteractionService.DisplayRenderable(table);

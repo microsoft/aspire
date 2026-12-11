@@ -424,25 +424,25 @@ public sealed class DescribeCommandTests(ITestOutputHelper output)
             #pragma warning disable ASPIRESLICES001
 
             var builder = DistributedApplication.CreateBuilder(args);
-            builder.Configuration["Aspire:Slices:0"] = "frontend";
-            builder.Configuration["Aspire:Slices:1"] = "backend";
-            builder.Configuration["Aspire:Slices:2"] = "empty";
+            var frontendSlice = builder.AddSlice("frontend");
+            var backendSlice = builder.AddSlice("backend");
+            builder.AddSlice("empty");
 
             var active = builder.AddExecutable("active", "sh", builder.AppHostDirectory, "-c", "sleep 600")
-                .WithSlices("frontend", "FRONTEND");
+                .WithSlices(frontendSlice, frontendSlice);
             builder.AddResource(new ChildResource("child", active.Resource));
             builder.AddExecutable("manual", "sh", builder.AppHostDirectory, "-c", "sleep 600")
-                .WithSlices("frontend")
+                .WithSlices(frontendSlice)
                 .WithExplicitStart();
             var deferred = builder.AddDotnetProject("deferred", Path.Combine(builder.AppHostDirectory, "DeferredProbe", "DeferredProbe.csproj"))
-                .WithSlices("backend")
+                .WithSlices(backendSlice)
                 .WithEnvironment(context =>
                 {
                     File.WriteAllText(Path.Combine(builder.AppHostDirectory, "callback-probe.txt"), "called");
                     context.EnvironmentVariables["DEFERRED_PROBE"] = "called";
                 });
             builder.AddResource(new ChildResource("selected-child", deferred.Resource))
-                .WithSlices("frontend");
+                .WithSlices(frontendSlice);
             builder.Build().Run();
 
             sealed class ChildResource(string name, IResource parent) : Resource(name), IResourceWithParent
@@ -495,8 +495,8 @@ public sealed class DescribeCommandTests(ITestOutputHelper output)
         Assert.Equal(["frontend"], child.GetProperty("slices").EnumerateArray().Select(group => group.GetString()));
         Assert.Equal("active", child.GetProperty("inheritedFrom").GetString());
         var selectedChild = Assert.Single(groupResources, resource => resource.GetProperty("name").GetString() == "selected-child");
-        Assert.Equal(["frontend"], selectedChild.GetProperty("slices").EnumerateArray().Select(group => group.GetString()));
-        Assert.False(selectedChild.TryGetProperty("inheritedFrom", out _));
+        Assert.Equal(["backend", "frontend"], selectedChild.GetProperty("slices").EnumerateArray().Select(group => group.GetString()));
+        Assert.Equal("deferred", selectedChild.GetProperty("inheritedFrom").GetString());
         Assert.False(selectedChild.GetProperty("explicitStart").GetBoolean());
         Assert.Equal("None", selectedChild.GetProperty("exclusionReason").GetString());
         var manual = Assert.Single(groupResources, resource => resource.GetProperty("name").GetString() == "manual");

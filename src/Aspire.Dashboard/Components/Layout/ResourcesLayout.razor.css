@@ -273,6 +273,30 @@
     flex-shrink: 0;
 }
 
+.resource-slice-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--aspire-space-1) var(--aspire-space-2);
+    padding: 0 12px var(--aspire-space-2);
+    flex-shrink: 0;
+    color: var(--colorNeutralForeground2);
+    font-size: var(--aspire-font-size-sm);
+}
+
+.resource-slice-label {
+    color: var(--colorNeutralForeground3);
+}
+
+.resource-slice-name {
+    color: var(--colorNeutralForeground1);
+    font-weight: var(--aspire-font-weight-semibold);
+}
+
+.resource-slice-description {
+    flex-basis: 100%;
+}
+
 .resource-pane-head ::deep .aspire-menu-container:has(.resource-grouping-menu-item) fluent-menu-list {
     /* Match the filter's viewport-bounded anchor area, including inline/block
        collision fallbacks. Fluent supplies the button's position-anchor. */
@@ -608,6 +632,19 @@
 
 .resource-row-unavailable .resource-row-icon {
     background: light-dark(var(--colorNeutralBackground3), var(--aspire-page-background));
+}
+
+.resource-row-out-of-slice {
+    opacity: 0.65;
+}
+
+.resource-row-slice-status {
+    overflow: hidden;
+    color: var(--colorNeutralForeground3);
+    font-size: var(--resource-secondary-font-size);
+    font-weight: var(--aspire-font-weight-regular);
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 @media (forced-colors: active) {

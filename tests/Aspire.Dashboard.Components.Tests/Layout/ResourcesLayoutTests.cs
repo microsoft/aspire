@@ -30,6 +30,7 @@ using OpenTelemetry.Proto.Metrics.V1;
 using OpenTelemetry.Proto.Trace.V1;
 using Xunit;
 using static Aspire.Tests.Shared.Telemetry.TelemetryTestHelpers;
+using SliceExclusionReason = Aspire.DashboardService.Proto.V1.SliceExclusionReason;
 
 namespace Aspire.Dashboard.Components.Tests.Layout;
 
@@ -59,6 +60,36 @@ public class ResourcesLayoutTests : DashboardTestContext
         var resource = ModelTestHelpers.CreateResource(state: state, isStateInProgress: true);
 
         Assert.Equal(expected, ResourcesLayout.GetStateClass(resource));
+    }
+
+    [Fact]
+    public void FullResourceList_ShowsSliceBlockerReasonInWaitingState()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var properties = new Dictionary<string, ResourcePropertyViewModel>
+        {
+            [KnownProperties.Resource.SliceBlockedBy] = CreateStringArrayProperty(KnownProperties.Resource.SliceBlockedBy, "setup"),
+            [KnownProperties.Resource.SliceBlockedByReason] = CreateStringArrayProperty(
+                KnownProperties.Resource.SliceBlockedByReason,
+                ResourceViewModelExtensions.SliceBlockerViewModel.ExplicitStartReason),
+            [KnownProperties.Resource.SliceBlockedByPath] = CreateStringArrayProperty(
+                KnownProperties.Resource.SliceBlockedByPath,
+                "web --reference--> api --wait-for-completion--> setup")
+        };
+        ResourceSetupHelpers.SetupResourcesLayout(
+            this,
+            viewport,
+            new TestDashboardClient(
+                isEnabled: true,
+                initialResources: [ModelTestHelpers.CreateResource("api", state: KnownResourceState.Waiting, properties: properties)],
+                resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+
+        cut.WaitForAssertion(() => Assert.Contains(
+            "Waiting: setup must be started explicitly, via api",
+            cut.Find("[data-resource-name='api'].resource-row-table .resource-row-sub").TextContent,
+            StringComparison.Ordinal));
     }
 
     [Theory]
@@ -2811,6 +2842,9 @@ public class ResourcesLayoutTests : DashboardTestContext
     private static string? GetAllResourcesCountText(IRenderedComponent<ResourcesLayout> cut) =>
         cut.Find(".resource-row-all .resource-row-link").GetAttribute("aria-description");
 
+    private static ResourcePropertyViewModel CreateStringArrayProperty(string name, params string[] values) =>
+        new(name, Value.ForList(values.Select(Value.ForString).ToArray()), false, null, 0, displayName: null, isHighlighted: false);
+
     private static Task SetAllFilterValuesAsync(IRenderedComponent<ResourcesLayout> cut, IRenderedComponent<ResourcePaneFilter> filter, string groupId, bool isVisible) =>
         cut.InvokeAsync(() => GetFilterCheckboxes(filter, groupId)[0].Instance.CheckStateChanged.InvokeAsync(isVisible));
 
@@ -2952,6 +2986,103 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task SelectedSlice_HidesExcludedResourcesAndDisplaysMetadata()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var resources = new List<ResourceViewModel>
+        {
+            ModelTestHelpers.CreateResource("api"),
+            ModelTestHelpers.CreateResource("worker")
+        };
+        var information = SliceTestHelpers.CreateInformation(
+            selectedSlice: "Web",
+            groups: ["Web", "Data"],
+            resources:
+            [
+                SliceTestHelpers.CreateResource("api", groups: ["Web"]),
+                SliceTestHelpers.CreateResource(
+                    "worker",
+                    groups: ["Data"],
+                    exclusionReason: SliceExclusionReason.NotInSelectedSlice)
+            ],
+            metadata:
+            [
+                SliceTestHelpers.CreateMetadata(
+                    "Web",
+                    displayName: "Web tier",
+                    description: "Frontend and API resources")
+            ]);
+        ResourceSetupHelpers.SetupResourcesLayout(
+            this,
+            viewport,
+            new SliceTestDashboardClient(
+                information,
+                resources,
+                Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
+
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(["api"], GetVisibleResourceNames(cut));
+            Assert.Contains("Selected slice:", cut.Find(".resource-slice-banner").TextContent, StringComparison.Ordinal);
+            Assert.Contains("Web tier", cut.Find(".resource-slice-banner").TextContent, StringComparison.Ordinal);
+            Assert.Contains("Frontend and API resources", cut.Find(".resource-slice-banner").TextContent, StringComparison.Ordinal);
+        });
+
+        await cut.InvokeAsync(() => cut.Instance.ShowHiddenResourcesChanged.InvokeAsync(true));
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(["api", "worker"], GetVisibleResourceNames(cut));
+            var worker = cut.Find("[data-resource-name='worker']");
+            Assert.Contains("resource-row-out-of-slice", worker.ClassList);
+            Assert.Contains("Not in slice", worker.TextContent, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void SelectedSlice_KeepsDeepLinkedExcludedResourceVisible()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var resources = new List<ResourceViewModel>
+        {
+            ModelTestHelpers.CreateResource("api"),
+            ModelTestHelpers.CreateResource("worker")
+        };
+        var information = SliceTestHelpers.CreateInformation(
+            selectedSlice: "Web",
+            groups: ["Web", "Data"],
+            resources:
+            [
+                SliceTestHelpers.CreateResource("api", groups: ["Web"]),
+                SliceTestHelpers.CreateResource(
+                    "worker",
+                    groups: ["Data"],
+                    exclusionReason: SliceExclusionReason.NotInSelectedSlice)
+            ]);
+        ResourceSetupHelpers.SetupResourcesLayout(
+            this,
+            viewport,
+            new SliceTestDashboardClient(
+                information,
+                resources,
+                Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceOverviewUrl("worker"));
+
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(["api", "worker"], GetVisibleResourceNames(cut));
+            var worker = cut.Find("[data-resource-name='worker']");
+            Assert.Contains("resource-row-out-of-slice", worker.ClassList);
+            Assert.Contains("Not in slice", worker.TextContent, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
     public async Task FilterPopover_FiltersEffectiveSlicesAndPreservesResourceState()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -3004,7 +3135,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             [("(All)", (string?)null), ("Ungrouped", "1"), ("Data", "2"), ("Empty", "0"), ("Web", "3")],
             boxes.Select((box, index) => (
                 box.Instance.Label!,
-                index == 0 ? null : filter.FindAll(".resource-filter-count")[index - 1].TextContent.Trim())));
+                index == 0 ? null : filter.FindAll(".filter-count")[index - 1].TextContent.Trim())));
 
         await cut.InvokeAsync(() => boxes.Single(box => box.Instance.Label == "Web").Instance.ValueChanged.InvokeAsync(false));
         cut.WaitForAssertion(() => Assert.Equal(
@@ -3028,7 +3159,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             Assert.Equal("Web", resource.Slice?.SelectedSlice);
         });
 
-        cut.Find(".resource-filter-reset").Click();
+        filter.Find(".filter-popover-reset").Click();
         cut.WaitForAssertion(() => Assert.Equal(6, cut.FindAll("[data-resource-name]").Count));
         Assert.Empty(Assert.IsType<List<string>>(savedGroups));
         Assert.DoesNotContain("hiddenSlices", navigation.Uri, StringComparison.Ordinal);
@@ -3088,6 +3219,45 @@ public class ResourcesLayoutTests : DashboardTestContext
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
 
         cut.WaitForAssertion(() => Assert.Equal(["unknown", "worker"], GetVisibleResourceNames(cut)));
+    }
+
+    [Fact]
+    public async Task SliceFilters_ReconnectToDifferentApplicationDoesNotCarryInMemoryState()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var resources = CreateSliceRestorationResources();
+        var information = CreateSliceRestorationInformation();
+        var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+        var sessionStorage = new TestSessionStorage
+        {
+            OnGetAsync = key => key == BrowserStorageKeys.ResourcePaneSlicesKey("FirstApp")
+                ? (true, new List<string> { "Web" })
+                : key == BrowserStorageKeys.ResourcePaneSlicesKey("SecondApp")
+                    ? (true, new List<string>())
+                    : (false, null)
+        };
+        var client = new SliceTestDashboardClient(
+            information,
+            resources,
+            () => channel,
+            applicationName: "FirstApp");
+        ResourceSetupHelpers.SetupResourcesLayout(
+            this,
+            viewport,
+            client,
+            services => services.AddSingleton<ISessionStorage>(sessionStorage));
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
+
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.Equal(["unknown", "worker"], GetVisibleResourceNames(cut)));
+
+        client.ApplicationName = "SecondApp";
+        client.SetSlices(information, resources);
+        await channel.Writer.WriteAsync([
+            new ResourceViewModelChange(ResourceViewModelChangeType.Upsert, resources[0])
+        ]);
+
+        cut.WaitForAssertion(() => Assert.Equal(["api", "unknown", "worker"], GetVisibleResourceNames(cut)));
     }
 
     [Theory]
@@ -3154,6 +3324,10 @@ public class ResourcesLayoutTests : DashboardTestContext
                 information,
                 resources,
                 Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var tags = Services.GetRequiredService<ResourceTagStore>();
+        await tags.AddTagAsync("api", "Backend");
+        await tags.AddTagAsync("data-project", "Backend");
+        await tags.AddTagAsync("frontend", "Frontend");
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.Equal(6, GetVisibleResourceNames(cut).Count));
 
@@ -3175,6 +3349,10 @@ public class ResourcesLayoutTests : DashboardTestContext
         cut.WaitForAssertion(() => Assert.Equal(
             ["api", "frontend", "unknown"],
             GetVisibleResourceNames(cut)));
+
+        await SetAllFilterValuesAsync(cut, filter, "tags", isVisible: false);
+        await cut.InvokeAsync(() => GetFilterCheckboxes(filter, "tags").Single(box => box.Instance.Label == "Backend").Instance.ValueChanged.InvokeAsync(true));
+        cut.WaitForAssertion(() => Assert.Equal(["api"], GetVisibleResourceNames(cut)));
 
         var search = cut.FindComponent<FluentTextInput>();
         await cut.InvokeAsync(() => search.Instance.ValueChanged.InvokeAsync("api"));
@@ -3220,10 +3398,11 @@ public class ResourcesLayoutTests : DashboardTestContext
         {
             Assert.Empty(GetVisibleResourceNames(cut));
             Assert.Equal("No resources found", Assert.Single(cut.FindAll(".resource-pane-list > .aspire-pane-message")).TextContent.Trim());
+            Assert.Equal(["Web"], cut.Instance.ResourceSlicesToVisibility.Keys);
         });
         Assert.Empty(executed);
 
-        cut.Find(".resource-filter-reset").Click();
+        filter.Find(".filter-popover-reset").Click();
         cut.WaitForAssertion(() =>
         {
             Assert.Equal(["api"], GetVisibleResourceNames(cut));
@@ -3257,7 +3436,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             [("(All)", (string?)null), ("Empty", "0"), ("Web", "0")],
             boxes.Select((box, index) => (
                 box.Instance.Label!,
-                index == 0 ? null : filter.FindAll(".resource-filter-count")[index - 1].TextContent.Trim())));
+                index == 0 ? null : filter.FindAll(".filter-count")[index - 1].TextContent.Trim())));
     }
 
     [Fact]

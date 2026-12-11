@@ -487,6 +487,10 @@
   <data name="ResourceGraphNoEndpoints" xml:space="preserve">
     <value>No endpoints</value>
   </data>
+  <data name="ResourceGraphSliceLabel" xml:space="preserve">
+    <value>Slice: {0}</value>
+    <comment>{0} is the slice display name.</comment>
+  </data>
   <data name="PauseButtonTitle" xml:space="preserve">
     <value>Pause incoming data</value>
   </data>

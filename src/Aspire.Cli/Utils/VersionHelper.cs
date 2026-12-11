@@ -11,12 +11,6 @@ namespace Aspire.Cli.Utils;
 
 internal static class VersionHelper
 {
-    private static readonly SemVersion s_minimumSliceHostingVersion = SemVersion.Parse("17.1.0-0");
-
-    internal static bool SupportsSlices(string? hostingVersion) =>
-        SemVersion.TryParse(hostingVersion, out var version) &&
-        version.ComparePrecedenceTo(s_minimumSliceHostingVersion) >= 0;
-
     /// <summary>
     /// Returns <see langword="true"/> when <paramref name="channelName"/> identifies a
     /// locally-built channel — a PR hive (<c>pr-*</c>), a workflow-run hive (<c>run-*</c>),

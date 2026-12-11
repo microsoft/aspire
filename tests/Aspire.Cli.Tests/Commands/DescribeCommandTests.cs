@@ -15,6 +15,7 @@ using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
 using Aspire.Dashboard.Model;
+using Aspire.Hosting.ApplicationModel;
 using Aspire.Otlp.Serialization;
 using Aspire.Shared.Model.Serialization;
 using Microsoft.Extensions.DependencyInjection;
@@ -100,6 +101,46 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
             : Assert.Single(document.RootElement.GetProperty("resources").EnumerateArray());
         Assert.Equal("Finished", resource.GetProperty("state").GetString());
         Assert.Equal(-532462766, resource.GetProperty("exitCode").GetInt32());
+    }
+
+    [Fact]
+    public async Task DescribeCommand_IncludesSliceBlockerReasonAndPath()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var provider = CreateDescribeTestServices(workspace, outputWriter,
+        [
+            new()
+            {
+                Name = "web",
+                State = KnownResourceStates.Waiting,
+                WaitingFor = ["api", "cache"],
+                Properties = new()
+                {
+                    [KnownProperties.Resource.SliceBlockedBy] = new JsonArray("api", "cache"),
+                    [KnownProperties.Resource.SliceBlockedByReason] = new JsonArray("not-in-slice", "explicit-start"),
+                    [KnownProperties.Resource.SliceBlockedByPath] = new JsonArray("web --wait--> api", "web --reference--> cache")
+                }
+            }
+        ], disableAnsi: true);
+
+        var root = provider.GetRequiredService<RootCommand>();
+        Assert.Equal(CliExitCodes.Success, await root.Parse("describe").InvokeAsync().DefaultTimeout());
+        var table = string.Join("", outputWriter.Logs);
+        Assert.Contains("Blocked by", table);
+        Assert.Contains("not-in-slice", table);
+        Assert.Contains("explicit-start", table);
+
+        outputWriter.Logs.Clear();
+        Assert.Equal(CliExitCodes.Success, await root.Parse("describe --format json").InvokeAsync().DefaultTimeout());
+        using var document = JsonDocument.Parse(string.Join("", outputWriter.Logs));
+        var resource = Assert.Single(document.RootElement.GetProperty("resources").EnumerateArray());
+        var blockers = resource.GetProperty("blockers");
+        Assert.Equal("api", resource.GetProperty("blockedBy").GetProperty("resource").GetString());
+        Assert.Equal("not-in-slice", blockers[0].GetProperty("reason").GetString());
+        Assert.Equal("web --wait--> api", blockers[0].GetProperty("path").GetString());
+        Assert.Equal("explicit-start", blockers[1].GetProperty("reason").GetString());
+        Assert.Equal("web --reference--> cache", blockers[1].GetProperty("path").GetString());
     }
 
     [Fact]

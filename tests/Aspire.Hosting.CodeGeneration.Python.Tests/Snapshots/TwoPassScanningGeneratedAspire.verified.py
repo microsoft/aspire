@@ -2725,6 +2725,16 @@ class DistributedApplicationBuilder:
         )
         return typing.cast(CSharpAppResource, result)
 
+    def add_slice(self, name: str) -> SliceHandle:
+        """Declares a named slice for a polyglot AppHost."""
+        rpc_args: dict[str, typing.Any] = {'builder': self._handle}
+        rpc_args['name'] = name
+        result = self._client.invoke_capability(
+            'Aspire.Hosting/addSlice',
+            rpc_args,
+        )
+        return typing.cast(SliceHandle, result)
+
     def get_config(self) -> AbstractConfiguration:
         """Gets the application configuration."""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
@@ -7280,6 +7290,121 @@ class ResourceUrlsEditor:
         )
 
 
+class SliceHandle:
+    """Type class for SliceHandle."""
+
+    def __init__(self, handle: Handle, client: AspireClient) -> None:
+        self._handle = handle
+        self._client = client
+
+    def __repr__(self) -> str:
+        return f"SliceHandle(handle={self._handle.handle_id})"
+
+    @_uncached_property
+    def handle(self) -> Handle:
+        """The underlying object reference handle."""
+        return self._handle
+
+    @_cached_property
+    def name(self) -> str:
+        """Gets the slice name."""
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.ApplicationModel/SliceHandle.name',
+            {'context': self._handle}
+        )
+        return typing.cast(str, result)
+
+    @_cached_property
+    def id(self) -> str:
+        """Gets the stable identifier for the slice."""
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.ApplicationModel/SliceHandle.id',
+            {'context': self._handle}
+        )
+        return typing.cast(str, result)
+
+    @_uncached_property
+    def display_name(self) -> str | None:
+        """Gets the display name."""
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.ApplicationModel/SliceHandle.displayName',
+            {'context': self._handle}
+        )
+        return typing.cast(str | None, result)
+
+    @display_name.setter
+    def display_name(self, value: str | None) -> None:
+        """Sets the DisplayName property"""
+        self._client.invoke_capability(
+            'Aspire.Hosting.ApplicationModel/SliceHandle.setDisplayName',
+            {'context': self._handle, 'value': value}
+        )
+
+    @_uncached_property
+    def description(self) -> str | None:
+        """Gets the description."""
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.ApplicationModel/SliceHandle.description',
+            {'context': self._handle}
+        )
+        return typing.cast(str | None, result)
+
+    @description.setter
+    def description(self, value: str | None) -> None:
+        """Sets the Description property"""
+        self._client.invoke_capability(
+            'Aspire.Hosting.ApplicationModel/SliceHandle.setDescription',
+            {'context': self._handle, 'value': value}
+        )
+
+    @_uncached_property
+    def tags(self) -> typing.Iterable[str]:
+        """Gets the tags associated with the slice."""
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.ApplicationModel/SliceHandle.tags',
+            {'context': self._handle}
+        )
+        return typing.cast(typing.Iterable[str], result)
+
+    @tags.setter
+    def tags(self, value: typing.Iterable[str]) -> None:
+        """Sets the Tags property"""
+        self._client.invoke_capability(
+            'Aspire.Hosting.ApplicationModel/SliceHandle.setTags',
+            {'context': self._handle, 'value': value}
+        )
+
+    def with_display_name(self, display_name: str) -> SliceHandle:
+        """Sets the display name."""
+        rpc_args: dict[str, typing.Any] = {'context': self._handle}
+        rpc_args['displayName'] = display_name
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.ApplicationModel/SliceHandle.withDisplayName',
+            rpc_args,
+        )
+        return typing.cast(SliceHandle, result)
+
+    def with_description(self, description: str) -> SliceHandle:
+        """Sets the description."""
+        rpc_args: dict[str, typing.Any] = {'context': self._handle}
+        rpc_args['description'] = description
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.ApplicationModel/SliceHandle.withDescription',
+            rpc_args,
+        )
+        return typing.cast(SliceHandle, result)
+
+    def with_tags(self, tags: typing.Iterable[str]) -> SliceHandle:
+        """Sets the tags associated with the slice."""
+        rpc_args: dict[str, typing.Any] = {'context': self._handle}
+        rpc_args['tags'] = _normalize_argument(tags, typing.Iterable[str])
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.ApplicationModel/SliceHandle.withTags',
+            rpc_args,
+        )
+        return typing.cast(SliceHandle, result)
+
+
 class TestCallbackContext:
     """Type class for TestCallbackContext."""
 
@@ -7885,8 +8010,8 @@ class AbstractResource(abc.ABC):
         """Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order."""
 
     @abc.abstractmethod
-    def with_slices(self, slice_names: typing.Iterable[str]) -> typing.Self:
-        """Adds a resource to one or more slices."""
+    def with_slices(self, slices: typing.Iterable[SliceHandle]) -> typing.Self:
+        """Adds a resource to one or more declared slices."""
 
     @abc.abstractmethod
     def with_optional_slice_reference(self, dependency: AbstractResource) -> typing.Self:
@@ -8313,7 +8438,7 @@ class _BaseResourceKwargs(typing.TypedDict, total=False):
     trait: tuple[str, str]
     tags: typing.Iterable[str]
     display_order: int
-    slices: typing.Iterable[str]
+    slices: typing.Iterable[SliceHandle]
     optional_slice_reference: AbstractResource
     terminal: typing.Callable[[TerminalOptions], None] | typing.Literal[True]
     testing: typing.Callable[[ResourceTestingContext], None] | typing.Literal[True]
@@ -8729,10 +8854,10 @@ class _BaseResource(AbstractResource):
         self._handle = self._wrap_builder(result)
         return self
 
-    def with_slices(self, slice_names: typing.Iterable[str]) -> typing.Self:
-        """Adds a resource to one or more slices."""
+    def with_slices(self, slices: typing.Iterable[SliceHandle]) -> typing.Self:
+        """Adds a resource to one or more declared slices."""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['sliceNames'] = _normalize_argument(slice_names, typing.Iterable[str])
+        rpc_args['slices'] = _normalize_argument(slices, typing.Iterable[SliceHandle])
         result = self._client.invoke_capability(
             'Aspire.Hosting/withSlices',
             rpc_args,
@@ -9388,12 +9513,12 @@ class _BaseResource(AbstractResource):
                 raise TypeError("Invalid type for option 'display_order'. Expected: int")
         if (_slices := kwargs.pop("slices", None)) is not None:
             _slices = _normalize_constructor_value(_slices)
-            if _validate_type(_slices, typing.Iterable[str]):
+            if _validate_type(_slices, typing.Iterable[SliceHandle]):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["sliceNames"] = _normalize_argument(typing.cast(typing.Iterable[str], _slices), typing.Iterable[str])
+                rpc_args["slices"] = _normalize_argument(typing.cast(typing.Iterable[SliceHandle], _slices), typing.Iterable[SliceHandle])
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withSlices', rpc_args))
             else:
-                raise TypeError("Invalid type for option 'slices'. Expected: Iterable[str]")
+                raise TypeError("Invalid type for option 'slices'. Expected: Iterable[SliceHandle]")
         if (_optional_slice_reference := kwargs.pop("optional_slice_reference", None)) is not None:
             _optional_slice_reference = _normalize_constructor_value(_optional_slice_reference)
             if _validate_type(_optional_slice_reference, AbstractResource):
@@ -14209,6 +14334,7 @@ _register_handle_wrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.Resourc
 _register_handle_wrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceTestingContext", ResourceTestingContext)
 _register_handle_wrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsCallbackContext", ResourceUrlsCallbackContext)
 _register_handle_wrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsEditor", ResourceUrlsEditor)
+_register_handle_wrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.SliceHandle", SliceHandle)
 _register_handle_wrapper("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCallbackContext", TestCallbackContext)
 _register_handle_wrapper("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCollectionContext", TestCollectionContext)
 _register_handle_wrapper("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestEnvironmentContext", TestEnvironmentContext)

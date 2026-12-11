@@ -201,7 +201,11 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
                 [KnownProperties.Resource.State] = new ComponentMetadata
                 {
                     Type = typeof(ResourceStateValue),
-                    Parameters = { ["Resource"] = _resource }
+                    Parameters =
+                    {
+                        ["Resource"] = _resource,
+                        ["ShowSliceBlockerReason"] = true
+                    }
                 },
                 [KnownProperties.Resource.DisplayName] = new ComponentMetadata
                 {

@@ -19,6 +19,7 @@ public partial class OverviewStatusCard
     private List<StatusProperty> _properties = [];
     private string? _resourceName;
     private string? _revealedSourcePropertyName;
+    private ResourceViewModelExtensions.SliceBlockerViewModel? _sliceBlocker;
 
     [Inject]
     public required IStringLocalizer<ResourceStrings> Loc { get; init; }
@@ -31,6 +32,9 @@ public partial class OverviewStatusCard
 
     [Inject]
     public required BrowserTimeProvider TimeProvider { get; init; }
+
+    [Inject]
+    public required IDashboardClient DashboardClient { get; init; }
 
     [Parameter]
     public ResourceViewModel? Resource { get; set; }
@@ -59,6 +63,7 @@ public partial class OverviewStatusCard
             case (null, { } sourceName):
                 _resourceName = null;
                 _revealedSourcePropertyName = null;
+                _sliceBlocker = null;
                 _properties =
                 [
                     CreateDisplayNameProperty(sourceName),
@@ -78,10 +83,11 @@ public partial class OverviewStatusCard
             _revealedSourcePropertyName = null;
         }
 
+        _sliceBlocker = resource.TryGetSliceBlockers(out var blockers) ? blockers[0] : null;
         _properties = [CreateDisplayNameProperty(resource.DisplayName)];
         if (!string.IsNullOrWhiteSpace(resource.State))
         {
-            var stateText = ResourceStateViewModel.GetStateViewModel(resource, ColumnsLoc).Text;
+            var stateText = ResourceStateViewModel.GetStateViewModel(resource, ColumnsLoc, showSliceBlockerReason: true).Text;
             _properties.Add(new(KnownProperties.Resource.State, Loc[nameof(ResourceStrings.ResourcesDetailsStateProperty)], stateText, StatusPropertyKind.State));
             var description = ResourceStateViewModel.GetResourceStateTooltip(resource, ColumnsLoc, Resources);
             if (!string.IsNullOrWhiteSpace(description) && !string.Equals(description, stateText, StringComparison.Ordinal))
@@ -154,6 +160,38 @@ public partial class OverviewStatusCard
         _revealedSourcePropertyName = property.IsValueMasked ? null : property.SourceProperty?.Name;
 
     private string FormatName(ResourceViewModel resource) => ResourceViewModel.GetResourceName(resource, Resources);
+
+    private ResourceViewModel? FindSliceBlockerResource(ResourceViewModelExtensions.SliceBlockerViewModel blocker) =>
+        Resources.FirstOrDefault(resource =>
+            string.Equals(resource.Name, blocker.Name, StringComparisons.ResourceName) ||
+            string.Equals(resource.DisplayName, blocker.Name, StringComparisons.ResourceName));
+
+    private CommandViewModel? GetEnabledStartCommand(ResourceViewModel? resource) =>
+        DashboardClient.IsReadOnly
+            ? null
+            : resource?.Commands.FirstOrDefault(command =>
+                string.Equals(command.Name, CommandViewModel.StartCommand, StringComparisons.CommandName) &&
+                command.State == CommandViewModelState.Enabled);
+
+    private string GetSliceBlockerReason(ResourceViewModelExtensions.SliceBlockerViewModel blocker) =>
+        blocker.Reason switch
+        {
+            ResourceViewModelExtensions.SliceBlockerViewModel.NotInSliceReason =>
+                Loc.GetString(nameof(ResourceStrings.ResourceOverviewSliceBlockerNotInSlice), blocker.Name),
+            ResourceViewModelExtensions.SliceBlockerViewModel.ExplicitStartReason =>
+                Loc.GetString(nameof(ResourceStrings.ResourceOverviewSliceBlockerExplicitStart), blocker.Name),
+            _ => Loc.GetString(nameof(ResourceStrings.ResourceOverviewSliceBlockerUnknown), blocker.Name)
+        };
+
+    private async Task ExecuteSliceBlockerStartAsync(
+        ResourceViewModel blockerResource,
+        CommandViewModel startCommand)
+    {
+        if (ResourcesLayout is { } layout)
+        {
+            await layout.ExecuteResourceCommandAsync(blockerResource, startCommand);
+        }
+    }
 
     private StatusProperty CreateDisplayNameProperty(string name) =>
         new(KnownProperties.Resource.DisplayName, Loc[nameof(ResourceStrings.ResourcesDetailsDisplayNameProperty)], name, StatusPropertyKind.DisplayName);

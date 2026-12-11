@@ -17,7 +17,9 @@ public sealed class ResourceDto
     public required string? EndpointText { get; init; }
     public required ImmutableArray<string> ReferencedNames { get; init; }
     public required ImmutableArray<ResourceTagDto> Tags { get; init; }
+    public required ImmutableArray<ResourceSliceDto> Slices { get; init; }
     public required bool IsHidden { get; init; }
 }
 
 public sealed record ResourceTagDto(string Name, string Color);
+public sealed record ResourceSliceDto(string Id, string Label, string Color);

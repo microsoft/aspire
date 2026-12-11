@@ -166,10 +166,8 @@ public class ResourceStateViewModelTests
         Assert.Equal(expectedTooltip, tooltip);
     }
 
-    [Theory]
-    [InlineData(null, "")]
-    [InlineData("api --reference--> redis", " (api --reference--> redis)")]
-    public void WaitingResourceTooltipIncludesWaitingForDependenciesWhenPresent(string? blockerPath, string expectedPath)
+    [Fact]
+    public void WaitingResourceTooltipIncludesWaitingForDependenciesWhenNoSliceBlockerIsPresent()
     {
         var properties = new Dictionary<string, ResourcePropertyViewModel>
         {
@@ -182,19 +180,52 @@ public class ResourceStateViewModelTests
                 displayName: null,
                 isHighlighted: false)
         };
-        if (blockerPath is not null)
-        {
-            properties.Add(KnownProperties.Resource.SliceBlockedByPath, new ResourcePropertyViewModel(
-                KnownProperties.Resource.SliceBlockedByPath, Value.ForList(Value.ForString(blockerPath)), false, null, 0, displayName: null, isHighlighted: false));
-        }
 
         var resource = ModelTestHelpers.CreateResource(state: KnownResourceState.Waiting, properties: properties);
         var localizer = new TestStringLocalizer<Columns>();
 
         var tooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, localizer);
 
-        Assert.Equal($"Localized:{nameof(Columns.StateColumnResourceWaitingFor)}:nginx, redis{expectedPath}", tooltip);
+        Assert.Equal($"Localized:{nameof(Columns.StateColumnResourceWaitingFor)}:nginx, redis", tooltip);
     }
+
+    [Theory]
+    [InlineData(
+        "not-in-slice",
+        "web --reference--> redis",
+        "Localized:StateColumnResourceWaitingForSliceBlockerNotInSlice:redis",
+        "Localized:StateColumnResourceWaitingSliceBlockerNotInSlice:redis")]
+    [InlineData(
+        "explicit-start",
+        "web --reference--> api --wait-for-completion--> setup",
+        "Localized:StateColumnResourceWaitingForSliceBlockerExplicitStartVia:setup+api",
+        "Localized:StateColumnResourceWaitingSliceBlockerExplicitStartVia:setup+api")]
+    [InlineData(
+        "future-reason",
+        "web --reference--> api --wait-for-completion--> setup",
+        "Localized:StateColumnResourceWaitingForSliceBlockerVia:setup+api",
+        "Localized:StateColumnResourceWaitingSliceBlockerVia:setup+api")]
+    public void WaitingResourceTooltipExplainsSliceBlocker(string reason, string path, string expectedTooltip, string expectedState)
+    {
+        var blockerName = path.Split("-->", StringSplitOptions.None)[^1].Trim();
+        var properties = new Dictionary<string, ResourcePropertyViewModel>
+        {
+            [KnownProperties.Resource.SliceBlockedBy] = CreateStringArrayProperty(KnownProperties.Resource.SliceBlockedBy, blockerName),
+            [KnownProperties.Resource.SliceBlockedByReason] = CreateStringArrayProperty(KnownProperties.Resource.SliceBlockedByReason, reason),
+            [KnownProperties.Resource.SliceBlockedByPath] = CreateStringArrayProperty(KnownProperties.Resource.SliceBlockedByPath, path)
+        };
+        var resource = ModelTestHelpers.CreateResource(state: KnownResourceState.Waiting, properties: properties);
+        var localizer = new TestStringLocalizer<Columns>();
+
+        var tooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, localizer);
+        var state = ResourceStateViewModel.GetStateViewModel(resource, localizer, showSliceBlockerReason: true);
+
+        Assert.Equal(expectedTooltip, tooltip);
+        Assert.Equal(expectedState, state.Text);
+    }
+
+    private static ResourcePropertyViewModel CreateStringArrayProperty(string name, params string[] values) =>
+        new(name, Value.ForList(values.Select(Value.ForString).ToArray()), false, null, 0, displayName: null, isHighlighted: false);
 
     [Fact]
     public void WaitingResourceTooltipUsesDisplayNamesForNonReplicaDependencies()

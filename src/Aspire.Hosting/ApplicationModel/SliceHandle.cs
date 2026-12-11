@@ -10,12 +10,19 @@ namespace Aspire.Hosting.ApplicationModel;
 /// <summary>
 /// Represents a declared named slice.
 /// </summary>
+[AspireExport(ExposeProperties = true, ExposeMethods = true)]
 [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
-public sealed class SliceHandle
+public sealed class SliceHandle : IResourceAnnotation
 {
     internal SliceHandle(string name)
     {
-        Name = SliceAnnotation.ValidateName(name, nameof(name));
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (name != name.Trim() || name.Contains(',') || name.Contains(';'))
+        {
+            throw new ArgumentException("A slice name cannot have surrounding whitespace or contain ',' or ';'.", nameof(name));
+        }
+
+        Name = name;
     }
 
     /// <summary>

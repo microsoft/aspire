@@ -3677,31 +3677,13 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	// Returns: The resource builder.
 	WithSessionLifetime() Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
-	// WithSlices adds a resource to one or more slices.
-	//
-	// Repeated calls add membership rather than replacing it. Select one slice with
-	// the Aspire:Slice configuration setting. Selecting a slice marks resources
-	// without that membership for explicit start, including ungrouped resources,
-	// unless they have an ExcludeFromSliceSelectionAnnotation. Structural children
-	// without their own memberships inherit their parent's memberships. Their own
-	// memberships override that default. Display relationships and references do
-	// not inherit membership or select dependencies. Valid slice names are inferred
-	// from membership unless explicitly defined in Aspire:Slices. Use the
-	// Aspire__Slice environment variable or dotnet run -- Aspire:Slice=catalog to
-	// select a slice. No selection preserves normal startup, and publishing is
-	// unaffected. Selection does not change lifecycle commands. Unselected
-	// resources can be started later from the dashboard or resource commands.
-	//
-	// Parameters:
-	//   - sliceNames: The case-insensitive slice names.
-	//
-	// Returns: The resource builder.
+	// WithSlices adds a resource to one or more declared slices.
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithSlices(sliceNames []string) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
+	WithSlices(slices []SliceHandle) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithStatus sets the resource status
 	WithStatus(status TestResourceStatus) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
@@ -6545,8 +6527,8 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithSessionLif
 	return s
 }
 
-// WithSlices adds a resource to one or more slices.
-func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithSlices(sliceNames []string) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
+// WithSlices adds a resource to one or more declared slices.
+func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithSlices(slices []SliceHandle) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -6554,10 +6536,10 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithSlices(sli
 	reqArgs := map[string]any{
 		"builder": s.handle.ToJSON(),
 	}
-	if sliceNames != nil {
-		reqArgs["sliceNames"] = serializeValue(sliceNames)
+	if slices != nil {
+		reqArgs["slices"] = serializeValue(slices)
 	} else {
-		reqArgs["sliceNames"] = []any{}
+		reqArgs["slices"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSlices", reqArgs); err != nil {
 		s.setErr(err)
@@ -8085,31 +8067,13 @@ type CSharpAppResource interface {
 	// Returns: The resource builder.
 	WithSessionLifetime() CSharpAppResource
 
-	// WithSlices adds a resource to one or more slices.
-	//
-	// Repeated calls add membership rather than replacing it. Select one slice with
-	// the Aspire:Slice configuration setting. Selecting a slice marks resources
-	// without that membership for explicit start, including ungrouped resources,
-	// unless they have an ExcludeFromSliceSelectionAnnotation. Structural children
-	// without their own memberships inherit their parent's memberships. Their own
-	// memberships override that default. Display relationships and references do
-	// not inherit membership or select dependencies. Valid slice names are inferred
-	// from membership unless explicitly defined in Aspire:Slices. Use the
-	// Aspire__Slice environment variable or dotnet run -- Aspire:Slice=catalog to
-	// select a slice. No selection preserves normal startup, and publishing is
-	// unaffected. Selection does not change lifecycle commands. Unselected
-	// resources can be started later from the dashboard or resource commands.
-	//
-	// Parameters:
-	//   - sliceNames: The case-insensitive slice names.
-	//
-	// Returns: The resource builder.
+	// WithSlices adds a resource to one or more declared slices.
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithSlices(sliceNames []string) CSharpAppResource
+	WithSlices(slices []SliceHandle) CSharpAppResource
 
 	// WithStatus sets the resource status
 	WithStatus(status TestResourceStatus) CSharpAppResource
@@ -10567,8 +10531,8 @@ func (s *cSharpAppResource) WithSessionLifetime() CSharpAppResource {
 	return s
 }
 
-// WithSlices adds a resource to one or more slices.
-func (s *cSharpAppResource) WithSlices(sliceNames []string) CSharpAppResource {
+// WithSlices adds a resource to one or more declared slices.
+func (s *cSharpAppResource) WithSlices(slices []SliceHandle) CSharpAppResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -10576,10 +10540,10 @@ func (s *cSharpAppResource) WithSlices(sliceNames []string) CSharpAppResource {
 	reqArgs := map[string]any{
 		"builder": s.handle.ToJSON(),
 	}
-	if sliceNames != nil {
-		reqArgs["sliceNames"] = serializeValue(sliceNames)
+	if slices != nil {
+		reqArgs["slices"] = serializeValue(slices)
 	} else {
-		reqArgs["sliceNames"] = []any{}
+		reqArgs["slices"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSlices", reqArgs); err != nil {
 		s.setErr(err)
@@ -13143,31 +13107,13 @@ type ContainerRegistryResource interface {
 	// Returns: The resource builder.
 	WithSessionLifetime() ContainerRegistryResource
 
-	// WithSlices adds a resource to one or more slices.
-	//
-	// Repeated calls add membership rather than replacing it. Select one slice with
-	// the Aspire:Slice configuration setting. Selecting a slice marks resources
-	// without that membership for explicit start, including ungrouped resources,
-	// unless they have an ExcludeFromSliceSelectionAnnotation. Structural children
-	// without their own memberships inherit their parent's memberships. Their own
-	// memberships override that default. Display relationships and references do
-	// not inherit membership or select dependencies. Valid slice names are inferred
-	// from membership unless explicitly defined in Aspire:Slices. Use the
-	// Aspire__Slice environment variable or dotnet run -- Aspire:Slice=catalog to
-	// select a slice. No selection preserves normal startup, and publishing is
-	// unaffected. Selection does not change lifecycle commands. Unselected
-	// resources can be started later from the dashboard or resource commands.
-	//
-	// Parameters:
-	//   - sliceNames: The case-insensitive slice names.
-	//
-	// Returns: The resource builder.
+	// WithSlices adds a resource to one or more declared slices.
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithSlices(sliceNames []string) ContainerRegistryResource
+	WithSlices(slices []SliceHandle) ContainerRegistryResource
 
 	// WithStatus sets the resource status
 	WithStatus(status TestResourceStatus) ContainerRegistryResource
@@ -14537,8 +14483,8 @@ func (s *containerRegistryResource) WithSessionLifetime() ContainerRegistryResou
 	return s
 }
 
-// WithSlices adds a resource to one or more slices.
-func (s *containerRegistryResource) WithSlices(sliceNames []string) ContainerRegistryResource {
+// WithSlices adds a resource to one or more declared slices.
+func (s *containerRegistryResource) WithSlices(slices []SliceHandle) ContainerRegistryResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -14546,10 +14492,10 @@ func (s *containerRegistryResource) WithSlices(sliceNames []string) ContainerReg
 	reqArgs := map[string]any{
 		"builder": s.handle.ToJSON(),
 	}
-	if sliceNames != nil {
-		reqArgs["sliceNames"] = serializeValue(sliceNames)
+	if slices != nil {
+		reqArgs["slices"] = serializeValue(slices)
 	} else {
-		reqArgs["sliceNames"] = []any{}
+		reqArgs["slices"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSlices", reqArgs); err != nil {
 		s.setErr(err)
@@ -16021,31 +15967,13 @@ type ContainerResource interface {
 	// Returns: The resource builder.
 	WithSessionLifetime() ContainerResource
 
-	// WithSlices adds a resource to one or more slices.
-	//
-	// Repeated calls add membership rather than replacing it. Select one slice with
-	// the Aspire:Slice configuration setting. Selecting a slice marks resources
-	// without that membership for explicit start, including ungrouped resources,
-	// unless they have an ExcludeFromSliceSelectionAnnotation. Structural children
-	// without their own memberships inherit their parent's memberships. Their own
-	// memberships override that default. Display relationships and references do
-	// not inherit membership or select dependencies. Valid slice names are inferred
-	// from membership unless explicitly defined in Aspire:Slices. Use the
-	// Aspire__Slice environment variable or dotnet run -- Aspire:Slice=catalog to
-	// select a slice. No selection preserves normal startup, and publishing is
-	// unaffected. Selection does not change lifecycle commands. Unselected
-	// resources can be started later from the dashboard or resource commands.
-	//
-	// Parameters:
-	//   - sliceNames: The case-insensitive slice names.
-	//
-	// Returns: The resource builder.
+	// WithSlices adds a resource to one or more declared slices.
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithSlices(sliceNames []string) ContainerResource
+	WithSlices(slices []SliceHandle) ContainerResource
 
 	// WithStatus sets the resource status
 	WithStatus(status TestResourceStatus) ContainerResource
@@ -18886,8 +18814,8 @@ func (s *containerResource) WithSessionLifetime() ContainerResource {
 	return s
 }
 
-// WithSlices adds a resource to one or more slices.
-func (s *containerResource) WithSlices(sliceNames []string) ContainerResource {
+// WithSlices adds a resource to one or more declared slices.
+func (s *containerResource) WithSlices(slices []SliceHandle) ContainerResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -18895,10 +18823,10 @@ func (s *containerResource) WithSlices(sliceNames []string) ContainerResource {
 	reqArgs := map[string]any{
 		"builder": s.handle.ToJSON(),
 	}
-	if sliceNames != nil {
-		reqArgs["sliceNames"] = serializeValue(sliceNames)
+	if slices != nil {
+		reqArgs["slices"] = serializeValue(slices)
 	} else {
-		reqArgs["sliceNames"] = []any{}
+		reqArgs["slices"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSlices", reqArgs); err != nil {
 		s.setErr(err)
@@ -19487,6 +19415,19 @@ type DistributedApplicationBuilder interface {
 	// Deprecated: Use addDotnetProject(name, path) from the Aspire.Hosting.Dotnet
 	// package instead.
 	AddProject(name string, projectPath string, options ...AddProjectOption) ProjectResource
+
+	// AddSlice declares a named slice for a polyglot AppHost.
+	//
+	// Parameters:
+	//   - name: The case-insensitive slice name.
+	//
+	// Returns: A handle for configuring slice metadata and assigning members.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	AddSlice(name string) SliceHandle
 
 	// AddTestRedis adds a test Redis resource from ATS documentation.
 	//
@@ -20196,6 +20137,28 @@ func (s *distributedApplicationBuilder) AddProject(name string, projectPath stri
 		return &projectResource{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
 	}
 	return &projectResource{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
+}
+
+// AddSlice declares a named slice for a polyglot AppHost.
+func (s *distributedApplicationBuilder) AddSlice(name string) SliceHandle {
+	if err := s.resourceBuilderBase.Err(); err != nil {
+		return &sliceHandle{resourceBuilderBase: newPropagatedErroredResourceBuilder(err, s.client)}
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["name"] = serializeValue(name)
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting/addSlice", reqArgs)
+	if err != nil {
+		return &sliceHandle{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+	}
+	href, ok := result.(handleReference)
+	if !ok {
+		err := fmt.Errorf("aspire: Aspire.Hosting/addSlice returned unexpected type %T", result)
+		return &sliceHandle{resourceBuilderBase: newErroredResourceBuilder(err, s.client)}
+	}
+	return &sliceHandle{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
 }
 
 // AddTestRedis adds a test Redis resource from ATS documentation.
@@ -22705,31 +22668,13 @@ type DotnetToolResource interface {
 	// Returns: The resource builder.
 	WithSessionLifetime() DotnetToolResource
 
-	// WithSlices adds a resource to one or more slices.
-	//
-	// Repeated calls add membership rather than replacing it. Select one slice with
-	// the Aspire:Slice configuration setting. Selecting a slice marks resources
-	// without that membership for explicit start, including ungrouped resources,
-	// unless they have an ExcludeFromSliceSelectionAnnotation. Structural children
-	// without their own memberships inherit their parent's memberships. Their own
-	// memberships override that default. Display relationships and references do
-	// not inherit membership or select dependencies. Valid slice names are inferred
-	// from membership unless explicitly defined in Aspire:Slices. Use the
-	// Aspire__Slice environment variable or dotnet run -- Aspire:Slice=catalog to
-	// select a slice. No selection preserves normal startup, and publishing is
-	// unaffected. Selection does not change lifecycle commands. Unselected
-	// resources can be started later from the dashboard or resource commands.
-	//
-	// Parameters:
-	//   - sliceNames: The case-insensitive slice names.
-	//
-	// Returns: The resource builder.
+	// WithSlices adds a resource to one or more declared slices.
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithSlices(sliceNames []string) DotnetToolResource
+	WithSlices(slices []SliceHandle) DotnetToolResource
 
 	// WithStatus sets the resource status
 	WithStatus(status TestResourceStatus) DotnetToolResource
@@ -25223,8 +25168,8 @@ func (s *dotnetToolResource) WithSessionLifetime() DotnetToolResource {
 	return s
 }
 
-// WithSlices adds a resource to one or more slices.
-func (s *dotnetToolResource) WithSlices(sliceNames []string) DotnetToolResource {
+// WithSlices adds a resource to one or more declared slices.
+func (s *dotnetToolResource) WithSlices(slices []SliceHandle) DotnetToolResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -25232,10 +25177,10 @@ func (s *dotnetToolResource) WithSlices(sliceNames []string) DotnetToolResource 
 	reqArgs := map[string]any{
 		"builder": s.handle.ToJSON(),
 	}
-	if sliceNames != nil {
-		reqArgs["sliceNames"] = serializeValue(sliceNames)
+	if slices != nil {
+		reqArgs["slices"] = serializeValue(slices)
 	} else {
-		reqArgs["sliceNames"] = []any{}
+		reqArgs["slices"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSlices", reqArgs); err != nil {
 		s.setErr(err)
@@ -28144,31 +28089,13 @@ type ExecutableResource interface {
 	// Returns: The resource builder.
 	WithSessionLifetime() ExecutableResource
 
-	// WithSlices adds a resource to one or more slices.
-	//
-	// Repeated calls add membership rather than replacing it. Select one slice with
-	// the Aspire:Slice configuration setting. Selecting a slice marks resources
-	// without that membership for explicit start, including ungrouped resources,
-	// unless they have an ExcludeFromSliceSelectionAnnotation. Structural children
-	// without their own memberships inherit their parent's memberships. Their own
-	// memberships override that default. Display relationships and references do
-	// not inherit membership or select dependencies. Valid slice names are inferred
-	// from membership unless explicitly defined in Aspire:Slices. Use the
-	// Aspire__Slice environment variable or dotnet run -- Aspire:Slice=catalog to
-	// select a slice. No selection preserves normal startup, and publishing is
-	// unaffected. Selection does not change lifecycle commands. Unselected
-	// resources can be started later from the dashboard or resource commands.
-	//
-	// Parameters:
-	//   - sliceNames: The case-insensitive slice names.
-	//
-	// Returns: The resource builder.
+	// WithSlices adds a resource to one or more declared slices.
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithSlices(sliceNames []string) ExecutableResource
+	WithSlices(slices []SliceHandle) ExecutableResource
 
 	// WithStatus sets the resource status
 	WithStatus(status TestResourceStatus) ExecutableResource
@@ -30589,8 +30516,8 @@ func (s *executableResource) WithSessionLifetime() ExecutableResource {
 	return s
 }
 
-// WithSlices adds a resource to one or more slices.
-func (s *executableResource) WithSlices(sliceNames []string) ExecutableResource {
+// WithSlices adds a resource to one or more declared slices.
+func (s *executableResource) WithSlices(slices []SliceHandle) ExecutableResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -30598,10 +30525,10 @@ func (s *executableResource) WithSlices(sliceNames []string) ExecutableResource 
 	reqArgs := map[string]any{
 		"builder": s.handle.ToJSON(),
 	}
-	if sliceNames != nil {
-		reqArgs["sliceNames"] = serializeValue(sliceNames)
+	if slices != nil {
+		reqArgs["slices"] = serializeValue(slices)
 	} else {
-		reqArgs["sliceNames"] = []any{}
+		reqArgs["slices"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSlices", reqArgs); err != nil {
 		s.setErr(err)
@@ -31866,31 +31793,13 @@ type ExternalServiceResource interface {
 	// Returns: The resource builder.
 	WithSessionLifetime() ExternalServiceResource
 
-	// WithSlices adds a resource to one or more slices.
-	//
-	// Repeated calls add membership rather than replacing it. Select one slice with
-	// the Aspire:Slice configuration setting. Selecting a slice marks resources
-	// without that membership for explicit start, including ungrouped resources,
-	// unless they have an ExcludeFromSliceSelectionAnnotation. Structural children
-	// without their own memberships inherit their parent's memberships. Their own
-	// memberships override that default. Display relationships and references do
-	// not inherit membership or select dependencies. Valid slice names are inferred
-	// from membership unless explicitly defined in Aspire:Slices. Use the
-	// Aspire__Slice environment variable or dotnet run -- Aspire:Slice=catalog to
-	// select a slice. No selection preserves normal startup, and publishing is
-	// unaffected. Selection does not change lifecycle commands. Unselected
-	// resources can be started later from the dashboard or resource commands.
-	//
-	// Parameters:
-	//   - sliceNames: The case-insensitive slice names.
-	//
-	// Returns: The resource builder.
+	// WithSlices adds a resource to one or more declared slices.
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithSlices(sliceNames []string) ExternalServiceResource
+	WithSlices(slices []SliceHandle) ExternalServiceResource
 
 	// WithStatus sets the resource status
 	WithStatus(status TestResourceStatus) ExternalServiceResource
@@ -33287,8 +33196,8 @@ func (s *externalServiceResource) WithSessionLifetime() ExternalServiceResource 
 	return s
 }
 
-// WithSlices adds a resource to one or more slices.
-func (s *externalServiceResource) WithSlices(sliceNames []string) ExternalServiceResource {
+// WithSlices adds a resource to one or more declared slices.
+func (s *externalServiceResource) WithSlices(slices []SliceHandle) ExternalServiceResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -33296,10 +33205,10 @@ func (s *externalServiceResource) WithSlices(sliceNames []string) ExternalServic
 	reqArgs := map[string]any{
 		"builder": s.handle.ToJSON(),
 	}
-	if sliceNames != nil {
-		reqArgs["sliceNames"] = serializeValue(sliceNames)
+	if slices != nil {
+		reqArgs["slices"] = serializeValue(slices)
 	} else {
-		reqArgs["sliceNames"] = []any{}
+		reqArgs["slices"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSlices", reqArgs); err != nil {
 		s.setErr(err)
@@ -36783,31 +36692,13 @@ type ParameterResource interface {
 	// Returns: The resource builder.
 	WithSessionLifetime() ParameterResource
 
-	// WithSlices adds a resource to one or more slices.
-	//
-	// Repeated calls add membership rather than replacing it. Select one slice with
-	// the Aspire:Slice configuration setting. Selecting a slice marks resources
-	// without that membership for explicit start, including ungrouped resources,
-	// unless they have an ExcludeFromSliceSelectionAnnotation. Structural children
-	// without their own memberships inherit their parent's memberships. Their own
-	// memberships override that default. Display relationships and references do
-	// not inherit membership or select dependencies. Valid slice names are inferred
-	// from membership unless explicitly defined in Aspire:Slices. Use the
-	// Aspire__Slice environment variable or dotnet run -- Aspire:Slice=catalog to
-	// select a slice. No selection preserves normal startup, and publishing is
-	// unaffected. Selection does not change lifecycle commands. Unselected
-	// resources can be started later from the dashboard or resource commands.
-	//
-	// Parameters:
-	//   - sliceNames: The case-insensitive slice names.
-	//
-	// Returns: The resource builder.
+	// WithSlices adds a resource to one or more declared slices.
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithSlices(sliceNames []string) ParameterResource
+	WithSlices(slices []SliceHandle) ParameterResource
 
 	// WithStatus sets the resource status
 	WithStatus(status TestResourceStatus) ParameterResource
@@ -38302,8 +38193,8 @@ func (s *parameterResource) WithSessionLifetime() ParameterResource {
 	return s
 }
 
-// WithSlices adds a resource to one or more slices.
-func (s *parameterResource) WithSlices(sliceNames []string) ParameterResource {
+// WithSlices adds a resource to one or more declared slices.
+func (s *parameterResource) WithSlices(slices []SliceHandle) ParameterResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -38311,10 +38202,10 @@ func (s *parameterResource) WithSlices(sliceNames []string) ParameterResource {
 	reqArgs := map[string]any{
 		"builder": s.handle.ToJSON(),
 	}
-	if sliceNames != nil {
-		reqArgs["sliceNames"] = serializeValue(sliceNames)
+	if slices != nil {
+		reqArgs["slices"] = serializeValue(slices)
 	} else {
-		reqArgs["sliceNames"] = []any{}
+		reqArgs["slices"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSlices", reqArgs); err != nil {
 		s.setErr(err)
@@ -40533,31 +40424,13 @@ type ProjectResource interface {
 	// Returns: The resource builder.
 	WithSessionLifetime() ProjectResource
 
-	// WithSlices adds a resource to one or more slices.
-	//
-	// Repeated calls add membership rather than replacing it. Select one slice with
-	// the Aspire:Slice configuration setting. Selecting a slice marks resources
-	// without that membership for explicit start, including ungrouped resources,
-	// unless they have an ExcludeFromSliceSelectionAnnotation. Structural children
-	// without their own memberships inherit their parent's memberships. Their own
-	// memberships override that default. Display relationships and references do
-	// not inherit membership or select dependencies. Valid slice names are inferred
-	// from membership unless explicitly defined in Aspire:Slices. Use the
-	// Aspire__Slice environment variable or dotnet run -- Aspire:Slice=catalog to
-	// select a slice. No selection preserves normal startup, and publishing is
-	// unaffected. Selection does not change lifecycle commands. Unselected
-	// resources can be started later from the dashboard or resource commands.
-	//
-	// Parameters:
-	//   - sliceNames: The case-insensitive slice names.
-	//
-	// Returns: The resource builder.
+	// WithSlices adds a resource to one or more declared slices.
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithSlices(sliceNames []string) ProjectResource
+	WithSlices(slices []SliceHandle) ProjectResource
 
 	// WithStatus sets the resource status
 	WithStatus(status TestResourceStatus) ProjectResource
@@ -43015,8 +42888,8 @@ func (s *projectResource) WithSessionLifetime() ProjectResource {
 	return s
 }
 
-// WithSlices adds a resource to one or more slices.
-func (s *projectResource) WithSlices(sliceNames []string) ProjectResource {
+// WithSlices adds a resource to one or more declared slices.
+func (s *projectResource) WithSlices(slices []SliceHandle) ProjectResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -43024,10 +42897,10 @@ func (s *projectResource) WithSlices(sliceNames []string) ProjectResource {
 	reqArgs := map[string]any{
 		"builder": s.handle.ToJSON(),
 	}
-	if sliceNames != nil {
-		reqArgs["sliceNames"] = serializeValue(sliceNames)
+	if slices != nil {
+		reqArgs["slices"] = serializeValue(slices)
 	} else {
-		reqArgs["sliceNames"] = []any{}
+		reqArgs["slices"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSlices", reqArgs); err != nil {
 		s.setErr(err)
@@ -45702,6 +45575,307 @@ func (s *serviceProvider) GetUserSecretsManager() UserSecretsManager {
 	return &userSecretsManager{resourceBuilderBase: newResourceBuilderBase(href.getHandle(), s.client)}
 }
 
+// SliceHandle represents a declared named slice.
+type SliceHandle interface {
+	handleReference
+
+	// Description gets the description.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	Description() (*string, error)
+
+	// DisplayName gets the display name.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	DisplayName() (*string, error)
+
+	// Id gets the stable identifier for the slice.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	Id() (string, error)
+
+	// Name gets the slice name.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	Name() (string, error)
+
+	// SetDescription sets the description.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	SetDescription(value *string) SliceHandle
+
+	// SetDisplayName sets the display name.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	SetDisplayName(value *string) SliceHandle
+
+	// SetTags sets the tags associated with the slice.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	SetTags(value []string) SliceHandle
+
+	// Tags gets the tags associated with the slice.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	Tags() ([]string, error)
+
+	// WithDescription sets the description.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithDescription(description string) SliceHandle
+
+	// WithDisplayName sets the display name.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithDisplayName(displayName string) SliceHandle
+
+	// WithTags sets the tags associated with the slice.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	WithTags(tags []string) SliceHandle
+
+	// Err returns the first error recorded on this wrapper, or nil if the wrapper
+	// resolved successfully and no chained operation has failed.
+	Err() error
+}
+
+// sliceHandle is the unexported impl of SliceHandle.
+type sliceHandle struct {
+	*resourceBuilderBase
+}
+
+// newSliceHandleFromHandle wraps an existing handle as SliceHandle.
+func newSliceHandleFromHandle(h *handle, c *client) SliceHandle {
+	return &sliceHandle{resourceBuilderBase: newResourceBuilderBase(h, c)}
+}
+
+// Description gets the description.
+func (s *sliceHandle) Description() (*string, error) {
+	if err := s.Err(); err != nil {
+		var zero *string
+		return zero, err
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/SliceHandle.description", reqArgs)
+	if err != nil {
+		var zero *string
+		return zero, err
+	}
+	return decodeAs[*string](result)
+}
+
+// DisplayName gets the display name.
+func (s *sliceHandle) DisplayName() (*string, error) {
+	if err := s.Err(); err != nil {
+		var zero *string
+		return zero, err
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/SliceHandle.displayName", reqArgs)
+	if err != nil {
+		var zero *string
+		return zero, err
+	}
+	return decodeAs[*string](result)
+}
+
+// Id gets the stable identifier for the slice.
+func (s *sliceHandle) Id() (string, error) {
+	if err := s.Err(); err != nil {
+		var zero string
+		return zero, err
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/SliceHandle.id", reqArgs)
+	if err != nil {
+		var zero string
+		return zero, err
+	}
+	return decodeAs[string](result)
+}
+
+// Name gets the slice name.
+func (s *sliceHandle) Name() (string, error) {
+	if err := s.Err(); err != nil {
+		var zero string
+		return zero, err
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/SliceHandle.name", reqArgs)
+	if err != nil {
+		var zero string
+		return zero, err
+	}
+	return decodeAs[string](result)
+}
+
+// SetDescription sets the description.
+func (s *sliceHandle) SetDescription(value *string) SliceHandle {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	reqArgs["value"] = serializeValue(value)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/SliceHandle.setDescription", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// SetDisplayName sets the display name.
+func (s *sliceHandle) SetDisplayName(value *string) SliceHandle {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	reqArgs["value"] = serializeValue(value)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/SliceHandle.setDisplayName", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// SetTags sets the tags associated with the slice.
+func (s *sliceHandle) SetTags(value []string) SliceHandle {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	if value != nil {
+		reqArgs["value"] = serializeValue(value)
+	} else {
+		reqArgs["value"] = []any{}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/SliceHandle.setTags", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// Tags gets the tags associated with the slice.
+func (s *sliceHandle) Tags() ([]string, error) {
+	if err := s.Err(); err != nil {
+		var zero []string
+		return zero, err
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/SliceHandle.tags", reqArgs)
+	if err != nil {
+		var zero []string
+		return zero, err
+	}
+	return decodeAs[[]string](result)
+}
+
+// WithDescription sets the description.
+func (s *sliceHandle) WithDescription(description string) SliceHandle {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	reqArgs["description"] = serializeValue(description)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/SliceHandle.withDescription", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithDisplayName sets the display name.
+func (s *sliceHandle) WithDisplayName(displayName string) SliceHandle {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	reqArgs["displayName"] = serializeValue(displayName)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/SliceHandle.withDisplayName", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithTags sets the tags associated with the slice.
+func (s *sliceHandle) WithTags(tags []string) SliceHandle {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"context": s.handle.ToJSON(),
+	}
+	if tags != nil {
+		reqArgs["tags"] = serializeValue(tags)
+	} else {
+		reqArgs["tags"] = []any{}
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/SliceHandle.withTags", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
 // TestCallbackContext - Test callback context for WithCustomCallback. Also used
 // to verify [AspireExport(ExposeProperties = true)] scanning.
 type TestCallbackContext interface {
@@ -47087,31 +47261,13 @@ type TestDatabaseResource interface {
 	// Returns: The resource builder.
 	WithSessionLifetime() TestDatabaseResource
 
-	// WithSlices adds a resource to one or more slices.
-	//
-	// Repeated calls add membership rather than replacing it. Select one slice with
-	// the Aspire:Slice configuration setting. Selecting a slice marks resources
-	// without that membership for explicit start, including ungrouped resources,
-	// unless they have an ExcludeFromSliceSelectionAnnotation. Structural children
-	// without their own memberships inherit their parent's memberships. Their own
-	// memberships override that default. Display relationships and references do
-	// not inherit membership or select dependencies. Valid slice names are inferred
-	// from membership unless explicitly defined in Aspire:Slices. Use the
-	// Aspire__Slice environment variable or dotnet run -- Aspire:Slice=catalog to
-	// select a slice. No selection preserves normal startup, and publishing is
-	// unaffected. Selection does not change lifecycle commands. Unselected
-	// resources can be started later from the dashboard or resource commands.
-	//
-	// Parameters:
-	//   - sliceNames: The case-insensitive slice names.
-	//
-	// Returns: The resource builder.
+	// WithSlices adds a resource to one or more declared slices.
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithSlices(sliceNames []string) TestDatabaseResource
+	WithSlices(slices []SliceHandle) TestDatabaseResource
 
 	// WithStatus sets the resource status
 	WithStatus(status TestResourceStatus) TestDatabaseResource
@@ -49952,8 +50108,8 @@ func (s *testDatabaseResource) WithSessionLifetime() TestDatabaseResource {
 	return s
 }
 
-// WithSlices adds a resource to one or more slices.
-func (s *testDatabaseResource) WithSlices(sliceNames []string) TestDatabaseResource {
+// WithSlices adds a resource to one or more declared slices.
+func (s *testDatabaseResource) WithSlices(slices []SliceHandle) TestDatabaseResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -49961,10 +50117,10 @@ func (s *testDatabaseResource) WithSlices(sliceNames []string) TestDatabaseResou
 	reqArgs := map[string]any{
 		"builder": s.handle.ToJSON(),
 	}
-	if sliceNames != nil {
-		reqArgs["sliceNames"] = serializeValue(sliceNames)
+	if slices != nil {
+		reqArgs["slices"] = serializeValue(slices)
 	} else {
-		reqArgs["sliceNames"] = []any{}
+		reqArgs["slices"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSlices", reqArgs); err != nil {
 		s.setErr(err)
@@ -51898,31 +52054,13 @@ type TestRedisResource interface {
 	// Returns: The resource builder.
 	WithSessionLifetime() TestRedisResource
 
-	// WithSlices adds a resource to one or more slices.
-	//
-	// Repeated calls add membership rather than replacing it. Select one slice with
-	// the Aspire:Slice configuration setting. Selecting a slice marks resources
-	// without that membership for explicit start, including ungrouped resources,
-	// unless they have an ExcludeFromSliceSelectionAnnotation. Structural children
-	// without their own memberships inherit their parent's memberships. Their own
-	// memberships override that default. Display relationships and references do
-	// not inherit membership or select dependencies. Valid slice names are inferred
-	// from membership unless explicitly defined in Aspire:Slices. Use the
-	// Aspire__Slice environment variable or dotnet run -- Aspire:Slice=catalog to
-	// select a slice. No selection preserves normal startup, and publishing is
-	// unaffected. Selection does not change lifecycle commands. Unselected
-	// resources can be started later from the dashboard or resource commands.
-	//
-	// Parameters:
-	//   - sliceNames: The case-insensitive slice names.
-	//
-	// Returns: The resource builder.
+	// WithSlices adds a resource to one or more declared slices.
 	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
-	WithSlices(sliceNames []string) TestRedisResource
+	WithSlices(slices []SliceHandle) TestRedisResource
 
 	// WithStatus sets the resource status
 	WithStatus(status TestResourceStatus) TestRedisResource
@@ -55283,8 +55421,8 @@ func (s *testRedisResource) WithSessionLifetime() TestRedisResource {
 	return s
 }
 
-// WithSlices adds a resource to one or more slices.
-func (s *testRedisResource) WithSlices(sliceNames []string) TestRedisResource {
+// WithSlices adds a resource to one or more declared slices.
+func (s *testRedisResource) WithSlices(slices []SliceHandle) TestRedisResource {
 	if s.Err() != nil {
 		return s
 	}
@@ -55292,10 +55430,10 @@ func (s *testRedisResource) WithSlices(sliceNames []string) TestRedisResource {
 	reqArgs := map[string]any{
 		"builder": s.handle.ToJSON(),
 	}
-	if sliceNames != nil {
-		reqArgs["sliceNames"] = serializeValue(sliceNames)
+	if slices != nil {
+		reqArgs["slices"] = serializeValue(slices)
 	} else {
-		reqArgs["sliceNames"] = []any{}
+		reqArgs["slices"] = []any{}
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withSlices", reqArgs); err != nil {
 		s.setErr(err)
@@ -61607,6 +61745,9 @@ func registerWrappers(c *client) {
 	})
 	c.registerHandleWrapper("System.ComponentModel/System.IServiceProvider", func(h *handle, c *client) any {
 		return newServiceProviderFromHandle(h, c)
+	})
+	c.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.SliceHandle", func(h *handle, c *client) any {
+		return newSliceHandleFromHandle(h, c)
 	})
 	c.registerHandleWrapper("Aspire.Hosting.CodeGeneration.Go.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCallbackContext", func(h *handle, c *client) any {
 		return newTestCallbackContextFromHandle(h, c)
