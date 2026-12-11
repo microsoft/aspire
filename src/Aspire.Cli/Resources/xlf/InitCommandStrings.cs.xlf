@@ -99,7 +99,7 @@
       </trans-unit>
       <trans-unit id="LanguageNotEnabled">
         <source>The '{0}' language is experimental and not enabled. Run 'aspire config set features.{1} true' to enable it.</source>
-        <target state="new">The '{0}' language is experimental and not enabled. Run 'aspire config set features.{1} true' to enable it.</target>
+        <target state="translated">Jazyk {0} je experimentální a není povolený. Pokud ho chcete povolit, spusťte příkaz aspire config set features.{1} true.</target>
         <note>{0} is the language provided by the user, {1} is the feature flag name. Do not translate the command.</note>
       </trans-unit>
       <trans-unit id="LanguageOptionDescription">
@@ -139,7 +139,7 @@
       </trans-unit>
       <trans-unit id="UnknownLanguage">
         <source>Unknown language '{0}'. Supported languages: {1}.</source>
-        <target state="new">Unknown language '{0}'. Supported languages: {1}.</target>
+        <target state="translated">Neznámý jazyk {0}. Podporované jazyky: {1}.</target>
         <note>{0} is the language provided by the user, {1} is a comma-separated list of supported language IDs.</note>
       </trans-unit>
     </body>

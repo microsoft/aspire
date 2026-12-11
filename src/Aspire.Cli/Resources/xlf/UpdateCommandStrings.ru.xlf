@@ -4,7 +4,7 @@
     <body>
       <trans-unit id="AddedFeedFormat">
         <source>Add: {0}</source>
-        <target state="new">Add: {0}</target>
+        <target state="translated">Добавить: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="AnalyzeAppHost">
@@ -74,12 +74,12 @@
       </trans-unit>
       <trans-unit id="CommandFailedWithExitCodeAndOutputFormat">
         <source>Command '{0}' failed with exit code {1}:</source>
-        <target state="new">Command '{0}' failed with exit code {1}:</target>
+        <target state="translated">Команда "{0}" завершилась сбоем с кодом выхода {1}:</target>
         <note>{0} is the command line that was run. {1} is the process exit code. The command's own output follows on indented lines.</note>
       </trans-unit>
       <trans-unit id="CommandFailedWithExitCodeFormat">
         <source>Command '{0}' failed with exit code {1}.</source>
-        <target state="new">Command '{0}' failed with exit code {1}.</target>
+        <target state="translated">Команда "{0}" завершилась сбоем с кодом выхода {1}.</target>
         <note>{0} is the command line that was run. {1} is the process exit code.</note>
       </trans-unit>
       <trans-unit id="ConditionalSdkEvaluationRequiredFormat">
@@ -221,17 +221,17 @@
       </trans-unit>
       <trans-unit id="FallbackParsingWarning">
         <source>Note: Update plan generated using fallback parsing because MSBuild could not evaluate the AppHost project. Dependency analysis may have reduced accuracy.</source>
-        <target state="new">Note: Update plan generated using fallback parsing because MSBuild could not evaluate the AppHost project. Dependency analysis may have reduced accuracy.</target>
+        <target state="translated">Примечание: план обновления создан с помощью резервного разбора, поскольку MSBuild не смог оценить проект AppHost. Точность анализа зависимостей может быть снижена.</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingAddedFormat">
         <source>   Mapping: {0} (add)</source>
-        <target state="new">   Mapping: {0} (add)</target>
+        <target state="translated">   Сопоставление: {0} (добавить)</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingRemovedFormat">
         <source>   Mapping: {0} (remove)</source>
-        <target state="new">   Mapping: {0} (remove)</target>
+        <target state="translated">   Сопоставление: {0} (удалить)</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingRetainedFormat">
@@ -376,7 +376,7 @@
       </trans-unit>
       <trans-unit id="RemovedFeedFormat">
         <source>Remove: {0}</source>
-        <target state="new">Remove: {0}</target>
+        <target state="translated">Удалить: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="RemovedObsoleteAppHostPackage">
@@ -386,7 +386,7 @@
       </trans-unit>
       <trans-unit id="RepositoryToolVersionChangeFormat">
         <source>{0}: {1} {2} to {3}</source>
-        <target state="new">{0}: {1} {2} to {3}</target>
+        <target state="translated">{0}: {1} {2} на {3}</target>
         <note>{0} = manifest path, {1} = package ID, {2} = current version, {3} = new version.</note>
       </trans-unit>
       <trans-unit id="RepositoryToolsUpToDate">
@@ -401,12 +401,12 @@
       </trans-unit>
       <trans-unit id="RestoreRepositoryDotNetToolFormat">
         <source>Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</source>
-        <target state="new">Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</target>
+        <target state="translated">Запустите '{0}' в репозитории, чтобы использовать обновленный инструмент .NET. Убедитесь, что конфигурация NuGet включает веб-канал выбранного канала.</target>
         <note>{0} = the invariant command "dotnet tool restore".</note>
       </trans-unit>
       <trans-unit id="RestoreRepositoryNpmToolFormat">
         <source>Lockfiles were not changed. Run your package manager's install command (for example, '{0}') to refresh the lockfile and use the updated npm tool.</source>
-        <target state="new">Lockfiles were not changed. Run your package manager's install command (for example, '{0}') to refresh the lockfile and use the updated npm tool.</target>
+        <target state="translated">Файлы блокировки не изменены. Выполните команду установки своего диспетчера пакетов, например "{0}", чтобы обновить файлы блокировки и использовать обновленный инструмент npm.</target>
         <note>{0} = the invariant command "npm install".</note>
       </trans-unit>
       <trans-unit id="RestoringPackagesAfterUpdate">
@@ -416,7 +416,7 @@
       </trans-unit>
       <trans-unit id="RetainedFeedFormat">
         <source>Keep: {0}</source>
-        <target state="new">Keep: {0}</target>
+        <target state="translated">Сохранить: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="SdkVersionUnknownPlaceholder">

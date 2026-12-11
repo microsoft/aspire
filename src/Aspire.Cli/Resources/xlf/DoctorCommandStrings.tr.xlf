@@ -64,12 +64,12 @@
       </trans-unit>
       <trans-unit id="CliVersionNpmIncompleteOutputDetailsFormat">
         <source>npm returned incomplete or oversized output while resolving {0} (limit: {1} characters).</source>
-        <target state="new">npm returned incomplete or oversized output while resolving {0} (limit: {1} characters).</target>
+        <target state="translated">NPM, {0} çözümlenirken tamamlanmamış veya aşırı büyük boyutlu çıkış döndürdü (sınır: {1} karakter).</target>
         <note>{0} is an npm package specifier. {1} is the maximum number of output characters.</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmInvalidVersionDetailsFormat">
         <source>npm returned an invalid version while resolving {0}; expected one version line but received {1}.</source>
-        <target state="new">npm returned an invalid version while resolving {0}; expected one version line but received {1}.</target>
+        <target state="translated">npm {0} çözümlenirken geçersiz bir sürüm döndürdü; Bir sürüm satırı bekleniyordu ancak {1} alındı.</target>
         <note>{0} is an npm package specifier. {1} is the number of non-empty output lines.</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmNotFoundDetails">

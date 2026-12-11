@@ -54,32 +54,32 @@
       </trans-unit>
       <trans-unit id="CliVersionNpmExecutionFailedDetailsFormat">
         <source>Could not run npm while resolving {0}.</source>
-        <target state="new">Could not run npm while resolving {0}.</target>
+        <target state="translated">Při zjišťování verze balíčku {0} se nepodařilo spustit nástroj npm.</target>
         <note>{0} is an npm package specifier (e.g., "@microsoft/aspire-cli@latest").</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmExitedDetailsFormat">
         <source>npm exited with code {0} while resolving {1}.</source>
-        <target state="new">npm exited with code {0} while resolving {1}.</target>
+        <target state="translated">Nástroj npm se ukončil s kódem {0} při zjišťování verze balíčku {1}.</target>
         <note>{0} is the npm process exit code. {1} is an npm package specifier.</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmIncompleteOutputDetailsFormat">
         <source>npm returned incomplete or oversized output while resolving {0} (limit: {1} characters).</source>
-        <target state="new">npm returned incomplete or oversized output while resolving {0} (limit: {1} characters).</target>
+        <target state="translated">NPM vrátil při překladu {0} neúplný nebo nadměrně velký výstup (limit: {1} znaků).</target>
         <note>{0} is an npm package specifier. {1} is the maximum number of output characters.</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmInvalidVersionDetailsFormat">
         <source>npm returned an invalid version while resolving {0}; expected one version line but received {1}.</source>
-        <target state="new">npm returned an invalid version while resolving {0}; expected one version line but received {1}.</target>
+        <target state="translated">Při zjišťování verze balíčku {0} vrátil nástroj npm neplatnou verzi. Očekával se jeden řádek s verzí, ale počet přijatých řádků byl {1}.</target>
         <note>{0} is an npm package specifier. {1} is the number of non-empty output lines.</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmNotFoundDetails">
         <source>npm is not installed or not found in PATH.</source>
-        <target state="new">npm is not installed or not found in PATH.</target>
+        <target state="translated">Nástroj npm není nainstalovaný nebo se ho nepodařilo najít v cestě určené proměnnou PATH.</target>
         <note>PATH is the environment variable name.</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmTimedOutDetailsFormat">
         <source>Timed out after {0} seconds while resolving {1} through npm.</source>
-        <target state="new">Timed out after {0} seconds while resolving {1} through npm.</target>
+        <target state="translated">Po {0} sekundách vypršel časový limit při překladu {1} pomocí npm.</target>
         <note>{0} is the timeout in seconds. {1} is an npm package specifier.</note>
       </trans-unit>
       <trans-unit id="CliVersionOutOfDateFixFormat">

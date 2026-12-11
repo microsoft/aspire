@@ -49,7 +49,7 @@
       </trans-unit>
       <trans-unit id="DashboardConnectionLost">
         <source>The connection to the dashboard was lost. The dashboard might have stopped or restarted, or it might have failed while reading telemetry. Check the dashboard logs for details.</source>
-        <target state="new">The connection to the dashboard was lost. The dashboard might have stopped or restarted, or it might have failed while reading telemetry. Check the dashboard logs for details.</target>
+        <target state="translated">Se perdió la conexión con el panel. Es posible que el panel se haya detenido o reiniciado, o que se haya producido un error al leer la telemetría. Consulte los registros del panel para obtener más detalles.</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailed">
@@ -79,12 +79,12 @@
       </trans-unit>
       <trans-unit id="DashboardRequestTimedOut">
         <source>Could not fetch telemetry data from the dashboard. The request to '{0}' timed out.</source>
-        <target state="new">Could not fetch telemetry data from the dashboard. The request to '{0}' timed out.</target>
+        <target state="translated">No se pudieron capturar los datos de telemetría del panel. Se agotó el tiempo de espera de la solicitud para '{0}'.</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardRequestTimedOutHint">
         <source>Verify the dashboard is running and responsive.</source>
-        <target state="new">Verify the dashboard is running and responsive.</target>
+        <target state="translated">Compruebe que el panel se está ejecutando y responde correctamente.</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardUrlAndAppHostExclusive">

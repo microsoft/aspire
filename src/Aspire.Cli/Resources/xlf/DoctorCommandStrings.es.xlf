@@ -69,7 +69,7 @@
       </trans-unit>
       <trans-unit id="CliVersionNpmInvalidVersionDetailsFormat">
         <source>npm returned an invalid version while resolving {0}; expected one version line but received {1}.</source>
-        <target state="new">npm returned an invalid version while resolving {0}; expected one version line but received {1}.</target>
+        <target state="translated">npm devolvió una versión no válida al resolver {0}; Se esperaba una línea de versión, pero se recibieron {1}.</target>
         <note>{0} is an npm package specifier. {1} is the number of non-empty output lines.</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmNotFoundDetails">
