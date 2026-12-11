@@ -1,12 +1,12 @@
 ﻿🔁 **CI Failure Analysis: Retrying Failed Jobs (retry 1 of 2)**
 
-**Summary**: ` Network timeout while restoring packages. `
+**Summary**: Network timeout while restoring packages\.
 
 <details>
 <summary><b>Failure details</b></summary>
 
 <details open>
-<summary>Error message</summary>
+<summary>Error message (1)</summary>
 
 - [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123):
 
@@ -15,14 +15,15 @@
 </details>
 
 <details>
-<summary>Failed job</summary>
+<summary>Failed job (1)</summary>
 
-- [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123) — ` Package restore timed out ` (transient-infra)
+- **Transient**: Package restore timed out
+  - [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)
 
 </details>
 
 <details>
-<summary>Occurrences</summary>
+<summary>Tracked cause (1)</summary>
 
 ` sample-cause `: Showing 2 most recent of 3 occurrences.
 
@@ -32,6 +33,8 @@
 | 2026-05-10 | [456](https://github.com/microsoft/aspire/actions/runs/456) | ` Tests / Windows ` | #100 |
 
 </details>
+
+🤖 *This analysis is AI-generated and may be inaccurate.*
 
 </details>
 

@@ -289,7 +289,10 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         // each listed error message but omits captured output.
         Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(comment), 1, 65000);
         Assert.Equal(10, comment.Split("Intermittent timeout ", StringSplitOptions.None).Length - 1);
-        Assert.Equal(10, comment.Split("Independent timeout evidence", StringSplitOptions.None).Length - 1);
+        // The shared reason is shown once above the tests it explains.
+        Assert.Equal(1, comment.Split("Independent timeout evidence", StringSplitOptions.None).Length - 1);
+        // Error messages and failed tests each list the first ten tests.
+        Assert.Equal([.. Enumerable.Range(1, 10), .. Enumerable.Range(1, 10)], ListedNumbers(comment, "Tests.Case"));
         Assert.Contains("Showing 10 of 11 error messages.", comment, StringComparison.Ordinal);
         Assert.Contains("Showing 10 of 11 failed tests.", comment, StringComparison.Ordinal);
         Assert.DoesNotContain("Standard Output", comment, StringComparison.Ordinal);
@@ -330,8 +333,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.Equal(
             [
                 "<summary><b>Failure details</b></summary>",
-                jobCount == 1 ? "<summary>Failed job</summary>" : $"<summary>Failed jobs ({Text(jobCount)})</summary>",
-                testCount == 1 ? "<summary>Failed test</summary>" : $"<summary>Failed tests ({Text(testCount)})</summary>",
+                jobCount == 1 ? "<summary>Failed job (1)</summary>" : $"<summary>Failed jobs ({Text(jobCount)})</summary>",
+                testCount == 1 ? "<summary>Failed test (1)</summary>" : $"<summary>Failed tests ({Text(testCount)})</summary>",
             ],
             comment.Split('\n').Where(line => line.StartsWith("<summary>", StringComparison.Ordinal)));
         Assert.Equal(["<details>", "<details open>", "<details>"], comment.Split('\n').Where(line => line.StartsWith("<details", StringComparison.Ordinal)));
@@ -396,17 +399,19 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
 
         Assert.Equal(10, comment.Split('\n').Count(line => line.StartsWith("[` tracked-cause-", StringComparison.Ordinal)));
         Assert.Contains("Showing 10 of 1000 tracked causes.", comment, StringComparison.Ordinal);
-        Assert.Contains("- [` Job 3 `](https://github.com/microsoft/aspire/actions/runs/123/job/3)", comment, StringComparison.Ordinal);
-        // Validation budgets for the occurrences section before issue links are resolved.
+        Assert.Contains("  - [` Job 3 `](https://github.com/microsoft/aspire/actions/runs/123/job/3)", comment, StringComparison.Ordinal);
+        // Validation budgets for the tracked-causes section before issue links are resolved.
         Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(minimal), 1, 65000);
-        Assert.Contains("<summary>Occurrences</summary>", minimal, StringComparison.Ordinal);
+        Assert.Contains("<summary>Tracked causes (1000)</summary>", minimal, StringComparison.Ordinal);
     }
 
-    // Matches list items rendered either as a plain code span or as a linked job:
-    //   - ` Tests.Case7 ` in job [` Job 1 `](https://github.com/.../job/1) (code-issue)
-    //   - [` Job 7 `](https://github.com/.../job/7) — ` reason ` (code-issue)
+    // Matches list items rendered either as a plain code span or as a linked job, including entries indented under
+    // a shared reason:
+    //   - ` Tests.Case7 ` in [` Job 1 `](https://github.com/.../job/1)
+    //   - [` Job 7 `](https://github.com/.../job/7) · failed step ` Build `
     private static int[] ListedNumbers(string comment, string prefix)
         => comment.Split('\n')
+            .Select(line => line.TrimStart(' '))
             .Select(line => line.StartsWith("- [", StringComparison.Ordinal) ? "- " + line[3..] : line)
             .Where(line => line.StartsWith("- ` " + prefix, StringComparison.Ordinal))
             .Select(line => int.Parse(line[("- ` " + prefix).Length..].Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture))

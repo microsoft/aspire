@@ -85,10 +85,13 @@ internal static class PullRequestFallback
         }
         else if (run is not null)
         {
-            await effects.UpsertCommentAsync(run, PrCommentRenderer.RenderAnalysisUnavailable(
-                runUrl,
-                run.Attempt,
-                "The CI was not retried automatically because the retry limit was reached. Please review the failed jobs."));
+            await effects.UpsertCommentAsync(
+                run,
+                PrCommentRenderer.RenderAnalysisUnavailable(
+                    runUrl,
+                    run.Attempt,
+                    "The CI was not retried automatically because the retry limit was reached. Please review the failed jobs."),
+                AttemptOutcome.Unavailable);
         }
         else
         {

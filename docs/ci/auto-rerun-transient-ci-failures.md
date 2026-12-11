@@ -89,6 +89,19 @@ still applies, with the same attempt cap and head checks as an automatic retry. 
 `shadow` to compare the analyzer's decisions with this workflow's reruns without
 acting on them, or `off` to stop dispatching PR analysis.
 
+When a `CI` pull request run succeeds on attempt 2 or later and the mode is
+unset or `enforce`, the `mark-pr-retry-passed` job runs the analyzer's
+`workflow pr-retry-passed` command. If the run's analysis comment records an
+earlier failed attempt, the command marks that comment "Retry Passed" with a
+link to the passing attempt. See
+[Pull request runs](analyze-ci-failure.md#pull-request-runs).
+
+When this workflow reruns a PR itself, its comment starts with a "CI Failure:
+Retrying Failed Jobs" heading and a one-line reason, matching the analyzer's
+retry comment. The matched jobs and tests are listed under their reasons in a
+collapsed "Failure details" block, at most 10 per section, and the comment ends
+with links to the failed attempt and the retry attempt.
+
 The pull request attempt cap is defined in
 [`auto-rerun/common.js`](../../.github/workflows/auto-rerun/common.js), and the
 current-main cap is defined in [`auto-rerun/rerun-main.js`](../../.github/workflows/auto-rerun/rerun-main.js).
@@ -304,7 +317,7 @@ The workflow identifies the associated PR from the `workflow_run` event payload.
 
 | File | Role |
 |------|------|
-| [`.github/workflows/auto-rerun-transient-ci-failures.yml`](../../.github/workflows/auto-rerun-transient-ci-failures.yml) | Two thin callers: read-only analysis and write-capable execution, plus the `dispatch-pr-analysis` job |
+| [`.github/workflows/auto-rerun-transient-ci-failures.yml`](../../.github/workflows/auto-rerun-transient-ci-failures.yml) | Two thin callers: read-only analysis and write-capable execution, plus the `dispatch-pr-analysis` and `mark-pr-retry-passed` jobs |
 | [`.github/workflows/auto-rerun-transient-ci-failures.js`](../../.github/workflows/auto-rerun-transient-ci-failures.js) | Dispatcher: validates source context and selects the PR or current-main policy for each phase |
 | [`.github/workflows/auto-rerun/rerun-pull-request.js`](../../.github/workflows/auto-rerun/rerun-pull-request.js) | PR/manual policy: force mode, broad classification, configurable patterns, TRX artifact analysis, and rerun execution |
 | [`.github/workflows/auto-rerun/rerun-main.js`](../../.github/workflows/auto-rerun/rerun-main.js) | Current-main policy: narrow allowlist, one retry, final freshness checks, and rerun execution |

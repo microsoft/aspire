@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
@@ -28,9 +29,6 @@ internal sealed partial class PullRequestEffects(AnalysisGitHubClient github, An
     /// <summary>The workflow that retries failed pull-request runs by pattern when no validated analysis decides.</summary>
     internal const string AutoRerunWorkflow = "auto-rerun-transient-ci-failures.yml";
 
-    /// <summary>Identifies the one comment for a run attempt so republishing edits it instead of adding another.</summary>
-    internal static string CommentMarker(PullRequestRun run) => $"<!-- analyze-ci-failure run:{run.RunIdText} attempt:{run.AttemptText} -->";
-
     /// <summary>
     /// Returns why effects for <paramref name="run"/> would be stale, or <see langword="null"/> when the PR is open,
     /// unlocked, still at the run's head commit, and the run attempt is the latest completed failed attempt.
@@ -41,15 +39,10 @@ internal sealed partial class PullRequestEffects(AnalysisGitHubClient github, An
     /// </remarks>
     internal async Task<string?> GetStaleReasonAsync(PullRequestRun run)
     {
-        var pr = await GetObjectAsync($"repos/{run.Repository}/pulls/{run.PrNumber}", $"PR #{run.PrNumber}");
-        if (Text(pr["state"]) is not { } state || pr["locked"] is not JsonValue locked || !locked.TryGetValue<bool>(out var isLocked) ||
-            Text(Field(pr["head"], "sha")) is not { } prHead)
+        var (closed, prHead) = await GetPullRequestStateAsync(run.Repository, run.PrNumber);
+        if (closed is not null)
         {
-            throw new ValidationException($"Unable to determine whether PR #{run.PrNumber} is actionable");
-        }
-        if (state != "open" || isLocked)
-        {
-            return $"PR #{run.PrNumber} is closed or locked";
+            return closed;
         }
         var current = await GetObjectAsync($"repos/{run.Repository}/actions/runs/{run.RunIdText}", $"run {run.RunUrl}");
         if (!GitHubJson.TryReadId(current["id"], out var currentId) || currentId != run.RunId ||
@@ -71,6 +64,20 @@ internal sealed partial class PullRequestEffects(AnalysisGitHubClient github, An
             return $"PR #{run.PrNumber} has newer commits than the analyzed run";
         }
         return null;
+    }
+
+    /// <summary>
+    /// Returns why the PR cannot take comments (closed or locked), or <see langword="null"/>, and the PR's head commit.
+    /// </summary>
+    internal async Task<(string? ClosedReason, string Head)> GetPullRequestStateAsync(string repository, string prNumber)
+    {
+        var pr = await GetObjectAsync($"repos/{repository}/pulls/{prNumber}", $"PR #{prNumber}");
+        if (Text(pr["state"]) is not { } state || pr["locked"] is not JsonValue locked || !locked.TryGetValue<bool>(out var isLocked) ||
+            Text(Field(pr["head"], "sha")) is not { } head)
+        {
+            throw new ValidationException($"Unable to determine whether PR #{prNumber} is actionable");
+        }
+        return (state != "open" || isLocked ? $"PR #{prNumber} is closed or locked" : null, head);
     }
 
     internal async Task RerunFailedJobsAsync(PullRequestRun run)
@@ -129,61 +136,126 @@ internal sealed partial class PullRequestEffects(AnalysisGitHubClient github, An
         Console.WriteLine($"::notice::Dispatched {AutoRerunWorkflow} for run {runIdText}.");
     }
 
-    /// <summary>Returns whether the run attempt already has its comment, which means a decision was already reported.</summary>
+    /// <summary>Returns whether the run attempt is already in the run's comment, which means a decision was already reported.</summary>
     internal async Task<bool> HasCommentAsync(PullRequestRun run)
-        => await FindCommentIdAsync(run, CommentMarker(run)) is not null;
+        => await FindCommentAsync(run.Repository, run.PrNumber, run.RunId) is { } comment &&
+            PullRequestComment.Parse(run.RunId, comment.Body).History.Any(record => record.Attempt == run.Attempt);
 
-    /// <summary>Creates the run attempt's comment, or edits it when an earlier publication already created it.</summary>
-    /// <param name="body">Comment content without the marker line.</param>
-    internal async Task<string> UpsertCommentAsync(PullRequestRun run, string body)
+    /// <summary>
+    /// Shows <paramref name="body"/> as the latest report in the run's comment and records the attempt in its history.
+    /// Creates the comment for the run's first reported attempt and edits it for later attempts and republication.
+    /// </summary>
+    /// <param name="body">The rendered report, without the marker and history lines.</param>
+    internal async Task<string> UpsertCommentAsync(PullRequestRun run, string body, AttemptOutcome outcome, AnalysisVerdict? verdict = null)
+        => (await UpsertCommentAsync(
+            run.Repository,
+            run.PrNumber,
+            run.RunId,
+            run.RunUrl,
+            history => (PullRequestComment.With(history, new AttemptRecord(run.Attempt, outcome, verdict)), body),
+            createIfMissing: true))!;
+
+    /// <summary>
+    /// Marks the run's comment when a retried attempt passed, keeping the earlier report below a "Retry Passed" heading.
+    /// Returns <see langword="false"/> without changes when the run has no comment or the comment already covers the attempt.
+    /// </summary>
+    internal async Task<bool> MarkRetryPassedAsync(string repository, string prNumber, long runId, string runUrl, int attempt)
     {
-        var marker = CommentMarker(run);
-        var text = marker + "\n" + body;
-        var existing = await FindCommentIdAsync(run, marker);
+        var url = await UpsertCommentAsync(
+            repository,
+            prNumber,
+            runId,
+            runUrl,
+            history => history.Length == 0 || history[^1].Attempt >= attempt
+                ? null
+                : (PullRequestComment.With(history, new AttemptRecord(attempt, AttemptOutcome.Passed)), null),
+            createIfMissing: false);
+        return url is not null;
+    }
+
+    /// <param name="update">
+    /// Returns the new history and body for the comment's current history, a <see langword="null"/> body to keep the
+    /// current body under a "Retry Passed" heading, or <see langword="null"/> to leave the comment unchanged.
+    /// </param>
+    private async Task<string?> UpsertCommentAsync(
+        string repository,
+        string prNumber,
+        long runId,
+        string runUrl,
+        Func<ImmutableArray<AttemptRecord>, (ImmutableArray<AttemptRecord> History, string? Body)?> update,
+        bool createIfMissing)
+    {
+        var existing = await FindCommentAsync(repository, prNumber, runId);
+        if (existing is null && !createIfMissing)
+        {
+            return null;
+        }
+        var (history, currentBody) = existing is null ? ([], null) : PullRequestComment.Parse(runId, existing.Value.Body);
+        if (update(history) is not { } next)
+        {
+            return null;
+        }
+        string body;
+        if (next.Body is { } replacement)
+        {
+            body = replacement;
+        }
+        else if (currentBody is not null)
+        {
+            body = PullRequestComment.MarkPassed(currentBody, runUrl, next.History[^1].Attempt);
+        }
+        else
+        {
+            // A comment without the composed layout has no report to keep.
+            return null;
+        }
+        var text = PullRequestComment.Compose(runId, runUrl, next.History, body);
         var action = existing is null ? "pr-comment-create" : "pr-comment-edit";
         JsonNode? response;
         try
         {
             response = existing is null
-                ? await github.SendJsonAsync(HttpMethod.Post, $"repos/{run.Repository}/issues/{run.PrNumber}/comments", new JsonObject { ["body"] = text }, HttpStatusCode.Created)
-                : await github.SendJsonAsync(HttpMethod.Patch, $"repos/{run.Repository}/issues/comments/{existing}", new JsonObject { ["body"] = text }, HttpStatusCode.OK);
+                ? await github.SendJsonAsync(HttpMethod.Post, $"repos/{repository}/issues/{prNumber}/comments", new JsonObject { ["body"] = text }, HttpStatusCode.Created)
+                : await github.SendJsonAsync(HttpMethod.Patch, $"repos/{repository}/issues/comments/{existing.Value.Id}", new JsonObject { ["body"] = text }, HttpStatusCode.OK);
         }
         catch (Exception error)
         {
             // A failed response cannot establish whether GitHub accepted the mutation.
-            diagnostics.Receipt(action, "unknown", new { pr = run.PrNumber, reason = error.Message });
+            diagnostics.Receipt(action, "unknown", new { pr = prNumber, reason = error.Message });
             throw;
         }
         // GitHub returns PR conversation comments under either the /pull/ or /issues/ route.
         var url = Text(Field(response, "html_url")) ?? "";
         if (!GitHubJson.TryReadId(Field(response, "id"), out var id) ||
-            !Regex.IsMatch(url, "^" + Regex.Escape($"https://github.com/{run.Repository}/") + "(?:pull|issues)/" +
-                Regex.Escape(run.PrNumber) + "#issuecomment-" + id.ToString(CultureInfo.InvariantCulture) + @"\z"))
+            !Regex.IsMatch(url, "^" + Regex.Escape($"https://github.com/{repository}/") + "(?:pull|issues)/" +
+                Regex.Escape(prNumber) + "#issuecomment-" + id.ToString(CultureInfo.InvariantCulture) + @"\z"))
         {
-            diagnostics.Receipt(action, "unknown", new { pr = run.PrNumber, reason = "non-canonical comment URL" });
+            diagnostics.Receipt(action, "unknown", new { pr = prNumber, reason = "non-canonical comment URL" });
             throw new ValidationException("Comment publication did not return a canonical comment URL");
         }
         diagnostics.Receipt(action, "confirmed", new { url });
         return url;
     }
 
-    private async Task<string?> FindCommentIdAsync(PullRequestRun run, string marker)
+    /// <summary>Finds the oldest comment for the run written by <see cref="CommentAuthor"/>.</summary>
+    private async Task<(string Id, string Body)?> FindCommentAsync(string repository, string prNumber, long runId)
     {
         JsonArray comments;
         try
         {
-            comments = await github.GetRowsAsync($"repos/{run.Repository}/issues/{run.PrNumber}/comments?per_page=100");
+            comments = await github.GetRowsAsync($"repos/{repository}/issues/{prNumber}/comments?per_page=100");
         }
         catch (Exception ex) when (ex is ValidationException or JsonException)
         {
             throw new ValidationException($"Failed to list existing analysis comments: {ex.Message}", ex);
         }
+        var marker = PullRequestComment.Marker(runId) + "\n";
         var match = comments
             .Where(comment => Text(Field(Field(comment, "user"), "login")) == CommentAuthor &&
-                (Text(Field(comment, "body")) ?? "").StartsWith(marker + "\n", StringComparison.Ordinal))
+                (Text(Field(comment, "body")) ?? "").ReplaceLineEndings("\n").StartsWith(marker, StringComparison.Ordinal))
             .OrderBy(comment => GitHubJson.ReadRequiredId(Field(comment, "id")))
             .FirstOrDefault();
-        return match is null ? null : GetValueText(Field(match, "id"));
+        return match is null ? null : (GetValueText(Field(match, "id"))!, Text(Field(match, "body"))!);
     }
 
     private async Task<JsonObject> GetObjectAsync(string endpoint, string description)
