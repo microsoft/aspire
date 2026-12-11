@@ -39,6 +39,17 @@ External HTTP endpoints with an explicit published port default to `http://local
 External HTTP(S) endpoints without a known published port require an explicit input. Internal and non-HTTP(S) endpoint references are rejected.
 Generated input names include a stable suffix for hyphenated endpoint names so different resource/endpoint combinations cannot share an input.
 
+### Dashboard login after deployment
+
+After `aspire deploy`, the deployment summary shows the dashboard's mapped host URL and a login entry based on the dashboard's configured frontend authentication:
+
+- **Browser token** (the default): a Compose command, scoped to the deployed project and dashboard service, to run from the output directory. Its logs contain a login URL such as `http://localhost:18888/login?t=<token>`; copy the `t` query value into the login page at the mapped URL. The URL printed inside the container logs uses the container port, which can differ from the host port.
+- **OpenID Connect**: sign in with your identity provider at the mapped URL.
+- **Unsecured or anonymous access**: open the mapped URL; no token is needed.
+- **Unknown** (for example, values interpolated by Compose, dashboard config files, env files, or suppressed token output): the Compose command with guidance to look for a token if browser-token authentication is used.
+
+Login entries appear only when the dashboard's browser endpoint is published, not for telemetry-only endpoints. The deployment summary does not print the token or change dashboard authentication.
+
 ### Volumes
 
 Use an environment variable so projects and executables can use a local Aspire store directory while Docker Compose mounts the published named volume:

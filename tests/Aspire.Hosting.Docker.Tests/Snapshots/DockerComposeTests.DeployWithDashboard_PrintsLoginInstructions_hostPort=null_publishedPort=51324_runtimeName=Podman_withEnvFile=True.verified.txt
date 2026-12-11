@@ -1,0 +1,23 @@
+﻿{
+  Summary: [
+    {
+      Key: api,
+      Value: http://localhost:23457,
+      EnableMarkdown: false
+    },
+    {
+      Key: Env-dashboard,
+      Value: http://localhost:51325, http://localhost:51326, http://localhost:51324,
+      EnableMarkdown: false
+    },
+    {
+      Key: Env-dashboard login,
+      Value: The dashboard uses browser-token authentication. Run `podman compose --file docker-compose.yaml --env-file ".env.Production" --project-name aspire-env-abc123de logs env-dashboard` from `<compose-output>`, copy the login token (the `t` query value in the login URL) from the logs, and paste it into the login page at [http://localhost:51324](http://localhost:51324). The URL in the logs uses the container port.,
+      EnableMarkdown: true
+    }
+  ],
+  DashboardLogs: [
+    Successfully deployed **Env-dashboard** to [http://localhost:51325](http://localhost:51325), [http://localhost:51326](http://localhost:51326), [http://localhost:51324](http://localhost:51324).,
+    The dashboard uses browser-token authentication. Run `podman compose --file docker-compose.yaml --env-file ".env.Production" --project-name aspire-env-abc123de logs env-dashboard` from `<compose-output>`, copy the login token (the `t` query value in the login URL) from the logs, and paste it into the login page at [http://localhost:51324](http://localhost:51324). The URL in the logs uses the container port.
+  ]
+}
