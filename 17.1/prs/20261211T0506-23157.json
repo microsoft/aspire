@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "CI automation change",
+  "mergedAt": "2026-12-11T05:06:16Z",
+  "number": 23157,
+  "runDate": "2026-12-11T06:05:00Z",
+  "status": "excluded",
+  "title": "Enable pull-request CI failure analysis by default"
+}

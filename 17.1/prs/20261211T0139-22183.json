@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Release pipeline engineering change",
+  "mergedAt": "2026-12-11T01:39:03Z",
+  "number": 22183,
+  "runDate": "2026-12-11T06:05:00Z",
+  "status": "excluded",
+  "title": "feat(release): release WinGet through ESRP with ESRP-hosted installers"
+}

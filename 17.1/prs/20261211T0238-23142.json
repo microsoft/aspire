@@ -1,0 +1,9 @@
+{
+  "author": "sebastienros",
+  "comment": "Test-only change",
+  "mergedAt": "2026-12-11T02:38:47Z",
+  "number": 23142,
+  "runDate": "2026-12-11T06:05:00Z",
+  "status": "excluded",
+  "title": "Make the instrument chart pin button test deterministic"
+}
