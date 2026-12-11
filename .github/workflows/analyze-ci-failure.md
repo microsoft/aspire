@@ -90,7 +90,7 @@ jobs:
         if: env.FALLBACK_NEEDED == 'true'
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          CI_PR_ANALYSIS_MODE: ${{ vars.CI_PR_ANALYSIS_MODE }}
+          CI_PR_ANALYSIS_MODE: ${{ vars.CI_PR_ANALYSIS_MODE || 'enforce' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj --configuration Release -- \
@@ -270,9 +270,10 @@ safe-outputs:
           type: string
       env:
         GH_TOKEN: ${{ github.token }}
-        # 'enforce' lets this workflow retry and comment on PRs. Any other value is shadow mode, which only
-        # reports the decision while auto-rerun-transient-ci-failures keeps owning PR retries.
-        CI_PR_ANALYSIS_MODE: ${{ vars.CI_PR_ANALYSIS_MODE }}
+        # 'enforce' (the default when the variable is unset) lets this workflow retry and comment on PRs.
+        # Any other value is shadow mode, which only reports the decision while
+        # auto-rerun-transient-ci-failures keeps owning PR retries.
+        CI_PR_ANALYSIS_MODE: ${{ vars.CI_PR_ANALYSIS_MODE || 'enforce' }}
       steps:
         - name: Download CI analysis files
           id: download-analysis
