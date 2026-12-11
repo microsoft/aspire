@@ -35,8 +35,14 @@ internal sealed class KubernetesPublishingContext(
         .WithTypeConverter(new ByteArrayStringYamlConverter())
         .WithTypeConverter(new IntOrStringYamlConverter())
         .WithTypeConverter(new KubernetesManifestResourceYamlConverter())
-        .WithEventEmitter(nextEmitter => new ForceQuotedStringsEventEmitter(nextEmitter, HelmExtensions.ShouldDoubleQuoteString))
+        .WithEventEmitter(nextEmitter => new ForceQuotedStringsEventEmitter(
+            nextEmitter,
+            HelmExtensions.ShouldDoubleQuoteString,
+            HelmExtensions.ShouldQuoteHelmStringKey))
         .WithEventEmitter(e => new FloatEmitter(e))
+        // YamlDotNet's YAML 1.1 quoting pattern misses some scalars that Helm's YAML resolver
+        // converts, such as "08", "1e3", and date-like keys. Quote these before Helm normalizes them.
+        .WithQuotingNecessaryStrings(quoteYaml1_1Strings: true)
         .WithEmissionPhaseObjectGraphVisitor(args => new YamlIEnumerableSkipEmptyObjectGraphVisitor(args.InnerVisitor))
         .ConfigureDefaultValuesHandling(DefaultValuesHandling.OmitNull)
         .WithNewLine("\n")

@@ -2403,15 +2403,20 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
 
         builder.AddKubernetesEnvironment("env");
 
-        var mode = builder.AddParameter("mode", "enabled", publishValueAsDefault: true);
+        var mode = ParameterResourceBuilderExtensions.CreateParameter(builder.Configuration, "2mode", secret: false, defaultValue: "enabled");
+        mode.Annotations.Add(new NameValidationPolicyAnnotation { ValidateStartsWithLetter = false });
+        builder.AddResource(mode);
+
         var user = builder.AddParameter("user", "alice", publishValueAsDefault: true);
-        var password = builder.AddParameter("password", "test-password", secret: true);
+        var password = new ParameterResource("2fa", _ => "test-password", secret: true);
+        password.Annotations.Add(new NameValidationPolicyAnnotation { ValidateStartsWithLetter = false });
+        builder.AddResource(password);
 
         builder.AddContainer("myapp", "nginx")
             .WithEnvironment(context =>
             {
                 context.EnvironmentVariables["OPTIONS"] = ReferenceExpression.CreateConditional(
-                    mode.Resource,
+                    mode,
                     "enabled",
                     ReferenceExpression.Create($"user={user};password={password}"),
                     ReferenceExpression.Create($"user={user};disabled"));
@@ -2591,6 +2596,165 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
         }
 
         await settingsTask;
+    }
+
+    [Fact]
+    public async Task PublishAsync_NonIdentifierEnvironmentVariableKeysUseHelmIndex()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.AddKubernetesEnvironment("env").WithDashboard(false);
+        builder.AddContainer("web", "nginx")
+            .WithEnvironment("Logging__LogLevel__Microsoft.AspNetCore", "Warning")
+            .WithEnvironment("Logging__LogLevel__Microsoft_AspNetCore", "Information")
+            .WithEnvironment("1.feature", "enabled")
+            .WithEnvironment("2FA_ENABLED", "enabled")
+            .WithEnvironment("01", "numeric-looking");
+
+        using var app = builder.Build();
+        await app.RunAsync();
+
+        var expectedFiles = new[]
+        {
+            "values.yaml",
+            "templates/web/config.yaml",
+        };
+
+        SettingsTask settingsTask = default!;
+
+        foreach (var expectedFile in expectedFiles)
+        {
+            var filePath = Path.Combine(workspace.Path, expectedFile);
+            var fileExtension = Path.GetExtension(filePath)[1..];
+
+            if (settingsTask is null)
+            {
+                settingsTask = Verify(File.ReadAllText(filePath), fileExtension);
+            }
+            else
+            {
+                settingsTask = settingsTask.AppendContentAsFile(File.ReadAllText(filePath), fileExtension);
+            }
+        }
+
+        await settingsTask;
+    }
+
+    [Fact]
+    [RequiresTools(["helm"])]
+    public async Task PublishAsync_PreservesHelmScalarConfigKeys()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.AddKubernetesEnvironment("env").WithDashboard(false);
+        builder.AddContainer("web", "nginx")
+            .WithEnvironment("01", "numeric-looking")
+            .WithEnvironment("08", "octal-looking")
+            .WithEnvironment("1e3", "exponent-looking")
+            .WithEnvironment("2026-12-08", "date-looking");
+
+        using var app = builder.Build();
+        await app.RunAsync();
+
+        var valuesYaml = new YamlStream();
+        using (var reader = new StringReader(await File.ReadAllTextAsync(Path.Combine(workspace.Path, "values.yaml"))))
+        {
+            valuesYaml.Load(reader);
+        }
+
+        var valuesRoot = Assert.IsType<YamlMappingNode>(valuesYaml.Documents.Single().RootNode);
+        var configValues = Assert.IsType<YamlMappingNode>(valuesRoot["config"]["web"]);
+        AssertKeysAreDoubleQuoted(configValues, "01", "08", "1e3");
+
+        var rendered = new System.Text.StringBuilder();
+        var errors = new System.Text.StringBuilder();
+        var exitCode = await new DefaultHelmRunner().RunAsync(
+            "template scalar-config-test . --show-only templates/web/config.yaml",
+            workspace.Path,
+            line => rendered.AppendLine(line),
+            line => errors.AppendLine(line),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(exitCode == 0, errors.ToString());
+        var manifestYaml = new YamlStream();
+        manifestYaml.Load(new StringReader(rendered.ToString()));
+
+        var manifestRoot = Assert.IsType<YamlMappingNode>(manifestYaml.Documents.Single().RootNode);
+        var configMapData = Assert.IsType<YamlMappingNode>(manifestRoot["data"]);
+        AssertKeysAreDoubleQuoted(configMapData, "01", "08", "1e3", "2026-12-08");
+        Assert.Equal("numeric-looking", Assert.IsType<YamlScalarNode>(configMapData["01"]).Value);
+        Assert.Equal("octal-looking", Assert.IsType<YamlScalarNode>(configMapData["08"]).Value);
+        Assert.Equal("exponent-looking", Assert.IsType<YamlScalarNode>(configMapData["1e3"]).Value);
+        Assert.Equal("date-looking", Assert.IsType<YamlScalarNode>(configMapData["2026-12-08"]).Value);
+
+        static void AssertKeysAreDoubleQuoted(YamlMappingNode mapping, params string[] keys)
+        {
+            foreach (var key in keys)
+            {
+                var scalarKey = Assert.IsType<YamlScalarNode>(
+                    mapping.Children.Keys.Single(node => node is YamlScalarNode scalar && scalar.Value == key));
+                Assert.Equal(YamlDotNet.Core.ScalarStyle.DoubleQuoted, scalarKey.Style);
+            }
+        }
+    }
+
+    [Fact]
+    [RequiresTools(["helm"])]
+    public async Task PublishAsync_NonIdentifierParameterNameRendersInManifestScalar()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        var storageClass = ParameterResourceBuilderExtensions.CreateParameter(
+            builder.Configuration,
+            "2class",
+            secret: false,
+            defaultValue: null);
+        storageClass.Annotations.Add(new NameValidationPolicyAnnotation { ValidateStartsWithLetter = false });
+        var storageClassBuilder = builder.AddResource(storageClass);
+        builder.Configuration["Parameters:2class"] = "managed-csi";
+
+        var environment = builder.AddKubernetesEnvironment("env").WithDashboard(false);
+        var volume = environment.AddPersistentVolume("data").WithStorageClass(storageClassBuilder);
+        builder.AddContainer("service", "nginx")
+            .WithEnvironment("08", "octal-looking")
+            .WithEnvironment("1e3", "exponent-looking")
+            .WithEnvironment("2026-12-08", "date-looking")
+            .WithVolume("data", "/data")
+            .WithPersistentVolume(volume);
+
+        using var app = builder.Build();
+        await app.RunAsync();
+        await HelmDeploymentEngine.ResolveAndWriteDeployValuesAsync(
+            workspace.Path, environment.Resource, TestContext.Current.CancellationToken);
+
+        var rendered = new System.Text.StringBuilder();
+        var errors = new System.Text.StringBuilder();
+        var overridePath = Path.Combine(workspace.Path, HelmDeploymentEngine.GetDeployValuesFileName("env"));
+        var arguments = $"template storageclass-test . --show-only templates/data/data.yaml --show-only templates/service/config.yaml -f \"{overridePath}\"";
+        var exitCode = await new DefaultHelmRunner().RunAsync(
+            arguments,
+            workspace.Path,
+            line => rendered.AppendLine(line),
+            line => errors.AppendLine(line),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(exitCode == 0, errors.ToString());
+        var yaml = new YamlStream();
+        yaml.Load(new StringReader(rendered.ToString()));
+        var manifests = yaml.Documents
+            .Select(document => Assert.IsType<YamlMappingNode>(document.RootNode))
+            .ToArray();
+        var persistentVolumeClaim = manifests.Single(manifest =>
+            Assert.IsType<YamlScalarNode>(manifest["kind"]).Value == "PersistentVolumeClaim");
+        var spec = Assert.IsType<YamlMappingNode>(persistentVolumeClaim["spec"]);
+        Assert.Equal("managed-csi", Assert.IsType<YamlScalarNode>(spec["storageClassName"]).Value);
+
+        var configMap = manifests.Single(manifest =>
+            Assert.IsType<YamlScalarNode>(manifest["kind"]).Value == "ConfigMap");
+        var data = Assert.IsType<YamlMappingNode>(configMap["data"]);
+        Assert.Equal("octal-looking", Assert.IsType<YamlScalarNode>(data["08"]).Value);
+        Assert.Equal("exponent-looking", Assert.IsType<YamlScalarNode>(data["1e3"]).Value);
+        Assert.Equal("date-looking", Assert.IsType<YamlScalarNode>(data["2026-12-08"]).Value);
     }
 
     [Fact]

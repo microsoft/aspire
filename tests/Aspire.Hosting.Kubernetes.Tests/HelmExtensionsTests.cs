@@ -27,6 +27,32 @@ public class HelmExtensionsTests
     }
 
     [Theory]
+    [InlineData("08")]
+    [InlineData("1e3")]
+    [InlineData("2026-12-08")]
+    [InlineData("true")]
+    [InlineData("<<")]
+    public void ShouldQuoteHelmStringKeyForResolverScalars(string key)
+    {
+        Assert.True(HelmExtensions.ShouldQuoteHelmStringKey(key));
+    }
+
+    [Theory]
+    [InlineData("2mode")]
+    [InlineData("1.feature")]
+    [InlineData("ordinary")]
+    public void ShouldNotQuoteOrdinaryHelmStringKey(string key)
+    {
+        Assert.False(HelmExtensions.ShouldQuoteHelmStringKey(key));
+    }
+
+    [Fact]
+    public void ToHelmParameterExpressionUsesUnicodeGoIdentifier()
+    {
+        Assert.Equal("{{ .Values.parameters.resource.café }}", "café".ToHelmParameterExpression("resource"));
+    }
+
+    [Theory]
     [InlineData("plain string", true, null)]
     [InlineData("{{ .Values.config.myapp.key }}", true, null)]
     [InlineData("{{ .Values.config.myapp.port | int }}", false, ScalarStyle.ForcePlain)]
