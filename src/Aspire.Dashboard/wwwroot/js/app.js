@@ -480,6 +480,14 @@ window.registerGlobalKeydownListener = function (shortcutManager) {
             return;
         }
 
+        // Fluent's inline column-width popup returns focus to the grid on Escape.
+        // Keep keyboard users at the header they were resizing instead.
+        // https://github.com/microsoft/fluentui-blazor/issues/5002
+        if (e.key === "Escape" && e.target instanceof Element) {
+            const resizeOptions = e.target.closest(".trace-view-grid [resize-options]");
+            resizeOptions?.closest("th")?.querySelector("[col-sort-button]")?.focus({ preventScroll: true });
+        }
+
         // list of shortcut enum codes is in src/Aspire.Dashboard/Model/IGlobalKeydownListener.cs
         // to serialize an enum from js->dotnet, we must pass the enum's integer value, not its name
         let shortcut = calculateShortcut(e);

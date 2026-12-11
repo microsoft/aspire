@@ -128,6 +128,8 @@
                             <div id="@ScrollContainerId" class="tracedetails-grid-container" tabindex="0" role="region" aria-label="@Loc[nameof(Dashboard.Resources.TraceDetail.TraceDetailTraceStartHeader)]">
                                 <GridColumnManager @ref="_manager" Columns="@_gridColumns">
                                     <AspireFluentDataGrid @ref="_dataGrid"
+                                                    HeaderCellAsButtonWithMenu="true"
+                                                    ResizeType="DataGridResizeType.Discrete"
                                                     Virtualize="true"
                                                     GenerateHeader="DataGridGeneratedHeaderType.Sticky"
                                                     Class="main-grid trace-view-grid enable-row-click"
@@ -239,8 +241,8 @@
                                                 <FluentHighlighter HighlightedText="@PageViewModel.Filter" Text="@GetResourceName(context.Span.Source)" />
                                             </div>
                                         </AspireTemplateColumn>
-                                        <AspireTemplateColumn ColumnId="@TicksColumn" ColumnManager="@_manager">
-                                            <HeaderCellItemTemplate>
+                                        <AspireTemplateColumn ColumnId="@TicksColumn" ColumnManager="@_manager" Title="@Loc[nameof(Dashboard.Resources.TraceDetail.TraceDetailDurationHeader)]">
+                                            <HeaderCellTitleTemplate>
                                                 <div class="ticks">
                                                     @* First column starts at 0. We don't want to display the smallest unit (0μs) because that looks odd. Use the unit from the next column *@
                                                     <div class="tick" style="grid-column: 1;"></div>
@@ -254,15 +256,16 @@
 
                                                     @* Grid column 4 shows two labels. Hide the left aligned label on mobile to avoid them overlapping *@
                                                     <div class="tick" style="grid-column: 4;"></div>
-                                                    @if (_manager.ViewportInformation.IsDesktop)
-                                                    {
-                                                        <span class="tick-label" style="grid-column: 4;">@DurationFormatter.FormatDuration(trace.Duration / 4 * 3, CultureInfo.CurrentCulture)</span>
-                                                    }
-
-                                                    <span class="tick-label end-tick" style="grid-column: 4;">@DurationFormatter.FormatDuration(trace.Duration, CultureInfo.CurrentCulture)</span>
+                                                    <div class="last-tick-labels" style="grid-column: 4;">
+                                                        @if (_manager.ViewportInformation.IsDesktop)
+                                                        {
+                                                            <span class="tick-label">@DurationFormatter.FormatDuration(trace.Duration / 4 * 3, CultureInfo.CurrentCulture)</span>
+                                                        }
+                                                        <span class="tick-label end-tick">@DurationFormatter.FormatDuration(trace.Duration, CultureInfo.CurrentCulture)</span>
+                                                    </div>
                                                     <div class="tick" style="grid-column: 5;"></div>
                                                 </div>
-                                            </HeaderCellItemTemplate>
+                                            </HeaderCellTitleTemplate>
                                             <ChildContent>
                                                 @{
                                                     var spanColor = @ColorGenerator.Instance.GetColorVariableByKey(GetResourceName(context.Span.Source));
