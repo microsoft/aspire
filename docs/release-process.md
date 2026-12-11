@@ -95,8 +95,7 @@ Before starting a release:
    - Access to run Azure DevOps pipelines with the publishing pool.
    - Permission to use the `AspireSecurePublishPipelineMarketplaceConnectionWithManagedIdentity` service connection if publishing the VS Code extension.
    - Permission for release definition `1600` to use the shared ESRP publishing connection.
-   - For NuGet via ESRP, review [the cutover checklist](#nuget-esrp-cutover-checklist). For the direct opt-out, definition `1600` needs its existing NuGet.org publishing connection.
-   - Confirmed ESRP owner and approver aliases for each enabled registry. The checked-in NuGet contacts do not establish service-side eligibility.
+   - NuGet publishing requires NuGet.org Trusted Publishing authorization for ESRP, or access to the existing NuGet.org publishing connection for the direct route.
    - GitHub write access for creating tags, releases, and PRs if you need to run the GitHub workflow manually.
 4. **AzDO secrets** (already configured for chained dispatch):
    - `aspire-bot-app-id` — `aspire-repo-bot` GitHub App ID.
@@ -109,7 +108,7 @@ Before starting a release:
 ### Step 1: Run the AzDO release pipeline
 
 1. Navigate to the Azure DevOps pipeline: [release-publish-nuget](https://dev.azure.com/dnceng/internal/_build?definitionId=1600&_a=summary) (definition `1600` in `dnceng/internal`).
-2. Click **Run pipeline** and select the **Branch/tag** containing the intended release pipeline YAML. The definition defaults to `main`; selecting a `release/17.0` source build does not select `release/17.0` YAML. A release-branch YAML change requires that branch to exist in the internal mirror and be selected here, or an equivalent change on the YAML branch actually used.
+2. Click **Run pipeline**. The **Branch/tag** selects the pipeline YAML (default: `main`), independently of the source build selected below.
 3. Fill in the parameters. Most should stay at their defaults; the ones flagged `[Advanced]` in the run-pipeline form are for re-running after a partial failure, opting in to currently-disabled release legs, or testing pipeline changes on a topic branch.
 
    **Common (you may set these every release):**
@@ -174,31 +173,9 @@ NuGet publishing remains available for prereleases when npm publishing is skippe
 
 `ReleaseJob` can publish npm packages or promote the build only after `NuGetPublishJob` succeeds or NuGet is explicitly skipped. The ESRP route waits for completion; the direct route waits for the 1ES push task. The jobs have separate timeouts: **360 minutes** for NuGet and **240 minutes** for npm and promotion.
 
-A successful pipeline task does not verify NuGet.org visibility. Use this two-run plan for the first cutover; `SkipChannelPromotion=true` alone does **not** suppress the other publish legs or downstream actions.
-
-1. **First explicitly authorized live run — NuGet only:** select the intended signed source build and set:
-
-   ```yaml
-   DryRun: false
-   SkipNuGetPublish: false
-   NuGetPublishRoute: esrp
-   SkipNpmRidPublish: true
-   SkipNpmPointerPublish: true
-   SkipChannelPromotion: true
-   SkipWinGetPublish: true
-   SkipGitHubTasks: true
-   SkipReleaseAssets: true
-   SkipNixPackageUpdate: true
-   SkipVSCodeExtensionPublish: true
-   ```
-
-   Set `IsPrerelease=true` for a preview or `false` for stable. NuGet supports previews; the live prerelease block applies separately to npm.
-2. **Second run — only after verifying publication:** record the ESRP Release ID, confirm the release's terminal status in the ESRP Release UI, and verify that **every** expected package ID/version is visible on NuGet.org. If the status or publication outcome is uncertain, follow step 3. Otherwise, select the **same signed source build**, keep `DryRun=false`, and set `SkipNuGetPublish=true`. Start with the other skip settings above, changing a flag to `false` only for an action still intended and not already completed: npm RID/pointer publishing, channel promotion, WinGet, GitHub Tasks, release assets, Nix, or optional VS Code Marketplace publishing. Do not enable every action by default or rerun npm/other legs already completed. Keep both npm skip flags `true` for prereleases; WinGet and Nix are stable-only.
-3. **Partial or uncertain NuGet publication:** do not run phase two or blindly retry publishing. Retain the package inventory and ESRP status, and coordinate recovery with the ESRP service owners; see [NuGet publish failures](#nuget-publish-failures).
-
 `commit_sha` and `release_branch` for the GitHub workflow are derived automatically from the source build resource, so there is no need to copy them by hand.
 
-> **Tip**: Set `DryRun: true` explicitly; it defaults to `false`. Leave `SkipNuGetPublish: false` to stage and verify the signed packages. For a NuGet-only rehearsal, use the first-run skip settings above, changing only `DryRun` to `true`. If you also want to rehearse npm or channel promotion, enable those legs on a signed source build with the npm validation artifacts and BAR ID tag.
+> **Tip**: Set `DryRun: true` explicitly; it defaults to `false`. Leave `SkipNuGetPublish: false` to stage and verify the signed packages.
 
 With `DryRun=true`, the expanded YAML omits both NuGet publish tasks. Set `NuGetPublishRoute=direct` to rehearse verification against the original artifact folder. Neither dry run proves live authorization or publishing. `DryRun` does not prevent Azure DevOps from dispatching the enabled GitHub workflows with `dry_run: true`. Set `SkipGitHubTasks`, `SkipReleaseAssets`, and `SkipNixPackageUpdate` to `true` for a rehearsal confined to Azure DevOps.
 
@@ -393,8 +370,6 @@ Re-run with the corresponding `skip_*` input set to `true` to skip steps that ha
 
 The AzDO pipeline extends the MicroBuild publish-enabled 1ES template (`azure-pipelines/MicroBuild.1ES.Official.Publish.yml@MicroBuildTemplate`). `MicroBuild.Publish.yml@MicroBuildTemplate` submits NuGet and npm through the shared ESRP publishing connection. The source build creates, signs where platform signing applies, verifies, and stages the package artifacts; the release pipeline consumes those pre-built artifacts and does not rebuild or re-pack the CLI.
 
-The network isolation policy remains `Permissive,CFSClean2`. Public registry checks still need network access; replacing the direct NuGet push does not establish that a stricter policy supports the remaining release steps.
-
 ### Variable groups
 
 The pipeline uses:
@@ -416,18 +391,6 @@ The legacy `VscePublishToken` PAT must not be retained as a fallback after the M
 | `Darc: Maestro Production` | Used for darc channel promotion. |
 
 The release definition must be approved for the 1ES and MicroBuild publishing templates and must have permission to use the shared ESRP publishing connection.
-
-#### NuGet ESRP cutover checklist
-
-The pipeline defaults to ESRP once the new YAML is selected. Use this checklist before the first ESRP release; unconfirmed onboarding does not prevent using `NuGetPublishRoute=direct`. Neither pipeline access to the shared ESRP connection nor existing direct NuGet publishing proves NuGet.org Trusted Publishing readiness.
-
-- Inventory every package ID/version from the selected signed build, including new IDs with no NuGet.org package page. Verify that ESRP routes the existing publisher's ESRP client ID, the `aspire` NuGet organization, and each package ID to the correct per-organization AME app.
-- Verify that the organization's NuGet.org trust policy uses that app's **enterprise application object ID** and grants permission to push new packages and versions for every ID in the inventory. Use exact package IDs or prefixes ending in `.*`, not an unrestricted `*`. If the route or policy needs changes, follow ENG Hub's [Onboard a client for NuGet publishing](https://eng.ms/cid/ae98a320-3800-454b-8264-3f965284a194/fid/8dda2dc649e1bd83f7ef4511a9a4a8da2a034337e9ebe1597b3843ccb7f820ea), including its collaborator step as needed. ESRP Release UI uses the AME app's **application (client) ID**, not the object ID used by NuGet.org.
-- The [release YAML](../eng/pipelines/release-publish-nuget.yml) sets the NuGet owner and approver directly. Change these contacts through a reviewed PR, not at queue time. Confirm their eligibility and the requester/approver rules with the ESRP service owners before a live run. The checked-in contacts do not establish service-side eligibility or a manual approval gate.
-- Confirm which internal mirror branch supplies the YAML. In particular, ensure `release/17.0` exists there before selecting it; the source-build resource and `GitHubTasksWorkflowRef` do not control the release pipeline's YAML.
-- Preview the expanded YAML for dry-run, skip, and live configurations without queuing a live run. With authorization, run `DryRun=true` against the intended source build and inspect the staging/signature logs and excluded publish steps. With npm or promotion enabled, check `Verify Release Preparation Outputs` for the expected npm contacts or BAR ID handoff from `PrepareJob`. These checks do not prove the live route.
-- Follow the NuGet-only first run and conditional second run above, not just `SkipChannelPromotion=true`. Before enabling any remaining actions, retain the source build/revision, package inventory, ESRP Release ID and terminal status, and visibility evidence for every expected NuGet.org package ID/version.
-- Keep the direct NuGet publishing connection valid while the explicit opt-out is supported. Retire the connection and remove the option together once the fallback is no longer needed.
 
 #### Marketplace publishing identity
 
@@ -523,10 +486,8 @@ Azure DevOps release-publish-nuget.yml
      -> split npm RID and pointer artifacts with SBOM
      -> republish WinGet artifacts with SBOM when selected
   -> NuGetPublishJob (unless explicitly skipped)
-     -> stage only flattened .nupkg files in clean nuget-esrp-submission
-     -> verify NuGet signatures
-     -> submit NuGet through MicroBuild.Publish (aspire organization)
-     -> wait for ESRP release completion
+     -> verify signed NuGet packages
+     -> publish via ESRP (default) or direct NuGet.org push
   -> ReleaseJob (after NuGet succeeds or is explicitly skipped)
      -> publish npm RID packages through MicroBuild.Publish
      -> wait for npm propagation
