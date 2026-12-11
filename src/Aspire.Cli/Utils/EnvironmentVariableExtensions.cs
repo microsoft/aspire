@@ -10,4 +10,20 @@ internal static class EnvironmentVariableExtensions
         var value = environment.GetEnvironmentVariable(name);
         return value is "1" || string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
     }
+
+    internal static Dictionary<string, string> GetExecutableLookupOverrides(this IEnvironment environment)
+    {
+        var overrides = new Dictionary<string, string>();
+        if (environment.GetEnvironmentVariable("PATH") is { } path)
+        {
+            overrides["PATH"] = path;
+        }
+
+        if (environment.GetEnvironmentVariable("PATHEXT") is { } pathExt)
+        {
+            overrides["PATHEXT"] = pathExt;
+        }
+
+        return overrides;
+    }
 }

@@ -520,7 +520,8 @@ internal sealed class ScaffoldingService : IScaffoldingService
             directory,
             new Dictionary<string, string>(),
             statusDisplay: null,
-            cancellationToken);
+            cancellationToken,
+            updateDependencies: true);
         if (result != 0)
         {
             var lines = output.GetLines().ToArray();

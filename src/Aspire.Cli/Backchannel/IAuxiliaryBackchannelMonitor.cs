@@ -31,8 +31,9 @@ internal interface IAuxiliaryBackchannelMonitor
     /// <param name="cancellationToken">A cancellation token.</param>
     /// <param name="pruneOrphanedSockets">Whether to delete sockets whose owning process has exited.</param>
     /// <param name="throwOnDiscoveryFailure">Whether directory discovery failures must propagate to the caller.</param>
+    /// <param name="requireIdentifiedLiveAppHosts">Whether the scan must identify every AppHost with a PID-qualified live socket.</param>
     /// <returns>A task representing the scan operation.</returns>
-    Task ScanAsync(CancellationToken cancellationToken = default, bool pruneOrphanedSockets = true, bool throwOnDiscoveryFailure = false);
+    Task ScanAsync(CancellationToken cancellationToken = default, bool pruneOrphanedSockets = true, bool throwOnDiscoveryFailure = false, bool requireIdentifiedLiveAppHosts = false);
 
     /// <summary>
     /// Yields the initial active connection set and subsequent connection reference changes.
