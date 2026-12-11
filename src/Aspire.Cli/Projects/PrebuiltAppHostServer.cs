@@ -174,7 +174,8 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject, IDisposable
         string? requestedChannel = null,
         string? packageSourceOverride = null,
         string? packageSourceOverridePattern = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool preserveAmbientAspireMappings = false)
     {
         var integrationList = integrations.ToList();
         var packageRefs = integrationList.Where(r => r.Source == IntegrationSource.Nuget).ToList();
@@ -219,7 +220,8 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject, IDisposable
                     requestedChannel,
                     effectivePackageSourceOverride,
                     packageSourceOverridePattern,
-                    cancellationToken).ConfigureAwait(false);
+                    cancellationToken,
+                    preserveAmbientAspireMappings).ConfigureAwait(false);
                 effectivePackageSourceOverride = restorePlan.EffectivePackageSourceOverride;
             }
 
@@ -765,7 +767,8 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject, IDisposable
         string? requestedChannel,
         string? packageSourceOverride,
         string? packageSourceOverridePattern,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool preserveAmbientAspireMappings = false)
         => new IntegrationRestorePlanResolver(
             _packagingService,
             _nugetService,
@@ -778,7 +781,8 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject, IDisposable
                 requestedChannel,
                 packageSourceOverride,
                 packageSourceOverridePattern,
-                cancellationToken);
+                cancellationToken,
+                preserveAmbientAspireMappings);
 
     // Display-safe form of a NuGet source used in user-visible error footers. Delegates to the
     // shared helper so the same redaction is applied wherever sources appear (failure context,
