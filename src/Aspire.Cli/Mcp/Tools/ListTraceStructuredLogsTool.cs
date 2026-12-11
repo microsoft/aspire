@@ -47,8 +47,8 @@ internal sealed class ListTraceStructuredLogsTool(IDashboardInfoProvider dashboa
     public override async ValueTask<CallToolResult> CallToolAsync(CallToolContext context, CancellationToken cancellationToken)
     {
         var arguments = context.Arguments;
-        var (apiToken, apiBaseUrl, dashboardBaseUrl) = await dashboardInfoProvider.GetDashboardInfoAsync(cancellationToken).ConfigureAwait(false);
 
+        // Validate arguments before dashboard discovery so invalid input is reported even without an AppHost.
         // Extract traceId from arguments (required)
         string? traceId = null;
         if (arguments?.TryGetValue("traceId", out var traceIdElement) == true &&
@@ -72,6 +72,10 @@ internal sealed class ListTraceStructuredLogsTool(IDashboardInfoProvider dashboa
         {
             search = searchElement.GetString();
         }
+
+        McpToolHelpers.ValidateLogSearch(search);
+
+        var (apiToken, apiBaseUrl, dashboardBaseUrl) = await dashboardInfoProvider.GetDashboardInfoAsync(cancellationToken).ConfigureAwait(false);
 
         try
         {

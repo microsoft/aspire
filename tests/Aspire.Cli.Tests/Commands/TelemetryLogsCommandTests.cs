@@ -85,6 +85,41 @@ public class TelemetryLogsCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("severity:Warnng", false)]
+    [InlineData("severity:Warnng", true)]
+    [InlineData("-severity:Warnng", false)]
+    [InlineData("severity:>=Warnng", false)]
+    public async Task TelemetryLogsCommand_WithInvalidSeverityInSearch_ReturnsInvalidCommandListingValidLevels(string search, bool follow)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        var testInteractionService = new TestInteractionService();
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => testInteractionService;
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        string[] args = ["otel", "logs", $"--search={search}", .. follow ? ["--follow"] : Array.Empty<string>()];
+        var result = command.Parse(args);
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        // No AppHost or dashboard is available, so this also proves the value is rejected before connecting.
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        var errorMessage = Assert.Single(testInteractionService.DisplayedErrors);
+        Assert.Equal(
+            string.Format(
+                CultureInfo.CurrentCulture,
+                TelemetryCommandStrings.InvalidSearchSeverity,
+                "Warnng",
+                "Trace, Debug, Information, Warning, Error, Critical"),
+            errorMessage);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task TelemetryLogsCommand_WithSeverityInAnotherCase_SendsCanonicalSeverity(bool follow)

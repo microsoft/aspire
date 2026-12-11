@@ -682,6 +682,20 @@ internal static class McpToolHelpers
     }
 
     /// <summary>
+    /// Reports a structured log <c>search</c> argument with an invalid <c>severity:</c> qualifier to the caller. Without
+    /// this check, the caller gets a generic dashboard error, or a misleading result from older dashboards.
+    /// </summary>
+    internal static void ValidateLogSearch(string? search)
+    {
+        if (TelemetryLogSearch.TryGetInvalidSeverity(search, out var invalidValue))
+        {
+            throw new McpProtocolException(
+                $"Argument 'search' has an invalid severity value '{invalidValue}'. Valid values are: {string.Join(", ", TelemetryLogSeverity.Names)}.",
+                McpErrorCode.InvalidParams);
+        }
+    }
+
+    /// <summary>
     /// Reads an optional integer argument within an inclusive range, returning <paramref name="defaultValue"/>
     /// when the argument is omitted. Unlike the legacy string arguments, a wrong type or an out-of-range value
     /// is reported to the caller so an agent asking for less data is never silently given the default.

@@ -99,6 +99,73 @@ public class TelemetryApiServiceTests
     }
 
     [Theory]
+    [InlineData("severity:Warning", "Warn")]
+    [InlineData("severity:warn", "Warn")]
+    [InlineData("severity:None", "Unspecified")]
+    [InlineData("-severity:Warning", "Unspecified,Trace,Debug,Info,Error,Fatal")]
+    [InlineData("severity:>=Warning", "Warn,Error,Fatal")]
+    [InlineData("level:>=warning", "Warn,Error,Fatal")]
+    [InlineData("severity:>Warning", "Error,Fatal")]
+    [InlineData("severity:<=Warning", "Trace,Debug,Info,Warn")]
+    [InlineData("severity:<Warning", "Trace,Debug,Info")]
+    [InlineData("severity:>=Debug severity:<Error", "Debug,Info,Warn")]
+    // Comparisons never match unspecified severity, including when negated.
+    [InlineData("-severity:>=Warning", "Trace,Debug,Info")]
+    [InlineData("-severity:<Warning", "Warn,Error,Fatal")]
+    // The endpoint rejects this. The service must not broaden the query if it gets here.
+    [InlineData("severity:>=Warnng", "")]
+    public async Task GetLogsAsync_SeverityQualifier_ReturnsExpectedLogs(string search, string expectedMessages)
+    {
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var repository = repositoryContext.Repository;
+        SeverityNumber[] severities = [SeverityNumber.Unspecified, SeverityNumber.Trace, SeverityNumber.Debug, SeverityNumber.Info, SeverityNumber.Warn, SeverityNumber.Error, SeverityNumber.Fatal];
+        await AddLogsToRepository(repository, [.. severities.Select((severity, i) => CreateLogRecord(time: s_testTime.AddSeconds(i), message: severity.ToString(), severity: severity))]);
+
+        var service = CreateService(repository);
+        var result = await service.GetLogsAsync(resourceNames: null, traceId: null, minimumSeverity: null, limit: null, cancellationToken: CancellationToken.None, search: search);
+
+        Assert.NotNull(result);
+        var messages = (result.Data?.ResourceLogs ?? [])
+            .SelectMany(rl => rl.ScopeLogs ?? [])
+            .SelectMany(sl => sl.LogRecords ?? [])
+            .Select(lr => lr.Body?.StringValue);
+        Assert.Equal(expectedMessages, string.Join(",", messages));
+    }
+
+    [Fact]
+    public async Task FollowLogsAsync_WithSeverityComparisonQualifier_FiltersSnapshotAndLiveUpdates()
+    {
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository(subscriptionMinExecuteInterval: TimeSpan.Zero);
+        var repository = repositoryContext.Repository;
+        await AddLogsToRepository(repository, [
+            CreateLogRecord(time: s_testTime.AddSeconds(1), message: "snapshot-info", severity: SeverityNumber.Info),
+            CreateLogRecord(time: s_testTime.AddSeconds(2), message: "snapshot-error", severity: SeverityNumber.Error)
+        ]);
+
+        var service = CreateService(repository);
+        using var cancellation = new CancellationTokenSource();
+        await using var enumerator = service.FollowLogsAsync(null, null, null, "severity:>=Warning", cancellation.Token).GetAsyncEnumerator();
+        Assert.True(await enumerator.MoveNextAsync().DefaultTimeout());
+        Assert.Contains("snapshot-error", enumerator.Current);
+
+        await AddLogsToRepository(repository, [
+            CreateLogRecord(time: s_testTime.AddSeconds(3), message: "live-unspecified", severity: SeverityNumber.Unspecified),
+            CreateLogRecord(time: s_testTime.AddSeconds(4), message: "live-info", severity: SeverityNumber.Info),
+            CreateLogRecord(time: s_testTime.AddSeconds(5), message: "live-warning", severity: SeverityNumber.Warn)
+        ]);
+
+        try
+        {
+            Assert.True(await enumerator.MoveNextAsync().DefaultTimeout());
+            Assert.Contains("live-warning", enumerator.Current);
+        }
+        finally
+        {
+            await cancellation.CancelAsync();
+        }
+    }
+
+    [Theory]
     [InlineData(false, 1)]
     [InlineData(true, 1)]
     [InlineData(null, 2)]

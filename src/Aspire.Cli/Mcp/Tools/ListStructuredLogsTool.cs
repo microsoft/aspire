@@ -68,6 +68,7 @@ internal sealed class ListStructuredLogsTool(IDashboardInfoProvider dashboardInf
         var search = McpToolHelpers.GetOptionalString(arguments, "search");
         var severity = McpToolHelpers.GetOptionalChoice(arguments, "severity", TelemetryLogSeverity.Names, defaultValue: null);
         var limit = McpToolHelpers.GetOptionalInt32(arguments, "limit", minimum: 1, maximum: SharedAIHelpers.StructuredLogsLimit, defaultValue: DefaultLimit);
+        McpToolHelpers.ValidateLogSearch(search);
 
         var (apiToken, apiBaseUrl, dashboardBaseUrl) = await dashboardInfoProvider.GetDashboardInfoAsync(cancellationToken).ConfigureAwait(false);
 
