@@ -2440,6 +2440,44 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         Assert.Equal(0, exitCode);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task RunAsyncPassesSdkEnvironmentOverridesBeforeApplicationArguments(bool watch, bool singleFile)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, singleFile ? "apphost.cs" : "AppHost.csproj"));
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
+        using var provider = services.BuildServiceProvider();
+        var runner = DotNetCliRunnerTestHelper.Create(
+            provider,
+            CreateExecutionContext(workspace.WorkspaceRoot),
+            (args, _, _, _) =>
+            {
+                var separator = Array.IndexOf(args, "--");
+                Assert.Equal(watch ? "watch" : "run", args[0]);
+                Assert.Contains("--launch-profile=E2E", args[..separator]);
+                Assert.Equal(["Aspire__CliSlice=catalog", "ASPIRE:CLISLICETAG="],
+                    args[..separator].Zip(args[1..separator]).Where(pair => pair.First == "--environment").Select(pair => pair.Second));
+                Assert.Equal(["--app-flag"], args[(separator + 1)..]);
+            },
+            0);
+
+        var exitCode = await runner.RunAsync(appHostFile, watch, noBuild: false, noRestore: false, args: ["--app-flag"],
+            env: null, backchannelCompletionSource: null, new ProcessInvocationOptions
+            {
+                LaunchProfile = "E2E",
+                SdkRunEnvironmentOverrides = new Dictionary<string, string>
+                {
+                    ["Aspire__CliSlice"] = "catalog",
+                    ["ASPIRE:CLISLICETAG"] = ""
+                }
+            }, TestContext.Current.CancellationToken).DefaultTimeout();
+
+        Assert.Equal(0, exitCode);
+    }
+
     [Fact]
     public async Task RunAsyncFiltersOutEmptyAndWhitespaceArguments()
     {

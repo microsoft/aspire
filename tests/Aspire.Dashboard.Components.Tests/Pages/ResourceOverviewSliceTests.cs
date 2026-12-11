@@ -130,8 +130,10 @@ public class ResourceOverviewSliceTests : DashboardTestContext
         }
     }
 
-    [Fact]
-    public async Task Overview_SliceBlockerShowsReasonPathAndStartsBlocker()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Overview_SliceBlockerShowsReasonPathAndStartsBlocker(bool hasRunningReplica)
     {
         var responses = Channel.CreateUnbounded<ResourceCommandResponseViewModel>();
         var start = new CommandViewModel(
@@ -145,9 +147,13 @@ public class ResourceOverviewSliceTests : DashboardTestContext
             iconName: "",
             iconVariant: Microsoft.FluentUI.AspNetCore.Components.IconVariant.Regular);
         var blocker = ModelTestHelpers.CreateResource(
-            "setup",
+            hasRunningReplica ? "setup-2" : "setup",
+            displayName: "setup",
             state: KnownResourceState.NotStarted,
             commands: [start]);
+        var blockers = hasRunningReplica
+            ? new[] { ModelTestHelpers.CreateResource("setup-1", displayName: "setup", state: KnownResourceState.Running), blocker }
+            : [blocker];
         var properties = CreateSliceBlockerProperties(
             blocker: "setup",
             reason: ResourceViewModelExtensions.SliceBlockerViewModel.ExplicitStartReason,
@@ -157,7 +163,7 @@ public class ResourceOverviewSliceTests : DashboardTestContext
             customPropertyCount: 0,
             state: KnownResourceState.Waiting,
             resourceProperties: properties,
-            additionalResources: [blocker],
+            additionalResources: blockers,
             resourceCommandsChannel: responses);
 
         cut.WaitForAssertion(() =>

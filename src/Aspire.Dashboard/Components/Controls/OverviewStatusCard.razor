@@ -72,8 +72,7 @@
     </div>
     @if (_sliceBlocker is { } blocker)
     {
-        var blockerResource = FindSliceBlockerResource(blocker);
-        var startCommand = GetEnabledStartCommand(blockerResource);
+        var (blockerResource, startCommand) = FindSliceBlockerAction(blocker);
         var isStarting = blockerResource is not null &&
             startCommand is not null &&
             ResourcesLayout?.IsResourceCommandExecuting(blockerResource, startCommand) == true;

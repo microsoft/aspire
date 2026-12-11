@@ -736,7 +736,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     private async Task<bool> ShowTagGroupContextMenuAsync(string tagName, int clientX, int clientY)
     {
         var items = ResourceMenuBuilder.CreateTagGroupMenuItems(tagName, ResourceContextMenuHeaderId,
-            () => ResourceGraphMapper.GetTagMembers(GetResourcesInScope(ShowHiddenResources), tagName, TagStore),
+            () => ResourceGraphMapper.GetTagMembers(GetGraphResourcesInScope(), tagName, TagStore),
             (resource, command) => DashboardCommandExecutor.IsExecuting(resource.Name, command.Name),
             ExecuteCommandAsync);
         if (_contextMenu is not { } contextMenu || items.Count == 0)
@@ -765,6 +765,10 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
 
     private IEnumerable<ResourceViewModel> GetResourcesInScope(bool showHiddenResources) =>
         _resourceByName.Values.Where(r => !r.IsParameter && !r.IsResourceHidden(showHiddenResources) && IsInScope(r));
+
+    private IEnumerable<ResourceViewModel> GetGraphResourcesInScope() =>
+        GetResourcesInScope(ShowHiddenResources).Where(resource =>
+            ShowHiddenResources || _scopedResourceNames is not null || !SliceInformationViewModel.IsExcludedFromSelection(resource));
 
     private List<ResourceViewModel> GetResources()
     {
@@ -798,7 +802,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
 
     private List<ResourceDto> GetResourceGraphResources()
     {
-        var resources = ResourceGraphMapper.OrderResources(GetResourcesInScope(ShowHiddenResources));
+        var resources = ResourceGraphMapper.OrderResources(GetGraphResourcesInScope());
         var tagsByResource = TagStore.GetTagsByResource(resources);
         var slices = DashboardClient.Slices;
         return resources
@@ -1031,7 +1035,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         [JSInvokable]
         public Task SelectTagGroup(string tagName, MouseEventArgs e) =>
             (summary.ResourceLayout ?? throw new InvalidOperationException("Tag selection requires a resources layout."))
-                .SelectGraphTagGroupAsync(tagName, e, summary.GetResourcesInScope(summary.ShowHiddenResources), summary.ShowHiddenResources);
+                .SelectGraphTagGroupAsync(tagName, e, summary.GetGraphResourcesInScope(), summary.ShowHiddenResources);
 
         [JSInvokable]
         public Task ResourceContextMenu(string id, int clientX, int clientY, string? _) =>

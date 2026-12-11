@@ -161,17 +161,31 @@ public partial class OverviewStatusCard
 
     private string FormatName(ResourceViewModel resource) => ResourceViewModel.GetResourceName(resource, Resources);
 
-    private ResourceViewModel? FindSliceBlockerResource(ResourceViewModelExtensions.SliceBlockerViewModel blocker) =>
-        Resources.FirstOrDefault(resource =>
-            string.Equals(resource.Name, blocker.Name, StringComparisons.ResourceName) ||
-            string.Equals(resource.DisplayName, blocker.Name, StringComparisons.ResourceName));
+    private (ResourceViewModel? Resource, CommandViewModel? StartCommand) FindSliceBlockerAction(
+        ResourceViewModelExtensions.SliceBlockerViewModel blocker)
+    {
+        ResourceViewModel? viewTarget = null;
+        var readOnly = DashboardClient.IsReadOnly;
+        foreach (var resource in Resources)
+        {
+            if (!string.Equals(resource.Name, blocker.Name, StringComparisons.ResourceName) &&
+                !string.Equals(resource.DisplayName, blocker.Name, StringComparisons.ResourceName))
+            {
+                continue;
+            }
 
-    private CommandViewModel? GetEnabledStartCommand(ResourceViewModel? resource) =>
-        DashboardClient.IsReadOnly
-            ? null
-            : resource?.Commands.FirstOrDefault(command =>
+            viewTarget ??= resource;
+            // The blocker names the model resource, but Start targets an individual replica.
+            if (!readOnly && resource.Commands.FirstOrDefault(command =>
                 string.Equals(command.Name, CommandViewModel.StartCommand, StringComparisons.CommandName) &&
-                command.State == CommandViewModelState.Enabled);
+                command.State == CommandViewModelState.Enabled) is { } startCommand)
+            {
+                return (resource, startCommand);
+            }
+        }
+
+        return (viewTarget, null);
+    }
 
     private string GetSliceBlockerReason(ResourceViewModelExtensions.SliceBlockerViewModel blocker) =>
         blocker.Reason switch

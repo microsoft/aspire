@@ -1905,6 +1905,54 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     }
 
     [Theory]
+    [InlineData("catalog", null)]
+    [InlineData(null, "frontend")]
+    public async Task RunAsync_SliceOverridesSingleFileAspireConfigProfile(string? slice, string? sliceTag)
+    {
+        var appHostFile = CreateSingleFileAppHost();
+        WriteAspireConfigJson(appHostFile.DirectoryName!, """
+            {
+              "profiles": {
+                "https": {
+                  "applicationUrl": "https://localhost:17193",
+                  "environmentVariables": {
+                    "Aspire__CliSlice": "profile-slice",
+                    "ASPIRE:CLISLICETAG": "profile-tag",
+                    "PROFILE_ONLY": "preserved"
+                  }
+                }
+              }
+            }
+            """);
+        var targetPath = CreateSliceCapableHostingOutput();
+        var runner = new TestDotNetCliRunner
+        {
+            BuildAsyncCallback = (_, _, _, _) => 0,
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => (0, CreateAppHostInfoJson(runCommand: null, targetPath: targetPath)),
+            RunAsyncCallback = (_, _, _, _, _, env, _, _, _) =>
+            {
+                Assert.NotNull(env);
+                Assert.Equal(slice ?? string.Empty, env["Aspire__CliSlice"]);
+                Assert.Equal(sliceTag ?? string.Empty, env["Aspire__CliSliceTag"]);
+                Assert.False(env.ContainsKey("ASPIRE:CLISLICETAG"));
+                Assert.Equal("preserved", env["PROFILE_ONLY"]);
+                return Task.FromResult(0);
+            }
+        };
+        var project = CreateDotNetAppHostProject(runner);
+
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            Slice = slice,
+            SliceTag = sliceTag,
+            WorkingDirectory = _workspace.WorkspaceRoot
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, exitCode);
+    }
+
+    [Theory]
     [InlineData("Project", false, false)]
     [InlineData("Project", false, true)]
     [InlineData("Project", true, false)]
@@ -1925,7 +1973,12 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
                   "commandName": "{{commandName}}",
                   "executablePath": "custom-tool",
                   "commandLineArgs": "--FeatureX=\"two words\" --Aspire:Slice=basket",
-                  "environmentVariables": { "Aspire__Slice": "basket" }
+                  "environmentVariables": {
+                    "Aspire__Slice": "basket",
+                    "Aspire__CliSliceTag": "profile-tag",
+                    "ASPIRE:CLISLICETAG": "profile-alias",
+                    "PROFILE_ONLY": "preserved"
+                  }
                 }
               }
             }
@@ -1959,6 +2012,17 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             Assert.True(options.EnvironmentVariableFilter("ASPIRE:CLISLICE"));
             Assert.True(options.EnvironmentVariableFilter("ASPIRE__CLISLICETAG"));
             Assert.False(options.EnvironmentVariableFilter("Aspire__CliSliceOther"));
+            Assert.NotNull(options.SdkRunEnvironmentOverrides);
+            Assert.Equal(
+                new Dictionary<string, string>
+                {
+                    ["Aspire__Slice"] = "catalog",
+                    ["Aspire__SliceTag"] = "",
+                    ["Aspire__CliSlice"] = "catalog",
+                    ["Aspire__CliSliceTag"] = "",
+                    ["ASPIRE:CLISLICETAG"] = ""
+                },
+                options.SdkRunEnvironmentOverrides);
             return Task.FromResult(0);
         };
 
@@ -1996,7 +2060,8 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
                 "second": {
                   "commandName": "Executable",
                   "executablePath": "custom-tool",
-                  "commandLineArgs": "--selected"
+                  "commandLineArgs": "--selected",
+                  "environmentVariables": { "ASPIRE__CLISLICETAG": "profile-tag" }
                 }
               }
             }
@@ -2012,6 +2077,9 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
                 Assert.Equal(explicitProfile ?? inheritedProfile, options.LaunchProfile);
                 Assert.Empty(args);
                 Assert.Equal("catalog", env!["Aspire__Slice"]);
+                Assert.NotNull(options.SdkRunEnvironmentOverrides);
+                Assert.Equal(explicitProfile is not null || inheritedProfile is not null ? "" : null,
+                    options.SdkRunEnvironmentOverrides.GetValueOrDefault("ASPIRE__CLISLICETAG"));
                 return Task.FromResult(0);
             }
         };

@@ -41,7 +41,7 @@
             var isExpanded = IsExpanded(group, options);
             var allState = selectedCount == optionCount ? true : selectedCount == 0 ? false : (bool?)null;
 
-            <section class="resource-filter-group" @key="group.Id">
+            <section class="resource-filter-group" @key="@((group.Id, _resetVersion))">
                 <button type="button"
                         class="resource-filter-group-header"
                         aria-expanded="@(isExpanded ? "true" : "false")"
@@ -61,7 +61,6 @@
                 {
                     <div class="filter-options">
                         <FluentCheckbox Label="@ControlsStringsLoc[nameof(ControlsStrings.LabelAll)]"
-                                        @key="@($"{group.Id}:all")"
                                         Class="aspire-checkbox"
                                         ThreeState="true"
                                         ShowIndeterminate="false"
@@ -72,9 +71,8 @@
                         @foreach (var (key, isChecked) in options)
                         {
                             var label = group.GetText?.Invoke(key) ?? (string.IsNullOrEmpty(key) ? ResourcesLoc[nameof(Aspire.Dashboard.Resources.Resources.ResourceFilterOptionEmpty)] : key);
-                            <div class="filter-option" @key="@($"{group.Id}:{key}")">
+                            <div class="filter-option" @key="@(("value", key))">
                                 <FluentCheckbox Label="@label"
-                                                @key="@($"{group.Id}:{key}")"
                                                 Class="aspire-checkbox"
                                                 data-tooltip="@label"
                                                 @bind-Value:get="isChecked"
@@ -85,9 +83,8 @@
                         @foreach (var option in trailingOptions)
                         {
                             var isVisible = option.IsVisible();
-                            <div class="filter-option" @key="@($"{group.Id}:trailing:{option.Key}")">
+                            <div class="filter-option" @key="@(("option", option.Key))">
                                 <FluentCheckbox Label="@option.Label"
-                                                @key="@($"{group.Id}:trailing:{option.Key}")"
                                                 Class="aspire-checkbox"
                                                 data-tooltip="@option.Label"
                                                 @bind-Value:get="isVisible"
@@ -106,7 +103,7 @@
             var hiddenResourceCount = GetHiddenResourceCount();
             var canShowHidden = ShowHiddenResources || hiddenResourceCount > 0;
         }
-        <div class="filter-option resource-filter-show-hidden">
+        <div class="filter-option resource-filter-show-hidden" @key="_resetVersion">
             <FluentCheckbox Label="@ControlsStringsLoc[nameof(ControlsStrings.ShowHiddenResources)]"
                             Class="aspire-checkbox resource-filter-show-hidden-checkbox"
                             Disabled="@(!canShowHidden)"

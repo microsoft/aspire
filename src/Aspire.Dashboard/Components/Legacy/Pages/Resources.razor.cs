@@ -803,6 +803,8 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
         }
         else
         {
+            var refreshSliceVisibility = IsVisibleOnlyWhileSelected(PageViewModel.SelectedResource) ||
+                IsVisibleOnlyWhileSelected(resource);
             PageViewModel.SelectedResource = resource;
 
             // Ensure that the selected resource is visible in the grid. All parents must be expanded.
@@ -834,6 +836,11 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
             var resourceViewKind = GetVisibleViewKindForSelectedResource(PageViewModel.SelectedViewKind, resource);
             if (resourceViewKind == ResourceViewKind.Graph)
             {
+                if (refreshSliceVisibility)
+                {
+                    await UpdateResourceGraphResourcesAsync();
+                }
+
                 await UpdateResourceGraphSelectedAsync();
             }
             else
@@ -854,6 +861,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
     {
         Logger.LogDebug("Clearing selected resource.");
 
+        var refreshSliceVisibility = IsVisibleOnlyWhileSelected(PageViewModel.SelectedResource);
         PageViewModel.SelectedResource = null;
         if (_elementIdBeforeDetailsViewOpened is not null && causedByUserAction)
         {
@@ -866,9 +874,21 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
 
         if (PageViewModel.SelectedViewKind == ResourceViewKind.Graph)
         {
+            if (refreshSliceVisibility)
+            {
+                await UpdateResourceGraphResourcesAsync();
+            }
+
             await UpdateResourceGraphSelectedAsync();
         }
+        else if (refreshSliceVisibility)
+        {
+            await _dataGrid.SafeRefreshDataAsync();
+        }
     }
+
+    private bool IsVisibleOnlyWhileSelected(ResourceViewModel? resource) =>
+        resource is not null && !PageViewModel.ShowHiddenResources && SliceInformationViewModel.IsExcludedFromSelection(resource);
 
     private string GetResourceName(ResourceViewModel resource) => ResourceViewModel.GetResourceName(resource, _resourceByName);
 

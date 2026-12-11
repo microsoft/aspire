@@ -9,6 +9,8 @@ internal static class AppHostServerEnvironment
 {
     internal const string SliceVariableName = "Aspire__Slice";
     internal const string SliceTagVariableName = "Aspire__SliceTag";
+    private const string CliSliceVariableName = "Aspire__CliSlice";
+    private const string CliSliceTagVariableName = "Aspire__CliSliceTag";
 
     internal static void ApplyExplicitSlice(IDictionary<string, string> environment, AppHostProjectContext context)
     {
@@ -32,8 +34,47 @@ internal static class AppHostServerEnvironment
         {
             environment[SliceTagVariableName] = tag;
         }
-        environment[KnownConfigNames.CliSlice.Replace(":", "__", StringComparison.Ordinal)] = context.Slice ?? string.Empty;
-        environment[KnownConfigNames.CliSliceTag.Replace(":", "__", StringComparison.Ordinal)] = context.SliceTag ?? string.Empty;
+        environment[CliSliceVariableName] = context.Slice ?? string.Empty;
+        environment[CliSliceTagVariableName] = context.SliceTag ?? string.Empty;
+    }
+
+    internal static IReadOnlyDictionary<string, string>? GetSdkRunSliceOverrides(
+        AppHostProjectContext context,
+        IReadOnlyDictionary<string, string>? launchProfileEnvironment)
+    {
+        if (context.Slice is null && context.SliceTag is null)
+        {
+            return null;
+        }
+
+        var slice = context.Slice ?? string.Empty;
+        var tag = context.SliceTag ?? string.Empty;
+        var overrides = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [SliceVariableName] = slice,
+            [SliceTagVariableName] = tag,
+            [CliSliceVariableName] = slice,
+            [CliSliceTagVariableName] = tag
+        };
+
+        // The SDK overlays the profile after inheriting the process environment. Override its
+        // exact keys too: .NET configuration folds case and treats ':' and '__' as aliases.
+        if (launchProfileEnvironment is not null)
+        {
+            foreach (var name in launchProfileEnvironment.Keys)
+            {
+                if (IsSliceNameVariable(name) || IsCliSliceNameVariable(name))
+                {
+                    overrides[name] = slice;
+                }
+                else if (IsSliceTagVariable(name) || IsCliSliceTagVariable(name))
+                {
+                    overrides[name] = tag;
+                }
+            }
+        }
+
+        return overrides;
     }
 
     internal static bool IsSliceSelectionVariable(string name) =>
@@ -45,11 +86,11 @@ internal static class AppHostServerEnvironment
     private static bool IsCliSliceVariable(string name) => IsCliSliceNameVariable(name) || IsCliSliceTagVariable(name);
 
     private static bool IsCliSliceNameVariable(string name) =>
-        name.Equals("Aspire__CliSlice", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals(CliSliceVariableName, StringComparison.OrdinalIgnoreCase) ||
         name.Equals(KnownConfigNames.CliSlice, StringComparison.OrdinalIgnoreCase);
 
     private static bool IsCliSliceTagVariable(string name) =>
-        name.Equals("Aspire__CliSliceTag", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals(CliSliceTagVariableName, StringComparison.OrdinalIgnoreCase) ||
         name.Equals(KnownConfigNames.CliSliceTag, StringComparison.OrdinalIgnoreCase);
 
     internal static string? GetSliceOption(IReadOnlyDictionary<string, string> environment, IEnvironment inheritedEnvironment)

@@ -287,8 +287,10 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
             await filterTrigger.ClickAsync();
             await Assertions.Expect(filter).ToBeVisibleAsync();
             await Assertions.Expect(slicesHeader).ToHaveAttributeAsync("aria-expanded", "true");
-            await showHidden.UncheckAsync();
+            await Assertions.Expect(showHidden).ToBeCheckedAsync();
             await slices.GetByRole(AriaRole.Checkbox, new() { Name = BackendGroup, Exact = true }).UncheckAsync();
+            await Assertions.Expect(GetRowsByDisplayName(page, BackendResourceName)).ToHaveCountAsync(0);
+            await Assertions.Expect(GetRowsByDisplayName(page, ReferencedResourceName)).ToHaveCountAsync(1);
             await slices.GetByRole(
                 AriaRole.Checkbox,
                 new() { Name = Resources.Resources.ResourceSlicesUngrouped, Exact = true }).UncheckAsync();
@@ -311,6 +313,10 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
             await filter.GetByRole(
                 AriaRole.Button,
                 new() { Name = Resources.Layout.ResourcePaneFilterReset, Exact = true }).ClickAsync();
+            await Assertions.Expect(showHidden).Not.ToBeCheckedAsync();
+            await Assertions.Expect(slices.GetByRole(
+                AriaRole.Checkbox,
+                new() { Name = Resources.ControlsStrings.LabelAll, Exact = true })).ToBeCheckedAsync();
             await Assertions.Expect(GetRowsByDisplayName(page, ReplicaResourceName)).ToHaveCountAsync(2);
             foreach (var resourceName in visibleNotStartedResources)
             {
@@ -322,6 +328,10 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
             }
 
             await showHidden.CheckAsync();
+            foreach (var resourceName in excludedResources)
+            {
+                await Assertions.Expect(GetRowsByDisplayName(page, resourceName)).ToHaveCountAsync(1);
+            }
             await filterTrigger.ClickAsync();
             var finalStates = await GetResourceStatesAsync(page, trackedResourceNames);
             Assert.Equal(
@@ -373,14 +383,52 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
             await Assertions.Expect(DashboardResourceAssertions.RowState(
                 GetRowsByDisplayName(page, BlockedResourceName),
                 "Running")).ToBeVisibleAsync(new() { Timeout = TestConstants.LongTimeoutDuration });
+            var startedResourceNames = await GetActualResourceNamesAsync(GetRowsByDisplayName(page, BlockerResourceName));
+            startedResourceNames.UnionWith(await GetActualResourceNamesAsync(GetRowsByDisplayName(page, BlockedResourceName)));
+            Assert.Equal(2, startedResourceNames.Count);
+            var resumedStates = await GetResourceStatesAsync(page, trackedResourceNames);
+            Assert.Equal(
+                initialStates.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair =>
+                    (pair.Key, State: startedResourceNames.Contains(pair.Key) ? "Running" : pair.Value)),
+                resumedStates.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => (pair.Key, State: pair.Value)));
+            Assert.False(File.Exists(buildMarkerPath), "Starting the blocker built the unrelated deferred project.");
+            Assert.Equal(0, Volatile.Read(ref argumentCallbackCount));
+            Assert.Equal(0, Volatile.Read(ref environmentCallbackCount));
             await page.ScreenshotAsync(new() { Path = Path.Combine(AppContext.BaseDirectory, "slices-blocker-running.png"), FullPage = true });
+
+            var backendName = Assert.Single(await GetActualResourceNamesAsync(GetRowsByDisplayName(page, BackendResourceName)));
+            await context.AddCookiesAsync([new Cookie
+            {
+                Name = "Aspire_Dashboard_Experience",
+                Value = "legacy",
+                Url = dashboardUri.GetLeftPart(UriPartial.Authority)
+            }]);
+            // A new tab keeps authentication but does not inherit the modern page's Show hidden setting.
+            var legacyPage = await context.NewPageAsync();
+            await legacyPage.SetViewportSizeAsync(1440, 900);
+            await legacyPage.GotoAsync("/legacy/resources");
+            var legacyRows = legacyPage.Locator(".main-grid [role='row'].resource-row");
+            await Assertions.Expect(legacyRows.Filter(new()
+            {
+                Has = legacyPage.GetByText(ChildResourceName, new() { Exact = true })
+            })).ToBeVisibleAsync();
+            var legacyRow = legacyRows.Filter(new()
+            {
+                Has = legacyPage.GetByText(BackendResourceName, new() { Exact = true })
+            });
+            await Assertions.Expect(legacyRow).ToHaveCountAsync(0);
+            await legacyPage.GotoAsync($"/legacy/resources?resource={Uri.EscapeDataString(backendName)}");
+            await Assertions.Expect(legacyRow).ToBeVisibleAsync();
+            await Assertions.Expect(legacyRow).ToContainTextAsync(Resources.Resources.ResourceSlicesNotInSelected);
+            await legacyPage.GetByRole(AriaRole.Button, new() { Name = Resources.ControlsStrings.SummaryDetailsViewCloseView, Exact = true }).ClickAsync();
+            await Assertions.Expect(legacyRow).ToHaveCountAsync(0);
         }
     }
 
     private static ILocator GetRowsByDisplayName(IPage page, string resourceName)
     {
-        // DCP appends an instance suffix to replicated resources while single-instance resources keep the model name.
-        var replicaSuffix = resourceName == ReplicaResourceName ? "(?:-.+)?" : string.Empty;
+        // DCP appends an instance suffix to replicas, but the separate rebuilder is not a replica.
+        var replicaSuffix = resourceName == ReplicaResourceName ? "(?:-(?!rebuilder$).+)?" : string.Empty;
         var name = page.Locator(".resource-row-name")
             .Filter(new() { HasTextRegex = new Regex($"^{Regex.Escape(resourceName)}{replicaSuffix}$") });
         return page.Locator(".resource-row[data-resource-name]").Filter(new() { Has = name });

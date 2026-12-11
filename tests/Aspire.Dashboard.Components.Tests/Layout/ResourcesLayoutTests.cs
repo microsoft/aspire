@@ -2876,8 +2876,10 @@ public class ResourcesLayoutTests : DashboardTestContext
             boxes.Skip(1).Select(box => box.Instance.Label!).Zip(filter.FindAll(".resource-filter-group:not(.resource-filter-kinds) .filter-option .filter-count").Select(count => count.TextContent.Trim())));
     }
 
-    [Fact]
-    public async Task FilterPopover_FiltersResourcesByTags()
+    [Theory]
+    [InlineData("Backend")]
+    [InlineData("all")]
+    public async Task FilterPopover_FiltersResourcesByTags(string tag)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
@@ -2890,8 +2892,8 @@ public class ResourcesLayoutTests : DashboardTestContext
             ],
             resourceChannelProvider: () => channel));
         var tags = Services.GetRequiredService<ResourceTagStore>();
-        await tags.AddTagAsync("api", "Backend");
-        await tags.AddTagAsync("worker", "Backend");
+        await tags.AddTagAsync("api", tag);
+        await tags.AddTagAsync("worker", tag);
         await tags.AddTagAsync("worker", "Shared");
 
         // The docked list beside the overview of all resources. The default URL, "/", is the full-page table.
@@ -2903,11 +2905,11 @@ public class ResourcesLayoutTests : DashboardTestContext
         var boxes = GetFilterCheckboxes(filter, "tags");
 
         Assert.Equal(
-            [("(All)", (string?)null), ("Untagged", "1"), ("Backend", "2"), ("Shared", "1")],
+            [("(All)", (string?)null), ("Untagged", "1"), (tag, "2"), ("Shared", "1")],
             boxes.Select((box, index) => (box.Instance.Label!, index == 0 ? null : filter.FindAll(".resource-filter-group:not(.resource-filter-kinds) .filter-option .filter-count")[index - 1].TextContent.Trim())));
 
         await SetAllFilterValuesAsync(cut, filter, "tags", isVisible: false);
-        await cut.InvokeAsync(() => GetFilterCheckboxes(filter, "tags").Single(box => box.Instance.Label == "Backend").Instance.ValueChanged.InvokeAsync(true));
+        await cut.InvokeAsync(() => GetFilterCheckboxes(filter, "tags").Single(box => box.Instance.Label == tag).Instance.ValueChanged.InvokeAsync(true));
 
         cut.WaitForAssertion(() => Assert.Equal(
             ["api", "worker"],

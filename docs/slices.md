@@ -250,9 +250,10 @@ The Dashboard Resources page shows the active slice and its description, if set.
 Resources excluded at startup are hidden by default. Turn on **Show hidden
 resources**, or open a direct link to an excluded resource, to see it marked
 **Not in slice**. Slice filters work alongside resource tag filters and don't
-change which resources started. The resource graph draws separate boundaries for
-slices and resource tags. A resource in more than one group still appears as one
-node. Tags on a slice organize selection; they aren't applied to its resources.
+change which resources started. The all-resources graph also hides excluded
+resources until **Show hidden resources** is enabled. The graph draws separate
+boundaries for slices and resource tags, with one node per resource. Tags on
+a slice organize selection; they aren't applied to its resources.
 
 Resource details show **Slices** (the resource's effective memberships)
 in both Status and Properties, without repeating the AppHost's active slice.
@@ -265,8 +266,9 @@ If its build is deferred, the explanation adds **, deferred build**.
 Hover over or focus the active slice's name in the explanation to see its members.
 When a selected resource is waiting, the overview shows **Blocked by** with the
 reason and dependency path. Use the blocker's **Start** action (for example,
-**Start messaging**) to start just that resource. If Start isn't available,
-**View** opens the blocker's details. The dependent resumes when its wait is satisfied.
+**Start messaging**) to start just that resource. For a replicated blocker, Start
+targets one replica at a time. If Start isn't available, **View** opens the
+blocker's details. The dependent resumes when its wait is satisfied.
 
 ### Try it in TestShop
 

@@ -1617,14 +1617,21 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         if (isSingleFileAppHost)
         {
             ConfigureSingleFileRunEnvironment(effectiveAppHostFile, env, args: context.UnmatchedTokens);
+            AppHostServerEnvironment.ApplyExplicitSlice(env, context);
         }
 
         var launchProfile = context.LaunchProfile ?? GetEffectiveEnvironmentValue(env, "DOTNET_LAUNCH_PROFILE");
+        var launchProfileEnvironment = ReadLaunchProfileEnvironment(effectiveAppHostFile, launchProfile);
         var selectorEnvironment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (!isSingleFileAppHost)
+        if (launchProfileEnvironment is not null)
         {
-            TryApplyLaunchSettings(effectiveAppHostFile, selectorEnvironment, [], noLaunchProfile: false,
-                launchProfile, hasExplicitApplicationArgs: true, hasRunArguments: true, argumentsOnly: false);
+            foreach (var (name, value) in launchProfileEnvironment)
+            {
+                if (value is not null && AppHostServerEnvironment.IsSliceSelectionVariable(name))
+                {
+                    selectorEnvironment[name] = Environment.ExpandEnvironmentVariables(value);
+                }
+            }
         }
 
         foreach (var (name, value) in env)
@@ -1764,6 +1771,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             }
 
             await _appHostConfigurationProjector.ApplyEnvironmentVariablesAsync(env, appHostDirectory, cancellationToken);
+            runOptions.SdkRunEnvironmentOverrides = AppHostServerEnvironment.GetSdkRunSliceOverrides(context, launchProfileEnvironment);
 
             var appHostArguments = context.UnmatchedTokens.ToList();
 
@@ -2227,9 +2235,25 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         }
     }
 
-    private static bool TryGetLaunchSettingsPath(FileInfo projectFile, out string launchSettingsPath)
+    private IReadOnlyDictionary<string, string>? ReadLaunchProfileEnvironment(FileInfo appHostFile, string? launchProfile)
     {
-        var directory = projectFile.Directory!.FullName;
+        try
+        {
+            return TryGetLaunchSettingsPath(appHostFile, out var launchSettingsPath) &&
+                TryGetLaunchProfile(launchSettingsPath, launchProfile, out _, out var profile)
+                ? profile.EnvironmentVariables
+                : null;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            _logger.LogDebug(ex, "Couldn't read the launch profile environment for {AppHost}; the SDK will report launch profile errors.", appHostFile.FullName);
+            return null;
+        }
+    }
+
+    private static bool TryGetLaunchSettingsPath(FileInfo appHostFile, out string launchSettingsPath)
+    {
+        var directory = appHostFile.Directory!.FullName;
 
         // Keep this lookup in sync with the SDK's `dotnet run` launch-settings discovery:
         // first check Properties/launchSettings.json (or My Project/launchSettings.json for VB),
@@ -2237,10 +2261,9 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         // stays separate because it must preserve raw JSON property enumeration to match SDK
         // duplicate-profile detection.
         // https://github.com/dotnet/sdk/blob/main/src/Microsoft.DotNet.ProjectTools/LaunchSettings/LaunchSettings.cs
-        var propertiesDirectoryName = projectFile.Extension.Equals(".vbproj", StringComparison.OrdinalIgnoreCase)
+        var propertiesDirectoryName = appHostFile.Extension.Equals(".vbproj", StringComparison.OrdinalIgnoreCase)
             ? "My Project"
             : "Properties";
-
         var propertiesLaunchSettingsPath = Path.Combine(directory, propertiesDirectoryName, "launchSettings.json");
         if (File.Exists(propertiesLaunchSettingsPath))
         {
@@ -2248,7 +2271,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             return true;
         }
 
-        var runJsonPath = Path.Combine(directory, $"{Path.GetFileNameWithoutExtension(projectFile.Name)}.run.json");
+        var runJsonPath = Path.ChangeExtension(appHostFile.FullName, ".run.json");
         if (File.Exists(runJsonPath))
         {
             launchSettingsPath = runJsonPath;
