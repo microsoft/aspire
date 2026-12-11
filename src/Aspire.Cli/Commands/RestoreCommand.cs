@@ -230,24 +230,15 @@ internal sealed class RestoreCommand : BaseCommand
         string languageId,
         CancellationToken cancellationToken)
     {
-        // Dependency installs can remove native executables still loaded by a running guest AppHost.
-        // Require a successful backchannel scan and stop every matching instance before touching the tree.
-        await _backchannelMonitor.ScanAsync(
-            cancellationToken,
-            pruneOrphanedSockets: false,
-            throwOnDiscoveryFailure: true).ConfigureAwait(false);
-
         var canonicalDirectory = PathNormalizer.ResolveToFilesystemPath(directory.FullName);
         var canonicalAppHostPath = appHostFile is null
             ? null
             : PathNormalizer.ResolveToFilesystemPath(appHostFile.FullName);
 
-        var connections = _backchannelMonitor.Connections.ToArray();
         var launcher = new ProcessGuestLauncher(languageId, _logger, fileLoggerProvider: null, _processExecutionFactory, outputCollectorCreated: null);
         var environmentVariables = new Dictionary<string, string>();
         DirectoryInfo? cleanInstallDirectory = null;
-        if (connections.Length > 0 &&
-            languageId is KnownLanguageId.TypeScript or KnownLanguageId.TypeScriptAlias &&
+        if (languageId is KnownLanguageId.TypeScript or KnownLanguageId.TypeScriptAlias &&
             TypeScriptAppHostToolchainResolver.Resolve(directory, _environment, _logger) == TypeScriptAppHostToolchain.Npm)
         {
             var (installDirectory, _, output) = await GuestRuntime.ResolveNpmInstallDirectoryAsync(
@@ -268,7 +259,14 @@ internal sealed class RestoreCommand : BaseCommand
             }
         }
 
-        foreach (var connection in connections)
+        // A clean npm restore can remove native executables still loaded by a running AppHost.
+        await _backchannelMonitor.ScanAsync(
+            cancellationToken,
+            pruneOrphanedSockets: false,
+            throwOnDiscoveryFailure: true,
+            requireIdentifiedLiveAppHosts: cleanInstallDirectory is not null).ConfigureAwait(false);
+
+        foreach (var connection in _backchannelMonitor.Connections.ToArray())
         {
             if (connection.AppHostInfo?.AppHostPath is not { Length: > 0 } appHostPath)
             {

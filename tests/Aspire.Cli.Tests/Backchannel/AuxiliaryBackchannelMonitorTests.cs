@@ -1335,6 +1335,11 @@ public class AuxiliaryBackchannelMonitorTests(ITestOutputHelper outputHelper)
             await monitor.ScanAsync().DefaultTimeout();
             Assert.Equal(1, CountConnectAttempts(logger, socketPath));
 
+            var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                monitor.ScanAsync(pruneOrphanedSockets: false, throwOnDiscoveryFailure: true, requireIdentifiedLiveAppHosts: true)).DefaultTimeout();
+            Assert.StartsWith($"Could not identify the running AppHost with process ID {Environment.ProcessId}.", failure.Message);
+            Assert.True(File.Exists(socketPath));
+
             // Once the backoff expires the socket is reconsidered, so a genuinely restarted AppHost
             // reusing the same socket path is still picked up.
             timeProvider.Advance(TimeSpan.FromMinutes(1));

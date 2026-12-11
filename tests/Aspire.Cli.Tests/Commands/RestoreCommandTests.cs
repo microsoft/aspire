@@ -186,6 +186,7 @@ public class RestoreCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(1, monitor.ScanCallCount);
         Assert.False(monitor.LastPruneOrphanedSockets);
         Assert.True(monitor.LastThrowOnDiscoveryFailure);
+        Assert.True(monitor.LastRequireIdentifiedLiveAppHosts);
     }
 
     [Fact]
