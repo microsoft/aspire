@@ -37,6 +37,11 @@
         <target state="translated">Konfigurační klíč {0} je neplatný. Pro vnořené vlastnosti a závorky obsahující nezáporné celé číslo pro indexy polí použijte tečky.</target>
         <note>{0} is the configuration key.</note>
       </trans-unit>
+      <trans-unit id="ConfigurationKeyInvalidEscape">
+        <source>Configuration key '{0}' has an invalid escape. A backslash must be followed by '.' or '\\'.</source>
+        <target state="new">Configuration key '{0}' has an invalid escape. A backslash must be followed by '.' or '\\'.</target>
+        <note>{0} is the configuration key.</note>
+      </trans-unit>
       <trans-unit id="ConfigurationKeySetGlobally">
         <source>Configuration '{0}' set to '{1}' globally.</source>
         <target state="translated">Konfigurace {0} je globálně nastavená na {1}.</target>
