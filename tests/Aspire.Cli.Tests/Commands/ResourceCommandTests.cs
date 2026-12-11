@@ -1403,6 +1403,672 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("SecretText")]
+    [InlineData("secret-text")]
+    public async Task ResourceCommand_PromptsForOmittedCommandInputsWhenInteractive(string secretInputType)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        interactionService.SetupStringPromptResponse("hi");
+        interactionService.SetupStringPromptResponse("7");
+        interactionService.SetupBooleanResponse(false);
+        interactionService.SetupStringPromptResponse("s3cr3t");
+        var selectionLabels = new List<string>();
+        interactionService.PromptForSelectionCallback = (_, choices, formatter, _) =>
+        {
+            var items = choices.Cast<object>().ToList();
+            selectionLabels.AddRange(items.Select(formatter));
+            return items.Single(item => formatter(item) == "Vanilla");
+        };
+
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ExecuteResourceCommandResult = new ExecuteResourceCommandResponse { Success = true },
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot(
+                    "web-browser-automation",
+                    CreateCommand(
+                        "configure",
+                        CreateArgument("message", value: "hello"),
+                        CreateArgument("count", inputType: "Number", required: true, value: "5"),
+                        CreateArgument("enabled", inputType: "Boolean", value: "true"),
+                        CreateArgument(
+                            "flavor",
+                            inputType: "Choice",
+                            value: "chocolate",
+                            options: new Dictionary<string, string?>
+                            {
+                                ["vanilla"] = "Vanilla",
+                                ["chocolate"] = "Chocolate"
+                            }),
+                        CreateArgument("apiKey", inputType: secretInputType, required: true)))
+            ]
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel, interactionService, interactive: true);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("""resource web-browser-automation configure""");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Collection(
+            interactionService.StringPromptCalls,
+            call => Assert.Equal(new StringPromptCall("message:", "hello", IsSecret: false, Required: false), call),
+            call => Assert.Equal(new StringPromptCall("count:", "5", IsSecret: false, Required: true), call),
+            call => Assert.Equal(new StringPromptCall("apiKey:", null, IsSecret: true, Required: true), call));
+        var booleanPrompt = Assert.Single(interactionService.BooleanPromptCalls);
+        Assert.Equal("enabled:", booleanPrompt.PromptText);
+        Assert.True(booleanPrompt.DefaultValue);
+        Assert.Equal(["Chocolate", "Vanilla"], selectionLabels);
+        AssertJsonObject(
+            backchannel.ExecuteResourceCommandArguments,
+            ("message", "hi"),
+            ("count", "7"),
+            ("enabled", "false"),
+            ("flavor", "vanilla"),
+            ("apiKey", "s3cr3t"));
+    }
+
+    [Theory]
+    [InlineData("future-input")]
+    [InlineData("99")]
+    [InlineData("0")]
+    [InlineData("SecretText, Choice")]
+    public async Task ResourceCommand_RejectsUnsupportedInputType(string inputType)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot(
+                    "web-browser-automation",
+                    CreateCommand("configure", CreateArgument("value", inputType: inputType)))
+            ]
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel, interactionService, interactive: true);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("""resource web-browser-automation configure""");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, ResourceCommandStrings.UnsupportedInputType, inputType), Assert.Single(interactionService.DisplayedErrors));
+        Assert.Empty(interactionService.StringPromptCalls);
+        Assert.Equal(0, backchannel.ExecuteResourceCommandCallCount);
+    }
+
+    [Theory]
+    [InlineData("secret-text", true)]
+    [InlineData("future-input", false)]
+    public async Task ResourceCommand_UsesRefreshedDynamicInputType(string refreshedInputType, bool supported)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        interactionService.SetupStringPromptResponse("secret");
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot(
+                    "web-browser-automation",
+                    CreateCommand(
+                        "configure",
+                        CreateArgument(
+                            "value",
+                            inputType: "stale-input",
+                            dynamicLoading: new ResourceSnapshotCommandArgumentDynamicLoading())))
+            ],
+            ExecuteResourceCommandHandler = options => options is { ValidateOnly: true }
+                ? new ExecuteResourceCommandResponse
+                {
+                    Success = true,
+                    ArgumentInputs = [CreateArgument("value", inputType: refreshedInputType)]
+                }
+                : new ExecuteResourceCommandResponse { Success = true }
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel, interactionService, interactive: true);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("""resource web-browser-automation configure""");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        if (supported)
+        {
+            Assert.Equal(CliExitCodes.Success, exitCode);
+            Assert.True(Assert.Single(interactionService.StringPromptCalls).IsSecret);
+            Assert.Equal(2, backchannel.ExecuteResourceCommandCallCount);
+            AssertJsonObject(backchannel.ExecuteResourceCommandArguments, ("value", "secret"));
+        }
+        else
+        {
+            Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+            Assert.Equal(string.Format(CultureInfo.CurrentCulture, ResourceCommandStrings.UnsupportedInputType, refreshedInputType), Assert.Single(interactionService.DisplayedErrors));
+            Assert.Empty(interactionService.StringPromptCalls);
+            Assert.Equal(1, backchannel.ExecuteResourceCommandCallCount);
+        }
+    }
+
+    [Fact]
+    public async Task ResourceCommand_ForwardsProvidedDynamicInputWithStaleType()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ExecuteResourceCommandResult = new ExecuteResourceCommandResponse { Success = true },
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot(
+                    "web-browser-automation",
+                    CreateCommand(
+                        "configure",
+                        CreateArgument(
+                            "value",
+                            inputType: "stale-input",
+                            dynamicLoading: new ResourceSnapshotCommandArgumentDynamicLoading())))
+            ]
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("""resource web-browser-automation configure --value supplied""");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(1, backchannel.ExecuteResourceCommandCallCount);
+        AssertJsonObject(backchannel.ExecuteResourceCommandArguments, ("value", "supplied"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ResourceCommand_ForwardsProvidedInputWithUnknownType(bool interactive)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ExecuteResourceCommandResult = new ExecuteResourceCommandResponse { Success = true },
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot(
+                    "web-browser-automation",
+                    CreateCommand("configure", CreateArgument("value", inputType: "future-input", required: true)))
+            ]
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel, interactionService, interactive: interactive);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("""resource web-browser-automation configure --value supplied""");
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Empty(interactionService.StringPromptCalls);
+        Assert.Equal(1, backchannel.ExecuteResourceCommandCallCount);
+        AssertJsonObject(backchannel.ExecuteResourceCommandArguments, ("value", "supplied"));
+    }
+
+    [Fact]
+    public async Task ResourceCommand_DoesNotPromptForProvidedOrDisabledCommandInputsWhenInteractive()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        interactionService.SetupStringPromptResponse("3");
+
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ExecuteResourceCommandResult = new ExecuteResourceCommandResponse { Success = true },
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot(
+                    "web-browser-automation",
+                    CreateCommand(
+                        "configure",
+                        CreateArgument("message", required: true),
+                        CreateArgument("legacy", disabled: true),
+                        CreateArgument("count", inputType: "Number", value: "5")))
+            ]
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel, interactionService, interactive: true);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("""resource web-browser-automation configure --message world""");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var prompt = Assert.Single(interactionService.StringPromptCalls);
+        Assert.Equal("count:", prompt.PromptText);
+        AssertJsonObject(backchannel.ExecuteResourceCommandArguments, ("message", "world"), ("count", "3"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ResourceCommand_LoadsDynamicCommandInputBeforePromptingWhenInteractive(bool validationSucceeds)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        interactionService.PromptForSelectionCallback = (promptText, choices, formatter, _) =>
+        {
+            var items = choices.Cast<object>().ToList();
+            return promptText == "category:"
+                ? items.Single(item => formatter(item) == "Fruit")
+                : items.Single(item => formatter(item) == "Apple");
+        };
+
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot(
+                    "web-browser-automation",
+                    CreateCommand(
+                        "configure",
+                        CreateArgument(
+                            "category",
+                            inputType: "Choice",
+                            options: new Dictionary<string, string?> { ["fruit"] = "Fruit", ["vegetable"] = "Vegetable" }),
+                        CreateArgument(
+                            "item",
+                            inputType: "Choice",
+                            disabled: true,
+                            dynamicLoading: new ResourceSnapshotCommandArgumentDynamicLoading { DependsOnInputs = ["category"] })))
+            ],
+            ExecuteResourceCommandHandler = options => options is { ValidateOnly: true }
+                ? new ExecuteResourceCommandResponse
+                {
+                    Success = validationSucceeds,
+                    Message = validationSucceeds ? null : "Command argument validation failed.",
+                    ArgumentInputs =
+                    [
+                        CreateArgument("category", inputType: "Choice", value: "fruit"),
+                        CreateArgument(
+                            "item",
+                            inputType: "Choice",
+                            options: options.Arguments?["category"]?.GetValue<string>() == "fruit"
+                                ? new Dictionary<string, string?> { ["apple"] = "Apple", ["banana"] = "Banana" }
+                                : new Dictionary<string, string?> { ["carrot"] = "Carrot" })
+                    ]
+                }
+                : new ExecuteResourceCommandResponse { Success = true }
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel, interactionService, interactive: true);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("""resource web-browser-automation configure""");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Collection(
+            backchannel.ExecuteResourceCommandCalls,
+            loadCall =>
+            {
+                Assert.True(loadCall?.ValidateOnly);
+                AssertJsonObject(loadCall?.Arguments, ("category", "fruit"));
+            },
+            executeCall =>
+            {
+                Assert.False(executeCall?.ValidateOnly);
+                AssertJsonObject(executeCall?.Arguments, ("category", "fruit"), ("item", "apple"));
+            });
+    }
+
+    [Theory]
+    [InlineData(0, "The resource no longer exists.")]
+    [InlineData(1, null)]
+    [InlineData(2, null)]
+    public async Task ResourceCommand_StopsWhenDynamicInputMetadataIsUnavailable(int responseShape, string? message)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        interactionService.SetupStringPromptResponse("fruit");
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot(
+                    "web-browser-automation",
+                    CreateCommand(
+                        "configure",
+                        CreateArgument("category"),
+                        CreateArgument("item", dynamicLoading: new ResourceSnapshotCommandArgumentDynamicLoading { DependsOnInputs = ["category"] })))
+            ],
+            ExecuteResourceCommandHandler = _ => new ExecuteResourceCommandResponse
+            {
+                Success = false,
+                Message = message,
+                ArgumentInputs = responseShape switch
+                {
+                    0 => null,
+                    1 => [],
+                    _ => [CreateArgument("category")]
+                }
+            }
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel, interactionService, interactive: true);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("""resource web-browser-automation configure""");
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToExecuteResourceCommand, exitCode);
+        Assert.Equal(message ?? "AppHost returned no loaded argument inputs.", Assert.Single(interactionService.DisplayedErrors));
+        Assert.Equal("category:", Assert.Single(interactionService.StringPromptCalls).PromptText);
+        var loadCall = Assert.Single(backchannel.ExecuteResourceCommandCalls);
+        Assert.True(loadCall?.ValidateOnly);
+        AssertJsonObject(loadCall?.Arguments, ("category", "fruit"));
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ResourceCommand_DoesNotPromptForCommandInputsWhenPromptIOIsRedirected(bool isPromptInputRedirected, bool isPromptOutputRedirected)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ExecuteResourceCommandResult = new ExecuteResourceCommandResponse { Success = true },
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot(
+                    "web-browser-automation",
+                    CreateCommand(
+                        "configure",
+                        CreateArgument("message", value: "hello"),
+                        CreateArgument("enabled", inputType: "Boolean", value: "true")))
+            ]
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel, interactionService, interactive: true, isPromptInputRedirected: isPromptInputRedirected, isPromptOutputRedirected: isPromptOutputRedirected);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("""resource web-browser-automation configure""");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Empty(interactionService.StringPromptCalls);
+        Assert.Empty(interactionService.BooleanPromptCalls);
+        AssertJsonObject(backchannel.ExecuteResourceCommandArguments);
+    }
+
+    [Fact]
+    public async Task ResourceCommand_PromptsForDynamicCommandInputEnabledByLaterDeclaredDependencyWhenInteractive()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        var selectionPrompts = new List<string>();
+        interactionService.PromptForSelectionCallback = (promptText, choices, formatter, _) =>
+        {
+            selectionPrompts.Add(promptText);
+            var items = choices.Cast<object>().ToList();
+            return promptText == "category:"
+                ? items.Single(item => formatter(item) == "Fruit")
+                : items.Single(item => formatter(item) == "Apple");
+        };
+
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot(
+                    "web-browser-automation",
+                    CreateCommand(
+                        "configure",
+                        CreateArgument(
+                            "item",
+                            inputType: "Choice",
+                            required: true,
+                            disabled: true,
+                            dynamicLoading: new ResourceSnapshotCommandArgumentDynamicLoading { DependsOnInputs = ["category"] }),
+                        CreateArgument(
+                            "category",
+                            inputType: "Choice",
+                            required: true,
+                            options: new Dictionary<string, string?> { ["fruit"] = "Fruit", ["vegetable"] = "Vegetable" })))
+            ],
+            ExecuteResourceCommandHandler = options => options is { ValidateOnly: true }
+                ? new ExecuteResourceCommandResponse
+                {
+                    Success = true,
+                    ArgumentInputs =
+                    [
+                        options.Arguments?["category"] is null
+                            ? CreateArgument("item", inputType: "Choice", required: true, disabled: true)
+                            : CreateArgument(
+                                "item",
+                                inputType: "Choice",
+                                required: true,
+                                options: new Dictionary<string, string?> { ["apple"] = "Apple", ["banana"] = "Banana" })
+                    ]
+                }
+                : new ExecuteResourceCommandResponse { Success = true }
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel, interactionService, interactive: true);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("""resource web-browser-automation configure""");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(["category:", "item:"], selectionPrompts);
+        var executeCall = Assert.Single(backchannel.ExecuteResourceCommandCalls, call => call?.ValidateOnly is false);
+        AssertJsonObject(executeCall?.Arguments, ("category", "fruit"), ("item", "apple"));
+    }
+
+    [Fact]
+    public async Task ResourceCommand_PromptsForChoiceInputsWithDefaultsAndOptionalValuesWhenInteractive()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        var selectionLabels = new Dictionary<string, List<string>>();
+        interactionService.PromptForSelectionCallback = (promptText, choices, formatter, _) =>
+        {
+            var items = choices.Cast<object>().ToList();
+            selectionLabels[promptText] = items.Select(formatter).ToList();
+            return promptText == "size:"
+                ? items.Single(item => formatter(item) == "None")
+                : items[0];
+        };
+
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ExecuteResourceCommandResult = new ExecuteResourceCommandResponse { Success = true },
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot(
+                    "web-browser-automation",
+                    CreateCommand(
+                        "configure",
+                        CreateArgument(
+                            "size",
+                            inputType: "Choice",
+                            value: "large",
+                            options: new Dictionary<string, string?> { [""] = "None", ["small"] = "Small", ["large"] = "Large" }),
+                        CreateArgument(
+                            "color",
+                            inputType: "Choice",
+                            value: "teal",
+                            allowCustomChoice: true,
+                            options: new Dictionary<string, string?> { ["red"] = "Red", ["blue"] = "Blue" }),
+                        CreateArgument(
+                            "shape",
+                            inputType: "Choice",
+                            options: new Dictionary<string, string?> { ["circle"] = "Circle", ["square"] = "Square" })))
+            ]
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel, interactionService, interactive: true);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("""resource web-browser-automation configure""");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(["Large", "None", "Small"], selectionLabels["size:"]);
+        Assert.Equal(["teal", "Red", "Blue", InteractionServiceStrings.CustomChoiceLabel], selectionLabels["color:"]);
+        Assert.Equal([ResourceCommandStrings.NoChoiceLabel, "Circle", "Square"], selectionLabels["shape:"]);
+        AssertJsonObject(backchannel.ExecuteResourceCommandArguments, ("size", ""), ("color", "teal"));
+    }
+
+    [Fact]
+    public async Task ResourceCommand_DoesNotPromptForChoiceInputWithoutChoicesWhenInteractive()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        var selectionPrompts = new List<string>();
+        interactionService.PromptForSelectionCallback = (promptText, choices, formatter, _) =>
+        {
+            selectionPrompts.Add(promptText);
+            return choices.Cast<object>().First();
+        };
+        interactionService.SetupStringPromptResponse("hello");
+
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ExecuteResourceCommandResult = new ExecuteResourceCommandResponse { Success = true },
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot(
+                    "web-browser-automation",
+                    CreateCommand(
+                        "configure",
+                        CreateArgument("target", inputType: "Choice", required: true, options: []),
+                        CreateArgument("message")))
+            ]
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel, interactionService, interactive: true);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("""resource web-browser-automation configure""");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Empty(selectionPrompts);
+        Assert.Equal("message:", Assert.Single(interactionService.StringPromptCalls).PromptText);
+        AssertJsonObject(backchannel.ExecuteResourceCommandArguments, ("message", "hello"));
+    }
+
+    [Theory]
+    [InlineData("category")]
+    [InlineData("CATEGORY")]
+    public async Task ResourceCommand_PromptsForLaterDeclaredDefaultedDependencyBeforeDynamicInputWhenInteractive(string dependencyName)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        var selectionPrompts = new List<string>();
+        interactionService.PromptForSelectionCallback = (promptText, choices, formatter, _) =>
+        {
+            selectionPrompts.Add(promptText);
+            var items = choices.Cast<object>().ToList();
+            return promptText == "category:"
+                ? items.Single(item => formatter(item) == "Vegetable")
+                : items.Single(item => formatter(item) == "Carrot");
+        };
+
+        static Dictionary<string, string?> ItemOptions(string? category) => category == "vegetable"
+            ? new Dictionary<string, string?> { ["carrot"] = "Carrot" }
+            : new Dictionary<string, string?> { ["apple"] = "Apple" };
+
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot(
+                    "web-browser-automation",
+                    CreateCommand(
+                        "configure",
+                        CreateArgument(
+                            "item",
+                            inputType: "Choice",
+                            required: true,
+                            options: ItemOptions("fruit"),
+                            dynamicLoading: new ResourceSnapshotCommandArgumentDynamicLoading { DependsOnInputs = [dependencyName] }),
+                        CreateArgument(
+                            "category",
+                            inputType: "Choice",
+                            required: true,
+                            value: "fruit",
+                            options: new Dictionary<string, string?> { ["fruit"] = "Fruit", ["vegetable"] = "Vegetable" })))
+            ],
+            ExecuteResourceCommandHandler = options => options is { ValidateOnly: true }
+                ? new ExecuteResourceCommandResponse
+                {
+                    Success = true,
+                    ArgumentInputs =
+                    [
+                        CreateArgument(
+                            "item",
+                            inputType: "Choice",
+                            required: true,
+                            options: ItemOptions(options.Arguments?["category"]?.GetValue<string>() ?? "fruit"))
+                    ]
+                }
+                : new ExecuteResourceCommandResponse { Success = true }
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel, interactionService, interactive: true);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("""resource web-browser-automation configure""");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(["category:", "item:"], selectionPrompts);
+        var executeCall = Assert.Single(backchannel.ExecuteResourceCommandCalls, call => call?.ValidateOnly is false);
+        AssertJsonObject(executeCall?.Arguments, ("category", "vegetable"), ("item", "carrot"));
+    }
+
+    [Fact]
+    public async Task ResourceCommand_ForwardsChoiceOptionKeysUnchangedWhenInteractive()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        interactionService.PromptForSelectionCallback = (promptText, choices, formatter, _) =>
+        {
+            var items = choices.Cast<object>().ToList();
+            return promptText == "first:"
+                ? items.Single(item => formatter(item) == "Custom key")
+                : items.Single(item => formatter(item) == "No key");
+        };
+
+        var options = new Dictionary<string, string?> { ["__CUSTOM_CHOICE"] = "Custom key", ["__NO_CHOICE"] = "No key" };
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ExecuteResourceCommandResult = new ExecuteResourceCommandResponse { Success = true },
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot(
+                    "web-browser-automation",
+                    CreateCommand(
+                        "configure",
+                        CreateArgument("first", inputType: "Choice", required: true, options: options),
+                        CreateArgument("second", inputType: "Choice", options: options)))
+            ]
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel, interactionService, interactive: true);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("""resource web-browser-automation configure""");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Empty(interactionService.StringPromptCalls);
+        AssertJsonObject(backchannel.ExecuteResourceCommandArguments, ("first", "__CUSTOM_CHOICE"), ("second", "__NO_CHOICE"));
+    }
+
+    [Theory]
     [InlineData("--message", "--message")]
     [InlineData("--count", "--count")]
     [InlineData("-- --message", "--message")]
@@ -1953,6 +2619,37 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ResourceCommand_LoadArgumentsForwardsUnrecognizedInputTypesAsStrings()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = new StringWriter();
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ExecuteResourceCommandResult = new ExecuteResourceCommandResponse
+            {
+                Success = true,
+                ArgumentInputs = [CreateArgument("value")]
+            },
+            ResourceSnapshots =
+            [
+                CreateResourceSnapshot(
+                    "argument-commands",
+                    CreateCommand("configure", CreateArgument("value", inputType: "future-input")))
+            ]
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("""resource argument-commands configure --load-arguments -- --value partial""");
+
+        var exitCode = await result.InvokeAsync(new InvocationConfiguration { Output = output }).DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.True(backchannel.ExecuteResourceCommandOptions?.ValidateOnly);
+        AssertJsonObject(backchannel.ExecuteResourceCommandArguments, ("value", "partial"));
+    }
+
+    [Fact]
     public async Task ResourceCommand_ExecuteAllowsDynamicallyEnabledArguments()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -2388,7 +3085,10 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
         TemporaryWorkspace workspace,
         ITestOutputHelper outputHelper,
         TestAppHostAuxiliaryBackchannel backchannel,
-        TestInteractionService? interactionService = null)
+        TestInteractionService? interactionService = null,
+        bool interactive = false,
+        bool isPromptInputRedirected = false,
+        bool isPromptOutputRedirected = false)
     {
         var monitor = new TestAuxiliaryBackchannelMonitor();
         monitor.AddConnection("/tmp/test.sock", backchannel);
@@ -2399,6 +3099,10 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
             if (interactionService is not null)
             {
                 options.InteractionServiceFactory = _ => interactionService;
+            }
+            if (interactive)
+            {
+                options.CliHostEnvironmentFactory = _ => new TestCliHostEnvironment(supportsInteractiveInput: true, isPromptInputRedirected: isPromptInputRedirected, isPromptOutputRedirected: isPromptOutputRedirected);
             }
         });
 
