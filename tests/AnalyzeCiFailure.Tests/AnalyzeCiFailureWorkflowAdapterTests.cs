@@ -66,6 +66,29 @@ public sealed class AnalyzeCiFailureWorkflowAdapterTests
     }
 
     [Theory]
+    [InlineData("skipped", "skipped", "OptionalDiagnostics")]
+    [InlineData("skipped", "failure", "Required")]
+    [InlineData("success", "skipped", "Required")]
+    [InlineData("skipped", null, "Required")]
+    public void DefaultAdapterMakesLogsOptionalWhenTestsNeverRan(string nugetTests, string? tests, string expected)
+    {
+        var job = new JsonObject
+        {
+            ["name"] = "Tests / No-package tests / Hosting (windows-latest)",
+            ["steps"] = new JsonArray(
+                new JsonObject { ["name"] = "Build test project", ["conclusion"] = "failure" },
+                new JsonObject { ["name"] = "Run nuget dependent tests (Windows)", ["conclusion"] = nugetTests },
+                new JsonObject { ["name"] = "Run tests (Windows)", ["conclusion"] = tests },
+                new JsonObject { ["name"] = "Upload logs, and test results", ["conclusion"] = "success" }),
+        };
+
+        var plan = Assert.Single(new AspireCiWorkflowConventions().DescribeTestArtifacts(job, runAttempt: 2));
+
+        Assert.Equal("logs-Hosting-windows-latest", plan.ArtifactName);
+        Assert.Equal(expected, plan.EvidencePolicy.ToString());
+    }
+
+    [Theory]
     [InlineData("Build")]
     [InlineData("Unrelated tests (ubuntu-latest)")]
     public void DefaultAdapterDoesNotInventTestArtifacts(string name)
