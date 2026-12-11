@@ -5,7 +5,6 @@ using System.Diagnostics.CodeAnalysis;
 using Aspire.Cli.Packaging;
 using Aspire.Cli.Resources;
 using Aspire.Shared;
-using Semver;
 
 namespace Aspire.Cli.Utils;
 

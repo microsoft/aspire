@@ -1307,7 +1307,8 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
                   "environmentVariables": {
                     "SELECTED_PROFILE": "E2E",
                     "PROFILE_ONLY": "E2E",
-                    "Aspire__Slice": "basket"
+                    "Aspire__Slice": "basket",
+                    "ASPIRE:CLISLICETAG": "profile-tag"
                   }
                 }
               }
@@ -1349,6 +1350,17 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             Assert.Equal("E2E", env["PROFILE_ONLY"]);
             Assert.Equal(slice ?? "basket", env["Aspire__Slice"]);
             Assert.Equal(slice, env.TryGetValue("Aspire__CliSlice", out var explicitSlice) ? explicitSlice : null);
+            Assert.Equal(slice is null ? "profile-tag" : null, env.TryGetValue("ASPIRE:CLISLICETAG", out var profileTag) ? profileTag : null);
+            if (slice is null)
+            {
+                Assert.Null(options.EnvironmentVariableFilter);
+            }
+            else
+            {
+                Assert.NotNull(options.EnvironmentVariableFilter);
+                Assert.True(options.EnvironmentVariableFilter("ASPIRE__CLISLICE"));
+                Assert.True(options.EnvironmentVariableFilter("Aspire:CliSliceTag"));
+            }
             return Task.FromResult(125);
         };
 
@@ -1942,6 +1954,11 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             Assert.Equal("catalog", env!["Aspire__Slice"]);
             Assert.Equal("catalog", env["Aspire__CliSlice"]);
             Assert.Empty(env["Aspire__CliSliceTag"]);
+            Assert.NotNull(options.EnvironmentVariableFilter);
+            Assert.True(options.EnvironmentVariableFilter("ASPIRE:SLICETAG"));
+            Assert.True(options.EnvironmentVariableFilter("ASPIRE:CLISLICE"));
+            Assert.True(options.EnvironmentVariableFilter("ASPIRE__CLISLICETAG"));
+            Assert.False(options.EnvironmentVariableFilter("Aspire__CliSliceOther"));
             return Task.FromResult(0);
         };
 

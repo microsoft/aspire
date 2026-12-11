@@ -17,7 +17,7 @@ internal static class AppHostServerEnvironment
             return;
         }
 
-        foreach (var key in environment.Keys.Where(key => IsSliceVariable(key) || IsCliSliceVariable(key)).ToArray())
+        foreach (var key in environment.Keys.Where(IsSliceSelectionVariable).ToArray())
         {
             environment.Remove(key);
         }
@@ -36,7 +36,10 @@ internal static class AppHostServerEnvironment
         environment[KnownConfigNames.CliSliceTag.Replace(":", "__", StringComparison.Ordinal)] = context.SliceTag ?? string.Empty;
     }
 
-    internal static bool IsSliceVariable(string name) =>
+    internal static bool IsSliceSelectionVariable(string name) =>
+        IsSliceVariable(name) || IsCliSliceVariable(name);
+
+    private static bool IsSliceVariable(string name) =>
         IsSliceNameVariable(name) || IsSliceTagVariable(name);
 
     private static bool IsCliSliceVariable(string name) => IsCliSliceNameVariable(name) || IsCliSliceTagVariable(name);
@@ -84,11 +87,14 @@ internal static class AppHostServerEnvironment
             return;
         }
 
-        if (overrides.Keys.Any(IsSliceVariable))
+        var overridesSlice = overrides.Keys.Any(IsSliceVariable);
+        var overridesCliSlice = overrides.Keys.Any(IsCliSliceVariable);
+        if (overridesSlice || overridesCliSlice)
         {
             // Replace the inherited selection as a pair, not one key at a time. When the
             // profile supplies both selectors, Hosting must see both to validate them.
-            foreach (var inheritedKey in environment.Keys.Where(IsSliceVariable).ToArray())
+            foreach (var inheritedKey in environment.Keys.Where(key =>
+                (overridesSlice && IsSliceVariable(key)) || (overridesCliSlice && IsCliSliceVariable(key))).ToArray())
             {
                 environment.Remove(inheritedKey);
             }

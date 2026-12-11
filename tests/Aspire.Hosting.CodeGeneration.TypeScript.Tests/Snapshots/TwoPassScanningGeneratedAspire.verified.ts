@@ -13971,6 +13971,13 @@ export interface ContainerRegistryResource {
     withDisplayOrder(order: number): ContainerRegistryResourcePromise;
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ContainerRegistryResourcePromise;
@@ -14382,6 +14389,13 @@ export interface ContainerRegistryResourcePromise extends PromiseLike<ContainerR
     withDisplayOrder(order: number): ContainerRegistryResourcePromise;
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ContainerRegistryResourcePromise;
@@ -15353,6 +15367,13 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
 
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ContainerRegistryResourcePromise {
@@ -16853,6 +16874,13 @@ export interface ContainerResource {
     withDisplayOrder(order: number): ContainerResourcePromise;
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ContainerResourcePromise;
@@ -17761,6 +17789,13 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
     withDisplayOrder(order: number): ContainerResourcePromise;
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ContainerResourcePromise;
@@ -20162,6 +20197,13 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
 
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ContainerResourcePromise {
@@ -21650,6 +21692,13 @@ export interface CSharpAppResource {
     withDisplayOrder(order: number): CSharpAppResourcePromise;
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): CSharpAppResourcePromise;
@@ -22398,6 +22447,13 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
     withDisplayOrder(order: number): CSharpAppResourcePromise;
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): CSharpAppResourcePromise;
@@ -24387,6 +24443,13 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
 
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): CSharpAppResourcePromise {
@@ -25913,6 +25976,13 @@ export interface DotnetToolResource {
     withDisplayOrder(order: number): DotnetToolResourcePromise;
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): DotnetToolResourcePromise;
@@ -26697,6 +26767,13 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
     withDisplayOrder(order: number): DotnetToolResourcePromise;
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): DotnetToolResourcePromise;
@@ -28801,6 +28878,13 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
 
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): DotnetToolResourcePromise {
@@ -30281,6 +30365,13 @@ export interface ExecutableResource {
     withDisplayOrder(order: number): ExecutableResourcePromise;
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ExecutableResourcePromise;
@@ -31026,6 +31117,13 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
     withDisplayOrder(order: number): ExecutableResourcePromise;
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ExecutableResourcePromise;
@@ -33020,6 +33118,13 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
 
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ExecutableResourcePromise {
@@ -34177,6 +34282,13 @@ export interface ExternalServiceResource {
     withDisplayOrder(order: number): ExternalServiceResourcePromise;
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ExternalServiceResourcePromise;
@@ -34593,6 +34705,13 @@ export interface ExternalServiceResourcePromise extends PromiseLike<ExternalServ
     withDisplayOrder(order: number): ExternalServiceResourcePromise;
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ExternalServiceResourcePromise;
@@ -35588,6 +35707,13 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
 
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ExternalServiceResourcePromise {
@@ -36645,6 +36771,13 @@ export interface ParameterResource {
     withDisplayOrder(order: number): ParameterResourcePromise;
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ParameterResourcePromise;
@@ -37104,6 +37237,13 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
     withDisplayOrder(order: number): ParameterResourcePromise;
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ParameterResourcePromise;
@@ -38178,6 +38318,13 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
 
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ParameterResourcePromise {
@@ -39560,6 +39707,13 @@ export interface ProjectResource {
     withDisplayOrder(order: number): ProjectResourcePromise;
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ProjectResourcePromise;
@@ -40308,6 +40462,13 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
     withDisplayOrder(order: number): ProjectResourcePromise;
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ProjectResourcePromise;
@@ -42298,6 +42459,13 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
 
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ProjectResourcePromise {
@@ -43943,6 +44111,13 @@ export interface TestDatabaseResource {
     withDisplayOrder(order: number): TestDatabaseResourcePromise;
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): TestDatabaseResourcePromise;
@@ -44851,6 +45026,13 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
     withDisplayOrder(order: number): TestDatabaseResourcePromise;
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): TestDatabaseResourcePromise;
@@ -47251,6 +47433,13 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
 
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): TestDatabaseResourcePromise {
@@ -48916,6 +49105,13 @@ export interface TestRedisResource {
     withDisplayOrder(order: number): TestRedisResourcePromise;
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): TestRedisResourcePromise;
@@ -49908,6 +50104,13 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
     withDisplayOrder(order: number): TestRedisResourcePromise;
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): TestRedisResourcePromise;
@@ -52412,6 +52615,13 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
 
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): TestRedisResourcePromise {
@@ -54354,6 +54564,13 @@ export interface TestVaultResource {
     withDisplayOrder(order: number): TestVaultResourcePromise;
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): TestVaultResourcePromise;
@@ -55264,6 +55481,13 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
     withDisplayOrder(order: number): TestVaultResourcePromise;
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): TestVaultResourcePromise;
@@ -57666,6 +57890,13 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
 
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): TestVaultResourcePromise {
@@ -59142,6 +59373,13 @@ export interface Resource {
     withDisplayOrder(order: number): ResourcePromise;
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ResourcePromise;
@@ -59553,6 +59791,13 @@ export interface ResourcePromise extends PromiseLike<Resource> {
     withDisplayOrder(order: number): ResourcePromise;
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ResourcePromise;
@@ -60525,6 +60770,13 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
 
     /**
      * Adds a resource to one or more declared slices.
+     *
+     * Repeated calls add membership rather than replacing it. Children inherit membership through structural
+     * and display parent links; their own membership adds to what they inherit. References and waits do not
+     * add membership. Select a slice with `aspire run --slice` or a union with `aspire run --slice-tag`.
+     * No selection preserves normal startup, and publishing is unaffected.
+     * @param slices The slice handles returned by `AddSlice`.
+     * @returns The resource builder.
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ResourcePromise {

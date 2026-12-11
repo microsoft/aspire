@@ -3679,6 +3679,17 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 
 	// WithSlices adds a resource to one or more declared slices.
 	//
+	// Repeated calls add membership rather than replacing it. Children inherit
+	// membership through structural and display parent links; their own membership
+	// adds to what they inherit. References and waits do not add membership. Select
+	// a slice with aspire run --slice or a union with aspire run --slice-tag. No
+	// selection preserves normal startup, and publishing is unaffected.
+	//
+	// Parameters:
+	//   - slices: The slice handles returned by AddSlice.
+	//
+	// Returns: The resource builder.
+	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
@@ -8068,6 +8079,17 @@ type CSharpAppResource interface {
 	WithSessionLifetime() CSharpAppResource
 
 	// WithSlices adds a resource to one or more declared slices.
+	//
+	// Repeated calls add membership rather than replacing it. Children inherit
+	// membership through structural and display parent links; their own membership
+	// adds to what they inherit. References and waits do not add membership. Select
+	// a slice with aspire run --slice or a union with aspire run --slice-tag. No
+	// selection preserves normal startup, and publishing is unaffected.
+	//
+	// Parameters:
+	//   - slices: The slice handles returned by AddSlice.
+	//
+	// Returns: The resource builder.
 	//
 	// # Experimental
 	//
@@ -13109,6 +13131,17 @@ type ContainerRegistryResource interface {
 
 	// WithSlices adds a resource to one or more declared slices.
 	//
+	// Repeated calls add membership rather than replacing it. Children inherit
+	// membership through structural and display parent links; their own membership
+	// adds to what they inherit. References and waits do not add membership. Select
+	// a slice with aspire run --slice or a union with aspire run --slice-tag. No
+	// selection preserves normal startup, and publishing is unaffected.
+	//
+	// Parameters:
+	//   - slices: The slice handles returned by AddSlice.
+	//
+	// Returns: The resource builder.
+	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
@@ -15968,6 +16001,17 @@ type ContainerResource interface {
 	WithSessionLifetime() ContainerResource
 
 	// WithSlices adds a resource to one or more declared slices.
+	//
+	// Repeated calls add membership rather than replacing it. Children inherit
+	// membership through structural and display parent links; their own membership
+	// adds to what they inherit. References and waits do not add membership. Select
+	// a slice with aspire run --slice or a union with aspire run --slice-tag. No
+	// selection preserves normal startup, and publishing is unaffected.
+	//
+	// Parameters:
+	//   - slices: The slice handles returned by AddSlice.
+	//
+	// Returns: The resource builder.
 	//
 	// # Experimental
 	//
@@ -22670,6 +22714,17 @@ type DotnetToolResource interface {
 
 	// WithSlices adds a resource to one or more declared slices.
 	//
+	// Repeated calls add membership rather than replacing it. Children inherit
+	// membership through structural and display parent links; their own membership
+	// adds to what they inherit. References and waits do not add membership. Select
+	// a slice with aspire run --slice or a union with aspire run --slice-tag. No
+	// selection preserves normal startup, and publishing is unaffected.
+	//
+	// Parameters:
+	//   - slices: The slice handles returned by AddSlice.
+	//
+	// Returns: The resource builder.
+	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
@@ -28091,6 +28146,17 @@ type ExecutableResource interface {
 
 	// WithSlices adds a resource to one or more declared slices.
 	//
+	// Repeated calls add membership rather than replacing it. Children inherit
+	// membership through structural and display parent links; their own membership
+	// adds to what they inherit. References and waits do not add membership. Select
+	// a slice with aspire run --slice or a union with aspire run --slice-tag. No
+	// selection preserves normal startup, and publishing is unaffected.
+	//
+	// Parameters:
+	//   - slices: The slice handles returned by AddSlice.
+	//
+	// Returns: The resource builder.
+	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
@@ -31794,6 +31860,17 @@ type ExternalServiceResource interface {
 	WithSessionLifetime() ExternalServiceResource
 
 	// WithSlices adds a resource to one or more declared slices.
+	//
+	// Repeated calls add membership rather than replacing it. Children inherit
+	// membership through structural and display parent links; their own membership
+	// adds to what they inherit. References and waits do not add membership. Select
+	// a slice with aspire run --slice or a union with aspire run --slice-tag. No
+	// selection preserves normal startup, and publishing is unaffected.
+	//
+	// Parameters:
+	//   - slices: The slice handles returned by AddSlice.
+	//
+	// Returns: The resource builder.
 	//
 	// # Experimental
 	//
@@ -36694,6 +36771,17 @@ type ParameterResource interface {
 
 	// WithSlices adds a resource to one or more declared slices.
 	//
+	// Repeated calls add membership rather than replacing it. Children inherit
+	// membership through structural and display parent links; their own membership
+	// adds to what they inherit. References and waits do not add membership. Select
+	// a slice with aspire run --slice or a union with aspire run --slice-tag. No
+	// selection preserves normal startup, and publishing is unaffected.
+	//
+	// Parameters:
+	//   - slices: The slice handles returned by AddSlice.
+	//
+	// Returns: The resource builder.
+	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
@@ -40425,6 +40513,17 @@ type ProjectResource interface {
 	WithSessionLifetime() ProjectResource
 
 	// WithSlices adds a resource to one or more declared slices.
+	//
+	// Repeated calls add membership rather than replacing it. Children inherit
+	// membership through structural and display parent links; their own membership
+	// adds to what they inherit. References and waits do not add membership. Select
+	// a slice with aspire run --slice or a union with aspire run --slice-tag. No
+	// selection preserves normal startup, and publishing is unaffected.
+	//
+	// Parameters:
+	//   - slices: The slice handles returned by AddSlice.
+	//
+	// Returns: The resource builder.
 	//
 	// # Experimental
 	//
@@ -47263,6 +47362,17 @@ type TestDatabaseResource interface {
 
 	// WithSlices adds a resource to one or more declared slices.
 	//
+	// Repeated calls add membership rather than replacing it. Children inherit
+	// membership through structural and display parent links; their own membership
+	// adds to what they inherit. References and waits do not add membership. Select
+	// a slice with aspire run --slice or a union with aspire run --slice-tag. No
+	// selection preserves normal startup, and publishing is unaffected.
+	//
+	// Parameters:
+	//   - slices: The slice handles returned by AddSlice.
+	//
+	// Returns: The resource builder.
+	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
@@ -52055,6 +52165,17 @@ type TestRedisResource interface {
 	WithSessionLifetime() TestRedisResource
 
 	// WithSlices adds a resource to one or more declared slices.
+	//
+	// Repeated calls add membership rather than replacing it. Children inherit
+	// membership through structural and display parent links; their own membership
+	// adds to what they inherit. References and waits do not add membership. Select
+	// a slice with aspire run --slice or a union with aspire run --slice-tag. No
+	// selection preserves normal startup, and publishing is unaffected.
+	//
+	// Parameters:
+	//   - slices: The slice handles returned by AddSlice.
+	//
+	// Returns: The resource builder.
 	//
 	// # Experimental
 	//

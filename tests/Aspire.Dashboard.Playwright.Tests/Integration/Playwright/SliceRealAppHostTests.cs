@@ -72,6 +72,7 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
                     replicaSourcePath,
                     options => options.ExcludeLaunchProfile = true)
                 .WithSlices(frontendSlice)
+                .WithExplicitStart()
                 .WaitFor(blocker);
 
             builder.AddResource(new ChildExecutableResource(ChildResourceName, replica.Resource, workspacePath))
@@ -121,38 +122,35 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
                 await Assertions.Expect(DashboardResourceAssertions.RowState(row, "Running")).ToBeVisibleAsync();
             }
 
-            string[] notStartedResources =
+            string[] visibleNotStartedResources =
             [
                 ChildResourceName,
+                BlockedResourceName
+            ];
+            string[] excludedResources =
+            [
                 ReferencedResourceName,
                 BackendResourceName,
                 DeferredResourceName,
                 CallbackResourceName,
                 BlockerResourceName
             ];
-            foreach (var resourceName in notStartedResources)
+            foreach (var resourceName in visibleNotStartedResources)
             {
                 var row = GetRowsByDisplayName(page, resourceName);
                 await Assertions.Expect(row).ToHaveCountAsync(1);
                 await Assertions.Expect(DashboardResourceAssertions.RowState(row, "Not started")).ToBeVisibleAsync();
             }
-            var blockedRow = GetRowsByDisplayName(page, BlockedResourceName);
-            await Assertions.Expect(blockedRow).ToHaveCountAsync(1);
-            await Assertions.Expect(DashboardResourceAssertions.RowState(
-                blockedRow,
-                string.Format(
-                    CultureInfo.CurrentCulture,
-                    Resources.Columns.StateColumnResourceWaitingSliceBlockerExplicitStart,
-                    BlockerResourceName))).ToBeVisibleAsync();
+            foreach (var resourceName in excludedResources)
+            {
+                await Assertions.Expect(GetRowsByDisplayName(page, resourceName)).ToHaveCountAsync(0);
+            }
 
             var trackedResourceNames = await GetActualResourceNamesAsync(replicaRows);
-            foreach (var resourceName in notStartedResources)
+            foreach (var resourceName in visibleNotStartedResources)
             {
                 trackedResourceNames.UnionWith(await GetActualResourceNamesAsync(GetRowsByDisplayName(page, resourceName)));
             }
-            trackedResourceNames.UnionWith(await GetActualResourceNamesAsync(blockedRow));
-            Assert.Equal(9, trackedResourceNames.Count);
-            var initialStates = await GetResourceStatesAsync(page, trackedResourceNames);
 
             var filterTrigger = page.GetByRole(
                 AriaRole.Button,
@@ -181,7 +179,32 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
             await Assertions.Expect(slices.GetByRole(
                 AriaRole.Checkbox,
                 new() { Name = Resources.Resources.ResourceSlicesUngrouped, Exact = true })).ToBeCheckedAsync();
+            var showHidden = filter.GetByRole(
+                AriaRole.Checkbox,
+                new() { Name = Resources.ControlsStrings.ShowHiddenResources, Exact = true });
+            await showHidden.CheckAsync();
             await filterTrigger.ClickAsync();
+
+            foreach (var resourceName in excludedResources)
+            {
+                var row = GetRowsByDisplayName(page, resourceName);
+                await Assertions.Expect(row).ToHaveCountAsync(1);
+                await Assertions.Expect(row).ToHaveClassAsync(new Regex("resource-row-out-of-slice"));
+                await Assertions.Expect(row).ToContainTextAsync(Resources.Resources.ResourceSlicesNotInSelected);
+                await Assertions.Expect(DashboardResourceAssertions.RowState(row, "Not started")).ToBeVisibleAsync();
+                trackedResourceNames.UnionWith(await GetActualResourceNamesAsync(row));
+            }
+            Assert.Equal(9, trackedResourceNames.Count);
+            var initialStates = await GetResourceStatesAsync(page, trackedResourceNames);
+
+            await filterTrigger.ClickAsync();
+            await showHidden.UncheckAsync();
+            await Assertions.Expect(showHidden).Not.ToBeCheckedAsync();
+            await filterTrigger.ClickAsync();
+            foreach (var resourceName in excludedResources)
+            {
+                await Assertions.Expect(GetRowsByDisplayName(page, resourceName)).ToHaveCountAsync(0);
+            }
 
             var firstReplicaRow = replicaRows.First;
             var firstReplicaName = await firstReplicaRow.GetAttributeAsync("data-resource-name");
@@ -201,7 +224,7 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
                 await expandProperties.ClickAsync();
             }
             var propertiesGroup = propertiesCard.Locator(".slice-value").First;
-            const string visibleMembers = "frontend-child, frontend-replica";
+            const string visibleMembers = "frontend-child, frontend-replica, orderprocessor";
             await Assertions.Expect(statusGroup).ToHaveAttributeAsync("data-tooltip", visibleMembers);
             await Assertions.Expect(propertiesGroup).ToHaveAttributeAsync("data-tooltip", visibleMembers);
             await Assertions.Expect(page.Locator(".resource-content")).Not.ToHaveAttributeAsync("inert", "");
@@ -216,11 +239,10 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
             await Assertions.Expect(tooltip).ToHaveTextAsync(visibleMembers);
             await page.ScreenshotAsync(new() { Path = Path.Combine(AppContext.BaseDirectory, "slices-overview.png"), FullPage = true });
 
-            var showHidden = filter.GetByRole(AriaRole.Checkbox, new() { Name = Resources.ControlsStrings.ShowHiddenResources, Exact = true });
             await filterTrigger.ClickAsync();
             await showHidden.CheckAsync();
             await filterTrigger.ClickAsync();
-            const string allMembers = "frontend-child, frontend-replica, frontend-replica-rebuilder";
+            const string allMembers = "frontend-child, frontend-replica, frontend-replica-rebuilder, orderprocessor, orderprocessor-rebuilder";
             await Assertions.Expect(statusGroup).ToHaveAttributeAsync("data-tooltip", allMembers);
             await Assertions.Expect(propertiesGroup).ToHaveAttributeAsync("data-tooltip", allMembers);
             await filterTrigger.ClickAsync();
@@ -235,6 +257,9 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
 
             var exclusionDescription = string.Format(
                 CultureInfo.CurrentCulture, Resources.Columns.StateColumnResourceNotInSlice, FrontendGroup);
+            await filterTrigger.ClickAsync();
+            await showHidden.CheckAsync();
+            await filterTrigger.ClickAsync();
             await OpenResourceAsync(page, ReferencedResourceName);
             await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceSlicesEffectiveMembership, Resources.Resources.ResourceSlicesUngrouped);
             await AssertOverviewPropertyAbsentAsync(page, Resources.Resources.ResourceSlicesInheritedFrom);
@@ -255,13 +280,14 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
                 string.Format(CultureInfo.CurrentCulture, Resources.Columns.StateColumnResourceNotInSliceDeferred, FrontendGroup));
             var stateDetails = page.Locator("[aria-labelledby='overview-status-title'] .slice-value").First;
             await Assertions.Expect(stateDetails).ToHaveTextAsync(FrontendGroup);
-            await Assertions.Expect(stateDetails).ToHaveAttributeAsync("data-tooltip", visibleMembers);
-            await Assertions.Expect(stateDetails).ToHaveAccessibleDescriptionAsync(visibleMembers);
+            await Assertions.Expect(stateDetails).ToHaveAttributeAsync("data-tooltip", allMembers);
+            await Assertions.Expect(stateDetails).ToHaveAccessibleDescriptionAsync(allMembers);
 
             await OpenResourceAsync(page, ChildResourceName);
             await filterTrigger.ClickAsync();
             await Assertions.Expect(filter).ToBeVisibleAsync();
             await Assertions.Expect(slicesHeader).ToHaveAttributeAsync("aria-expanded", "true");
+            await showHidden.UncheckAsync();
             await slices.GetByRole(AriaRole.Checkbox, new() { Name = BackendGroup, Exact = true }).UncheckAsync();
             await slices.GetByRole(
                 AriaRole.Checkbox,
@@ -270,7 +296,7 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
             await Assertions.Expect(GetRowsByDisplayName(page, ReplicaResourceName)).ToHaveCountAsync(2);
             await Assertions.Expect(GetRowsByDisplayName(page, ChildResourceName)).ToHaveCountAsync(1);
             await Assertions.Expect(GetRowsByDisplayName(page, BlockedResourceName)).ToHaveCountAsync(1);
-            foreach (var resourceName in notStartedResources.Where(name => name != ChildResourceName))
+            foreach (var resourceName in excludedResources)
             {
                 await Assertions.Expect(GetRowsByDisplayName(page, resourceName)).ToHaveCountAsync(0);
             }
@@ -286,12 +312,17 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
                 AriaRole.Button,
                 new() { Name = Resources.Layout.ResourcePaneFilterReset, Exact = true }).ClickAsync();
             await Assertions.Expect(GetRowsByDisplayName(page, ReplicaResourceName)).ToHaveCountAsync(2);
-            foreach (var resourceName in notStartedResources)
+            foreach (var resourceName in visibleNotStartedResources)
             {
                 await Assertions.Expect(GetRowsByDisplayName(page, resourceName)).ToHaveCountAsync(1);
             }
-            await Assertions.Expect(GetRowsByDisplayName(page, BlockedResourceName)).ToHaveCountAsync(1);
+            foreach (var resourceName in excludedResources)
+            {
+                await Assertions.Expect(GetRowsByDisplayName(page, resourceName)).ToHaveCountAsync(0);
+            }
 
+            await showHidden.CheckAsync();
+            await filterTrigger.ClickAsync();
             var finalStates = await GetResourceStatesAsync(page, trackedResourceNames);
             Assert.Equal(
                 initialStates.OrderBy(pair => pair.Key, StringComparer.Ordinal),
@@ -300,13 +331,19 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
             Assert.Equal(0, Volatile.Read(ref argumentCallbackCount));
             Assert.Equal(0, Volatile.Read(ref environmentCallbackCount));
 
+            await filterTrigger.ClickAsync();
+            await showHidden.UncheckAsync();
+            await filterTrigger.ClickAsync();
             await OpenResourceAsync(page, BlockedResourceName);
+            var startBlockedResource = page.Locator(".overview-status-actions .resource-actions > fluent-button").First;
+            await Assertions.Expect(startBlockedResource).ToBeVisibleAsync();
+            await startBlockedResource.ClickAsync();
             await AssertOverviewPropertyAsync(
                 page,
                 Resources.Resources.ResourcesDetailsStateProperty,
                 string.Format(
                     CultureInfo.CurrentCulture,
-                    Resources.Columns.StateColumnResourceWaitingSliceBlockerExplicitStart,
+                    Resources.Columns.StateColumnResourceWaitingSliceBlockerNotInSlice,
                     BlockerResourceName));
             var blockerSection = page.Locator(".overview-slice-blocker");
             await Assertions.Expect(blockerSection.GetByRole(
@@ -327,6 +364,9 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
             await Assertions.Expect(startBlocker).ToBeVisibleAsync();
             await page.ScreenshotAsync(new() { Path = Path.Combine(AppContext.BaseDirectory, "slices-blocker-waiting.png"), FullPage = true });
             await startBlocker.ClickAsync();
+            await filterTrigger.ClickAsync();
+            await showHidden.CheckAsync();
+            await filterTrigger.ClickAsync();
             await Assertions.Expect(DashboardResourceAssertions.RowState(
                 GetRowsByDisplayName(page, BlockerResourceName),
                 "Running")).ToBeVisibleAsync(new() { Timeout = TestConstants.LongTimeoutDuration });

@@ -1687,6 +1687,9 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             // Preserve that selection for both direct launch and the dotnet run fallback,
             // while allowing an explicit Aspire CLI option to take precedence.
             LaunchProfile = launchProfile,
+            EnvironmentVariableFilter = context.Slice is not null || context.SliceTag is not null
+                ? AppHostServerEnvironment.IsSliceSelectionVariable
+                : null,
             ExtensionAppHostLaunchCompletedAsync = deferBuildCompletion
                 ? () =>
                 {
@@ -1740,6 +1743,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             if (directRun is not null)
             {
                 await _appHostConfigurationProjector.ApplyEnvironmentVariablesAsync(directRun.Environment, appHostDirectory, cancellationToken);
+                AppHostServerEnvironment.ApplyExplicitSlice(directRun.Environment, context);
 
                 // The direct command line has no "--" separator, so the forwarded-argument boundary
                 // has to be carried alongside it for logging. Clone rather than mutate because the

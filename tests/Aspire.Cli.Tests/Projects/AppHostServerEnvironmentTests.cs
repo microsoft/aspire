@@ -119,6 +119,34 @@ public class AppHostServerEnvironmentTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("catalog", "")]
+    [InlineData("", "backend")]
+    public void Apply_ReplacesInheritedCliSelectionAsAPair(string slice, string tag)
+    {
+        var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["ASPIRE__CLISLICE"] = "inherited-slice",
+            ["Aspire:CliSlice"] = "inherited-slice",
+            ["ASPIRE__CLISLICETAG"] = "inherited-tag",
+            ["Aspire:CliSliceTag"] = "inherited-tag",
+            ["Aspire__CliSliceOther"] = "preserved"
+        };
+
+        AppHostServerEnvironment.Apply(environment, new Dictionary<string, string>
+        {
+            ["Aspire__CliSlice"] = slice,
+            ["Aspire__CliSliceTag"] = tag
+        });
+
+        Assert.Equal(new Dictionary<string, string?>
+        {
+            ["Aspire__CliSliceOther"] = "preserved",
+            ["Aspire__CliSlice"] = slice,
+            ["Aspire__CliSliceTag"] = tag
+        }, environment);
+    }
+
+    [Theory]
     [InlineData("", null)]
     [InlineData(" ", "--slice")]
     public void GetSliceOption_OnlyAnEmptyValueClearsTheSelector(string value, string? expected)

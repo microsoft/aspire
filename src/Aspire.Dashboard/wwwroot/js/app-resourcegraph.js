@@ -371,9 +371,11 @@ class ResourceGraph {
             r1.tags.some((tag, index) => tag.name !== r2.tags[index].name || tag.color !== r2.tags[index].color)) {
             return false;
         }
-        if (r1.slices.length !== r2.slices.length ||
-            r1.slices.some((slice, index) => slice.id !== r2.slices[index].id ||
-                slice.label !== r2.slices[index].label || slice.color !== r2.slices[index].color)) {
+        const slices1 = r1.slices ?? [];
+        const slices2 = r2.slices ?? [];
+        if (slices1.length !== slices2.length ||
+            slices1.some((slice, index) => slice.id !== slices2[index].id ||
+                slice.label !== slices2[index].label || slice.color !== slices2[index].color)) {
             return false;
         }
 
@@ -472,9 +474,10 @@ class ResourceGraph {
         for (const node of this.nodes) {
             node.tagKeys = new Set();
             for (const tag of node.tags) {
-                addMembership(`tag:${tag.name.toUpperCase()}`, tag.name, tag.color, false);
+                addMembership(tag.name.toUpperCase(), tag.name, tag.color, false);
             }
-            for (const slice of node.slices) {
+            for (const slice of node.slices ?? []) {
+                // The lowercase prefix keeps slice keys separate from uppercase tag keys.
                 addMembership(`slice:${slice.id}`, slice.label, slice.color, true);
             }
 
@@ -599,7 +602,7 @@ class ResourceGraph {
             .on("mouseenter", (event, group) => this.updateNodeHighlights(group.nodes, group.key))
             .on("mouseleave", this.unHoverNode);
         if (this.enableTagSelection) {
-            tagLabels.filter(group => !group.isSlice).on("click", this.selectTagGroup);
+            tagLabels.on("click", this.selectTagGroup);
         }
         if (this.menuIcon) {
             const getTagMenuLabel = group => this.menuIcon.tagLabelFormat.split("{0}").join(group.label);
@@ -1260,9 +1263,14 @@ class ResourceGraph {
     };
 
     selectTagGroup = event => {
+        const group = event.currentTarget.__data__;
+        if (group.isSlice) {
+            return;
+        }
+
         event.preventDefault();
         event.stopPropagation();
-        return this.resourcesInterop.invokeMethodAsync('SelectTagGroup', event.currentTarget.__data__.label, {
+        return this.resourcesInterop.invokeMethodAsync('SelectTagGroup', group.label, {
             ctrlKey: event.ctrlKey,
             metaKey: event.metaKey,
             shiftKey: event.shiftKey

@@ -416,6 +416,14 @@ public class AtsPythonCodeGeneratorTests
 
             client = aspire_app.AspireClient("unused")
             handle = aspire_app.Handle({"$handle": "resource", "$type": "Aspire.Hosting/Aspire.Hosting.ApplicationModel.ExecutableResource"})
+            catalog_slice = aspire_app.SliceHandle(aspire_app.Handle({
+                "$handle": "slice-catalog",
+                "$type": "Aspire.Hosting/Aspire.Hosting.ApplicationModel.SliceHandle",
+            }), client)
+            basket_slice = aspire_app.SliceHandle(aspire_app.Handle({
+                "$handle": "slice-basket",
+                "$type": "Aspire.Hosting/Aspire.Hosting.ApplicationModel.SliceHandle",
+            }), client)
             calls = []
 
             class Socket:
@@ -438,23 +446,26 @@ public class AtsPythonCodeGeneratorTests
                 yield
 
             class KeysOnlyMapping(Mapping):
+                def __init__(self, keys):
+                    self._keys = keys
+
                 def __iter__(self):
-                    return iter(["catalog", "basket"])
+                    return iter(self._keys)
 
                 def __len__(self):
-                    return 2
+                    return len(self._keys)
 
                 def __getitem__(self, key):
                     raise AssertionError(f"Unexpected access to mapping value for {key}")
 
             create_groups = {
-                "list": lambda: ["catalog", "basket"],
-                "tuple": lambda: ("catalog", "basket"),
-                "set": lambda: {"catalog", "basket"},
-                "dictionary": lambda: {"catalog": ignored_value(), "basket": ignored_value()},
-                "keys_only_mapping": KeysOnlyMapping,
-                "generator": lambda: (name for name in ["catalog", "basket"]),
-                "empty_generator": lambda: (name for name in []),
+                "list": lambda: [catalog_slice, basket_slice],
+                "tuple": lambda: (catalog_slice, basket_slice),
+                "set": lambda: {catalog_slice, basket_slice},
+                "dictionary": lambda: {catalog_slice: ignored_value(), basket_slice: ignored_value()},
+                "keys_only_mapping": lambda: KeysOnlyMapping([catalog_slice, basket_slice]),
+                "generator": lambda: (slice_handle for slice_handle in [catalog_slice, basket_slice]),
+                "empty_generator": lambda: (slice_handle for slice_handle in []),
             }[iterable_kind]
             for use_fluent in (False, True):
                 groups = create_groups()
@@ -467,14 +478,23 @@ public class AtsPythonCodeGeneratorTests
                 capability_id, args = calls.pop()
                 assert capability_id == "Aspire.Hosting/withSlices"
                 assert args["builder"] == handle.to_json()
-                expected = [] if iterable_kind == "empty_generator" else ["catalog", "basket"]
-                actual = args["sliceNames"]
+                expected = [] if iterable_kind == "empty_generator" else [
+                    catalog_slice.handle.to_json(),
+                    basket_slice.handle.to_json(),
+                ]
+                actual = args["slices"]
                 assert isinstance(actual, list), actual
-                assert (sorted(actual) if iterable_kind == "set" else actual) == (
-                    sorted(expected) if iterable_kind == "set" else expected
+                assert (sorted(actual, key=lambda item: item["$handle"]) if iterable_kind == "set" else actual) == (
+                    sorted(expected, key=lambda item: item["$handle"]) if iterable_kind == "set" else expected
                 )
 
-            for groups in ("catalog", ["catalog", 42], 42, (name for name in ["catalog", 42]), {"catalog": 1, 42: 2}):
+            for groups in (
+                "catalog",
+                [catalog_slice, 42],
+                42,
+                (slice_handle for slice_handle in [catalog_slice, 42]),
+                {catalog_slice: 1, 42: 2},
+            ):
                 try:
                     aspire_app.ExecutableResource(handle, client, slices=groups)
                     raise AssertionError("Invalid slices was accepted")
@@ -543,10 +563,10 @@ public class AtsPythonCodeGeneratorTests
             assert capability_id == "Aspire.Hosting/withBuilderParentRelationship"
             assert args["parent"] == handle.to_json()
 
-            resource.with_slices("catalog")
+            resource.with_slices([catalog_slice])
             capability_id, args = calls.pop()
             assert capability_id == "Aspire.Hosting/withSlices"
-            assert args["sliceNames"] == "catalog"
+            assert args["slices"] == [catalog_slice.handle.to_json()]
             try:
                 resource.with_slices(42)
                 raise AssertionError("A scalar was converted to a collection")
@@ -558,7 +578,7 @@ public class AtsPythonCodeGeneratorTests
                 (name for name in ["catalog", "basket"]), typing.Iterable[str] | None
             ) == ["catalog", "basket"]
             assert aspire_app._normalize_argument(
-                KeysOnlyMapping(), typing.Iterable[str] | None
+                KeysOnlyMapping(["catalog", "basket"]), typing.Iterable[str] | None
             ) == ["catalog", "basket"]
             assert aspire_app._normalize_argument(
                 {"catalog": (name for name in ["api", "cache"])}, typing.Mapping[str, typing.Iterable[str]] | None
