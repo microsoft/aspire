@@ -1667,7 +1667,7 @@ public class AtsTypeScriptCodeGeneratorTests
                         'Aspire.Hosting.CodeGeneration.TypeScript.Tests/addTestVault',
                         rpcArgs
                     );
-                    return new TestVaultResourceImpl(result, this._client);
+                    return result instanceof ResourceBuilderBase ? result as unknown as TestVaultResourceImpl : new TestVaultResourceImpl(result, this._client);
                 }
             """,
             aspireTs);

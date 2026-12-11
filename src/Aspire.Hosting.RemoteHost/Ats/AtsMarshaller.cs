@@ -21,6 +21,7 @@ internal sealed class AtsMarshaller
     private readonly CancellationTokenRegistry _cancellationTokenRegistry;
     private readonly Lazy<AtsCallbackProxyFactory> _callbackProxyFactory;
     private readonly ConditionalWeakTable<UnmarshalContext, JsonSerializerOptions> _dtoJsonOptionsByContext = new();
+    private Dictionary<Type, string>? _handleTypeIdsByClrType;
 
     /// <summary>
     /// Creates a new marshaller instance.
@@ -155,7 +156,7 @@ internal sealed class AtsMarshaller
 
         return typeRef.Category switch
         {
-            AtsTypeCategory.Handle => _handles.Marshal(value, typeRef.TypeId),
+            AtsTypeCategory.Handle => _handles.Marshal(value, ResolveHandleTypeId(value, typeRef)),
             AtsTypeCategory.Primitive => SerializePrimitive(value),
             AtsTypeCategory.Enum => JsonValue.Create(value.ToString()),
             AtsTypeCategory.Dto => SerializeDto(value),
@@ -165,6 +166,77 @@ internal sealed class AtsMarshaller
             AtsTypeCategory.Union => MarshalUnion(value, typeRef),
             _ => throw new InvalidOperationException($"Unknown type category: {typeRef.Category}")
         };
+    }
+
+    /// <summary>
+    /// Gets the type ID to tag a handle with. A resource declared as an interface, such as <c>IResource</c>,
+    /// is tagged with its own type when that type is exported, or with the nearest exported base type
+    /// otherwise, so the guest receives the methods of that type. A resource builder declared as an interface
+    /// is tagged the same way, starting from the <c>T</c> of the <c>IResourceBuilder&lt;T&gt;</c> it implements
+    /// rather than from its resource's runtime type: an <c>IResourceBuilder&lt;IResource&gt;</c> that holds a
+    /// container cannot call container methods, so it keeps its declared type ID, as does any other handle.
+    /// </summary>
+    private string ResolveHandleTypeId(object value, AtsTypeRef typeRef)
+    {
+        if (typeRef.ClrType is not { IsInterface: true } declaredType)
+        {
+            return typeRef.TypeId;
+        }
+
+        var resourceType = GetResourceType(value);
+        if (resourceType is null)
+        {
+            return typeRef.TypeId;
+        }
+
+        _handleTypeIdsByClrType ??= _context.HandleTypes
+            .Where(t => t.ClrType is { IsInterface: false })
+            .GroupBy(t => t.ClrType!)
+            .ToDictionary(g => g.Key, g => g.First().AtsTypeId);
+
+        for (var type = resourceType; type is not null && declaredType.IsAssignableFrom(type); type = type.BaseType)
+        {
+            if (_handleTypeIdsByClrType.TryGetValue(type, out var typeId))
+            {
+                return typeId;
+            }
+        }
+
+        return typeRef.TypeId;
+    }
+
+    private static Type? GetResourceType(object value)
+    {
+        var type = value.GetType();
+        if (HostingTypeHelpers.IsResourceBuilderType(type))
+        {
+            return GetResourceBuilderTypeArgument(type);
+        }
+
+        return HostingTypeHelpers.IsResourceType(type) ? type : null;
+    }
+
+    /// <summary>
+    /// Gets the <c>T</c> of the <c>IResourceBuilder&lt;T&gt;</c> that <paramref name="builderType"/> implements,
+    /// the most derived one when it implements several.
+    /// </summary>
+    private static Type? GetResourceBuilderTypeArgument(Type builderType)
+    {
+        Type? resourceType = null;
+        foreach (var implementedInterface in builderType.GetInterfaces())
+        {
+            if (implementedInterface.IsGenericType &&
+                string.Equals(implementedInterface.GetGenericTypeDefinition().FullName, HostingTypeNames.ResourceBuilderInterface, StringComparison.Ordinal))
+            {
+                var typeArgument = implementedInterface.GetGenericArguments()[0];
+                if (resourceType is null || resourceType.IsAssignableFrom(typeArgument))
+                {
+                    resourceType = typeArgument;
+                }
+            }
+        }
+
+        return resourceType;
     }
 
     private JsonNode? MarshalUnion(object value, AtsTypeRef typeRef)
