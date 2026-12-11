@@ -149,8 +149,6 @@ public sealed class TestTriggerMapTests
 
     [Theory]
     [InlineData("src/Aspire.Hosting.EntityFrameworkCore/Resources/Errors.Validation.resx", true)]
-    [InlineData("eng/scripts/check_resx_translator_notes.py", true)]
-    [InlineData("eng/scripts/test_check_resx_translator_notes.py", true)]
     [InlineData("src/Aspire.Dashboard/Resources/xlf/Resources.fr.xlf", false)]
     [InlineData("src/Aspire.Dashboard/Resources/Resources.Designer.cs", false)]
     public void ResxTranslatorNotesSelectionDistinguishesSourceFromGeneratedAndTranslatedFiles(string path, bool expected)
@@ -160,6 +158,42 @@ public sealed class TestTriggerMapTests
         Assert.False(result.SelectsAll);
         Assert.Empty(result.UnmatchedFiles);
         Assert.Equal(expected, result.Jobs.Contains("job:resx-translator-notes"));
+    }
+
+    [Fact]
+    public void ResxTranslatorNotesJobScriptsSelectTheJob()
+    {
+        var workflow = new YamlStream();
+        using (var reader = new StringReader(File.ReadAllText(Path.Combine(RepoRoot.Path, ".github", "workflows", "tests.yml"))))
+        {
+            workflow.Load(reader);
+        }
+
+        var root = Assert.IsType<YamlMappingNode>(workflow.Documents[0].RootNode);
+        var jobs = Assert.IsType<YamlMappingNode>(root.Children[new YamlScalarNode("jobs")]);
+        var job = Assert.IsType<YamlMappingNode>(jobs.Children[new YamlScalarNode("resx_translator_notes")]);
+        var steps = Assert.IsType<YamlSequenceNode>(job.Children[new YamlScalarNode("steps")]);
+        // Collect every repository script the job runs, for example:
+        //   ./dotnet.sh run eng/scripts/check-resx-translator-notes.cs -- --base ...
+        //   comparison_base=$(bash eng/github-ci/resolve-comparison-base.sh ...)
+        var scripts = steps.Children
+            .OfType<YamlMappingNode>()
+            .Where(step => step.Children.ContainsKey(new YamlScalarNode("run")))
+            .SelectMany(step => System.Text.RegularExpressions.Regex.Matches(
+                step.Children[new YamlScalarNode("run")].ToString(),
+                @"(?<![\w./-])(?:eng|tools|\.github)/[\w./-]+\.(?:cs|sh|ps1|py|js|ts)\b"))
+            .Select(match => match.Value)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Contains("eng/scripts/check-resx-translator-notes.cs", scripts);
+        Assert.All(scripts, script =>
+        {
+            Assert.True(File.Exists(Path.Combine(RepoRoot.Path, script)), $"{script} does not exist.");
+            var result = SelectWithRealMap(script);
+            Assert.False(result.SelectsAll, $"{script} unexpectedly selected ALL: {result.EscalationReason}");
+            Assert.Contains("job:resx-translator-notes", result.Jobs);
+        });
     }
 
     [Theory]
@@ -209,6 +243,10 @@ public sealed class TestTriggerMapTests
     {
         {
             "eng/github-ci/resolve-comparison-base.sh",
+            ["test:Infrastructure.Tests", "job:resx-translator-notes"]
+        },
+        {
+            "eng/scripts/check-resx-translator-notes.cs",
             ["test:Infrastructure.Tests", "job:resx-translator-notes"]
         },
         {

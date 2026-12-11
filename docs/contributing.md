@@ -259,25 +259,29 @@ For a VS Code manifest string in `extension/package.nls.json`, use a `message` a
 
 Keep `extension.description` and any other key referenced by a top-level manifest field such as `description` as a plain string. `vsce` substitutes those placeholders verbatim when it builds the Marketplace metadata, so the object form would replace the field with an object instead of text.
 
-For extension runtime text in `extension/src/loc/strings.ts`, use the [commented form of `vscode.l10n.t`](https://code.visualstudio.com/api/references/vscode-api#l10n):
+For extension runtime text in `extension/src/loc/strings.ts`, keep the plain `vscode.l10n.t('Run {0}', projectName)` call and put the note on the matching `aspire-vscode.strings.*` entry in `extension/package.nls.json`:
 
-```typescript
-vscode.l10n.t({
-  message: 'Run {0}',
-  args: [appHostName],
-  comment: ['AppHost action in the Aspire panel. {0} is the AppHost name (for example, Shopping.AppHost).']
-});
+```json
+{
+  "aspire-vscode.strings.runProject": {
+    "message": "Run {0}",
+    "comment": ["AppHost action in the Aspire panel. {0} is the AppHost name (for example, Shopping.AppHost)."]
+  }
+}
 ```
 
-Mirror the message and comment in the matching `aspire-vscode.strings.*` entry in `extension/package.nls.json`, using the same `message` and `comment` fields as above. The [OneLoc export](../extension/gulpfile.js) reads that catalog, not the runtime bundle.
+Don't use the commented form of `vscode.l10n.t` here. A `comment` changes the runtime lookup key, but the [OneLoc export and import](../extension/gulpfile.js) only round-trip `package.nls.json`, so no runtime bundle would have a translation for that key and the string would fall back to English.
 
-PR CI runs the RESX check when source `.resx` files or the checker and its tests change. From the repository root, run it locally against your branch's base:
+PR CI runs the RESX check when source `.resx` files or the checker change. From the repository root, run it locally against the merge base with your PR's target branch, such as `main` or `release/13.3`:
 
 ```bash
-python eng/scripts/check_resx_translator_notes.py --base "$(git merge-base origin/main HEAD)"
+target=origin/main  # use origin/release/X.Y for a PR targeting a release branch
+dotnet run eng/scripts/check-resx-translator-notes.cs -- --base "$(git merge-base "$target" HEAD)"
 ```
 
-By default it checks your working tree. Stage renamed RESX files (`git add`) so the check pairs them with their original paths instead of treating every entry as new. Pass `--head HEAD` to check only committed changes. The check uses the matching designer to identify neutral source RESX under `src/`. It checks new keys and changes to decoded English values, not XML formatting, key order, or note-only edits. It verifies that a note is present and mentions each placeholder; reviewers still check whether the note is useful.
+Comparing against a different branch can report strings that are already on your target branch.
+
+By default it checks your working tree. Stage renamed RESX files (`git add`) so the check pairs them with their original paths instead of treating every entry as new. Pass `--head HEAD` to check only committed changes. The check uses the matching designer to identify neutral source RESX under `src/` and lists any changed RESX it skips because it has no designer. It checks new keys and changes to decoded English values, not XML formatting, key order, or note-only edits. It verifies that a note is present and mentions each placeholder; reviewers still check whether the note is useful.
 
 ### Integrations
 

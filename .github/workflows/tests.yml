@@ -840,8 +840,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Test the RESX checker
-        run: python3 -B eng/scripts/test_check_resx_translator_notes.py -v
       - name: Check changed English RESX entries
         shell: bash
         env:
@@ -851,7 +849,7 @@ jobs:
           set -euo pipefail
           comparison_base=$(bash eng/github-ci/resolve-comparison-base.sh "$PR_BASE_SHA" "$PR_HEAD_SHA")
           merge_base=$(git merge-base "$comparison_base" "$PR_HEAD_SHA")
-          python3 -B eng/scripts/check_resx_translator_notes.py --base "$merge_base" --head "$PR_HEAD_SHA"
+          ./dotnet.sh run eng/scripts/check-resx-translator-notes.cs -- --base "$merge_base" --head "$PR_HEAD_SHA"
 
   results:
     if: ${{ always() && github.repository == 'microsoft/aspire' }}
