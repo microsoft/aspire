@@ -5,6 +5,7 @@ import { extensionLogOutputChannel } from "../../utils/logging";
 import { ResourceDebuggerExtension } from "../debuggerExtensions";
 import { ResourceAttachConfigurationError, type ResourceAttachProvider, type ResourceDebugResourceSnapshot } from '../resourceDebugContracts';
 import {
+    getLaunchedChildProcessDiscoveryDetail,
     launchedChildProcessResolver,
     type LaunchedChildProcess,
     type LaunchedChildProcessIdentity,
@@ -165,6 +166,18 @@ function getGoAttachDebuggerResourceInfo(resource: ResourceDebugResourceSnapshot
     };
 }
 
+function describeGoAttachIneligibility(resource: ResourceDebugResourceSnapshot): string {
+    if (resource.state !== 'Running') {
+        return `resource state is '${resource.state ?? '<none>'}', not 'Running'`;
+    }
+
+    if (!canRecognizeGoAttachDebuggerResource(resource)) {
+        return 'resource is not a Go executable launched with a Go launch configuration';
+    }
+
+    return `resource has no valid '${executablePidPropertyName}' property`;
+}
+
 async function createGoAttachDebugConfiguration(
     resource: ResourceDebugResourceSnapshot,
     processResolver: GoApplicationProcessResolver,
@@ -172,10 +185,13 @@ async function createGoAttachDebugConfiguration(
 ): Promise<vscode.DebugConfiguration> {
     const attachInfo = getGoAttachDebuggerResourceInfo(resource);
     if (!attachInfo) {
+        extensionLogOutputChannel.warn(
+            `Go attach unavailable for resource '${resource.name}': ${describeGoAttachIneligibility(resource)}.`);
         throw new ResourceAttachConfigurationError('resourceNotAttachable', attachDebuggerUnavailable);
     }
 
     let applicationPid: number;
+    const resolveStartedAt = Date.now();
     try {
         applicationPid = await processResolver.resolveApplicationPid(attachInfo.parentPid, cancellationToken);
     }
@@ -184,10 +200,18 @@ async function createGoAttachDebugConfiguration(
             throw new vscode.CancellationError();
         }
 
+        // The user-facing error stays generic; the log records why the `go run` child could not be
+        // resolved so intermittent failures (for example in CI) can be diagnosed.
+        const detail = getLaunchedChildProcessDiscoveryDetail(error) ??
+            (error instanceof Error ? error.name : typeof error);
+        extensionLogOutputChannel.warn(
+            `Go attach for resource '${resource.name}' could not resolve the application process launched by go process ${attachInfo.parentPid} after ${Date.now() - resolveStartedAt}ms: ${detail}`);
         throw new ResourceAttachConfigurationError('resourceNotAttachable', attachDebuggerUnavailable);
     }
 
     if (!Number.isInteger(applicationPid) || applicationPid <= 0) {
+        extensionLogOutputChannel.warn(
+            `Go attach for resource '${resource.name}' resolved an invalid application process id '${applicationPid}'.`);
         throw new ResourceAttachConfigurationError('resourceNotAttachable', attachDebuggerUnavailable);
     }
 

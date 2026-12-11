@@ -289,6 +289,8 @@ suite('Aspire resource debug language model tool E2E', function () {
             workingDirectory: '.',
             timeoutMs: 180000,
             noExtensionVariables: true,
+            // Return the result on failure so the assertion below reports the CLI's stdout/stderr.
+            allowNonZeroExit: true,
         }, { timeoutMs: 210000 })).result as { exitCode: number | null; stdout: string; stderr: string };
         assert.strictEqual(start.exitCode, 0, `aspire start failed.\nstdout:\n${start.stdout}\nstderr:\n${start.stderr}`);
         const workerRunning = await waitForResourceState('e2e-worker', ['Running'], 180000);

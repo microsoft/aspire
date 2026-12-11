@@ -303,6 +303,10 @@ export function createE2eStateFileBridge(
           }
         }
         catch (error) {
+          // The state file only carries marker-prefixed messages (see getE2eErrorMessage), so record
+          // the original failure in the extension log; otherwise the cause is lost in CI artifacts.
+          extensionLogOutputChannel.error(
+            `E2E control revision ${revision} (${payload.command?.name ?? 'no command'}) failed: ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
           controlStatus = { revision, status: 'error', errorMessage: getE2eErrorMessage(error) };
         }
         writeStateFile();
@@ -2905,6 +2909,12 @@ function redactDebugAdapterArguments(value: unknown): unknown {
   return copy;
 }
 
+const cliOutputTailLength = 4_000;
+
+function getOutputTail(output: string): string {
+  return output.length > cliOutputTailLength ? `...${output.slice(-cliOutputTailLength)}` : output || '<empty>';
+}
+
 async function runAspireCliForE2E(
   terminalProvider: AspireTerminalProvider,
   args: string[],
@@ -2950,6 +2960,12 @@ async function runAspireCliForE2E(
         if (code === 0 || !options.rejectOnNonZero) {
           resolve(result);
         } else {
+          // Captured output can contain user values, so it goes only to the extension log and
+          // never into the forwarded error message.
+          extensionLogOutputChannel.error(
+            `${diagnosticCommand} exited with code ${code}.\n` +
+            `stderr (last ${cliOutputTailLength} chars):\n${getOutputTail(result.stderr)}\n` +
+            `stdout (last ${cliOutputTailLength} chars):\n${getOutputTail(result.stdout)}`);
           reject(new Error(`Aspire extension E2E ${diagnosticCommand} exited with code ${code}.`));
         }
       },
