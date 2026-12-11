@@ -37,7 +37,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
         var channel = context.Channel;
         if (context.DryRun && (!context.HasExplicitChannel || channel.Type != PackageChannelType.Explicit))
         {
-            throw new ProjectUpdaterException(UpdateCommandStrings.DryRunRequiresChannel);
+            throw new ProjectUpdaterException(UpdateCommandStrings.DryRunRequiresChannel, ProjectUpdaterFailureReason.InvalidRequest);
         }
         using var dryRunRestore = context.DryRun ? new DryRunRestoreDirectory(executionContext.AspireHomeDirectory) : null;
         logger.LogDebug("Fetching '{AppHostPath}' items and properties.", projectFile.FullName);
@@ -206,12 +206,13 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
             if (configPathsExitCode != 0)
             {
                 throw new ProjectUpdaterException(FormatNuGetConfigDiscoveryCommandFailure(
-                    configPathsExitCode, discoveryOutput, [.. ambientSettings.SensitiveSourceValues, .. updatePlan.SensitiveSourceValues]));
+                    configPathsExitCode, discoveryOutput, [.. ambientSettings.SensitiveSourceValues, .. updatePlan.SensitiveSourceValues]),
+                    ProjectUpdaterFailureReason.NuGetConfiguration);
             }
 
             if (configPaths is null || configPaths.Length == 0)
             {
-                throw new ProjectUpdaterException(UpdateCommandStrings.FailedDiscoverNuGetConfig);
+                throw new ProjectUpdaterException(UpdateCommandStrings.FailedDiscoverNuGetConfig, ProjectUpdaterFailureReason.NuGetConfiguration);
             }
 
             var recommendedNuGetConfigDirectory = DotNetAppHostNuGetConfigMerger.GetRecommendedNuGetConfigDirectory(configPaths, projectFile.Directory!);
@@ -405,7 +406,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
                 if (restoreExitCode != 0)
                 {
                     interactionService.DisplayLines(restoreOutput.GetLines());
-                    throw new ProjectUpdaterException(string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.FailedToRestoreAfterUpdateFormat, channel.Name, projectFile.FullName));
+                    throw new ProjectUpdaterException(string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.FailedToRestoreAfterUpdateFormat, channel.Name, projectFile.FullName), ProjectUpdaterFailureReason.Restore);
                 }
             }
 
@@ -422,7 +423,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
                     nuGetService.GetNuGetSettings(directory, cancellationToken).CacheIdentity, StringComparison.Ordinal))
                 {
                     throw new ProjectUpdaterException(string.Format(
-                        CultureInfo.CurrentCulture, UpdateCommandStrings.UpdateCandidatePolicyChangedFormat, directory));
+                        CultureInfo.CurrentCulture, UpdateCommandStrings.UpdateCandidatePolicyChangedFormat, directory), ProjectUpdaterFailureReason.Transaction);
                 }
             }
             if (configurationCandidate is not null)
@@ -487,7 +488,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
                 UpdateCommandStrings.ChannelUpdateRequiresAmbientNuGetConfigurationFormat,
                 context.Channel.Name,
                 context.AppHostFile.FullName,
-                string.Join(", ", settings.ConfigurationOverrides)));
+                string.Join(", ", settings.ConfigurationOverrides)), ProjectUpdaterFailureReason.NuGetConfiguration);
         }
 
         return settings;
@@ -686,20 +687,39 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
         var propertiesKey = string.Join(",", properties.OrderBy(x => x));
         var cacheKey = $"{ItemsAndPropertiesCacheKeyPrefix}_{projectFile.FullName}_{itemsKey}_{propertiesKey}";
 
-        var (exitCode, document) = await cache.GetOrCreateAsync(cacheKey, async entry =>
+        var (exitCode, document, diagnosticOutput) = await cache.GetOrCreateAsync(cacheKey, async entry =>
         {
-            return await runner.GetProjectItemsAndPropertiesAsync(projectFile, items, properties, targets: [], new()
+            // SDK resolution errors use stderr, while MSBuild errors can use stdout.
+            // Keep both with the cached result so failed evaluations retain their diagnostics.
+            var output = new OutputCollector();
+            var options = new ProcessInvocationOptions
             {
                 NoRestore = true,
                 ExcludeRestorePackageImports = true,
                 // Evaluated source properties may contain credentials, including on failed probes.
-                SuppressLogging = true
-            }, cancellationToken);
+                // Logging stays suppressed; only the redacted failure diagnostics below are surfaced.
+                SuppressLogging = true,
+                StandardOutputCallback = output.AppendOutput,
+                StandardErrorCallback = output.AppendError
+            };
+            var (exitCode, document) = await runner.GetProjectItemsAndPropertiesAsync(projectFile, items, properties, targets: [], options, cancellationToken);
+            var diagnosticOutput = exitCode != 0 || document is null
+                ? PackageSourceRedactor.RedactDiagnosticOutput(
+                    string.Join(Environment.NewLine, output.GetLines().Select(line => line.Line)).Trim(),
+                    nuGetService.GetNuGetSettings(projectFile.DirectoryName!, cancellationToken).SensitiveSourceValues)
+                : string.Empty;
+            return (exitCode, document, diagnosticOutput);
         });
 
         if (exitCode != 0 || document is null)
         {
-            throw new ProjectUpdaterException(string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.FailedFetchItemsAndPropertiesFormat, projectFile.FullName));
+            var message = string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.FailedFetchItemsAndPropertiesFormat, projectFile.FullName);
+            if (!string.IsNullOrWhiteSpace(diagnosticOutput))
+            {
+                message += Environment.NewLine + diagnosticOutput;
+            }
+
+            throw new ProjectUpdaterException(message, ProjectUpdaterFailureReason.ProjectEvaluation);
         }
 
         return document;
@@ -771,7 +791,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
         {
             if (throwIfNotFound)
             {
-                throw new ProjectUpdaterException(string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.NoPackageFoundFormat, packageId, context.Channel.Name));
+                throw new ProjectUpdaterException(string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.NoPackageFoundFormat, packageId, context.Channel.Name), ProjectUpdaterFailureReason.PackageResolution);
             }
 
             logger.LogWarning(UpdateCommandStrings.PackageNotFoundInChannelWarningFormat, packageId, context.Channel.Name);
@@ -807,7 +827,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
             && GetSdkDeclarations(sourceXml).Any(element => !IsUnconditionalSdkDeclaration(element)))
         {
             throw new ProjectUpdaterException(string.Format(CultureInfo.InvariantCulture,
-                UpdateCommandStrings.ConditionalSdkEvaluationRequiredFormat, context.AppHostProjectFile.FullName));
+                UpdateCommandStrings.ConditionalSdkEvaluationRequiredFormat, context.AppHostProjectFile.FullName), ProjectUpdaterFailureReason.ProjectEvaluation);
         }
         var propertiesElement = itemsAndPropertiesDocument.RootElement.GetProperty("Properties");
         usesSdk |= propertiesElement.TryGetProperty("_UsingAspireAppHostSdk", out var marker)
@@ -917,11 +937,11 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
         if (declarations.Length == 0 && documents.Any(file => GetSdkDeclarations(file.Document).Any()))
         {
             throw new ProjectUpdaterException(string.Format(CultureInfo.InvariantCulture,
-                UpdateCommandStrings.ConditionalSdkExplicitEditRequiredFormat, projectFile.FullName));
+                UpdateCommandStrings.ConditionalSdkExplicitEditRequiredFormat, projectFile.FullName), ProjectUpdaterFailureReason.SdkUpdate);
         }
         if (declarations.Length > 1 || (required && declarations.Length == 0))
         {
-            throw new ProjectUpdaterException($"Could not uniquely locate the imported Aspire.AppHost.Sdk declaration for '{projectFile.FullName}'. Found {declarations.Length} declaring files; update the imported SDK version explicitly.");
+            throw new ProjectUpdaterException($"Could not uniquely locate the imported Aspire.AppHost.Sdk declaration for '{projectFile.FullName}'. Found {declarations.Length} declaring files; update the imported SDK version explicitly.", ProjectUpdaterFailureReason.SdkUpdate);
         }
         return declarations.Length == 0 ? null : new FileInfo(declarations[0]);
     }
@@ -1198,7 +1218,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
         else
         {
             throw new ProjectUpdaterException(string.Format(CultureInfo.InvariantCulture,
-                "Unsupported AppHost file type: {0}. Expected .csproj or .cs file.", projectFile.Extension));
+                "Unsupported AppHost file type: {0}. Expected .csproj or .cs file.", projectFile.Extension), ProjectUpdaterFailureReason.SdkUpdate);
         }
     }
 
@@ -1212,7 +1232,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
         var projectNode = projectDocument.SelectSingleNode("/Project");
         if (projectNode is null)
         {
-            throw new ProjectUpdaterException(string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.CouldNotFindRootProjectElementFormat, projectFile.FullName));
+            throw new ProjectUpdaterException(string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.CouldNotFindRootProjectElementFormat, projectFile.FullName), ProjectUpdaterFailureReason.SdkUpdate);
         }
 
         // Check if the SDK is set via the Sdk attribute on the Project element (new format)
@@ -1236,7 +1256,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
                         && string.IsNullOrWhiteSpace(node.Attributes?["Condition"]?.Value)).ToArray();
                 if (imports.Length == 0)
                 {
-                    throw new ProjectUpdaterException(string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.CouldNotFindSdkElementFormat, projectFile.FullName));
+                    throw new ProjectUpdaterException(string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.CouldNotFindSdkElementFormat, projectFile.FullName), ProjectUpdaterFailureReason.SdkUpdate);
                 }
                 foreach (var import in imports)
                 {
@@ -1395,6 +1415,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
                     packageId,
                     cpmInfo.DirectoryPackagesPropsFile.FullName,
                     ex.Message),
+                ProjectUpdaterFailureReason.SdkUpdate,
                 ex);
         }
     }
@@ -1409,7 +1430,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
         if (!match.Success)
         {
             throw new ProjectUpdaterException(string.Format(CultureInfo.InvariantCulture,
-                "Could not find '#:sdk Aspire.AppHost.Sdk@<version>' directive in single-file AppHost: {0}", projectFile.FullName));
+                "Could not find '#:sdk Aspire.AppHost.Sdk@<version>' directive in single-file AppHost: {0}", projectFile.FullName), ProjectUpdaterFailureReason.SdkUpdate);
         }
 
         // Replace the matched SDK directive with the new version
@@ -1553,7 +1574,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
         {
             foreach (var projectReference in projectReferencesElement.EnumerateArray())
             {
-                var referencedProjectPath = projectReference.GetProperty("FullPath").GetString() ?? throw new ProjectUpdaterException(UpdateCommandStrings.ProjectReferenceNoFullPath);
+                var referencedProjectPath = projectReference.GetProperty("FullPath").GetString() ?? throw new ProjectUpdaterException(UpdateCommandStrings.ProjectReferenceNoFullPath, ProjectUpdaterFailureReason.ProjectEvaluation);
                 var referencedProjectFile = new FileInfo(referencedProjectPath);
                 context.AnalyzeSteps.Enqueue(new AnalyzeStep(string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.AnalyzeProjectFormat, referencedProjectFile.FullName), () => AnalyzeProjectAsync(referencedProjectFile, context, cancellationToken)));
             }
@@ -1564,7 +1585,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
         {
             foreach (var packageReference in packageReferencesElement.EnumerateArray())
             {
-                var packageId = packageReference.GetProperty("Identity").GetString() ?? throw new ProjectUpdaterException(UpdateCommandStrings.PackageReferenceNoIdentity);
+                var packageId = packageReference.GetProperty("Identity").GetString() ?? throw new ProjectUpdaterException(UpdateCommandStrings.PackageReferenceNoIdentity, ProjectUpdaterFailureReason.ProjectEvaluation);
 
                 if (!IsUpdatablePackage(packageId)
                     && !(string.Equals(packageId, "Aspire.Hosting.AppHost", StringComparison.OrdinalIgnoreCase)
@@ -1737,13 +1758,13 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
                     {
                         throw new ProjectUpdaterException(string.Format(CultureInfo.InvariantCulture,
                             "Unable to resolve MSBuild property '{0}' to a valid semantic version. Expression: '{1}', Resolved value: '{2}'",
-                            propertyName, versionAttribute, resolvedValue ?? "null"));
+                            propertyName, versionAttribute, resolvedValue ?? "null"), ProjectUpdaterFailureReason.PackageResolution);
                     }
                 }
                 else
                 {
                     throw new ProjectUpdaterException(string.Format(CultureInfo.InvariantCulture,
-                        "Invalid MSBuild property expression in package version: '{0}'", versionAttribute));
+                        "Invalid MSBuild property expression in package version: '{0}'", versionAttribute), ProjectUpdaterFailureReason.PackageResolution);
                 }
             }
 
@@ -1817,7 +1838,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
         var packageVersionNode = doc.SelectSingleNode(CaseInsensitiveIncludeXPath("/Project/ItemGroup/PackageVersion", packageId));
         if (packageVersionNode?.Attributes?["Version"] is null)
         {
-            throw new ProjectUpdaterException(string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.CouldNotFindPackageVersionInDirectoryPackagesProps, packageId, directoryPackagesPropsFile.FullName));
+            throw new ProjectUpdaterException(string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.CouldNotFindPackageVersionInDirectoryPackagesProps, packageId, directoryPackagesPropsFile.FullName), ProjectUpdaterFailureReason.ProjectModification);
         }
 
         packageVersionNode.Attributes["Version"]!.Value = newVersion;
@@ -1844,7 +1865,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
 
         if (exitCode != 0)
         {
-            throw new ProjectUpdaterException(string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.FailedUpdatePackageReferenceFormat, package.Id, projectFile.FullName));
+            throw new ProjectUpdaterException(string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.FailedUpdatePackageReferenceFormat, package.Id, projectFile.FullName), ProjectUpdaterFailureReason.ProjectModification);
         }
     }
 
@@ -1857,7 +1878,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
             && string.Equals(element.Attribute("Include")?.Value, package.Id, StringComparison.OrdinalIgnoreCase)).ToArray();
         if (references.Length != 1)
         {
-            throw new ProjectUpdaterException($"Expected one declaration of '{package.Id}' in '{definingFile.FullName}', found {references.Length}.");
+            throw new ProjectUpdaterException($"Expected one declaration of '{package.Id}' in '{definingFile.FullName}', found {references.Length}.", ProjectUpdaterFailureReason.ProjectModification);
         }
         var reference = references[0];
         var versionElement = reference.Elements().FirstOrDefault(element => element.Name.LocalName == "Version");
@@ -2254,10 +2275,24 @@ internal record ProjectConfigUpdateStep(
 
 internal record AnalyzeStep(string Description, Func<Task> Callback);
 
-internal sealed class ProjectUpdaterException : System.Exception
+internal enum ProjectUpdaterFailureReason
 {
-    public ProjectUpdaterException(string message) : base(message) { }
-    public ProjectUpdaterException(string message, System.Exception inner) : base(message, inner) { }
+    InvalidRequest,
+    ProjectEvaluation,
+    ProjectParsing,
+    NuGetConfiguration,
+    PackageResolution,
+    SdkUpdate,
+    SdkRegeneration,
+    Restore,
+    Transaction,
+    ProjectModification,
+    ToolManifest
+}
+
+internal sealed class ProjectUpdaterException(string message, ProjectUpdaterFailureReason failureReason, System.Exception? inner = null) : System.Exception(message, inner)
+{
+    public ProjectUpdaterFailureReason FailureReason { get; } = failureReason;
 }
 
 internal record CentralPackageManagementInfo(bool UsesCentralPackageManagement, FileInfo? DirectoryPackagesPropsFile);

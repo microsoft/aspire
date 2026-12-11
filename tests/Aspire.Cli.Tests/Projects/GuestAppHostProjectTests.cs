@@ -1337,6 +1337,7 @@ public class GuestAppHostProjectTests : IDisposable
         var failure = await Assert.ThrowsAsync<ProjectUpdaterException>(() =>
             project.UpdatePackagesAsync(context, CancellationToken.None));
 
+        Assert.Equal(ProjectUpdaterFailureReason.SdkRegeneration, failure.FailureReason);
         Assert.Contains(appHostPath, failure.Message);
         Assert.False(additionalStepApplied);
         Assert.Equal(originalConfig, await File.ReadAllBytesAsync(configPath));
@@ -1681,6 +1682,7 @@ public class GuestAppHostProjectTests : IDisposable
         var failure = await Assert.ThrowsAsync<ProjectUpdaterException>(() =>
             project.UpdatePackagesAsync(context, CancellationToken.None));
 
+        Assert.Equal(ProjectUpdaterFailureReason.SdkRegeneration, failure.FailureReason);
         Assert.Contains(appHostPath, failure.Message);
         Assert.Equal(PackageChannelNames.Stable, serverProject.RequestedChannel);
         var reloaded = AspireConfigFile.Load(_workspace.WorkspaceRoot.FullName);
@@ -1856,6 +1858,7 @@ public class GuestAppHostProjectTests : IDisposable
         var failure = await Assert.ThrowsAsync<ProjectUpdaterException>(() =>
             project.UpdatePackagesAsync(context, CancellationToken.None));
 
+        Assert.Equal(ProjectUpdaterFailureReason.SdkRegeneration, failure.FailureReason);
         Assert.Contains(appHostPath, failure.Message);
         Assert.Equal(PackageChannelNames.Stable, serverProject.RequestedChannel);
         var reloaded = AspireConfigFile.Load(_workspace.WorkspaceRoot.FullName);

@@ -32,6 +32,7 @@ public class DotNetAppHostUpdateTransactionTests(ITestOutputHelper outputHelper)
         var error = await Assert.ThrowsAsync<ProjectUpdaterException>(() =>
             transaction.PrepareBackupsAsync([file], interaction, supportsInteractiveInput: false, TestContext.Current.CancellationToken));
 
+        Assert.Equal(ProjectUpdaterFailureReason.Transaction, error.FailureReason);
         Assert.Equal(UpdateCommandStrings.DryRunBackupsNotReplaced, error.Message);
         Assert.Empty(interaction.BooleanPromptCalls);
         Assert.Equal("// previous recovery copy", await File.ReadAllTextAsync(backup));
@@ -100,6 +101,7 @@ public class DotNetAppHostUpdateTransactionTests(ITestOutputHelper outputHelper)
             {
                 var error = await Assert.ThrowsAsync<ProjectUpdaterException>(() =>
                     transaction.PrepareBackupsAsync([file], interaction, supportsInteractiveInput: true, TestContext.Current.CancellationToken));
+                Assert.Equal(ProjectUpdaterFailureReason.Transaction, error.FailureReason);
                 Assert.Equal(UpdateCommandStrings.DryRunBackupsNotReplaced, error.Message);
                 Assert.Equal("// previous recovery copy", await File.ReadAllTextAsync(backup));
             }

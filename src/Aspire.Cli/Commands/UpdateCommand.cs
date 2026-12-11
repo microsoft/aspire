@@ -557,9 +557,11 @@ internal sealed class UpdateCommand : BaseCommand
         }
         catch (ProjectUpdaterException ex)
         {
-            var message = Markup.Escape(ex.Message);
-            Telemetry.RecordError(message, ex);
-            return CommandResult.Failure(CliExitCodes.FailedToUpgradeProject, message);
+            // Updater exceptions can contain project paths and raw MSBuild diagnostics.
+            // Keep those details in the user-facing error and record only the failure category.
+            var telemetryMessage = $"Failed to update project: {ex.FailureReason}";
+            Telemetry.RecordError(telemetryMessage, new ProjectUpdaterException(telemetryMessage, ex.FailureReason));
+            return CommandResult.Failure(CliExitCodes.FailedToUpgradeProject, ex.Message);
         }
         catch (ChannelNotFoundException ex)
         {
