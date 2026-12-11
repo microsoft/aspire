@@ -18,6 +18,10 @@ parameters:
     displayName: 'Release root staged by eng/winget/prepare-esrp-release.ps1'
   - name: dryRun
     type: boolean
+  - name: owner
+    type: string
+  - name: approver
+    type: string
 
 steps:
   # Live ESRP releases wait on human approvals, so a failed attempt is slow to repeat.
@@ -112,8 +116,8 @@ steps:
         contentsource: 'Folder'
         folderlocation: '${{ parameters.releaseRoot }}/installers'
         waitforreleasecompletion: true
-        owners: 'joperezr@microsoft.com'
-        approvers: 'ankj@microsoft.com'
+        owners: ${{ parameters.owner }}
+        approvers: ${{ parameters.approver }}
         serviceendpointurl: '$(EsrpServiceEndpointUrl)'
         mainpublisher: '$(EsrpMainPublisher)'
 
@@ -155,7 +159,7 @@ steps:
 
     # ESRP takes the parent of manifests/ and submits the WinGet PR.
     - task: EsrpRelease@14
-      displayName: 'Submit WinGet manifest through ESRP'
+      displayName: 'ESRP WinGet submission'
       inputs:
         connectedservicename: 'EsrpThirdPartyPackageManager'
         usemanagedidentity: true
@@ -168,8 +172,8 @@ steps:
         contentsource: 'Folder'
         folderlocation: '${{ parameters.releaseRoot }}/winget'
         waitforreleasecompletion: true
-        owners: 'joperezr@microsoft.com'
-        approvers: 'ankj@microsoft.com'
+        owners: ${{ parameters.owner }}
+        approvers: ${{ parameters.approver }}
         serviceendpointurl: '$(EsrpServiceEndpointUrl)'
         mainpublisher: '$(EsrpMainPublisher)'
 

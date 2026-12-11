@@ -157,8 +157,8 @@ public sealed class ValidateNpmReleaseAliasesTests
         var result = await RunValidation(owners: "JOPEREZR@microsoft.com", approvers: "ankj");
 
         result.EnsureSuccessful();
-        Assert.Contains("variable=NpmPublishOwnersEffective]joperezr", result.Output);
-        Assert.Contains("variable=NpmPublishApproversEffective]ankj", result.Output);
+        Assert.Contains("variable=NpmPublishOwnersEffective;isOutput=true]joperezr", result.Output);
+        Assert.Contains("variable=NpmPublishApproversEffective;isOutput=true]ankj", result.Output);
     }
 
     [Fact]
@@ -170,8 +170,8 @@ public sealed class ValidateNpmReleaseAliasesTests
         var result = await RunValidation(owners: "joperezr,JOPEREZR,joperezr@microsoft.com", approvers: "adamratzman");
 
         result.EnsureSuccessful();
-        Assert.Contains("variable=NpmPublishOwnersEffective]joperezr", result.Output);
-        Assert.Contains("variable=NpmPublishApproversEffective]adamratzman", result.Output);
+        Assert.Contains("variable=NpmPublishOwnersEffective;isOutput=true]joperezr", result.Output);
+        Assert.Contains("variable=NpmPublishApproversEffective;isOutput=true]adamratzman", result.Output);
     }
 
     private async Task<CommandResult> RunValidation(string owners, string approvers, string requiredOwners = RequiredOwners)
