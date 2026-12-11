@@ -11,5 +11,6 @@
       "observed_at": "2026-12-11T22:05:01Z",
       "pr_number": 0
     }
-  ]
+  ],
+  "issue_url": "https://github.com/microsoft/aspire/issues/23176"
 }
