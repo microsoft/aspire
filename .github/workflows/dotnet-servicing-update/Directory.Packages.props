@@ -1,0 +1,10 @@
+<Project>
+  <!-- The apps take no packages, so the workflow jobs never restore any. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Used by the file-based test apps in tests/. Keep in step with XunitV3Version in eng/Versions.props. -->
+    <PackageVersion Include="xunit.v3" Version="4.0.0" />
+  </ItemGroup>
+</Project>
