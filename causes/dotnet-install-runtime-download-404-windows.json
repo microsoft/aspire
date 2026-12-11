@@ -1,0 +1,15 @@
+{
+  "id": "dotnet-install-runtime-download-404-windows",
+  "type": "infra-failure",
+  "title": "Arcade dotnet-install fails with HTTP 404 downloading .NET runtime zip on Windows",
+  "error_pattern": "Unable to download https://builds.dotnet.microsoft.com/dotnet/Runtime/10.0.15/dotnet-win-x64.10.0.15.zip. Returned HTTP status code: 404",
+  "occurrences": [
+    {
+      "run_id": 45915406099,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/45915406099",
+      "job": "Tests / No-package tests (regular, Aspire.Hosting.Azure.Tests, Hosting.Azure, Hosting.Azure, tests/Aspire... / Hosting.Azure (windows-latest)",
+      "observed_at": "2026-12-11T22:13:07Z",
+      "pr_number": 0
+    }
+  ]
+}

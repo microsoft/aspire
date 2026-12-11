@@ -1,0 +1,54 @@
+{
+  "run_id": 45915406099,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/45915406099",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-11T22:13:07Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 21811,
+    "title": "[automated] test: Replace the stapler retry JavaScript harness with C#",
+    "author": "radical",
+    "state": "closed",
+    "head_branch": "csharp-infrastructure-harnesses",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/21811",
+    "merged_at": "2026-11-27T00:12:38Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "1f53da3c18fbada3e1ad7ac7584e37073321562d",
+    "failed_sha": "da6316e088ae282d1a9f20679c59a8f9c9e13cef",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "da6316e088ae282d1a9f20679c59a8f9c9e13cef",
+        "message": "[automated] test: Replace the stapler retry JavaScript harness with C# (#21811) ## Description **Replace the stapler retry JavaScript harness with C#, following [this review feedback](https://github.com/microsoft/aspire/pull/21768#discussion_r4483055066).** The C# test delegated fixture setup and assertions to Node just to exercise a Bash script, adding an unnecessary language hop and runtime dependency. Run the real script from C# using `TemporaryWorkspace` and `TestProcessRunner`. Small Bash s",
+        "html_url": "https://github.com/microsoft/aspire/commit/da6316e088ae282d1a9f20679c59a8f9c9e13cef",
+        "pull_request": {
+          "number": 21811,
+          "title": "[automated] test: Replace the stapler retry JavaScript harness with C#",
+          "url": "https://github.com/microsoft/aspire/pull/21811",
+          "merged_at": "2026-11-27T00:12:38Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Hosting.Azure.Tests, Hosting.Azure, Hosting.Azure, tests/Aspire... / Hosting.Azure (windows-latest)",
+      "id": 140236838227,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/45915406099/job/140236838227",
+      "classification": "transient-infra",
+      "reason": "Build test project failed because Arcade InstallDotNetCore could not download the .NET runtime from the primary and legacy CDN links (HTTP 404); no tests ran.",
+      "failed_steps": [
+        "Build test project"
+      ]
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "dotnet-install-runtime-download-404-windows"
+  ]
+}
