@@ -14,8 +14,8 @@ internal enum PendingStartCancellation
 
     /// <summary>
     /// The instance has something to stop: a start of it reached DCP, and no start has begun to delete the object that it
-    /// created or started, or DCP reports the instance as running. Any starts still pending were canceled; stopping the
-    /// instance stops what's running.
+    /// created or started, or the instance has an object that DCP may run although no start of it reached DCP. Any starts
+    /// still pending were canceled; stopping the instance stops what's running.
     /// </summary>
     Committed,
 }
@@ -53,8 +53,15 @@ internal sealed class PendingStartRegistry
     private readonly HashSet<string> _launched = new(StringComparers.ResourceName);
     // Instances whose DCP object a start is deleting, to replace it.
     private readonly HashSet<string> _deleting = new(StringComparers.ResourceName);
+    // Instances whose DCP object a Stop set Spec.Stop on, until the object is gone. Spec.Stop never goes back to false, so
+    // the object can't start again, and a start replaces it.
+    private readonly HashSet<string> _stopped = new(StringComparers.ResourceName);
     // How many starts of each instance reached DCP, so that a canceled start can tell whether another one did meanwhile.
     private readonly Dictionary<string, long> _commits = new(StringComparers.ResourceName);
+    // How many times a start took each instance's lock. A canceled start compares it with what it saw, to tell whether
+    // another start took the lock after it and so determines the instance's state, even if that start ended without
+    // reaching DCP, for example because it failed.
+    private readonly Dictionary<string, long> _lockAcquisitions = new(StringComparers.ResourceName);
     // Instances that the AppHost's startup will start and hasn't begun to.
     private readonly HashSet<string> _awaitingStartup = new(StringComparers.ResourceName);
     // Instances whose start by the AppHost's startup a Stop canceled before the startup began it.
@@ -116,6 +123,7 @@ internal sealed class PendingStartRegistry
                 }
                 members.Add(member);
                 member.CommitsSeen = _commits.GetValueOrDefault(member.Name);
+                member.LockAcquisitionsSeen = _lockAcquisitions.GetValueOrDefault(member.Name);
                 if (isStartup)
                 {
                     _awaitingStartup.Remove(member.Name);
@@ -147,10 +155,10 @@ internal sealed class PendingStartRegistry
     /// Cancels the starts of <paramref name="dcpResourceName"/> that haven't reached DCP.
     /// </summary>
     /// <param name="dcpResourceName">The DCP resource name of the instance.</param>
-    /// <param name="running">
-    /// Whether DCP reports the instance as running although none of its pending starts reached DCP. The first start of
+    /// <param name="stopsObject">
+    /// Whether the Stop stops the instance's object although none of its pending starts reached DCP. The first start of
     /// an explicit-start persistent resource starts the object that the AppHost created without starting it, and DCP may
-    /// have found that resource already running.
+    /// have found that resource already running. Only DCP knows whether it did, so the Stop leaves that to DCP.
     /// </param>
     /// <param name="groupsToCancel">The groups whose wait must be canceled because all of their starts were canceled.</param>
     /// <param name="unwound">Completes when those groups' starts have ended.</param>
@@ -159,7 +167,7 @@ internal sealed class PendingStartRegistry
     /// so nothing runs once it completes; if it fails, the object may still be there to stop (see
     /// <see cref="CanceledReplacement.LeftObjectToStop"/>).
     /// </param>
-    public PendingStartCancellation Cancel(string dcpResourceName, bool running, out PendingStartGroup[] groupsToCancel, out Task unwound, out CanceledReplacement? replacement)
+    public PendingStartCancellation Cancel(string dcpResourceName, bool stopsObject, out PendingStartGroup[] groupsToCancel, out Task unwound, out CanceledReplacement? replacement)
     {
         lock (_lock)
         {
@@ -187,10 +195,10 @@ internal sealed class PendingStartRegistry
 
             // A start that reached DCP created or started the instance's object, and a queued start (for example, a Start
             // command waiting for the AppHost's startup of the instance) would replace it, but hasn't begun to delete it
-            // yet. The same goes for a start of an instance that DCP reports as running. Cancel the queued starts; the
-            // caller stops what's running. What DCP reports then determines the instance's state, not the canceled starts.
+            // yet. The same goes for a start of an object that the Stop stops anyway. Cancel the queued starts; the caller
+            // stops what's running. What DCP reports then determines the instance's state, not the canceled starts.
             var replacing = _deleting.Contains(dcpResourceName);
-            var committed = running || _launched.Contains(dcpResourceName) && !replacing;
+            var committed = (stopsObject || _launched.Contains(dcpResourceName)) && !replacing;
             var groups = new List<PendingStartGroup>();
             foreach (var member in members.Where(member => !member.Committed))
             {
@@ -263,6 +271,28 @@ internal sealed class PendingStartRegistry
         lock (_lock)
         {
             _withObject.Add(dcpResourceName);
+            _stopped.Remove(dcpResourceName);
+        }
+    }
+
+    /// <summary>Records that a Stop set <c>Spec.Stop</c> on the instance's DCP object.</summary>
+    public void ObjectStopped(string dcpResourceName)
+    {
+        lock (_lock)
+        {
+            _stopped.Add(dcpResourceName);
+        }
+    }
+
+    /// <summary>
+    /// Whether a Stop set <c>Spec.Stop</c> on the instance's DCP object. The object can't start again, so a start has to
+    /// replace it.
+    /// </summary>
+    public bool IsStopped(string dcpResourceName)
+    {
+        lock (_lock)
+        {
+            return _stopped.Contains(dcpResourceName);
         }
     }
 
@@ -303,6 +333,7 @@ internal sealed class PendingStartRegistry
             _withObject.Remove(dcpResourceName);
             _launched.Remove(dcpResourceName);
             _deleting.Remove(dcpResourceName);
+            _stopped.Remove(dcpResourceName);
         }
     }
 
@@ -327,9 +358,10 @@ internal sealed class PendingStartRegistry
 
     /// <summary>
     /// Records that a start ended because it was canceled before it reached DCP, unless something else determines the
-    /// instance's state: another start of it reached DCP meanwhile or is still in progress, an object that an earlier
-    /// start launched still exists (the canceled start didn't delete it, or its deletion failed), or the Stop that
-    /// canceled the start found the instance running.
+    /// instance's state: another start of it reached DCP meanwhile or is still in progress, another start took the
+    /// instance's lock after this one began or took it (that start may have ended without reaching DCP, for example by
+    /// failing), an object that an earlier start launched still exists (the canceled start didn't delete it, or its
+    /// deletion failed), or the Stop that canceled the start found the instance running.
     /// </summary>
     /// <returns><see langword="true"/> if the instance didn't start.</returns>
     internal bool TryEndCanceled(PendingStartGroup.Member member)
@@ -338,7 +370,8 @@ internal sealed class PendingStartRegistry
         {
             // For example, a Start command whose caller gave up while it waited behind another start of the instance.
             if (member.Superseded || HasActiveStart(member.Name, except: member) || _launched.Contains(member.Name) ||
-                _commits.GetValueOrDefault(member.Name) != member.CommitsSeen)
+                _commits.GetValueOrDefault(member.Name) != member.CommitsSeen ||
+                _lockAcquisitions.GetValueOrDefault(member.Name) != member.LockAcquisitionsSeen)
             {
                 return false;
             }
@@ -356,6 +389,7 @@ internal sealed class PendingStartRegistry
         lock (_lock)
         {
             member.CommitsSeen = _commits.GetValueOrDefault(member.Name);
+            member.LockAcquisitionsSeen = _lockAcquisitions[member.Name] = _lockAcquisitions.GetValueOrDefault(member.Name) + 1;
         }
     }
 
@@ -543,5 +577,8 @@ internal sealed class PendingStartGroup : IDisposable
 
         // The instance's commits when the start began, or when it took the instance's lock. Later ones are by other starts.
         public long CommitsSeen { get; set; }
+
+        // How many times a start took the instance's lock when this start began, or when it took the lock itself.
+        public long LockAcquisitionsSeen { get; set; }
     }
 }

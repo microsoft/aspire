@@ -209,6 +209,28 @@ public class ResourceNotificationTests
         Assert.Equal(7, Assert.Single(update.Snapshot.Properties, property => property.Name == KnownProperties.Executable.Pid).Value);
     }
 
+    [Fact]
+    public async Task ProcessIdOfTheApplicationStateIsNotRecordedAsTheObservedStateOfAContainer()
+    {
+        // A container's snapshot keeps the properties of the previous one and has no process ID of its own.
+        var resource = new ContainerResource("app");
+        ResourceApplicationState? applicationState = new(new ResourceStateSnapshot(KnownResourceStates.Running, null)) { ProcessId = 1234 };
+        resource.Annotations.Add(new ResourceApplicationStateAnnotation(_ => applicationState));
+        var notifications = ResourceNotificationServiceTestHelpers.Create();
+
+        await notifications.PublishOrchestratorObservationAsync(resource, "app-1", snapshot => snapshot with { State = KnownResourceStates.Running });
+        Assert.True(notifications.TryGetCurrentState("app-1", out var withApplicationState));
+        Assert.Equal(1234, Assert.Single(withApplicationState.Snapshot.Properties, property => property.Name == KnownProperties.Executable.Pid).Value);
+
+        await notifications.PublishOrchestratorObservationAsync(resource, "app-1", snapshot => snapshot with { State = KnownResourceStates.Running });
+        applicationState = null;
+        await notifications.PublishUpdateAsync(resource, "app-1", snapshot => snapshot with { HealthReports = [new("check", HealthStatus.Healthy, null, null)] });
+
+        Assert.True(notifications.TryGetCurrentState("app-1", out var update));
+        Assert.Equal(KnownResourceStates.Running, update.Snapshot.State?.Text);
+        Assert.Null(update.Snapshot.Properties.SingleOrDefault(property => property.Name == KnownProperties.Executable.Pid)?.Value);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

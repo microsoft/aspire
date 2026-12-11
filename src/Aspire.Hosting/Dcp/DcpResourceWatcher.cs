@@ -350,6 +350,18 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
                     var status = GetResourceStatus(resource);
                     AddDcpResourceObservedEvent(resource, appModelResource, resourceKind, status);
 
+                    // A Stop of an object that the AppHost created without starting it reports that nothing was running
+                    // when DCP had launched nothing for the object (see DcpModelUtilities.IsStoppedBeforeLaunch). DCP can
+                    // still find a workload for the object afterwards, such as a persistent container that an earlier
+                    // run of the AppHost left running, and then stops it. The Stop said otherwise, so record it.
+                    if (resource is Container { Spec: { Start: false, Stop: true } } or Executable { Spec: { Start: false, Stop: true } } &&
+                        (previousState is null || previousState == KnownResourceStates.NotStarted) &&
+                        status.State is not null && status.State != KnownResourceStates.NotStarted)
+                    {
+                        _loggerService.GetLogger(resource.Metadata.Name).LogInformation(
+                            "The resource was found already running after it was stopped, for example because an earlier run of the AppHost left it running. It is stopped too.");
+                    }
+
                     // DCP resource watches and DCP log streams are independent. For a fast-failing
                     // resource the terminal resource event can arrive before the existing follow log
                     // stream has delivered the final stderr/stdout batches. Publishing that terminal
@@ -598,25 +610,6 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
     private static bool IsNotStartedExecutableState(string? state)
     {
         return string.IsNullOrEmpty(state) || state == ExecutableState.Unknown;
-    }
-
-    /// <summary>
-    /// Whether DCP last reported the instance as launched and not yet ended. For example, DCP can find a persistent
-    /// resource already running although the AppHost created its object without starting it.
-    /// </summary>
-    internal bool IsRunning(string dcpResourceName)
-    {
-        if (_resourceState.ContainersMap.TryGetValue(dcpResourceName, out var container))
-        {
-            return container.Status?.State is ContainerState.Starting or ContainerState.Running or ContainerState.Paused or ContainerState.Stopping;
-        }
-
-        if (_resourceState.ExecutablesMap.TryGetValue(dcpResourceName, out var executable))
-        {
-            return executable.Status?.State is ExecutableState.Starting or ExecutableState.Running or ExecutableState.Stopping;
-        }
-
-        return false;
     }
 
     public async IAsyncEnumerable<IReadOnlyList<LogEntry>> GetAllLogsAsync(string resourceName, [EnumeratorCancellation] CancellationToken cancellationToken)

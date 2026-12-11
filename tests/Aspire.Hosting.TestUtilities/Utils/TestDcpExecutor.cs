@@ -67,10 +67,15 @@ internal sealed class TestDcpExecutor : IDcpExecutor
     /// </summary>
     public IReadOnlyCollection<string> StoppedResources => _stoppedResources;
 
-    public Task<bool> StopResourceAsync(IResourceReference resource, CancellationToken cancellationToken)
+    /// <summary>
+    /// What <see cref="StopResourceAsync"/> reports that DCP did. Defaults to <see cref="DcpStopOutcome.Stopped"/>.
+    /// </summary>
+    public DcpStopOutcome StopOutcome { get; set; } = DcpStopOutcome.Stopped;
+
+    public Task<DcpStopOutcome> StopResourceAsync(IResourceReference resource, CancellationToken cancellationToken)
     {
         _stoppedResources.Enqueue(resource.DcpResourceName);
-        return Task.FromResult(true);
+        return Task.FromResult(StopOutcome);
     }
 
     /// <summary>

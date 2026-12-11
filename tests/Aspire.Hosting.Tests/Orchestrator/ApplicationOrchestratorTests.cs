@@ -1920,24 +1920,57 @@ public class ApplicationOrchestratorTests(ITestOutputHelper testOutputHelper)
         executor.OnCancelPendingStartAsync = (_, _) => Task.FromResult(PendingStartCancellation.Canceled);
         var canceled = await appOrchestrator.StopResourceAsync("app-abc", TestContext.Current.CancellationToken).DefaultTimeout();
 
-        // Without a DCP object, or with one that wasn't started, there's nothing to stop.
+        // Without a DCP object there's nothing to stop.
         executor.OnCancelPendingStartAsync = (_, _) => Task.FromResult(PendingStartCancellation.None);
         executor.InstancesHaveDcpObjects = false;
         var withoutObject = await appOrchestrator.StopResourceAsync("app-abc", TestContext.Current.CancellationToken).DefaultTimeout();
         executor.InstancesHaveDcpObjects = true;
-        await resourceNotificationService.PublishUpdateAsync(resource.Resource, "app-abc", s => s with { State = KnownResourceStates.NotStarted }).DefaultTimeout();
-        var notStarted = await appOrchestrator.StopResourceAsync("app-abc", TestContext.Current.CancellationToken).DefaultTimeout();
         await resourceNotificationService.PublishUpdateAsync(resource.Resource, "app-abc", s => s with { State = KnownResourceStates.Running }).DefaultTimeout();
         var running = await appOrchestrator.StopResourceAsync("app-abc", TestContext.Current.CancellationToken).DefaultTimeout();
         executor.OnCancelPendingStartAsync = (_, _) => Task.FromResult(PendingStartCancellation.Committed);
         var committed = await appOrchestrator.StopResourceAsync("app-abc", TestContext.Current.CancellationToken).DefaultTimeout();
 
+        // DCP stopped an explicit-start object before anything was launched for it: the Stop canceled a start of it, or
+        // there was nothing to stop.
+        executor.StopOutcome = DcpStopOutcome.StoppedBeforeLaunch;
+        var committedBeforeLaunch = await appOrchestrator.StopResourceAsync("app-abc", TestContext.Current.CancellationToken).DefaultTimeout();
+        executor.OnCancelPendingStartAsync = (_, _) => Task.FromResult(PendingStartCancellation.None);
+        var notLaunched = await appOrchestrator.StopResourceAsync("app-abc", TestContext.Current.CancellationToken).DefaultTimeout();
+
+        // The executor found no object to stop.
+        executor.StopOutcome = DcpStopOutcome.NotFound;
+        var objectGone = await appOrchestrator.StopResourceAsync("app-abc", TestContext.Current.CancellationToken).DefaultTimeout();
+
         Assert.Equal(ResourceStopResult.StartCanceled, canceled);
         Assert.Equal(ResourceStopResult.NotRunning, withoutObject);
-        Assert.Equal(ResourceStopResult.NotRunning, notStarted);
         Assert.Equal(ResourceStopResult.Stopped, running);
         Assert.Equal(ResourceStopResult.Stopped, committed);
-        Assert.Equal(["app-abc", "app-abc"], executor.StoppedResources);
+        Assert.Equal(ResourceStopResult.StartCanceled, committedBeforeLaunch);
+        Assert.Equal(ResourceStopResult.NotRunning, notLaunched);
+        Assert.Equal(ResourceStopResult.NotRunning, objectGone);
+        Assert.Equal(["app-abc", "app-abc", "app-abc", "app-abc", "app-abc"], executor.StoppedResources);
+    }
+
+    [Fact]
+    public async Task StopOfANotStartedResourceWithADcpObjectStopsIt()
+    {
+        // DCP may have found a persistent container of an explicit-start resource already running, and its notification
+        // that the container runs may not have arrived yet, so the published state can still be NotStarted. The Stop
+        // doesn't trust that state: it stops the object, and DCP reports what that did.
+        var builder = DistributedApplication.CreateBuilder();
+        var resource = builder.AddResource(new CustomResourceWithWaitSupport("app"));
+
+        using var app = builder.Build();
+        var resourceNotificationService = ResourceNotificationServiceTestHelpers.Create();
+        var executor = new TestDcpExecutor();
+        executor.AddResource(resource.Resource, "app-abc");
+        var appOrchestrator = CreateOrchestrator(app.Services.GetRequiredService<DistributedApplicationModel>(), notificationService: resourceNotificationService, dcpExecutor: executor);
+        await resourceNotificationService.PublishUpdateAsync(resource.Resource, "app-abc", s => s with { State = KnownResourceStates.NotStarted }).DefaultTimeout();
+
+        var result = await appOrchestrator.StopResourceAsync("app-abc", TestContext.Current.CancellationToken).DefaultTimeout();
+
+        Assert.Equal(ResourceStopResult.Stopped, result);
+        Assert.Equal(["app-abc"], executor.StoppedResources);
     }
 
     [Fact]
@@ -2749,6 +2782,61 @@ public class ApplicationOrchestratorTests(ITestOutputHelper testOutputHelper)
         {
             Assert.True(resourceNotificationService.TryGetCurrentState(resourceName, out var resourceEvent));
             return (resourceEvent.Snapshot.State?.Text, resourceEvent.Snapshot.ExitCode);
+        }
+    }
+
+    [Fact]
+    public async Task ContainerChildResourcesFollowThePublishedApplicationStateOfTheParent()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        builder.WithTestAndResourceLogging(testOutputHelper);
+
+        var parentContainer = builder.AddContainer("parent-container", "parent-image");
+        var applicationState = new ResourceStateSnapshot(KnownResourceStates.Starting, KnownResourceStateStyles.Info);
+        parentContainer.Resource.Annotations.Add(new ResourceApplicationStateAnnotation(_ => new ResourceApplicationState(applicationState)));
+        var customChild = builder.AddResource(new CustomChildResource("custom-child", parentContainer.Resource));
+        var grandChild = builder.AddResource(new CustomChildResource("grand-child", customChild.Resource));
+
+        using var app = builder.Build();
+        var distributedAppModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        var events = new DcpExecutorEvents();
+        var resourceNotificationService = ResourceNotificationServiceTestHelpers.Create();
+
+        var appOrchestrator = CreateOrchestrator(distributedAppModel, notificationService: resourceNotificationService, dcpEvents: events);
+        await appOrchestrator.RunApplicationAsync();
+
+        await events.PublishAsync(new OnResourcesPreparedContext(CancellationToken.None));
+
+        // DCP reports the container running while its application is still starting.
+        await events.PublishAsync(new OnResourceChangedContext(
+            CancellationToken.None,
+            KnownResourceTypes.Container,
+            parentContainer.Resource,
+            "parent-container-dcp",
+            new ResourceStatus(KnownResourceStates.Running, null, null),
+            PreviousState: null,
+            snapshot => snapshot with { State = KnownResourceStates.Running })
+        {
+            IsOrchestratorObservation = true
+        });
+
+        Assert.Equal(KnownResourceStates.Starting, GetState("parent-container-dcp"));
+        Assert.Equal(KnownResourceStates.Starting, GetState(customChild.Resource.Name));
+        Assert.Equal(KnownResourceStates.Starting, GetState(grandChild.Resource.Name));
+
+        // The application reports Running without a new observation from DCP.
+        applicationState = new ResourceStateSnapshot(KnownResourceStates.Running, KnownResourceStateStyles.Success);
+        await resourceNotificationService.PublishUpdateAsync(parentContainer.Resource, "parent-container-dcp", s => s with { HealthReports = [] });
+
+        Assert.Equal(KnownResourceStates.Running, GetState("parent-container-dcp"));
+        Assert.Equal(KnownResourceStates.Running, GetState(customChild.Resource.Name));
+        Assert.Equal(KnownResourceStates.Running, GetState(grandChild.Resource.Name));
+
+        string? GetState(string resourceName)
+        {
+            Assert.True(resourceNotificationService.TryGetCurrentState(resourceName, out var resourceEvent));
+            return resourceEvent.Snapshot.State?.Text;
         }
     }
 

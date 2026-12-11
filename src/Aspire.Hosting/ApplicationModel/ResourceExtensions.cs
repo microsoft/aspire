@@ -1743,18 +1743,13 @@ public static class ResourceExtensions
             }
             else if (options.CacheAnnotationCallbackResults)
             {
-                // The results cached here are reused when the resource launches, so evaluate the callbacks the same
-                // way the environment gatherer does: each one starts from a copy of the result so far, which
-                // includes the results of callbacks that were cached earlier and don't run again.
+                // The results cached here are reused when the resource launches, so evaluate the callbacks the same way
+                // the environment gatherer does.
                 var envVars = new Dictionary<string, object>();
+                var context = new EnvironmentCallbackContext(executionContext, resource, envVars, cancellationToken: cancellationToken);
                 foreach (var ann in envAnnotations)
                 {
-                    var context = new EnvironmentCallbackContext(
-                        executionContext,
-                        resource,
-                        new Dictionary<string, object>(envVars, envVars.Comparer),
-                        cancellationToken: cancellationToken);
-                    envVars = await ann.AsCallbackAnnotation().EvaluateOnceAsync(context).ConfigureAwait(false);
+                    await ann.AsCallbackAnnotation().EvaluateOnceIntoContextAsync(context).ConfigureAwait(false);
                     rawValues.AddRange(envVars.Values);
                 }
             }
@@ -1787,15 +1782,15 @@ public static class ResourceExtensions
             }
             else if (options.CacheAnnotationCallbackResults)
             {
-                // As for environment variables above: each callback starts from a copy of the result so far.
-                IList<object> args = [];
+                // As for environment variables above.
+                var args = new List<object>();
+                var context = new CommandLineArgsCallbackContext(args, resource, cancellationToken)
+                {
+                    ExecutionContext = executionContext
+                };
                 foreach (var ann in argAnnotations)
                 {
-                    var context = new CommandLineArgsCallbackContext([.. args], resource, cancellationToken)
-                    {
-                        ExecutionContext = executionContext
-                    };
-                    args = await ann.AsCallbackAnnotation().EvaluateOnceAsync(context).ConfigureAwait(false);
+                    await ann.AsCallbackAnnotation().EvaluateOnceIntoContextAsync(context).ConfigureAwait(false);
                     rawValues.AddRange(args);
                 }
             }

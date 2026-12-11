@@ -26,21 +26,16 @@ internal class EnvironmentVariablesExecutionConfigurationGatherer : IExecutionCo
             var keepServiceInstanceId = executionContext.IsRunMode && resource.HasAnnotationOfType<OtlpExporterAnnotation>();
             string? serviceInstanceId = null;
 
+            // Every callback shares one dictionary; see CallbackAnnotationEvaluationExtensions for how cached callbacks
+            // contribute to it.
+            var callbackContext = new EnvironmentCallbackContext(executionContext, resource, envVars, cancellationToken: cancellationToken)
+            {
+                Logger = resourceLogger,
+            };
+
             foreach (var ann in envVarAnnotations)
             {
-                // A callback's result is cached until the resource restarts, and a cached callback returns that result
-                // without running. Each callback therefore starts from a copy of the result so far: with one shared
-                // dictionary, the values of cached callbacks would be missing from what later callbacks see and return,
-                // and a later callback would modify the dictionary that an earlier callback's cached result was copied from.
-                var callbackContext = new EnvironmentCallbackContext(
-                    executionContext,
-                    resource,
-                    new Dictionary<string, object>(envVars, envVars.Comparer),
-                    cancellationToken: cancellationToken)
-                {
-                    Logger = resourceLogger,
-                };
-                envVars = await ann.AsCallbackAnnotation().EvaluateOnceAsync(callbackContext).ConfigureAwait(false);
+                await ann.AsCallbackAnnotation().EvaluateOnceIntoContextAsync(callbackContext).ConfigureAwait(false);
 
                 if (keepServiceInstanceId)
                 {

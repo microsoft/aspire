@@ -36,6 +36,13 @@ public class ResourceNotificationService : IDisposable
     private readonly TaskCompletionSource _initialStatesPublished = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private Action<ResourceEvent, string?>? OnResourceUpdated { get; set; }
+
+    /// <summary>
+    /// Called after an update of an instance of a resource with a <see cref="ResourceApplicationStateAnnotation"/> is
+    /// published, outside the instance's lock. Its published state can change without an orchestrator observation, so
+    /// the orchestrator uses this to keep the resources that follow the instance's lifetime up to date.
+    /// </summary>
+    internal Func<IResource, string, Task>? ApplicationStateUpdatePublished { get; set; }
     private IConfiguration? Configuration => _serviceProvider.GetService<IConfiguration>();
 
     // This is for testing
@@ -1040,6 +1047,7 @@ public class ResourceNotificationService : IDisposable
     private Task PublishUpdateCoreAsync(IResource resource, string resourceId, Func<CustomResourceSnapshot, CustomResourceSnapshot> stateFactory, bool isOrchestratorObservation)
     {
         var notificationState = GetResourceNotificationState(resourceId, resource);
+        var applicationStatePublished = false;
 
         lock (notificationState)
         {
@@ -1050,10 +1058,17 @@ public class ResourceNotificationService : IDisposable
                 ? null
                 : notificationState.ApplicationStateTracking ?? ApplicationStateTracking.Initial;
 
-            // A resource with an application-state source publishes its URLs as inactive while it isn't Running. Give
-            // the update the URLs that would otherwise be published, so it doesn't build on the masked ones.
+            // A resource with an application-state source publishes its URLs as inactive while it isn't Running, and the
+            // process ID that the source reports. Give the update the URLs and process ID that would otherwise be
+            // published, so it doesn't build on the source's values. For example, a container's snapshot keeps the
+            // properties of the previous one, so an orchestrator observation would otherwise record the source's
+            // process ID as the container's.
             var factoryInput = applicationStateTracking?.UnmaskedUrls is { } unmaskedUrls
-                ? previousState with { Urls = unmaskedUrls }
+                ? previousState with
+                {
+                    Urls = unmaskedUrls,
+                    Properties = SetProcessId(previousState.Properties, applicationStateTracking.UnmaskedProcessId)
+                }
                 : previousState;
             var proposedState = stateFactory(factoryInput);
             if (applicationStateTracking is not null)
@@ -1139,6 +1154,7 @@ public class ResourceNotificationService : IDisposable
 
             // Increment the snapshot version, this is a per resource version.
             newState = newState with { Version = notificationState.GetNextVersion() };
+            applicationStatePublished = applicationStateSource is not null;
 
             var previousPublishedState = notificationState.LastSnapshot?.State?.Text;
             notificationState.LastSnapshot = newState;
@@ -1208,7 +1224,9 @@ public class ResourceNotificationService : IDisposable
             }
         }
 
-        return Task.CompletedTask;
+        return applicationStatePublished && ApplicationStateUpdatePublished is { } applicationStateUpdatePublished
+            ? applicationStateUpdatePublished(resource, resourceId)
+            : Task.CompletedTask;
     }
 
     /// <summary>
@@ -1430,20 +1448,6 @@ public class ResourceNotificationService : IDisposable
         }
 
         return MaskUrlsUnlessRunning(snapshot);
-
-        static ImmutableArray<ResourcePropertySnapshot> SetProcessId(ImmutableArray<ResourcePropertySnapshot> properties, int? processId)
-        {
-            // Keep the property's display metadata; only the value belongs to the reported state.
-            for (var i = 0; i < properties.Length; i++)
-            {
-                if (string.Equals(properties[i].Name, KnownProperties.Executable.Pid, StringComparisons.ResourcePropertyName))
-                {
-                    return Equals(properties[i].Value, processId) ? properties : properties.SetItem(i, properties[i] with { Value = processId });
-                }
-            }
-
-            return processId is null ? properties : properties.Add(new ResourcePropertySnapshot(KnownProperties.Executable.Pid, processId));
-        }
 
         static CustomResourceSnapshot MaskUrlsUnlessRunning(CustomResourceSnapshot snapshot)
         {
@@ -1941,10 +1945,12 @@ public class ResourceNotificationService : IDisposable
     /// The Starting, Building, or FailedToStart state that Aspire published, while that phase lasts.
     /// </param>
     /// <param name="UnmaskedUrls">The URLs as they would be published without the application-state source.</param>
+    /// <param name="UnmaskedProcessId">The process ID as it would be published without the application-state source.</param>
     private sealed record ApplicationStateTracking(
         ResourceApplicationState? OrchestratorState,
         ResourceStateSnapshot? AspirePhase,
-        ImmutableArray<UrlSnapshot>? UnmaskedUrls)
+        ImmutableArray<UrlSnapshot>? UnmaskedUrls,
+        int? UnmaskedProcessId)
     {
         private static readonly string[] s_launchedStates =
         [
@@ -1957,7 +1963,7 @@ public class ResourceNotificationService : IDisposable
             ExecutableState.Terminated
         ];
 
-        public static ApplicationStateTracking Initial { get; } = new(null, null, null);
+        public static ApplicationStateTracking Initial { get; } = new(null, null, null, null);
 
         public ApplicationStateTracking Update(CustomResourceSnapshot input, CustomResourceSnapshot proposed, bool isOrchestratorObservation)
         {
@@ -1993,7 +1999,7 @@ public class ResourceNotificationService : IDisposable
                 aspirePhase = IsAspirePhase(proposed.State?.Text) ? proposed.State : null;
             }
 
-            return new(orchestratorState, aspirePhase, proposed.Urls);
+            return new(orchestratorState, aspirePhase, proposed.Urls, GetProcessId(proposed.Properties));
 
             static bool IsAspirePhase(string? state) =>
                 string.Equals(state, KnownResourceStates.Starting, StringComparisons.ResourceState) ||
@@ -2006,19 +2012,34 @@ public class ResourceNotificationService : IDisposable
             static bool IsLaunchedState(string? state) =>
                 state is not null && s_launchedStates.Contains(state, StringComparers.ResourceState);
 
-            static int? GetProcessId(ImmutableArray<ResourcePropertySnapshot> properties)
-            {
-                foreach (var property in properties)
-                {
-                    if (string.Equals(property.Name, KnownProperties.Executable.Pid, StringComparisons.ResourcePropertyName))
-                    {
-                        return property.Value as int?;
-                    }
-                }
+        }
+    }
 
-                return null;
+    private static int? GetProcessId(ImmutableArray<ResourcePropertySnapshot> properties)
+    {
+        foreach (var property in properties)
+        {
+            if (string.Equals(property.Name, KnownProperties.Executable.Pid, StringComparisons.ResourcePropertyName))
+            {
+                return property.Value as int?;
             }
         }
+
+        return null;
+    }
+
+    private static ImmutableArray<ResourcePropertySnapshot> SetProcessId(ImmutableArray<ResourcePropertySnapshot> properties, int? processId)
+    {
+        // Keep the property's display metadata; only the value belongs to the reported state.
+        for (var i = 0; i < properties.Length; i++)
+        {
+            if (string.Equals(properties[i].Name, KnownProperties.Executable.Pid, StringComparisons.ResourcePropertyName))
+            {
+                return Equals(properties[i].Value, processId) ? properties : properties.SetItem(i, properties[i] with { Value = processId });
+            }
+        }
+
+        return processId is null ? properties : properties.Add(new ResourcePropertySnapshot(KnownProperties.Executable.Pid, processId));
     }
 
     private sealed record ResourceStartupEvent(

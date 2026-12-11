@@ -29,8 +29,7 @@ internal interface IDcpExecutor
     Task StartResourceAsync(IResourceReference resourceReference, CancellationToken cancellationToken);
 
     /// <summary>Stops the instance's DCP object.</summary>
-    /// <returns><see langword="false"/> if the instance had no DCP object to stop.</returns>
-    Task<bool> StopResourceAsync(IResourceReference resourceReference, CancellationToken cancellationToken);
+    Task<DcpStopOutcome> StopResourceAsync(IResourceReference resourceReference, CancellationToken cancellationToken);
 
     /// <summary>
     /// Cancels the starts of an instance that haven't reached DCP (see <see cref="PendingStartRegistry"/>), and waits
@@ -41,4 +40,22 @@ internal interface IDcpExecutor
 
     /// <summary>Whether the instance has a DCP object, which a Stop can act on.</summary>
     bool HasDcpObject(IResourceReference resourceReference);
+}
+
+/// <summary>What stopping an instance's DCP object did; see <see cref="IDcpExecutor.StopResourceAsync"/>.</summary>
+internal enum DcpStopOutcome
+{
+    /// <summary>The instance had no DCP object to stop.</summary>
+    NotFound,
+
+    /// <summary>DCP stopped what ran for the instance.</summary>
+    Stopped,
+
+    /// <summary>
+    /// The object was created without starting the instance, and DCP had launched nothing for it when it was stopped. If
+    /// DCP then finds a workload for it that is already running, such as a persistent container, DCP stops that workload
+    /// (see <see cref="DcpModelUtilities.IsStoppedBeforeLaunch(Model.Container)"/>), and the resource watcher records it
+    /// in the resource's log.
+    /// </summary>
+    StoppedBeforeLaunch,
 }

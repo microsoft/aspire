@@ -16,11 +16,11 @@ public class PendingStartRegistryTests
         var registry = new PendingStartRegistry();
         using var group = registry.Begin(["app-a", "app-b"], CancellationToken.None);
 
-        Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app-a", running: false, out var firstGroups, out _, out _));
+        Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app-a", stopsObject: false, out var firstGroups, out _, out _));
         Assert.Empty(firstGroups);
         Assert.False(group.Token.IsCancellationRequested);
 
-        Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app-b", running: false, out var lastGroups, out var unwound, out _));
+        Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app-b", stopsObject: false, out var lastGroups, out var unwound, out _));
         Assert.Same(group, Assert.Single(lastGroups));
         group.Cancel();
 
@@ -41,7 +41,7 @@ public class PendingStartRegistryTests
         using var start = registry.Begin(["app"], CancellationToken.None);
         Assert.True(start.TryCommit("app"));
 
-        Assert.Equal(PendingStartCancellation.Committed, registry.Cancel("app", running: false, out var groups, out _, out _));
+        Assert.Equal(PendingStartCancellation.Committed, registry.Cancel("app", stopsObject: false, out var groups, out _, out _));
 
         Assert.Empty(groups);
         Assert.False(registry.IsCanceled("app"));
@@ -49,15 +49,15 @@ public class PendingStartRegistryTests
     }
 
     [Fact]
-    public void StopOfAnExplicitStartObjectThatDcpReportsRunningFindsSomethingToStop()
+    public void StopOfAnExplicitStartObjectFindsSomethingToStop()
     {
         // The first start of an explicit-start persistent resource starts the object that the AppHost created without
-        // starting it, and DCP may have found that resource already running.
+        // starting it, and DCP may have found that resource already running. Only DCP knows, so the Stop stops the object.
         var registry = new PendingStartRegistry();
         registry.ObjectCreated("app");
         using var start = registry.Begin(["app"], CancellationToken.None);
 
-        Assert.Equal(PendingStartCancellation.Committed, registry.Cancel("app", running: true, out var groups, out _, out _));
+        Assert.Equal(PendingStartCancellation.Committed, registry.Cancel("app", stopsObject: true, out var groups, out _, out _));
 
         Assert.Same(start, Assert.Single(groups));
         Assert.False(start.TryEndCanceled("app"));
@@ -77,7 +77,7 @@ public class PendingStartRegistryTests
         }
         using var queued = registry.Begin(["app"], CancellationToken.None);
 
-        Assert.Equal(PendingStartCancellation.Committed, registry.Cancel("app", running: false, out var groups, out _, out var replacement));
+        Assert.Equal(PendingStartCancellation.Committed, registry.Cancel("app", stopsObject: false, out var groups, out _, out var replacement));
 
         Assert.Null(replacement);
         Assert.Same(queued, Assert.Single(groups));
@@ -97,7 +97,7 @@ public class PendingStartRegistryTests
         using var replacing = registry.Begin(["app"], CancellationToken.None);
         using var deletion = BeginDeletion(replacing, "app");
 
-        Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app", running: false, out _, out _, out var replacement));
+        Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app", stopsObject: false, out _, out _, out var replacement));
         Assert.NotNull(replacement);
         deletion.Complete();
 
@@ -118,7 +118,7 @@ public class PendingStartRegistryTests
         }
         var canceled = registry.Begin(["app"], CancellationToken.None);
         var deletion = BeginDeletion(canceled, "app");
-        Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app", running: false, out _, out _, out var replacement));
+        Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app", stopsObject: false, out _, out _, out var replacement));
         Assert.NotNull(replacement);
         using var caller = new CancellationTokenSource();
         var newer = registry.Begin(["app"], caller.Token);
@@ -144,7 +144,7 @@ public class PendingStartRegistryTests
         }
         var canceled = registry.Begin(["app"], CancellationToken.None);
         var deletion = BeginDeletion(canceled, "app");
-        Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app", running: false, out _, out _, out var replacement));
+        Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app", stopsObject: false, out _, out _, out var replacement));
         Assert.NotNull(replacement);
         deletion.Dispose();
         canceled.Dispose();
@@ -193,12 +193,44 @@ public class PendingStartRegistryTests
         queued.HoldsInstanceLock("app");
         using (var deletion = BeginDeletion(queued, "app"))
         {
-            Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app", running: false, out _, out _, out _));
+            Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app", stopsObject: false, out _, out _, out _));
             deletion.Complete();
         }
 
         Assert.True(queued.TryEndCanceled("app"));
         Assert.True(registry.IsCanceled("app"));
+    }
+
+    [Fact]
+    public void AStartCanceledBeforeANewerStartFailedLeavesTheStateToTheNewerStart()
+    {
+        // The canceled start releases the instance's lock before it ends. A newer start can take the lock, fail before it
+        // reaches DCP, and end first; its failure is the instance's state, not the earlier start's cancellation.
+        var registry = new PendingStartRegistry();
+        using var canceled = registry.Begin(["app"], CancellationToken.None);
+        canceled.HoldsInstanceLock("app");
+        Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app", stopsObject: false, out _, out _, out _));
+        using (var failed = registry.Begin(["app"], CancellationToken.None))
+        {
+            failed.HoldsInstanceLock("app");
+        }
+
+        Assert.False(canceled.TryEndCanceled("app"));
+        Assert.False(registry.IsCanceled("app"));
+    }
+
+    [Fact]
+    public void AStartCanceledWhileItWaitedLeavesTheStateToAStartThatTookTheLockMeanwhile()
+    {
+        var registry = new PendingStartRegistry();
+        using var waiting = registry.Begin(["app"], CancellationToken.None);
+        using (var failed = registry.Begin(["app"], CancellationToken.None))
+        {
+            failed.HoldsInstanceLock("app");
+        }
+        Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app", stopsObject: false, out _, out _, out _));
+
+        Assert.False(waiting.TryEndCanceled("app"));
     }
 
     [Fact]
@@ -224,7 +256,7 @@ public class PendingStartRegistryTests
         var registry = new PendingStartRegistry();
         using (var canceled = registry.Begin(["app"], CancellationToken.None))
         {
-            Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app", running: false, out _, out _, out _));
+            Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app", stopsObject: false, out _, out _, out _));
             Assert.True(canceled.TryEndCanceled("app"));
         }
         Assert.True(registry.IsCanceled("app"));
@@ -232,7 +264,7 @@ public class PendingStartRegistryTests
         using var newer = registry.Begin(["app"], CancellationToken.None);
 
         Assert.False(registry.IsCanceled("app"));
-        Assert.Equal(PendingStartCancellation.None, registry.Cancel("other", running: false, out _, out _, out _));
+        Assert.Equal(PendingStartCancellation.None, registry.Cancel("other", stopsObject: false, out _, out _, out _));
     }
 
     [Fact]
@@ -242,7 +274,7 @@ public class PendingStartRegistryTests
         // together with it still leave it out of their wait.
         var registry = new PendingStartRegistry();
         using var group = registry.Begin(["app-a", "app-b"], CancellationToken.None);
-        Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app-a", running: false, out _, out _, out _));
+        Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app-a", stopsObject: false, out _, out _, out _));
 
         using var restart = registry.Begin(["app-a"], CancellationToken.None);
 
@@ -260,8 +292,8 @@ public class PendingStartRegistryTests
         var registry = new PendingStartRegistry();
         registry.AwaitStartup(["app-a", "app-b", "single"]);
 
-        Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app-a", running: false, out var groups, out var unwound, out _));
-        Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("single", running: false, out _, out _, out _));
+        Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app-a", stopsObject: false, out var groups, out var unwound, out _));
+        Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("single", stopsObject: false, out _, out _, out _));
 
         Assert.Empty(groups);
         Assert.True(unwound.IsCompleted);
@@ -285,7 +317,7 @@ public class PendingStartRegistryTests
         registry.AwaitStartup(["app"]);
         using var queued = registry.Begin(["app"], CancellationToken.None);
 
-        Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app", running: false, out var groups, out _, out _));
+        Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app", stopsObject: false, out var groups, out _, out _));
 
         Assert.Same(queued, Assert.Single(groups));
         using var startup = registry.BeginStartup(["app"], CancellationToken.None);
@@ -297,7 +329,7 @@ public class PendingStartRegistryTests
     {
         var registry = new PendingStartRegistry();
         registry.AwaitStartup(["app"]);
-        Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app", running: false, out _, out _, out _));
+        Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app", stopsObject: false, out _, out _, out _));
 
         using var queued = registry.Begin(["app"], CancellationToken.None);
 
@@ -316,7 +348,7 @@ public class PendingStartRegistryTests
             Assert.True(launched.TryCommit("app"));
         }
         using var queued = registry.Begin(["app"], CancellationToken.None);
-        Assert.Equal(PendingStartCancellation.Committed, registry.Cancel("app", running: false, out _, out _, out _));
+        Assert.Equal(PendingStartCancellation.Committed, registry.Cancel("app", stopsObject: false, out _, out _, out _));
 
         Assert.Null(queued.TryBeginDeletion("app"));
         Assert.True(registry.IsLaunched("app"));
@@ -329,7 +361,7 @@ public class PendingStartRegistryTests
         var registry = new PendingStartRegistry();
         using (var startup = registry.Begin(["app-a", "app-b"], CancellationToken.None))
         {
-            Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app-b", running: false, out _, out _, out _));
+            Assert.Equal(PendingStartCancellation.Canceled, registry.Cancel("app-b", stopsObject: false, out _, out _, out _));
             Assert.True(startup.TryEndCanceled("app-b"));
             Assert.True(startup.TryCommit("app-a"));
         }
@@ -351,7 +383,7 @@ public class PendingStartRegistryTests
 
         registry.EndStartup(["app"]);
 
-        Assert.Equal(PendingStartCancellation.None, registry.Cancel("app", running: false, out _, out _, out _));
+        Assert.Equal(PendingStartCancellation.None, registry.Cancel("app", stopsObject: false, out _, out _, out _));
         Assert.False(registry.IsCanceled("app"));
     }
 

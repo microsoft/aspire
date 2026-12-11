@@ -6,13 +6,18 @@ namespace Aspire.Hosting.Orchestrator;
 /// <summary>What a Stop of a resource instance did.</summary>
 internal enum ResourceStopStatus
 {
-    /// <summary>DCP stopped what the instance's start launched.</summary>
+    /// <summary>DCP stopped what ran for the instance, such as what its start launched.</summary>
     Stopped,
 
     /// <summary>The instance's start was canceled before it reached DCP, so the instance didn't start.</summary>
     StartCanceled,
 
     /// <summary>The instance wasn't running and no start of it was pending, so there was nothing to stop.</summary>
+    /// <remarks>
+    /// For an explicit-start persistent resource this is what DCP reported when the Stop reached it. DCP can find a
+    /// workload for the resource shortly afterwards, such as a container that an earlier run of the AppHost left
+    /// running. DCP stops that workload too, and the resource's log says so.
+    /// </remarks>
     NotRunning,
 
     /// <summary>

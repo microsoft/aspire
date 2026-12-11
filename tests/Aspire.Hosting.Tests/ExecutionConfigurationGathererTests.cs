@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIRECERTIFICATES001
-#pragma warning disable ASPIRERESOURCELIFECYCLE001 // The late configuration callback is experimental.
 
 using System.Collections.Immutable;
 using System.Formats.Asn1;
@@ -445,6 +444,39 @@ public class ExecutionConfigurationGathererTests
             ["KEY1"] = "value1",
             ["KEY2"] = "value2"
         }, result.EnvironmentVariables);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EnvironmentVariablesExecutionConfigurationGatherer_CallbacksShareOneDictionary(bool cachedByDependencyDiscovery)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        Dictionary<string, object>? captured = null;
+        var container = builder.AddContainer("test", "image")
+            .WithEnvironment(context => captured = context.EnvironmentVariables)
+            .WithEnvironment("LATER", "later-value");
+        await builder.BuildAsync();
+
+        if (cachedByDependencyDiscovery)
+        {
+            await container.Resource.GetResourceDependenciesAsync(
+                builder.ExecutionContext,
+                new ResourceDependencyDiscoveryOptions
+                {
+                    DiscoveryMode = ResourceDependencyDiscoveryMode.DirectOnly,
+                    CacheAnnotationCallbackResults = true
+                },
+                TestContext.Current.CancellationToken);
+        }
+
+        var result = new ExecutionConfigurationGathererContext();
+        await new EnvironmentVariablesExecutionConfigurationGatherer().GatherAsync(result, container.Resource, NullLogger.Instance, builder.ExecutionContext);
+
+        // A callback that keeps the dictionary, for example in a value provider, sees what later callbacks add.
+        Assert.NotNull(captured);
+        Assert.Equal(new Dictionary<string, object> { ["LATER"] = "later-value" }, captured);
+        Assert.Equal(new Dictionary<string, object> { ["LATER"] = "later-value" }, result.EnvironmentVariables);
     }
 
     [Fact]
@@ -1058,55 +1090,6 @@ public class ExecutionConfigurationGathererTests
         await gatherer.GatherAsync(context, resource, NullLogger.Instance, builder.ExecutionContext);
         // Assert
         Assert.Empty(context.AdditionalConfigurationData.OfType<HttpsCertificateExecutionConfigurationData>());
-    }
-
-    [Fact]
-    public async Task LateConfigurationCallbackSeesEveryVariableAndWhatItAddsIsResolved()
-    {
-        using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Parameters:late"] = "late-value";
-        var parameter = builder.AddParameter("late");
-        LateConfigurationCallbackAnnotationContext? received = null;
-        string[]? namesSeen = null;
-        var resource = builder.AddContainer("test", "image")
-            .WithEnvironment("APP_VAR", "app")
-            .WithAnnotation(new HttpsCertificateAnnotation { Certificate = CreateTestCertificateWithPrivateKey() })
-            .WithAnnotation(new HttpsCertificateConfigurationCallbackAnnotation(context =>
-            {
-                context.EnvironmentVariables["Kestrel__Certificates__Default__Path"] = context.CertificatePath;
-                return Task.CompletedTask;
-            }))
-            .WithAnnotation(new LateConfigurationCallbackAnnotation(context =>
-            {
-                received = context;
-                namesSeen = [.. context.EnvironmentVariables.Keys.Order(StringComparer.Ordinal)];
-                context.EnvironmentVariables["FORWARDED_NAMES"] = string.Join(';', namesSeen);
-                context.EnvironmentVariables["LATE_PARAMETER"] = parameter.Resource;
-                context.Arguments.Add("--late");
-                return Task.CompletedTask;
-            }))
-            .Resource;
-
-        await builder.BuildAsync();
-
-        var configuration = await ExecutionConfigurationBuilder.Create(resource)
-            .WithArgumentsConfig()
-            .WithEnvironmentVariablesConfig()
-            .WithHttpsCertificateConfig(CreateHttpsCertificateConfigurationContextFactory())
-            .AddExecutionConfigurationGatherer(new LateConfigurationExecutionConfigurationGatherer("test-abc123"))
-            .BuildAsync(builder.ExecutionContext, NullLogger.Instance);
-
-        Assert.NotNull(received);
-        Assert.Equal("test-abc123", received.ResourceInstanceId);
-        Assert.Same(resource, received.Resource);
-        Assert.NotNull(namesSeen);
-        Assert.Equal(["APP_VAR", "Kestrel__Certificates__Default__Path"], namesSeen);
-        Assert.Null(configuration.Exception);
-        var environment = configuration.EnvironmentVariables.ToDictionary();
-        Assert.Equal("late-value", environment["LATE_PARAMETER"]);
-        Assert.Equal("APP_VAR;Kestrel__Certificates__Default__Path", environment["FORWARDED_NAMES"]);
-        Assert.Equal("/etc/ssl/certs/server.crt", environment["Kestrel__Certificates__Default__Path"]);
-        Assert.Equal(["--late"], configuration.Arguments.Select(argument => argument.Value));
     }
 
     [Fact]

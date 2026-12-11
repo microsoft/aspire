@@ -91,7 +91,11 @@ internal sealed class TestKubernetesService : IKubernetesService
         );
         if (res == null)
         {
-            throw new ArgumentException($"Resource '{namespaceParameter ?? ""}/{name}' not found");
+            // DCP reports an object that doesn't exist (for example, one whose creation hasn't happened yet) as Not Found.
+            throw new HttpOperationException($"Resource '{namespaceParameter ?? ""}/{name}' not found")
+            {
+                Response = new HttpResponseMessageWrapper(new HttpResponseMessage { StatusCode = System.Net.HttpStatusCode.NotFound }, "Not found")
+            };
         }
         return Task.FromResult(res);
     }
@@ -422,11 +426,13 @@ internal sealed class TestKubernetesService : IKubernetesService
                 if (eu.Spec.Stop == true)
                 {
                     exe.Spec.Stop = true;
-                    if (exe.Status is null)
+                    // Like DCP, leave the status of an object that was created without starting it, and that nothing
+                    // was launched for, unchanged.
+                    if (!DcpModelUtilities.IsStoppedBeforeLaunch(exe))
                     {
-                        exe.Status = new ExecutableStatus();
+                        exe.Status ??= new ExecutableStatus();
+                        exe.Status.State = StoppedExecutableState;
                     }
-                    exe.Status.State = StoppedExecutableState;
                     changed = true;
                 }
 
@@ -449,11 +455,13 @@ internal sealed class TestKubernetesService : IKubernetesService
                 if (cu.Spec.Stop == true)
                 {
                     ctr.Spec.Stop = true;
-                    if (ctr.Status is null)
+                    // Like DCP, leave the status of an object that was created without starting it, and that nothing
+                    // was launched for, unchanged.
+                    if (!DcpModelUtilities.IsStoppedBeforeLaunch(ctr))
                     {
-                        ctr.Status = new ContainerStatus();
+                        ctr.Status ??= new ContainerStatus();
+                        ctr.Status.State = StoppedContainerState;
                     }
-                    ctr.Status.State = StoppedContainerState;
                     changed = true;
                 }
 

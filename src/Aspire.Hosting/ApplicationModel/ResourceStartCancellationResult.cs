@@ -23,12 +23,14 @@ public enum ResourceStartCancellationStatus
     Canceled,
 
     /// <summary>
-    /// No start of the instance was pending, and the instance isn't running, so there's nothing to stop.
+    /// No start of the instance was pending, and the instance has nothing that could run, so there's nothing to stop.
     /// </summary>
     NotStarted,
 
     /// <summary>
-    /// The instance was launched, or its start can no longer be canceled, so stopping it stops what was launched.
+    /// The instance was launched, or its start can no longer be canceled, or it has something that may run although no
+    /// start of it was launched, such as a persistent container that was already running. Stopping the instance stops
+    /// whatever runs.
     /// </summary>
     Started,
 
