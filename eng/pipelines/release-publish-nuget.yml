@@ -80,7 +80,7 @@ parameters:
     default: false
 
   - name: WinGetPublishRoute
-    displayName: '[Advanced] WinGet release route (wingetcreate is the fallback)'
+    displayName: '[Advanced] WinGet route: esrp (default) or wingetcreate (old route; pick if ESRP WinGet publishing fails)'
     type: string
     default: esrp
     values:

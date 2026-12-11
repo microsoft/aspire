@@ -211,8 +211,10 @@ Dry runs only warn, so they can rehearse against a released build.
 The check does not detect a submission whose upstream PR is still open; if
 GitHub cannot be reached, it warns and continues. Before falling back to
 `WinGetPublishRoute=wingetcreate` after a failed ESRP run, check
-`microsoft/winget-pkgs` for an open `Microsoft.Aspire` PR for the version, so
-the fallback does not submit a duplicate.
+`microsoft/winget-pkgs` for an open or merged `Microsoft.Aspire` PR for the
+version (and for `manifests/m/Microsoft/Aspire/<version>` on `master`), so the
+fallback does not submit a duplicate; the wingetcreate route has no
+already-released check of its own.
 
 Steps 2 and 4 wait for ESRP approval. With `DryRun=true`, the stage stages
 the release and runs step 3 against placeholder links, printing the rewritten
@@ -332,7 +334,7 @@ These automations are designed to be idempotent and safe to re-run.
 | MicroBuild npm Publish | Check the ESRP release result. If RID packages published but the pointer package did not, re-run with `SkipNuGetPublish: true`, `SkipNpmRidPublish: true`, `SkipNpmPointerPublish: false`, and `SkipChannelPromotion: true`; do not set `SkipNpmPointerPublish` until the pointer package is published. |
 | Validate Published npm Package from Registry | Confirm the pointer package is visible on npm and that `npm install -g @microsoft/aspire-cli@<version>` works. If registry propagation is slow, re-run with completed publish steps skipped after the package is visible. |
 | Promote Build to Channel | Re-run with completed publish steps skipped. |
-| WinGet publishing | Re-run with the corresponding skip flag for completed work. |
+| WinGet publishing | Re-run with the corresponding skip flag for completed work. If the ESRP route failed and no WinGet PR or manifest exists for the version (see [WinGet ESRP release](#winget-esrp-release)), fall back with `WinGetPublishRoute: wingetcreate` and set `SkipNuGetPublish`, `SkipNpmRidPublish`, `SkipNpmPointerPublish`, `SkipChannelPromotion`, and `SkipVSCodeExtensionPublish` to `true`, plus `SkipGitHubTasks`, `SkipReleaseAssets`, and `SkipNixPackageUpdate` for work that already completed. |
 | Publish VS Code Extension to Marketplace | Check that `aspire-vscode-extension` contains one `.vsix`, `.manifest`, and `.signature.p7s`; verify the `AspireSecurePublishPipelineMarketplaceConnectionWithManagedIdentity` service connection identity is a Contributor on the Visual Studio Marketplace `microsoft-aspire` publisher; re-run with the already-completed `Skip*` flags set to `true`. |
 | GitHubTasks dispatch | Re-run with completed AzDO-side work skipped and `SkipGitHubTasks: false`; set `SkipReleaseAssets` according to whether release asset upload already completed. |
 | Release asset upload | Re-run with `SkipGitHubTasks: true` and `SkipReleaseAssets: false` after the draft GitHub release exists. |
