@@ -95,7 +95,7 @@ Before starting a release:
    - Access to run Azure DevOps pipelines with the publishing pool.
    - Permission to use the `AspireSecurePublishPipelineMarketplaceConnectionWithManagedIdentity` service connection if publishing the VS Code extension.
    - Permission for release definition `1600` to use the existing shared `EsrpThirdPartyPackageManager` service connection.
-   - Separately, when publishing NuGet packages, confirmed ESRP routing and NuGet.org trust policy coverage for the signed package inventory (see [NuGet ESRP cutover checklist](#nuget-esrp-cutover-checklist)).
+   - For NuGet via ESRP, review [the cutover checklist](#nuget-esrp-cutover-checklist). For the direct opt-out, definition `1600` needs its existing `NuGet.org - dotnet/aspire` service connection.
    - Confirmed ESRP owner and approver aliases for each enabled registry. The checked-in NuGet contacts do not establish service-side eligibility.
    - GitHub write access for creating tags, releases, and PRs if you need to run the GitHub workflow manually.
 4. **AzDO secrets** (already configured for chained dispatch):
@@ -126,6 +126,7 @@ Before starting a release:
    | Parameter | Description | Default |
    |-----------|-------------|---------|
    | `SkipNuGetPublish` | For release recovery, set `true` only after verifying the complete selected package set is published. Also used for standalone workflows such as extension-only publishing. Do not use it to bypass a partial NuGet release. | `false` |
+   | `NuGetPublishRoute` | `esrp` uses ESRP; `direct` opts out and uses the existing 1ES NuGet.org push. Ignored when NuGet is skipped. Never switches automatically on failure. | `esrp` |
    | `SkipNpmRidPublish` | Set `true` if npm RID packages published but the pointer package did not. | `false` |
    | `SkipNpmPointerPublish` | Set `true` if the pointer package published but a later validation or promotion step failed. Registry validation still runs. | `false` |
    | `SkipChannelPromotion` | Set `true` if re-running after darc success. | `false` |
@@ -169,11 +170,11 @@ For a full Aspire release that should also publish the extension, keep the norma
 
 The npm release path validates Windows, Linux, and macOS install summaries, publishes the seven RID packages first, waits for ESRP completion, waits for the configured propagation delay, and then publishes the top-level `@microsoft/aspire-cli` pointer package. After the pointer package publishes, the pipeline installs it from the live npm registry and runs `aspire --version` before channel promotion. This avoids installing a pointer package whose optional RID dependencies are not visible yet and catches registry propagation issues before the release is promoted. For prereleases, set `SkipNpmRidPublish=true` and `SkipNpmPointerPublish=true` unless the npm publishing path has gained explicit non-`latest` dist-tag support.
 
-NuGet publishing remains available for prereleases when npm publishing is skipped. The pipeline stages only the flattened artifact's root-level `.nupkg` files in a clean `nuget-esrp-submission` directory, verifies their signatures, and submits that directory without rebuilding or repacking.
+NuGet publishing remains available for prereleases when npm publishing is skipped. Both routes verify the signed `.nupkg` files without rebuilding or repacking. ESRP stages the flattened artifact's root-level packages in a clean `nuget-esrp-submission` directory. The explicit `NuGetPublishRoute=direct` opt-out uses the existing 1ES NuGet.org task and its original artifact path and service connection.
 
 SBOMs, manifests, and `.snupkg` files are not submitted. Source `.nupkg` files are gathered recursively and flattened into the prepared artifact; duplicate filenames fail validation. Legacy `.symbols.nupkg` files, nested packages in the prepared artifact, and empty selections also fail validation.
 
-`NuGetPublishJob` waits for ESRP completion before `ReleaseJob` can publish npm packages or promote the build. The jobs have separate timeouts: **360 minutes** for NuGet and **240 minutes** for npm and promotion, including their ESRP waits.
+`ReleaseJob` can publish npm packages or promote the build only after `NuGetPublishJob` succeeds or NuGet is explicitly skipped. The ESRP route waits for completion; the direct route waits for the 1ES push task. The jobs have separate timeouts: **360 minutes** for NuGet and **240 minutes** for npm and promotion.
 
 A successful pipeline task does not verify NuGet.org visibility. Use this two-run plan for the first cutover; `SkipChannelPromotion=true` alone does **not** suppress the other publish legs or downstream actions.
 
@@ -182,6 +183,7 @@ A successful pipeline task does not verify NuGet.org visibility. Use this two-ru
    ```yaml
    DryRun: false
    SkipNuGetPublish: false
+   NuGetPublishRoute: esrp
    SkipNpmRidPublish: true
    SkipNpmPointerPublish: true
    SkipChannelPromotion: true
@@ -200,7 +202,7 @@ A successful pipeline task does not verify NuGet.org visibility. Use this two-ru
 
 > **Tip**: Set `DryRun: true` explicitly; it defaults to `false`. Leave `SkipNuGetPublish: false` to stage and verify the signed packages. For a NuGet-only rehearsal, use the first-run skip settings above, changing only `DryRun` to `true`. If you also want to rehearse npm or channel promotion, enable those legs on a signed source build with the npm validation artifacts and BAR ID tag.
 
-The release YAML omits the NuGet ESRP task during template expansion. This is not an ESRP service dry run: it cannot validate NuGet onboarding, service-connection authorization, contact eligibility, upload, completion, duplicate handling, or registry visibility. `DryRun` does not prevent Azure DevOps from dispatching the enabled GitHub workflows with `dry_run: true`. Set `SkipGitHubTasks`, `SkipReleaseAssets`, and `SkipNixPackageUpdate` to `true` for a rehearsal confined to Azure DevOps.
+With `DryRun=true`, the expanded YAML omits both NuGet publish tasks. Set `NuGetPublishRoute=direct` to rehearse verification against the original artifact folder. Neither dry run proves live authorization or publishing. `DryRun` does not prevent Azure DevOps from dispatching the enabled GitHub workflows with `dry_run: true`. Set `SkipGitHubTasks`, `SkipReleaseAssets`, and `SkipNixPackageUpdate` to `true` for a rehearsal confined to Azure DevOps.
 
 ### WinGet ESRP release
 
@@ -411,6 +413,7 @@ The legacy `VscePublishToken` PAT must not be retained as a fallback after the M
 | Connection name | Purpose |
 |-----------------|---------|
 | `EsrpThirdPartyPackageManager` | Shared ESRP service connection used by the MicroBuild wrapper for NuGet and npm and by the WinGet ESRP route. Pipeline permission to use this connection does not authorize publication to NuGet.org. |
+| `NuGet.org - dotnet/aspire` | Existing NuGet.org service connection used only when `NuGetPublishRoute=direct`. |
 | `AspireSecurePublishPipelineMarketplaceConnectionWithManagedIdentity` | Azure Resource Manager workload-identity service connection used by `vsce --azure-credential` to publish the signed VS Code extension to the Visual Studio Marketplace. Its managed identity must be a Contributor on the `microsoft-aspire` Marketplace publisher. |
 | `Darc: Maestro Production` | Used for darc channel promotion. |
 
@@ -418,7 +421,7 @@ The release definition must be approved for the 1ES and MicroBuild publishing te
 
 #### NuGet ESRP cutover checklist
 
-**Confirm the NuGet publishing route and trust policy before merging the cutover.** The pipeline defaults to the live ESRP route once the new YAML is selected. Reuse the shared ESRP publisher and service connection already used for npm. Neither pipeline access to that connection nor existing direct NuGet publishing proves NuGet.org Trusted Publishing readiness.
+The pipeline defaults to ESRP once the new YAML is selected. Use this checklist before the first ESRP release; unconfirmed onboarding does not prevent using `NuGetPublishRoute=direct`. Neither pipeline access to the shared ESRP connection nor existing direct NuGet publishing proves NuGet.org Trusted Publishing readiness.
 
 - Inventory every package ID/version from the selected signed build, including new IDs with no NuGet.org package page. Verify that ESRP routes the existing publisher's ESRP client ID, the `aspire` NuGet organization, and each package ID to the correct per-organization AME app.
 - Verify that the organization's NuGet.org trust policy uses that app's **enterprise application object ID** and grants permission to push new packages and versions for every ID in the inventory. Use exact package IDs or prefixes ending in `.*`, not an unrestricted `*`. If the route or policy needs changes, follow ENG Hub's [Onboard a client for NuGet publishing](https://eng.ms/cid/ae98a320-3800-454b-8264-3f965284a194/fid/8dda2dc649e1bd83f7ef4511a9a4a8da2a034337e9ebe1597b3843ccb7f820ea), including its collaborator step as needed. ESRP Release UI uses the AME app's **application (client) ID**, not the object ID used by NuGet.org.
@@ -426,7 +429,7 @@ The release definition must be approved for the 1ES and MicroBuild publishing te
 - Confirm which internal mirror branch supplies the YAML. In particular, ensure `release/17.0` exists there before selecting it; the source-build resource and `GitHubTasksWorkflowRef` do not control the release pipeline's YAML.
 - Preview the expanded YAML for dry-run, skip, and live configurations without queuing a live run. With authorization, run `DryRun=true` against the intended source build and inspect the staging/signature logs and excluded publish steps. With npm or promotion enabled, check `Verify Release Preparation Outputs` for the expected npm contacts or BAR ID handoff from `PrepareJob`. These checks do not prove the live route.
 - Follow the NuGet-only first run and conditional second run above, not just `SkipChannelPromotion=true`. Before enabling any remaining actions, retain the source build/revision, package inventory, ESRP Release ID and terminal status, and visibility evidence for every expected NuGet.org package ID/version.
-- After successful cutover, check for other consumers, revoke the old direct-push credential, and retire `NuGet.org - dotnet/aspire`. Do not keep an automatic direct-push fallback.
+- Keep `NuGet.org - dotnet/aspire` valid while the explicit opt-out is supported. Retire the connection and remove the option together once the fallback is no longer needed.
 
 #### Marketplace publishing identity
 
@@ -489,13 +492,13 @@ This indicates a mismatch between the expected release commit and an existing ta
 
 ### NuGet publish failures
 
-If `NuGetPublishJob` itself failed or the outcome is uncertain, do not assume the folder published all-or-nothing or that Azure DevOps cancellation stopped ESRP. There is no automatic resume, already-published-package filtering, or direct-push fallback. [NuGet.org rejects a push for an existing package ID and version](https://learn.microsoft.com/nuget/api/package-publish-resource#push-a-package).
+If `NuGetPublishJob` itself failed or the outcome is uncertain, do not assume either route published all-or-nothing or that Azure DevOps cancellation stopped ESRP. There is no automatic resume, already-published-package filtering, or route switching. [NuGet.org rejects a push for an existing package ID and version](https://learn.microsoft.com/nuget/api/package-publish-resource#push-a-package).
 
-1. Retain the failed run's source build/revision, complete package inventory, and task diagnostics. Record the ESRP release ID/status if available. If the task failed without returning an ID, give the service owners the Azure DevOps run link and submission time so they can check whether ESRP accepted it. Confirm whether ESRP is still processing before taking further action.
+1. Retain the failed run's source build/revision, complete package inventory, selected route, and task diagnostics. For ESRP, record the release ID/status if available. If it failed without returning an ID, give the service owners the Azure DevOps run link and submission time so they can check whether ESRP accepted it. Confirm whether ESRP is still processing before taking further action.
 2. Check **every** expected package ID/version on NuGet.org, allowing for indexing delay. A successful ESRP submission is not proof of registry visibility; do not promote while packages are missing.
 3. If all packages are available, rerun with `SkipNuGetPublish=true` and skip other completed work. Use the same signed source build.
-4. If publication is partial or uncertain, do not retry the NuGet job; coordinate recovery of the existing ESRP release with the service owners. A new submission would include the entire selection, not just missing packages. Do not set `SkipNuGetPublish=true` to bypass missing packages.
-5. If ESRP confirms that no packages were published and the submission is no longer active, resolve the reported onboarding, authorization, approval, or upload failure before an explicitly authorized retry.
+4. If publication is partial or uncertain, do not retry the job, switch routes, or use `SkipNuGetPublish=true` to bypass missing packages. A new push would include the entire selection, not just missing packages. For ESRP, coordinate recovery with the service owners.
+5. If no packages were published and no submission is active, resolve the cause before retrying. To opt out of ESRP, start a new run with the same signed source build, `NuGetPublishRoute=direct`, and `SkipNuGetPublish=false`. Skip other actions until the complete package set is visible.
 
 ### PR creation fails
 

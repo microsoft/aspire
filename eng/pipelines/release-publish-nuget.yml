@@ -59,6 +59,14 @@ parameters:
     type: boolean
     default: false
 
+  - name: NuGetPublishRoute
+    displayName: '[Advanced] NuGet publish route: esrp (default) or direct (opt out of ESRP)'
+    type: string
+    default: esrp
+    values:
+      - esrp
+      - direct
+
   - name: SkipNpmRidPublish
     displayName: '[Advanced] Skip npm RID Package Publishing (set true if RID packages already completed but pointer package did not)'
     type: boolean
@@ -761,6 +769,7 @@ extends:
                   Write-Host "Is Prerelease: ${{ parameters.IsPrerelease }}"
                   Write-Host "Dry Run: ${{ parameters.DryRun }}"
                   Write-Host "Skip NuGet Publish: ${{ parameters.SkipNuGetPublish }}"
+                  Write-Host "NuGet Publish Route: ${{ parameters.NuGetPublishRoute }}"
                   Write-Host "Skip npm RID Publish: ${{ parameters.SkipNpmRidPublish }}"
                   Write-Host "Skip npm Pointer Publish: ${{ parameters.SkipNpmPointerPublish }}"
                   Write-Host "Skip Channel Promotion: ${{ parameters.SkipChannelPromotion }}"
@@ -968,6 +977,11 @@ extends:
               name: NetCore1ESPool-Internal
               image: windows.vs2026preview.scout.amd64
               os: windows
+            variables:
+              ${{ if eq(parameters.NuGetPublishRoute, 'esrp') }}:
+                NuGetPublishPath: '$(Pipeline.Workspace)/nuget-esrp-submission'
+              ${{ else }}:
+                NuGetPublishPath: '$(Pipeline.Workspace)/packages/PackageArtifacts'
             templateContext:
               type: releaseJob
               isProduction: true
@@ -993,7 +1007,6 @@ extends:
                 - pwsh: |
                     $ErrorActionPreference = 'Stop'
                     $packagesPath = "$(Pipeline.Workspace)/packages/PackageArtifacts"
-                    $submissionPath = "$(Pipeline.Workspace)/nuget-esrp-submission"
                     Write-Host "=== Package Inventory ==="
 
                     # The existing publish contract is root-level *.nupkg in the flattened
@@ -1018,17 +1031,20 @@ extends:
                       throw 'No packages found in artifacts!'
                     }
 
-                    if (Test-Path -LiteralPath $submissionPath) {
-                      Remove-Item -LiteralPath $submissionPath -Recurse -Force
-                    }
-                    New-Item -ItemType Directory -Path $submissionPath | Out-Null
-                    foreach ($pkg in $packages) {
-                      Copy-Item -LiteralPath $pkg.FullName -Destination $submissionPath
+                    if ('${{ parameters.NuGetPublishRoute }}' -eq 'esrp') {
+                      $submissionPath = "$(NuGetPublishPath)"
+                      if (Test-Path -LiteralPath $submissionPath) {
+                        Remove-Item -LiteralPath $submissionPath -Recurse -Force
+                      }
+                      New-Item -ItemType Directory -Path $submissionPath | Out-Null
+                      foreach ($pkg in $packages) {
+                        Copy-Item -LiteralPath $pkg.FullName -Destination $submissionPath
+                      }
+                      Write-Host "Staged $($packages.Count) unchanged packages for NuGet ESRP submission."
                     }
 
-                    Write-Host "Staged $($packages.Count) unchanged packages for NuGet ESRP submission."
                     Write-Host "==========================="
-                  displayName: 'Stage NuGet Packages for ESRP'
+                  displayName: 'Validate NuGet Package Inventory and Stage for ESRP'
 
                 # ===== VERIFY SIGNATURES =====
                 # Verify packages in parallel via ForEach-Object -Parallel.
@@ -1038,7 +1054,7 @@ extends:
                 # cert-revocation checks `dotnet nuget verify` performs. The
                 # runner ships PowerShell 7+, so -Parallel is available.
                 - pwsh: |
-                    $packagesPath = "$(Pipeline.Workspace)/nuget-esrp-submission"
+                    $packagesPath = "$(NuGetPublishPath)"
                     Write-Host "=== Verifying Package Signatures (parallel) ==="
 
                     $packages = Get-ChildItem -Path $packagesPath -Filter "*.nupkg" -Recurse
@@ -1088,8 +1104,9 @@ extends:
               # Dry Run: List packages that would be published (skip actual publish)
               - ${{ if and(eq(parameters.DryRun, true), eq(parameters.SkipNuGetPublish, false)) }}:
                 - powershell: |
-                    $packagesPath = "$(Pipeline.Workspace)/nuget-esrp-submission"
+                    $packagesPath = "$(NuGetPublishPath)"
                     Write-Host "=== DRY RUN MODE ==="
+                    Write-Host "NuGet Publish Route: ${{ parameters.NuGetPublishRoute }}"
                     Write-Host "⚠️ The following packages would be published to NuGet.org:"
                     Write-Host ""
                     $packages = Get-ChildItem -Path $packagesPath -Filter "*.nupkg" -Recurse
@@ -1105,7 +1122,7 @@ extends:
               # NuGet previews use this same route; only npm has a prerelease restriction.
               # Confirm aspire organization onboarding and shared-publisher authorization
               # before a live run; see docs/release-process.md.
-              - ${{ if and(eq(parameters.DryRun, false), eq(parameters.SkipNuGetPublish, false)) }}:
+              - ${{ if and(eq(parameters.DryRun, false), eq(parameters.SkipNuGetPublish, false), eq(parameters.NuGetPublishRoute, 'esrp')) }}:
                 - template: MicroBuild.Publish.yml@MicroBuildTemplate
                   parameters:
                     intent: 'PackageDistribution'
@@ -1116,6 +1133,18 @@ extends:
                     waitForReleaseCompletion: true
                     owners: 'joperezr'
                     approvers: 'adamratzman'
+
+              # Keep the pre-ESRP 1ES task and original prepared artifact path for the explicit opt-out.
+              # useDotNetTask: false is required for the existing encrypted API key.
+              - ${{ if and(eq(parameters.DryRun, false), eq(parameters.SkipNuGetPublish, false), eq(parameters.NuGetPublishRoute, 'direct')) }}:
+                - task: 1ES.PublishNuget@1
+                  displayName: 'Push Packages to NuGet.org'
+                  inputs:
+                    useDotNetTask: false
+                    packagesToPush: '$(Pipeline.Workspace)/packages/PackageArtifacts/*.nupkg'
+                    packageParentPath: '$(Pipeline.Workspace)/packages/PackageArtifacts'
+                    nuGetFeedType: external
+                    publishFeedCredentials: 'NuGet.org - dotnet/aspire'
 
           - job: ReleaseJob
             displayName: 'Publish npm Packages and Promote Build'
@@ -2150,9 +2179,11 @@ extends:
                   Write-Host "║ Prerelease:     ${{ parameters.IsPrerelease }}"
                   Write-Host "║ Dry Run:        ${{ parameters.DryRun }}"
                   Write-Host "╠═══════════════════════════════════════════════════════════════╣"
-                  Write-Host "║ NuGet Publish:  ${{ parameters.SkipNuGetPublish }}" -NoNewline
+                  Write-Host "║ NuGet Publish:  Route=${{ parameters.NuGetPublishRoute }}" -NoNewline
                   if ("${{ parameters.SkipNuGetPublish }}" -eq "true") {
                     Write-Host " (SKIPPED)"
+                  } elseif ("${{ parameters.DryRun }}" -eq "true") {
+                    Write-Host " (DRY RUN)"
                   } else {
                     Write-Host " (EXECUTED)"
                   }
