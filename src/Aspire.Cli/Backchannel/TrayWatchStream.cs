@@ -202,12 +202,12 @@ internal sealed class TrayWatchStream(
 
                     candidates = [];
 
-                    // The tray identifies an AppHost by path, PID, and process lifetime, and rejects
-                    // a snapshot that repeats a PID. One process can expose several AppHosts, each
-                    // with its own backchannel socket (for example, tests that build multiple
-                    // DistributedApplications in parallel). Such instances cannot be addressed
-                    // individually, and `aspire stop --protocol-version` reports them as ambiguous,
-                    // so omit them rather than publishing a snapshot the tray must reject.
+                    // The tray rejects a snapshot that repeats a PID as a protocol violation and then
+                    // stops watching. One process can expose several AppHosts, each with its own
+                    // backchannel socket (for example, tests that build multiple DistributedApplications
+                    // in parallel), so omit every AppHost whose PID is shared rather than publishing a
+                    // snapshot the tray must reject. When they also share a path, the tray could not
+                    // stop them anyway: `aspire stop --protocol-version` reports them as ambiguous.
                     var sharedProcessIds = connections.Current
                         .Where(connection => connection.AppHostInfo is not null)
                         .GroupBy(connection => connection.AppHostInfo!.ProcessId)
