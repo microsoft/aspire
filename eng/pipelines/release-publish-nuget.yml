@@ -79,10 +79,13 @@ parameters:
     type: boolean
     default: false
 
-  - name: UseEsrpForWinGet
-    displayName: '[Advanced] Release WinGet through ESRP instead of wingetcreate'
-    type: boolean
-    default: false
+  - name: WinGetPublishRoute
+    displayName: '[Advanced] WinGet release route (wingetcreate is the fallback)'
+    type: string
+    default: esrp
+    values:
+      - esrp
+      - wingetcreate
 
   - name: SkipGitHubTasks
     displayName: '[Advanced] Skip GitHub Tasks dispatch (re-run after success)'
@@ -810,7 +813,7 @@ extends:
                   Write-Host "Skip npm RID Publish: ${{ parameters.SkipNpmRidPublish }}"
                   Write-Host "Skip npm Pointer Publish: ${{ parameters.SkipNpmPointerPublish }}"
                   Write-Host "Skip Channel Promotion: ${{ parameters.SkipChannelPromotion }}"
-                  Write-Host "Use WinGet ESRP release: ${{ parameters.UseEsrpForWinGet }}"
+                  Write-Host "WinGet Publish Route: ${{ parameters.WinGetPublishRoute }}"
                   Write-Host "Skip Nix Package Update: ${{ parameters.SkipNixPackageUpdate }}"
                   $installerOnlyMode = (
                     "${{ parameters.SkipNuGetPublish }}" -eq "true" -and
@@ -2104,7 +2107,7 @@ extends:
                   } else {
                     Write-Host " (EXECUTED)"
                   }
-                  Write-Host "║ WinGet: ESRP=${{ parameters.UseEsrpForWinGet }} Skip=${{ parameters.SkipWinGetPublish }}" -NoNewline
+                  Write-Host "║ WinGet: Route=${{ parameters.WinGetPublishRoute }} Skip=${{ parameters.SkipWinGetPublish }}" -NoNewline
                   if ("${{ parameters.SkipWinGetPublish }}" -eq "true") {
                     Write-Host " (SKIPPED)"
                   } elseif ("${{ parameters.IsPrerelease }}" -eq "true") {
@@ -2326,7 +2329,7 @@ extends:
                 in(dependencies.ReleaseJob.result, 'Succeeded', 'SucceededWithIssues'),
                 eq('${{ parameters.SkipWinGetPublish }}', 'false'),
                 eq('${{ parameters.IsPrerelease }}', 'false'),
-                eq('${{ parameters.UseEsrpForWinGet }}', 'false')
+                eq('${{ parameters.WinGetPublishRoute }}', 'wingetcreate')
               )
             timeoutInMinutes: 30
             pool:
@@ -2353,7 +2356,7 @@ extends:
                   packageIdentifier: Microsoft.Aspire
                   dryRun: ${{ parameters.DryRun }}
 
-      - ${{ if and(eq(parameters.UseEsrpForWinGet, true), eq(parameters.SkipWinGetPublish, false), eq(parameters.IsPrerelease, false)) }}:
+      - ${{ if and(eq(parameters.WinGetPublishRoute, 'esrp'), eq(parameters.SkipWinGetPublish, false), eq(parameters.IsPrerelease, false)) }}:
         - stage: WinGetEsrp
           displayName: 'Release WinGet through ESRP'
           dependsOn:

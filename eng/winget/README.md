@@ -2,7 +2,7 @@
 
 ## Overview
 
-Aspire CLI is distributed via [WinGet](https://learn.microsoft.com/windows/package-manager/) for Windows (x64, arm64). Stable manifests are submitted to the upstream [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) repository through wingetcreate by default, or through ESRP when the release pipeline sets `UseEsrpForWinGet=true`.
+Aspire CLI is distributed via [WinGet](https://learn.microsoft.com/windows/package-manager/) for Windows (x64, arm64). Stable manifests are submitted to the upstream [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) repository through ESRP by default, or through wingetcreate when the release pipeline sets `WinGetPublishRoute=wingetcreate`.
 
 ### Install commands
 
@@ -34,7 +34,7 @@ Each manifest set contains three YAML files following the [WinGet manifest schem
 | File                                                   | Description                                     |
 |--------------------------------------------------------|-------------------------------------------------|
 | `eng/pipelines/templates/prepare-winget-manifest.yml` | Generates, validates, and tests the manifests   |
-| `eng/pipelines/templates/publish-winget.yml`           | Submits stable manifests through wingetcreate by default |
+| `eng/pipelines/templates/publish-winget.yml`           | Submits stable manifests through wingetcreate (fallback route) |
 | `eng/pipelines/templates/release-winget-esrp.yml`      | ESRP release: hosts installers, rewrites URLs, submits manifest |
 
 ## Supported Platforms
@@ -58,8 +58,8 @@ Where arch is `x64` or `arm64`.
 | `release-publish-nuget.yml` (release) | —                                               | Stable manifests only |
 
 The source build prepares WinGet manifests for dogfooding. Stable releases
-submit the manifests to `microsoft/winget-pkgs` using wingetcreate by default;
-`UseEsrpForWinGet=true` releases through ESRP instead; skipped WinGet and
+submit the manifests to `microsoft/winget-pkgs` through ESRP by default;
+`WinGetPublishRoute=wingetcreate` uses wingetcreate instead; skipped WinGet and
 prerelease runs ignore the selection. The ESRP route hosts the installers on
 the ESRP CDN and points the manifest at those links. See the
 [release process](../../docs/release-process.md#winget-esrp-release) for

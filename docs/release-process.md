@@ -68,7 +68,7 @@ Aspire ships through several channels. The release pipeline either submits the b
 | Channel | Who submits the version bump | Per-channel docs |
 |---------|------------------------------|------------------|
 | **NuGet** (libraries, AppHost SDK, `Aspire.Cli` tool packages) | `release-publish-nuget` pushes to NuGet.org | This document |
-| **WinGet** (`winget install Microsoft.Aspire`) | `release-publish-nuget` submits stable manifests to `microsoft/winget-pkgs` through wingetcreate by default, or through ESRP with `UseEsrpForWinGet=true` | [`eng/winget/README.md`](../eng/winget/README.md) |
+| **WinGet** (`winget install Microsoft.Aspire`) | `release-publish-nuget` submits stable manifests to `microsoft/winget-pkgs` through ESRP by default, or through wingetcreate with `WinGetPublishRoute=wingetcreate` | [`eng/winget/README.md`](../eng/winget/README.md) |
 | **Homebrew cask** (`brew install --cask aspire`) | Upstream Homebrew/homebrew-cask's [autobump workflow](https://github.com/Homebrew/homebrew-cask/blob/master/.github/workflows/autobump.yml) opens the bump PR on a 3-hour schedule, detecting the new version via the cask's `livecheck` block. `homebrew-validate-release.yml` validates the cask against the live GitHub release after the release manager publishes it. | [`eng/homebrew/README.md`](../eng/homebrew/README.md) |
 | **`dotnet tool install -g Aspire.Cli`** | `release-publish-nuget` pushes the per-RID `Aspire.Cli.*.nupkg` packages to NuGet.org alongside the libraries | [`docs/specs/install-routes.md`](specs/install-routes.md) |
 | **Install script** (`get-aspire-cli.sh` / `.ps1`) | No separate publication — the script downloads directly from the GitHub release assets attached in Step 1 | [`docs/specs/install-routes.md`](specs/install-routes.md), `eng/scripts/get-aspire-cli.*` |
@@ -130,7 +130,7 @@ Before starting a release:
    | `SkipNpmPointerPublish` | Set `true` if the pointer package published but a later validation or promotion step failed. Registry validation still runs. | `false` |
    | `SkipChannelPromotion` | Set `true` if re-running after darc success. | `false` |
    | `SkipWinGetPublish` | Set `true` if re-running a stable release after WinGet success. Prerelease releases skip WinGet automatically. | `false` |
-   | `UseEsrpForWinGet` | Release stable WinGet manifests through ESRP instead of wingetcreate. Ignored when WinGet is skipped or the release is a prerelease. | `false` |
+   | `WinGetPublishRoute` | Route for stable WinGet manifests: `esrp`, or `wingetcreate` as a fallback. Ignored when WinGet is skipped or the release is a prerelease. | `esrp` |
    | `SkipGitHubTasks` | Set `true` to skip dispatching the GH workflow. | `false` |
    | `SkipReleaseAssets` | Set `true` to skip uploading `aspire-cli-*` assets to the GitHub release. | `false` |
    | `SkipNixPackageUpdate` | Set `true` if the Nix flake update was already added to the baseline version PR. Stable releases dispatch the updater with checksums from the source build; prereleases skip it. | `false` |
@@ -175,9 +175,10 @@ The npm release path validates Windows, Linux, and macOS install summaries, publ
 
 ### WinGet ESRP release
 
-Stable releases submit manifests through wingetcreate by default
-(`UseEsrpForWinGet=false`), using `aspire-winget-bot-pat` from `Aspire-Secrets`.
-Set `UseEsrpForWinGet=true` to release through ESRP instead; only one route runs.
+Stable releases submit manifests through ESRP by default
+(`WinGetPublishRoute=esrp`). Set `WinGetPublishRoute=wingetcreate` to fall back
+to wingetcreate, which uses `aspire-winget-bot-pat` from `Aspire-Secrets`; only
+one route runs.
 `SkipWinGetPublish=true` and prereleases make the selection a no-op. Live ESRP
 runs use the `Aspire-ESRP-Config` variable group and the
 `EsrpThirdPartyPackageManager` service connection. npm publishes through
@@ -208,13 +209,16 @@ released version and would otherwise reject it only after both approvals. If
 that release already went out, queue the next run with `SkipWinGetPublish=true`.
 Dry runs only warn, so they can rehearse against a released build.
 The check does not detect a submission whose upstream PR is still open; if
-GitHub cannot be reached, it warns and continues.
+GitHub cannot be reached, it warns and continues. Before falling back to
+`WinGetPublishRoute=wingetcreate` after a failed ESRP run, check
+`microsoft/winget-pkgs` for an open `Microsoft.Aspire` PR for the version, so
+the fallback does not submit a duplicate.
 
 Steps 2 and 4 wait for ESRP approval. With `DryRun=true`, the stage stages
 the release and runs step 3 against placeholder links, printing the rewritten
 manifest; it never invokes ESRP or wingetcreate, so dry runs do not exercise
 authentication, ESRP scanning, CDN hosting, or upstream submission.
-The default wingetcreate route installs the .NET 10 runtime and runs the
+The wingetcreate route installs the .NET 10 runtime and runs the
 `wingetcreate info` startup probe with `DOTNET_ROLL_FORWARD=Major`.
 
 To diagnose a failed ESRP run from its first attempt, the release job logs:
@@ -476,8 +480,8 @@ Azure DevOps release-publish-nuget.yml
      -> publish npm pointer package through MicroBuild.Publish
      -> install the pointer package from npm and run aspire --version
      -> promote BAR build to GA channel
-  -> WinGetJob (default wingetcreate path, in the Release stage)
-  -> WinGetEsrp (UseEsrpForWinGet=true, after ReleaseJob succeeds, even if another
+  -> WinGetJob (WinGetPublishRoute=wingetcreate, in the Release stage)
+  -> WinGetEsrp (default WinGetPublishRoute=esrp, after ReleaseJob succeeds, even if another
      Release job fails; independently of GitHubTasks)
      -> stage manifests and installers, verifying installer hashes
      -> host installers through ESRP (filedownloadlinkgeneration)
