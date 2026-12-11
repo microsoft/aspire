@@ -97,7 +97,9 @@ steps:
     - task: EsrpRelease@14
       displayName: 'Host WinGet installers through ESRP'
       inputs:
-        # Azure Pipelines authorizes the service connection before stage variables are available.
+        # A literal, not $(EsrpConnectedServiceName) from Aspire-ESRP-Config: Azure Pipelines
+        # authorizes service connections before the stage runs, and variable groups are
+        # themselves authorized resources whose values are not available at that point.
         # https://learn.microsoft.com/azure/devops/pipelines/process/runs#variables
         connectedservicename: 'EsrpThirdPartyPackageManager'
         usemanagedidentity: true

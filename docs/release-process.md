@@ -180,8 +180,10 @@ Stable releases submit manifests through wingetcreate by default
 Set `UseEsrpForWinGet=true` to release through ESRP instead; only one route runs.
 `SkipWinGetPublish=true` and prereleases make the selection a no-op. Live ESRP
 runs use the `Aspire-ESRP-Config` variable group and the
-`EsrpThirdPartyPackageManager` service connection, the same ESRP onboarding
-used for npm. ESRP release onboarding is one-time; the WinGet guidance lists
+`EsrpThirdPartyPackageManager` service connection. npm publishes through
+MicroBuild instead, so this pipeline has not used either of them before; expect
+a one-time pipeline permission prompt, or an authorization failure, on the first
+live run. ESRP release onboarding is one-time; the WinGet guidance lists
 no separate onboarding for the WinGet or file download link generation
 intents. Owners and approvers must be individual Microsoft aliases, not
 distribution lists or security groups. ESRP release support:
@@ -475,7 +477,8 @@ Azure DevOps release-publish-nuget.yml
      -> install the pointer package from npm and run aspire --version
      -> promote BAR build to GA channel
   -> WinGetJob (default wingetcreate path, in the Release stage)
-  -> WinGetEsrp (UseEsrpForWinGet=true, after Release, independently of GitHubTasks)
+  -> WinGetEsrp (UseEsrpForWinGet=true, after ReleaseJob succeeds, even if another
+     Release job fails; independently of GitHubTasks)
      -> stage manifests and installers, verifying installer hashes
      -> host installers through ESRP (filedownloadlinkgeneration)
      -> point manifest InstallerUrl values at the ESRP links
