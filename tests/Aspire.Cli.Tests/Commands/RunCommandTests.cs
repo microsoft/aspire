@@ -1730,10 +1730,14 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         }
 
         var childEnvironment = Assert.IsAssignableFrom<IDictionary<string, string>>(processFactory.LastEnvironmentVariables);
-        var childArguments = Assert.IsAssignableFrom<IEnumerable<string>>(processFactory.LastArguments);
+        var childArguments = Assert.IsAssignableFrom<IEnumerable<string>>(processFactory.LastArguments).ToArray();
         Assert.Contains("run", childArguments);
         Assert.DoesNotContain("--detach", childArguments);
         Assert.Equal("true", childEnvironment[KnownConfigNames.CliRunDetached]);
+        var logFileIndex = Array.IndexOf(childArguments, "--log-file");
+        Assert.True(logFileIndex >= 0);
+        Assert.True(logFileIndex + 1 < childArguments.Length);
+        Assert.True(AutomaticLogFiles.IsDetachedChildLogFileName(Path.GetFileName(childArguments[logFileIndex + 1])));
 
         var cliPrefetchStarted = false;
         var testNotifier = new TestCliUpdateNotifier
@@ -3301,7 +3305,9 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
             TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext(), TimeProvider.System);
+            new ConsoleLogBufferContext(),
+            FileLoggerProvider.CreateDisabled("unused.log"),
+            TimeProvider.System);
 
         RunCommand.RenderAppHostSummary(
             interactionService,
@@ -3783,9 +3789,13 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         Assert.False(runCalled, "AppHost should not be launched when the pre-build fails.");
     }
 
-    [Fact]
-    public async Task RunCommand_WhenExtensionBuildFails_WaitsForBuildOutputToFlush()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunCommand_WhenExtensionBuildFails_BoundsBuildOutputFlush(bool timeOut)
     {
+        var clock = new SignalingFakeTimeProvider(TimeSpan.FromSeconds(10));
+        using var loggerProvider = new FakeLoggerProvider();
         var displayLinesStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var allowDisplayLinesToComplete = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         DisplayLineState[] displayedLines = [];
@@ -3815,6 +3825,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
+            options.TimeProvider = clock;
             options.ProjectLocatorFactory = _ => new TestProjectLocator();
             options.DotNetCliRunnerFactory = runnerFactory;
             options.ExtensionBackchannelFactory = _ => extensionBackchannel;
@@ -3826,7 +3837,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
                 var processPathProvider = sp.GetRequiredService<IProcessPathProvider>();
                 var loggerFactory = sp.GetRequiredService<ILoggerFactory>();
                 var logBufferContext = sp.GetRequiredService<ConsoleLogBufferContext>();
-                var consoleInteractionService = new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferContext, TimeProvider.System);
+                var consoleInteractionService = new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment, processPathProvider, loggerFactory, logBufferContext, sp.GetRequiredService<FileLoggerProvider>(), TimeProvider.System);
 
                 return new ExtensionInteractionService(consoleInteractionService, extensionBackchannel, extensionPromptEnabled: false, logger: NullLogger<ExtensionInteractionService>.Instance);
             };
@@ -3835,6 +3846,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
                 config["ASPIRE_EXTENSION_DEBUG_SESSION_ID"] = "test-session-id";
             };
         });
+        services.AddLogging(builder => builder.AddProvider(loggerProvider));
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
@@ -3845,11 +3857,20 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         try
         {
             await displayLinesStarted.Task.DefaultTimeout();
+            await clock.TimerCreated.Task.DefaultTimeout();
             Assert.False(pendingRun.IsCompleted, "The command should not exit before queued extension debug console output is flushed.");
+            if (timeOut)
+            {
+                clock.Advance(TimeSpan.FromSeconds(10));
+                Assert.Equal(CliExitCodes.FailedToBuildArtifacts, await pendingRun.DefaultTimeout());
+                Assert.Contains(loggerProvider.Collector.GetSnapshot(), entry => entry.Level == LogLevel.Warning &&
+                    entry.Message == "Timed out after 10s flushing output to the VS Code extension.");
+            }
         }
         finally
         {
             allowDisplayLinesToComplete.TrySetResult();
+            await pendingRun.DefaultTimeout();
         }
 
         var exitCode = await pendingRun.DefaultTimeout();

@@ -1177,7 +1177,12 @@ jobs:
         if: ${{ always() && runner.os == 'Windows' }}
         continue-on-error: true
         shell: pwsh
-        run: ./eng/scripts/ci-resource-monitor.ps1 -Mode Stop -OutputDirectory "${{ github.workspace }}/extension/.test-results/resource-monitor"
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          ./eng/scripts/ci-resource-monitor.ps1 -Mode Stop `
+            -OutputDirectory "${{ github.workspace }}/extension/.test-results/resource-monitor" `
+            -WriteJobSummary:($env:JOB_STATUS -ne 'success')
 
       - name: Upload E2E diagnostics
         id: upload_e2e_diagnostics

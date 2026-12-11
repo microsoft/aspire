@@ -3,6 +3,8 @@
 
 using System.CommandLine;
 using System.Globalization;
+using Aspire.Cli.Backchannel;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Utils;
@@ -13,8 +15,7 @@ internal sealed class CacheCommand : ParentCommand
 {
     internal override HelpGroup HelpGroup => HelpGroup.ToolsAndConfiguration;
 
-    public CacheCommand(
-        CommonCommandServices services)
+    public CacheCommand(CommonCommandServices services)
         : base("cache", CacheCommandStrings.Description, services)
     {
         var clearCommand = new ClearCommand(services);
@@ -24,18 +25,20 @@ internal sealed class CacheCommand : ParentCommand
 
     internal sealed class ClearCommand : BaseCommand
     {
+        private readonly TimeProvider _timeProvider;
+
         public ClearCommand(CommonCommandServices services)
             : base("clear", CacheCommandStrings.ClearCommand_Description, services)
         {
+            _timeProvider = services.TimeProvider;
         }
 
-        protected override Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
+        protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
         {
             try
             {
                 var filesDeleted = 0;
                 var currentLogFilePath = ExecutionContext.LogFilePath;
-
                 filesDeleted += ClearDirectoryContents(ExecutionContext.CacheDirectory);
                 filesDeleted += ClearDirectoryContents(ExecutionContext.SdksDirectory);
                 filesDeleted += ClearDirectoryContents(ExecutionContext.PackagesDirectory);
@@ -47,9 +50,17 @@ internal sealed class CacheCommand : ParentCommand
                 // the parent itself stays in place for the next staging restore.
                 filesDeleted += ClearDirectoryContents(
                     new DirectoryInfo(CliPathHelper.GetStagingNuGetPackagesDirectory(ExecutionContext.AspireHomeDirectory)));
+
+                using var retentionLock = await AutomaticLogFiles.AcquirePruneLockAsync(ExecutionContext.LogsDirectory.FullName, _timeProvider, cancellationToken).ConfigureAwait(false);
                 filesDeleted += ClearDirectoryContents(
                     ExecutionContext.LogsDirectory,
                     skipFile: f => f.FullName.Equals(currentLogFilePath, StringComparison.OrdinalIgnoreCase));
+
+                // Keep the locked inode in place so Unix pruners cannot acquire a different lock while it is cleared.
+                // Markers for logs that could not be deleted remain available to a later retention sweep.
+                filesDeleted += AutomaticLogFiles.ClearCompletionMarkers(ExecutionContext.LogsDirectory.FullName);
+                // The logs are gone, so the next run that reports an unreachable socket should keep its log again.
+                filesDeleted += UnreachableSocketReports.ClearMarkers(ExecutionContext.LogsDirectory.FullName);
 
                 if (filesDeleted == 0)
                 {
@@ -60,14 +71,18 @@ internal sealed class CacheCommand : ParentCommand
                     InteractionService.DisplaySuccess(CacheCommandStrings.CacheCleared);
                 }
 
-                return Task.FromResult(CommandResult.Success());
+                return CommandResult.Success();
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception ex)
             {
                 var errorMessage = string.Format(CultureInfo.CurrentCulture, CacheCommandStrings.CacheClearFailed, ex.Message);
                 Telemetry.RecordError(errorMessage, ex);
                 InteractionService.DisplayError(errorMessage);
-                return Task.FromResult(CommandResult.Failure(CliExitCodes.InvalidCommand));
+                return CommandResult.Failure(CliExitCodes.InvalidCommand);
             }
         }
 

@@ -34,6 +34,7 @@ internal class ConsoleInteractionService : IInteractionService
     private readonly ILogger _stdoutLogger;
     private readonly ILogger _stderrLogger;
     private readonly ConsoleLogBufferContext _logBufferContext;
+    private readonly FileLoggerProvider _fileLoggerProvider;
     private readonly TimeProvider _timeProvider;
     private int _inStatus;
 
@@ -97,7 +98,7 @@ internal class ConsoleInteractionService : IInteractionService
         return true;
     }
 
-    public ConsoleInteractionService(ConsoleEnvironment consoleEnvironment, CliExecutionContext executionContext, ICliHostEnvironment hostEnvironment, IProcessPathProvider processPathProvider, ILoggerFactory loggerFactory, ConsoleLogBufferContext logBufferContext, TimeProvider timeProvider)
+    public ConsoleInteractionService(ConsoleEnvironment consoleEnvironment, CliExecutionContext executionContext, ICliHostEnvironment hostEnvironment, IProcessPathProvider processPathProvider, ILoggerFactory loggerFactory, ConsoleLogBufferContext logBufferContext, FileLoggerProvider fileLoggerProvider, TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(consoleEnvironment);
         ArgumentNullException.ThrowIfNull(executionContext);
@@ -105,6 +106,7 @@ internal class ConsoleInteractionService : IInteractionService
         ArgumentNullException.ThrowIfNull(processPathProvider);
         ArgumentNullException.ThrowIfNull(loggerFactory);
         ArgumentNullException.ThrowIfNull(logBufferContext);
+        ArgumentNullException.ThrowIfNull(fileLoggerProvider);
         ArgumentNullException.ThrowIfNull(timeProvider);
         _outConsole = consoleEnvironment.Out;
         _errorConsole = consoleEnvironment.Error;
@@ -114,6 +116,7 @@ internal class ConsoleInteractionService : IInteractionService
         _stdoutLogger = loggerFactory.CreateLogger($"Aspire.Cli.Console.{CliLogFormat.Categories.Stdout}");
         _stderrLogger = loggerFactory.CreateLogger($"Aspire.Cli.Console.{CliLogFormat.Categories.Stderr}");
         _logBufferContext = logBufferContext;
+        _fileLoggerProvider = fileLoggerProvider;
         _timeProvider = timeProvider;
     }
 
@@ -148,13 +151,11 @@ internal class ConsoleInteractionService : IInteractionService
 
         try
         {
-            return await MessageConsole.Status()
-                .Spinner(Spinner.Known.Dots3)
-                .StartAsync(statusText, async context =>
-                {
-                    using var elapsedTime = showElapsedTime ? new StatusElapsedTimeUpdater(context, statusText, _timeProvider) : null;
-                    return await action();
-                });
+            return await RunInteractiveStatusAsync(statusText, async update =>
+            {
+                using var elapsedTime = showElapsedTime ? new StatusElapsedTimeUpdater(update, statusText, _timeProvider) : null;
+                return await action();
+            });
         }
         finally
         {
@@ -193,26 +194,24 @@ internal class ConsoleInteractionService : IInteractionService
 
         try
         {
-            return await MessageConsole.Status()
-                .Spinner(Spinner.Known.Dots3)
-                .StartAsync(initialDisplayText, async context =>
+            return await RunInteractiveStatusAsync(initialDisplayText, async update =>
+            {
+                using var elapsedTime = showElapsedTime ? new StatusElapsedTimeUpdater(update, initialDisplayText, _timeProvider) : null;
+                return await action(text =>
                 {
-                    using var elapsedTime = showElapsedTime ? new StatusElapsedTimeUpdater(context, initialDisplayText, _timeProvider) : null;
-                    return await action(text =>
-                    {
-                        NotifyStatusTextChanged(text, allowMarkup: false);
+                    NotifyStatusTextChanged(text, allowMarkup: false);
 
-                        var displayText = emojiPrefix + text.EscapeMarkup();
-                        if (elapsedTime is not null)
-                        {
-                            elapsedTime.SetText(displayText);
-                        }
-                        else
-                        {
-                            context.Status = displayText;
-                        }
-                    });
+                    var displayText = emojiPrefix + text.EscapeMarkup();
+                    if (elapsedTime is not null)
+                    {
+                        elapsedTime.SetText(displayText);
+                    }
+                    else
+                    {
+                        update(displayText);
+                    }
                 });
+            });
         }
         finally
         {
@@ -248,14 +247,40 @@ internal class ConsoleInteractionService : IInteractionService
 
         try
         {
-            MessageConsole.Status()
-                .Spinner(Spinner.Known.Dots3)
-                .Start(statusText, (context) => action());
+            RunInteractiveStatusAsync(statusText, _ =>
+            {
+                action();
+                return Task.FromResult(true);
+            }).GetAwaiter().GetResult();
         }
         finally
         {
             Interlocked.Exchange(ref _inStatus, 0);
         }
+    }
+
+    private Task<T> RunInteractiveStatusAsync<T>(string statusText, Func<Action<string>, Task<T>> action)
+    {
+        var console = MessageConsole;
+        if (!console.Profile.Capabilities.Interactive || !console.Profile.Capabilities.Ansi)
+        {
+            return console.Status()
+                .Spinner(Spinner.Known.Dots3)
+                .StartAsync(statusText, context => action(text => context.Status = text));
+        }
+
+        // Status uses Progress internally but doesn't expose its vertical padding option.
+        return console.Progress()
+            .AutoClear(true)
+            .ExcludeVerticalPadding()
+            .Columns(
+                new SpinnerColumn(Spinner.Known.Dots3) { Style = Color.Yellow },
+                new TaskDescriptionColumn { Wrap = true, Alignment = Justify.Left })
+            .StartAsync(context =>
+            {
+                var task = context.AddTask(statusText);
+                return action(text => task.Description = text);
+            });
     }
 
     private void NotifyStatusTextChanged(string statusText, bool allowMarkup)
@@ -321,7 +346,7 @@ internal class ConsoleInteractionService : IInteractionService
             prompt.Validate(validator);
         }
 
-        var result = await MessageConsole.PromptAsync(prompt, cancellationToken);
+        var result = await ShowInlinePromptAsync(() => MessageConsole.PromptAsync(prompt, cancellationToken), cancellationToken);
         MessageLogger.LogInformation("Prompt result: {Result}", isSecret || !logResponse ? "****" : result);
         if (defaultValue is not null && string.Equals(result, displayDefaultValue, StringComparison.Ordinal))
         {
@@ -394,7 +419,7 @@ internal class ConsoleInteractionService : IInteractionService
                 .PageSize(10)
                 .EnableSearch();
             prompt.SearchHighlightStyle = s_searchHighlightStyle;
-            result = await MessageConsole.PromptAsync(prompt, cancellationToken);
+            result = await ShowInlinePromptAsync(() => MessageConsole.PromptAsync(prompt, cancellationToken), cancellationToken);
         }
         else
         {
@@ -446,7 +471,7 @@ internal class ConsoleInteractionService : IInteractionService
                 }
             }
 
-            var selected = await MessageConsole.PromptAsync(prompt, cancellationToken);
+            var selected = await ShowInlinePromptAsync(() => MessageConsole.PromptAsync(prompt, cancellationToken), cancellationToken);
             if (selected is not SelectionPromptValue<T> selectedValue)
             {
                 throw new InvalidOperationException("A selection group cannot be selected.");
@@ -551,7 +576,7 @@ internal class ConsoleInteractionService : IInteractionService
             }
         }
 
-        var result = await MessageConsole.PromptAsync(prompt, cancellationToken);
+        var result = await ShowInlinePromptAsync(() => MessageConsole.PromptAsync(prompt, cancellationToken), cancellationToken);
         MessageLogger.LogInformation("Selection results: {Results}", string.Join(", ", result.Select(choiceFormatter)));
 
         // The MultiSelectionPrompt clears its display after the user selects.
@@ -630,31 +655,72 @@ internal class ConsoleInteractionService : IInteractionService
     }
 
     public void DisplayError(string errorMessage, bool allowMarkup = false)
+        => DisplayError(errorMessage, allowMarkup, logMessage: true);
+
+    internal void DisplayError(string errorMessage, bool allowMarkup, bool logMessage)
     {
         var formatted = allowMarkup ? errorMessage : errorMessage.EscapeMarkup();
         // Always write errors to stderr so callers can capture them separately from stdout.
-        WriteEmojiMessage(_errorConsole, _stderrLogger, KnownEmojis.CrossMark, $"[red bold]{formatted}[/]", allowMarkup: true);
+        WriteDiagnostic(_errorConsole, _stderrLogger, KnownEmojis.CrossMark, $"[red bold]{formatted}[/]", allowMarkup: true, logMessage);
+    }
+
+    public void DisplayWarning(string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
+        => DisplayWarning(message, allowMarkup, consoleOverride, logMessage: true);
+
+    internal void DisplayWarning(string message, bool allowMarkup, ConsoleOutput? consoleOverride, bool logMessage)
+        => WriteDiagnostic(GetConsoleOutput(consoleOverride), GetLogger(consoleOverride), KnownEmojis.PoliceCarLight, message, allowMarkup, logMessage);
+
+    // Errors and warnings keep the log file. When logMessage is false, the caller already recorded the
+    // diagnostic and retained the log with LogQueuedDiagnostic.
+    private void WriteDiagnostic(IAnsiConsole target, ILogger logger, KnownEmoji emoji, string message, bool allowMarkup, bool logMessage)
+    {
+        if (logMessage)
+        {
+            _fileLoggerProvider.RetainLogFile();
+        }
+
+        WriteEmojiMessage(target, logger, emoji, message, allowMarkup, logMessage);
     }
 
     public void DisplayMessage(KnownEmoji emoji, string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
-    {
-        WriteEmojiMessage(GetConsoleOutput(consoleOverride), GetLogger(consoleOverride), emoji, message, allowMarkup);
-    }
+        => WriteEmojiMessage(GetConsoleOutput(consoleOverride), GetLogger(consoleOverride), emoji, message, allowMarkup, logMessage: true);
 
-    private static void WriteEmojiMessage(IAnsiConsole target, ILogger logger, KnownEmoji emoji, string message, bool allowMarkup)
+    private static void WriteEmojiMessage(IAnsiConsole target, ILogger logger, KnownEmoji emoji, string message, bool allowMarkup, bool logMessage)
     {
-        if (logger.IsEnabled(LogLevel.Information))
+        if (logMessage)
         {
-            // Only attempt to parse/remove markup when the message is expected to contain it.
-            // Plain text messages may contain characters like '[' that would be rejected by the markup parser.
-            var logMessage = allowMarkup ? StringUtils.RemoveMarkup(message) : message;
-            logger.LogInformation("{Message}", ConsoleHelpers.FormatEmojiPrefix(emoji, target, replaceEmoji: true) + logMessage);
+            LogEmojiMessage(target, logger, emoji, message, allowMarkup);
         }
 
         var displayMessage = allowMarkup ? message : message.EscapeMarkup();
-
         var grid = ConsoleHelpers.CreateEmojiGrid(emoji, target, new Markup(displayMessage));
         target.Write(grid);
+    }
+
+    private static void LogEmojiMessage(IAnsiConsole target, ILogger logger, KnownEmoji emoji, string message, bool allowMarkup)
+    {
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation("{Message}", FormatEmojiLogMessage(target, emoji, message, allowMarkup));
+        }
+    }
+
+    // Plain text may include '[' that would be rejected by the markup parser.
+    private static string FormatEmojiLogMessage(IAnsiConsole target, KnownEmoji emoji, string message, bool allowMarkup)
+        => ConsoleHelpers.FormatEmojiPrefix(emoji, target, replaceEmoji: true)
+            + (allowMarkup ? StringUtils.RemoveMarkup(message) : message);
+
+    internal void LogQueuedDiagnostic(LogLevel level, KnownEmoji emoji, string message, bool allowMarkup, ConsoleOutput? consoleOverride)
+    {
+        _fileLoggerProvider.RetainLogFile();
+        if (GetLogger(consoleOverride).IsEnabled(level))
+        {
+            // Only the file gets the eager diagnostic. The console still displays the message in
+            // queue order, even when --log-level also enables a console logging provider.
+            var target = GetConsoleOutput(consoleOverride);
+            var category = target == _errorConsole ? CliLogFormat.Categories.Stderr : CliLogFormat.Categories.Stdout;
+            _fileLoggerProvider.WriteLog(_timeProvider.GetUtcNow(), level, category, FormatEmojiLogMessage(target, emoji, message, allowMarkup));
+        }
     }
 
     public void DisplayPlainText(string message)
@@ -795,7 +861,6 @@ internal class ConsoleInteractionService : IInteractionService
 
     public void DisplayCancellationMessage(string? message = null, ConsoleOutput? consoleOverride = null)
     {
-        GetConsoleOutput(consoleOverride).WriteLine();
         DisplayMessage(KnownEmojis.StopSign, $"[teal bold]{message ?? InteractionServiceStrings.OperationCancelled}[/]", allowMarkup: true, consoleOverride: consoleOverride);
     }
 
@@ -839,9 +904,26 @@ internal class ConsoleInteractionService : IInteractionService
         var yesChoice = defaultValue ? 'Y' : 'y';
         var noChoice = defaultValue ? 'n' : 'N';
 
-        var result = await PromptConfirmWithSingleKeyAsync(promptText, yesChoice, noChoice, defaultValue, cancellationToken);
+        var result = await ShowInlinePromptAsync(
+            () => PromptConfirmWithSingleKeyAsync(promptText, yesChoice, noChoice, defaultValue, cancellationToken), cancellationToken);
         MessageLogger.LogInformation("Confirm result: {Result}", result);
         return result;
+    }
+
+    private async Task<T> ShowInlinePromptAsync<T>(Func<Task<T>> showPrompt, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        try
+        {
+            return await showPrompt();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Inline prompts leave the cursor on the input line when reading is canceled.
+            MessageConsole.WriteLine();
+            throw;
+        }
     }
 
     private async Task<bool> PromptConfirmWithSingleKeyAsync(string promptText, char yesChoice, char noChoice, bool defaultValue, CancellationToken cancellationToken)

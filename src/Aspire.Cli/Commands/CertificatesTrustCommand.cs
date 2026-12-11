@@ -34,7 +34,7 @@ internal sealed class CertificatesTrustCommand : BaseCommand
         {
             if (result.ResultCode == EnsureCertificateResult.PartiallyFailedToTrustTheCertificate)
             {
-                InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, CertificatesCommandStrings.TrustPartialSuccess);
+                InteractionService.DisplayWarning(CertificatesCommandStrings.TrustPartialSuccess);
             }
             else
             {

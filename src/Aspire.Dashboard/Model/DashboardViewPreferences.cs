@@ -72,6 +72,11 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
     }
 
     /// <summary>
+    /// Gets a value indicating whether a resource's overview hides panels that have nothing to show.
+    /// </summary>
+    public bool HideEmptyPanels { get; private set; } = true;
+
+    /// <summary>
     /// Gets a value indicating whether the overview can show the resource graph, which Dashboard:UI:DisableResourceGraph turns off.
     /// </summary>
     public bool IsGraphEnabled => options.CurrentValue.UI.DisableResourceGraph != true;
@@ -111,13 +116,26 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
         await localStorage.SetUnprotectedAsync(BrowserStorageKeys.GroupOverview, groupOverview.ToString()).ConfigureAwait(false);
     }
 
+    public async Task SetHideEmptyPanelsAsync(bool hideEmptyPanels)
+    {
+        if (HideEmptyPanels == hideEmptyPanels)
+        {
+            return;
+        }
+
+        HideEmptyPanels = hideEmptyPanels;
+        Changed?.Invoke();
+        await localStorage.SetUnprotectedAsync(BrowserStorageKeys.HideEmptyPanels, hideEmptyPanels).ConfigureAwait(false);
+    }
+
     private async Task LoadAsync()
     {
         try
         {
             var snapshot = await localStorage.ReadSnapshotAsync([
                 BrowserStorageKeys.ResourceListDensity,
-                BrowserStorageKeys.GroupOverview
+                BrowserStorageKeys.GroupOverview,
+                BrowserStorageKeys.HideEmptyPanels
             ]).ConfigureAwait(false);
 
             var densityTask = ReadDensityAsync(snapshot);
@@ -126,10 +144,13 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
 
             var density = await densityTask.ConfigureAwait(false);
             var groupOverview = await groupOverviewTask.ConfigureAwait(false);
-            if (density != Density || groupOverview != GroupOverview)
+            var hideEmptyPanelsResult = snapshot.GetUnprotected<bool>(BrowserStorageKeys.HideEmptyPanels);
+            var hideEmptyPanels = !hideEmptyPanelsResult.Success || hideEmptyPanelsResult.Value;
+            if (density != Density || groupOverview != GroupOverview || hideEmptyPanels != HideEmptyPanels)
             {
                 Density = density;
                 GroupOverview = groupOverview;
+                HideEmptyPanels = hideEmptyPanels;
                 Changed?.Invoke();
             }
         }

@@ -134,6 +134,8 @@ Children receive null input or an immediately closed redirected input writer, so
 
 Output drain uses an idle budget: progressing output resets the clock. A throwing consumer callback does not stop the pump and back-pressure the runtime; its failure is logged during drain. Idle-budget exhaustion produces a warning rather than an unbounded wait.
 
+The npm CLI update lookup uses `OwnedTree`, limits captured stdout before splitting it into lines, and drains stderr without decoding or logging it. It rejects partial or oversized stdout rather than parsing a potentially valid-looking prefix.
+
 The guardian starts before normal application logging is initialized. `ProcessSupervisorLogger` writes single-line JSON records to inherited stderr with a reserved prefix, original severity, supervisor PID, and escaped exception text. It flushes synchronously because Unix group cleanup terminates the guardian itself.
 
 The owner forwards valid records through `ILogger`. Startup and successful completion are informational; nonzero runtime completion and owner death are warnings; supervisor failures are errors. Ordinary runtime stderr remains separate. Malformed prefixed records produce a warning and preserve the original stderr line. These records are intentional diagnostic transport, not unstructured debugging console output.

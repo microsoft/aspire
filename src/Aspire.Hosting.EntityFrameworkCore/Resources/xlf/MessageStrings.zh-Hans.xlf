@@ -1,0 +1,12 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
+  <file datatype="xml" source-language="en" target-language="zh-Hans" original="../MessageStrings.resx">
+    <body>
+      <trans-unit id="MigrationsRequireProjectFile">
+        <source>EF Core migrations require a project file. Resource '{0}' is a file-based app.</source>
+        <target state="new">EF Core migrations require a project file. Resource '{0}' is a file-based app.</target>
+        <note>AppHost configuration error shown when adding EF Core migrations to a file-based .NET app instead of a project. {0} is the AppHost resource name (for example, api). Keep EF Core unchanged.</note>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

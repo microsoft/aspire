@@ -2288,8 +2288,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
             // Nudge the user toward the modern `apphost.mts` layout. The legacy layout keeps
             // working, so this is a single, non-blocking warning that points at `aspire update --migrate`.
-            _interactionService.DisplayMessage(
-                KnownEmojis.PoliceCarLight,
+            _interactionService.DisplayWarning(
                 $"[yellow]{Markup.Escape(ErrorStrings.LegacyTypeScriptAppHostWarning)}[/]",
                 allowMarkup: true);
         }
@@ -2422,7 +2421,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 ErrorStrings.CodegenVersionSkewWarning,
                 cliVersion,
                 sdkVersion);
-            _interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, $"[yellow]{Markup.Escape(message)}[/]", allowMarkup: true);
+            _interactionService.DisplayWarning($"[yellow]{Markup.Escape(message)}[/]", allowMarkup: true);
         }
         catch (Exception ex)
         {
@@ -2757,7 +2756,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
             if (treatMissingJavaScriptToolAsWarning && MissingJavaScriptToolWarning.IsMatch(lines))
             {
-                _interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, MissingJavaScriptToolWarning.GetMessage(directory, _resolvedLanguage, _environment));
+                _interactionService.DisplayWarning(MissingJavaScriptToolWarning.GetMessage(directory, _resolvedLanguage, _environment));
                 return 0;
             }
         }
@@ -2910,8 +2909,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
             {
                 _logger.LogWarning(ex, "Failed to combine {EnvironmentVariableName} bundle {ExistingBundlePath} with the Aspire development certificate", environmentVariableName, existingCertificateBundle);
-                _interactionService.DisplayMessage(
-                    KnownEmojis.PoliceCarLight,
+                _interactionService.DisplayWarning(
                     $"Unable to add the Aspire development certificate to {environmentVariableName} '{existingCertificateBundle}'. The existing certificate bundle will be used unchanged.");
                 certificateBundlePath = existingCertificateBundle;
             }

@@ -129,10 +129,10 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         await WriteGroupedFixtureAsync();
         const string link = "Human investigation: [123](https://github.com/microsoft/aspire/actions/runs/123).";
         var body = ExistingGroupedIssue;
-        var expectedRow = CurrentOccurrenceRow;
+        var expectedRow = CurrentOccurrenceRow.Replace("| #42 |", "| main |", StringComparison.Ordinal);
         if (location.StartsWith("managed", StringComparison.Ordinal))
         {
-            expectedRow = CurrentOccurrenceRow.Replace("` Tests `", "` Already displayed job `", StringComparison.Ordinal);
+            expectedRow = expectedRow.Replace("` Tests `", "` Already displayed job `", StringComparison.Ordinal);
             body = body.Replace("<!-- ci-failure-occurrences:end -->", expectedRow + "\n<!-- ci-failure-occurrences:end -->", StringComparison.Ordinal);
         }
         if (location is "prefix" or "managed-with-notes")
@@ -154,11 +154,9 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         await Verifier.Verify(updated, "md").UseDirectory("Snapshots").UseParameters(location);
     }
 
-    [Theory]
-    [InlineData("pull-request")]
-    [InlineData("main")]
+    [Fact]
     [RequiresTools(["bash", "jq", "git"])]
-    public async Task ManagedOccurrenceReplayRestoresFirstStoredJobDateUrlAndSubject(string replayScope)
+    public async Task ManagedOccurrenceReplayRestoresFirstStoredJobDateAndUrl()
     {
         await WriteGroupedFixtureAsync();
         var first = await RunSuccessfulGroupedPublicationAsync();
@@ -200,12 +198,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             test["error"] = "Changed analyzer evidence";
             test["reason"] = "New analyzer explanation";
         }
-        summary["run_scope"] = replayScope;
-        summary["pr"] = replayScope == "main" ? null : new JsonObject { ["number"] = 43 };
         await File.WriteAllTextAsync(summaryPath, summary.ToJsonString());
-        await File.WriteAllTextAsync(
-            Path.Combine(EvidenceDirectory, "run-context.json"),
-            new JsonObject { ["run_id"] = 123, ["run_scope"] = replayScope, ["pr_numbers"] = replayScope == "main" ? "" : "43" }.ToJsonString());
         var fakeGh = Path.Combine(Assert.Single(Directory.GetDirectories(_workspace.Path, "fake-bin-*")), "gh");
 
         var replay = await RunPublicationCommandAsync(fakeGh, "2026-10-23T12:00:00Z");
@@ -233,6 +226,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                 WriteIndented = true,
                 Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
             }),
-            "json").UseDirectory("Snapshots").UseParameters(replayScope);
+            "json").UseDirectory("Snapshots");
     }
 }

@@ -1059,9 +1059,10 @@ async function writeForceRerunSummary({
 }
 
 async function analyzePullRequestFailures({
-    github, core, owner, repo, workflowRun, eventName, dryRun, forceRerunAll, workspace, token,
+    github, core, owner, repo, workflowRun, eventName, automaticFallback = false, dryRun, forceRerunAll, workspace, token,
 }) {
-    const isWorkflowDispatch = eventName === 'workflow_dispatch';
+    // Only an explicit manual request may retry beyond the automatic attempt cap.
+    const isManualRequest = eventName === 'workflow_dispatch' && !automaticFallback;
     const maxRunAttempt = defaultMaxRunAttempt;
     const maxRetryableJobs = defaultMaxRetryableJobs;
     const { paginate, listJobsForAttempt, listAnnotations, getJobLogText } =
@@ -1083,7 +1084,7 @@ async function analyzePullRequestFailures({
         return analysis;
     }
 
-    if (!isWorkflowDispatch && !computeRerunEligibility({
+    if (!isManualRequest && !computeRerunEligibility({
             runAttempt: workflowRun.run_attempt,
             maxRunAttempt,
             forceRerunAll: true,
@@ -1324,7 +1325,7 @@ async function analyzePullRequestFailures({
 async function rerunPullRequestFailures(options) {
     const {
         github, owner, repo, retryableJobs, pullRequestNumbers = [], summary,
-        sourceRunId, sourceRunUrl, sourceRunAttempt, sourceHeadSha, eventName,
+        sourceRunId, sourceRunUrl, sourceRunAttempt, sourceHeadSha, eventName, automaticFallback = false,
         testPatternMatchedTests = [], forceRerunAll = false, log = () => {},
     } = options;
 
@@ -1385,8 +1386,9 @@ async function rerunPullRequestFailures(options) {
 
     // Retrying an obsolete PR commit can cancel its newer CI run because CI
     // shares a concurrency group across that PR. Manual dispatch may explicitly
-    // request a historical run, so only automatic retries require the current head.
-    if (eventName !== 'workflow_dispatch') {
+    // request a historical run, so only automatic retries, including the Analyze
+    // CI Failure fallback dispatch, require the current head.
+    if (eventName !== 'workflow_dispatch' || automaticFallback) {
         for (const pullRequestNumber of openPullRequestNumbers) {
             const { data: pullRequest } = await github.request('GET /repos/{owner}/{repo}/pulls/{pull_number}', {
                 owner,

@@ -47,17 +47,7 @@ internal static class DotnetFileAppProcess
             [DllImport("kernel32.dll")]
             static extern IntPtr GetStdHandle(int nStdHandle);
             """);
-        var outputDirectory = Path.Combine(directoryPath, "bin");
-        var (pending, disposable) = ProcessUtil.Run(new ProcessSpec(ResolvedExecutablePath)
-        {
-            ArgumentList = ["build", appPath, "--output", outputDirectory, "-p:PublishAot=false", "-p:UseAppHost=false"]
-        });
-        await using (disposable)
-        {
-            await pending.WaitAsync(TimeSpan.FromMinutes(2), cancellationToken);
-        }
-
-        var assemblyPath = Path.Combine(outputDirectory, "reject-input.dll");
+        var assemblyPath = await BuildAssemblyAsync(appPath, cancellationToken);
         // Launch the DLL directly: dotnet run can retain its own copy of stdin. On Unix,
         // replace stdin before starting .NET, whose runtime also duplicates standard handles.
         // /dev/null closes the original pipe but leaves a valid handle for runtime startup.
@@ -122,7 +112,17 @@ internal static class DotnetFileAppProcess
             [DllImport("kernel32.dll")]
             static extern IntPtr GetStdHandle(int nStdHandle);
             """);
-        var outputDirectory = Path.Combine(directoryPath, "bin");
+        var assemblyPath = await BuildAssemblyAsync(appPath, cancellationToken);
+        var mode = holdStandardInput ? "input" : hasStandardInput ? "output" : "output-no-input";
+        return holdStandardInput || !hasStandardInput || OperatingSystem.IsWindows()
+            ? (ResolvedExecutablePath, [assemblyPath, mode, pipeName, exitCode.ToString()])
+            // Close the pipe before .NET duplicates stdin during Unix runtime startup.
+            : ("/bin/sh", ["-c", """exec 0</dev/null; exec "$@" """, "hold-streams", ResolvedExecutablePath, assemblyPath, mode, pipeName, exitCode.ToString()]);
+    }
+
+    public static async Task<string> BuildAssemblyAsync(string appPath, CancellationToken cancellationToken)
+    {
+        var outputDirectory = Path.Combine(Path.GetDirectoryName(appPath)!, "bin");
         var (pending, disposable) = ProcessUtil.Run(new ProcessSpec(ResolvedExecutablePath)
         {
             ArgumentList = ["build", appPath, "--output", outputDirectory, "-p:PublishAot=false", "-p:UseAppHost=false"]
@@ -132,12 +132,7 @@ internal static class DotnetFileAppProcess
             await pending.WaitAsync(TimeSpan.FromMinutes(2), cancellationToken);
         }
 
-        var assemblyPath = Path.Combine(outputDirectory, "hold-streams.dll");
-        var mode = holdStandardInput ? "input" : hasStandardInput ? "output" : "output-no-input";
-        return holdStandardInput || !hasStandardInput || OperatingSystem.IsWindows()
-            ? (ResolvedExecutablePath, [assemblyPath, mode, pipeName, exitCode.ToString()])
-            // Close the pipe before .NET duplicates stdin during Unix runtime startup.
-            : ("/bin/sh", ["-c", """exec 0</dev/null; exec "$@" """, "hold-streams", ResolvedExecutablePath, assemblyPath, mode, pipeName, exitCode.ToString()]);
+        return Path.Combine(outputDirectory, Path.GetFileNameWithoutExtension(appPath) + ".dll");
     }
 
     public static ProcessCommandSpec CreateProcessCommandSpec(

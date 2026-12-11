@@ -30,9 +30,8 @@ steps:
 
       # Manifests are generated for every channel. The artifact is a CI-only
       # build output consumed by dogfooders via 'winget install --manifest <path>'.
-      # Public WinGet publishing is gated separately by publish-winget.yml in the
-      # release-publish pipeline, which downloads 'winget-manifests-stable' by
-      # name — so prerelease artifacts can never reach the public catalog.
+      # The release-publish pipeline downloads 'winget-manifests-stable' by name,
+      # so prerelease artifacts cannot reach the public catalog.
       $isPrereleaseInStablePackage = $channel -ne 'stable'
       $templateDir = 'microsoft.aspire'
       $artifactName = "winget-manifests-$channel"

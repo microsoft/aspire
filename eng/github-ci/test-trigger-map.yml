@@ -577,9 +577,10 @@ path_rules:
   - paths:
       - tools/AnalyzeCiFailure/**
       - .github/workflows/analyze-ci-failure*
+      - .github/workflows/auto-rerun/common.js
       - eng/test-retry-patterns.json
     targets: [test:AnalyzeCiFailure.Tests]
-    reason: analyzer commands, sparse-build fixtures, workflow examples and adapters
+    reason: analyzer commands, sparse-build fixtures, workflow examples and adapters, and the shared retry cap
 
   # --- Infrastructure.Tests-only inputs ----------------------------------------------------
   # Keep inputs grouped by their current coverage so test ownership and obsolete checks are visible.
@@ -600,9 +601,12 @@ path_rules:
       - .github/actionlint.yaml
       - .github/actionlint-version.json
       - eng/pipelines/**
+      - eng/scripts/create-specialized-test-results-bundle.ps1
+      - eng/scripts/write-test-artifact-metadata.ps1
       - eng/Signing.props
       - eng/Publishing.props
       # Script behavior and packaging fixtures.
+      - eng/scripts/ci-resource-monitor.ps1
       - eng/scripts/cli-starter-validation.ps1
       - eng/scripts/download-native-archives.ps1
       - eng/scripts/stage-native-cli-tool-packages.ps1

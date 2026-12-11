@@ -273,6 +273,27 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     internal const string FooterStatusSectionName = "resource-footer-status";
 
     /// <summary>
+    /// The name of the section where a page renders its own title, such as breadcrumbs, in place of the resource
+    /// title on desktop. The layout only renders it while a page has called <see cref="SetHasPageHeaderTitle"/>.
+    /// </summary>
+    internal const string PageHeaderTitleSectionName = "resource-page-header-title";
+
+    private bool _hasPageHeaderTitle;
+
+    /// <summary>
+    /// Sets whether the current page fills <see cref="PageHeaderTitleSectionName"/>. A section outlet can't report
+    /// whether it has content, so the page tells the layout to show its title instead of the resource title.
+    /// </summary>
+    internal void SetHasPageHeaderTitle(bool value)
+    {
+        if (!_isDisposed && _hasPageHeaderTitle != value)
+        {
+            _hasPageHeaderTitle = value;
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>
     /// Gets the app model resource that matches <see cref="SelectedResourceName"/>, if any.
     /// </summary>
     internal ResourceViewModel? SelectedResource { get; private set; }

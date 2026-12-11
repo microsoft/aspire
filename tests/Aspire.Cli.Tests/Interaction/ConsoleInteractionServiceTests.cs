@@ -4,6 +4,7 @@
 using Microsoft.AspNetCore.InternalTesting;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Configuration;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Packaging;
 using Aspire.Cli.Resources;
@@ -36,11 +37,11 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
     private static CliExecutionContext CreateExecutionContext(bool debugMode = false, LogLevel? consoleLogLevel = null, string? logFilePath = null) =>
         new(new DirectoryInfo("."), new DirectoryInfo("."), new DirectoryInfo("."), s_runtimeDirectory, s_logsDirectory, logFilePath ?? "test.log", identityChannel: "local", debugMode: debugMode, consoleLogLevel: consoleLogLevel);
 
-    private static ConsoleInteractionService CreateInteractionService(IAnsiConsole console, CliExecutionContext? executionContext = null, ICliHostEnvironment? hostEnvironment = null, ILoggerFactory? loggerFactory = null)
+    private static ConsoleInteractionService CreateInteractionService(IAnsiConsole console, CliExecutionContext? executionContext = null, ICliHostEnvironment? hostEnvironment = null, ILoggerFactory? loggerFactory = null, FileLoggerProvider? fileLoggerProvider = null)
     {
         executionContext ??= CreateExecutionContext();
         var consoleEnvironment = new ConsoleEnvironment(console, console, TextReader.Null);
-        return new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment ?? TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), loggerFactory ?? NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
+        return new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment ?? TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), loggerFactory ?? NullLoggerFactory.Instance, new ConsoleLogBufferContext(), fileLoggerProvider ?? FileLoggerProvider.CreateDisabled("unused.log"), TimeProvider.System);
     }
 
     [Theory]
@@ -972,6 +973,26 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         Assert.Equal(1, statusValue);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShowDynamicStatusAsync_UpdatesWithoutVerticalPadding(bool showElapsedTime)
+    {
+        var output = new StringBuilder();
+        var interactionService = CreateInteractionService(CreateSelectionConsole(output, []));
+
+        var result = await interactionService.ShowDynamicStatusAsync("Working...", update =>
+        {
+            update("Still working [1]");
+            return Task.FromResult(42);
+        }, showElapsedTime: showElapsedTime).DefaultTimeout();
+
+        Assert.Equal(42, result);
+        var rendered = output.ToString();
+        Assert.Contains("Still working [1]", rendered);
+        Assert.Single(rendered.Split('\n'));
+    }
+
     [Fact]
     public void ShowStatus_InDebugMode_DisplaysSubtleMessageInsteadOfSpinner()
     {
@@ -1194,7 +1215,9 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
             TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext(), TimeProvider.System)
+            new ConsoleLogBufferContext(),
+            FileLoggerProvider.CreateDisabled("unused.log"),
+            TimeProvider.System)
         {
             StatusTextChanged = statuses.Add
         };
@@ -1512,14 +1535,13 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
             Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
         });
         var consoleEnvironment = new ConsoleEnvironment(stdoutConsole, stderrConsole, TextReader.Null);
-        var interactionService = new ConsoleInteractionService(consoleEnvironment, CreateExecutionContext(), TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
+        var interactionService = new ConsoleInteractionService(consoleEnvironment, CreateExecutionContext(), TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), FileLoggerProvider.CreateDisabled("unused.log"), TimeProvider.System);
         ConsoleOutput? consoleOverride = useStderr ? ConsoleOutput.Error : null;
 
         interactionService.DisplayCancellationMessage(message, consoleOverride);
 
         var targetConsole = useStderr ? stderrConsole : stdoutConsole;
-        var expectedOutput = Environment.NewLine
-            + ConsoleHelpers.FormatEmojiPrefix(KnownEmojis.StopSign, targetConsole, replaceEmoji: true)
+        var expectedOutput = ConsoleHelpers.FormatEmojiPrefix(KnownEmojis.StopSign, targetConsole, replaceEmoji: true)
             + (message ?? InteractionServiceStrings.OperationCancelled)
             + Environment.NewLine;
         Assert.Equal(useStderr ? string.Empty : expectedOutput, stdoutOutput.ToString());
@@ -1546,7 +1568,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 
         var executionContext = CreateExecutionContext();
         var consoleEnvironment = new ConsoleEnvironment(stdoutConsole, stderrConsole, TextReader.Null);
-        var interactionService = new ConsoleInteractionService(consoleEnvironment, executionContext, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
+        var interactionService = new ConsoleInteractionService(consoleEnvironment, executionContext, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), FileLoggerProvider.CreateDisabled("unused.log"), TimeProvider.System);
 
         // Console defaults to Standard (stdout), but errors should still go to stderr
         interactionService.DisplayError("Something went wrong");
@@ -1575,12 +1597,52 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 
         var executionContext = CreateExecutionContext();
         var consoleEnvironment = new ConsoleEnvironment(stdoutConsole, stderrConsole, TextReader.Null);
-        var interactionService = new ConsoleInteractionService(consoleEnvironment, executionContext, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
+        var interactionService = new ConsoleInteractionService(consoleEnvironment, executionContext, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), FileLoggerProvider.CreateDisabled("unused.log"), TimeProvider.System);
 
         interactionService.DisplayMessage(KnownEmojis.Information, "Status update");
 
         Assert.Contains("Status update", stdoutOutput.ToString());
         Assert.Empty(stderrOutput.ToString());
+    }
+
+    [Fact]
+    public void DisplayError_RetainsAutomaticLogFile()
+    {
+        Assert.True(AutomaticLogFileSurvivesCleanExit(interactionService => interactionService.DisplayError("Something went wrong")));
+    }
+
+    [Fact]
+    public void DisplayWarning_RetainsAutomaticLogFile()
+    {
+        Assert.True(AutomaticLogFileSurvivesCleanExit(interactionService => interactionService.DisplayWarning("Check the configuration")));
+    }
+
+    [Fact]
+    public void DisplayMessage_DoesNotRetainAutomaticLogFile_BasedOnEmoji()
+    {
+        Assert.False(AutomaticLogFileSurvivesCleanExit(interactionService => interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, "Status update")));
+    }
+
+    private bool AutomaticLogFileSurvivesCleanExit(Action<ConsoleInteractionService> display)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logFilePath = AutomaticLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
+        var errorWriter = new TestStartupErrorWriter();
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = AnsiSupport.No,
+            ColorSystem = ColorSystemSupport.NoColors,
+            Out = new AnsiConsoleOutput(new StringWriter())
+        });
+
+        using (var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isAutomaticLog: true))
+        {
+            display(CreateInteractionService(console, fileLoggerProvider: provider));
+            Program.FinalizeCliLog(provider, discardRequested: true, CancellationToken.None);
+        }
+
+        Assert.Empty(errorWriter.MarkupLines);
+        return File.Exists(logFilePath);
     }
 
     [Fact]
@@ -2098,6 +2160,101 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 
         Assert.False(result);
         Assert.EndsWith($"{input}\n", output.ToString().Replace("\r\n", "\n", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false, false, "Enter value: ")]
+    [InlineData(true, false, "Proceed? [Y/n]: ")]
+    [InlineData(false, true, null)]
+    [InlineData(true, true, null)]
+    public async Task InlinePromptCancellation_OnlyTerminatesAnAlreadyDisplayedPrompt(bool confirm, bool cancelBeforePrompt, string? expectedPrompt)
+    {
+        var output = new StringBuilder();
+        var console = CreateInteractiveConsole(output);
+        using var cancellation = new CancellationTokenSource();
+        var interaction = CreateInteractionService(new TestAnsiConsoleWithInput(console, token =>
+        {
+            cancellation.Cancel();
+            return Task.FromCanceled<ConsoleKeyInfo?>(token);
+        }));
+
+        if (cancelBeforePrompt)
+        {
+            cancellation.Cancel();
+        }
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            if (confirm)
+            {
+                await interaction.PromptConfirmAsync("Proceed?", cancellationToken: cancellation.Token);
+            }
+            else
+            {
+                await interaction.PromptForStringAsync("Enter value:", cancellationToken: cancellation.Token);
+            }
+        });
+        interaction.DisplayCancellationMessage();
+
+        var prefix = ConsoleHelpers.FormatEmojiPrefix(KnownEmojis.StopSign, console, replaceEmoji: true);
+        var expected = expectedPrompt is null ? "" : expectedPrompt + Environment.NewLine;
+        Assert.Equal(expected + prefix + InteractionServiceStrings.OperationCancelled + Environment.NewLine, output.ToString());
+    }
+
+    [Theory]
+    [InlineData("single", false)]
+    [InlineData("grouped", false)]
+    [InlineData("multiple", false)]
+    [InlineData("single", true)]
+    [InlineData("grouped", true)]
+    [InlineData("multiple", true)]
+    public async Task SelectionPromptCancellation_OnlyTerminatesAnAlreadyDisplayedPrompt(string selectionKind, bool cancelBeforePrompt)
+    {
+        var output = new StringBuilder();
+        var console = CreateSelectionConsole(output);
+        using var cancellation = new CancellationTokenSource();
+        var interaction = CreateInteractionService(new TestAnsiConsoleWithInput(console, token =>
+        {
+            cancellation.Cancel();
+            return Task.FromCanceled<ConsoleKeyInfo?>(token);
+        }));
+
+        interaction.DisplayCancellationMessage();
+        var cancellationLine = output.ToString();
+        output.Clear();
+
+        if (cancelBeforePrompt)
+        {
+            cancellation.Cancel();
+        }
+
+        const string promptText = "Pick from the list:";
+        string[] choices = ["first", "second"];
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => selectionKind switch
+        {
+            "single" => interaction.PromptForSelectionAsync(promptText, choices, c => c, cancellationToken: cancellation.Token),
+            "grouped" => interaction.PromptForSelectionAsync(promptText, choices, c => c,
+                _ => new SelectionChoiceGroup("group", "Choices"), c => c, cancellationToken: cancellation.Token),
+            "multiple" => interaction.PromptForSelectionsAsync(promptText, choices, c => c, cancellationToken: cancellation.Token),
+            _ => throw new ArgumentOutOfRangeException(nameof(selectionKind))
+        });
+        interaction.DisplayCancellationMessage();
+
+        var rendered = output.ToString();
+        if (cancelBeforePrompt)
+        {
+            Assert.Equal(cancellationLine, rendered);
+        }
+        else
+        {
+            Assert.Contains(promptText, rendered, StringComparison.Ordinal);
+            // Ignore ANSI cursor and style sequences (e.g. ESC[?25h) when checking line breaks.
+            const string ansiSequence = @"\x1b\[[0-?]*[ -/]*[@-~]";
+            var lines = Regex.Replace(rendered, ansiSequence, "").Split(Environment.NewLine);
+            Assert.EndsWith(")", lines[^3].TrimEnd(), StringComparison.Ordinal);
+            Assert.Equal(Regex.Replace(cancellationLine, ansiSequence, "").TrimEnd('\r', '\n'), lines[^2]);
+            Assert.Empty(lines[^1]);
+        }
     }
 
     [Fact]
@@ -2748,6 +2905,9 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
     }
 
     private static IAnsiConsole CreateSelectionConsole(StringBuilder output, IEnumerable<ConsoleKeyInfo> keys)
+        => new TestAnsiConsoleWithInput(CreateSelectionConsole(output), keys);
+
+    private static IAnsiConsole CreateSelectionConsole(StringBuilder output)
     {
         var console = AnsiConsole.Create(new AnsiConsoleSettings
         {
@@ -2759,7 +2919,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         });
         console.Profile.Width = 100;
         console.Profile.Height = 40;
-        return new TestAnsiConsoleWithInput(console, keys);
+        return console;
     }
 
     private static CallbackTemplate CreateSearchableTemplate(string id, string? description) =>
@@ -2769,6 +2929,9 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         };
 
     private static IAnsiConsole CreateInteractiveConsoleWithInput(StringBuilder output, string input)
+        => new TestAnsiConsoleWithInput(CreateInteractiveConsole(output), new StringReader(input));
+
+    private static IAnsiConsole CreateInteractiveConsole(StringBuilder output)
     {
         var settings = new AnsiConsoleSettings
         {
@@ -2776,9 +2939,10 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
             ColorSystem = ColorSystemSupport.NoColors,
             Interactive = InteractionSupport.Yes,
             Out = new AnsiConsoleOutput(new StringWriter(output)),
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
         };
         var console = AnsiConsole.Create(settings);
         console.Profile.Width = int.MaxValue;
-        return new TestAnsiConsoleWithInput(console, new StringReader(input));
+        return console;
     }
 }

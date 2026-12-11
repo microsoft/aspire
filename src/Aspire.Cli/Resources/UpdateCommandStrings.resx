@@ -274,9 +274,9 @@
   <data name="MigrationApplyFailedWarning" xml:space="preserve">
     <value>The project packages were updated, but applying migrations failed. Run 'aspire update --migrate' again to retry.</value>
   </data>
-  <data name="RepositoryToolUpdateFormat" xml:space="preserve">
-    <value>{0}: [bold yellow]{1}[/] [bold green]{2}[/] to [bold green]{3}[/]</value>
-    <comment>{0} = manifest path, {1} = package ID, {2} = current version, {3} = new version. Values are markup-escaped.</comment>
+  <data name="RepositoryToolVersionChangeFormat" xml:space="preserve">
+    <value>{0}: {1} {2} to {3}</value>
+    <comment>{0} = manifest path, {1} = package ID, {2} = current version, {3} = new version.</comment>
   </data>
   <data name="RepositoryToolsUpToDate" xml:space="preserve">
     <value>Repository Aspire CLI references are up to date.</value>
@@ -287,11 +287,13 @@
   <data name="RepositoryToolsUpdated" xml:space="preserve">
     <value>Repository Aspire CLI references updated. The running CLI was not replaced.</value>
   </data>
-  <data name="RestoreRepositoryDotNetTool" xml:space="preserve">
-    <value>Run 'dotnet tool restore' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</value>
+  <data name="RestoreRepositoryDotNetToolFormat" xml:space="preserve">
+    <value>Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</value>
+    <comment>{0} = the invariant command "dotnet tool restore".</comment>
   </data>
-  <data name="RestoreRepositoryNpmTool" xml:space="preserve">
-    <value>Lockfiles were not changed. Run your package manager's install command (for example, 'npm install') to refresh the lockfile and use the updated npm tool.</value>
+  <data name="RestoreRepositoryNpmToolFormat" xml:space="preserve">
+    <value>Lockfiles were not changed. Run your package manager's install command (for example, '{0}') to refresh the lockfile and use the updated npm tool.</value>
+    <comment>{0} = the invariant command "npm install".</comment>
   </data>
   <data name="UnsupportedToolVersionFormat" xml:space="preserve">
     <value>Skipping the Aspire CLI reference in '{0}': '{1}' is not an exact version or a simple ^/~ version range.</value>

@@ -35,3 +35,18 @@ td:is(:hover, :focus-visible, :has(:focus-visible)) > .container > .button-conta
     opacity: 1; /* safari has a bug where hover is not always called on an invisible element, so we use opacity instead */
     width: auto;
 }
+
+/* Row actions are neutral like other icon-only actions; brand color is reserved for links and primary actions. */
+::deep .grid-value-visualizer-button,
+::deep .grid-value-visualizer-button::part(control),
+::deep .grid-value-mask-button,
+::deep .grid-value-mask-button::part(control) {
+    color: var(--colorNeutralForeground2);
+}
+
+::deep .grid-value-visualizer-button:is(:hover, :focus-visible),
+::deep .grid-value-visualizer-button:is(:hover, :focus-visible)::part(control),
+::deep .grid-value-mask-button:is(:hover, :focus-visible),
+::deep .grid-value-mask-button:is(:hover, :focus-visible)::part(control) {
+    color: var(--colorNeutralForeground1);
+}

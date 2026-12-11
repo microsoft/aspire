@@ -106,6 +106,60 @@ public class OverviewLayoutTests(ResourcesTests.ResourcesDashboardServerFixture 
         });
     }
 
+    [Theory]
+    [InlineData(390, 844, "Light")]
+    [InlineData(390, 844, "Dark")]
+    [InlineData(768, 1024, "Light")]
+    [InlineData(768, 1024, "Dark")]
+    [InlineData(1440, 900, "Light")]
+    [InlineData(1440, 900, "Dark")]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task PanelsChoice_PersistsAcrossReloadWithKeyboard(int width, int height, string theme)
+    {
+        await RunTestAsync(async page =>
+        {
+            var errors = new ConcurrentQueue<string>();
+            page.PageError += (_, error) => errors.Enqueue(error);
+            page.Console += (_, message) =>
+            {
+                if (message.Type == "error")
+                {
+                    errors.Enqueue(message.Text);
+                }
+            };
+            await page.SetViewportSizeAsync(width, height);
+            await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
+            await page.Context.AddCookiesAsync([new Cookie { Name = "currentTheme", Value = theme, Url = DashboardServerFixture.DashboardApp.FrontendSingleEndPointAccessor().GetResolvedAddress() }]);
+            await page.GotoAsync("/resources/TestResource");
+            await Assertions.Expect(page.Locator(".overview-grid")).ToBeVisibleAsync();
+            var panels = page.GetByRole(AriaRole.Group, new() { Name = ResourceStrings.ResourceOverviewPanelsLabel, Exact = true });
+            var hideEmpty = panels.GetByRole(AriaRole.Button, new() { Name = ResourceStrings.ResourceOverviewHideEmptyPanels, Exact = true });
+            var showAll = panels.GetByRole(AriaRole.Button, new() { Name = ResourceStrings.ResourceOverviewShowAllPanels, Exact = true });
+            var hiddenCards = page.Locator(".overview-grid section.overview-card[hidden]");
+            await Assertions.Expect(hideEmpty).ToHaveAttributeAsync("aria-pressed", "true");
+            await AssertFitsAsync(panels);
+
+            await showAll.FocusAsync();
+            await page.Keyboard.PressAsync("Enter");
+            await Assertions.Expect(showAll).ToHaveAttributeAsync("aria-pressed", "true");
+            await Assertions.Expect(showAll).ToBeFocusedAsync();
+            await page.WaitForFunctionAsync("key => localStorage.getItem(key) === 'false'", BrowserStorageKeys.HideEmptyPanels);
+
+            await page.ReloadAsync();
+            await Assertions.Expect(page.Locator(".overview-grid")).ToBeVisibleAsync();
+            await Assertions.Expect(showAll).ToHaveAttributeAsync("aria-pressed", "true");
+            await Assertions.Expect(hideEmpty).ToHaveAttributeAsync("aria-pressed", "false");
+            await Assertions.Expect(hiddenCards).ToHaveCountAsync(0);
+            await AssertFitsAsync(panels);
+
+            await hideEmpty.FocusAsync();
+            await page.Keyboard.PressAsync("Space");
+            await Assertions.Expect(hideEmpty).ToHaveAttributeAsync("aria-pressed", "true");
+            await page.WaitForFunctionAsync("key => localStorage.getItem(key) === 'true'", BrowserStorageKeys.HideEmptyPanels);
+            Assert.Empty(errors);
+        });
+    }
+
     private static async Task AssertFitsAsync(ILocator control)
     {
         var fits = await control.EvaluateAsync<bool>("el => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && el.scrollWidth <= el.clientWidth + 1; }");

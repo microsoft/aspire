@@ -10,6 +10,7 @@ using Aspire.Cli.Utils;
 using Aspire.Cli.Commands;
 using RootCommand = Aspire.Cli.Commands.RootCommand;
 using Aspire.Cli.Configuration;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.NuGet;
 using Aspire.Cli.Packaging;
@@ -3264,7 +3265,9 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
                     sp.GetRequiredService<ICliHostEnvironment>(),
                     sp.GetRequiredService<IProcessPathProvider>(),
                     NullLoggerFactory.Instance,
-                    sp.GetRequiredService<ConsoleLogBufferContext>(), TimeProvider.System);
+                    sp.GetRequiredService<ConsoleLogBufferContext>(),
+                    sp.GetRequiredService<FileLoggerProvider>(),
+                    TimeProvider.System);
 
                 return new ExtensionInteractionService(
                     consoleInteractionService,

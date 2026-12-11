@@ -170,7 +170,7 @@
          @ref="_layoutElement">
         @* A single header keeps section subscriptions stable across viewport changes. A narrow layout has no tab
            strip: its views are listed in the main navigation menu (see GetMobileNavMenuEntries). *@
-        <header class="resource-header resource-context-header">
+        <header class="@(isDesktop && _hasPageHeaderTitle ? "resource-header resource-context-header resource-header-page-title" : "resource-header resource-context-header")">
             @if (isDesktop)
             {
                 <StableSectionContent SectionName="@MainLayout.HeaderContextSectionName">
@@ -179,7 +179,14 @@
             }
             @if (!_isPaneFullCanvas && (isDesktop || !_isDrawerOpen))
             {
-                RenderHeaderRow(__builder, isDesktop);
+                if (isDesktop && _hasPageHeaderTitle)
+                {
+                    RenderPageHeaderTitleRow(__builder);
+                }
+                else
+                {
+                    RenderHeaderRow(__builder, isDesktop);
+                }
                 <div class="resource-header-controls">
                     <div class="resource-header-actions">
                         <SectionOutlet SectionName="@HeaderActionsSectionName" />
@@ -626,19 +633,36 @@
         }
     }
 
+    private void RenderPaneToggleButton(RenderTreeBuilder __builder)
+    {
+    <FluentButton Class="resource-pane-toggle-button"
+                  Appearance="ButtonAppearance.Default"
+                  IconOnly="true"
+                  IconStart="@(_isPaneCollapsed && !_isPaneFullCanvas ? new Icons.Regular.Size20.PanelLeftExpand() : new Icons.Regular.Size20.PanelLeftContract())"
+                  OnClick="TogglePaneCollapsedAsync"
+                  data-tooltip="@Loc[_isPaneCollapsed && !_isPaneFullCanvas ? nameof(Dashboard.Resources.Layout.ResourcePaneExpand) : nameof(Dashboard.Resources.Layout.ResourcePaneCollapse)]"
+                  aria-label="@Loc[_isPaneCollapsed && !_isPaneFullCanvas ? nameof(Dashboard.Resources.Layout.ResourcePaneExpand) : nameof(Dashboard.Resources.Layout.ResourcePaneCollapse)]"
+                  aria-expanded="@((!_isPaneCollapsed || _isPaneFullCanvas).ToString().ToLowerInvariant())" />
+    }
+
+    // A page title, such as the trace detail breadcrumbs, replaces the resource icon and title. The pane toggle stays so
+    // the resource list can still be shown.
+    private void RenderPageHeaderTitleRow(RenderTreeBuilder __builder)
+    {
+    <div class="resource-header-row">
+        @{ RenderPaneToggleButton(__builder); }
+        <div class="resource-header-text">
+            <SectionOutlet SectionName="@PageHeaderTitleSectionName" />
+        </div>
+    </div>
+    }
+
     private void RenderHeaderRow(RenderTreeBuilder __builder, bool isDesktop)
     {
     <div class="resource-header-row">
         @if (isDesktop)
         {
-            <FluentButton Class="resource-pane-toggle-button"
-                          Appearance="ButtonAppearance.Default"
-                          IconOnly="true"
-                          IconStart="@(_isPaneCollapsed && !_isPaneFullCanvas ? new Icons.Regular.Size20.PanelLeftExpand() : new Icons.Regular.Size20.PanelLeftContract())"
-                          OnClick="TogglePaneCollapsedAsync"
-                          data-tooltip="@Loc[_isPaneCollapsed && !_isPaneFullCanvas ? nameof(Dashboard.Resources.Layout.ResourcePaneExpand) : nameof(Dashboard.Resources.Layout.ResourcePaneCollapse)]"
-                          aria-label="@Loc[_isPaneCollapsed && !_isPaneFullCanvas ? nameof(Dashboard.Resources.Layout.ResourcePaneExpand) : nameof(Dashboard.Resources.Layout.ResourcePaneCollapse)]"
-                          aria-expanded="@((!_isPaneCollapsed || _isPaneFullCanvas).ToString().ToLowerInvariant())" />
+            RenderPaneToggleButton(__builder);
         }
         @if (!isDesktop || !_isPaneCollapsed)
         {
