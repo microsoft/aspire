@@ -2048,8 +2048,10 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.Contains("after 0 seconds", exception.Message);
     }
 
-    [Fact]
-    public async Task RunAsync_SliceRejectsUnsupportedHostingBeforePreparingServer()
+    [Theory]
+    [InlineData("catalog", null, "--slice")]
+    [InlineData(null, "catalog", "--slice-tag")]
+    public async Task RunAsync_SliceRejectsUnsupportedHostingBeforePreparingServer(string? slice, string? sliceTag, string option)
     {
         var directory = _workspace.WorkspaceRoot;
         var appHostPath = Path.Combine(directory.FullName, "apphost.mts");
@@ -2070,14 +2072,15 @@ public class GuestAppHostProjectTests : IDisposable
         var exitCode = await project.RunAsync(new AppHostProjectContext
         {
             AppHostFile = new FileInfo(appHostPath),
-            Slice = "catalog",
+            Slice = slice,
+            SliceTag = sliceTag,
             WorkingDirectory = directory,
             BuildCompletionSource = buildCompletion
         }, TestContext.Current.CancellationToken);
 
         Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
         Assert.False(await buildCompletion.Task.DefaultTimeout());
-        Assert.Equal(string.Format(CultureInfo.CurrentCulture, ErrorStrings.AppHostIncompatibleWithCli, "--slice"),
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, ErrorStrings.AppHostIncompatibleWithCli, option),
             Assert.Single(interactionService.DisplayedErrors));
     }
 
