@@ -136,6 +136,8 @@ Output drain uses an idle budget: progressing output resets the clock. A throwin
 
 The npm CLI update lookup uses `OwnedTree`, limits captured stdout before splitting it into lines, and drains stderr without decoding or logging it. It rejects partial or oversized stdout rather than parsing a potentially valid-looking prefix.
 
+Local Git discovery limits post-exit output drain waits, including retries for a backlogged thread pool, without imposing a deadline on Git itself. A starved pool can delay return, but the drain does not get a fresh budget once it can run again. Only stdout that reached EOF is used for discovery; incomplete stdout falls back to filesystem scanning, while an open stderr pipe does not discard complete stdout.
+
 The guardian starts before normal application logging is initialized. `ProcessSupervisorLogger` writes single-line JSON records to inherited stderr with a reserved prefix, original severity, supervisor PID, and escaped exception text. It flushes synchronously because Unix group cleanup terminates the guardian itself.
 
 The owner forwards valid records through `ILogger`. Startup and successful completion are informational; nonzero runtime completion and owner death are warnings; supervisor failures are errors. Ordinary runtime stderr remains separate. Malformed prefixed records produce a warning and preserve the original stderr line. These records are intentional diagnostic transport, not unstructured debugging console output.

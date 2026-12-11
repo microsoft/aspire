@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics;
+using System.Globalization;
+using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Utils;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -12,6 +14,67 @@ namespace Aspire.Cli.Tests.Utils;
 [Collection(ThreadPoolBacklogCollection.Name)]
 public class ProcessCaptureRunnerTests(ITestOutputHelper outputHelper)
 {
+    [Fact]
+    [PlatformSpecific(TestPlatforms.Linux | TestPlatforms.OSX)]
+    public async Task RunAsync_UnboundedProcessWithRetainedPipeDoesNotRetryPastDrainDeadline()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var backlog = new ThreadPoolBacklog(stall: TimeSpan.FromSeconds(8));
+        var pidPath = Path.Combine(workspace.Path, "pipe-holder.pid");
+        var script = ProcessTestHelpers.CreateScript(workspace.WorkspaceRoot, "hold-stdout", """
+            /bin/sleep 60 &
+            printf '%s\n' "$!" > pipe-holder.pid
+            exit 0
+            """, "");
+        var startInfo = new ProcessStartInfo(script)
+        {
+            WorkingDirectory = workspace.Path,
+            RedirectStandardOutput = true,
+        };
+        var probes = 0;
+        var logger = new DrainLogger(
+            onDrainStart: () => { },
+            onProbingBacklog: () =>
+            {
+                if (Interlocked.Increment(ref probes) == 1)
+                {
+                    // Delay the first probe past the entire drain budget. Once the pool
+                    // can run again, the retained pipe must not buy another drain window.
+                    backlog.Start(CancellationToken.None);
+                }
+            },
+            onPoolResponsive: () => { },
+            onDrainInterrupted: () => { });
+
+        try
+        {
+            var result = await ProcessCaptureRunner.RunAsync(
+                startInfo,
+                Timeout.InfiniteTimeSpan,
+                static async (process, cancellationToken) =>
+                {
+                    using var stdout = process.StandardOutput;
+                    return await stdout.ReadToEndAsync(cancellationToken);
+                },
+                static () => "",
+                logger,
+                TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+            var pid = int.Parse(File.ReadAllText(pidPath), CultureInfo.InvariantCulture);
+            Assert.False(ProcessTestHelpers.IsProcessExited(pid));
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal(ProcessCaptureFailureKind.OutputDrainTimedOut, result.FailureKind);
+            Assert.Equal(1, probes);
+        }
+        finally
+        {
+            if (File.Exists(pidPath) && int.TryParse(File.ReadAllText(pidPath), CultureInfo.InvariantCulture, out var pid))
+            {
+                ProcessTestHelpers.TryKillProcess(pid);
+            }
+        }
+    }
+
     [Fact]
     public async Task RunAsync_ThreadPoolBacklogAfterExitDoesNotDiscardCompletedCapture()
     {
