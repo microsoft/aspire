@@ -198,6 +198,17 @@ internal interface IAppHostProject
     bool SupportsLaunchProfiles { get; }
 
     /// <summary>
+    /// Gets an error when the AppHost cannot run with the launch profile it would use: the one named
+    /// <paramref name="launchProfile"/>, or, when none is named, one the AppHost takes from its environment,
+    /// such as an inherited <c>DOTNET_LAUNCH_PROFILE</c>. Commands call this before they stop a running
+    /// instance, so a bad name leaves that instance running.
+    /// </summary>
+    /// <param name="appHostFile">The AppHost file.</param>
+    /// <param name="launchProfile">The launch profile name passed on the command line, if any.</param>
+    /// <returns>The error to show, or <see langword="null"/> when the AppHost can run or the run itself reports a missing profile.</returns>
+    string? GetLaunchProfileError(FileInfo appHostFile, string? launchProfile);
+
+    /// <summary>
     /// Gets the file patterns to search for when detecting apphosts.
     /// Examples: ["*.csproj", "*.fsproj", "apphost.cs"] or ["apphost.ts"]
     /// </summary>

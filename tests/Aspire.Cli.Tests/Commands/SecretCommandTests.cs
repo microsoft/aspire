@@ -1025,6 +1025,7 @@ public class SecretCommandTests(ITestOutputHelper outputHelper)
         public string LanguageId => "test";
         public string DisplayName => "Test";
         public bool SupportsLaunchProfiles => false;
+        public string? GetLaunchProfileError(FileInfo appHostFile, string? launchProfile) => null;
         public string? AppHostFileName => null;
 
         public Task<bool> AddPackageAsync(AddPackageContext context, CancellationToken cancellationToken) => throw new NotSupportedException();

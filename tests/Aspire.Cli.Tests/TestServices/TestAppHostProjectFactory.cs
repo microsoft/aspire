@@ -49,6 +49,11 @@ internal sealed class TestAppHostProjectFactory : IAppHostProjectFactory
     public bool SupportsLaunchProfiles { get; set; } = true;
 
     /// <summary>
+    /// Optional callback that reports an unknown launch profile, as a guest AppHost does.
+    /// </summary>
+    public Func<FileInfo, string?, string?>? GetLaunchProfileErrorCallback { get; set; }
+
+    /// <summary>
     /// Optional detection patterns to advertise from the test project.
     /// </summary>
     public string[]? DetectionPatterns { get; set; }
@@ -149,6 +154,8 @@ internal sealed class TestAppHostProjectFactory : IAppHostProjectFactory
         public string LanguageId => _factory.LanguageId;
         public string DisplayName => _factory.DisplayName;
         public bool SupportsLaunchProfiles => _factory.SupportsLaunchProfiles;
+        public string? GetLaunchProfileError(FileInfo appHostFile, string? launchProfile)
+            => _factory.GetLaunchProfileErrorCallback?.Invoke(appHostFile, launchProfile);
         public string? AppHostFileName => "AppHost.csproj";
 
         public bool IsUsingProjectReferences(FileInfo appHostFile)
