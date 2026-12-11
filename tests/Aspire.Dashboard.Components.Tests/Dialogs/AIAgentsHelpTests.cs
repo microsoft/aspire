@@ -6,16 +6,22 @@ using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Tests.Shared;
 using Bunit;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Dialogs;
 
 [UseCulture("es-ES")]
-public class AIAgentsHelpTests : DashboardTestContext
+public partial class AIAgentsHelpTests : DashboardTestContext
 {
     [Fact]
     public void StandaloneHelp_ShowsRunnableCommandWithSpanishUICulture()
+    {
+        AssertSpanishStandaloneHelp<AIAgentsHelp>();
+    }
+
+    private void AssertSpanishStandaloneHelp<TComponent>() where TComponent : IComponent
     {
         FluentUISetupHelpers.SetupDialogInfrastructure(this);
         JSInterop.SetupModule("/Components/Controls/MarkdownRenderer.razor.js").SetupVoid();
@@ -30,9 +36,11 @@ public class AIAgentsHelpTests : DashboardTestContext
             Assert.True(options.Frontend.TryParseOptions(out _));
         });
 
-        var cut = Render<AIAgentsHelp>();
+        var cut = Render<TComponent>();
 
-        var command = Assert.Single(cut.FindAll(".markdown-container pre code"));
+        var markdown = cut.Find(".markdown-container");
+        Assert.Contains("Use los comandos de la CLI de Aspire para recuperar datos de telemetría directamente en el terminal:", markdown.TextContent);
+        var command = Assert.Single(markdown.QuerySelectorAll("pre code"));
         Assert.Equal("aspire otel logs --dashboard-url https://dashboard.example/login?t=test-token", command.TextContent.TrimEnd('\r', '\n'));
     }
 }

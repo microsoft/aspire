@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Model.Markdown;
 using Microsoft.AspNetCore.Components;
@@ -37,7 +38,24 @@ public partial class AIAgentsHelp
 
     private string Description => DashboardClient.IsEnabled
         ? string.Format(CultureInfo.CurrentCulture, Loc[nameof(DialogsLoc.AIAgentsDialogAppHostDescription)], AppHostLearnMoreUrl, InstallCliUrl)
-        : string.Format(CultureInfo.CurrentCulture, Loc[nameof(DialogsLoc.AIAgentsHelpStandaloneDescription)], $"aspire otel logs --dashboard-url {GetDashboardUrl()}", StandaloneLearnMoreUrl, InstallCliUrl);
+        : FormatStandaloneDescription(Loc, GetDashboardUrl());
+
+    internal static string FormatStandaloneDescription(IStringLocalizer<DialogsLoc> loc, string dashboardUrl)
+    {
+        var description = string.Format(CultureInfo.CurrentCulture, loc[nameof(DialogsLoc.AIAgentsDialogStandaloneDescription)], dashboardUrl, StandaloneLearnMoreUrl, InstallCliUrl);
+
+        // The command in the bash block must stay runnable, but translators sometimes translate it.
+        // For example, the Spanish resource renders:
+        //   ```bash
+        //   registros de aspire --dashboard-url http://localhost:18888
+        //   ```
+        // Replace only the command line so the surrounding localized prose is kept.
+        var command = $"aspire otel logs --dashboard-url {dashboardUrl}";
+        return StandaloneCommandLine().Replace(description, _ => command, count: 1);
+    }
+
+    [GeneratedRegex(@"(?<=^```bash\r?\n)[^\r\n]*(?=\r?\n```)", RegexOptions.Multiline)]
+    private static partial Regex StandaloneCommandLine();
 
     private string GetDashboardUrl()
     {
