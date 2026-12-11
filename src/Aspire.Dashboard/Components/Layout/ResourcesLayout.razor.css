@@ -129,6 +129,8 @@
     flex-direction: column;
 }
 
+/* overflow:visible keeps Fluent's focus ring from being clipped. Name ellipsis is on .resource-picker-text;
+   column overlap is prevented by the shrinkable controls track on .resource-header (#21866). */
 .resource-title:has(.resource-picker-button) {
     overflow: visible;
 }
@@ -137,6 +139,7 @@
    doesn't change shape when the resource list is collapsed or opened. */
 .resource-title ::deep .resource-picker-button {
     max-width: 100%;
+    min-width: 0;
     font: inherit;
 }
 
@@ -1076,13 +1079,29 @@
 
 .resource-header {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    /* Title sizes to its content up to max(12rem, 50%) so a long name ellipsizes instead of starving the
+       controls column, while names keep readable room and controls wrap inside the remaining 1fr track (#21866). */
+    grid-template-columns: fit-content(max(12rem, 50%)) minmax(0, 1fr);
     align-items: center;
     column-gap: var(--aspire-space-2);
     padding: 12px var(--layout-right-padding) 0 var(--layout-left-padding);
     background: var(--aspire-page-background);
-    /* Header actions condense against the full header width without moving their section outlet on resize. */
-    container-type: inline-size;
+    container: resource-header / inline-size;
+}
+
+/* A page title such as breadcrumbs carries the page's own heading, so it takes the free space and the controls size to
+   their content. The resource-name cap above would otherwise truncate the trace name to a few characters in a narrow
+   detail pane. */
+.resource-header.resource-header-page-title {
+    grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.resource-header-page-title > .resource-header-row {
+    min-width: 0;
+}
+
+.resource-header-page-title .resource-header-text {
+    min-width: 0;
 }
 
 .resource-header-row {
@@ -1130,19 +1149,14 @@
     min-width: 0;
 }
 
-.resource-header-actions {
-    display: flex;
-    flex: 0 0 auto;
-    align-items: center;
-}
-
 .resource-header-controls {
     display: flex;
     flex: 0 1 auto;
     align-items: center;
     gap: var(--aspire-space-2);
     min-width: 0;
-    margin-left: auto;
+    max-width: 100%;
+    margin-inline-start: auto;
 }
 
 /* The heading size rather than the title size: when the resource list is collapsed, a picker button takes the
@@ -1177,20 +1191,26 @@
     gap: var(--aspire-space-1);
 }
 
+.resource-tab-toolbar {
+    min-width: 0;
+    max-width: 100%;
+}
+
 .resource-tab-toolbar:empty {
     display: none;
 }
 
-/* The toolbar's controls keep their size, so when they don't fit they wrap onto another line instead of painting over
-   the tab picker. */
 .resource-tab-toolbar ::deep .main-toolbar.filter-toolbar,
 .resource-tab-toolbar ::deep .main-toolbar.filter-toolbar > .toolbar-end {
     flex-wrap: wrap;
-    justify-content: flex-end;
+    justify-content: safe flex-end;
     row-gap: var(--aspire-space-2);
 }
 
 .resource-tab-toolbar ::deep .main-toolbar.filter-toolbar {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
     padding: 0;
 }
 
@@ -1200,6 +1220,74 @@
     --aspire-dropdown-min-width: 0px;
     width: 8rem;
     min-width: 0;
+}
+
+/* The resized resource list can leave a narrow header even on a wide screen. Reflow the toolbar
+   without moving the section outlet, so its controls keep focus and state during resize. */
+@container resource-header (max-width: 56rem) {
+    .resource-header-controls:has(> .resource-tab-toolbar:not(:empty)) {
+        display: contents;
+    }
+
+    .resource-header-controls:has(> .resource-tab-toolbar:not(:empty)) > .resource-header-actions {
+        grid-area: 1 / 2;
+        justify-self: end;
+    }
+
+    .resource-header-actions:empty {
+        display: none;
+    }
+
+    .resource-header-row:has(+ .resource-header-controls > .resource-header-actions:empty + .resource-tab-toolbar:not(:empty)) {
+        grid-column: 1 / -1;
+    }
+
+    .resource-tab-toolbar {
+        grid-column: 1 / -1;
+        margin-block-start: var(--aspire-space-2);
+    }
+
+    .resource-tab-toolbar ::deep .main-toolbar.filter-toolbar > .toolbar-end {
+        flex: 0 1 auto;
+    }
+}
+
+@container resource-header (max-width: 36rem) {
+    .resource-tab-toolbar ::deep .main-toolbar.filter-toolbar {
+        align-items: flex-start;
+    }
+
+    .resource-tab-toolbar ::deep .main-toolbar.filter-toolbar > .toolbar-end {
+        flex: 1 1 12rem;
+    }
+
+    .resource-tab-toolbar ::deep .toolbar-end > .toolbar-search {
+        flex: 1 1 5rem;
+        max-width: min(100%, 240px);
+    }
+
+    .resource-tab-toolbar ::deep .toolbar-search > fluent-text-input {
+        min-width: 0;
+        width: 100%;
+    }
+
+    .resource-tab-toolbar ::deep .toolbar-labeled-control,
+    .resource-tab-toolbar ::deep .toolbar-labeled-control > .toolbar-select,
+    .resource-tab-toolbar ::deep .toolbar-labeled-control fluent-dropdown {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .resource-tab-toolbar ::deep .toolbar-labeled-control fluent-dropdown {
+        /* The Fluent control's internal minimum would otherwise overflow its host. */
+        --aspire-dropdown-min-width: min(100%, 160px);
+    }
+}
+
+@container resource-header (max-width: 23rem) {
+    .resource-tab-toolbar ::deep .main-toolbar.filter-toolbar > .toolbar-end:has(> .toolbar-search ~ .toolbar-labeled-control) {
+        flex-basis: 100%;
+    }
 }
 
 /* The tab list keeps its tabs at max-content width. Constrain it so tabs that don't fit can be measured and moved
@@ -1717,6 +1805,31 @@
     color: var(--colorBrandForegroundLink);
 }
 
+.resource-row-parameter-value ::deep .button-container {
+    display: flex;
+    align-items: center;
+}
+
+.resource-row-parameter-value ::deep .defaultHidden {
+    display: inline-flex;
+    pointer-events: none;
+}
+
+.resource-row-parameter-value:is(:hover, :has(:focus-visible)) ::deep .defaultHidden {
+    opacity: 1;
+    width: auto;
+    pointer-events: auto;
+}
+
+.resource-row-parameter-value ::deep fluent-button,
+.resource-row-parameter-value ::deep fluent-button::part(control) {
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    min-height: 28px;
+    padding: 0;
+}
+
 .resource-row-start-time > time {
     display: inline-flex;
     gap: var(--aspire-space-1);
@@ -1811,6 +1924,11 @@
 
     .resource-row-endpoints ::deep .url-container {
         grid-column: endpoint;
+    }
+
+    .resource-row-endpoints ::deep .single-url {
+        justify-self: start;
+        max-width: 100%;
     }
 }
 
@@ -2109,6 +2227,7 @@
 
 .resource-row-sidebar .resource-row-sub > .resource-row-sidebar-start {
     display: inline;
+    color: inherit;
 }
 
 .resource-row-sidebar .resource-row-sidebar-start > time {

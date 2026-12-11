@@ -18,6 +18,8 @@ internal interface IBundleService
     /// No-ops if no payload is embedded, or if the layout is already extracted and up to date.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>
+    /// <exception cref="BundleExtractionException">Preparing or extracting the bundle failed.</exception>
+    /// <exception cref="TimeoutException">The extraction lock could not be acquired in time.</exception>
     Task EnsureExtractedAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -27,6 +29,8 @@ internal interface IBundleService
     /// <param name="force">If true, re-extract even if the version matches.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The result of the extraction attempt.</returns>
+    /// <exception cref="BundleExtractionException">Preparing or extracting the bundle failed.</exception>
+    /// <exception cref="TimeoutException">The extraction lock could not be acquired in time.</exception>
     Task<BundleExtractResult> ExtractAsync(string destinationPath, bool force = false, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -35,11 +39,14 @@ internal interface IBundleService
     /// so cleanup cannot delete the selected version before the lease protects it.
     /// Callers that start bundle-owned processes should use this method and keep the returned lease alive
     /// until the child process has exited or acquired its own lease.
+    /// Package-owned Nix layouts are returned without a lease or runtime extraction.
     /// </summary>
     /// <param name="holderKind">Diagnostic category for the lease holder.</param>
     /// <param name="commandName">Optional command name for diagnostics.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The leased layout, or <see langword="null"/> if no layout is found.</returns>
+    /// <exception cref="BundleExtractionException">Preparing or extracting the bundle failed.</exception>
+    /// <exception cref="TimeoutException">The extraction lock could not be acquired in time.</exception>
     Task<BundleLayoutLease?> EnsureExtractedAndAcquireLayoutAsync(string holderKind, string? commandName = null, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -54,12 +61,14 @@ internal interface IBundleService
     /// <item><description>Packager-managed sources (<c>source=winget</c> /
     /// <c>source=brew</c> / <c>source=dotnet-tool</c>): the directory containing the
     /// binary (symlinks resolved first).</description></item>
+    /// <item><description>Nix: <see langword="null"/>; the package owns extraction
+    /// and its immutable layout must not be modified at runtime.</description></item>
     /// <item><description>No sidecar / unmanaged installs: the default Aspire home
     /// directory (<c>ASPIRE_HOME</c> when set, otherwise <c>~/.aspire</c>).</description></item>
     /// </list>
     /// </summary>
     /// <param name="processPath">An absolute path to the CLI binary.</param>
-    /// <returns>The extraction directory, or <see langword="null"/> if it cannot be determined.</returns>
+    /// <returns>The extraction directory, or <see langword="null"/> if extraction is package-owned or the directory cannot be determined.</returns>
     string? GetDefaultExtractDir(string processPath);
 }
 
@@ -75,8 +84,5 @@ internal enum BundleExtractResult
     AlreadyUpToDate,
 
     /// <summary>Extraction completed successfully.</summary>
-    Extracted,
-
-    /// <summary>Extraction completed but layout validation failed.</summary>
-    ExtractionFailed
+    Extracted
 }

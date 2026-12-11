@@ -782,6 +782,7 @@ public class AzureVirtualNetworkExtensionsTests(ITestOutputHelper testOutputHelp
         Assert.Equal("AppService", AzureServiceTags.AppService);
         Assert.Equal("AzureActiveDirectory", AzureServiceTags.AzureActiveDirectory);
         Assert.Equal("AzureMonitor", AzureServiceTags.AzureMonitor);
+        Assert.Equal("AzureResourceManager", AzureServiceTags.AzureResourceManager);
         Assert.Equal("GatewayManager", AzureServiceTags.GatewayManager);
     }
 

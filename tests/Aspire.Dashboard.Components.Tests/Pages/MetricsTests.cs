@@ -26,6 +26,7 @@ using Aspire.Tests.Shared.Telemetry;
 using Bunit;
 using Google.Protobuf.Collections;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
@@ -2224,6 +2225,59 @@ public partial class MetricsTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task Metrics_DisposedDuringSplitterImport_DoesNotRegisterDetachedElement()
+    {
+        MetricsSetupHelpers.SetupMetricsPage(this);
+        await Services.GetRequiredService<SqliteTelemetryRepository>().AddMetricsAsync(new(),
+            [new ResourceMetrics
+            {
+                Resource = CreateResource("TestApp"),
+                ScopeMetrics =
+                {
+                    new ScopeMetrics
+                    {
+                        Scope = CreateScope(name: "test-meter"),
+                        Metrics = { CreateSumMetric(metricName: "test-instrument", startTime: s_testTime.AddMinutes(1)) }
+                    }
+                }
+            }]);
+        var import = TestJSObjectReference.SetupImport(this, "/Components/Pages/Metrics.razor.js");
+        var module = new TestJSObjectReference();
+        var cut = Render<Metrics>(builder => builder
+            .Add(c => c.ResourceName, "TestApp")
+            .AddCascadingValue(new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false)));
+        cut.WaitForAssertion(() => Assert.NotEmpty(import.Invocations));
+
+        await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask());
+        import.SetResult(module);
+
+        cut.WaitForAssertion(() => Assert.Equal(1, module.DisposeCount));
+        await cut.InvokeAsync(() => cut.Instance.SetMetricGroupsPaneSizeAsync(50));
+        Assert.Empty(module.Invocations);
+        Assert.False(Renderer.UnhandledException.IsCompleted);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MeterOverview_ImportFailureWhileActive_IsNotSuppressed(bool disconnected)
+    {
+        MetricsSetupHelpers.SetupMetricsPage(this);
+        var import = TestJSObjectReference.SetupImport(this, "/Components/Controls/Chart/MeterOverview.razor.js");
+        Render<MeterOverview>(builder => builder
+            .Add(c => c.Instruments, [])
+            .Add(c => c.Duration, TimeSpan.FromMinutes(5))
+            .Add(c => c.ShowMeterName, false)
+            .Add(c => c.GetInstrumentUrl, instrument => $"/metrics/{instrument.Name}"));
+        Exception failure = disconnected
+            ? new JSDisconnectedException("Metric observer import disconnected.")
+            : new JSException("Metric observer import failed.");
+        import.SetException(failure);
+
+        Assert.Same(failure, await Renderer.UnhandledException.DefaultTimeout());
+    }
+
+    [Fact]
     public async Task MeterOverview_VisibleCardsReported_RefreshesOnlyVisibleCardsUntilOthersAreShown()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -2318,10 +2372,14 @@ public partial class MetricsTests : DashboardTestContext
             builder.Add(c => c.GetInstrumentUrl, instrument => $"/metrics/{instrument.Name}");
         });
         cut.WaitForAssertion(() => Assert.Single(import.Invocations));
+        var overview = cut.Instance;
 
         await DisposeOnRendererDispatcherAsync(DisposeComponentsAsync);
         import.SetResult(module);
         await Renderer.Dispatcher.InvokeAsync(() => { });
+
+        // A visibility report already queued by the browser can still reach the removed overview.
+        await Renderer.Dispatcher.InvokeAsync(() => overview.OnVisibleCardsChanged([]));
 
         // The module that arrived after disposal is released, and the removed cards aren't observed. In the browser, the
         // removed container reached observeCards as null, and the error it raised ended the circuit.
@@ -2514,6 +2572,13 @@ public partial class MetricsTests : DashboardTestContext
     public async Task InstrumentChart_OnlyShowsPinButtonInTitleAndCanReturnViaGroupPicker()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
+        // Freeze the chart's background tick. With the real clock, a tick 200ms after the chart is
+        // created starts its own fetch; if that happens while the chart's initial fetch is still running
+        // (slow SQLite under CI load), the initial fetch is discarded as stale and the chart renders
+        // without an instrument. The tick then publishes the instrument without re-rendering, because
+        // only a change in dimension filters triggers a render from the tick, so the title never appears.
+        // This test only needs the initial fetch, so a clock that never advances makes it deterministic.
+        Services.AddSingleton<TimeProvider>(new FakeTimeProvider(DateTimeOffset.UtcNow));
         await Services.GetRequiredService<MetricPinStore>().SetPinnedAsync(new OtlpInstrumentKey("test-meter2", "queue.length"), ["TestApp"], pinned: true);
         await AddTwoMetersAsync();
 

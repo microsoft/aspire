@@ -374,7 +374,7 @@
       </trans-unit>
       <trans-unit id="ResourcePaneChildResources">
         <source>Child resources</source>
-        <target state="new">Child resources</target>
+        <target state="translated">子资源</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneClose">
@@ -424,7 +424,7 @@
       </trans-unit>
       <trans-unit id="ResourcePaneGrouping">
         <source>Group by</source>
-        <target state="needs-review-translation">组资源</target>
+        <target state="translated">分组依据</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneGroupingNone">
@@ -562,14 +562,14 @@
         <target state="translated">展开或折叠 {0}</target>
         <note>{0} is the group name</note>
       </trans-unit>
-      <trans-unit id="ResourcePaneTelemetryOnly">
+      <trans-unit id="ResourcePaneTelemetryOnlyGroup">
         <source>Telemetry sources</source>
         <target state="translated">遥测源</target>
         <note />
       </trans-unit>
-      <trans-unit id="ResourcePaneTelemetryOnlyGroup">
-        <source>Telemetry sources</source>
-        <target state="translated">遥测源</target>
+      <trans-unit id="ResourcePaneTelemetrySourceNoConsoleLogs">
+        <source>Telemetry sources do not produce console logs.</source>
+        <target state="translated">遥测源不会生成控制台日志。</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourcePaneUntaggedGroup">

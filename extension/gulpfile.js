@@ -3,6 +3,7 @@ const gulp = require('gulp');
 const path = require('path');
 const fs = require('fs');
 const { getL10nXlf, getL10nFilesFromXlf } = require('@vscode/l10n-dev');
+const { syncLocaleXlf } = require('./scripts/sync-locale-xlf.cjs');
 
 /*
 Language Set Docs:
@@ -10,76 +11,38 @@ https://ceapex.visualstudio.com/CEINTL/_git/SoftwareLocalization?path=/src/OneBr
 <!--Visual Studio languages set -->
 <VS_Main_Languages>cs;de;es;fr;it;ja;ko;pl;pt-BR;ru;tr;zh-Hans;zh-Hant</VS_Main_Languages>
 */
-const languages = [
-	{ folderName: 'cs', id: 'cs' },
-	{ folderName: 'de', id: 'de' },
-	{ folderName: 'es', id: 'es' },
-	{ folderName: 'fr', id: 'fr' },
-	{ folderName: 'it', id: 'it' },
-	{ folderName: 'ja', id: 'ja' },
-	{ folderName: 'ko', id: 'ko' },
-	{ folderName: 'pl', id: 'pl' },
-	{ folderName: 'pt-br', id: 'pt-br' },
-	{ folderName: 'ru', id: 'ru' },
-	{ folderName: 'tr', id: 'tr' },
-	{ folderName: 'zh-hans', id: 'zh-cn' },
-	{ folderName: 'zh-hant', id: 'zh-tw' },
-]
+const languages = ['cs', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'pl', 'pt-BR', 'ru', 'tr', 'zh-Hans', 'zh-Hant'];
 
 const rootDir = __dirname
 const l10nDir = path.join(rootDir, 'l10n')
 const xlfDir = path.join(rootDir, 'loc', 'xlf')
 
 // Export localizations from TypeScript source files to bundle.l10n.json and generate XLF
-const exportL10n = (done) => {
-	try {
-		// Create l10n directory if it doesn't exist
-		if (!fs.existsSync(l10nDir)) {
-			fs.mkdirSync(l10nDir, { recursive: true });
+const exportL10n = async () => {
+	fs.mkdirSync(l10nDir, { recursive: true });
+	console.log('Exporting l10n strings from source files...');
+	const l10nDevCli = path.join(path.dirname(require.resolve('@vscode/l10n-dev/package.json')), 'dist', 'cli.js');
+	execFileSync(process.execPath, [l10nDevCli, 'export', '--outDir', l10nDir, './src'], {
+		cwd: rootDir,
+		stdio: 'inherit'
+	});
+
+	// Generate from package.nls.json only (not the bundle) to keep the existing IDs.
+	const packageNls = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.nls.json'), 'utf8'));
+	const reference = getL10nXlf(new Map([['package', packageNls]]));
+	for (const language of languages) {
+		const localePath = path.join(xlfDir, `aspire-vscode.${language}.xlf`);
+		const current = fs.readFileSync(localePath, 'utf8');
+		const updated = await syncLocaleXlf(reference, current, localePath);
+		if (updated !== current) {
+			fs.writeFileSync(localePath, updated);
+			console.log(`  Synced: ${path.basename(localePath)}`);
 		}
-
-		// Step 1: Export strings from source files to bundle.l10n.json
-		console.log('Exporting l10n strings from source files...');
-		const l10nDevCli = path.join(path.dirname(require.resolve('@vscode/l10n-dev/package.json')), 'dist', 'cli.js');
-		execFileSync(process.execPath, [l10nDevCli, 'export', '--outDir', l10nDir, './src'], {
-			cwd: rootDir,
-			stdio: 'inherit'
-		});
-
-		// Create xlf directory if it doesn't exist
-		if (!fs.existsSync(xlfDir)) {
-			fs.mkdirSync(xlfDir, { recursive: true });
-		}
-
-		// Step 2: Generate XLF file from package.nls.json using library function
-		console.log('Generating XLF file...');
-		const packageNlsPath = path.join(rootDir, 'package.nls.json');
-		const xlfPath = path.join(xlfDir, 'aspire-vscode.xlf');
-
-		// Generate XLF from package.nls.json only (not bundle) to get human-readable IDs
-		if (fs.existsSync(packageNlsPath)) {
-			// Read package.nls.json - it's already in the correct l10nJsonFormat
-			const packageNlsContent = JSON.parse(fs.readFileSync(packageNlsPath, 'utf8'));
-
-			// Create map for getL10nXlf - Map<string, l10nJsonFormat>
-			const l10nMap = new Map();
-			l10nMap.set('package', packageNlsContent);
-
-			// Generate XLF string using library function
-			const xlfContent = getL10nXlf(l10nMap);
-
-			// Write XLF file
-			fs.writeFileSync(xlfPath, xlfContent);
-			console.log(`  Generated: aspire-vscode.xlf`);
-		} else {
-			throw new Error('package.nls.json not found. Cannot generate XLF.');
-		}
-
-		console.log('L10n export complete!');
-		done();
-	} catch (error) {
-		done(error);
 	}
+
+	// Arcade seeds the OneLoc neutral .xlf from a locale. Keep the reference outside its .xlf scan.
+	fs.writeFileSync(path.join(rootDir, 'loc', 'aspire-vscode.xliff'), reference);
+	console.log('L10n export complete!');
 };
 
 // Import translations from XLF files and generate localized package.nls.*.json files
@@ -92,10 +55,10 @@ const importL10n = async (done) => {
 		}
 
 		// For each language, import from XLF if it exists
-		for (const lang of languages) {
-			const xlfPath = path.join(xlfDir, `aspire-vscode.${lang.folderName}.xlf`);
+		for (const language of languages) {
+			const xlfPath = path.join(xlfDir, `aspire-vscode.${language}.xlf`);
 			if (fs.existsSync(xlfPath)) {
-				console.log(`Importing translations for ${lang.folderName}...`);
+				console.log(`Importing translations for ${language}...`);
 
 				// Read the XLF file
 				const xlfContents = fs.readFileSync(xlfPath, 'utf8');

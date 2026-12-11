@@ -168,11 +168,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             receipt =>
             receipt!["action"]!.GetValue<string>() == "history-push" && receipt["result"]!.GetValue<string>() == "confirmed" &&
             receipt["detail"]!["commit"]!.GetValue<string>().Length == 40);
-        Assert.Contains(
-            summary["receipts"]!.AsArray(),
-            receipt =>
-            receipt!["action"]!.GetValue<string>() == "pr-comment-create" && receipt["result"]!.GetValue<string>() == "confirmed" &&
-            receipt["detail"]!["url"]!.GetValue<string>() == "https://github.com/microsoft/aspire/pull/42#issuecomment-123");
         Assert.All(
             summary["events"]!.AsArray().Where(item => item!["action"]!.GetValue<string>() == "stage"),
             item => Assert.True(item!["detail"]!["duration_ms"]!.GetValue<long>() >= 0));
@@ -227,10 +222,10 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("https://github.com/microsoft/aspire/pull/43#issuecomment-123")]
     public async Task UnrecognizedCommentCreationResponseIsRecordedAsUnknown(string response)
     {
-        await WriteGroupedFixtureAsync();
+        await WriteGroupedFixtureAsync(pullRequest: true);
         await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "comment-response"), response);
 
-        var result = await RunSuccessfulGroupedPublicationAsync();
+        var result = await RunSuccessfulGroupedPublicationAsync(pullRequestMode: "enforce");
 
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("canonical comment URL", result.Output, StringComparison.Ordinal);

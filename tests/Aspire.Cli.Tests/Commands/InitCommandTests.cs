@@ -15,12 +15,14 @@ using Aspire.Cli.Resources;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Scaffolding;
 using Aspire.Cli.Tests.Agents;
+using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Hosting;
 using Aspire.Shared;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.AspNetCore.InternalTesting;
 
 namespace Aspire.Cli.Tests.Commands;
@@ -634,6 +636,41 @@ public class InitCommandTests(ITestOutputHelper outputHelper)
         {
             Assert.Equal(content, await File.ReadAllTextAsync(path));
         }
+    }
+
+    [Theory]
+    [InlineData("cobol")]
+    [InlineData(KnownLanguageId.Python)]
+    public async Task InitCommand_WithInvalidLanguage_FailsWithoutRecordingError(string language)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        var telemetrySink = new TestSink();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interactionService;
+            options.LanguageServiceFactory = sp => ActivatorUtilities.CreateInstance<LanguageService>(sp);
+            options.TelemetryFactory = _ => TestTelemetryHelper.CreateInitializedTelemetry(telemetrySink);
+            options.ScaffoldingServiceFactory = _ => new TestScaffoldingService
+            {
+                ScaffoldAsyncCallback = (_, _) => throw new InvalidOperationException("An invalid language must not scaffold files.")
+            };
+        });
+        using var serviceProvider = services.BuildServiceProvider();
+        var availableLanguages = await serviceProvider.GetRequiredService<ILanguageDiscovery>().GetAvailableLanguagesAsync(CancellationToken.None).DefaultTimeout();
+
+        var exitCode = await serviceProvider.GetRequiredService<InitCommand>()
+            .Parse($"init --language {language} --suppress-agent-init")
+            .InvokeAsync().DefaultTimeout();
+
+        // Experimental languages are known but disabled by default, so the message explains how to enable
+        // them rather than listing them as unsupported.
+        var expectedError = language == KnownLanguageId.Python
+            ? $"The 'python' language is experimental and not enabled. Run 'aspire config set features.{KnownFeatures.ExperimentalPolyglotPython} true' to enable it."
+            : $"Unknown language 'cobol'. Supported languages: {string.Join(", ", availableLanguages.Select(l => l.LanguageId.Value))}.";
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.Equal([expectedError], interactionService.DisplayedErrors);
+        Assert.Empty(TestTelemetryHelper.GetRecordedErrors(telemetrySink));
     }
 
     [Theory]

@@ -20,6 +20,7 @@ using Aspire.Cli.Utils;
 using Aspire.Hosting;
 using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -42,6 +43,7 @@ internal sealed class AppHostLauncher(
     FileLoggerProvider fileLoggerProvider,
     IAppHostStopper processShutdownService,
     IProcessExecutionFactory processExecutionFactory,
+    ITemporaryStorage temporaryStorage,
     IConfiguration configuration,
     ILogger<AppHostLauncher> logger,
     TimeProvider timeProvider)
@@ -182,7 +184,7 @@ internal sealed class AppHostLauncher(
         }
         catch (ProjectLocatorException ex)
         {
-            return BaseCommand.HandleProjectLocatorException(ex, interactionService, telemetry);
+            return BaseCommand.HandleProjectLocatorException(ex, telemetry, logger);
         }
 
         var effectiveAppHostFile = searchResult.SelectedProjectFile;
@@ -224,7 +226,7 @@ internal sealed class AppHostLauncher(
         await StopExistingInstancesAsync(effectiveAppHostFile, cancellationToken);
 
         // Build child process arguments
-        var childLogFile = GenerateChildLogFilePath(executionContext.LogsDirectory.FullName, timeProvider);
+        var childLogFile = AutomaticLogFiles.GenerateDetachedChildLogFilePath(executionContext.LogsDirectory.FullName, timeProvider);
         executionContext.AppHostCliLogFilePath = childLogFile;
         var (executablePath, childArgs) = BuildChildProcessArgs(effectiveAppHostFile, childLogFile, isolatedOption, globalArgs, additionalArgs);
 
@@ -244,7 +246,15 @@ internal sealed class AppHostLauncher(
         {
             launchResult = await interactionService.ShowDynamicStatusAsync(
                 RunCommandStrings.StartingAppHostInBackground,
-                updateStatus => LaunchAndWaitForBackchannelAsync(executablePath, childArgs, effectiveAppHostFile.FullName, appHostSelectionOrigin, TimeSpan.FromSeconds(timeoutSeconds), updateStatus, cancellationToken));
+                async updateStatus =>
+                {
+                    // Mirror the child's own statuses (restore, build, launch) so a long startup shows
+                    // what it is waiting on rather than only "starting in background".
+                    await using var statusForwarder = new DetachedStartupStatusForwarder(temporaryStorage, updateStatus, logger);
+                    statusForwarder.Start(timeProvider);
+                    return await LaunchAndWaitForBackchannelAsync(executablePath, childArgs, effectiveAppHostFile.FullName, appHostSelectionOrigin, statusForwarder.StatusFilePath, TimeSpan.FromSeconds(timeoutSeconds), statusForwarder.SetStatus, cancellationToken).ConfigureAwait(false);
+                },
+                showElapsedTime: true);
         }
         catch (OperationCanceledException)
         {
@@ -450,6 +460,7 @@ internal sealed class AppHostLauncher(
         List<string> childArgs,
         string appHostPath,
         string? appHostSelectionOrigin,
+        string? startupStatusFile,
         TimeSpan timeout,
         Action<string> updateStatus,
         CancellationToken cancellationToken)
@@ -466,10 +477,12 @@ internal sealed class AppHostLauncher(
                     IsolateConsole = true,
                     EnvironmentVariableFilter = IsExtensionEnvironmentVariable
                 };
+                var childEnvironment = CreateDetachedChildEnvironment(Activity.Current, appHostSelectionOrigin);
+                childEnvironment[KnownConfigNames.CliStartupStatusFile] = startupStatusFile ?? string.Empty;
                 childProcess = processExecutionFactory.CreateExecution(
                     executablePath,
                     childArgs.ToArray(),
-                    CreateDetachedChildEnvironment(Activity.Current, appHostSelectionOrigin),
+                    childEnvironment,
                     executionContext.WorkingDirectory,
                     options);
 
@@ -1022,17 +1035,6 @@ internal sealed class AppHostLauncher(
 
     internal static bool IsSuccessfulDetachedEarlyExit(int childExitCode)
         => childExitCode == CliExitCodes.Success;
-
-    /// <summary>
-    /// Generates a unique log file path for a detached child CLI process.
-    /// </summary>
-    internal static string GenerateChildLogFilePath(string logsDirectory, TimeProvider timeProvider)
-    {
-        var timestamp = timeProvider.GetUtcNow().ToString("yyyyMMddTHHmmssfff", CultureInfo.InvariantCulture);
-        var uniqueId = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
-        var fileName = $"cli_{timestamp}_detach-child_{uniqueId}.log";
-        return Path.Combine(logsDirectory, fileName);
-    }
 
     internal static IReadOnlyList<string> ReadChildLogTail(string childLogFile, int maxLines = 80)
     {

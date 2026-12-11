@@ -254,23 +254,25 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     }
 
     [Theory]
-    [InlineData("new")]
+    [InlineData("shadow")]
+    [InlineData("retry")]
     [InlineData("existing")]
     [InlineData("closed")]
     [InlineData("code-issue")]
     [RequiresTools(["bash", "jq", "git"])]
-    public async Task PublishCreatesOrUpdatesBotCommentOnlyWhilePullRequestRemainsActionable(string scenario)
+    public async Task PullRequestPublicationRetriesOrReportsWithoutWritingSharedState(string scenario)
     {
-        await WriteGroupedFixtureAsync();
+        await WriteGroupedFixtureAsync(pullRequest: true);
+        const string marker = "<!-- analyze-ci-failure run:123 attempt:1 -->";
         if (scenario == "existing")
         {
             await File.WriteAllTextAsync(
                 Path.Combine(_workspace.Path, "comments.json"),
-                """[[{"id":99,"body":"<!-- analyze-ci-failure -->\nPrior analysis","user":{"login":"github-actions[bot]"}},{"id":1,"body":"<!-- analyze-ci-failure -->\nHuman note","user":{"login":"maintainer"}}]]""");
+                $$$"""[[{"id":1,"body":"{{{marker}}}\nHuman copy","user":{"login":"maintainer"}},{"id":99,"body":"{{{marker}}}\nPrior analysis","user":{"login":"github-actions[bot]"}}]]""");
         }
         if (scenario == "closed")
         {
-            await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "close-after-lookup"), "");
+            await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "pr-closed"), "");
         }
         if (scenario == "code-issue")
         {
@@ -287,56 +289,55 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             File.Delete(Path.Combine(_workspace.Path, "ci-analysis-output", "causes", "debugger-timeout.json"));
         }
 
-        var result = await RunSuccessfulGroupedPublicationAsync();
+        var result = await RunSuccessfulGroupedPublicationAsync(pullRequestMode: scenario == "shadow" ? "shadow" : "enforce");
 
         Assert.True(result.ExitCode == 0, result.Output);
-        var calls = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log"));
-        Assert.Equal(2, calls.Count(call => call == "api repos/microsoft/aspire/pulls/42"));
-        if (scenario == "closed")
+        var calls = File.Exists(Path.Combine(_workspace.Path, "gh-calls.log"))
+            ? (await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log")))
+                .Where(call => !call.StartsWith("api --method GET --paginate --slurp repos/microsoft/aspire/issues ", StringComparison.Ordinal))
+                .ToArray()
+            : [];
+        var effects = calls.Select(call => call switch
         {
-            Assert.Equal(
-                ["api repos/microsoft/aspire/pulls/42",
-                "api --method GET --paginate --slurp repos/microsoft/aspire/issues/42/comments?per_page=100",
-                "api repos/microsoft/aspire/pulls/42"],
-                calls.Where(call => call.Contains("pulls/42", StringComparison.Ordinal) ||
-                    call.Contains("comments", StringComparison.Ordinal) || call.StartsWith("pr comment ", StringComparison.Ordinal)));
-        }
-        else if (scenario == "existing")
+            _ when call.StartsWith("pr comment 42 ", StringComparison.Ordinal) => "comment-create",
+            _ when call.StartsWith("api --method PATCH repos/microsoft/aspire/issues/comments/99 ", StringComparison.Ordinal) => "comment-edit",
+            _ when call.Contains("/rerun-failed-jobs", StringComparison.Ordinal) => "rerun",
+            _ => call,
+        }).ToArray();
+        string[] lookups = ["api repos/microsoft/aspire/pulls/42", "api repos/microsoft/aspire/actions/runs/123"];
+        string[] commentLookup = ["api --method GET --paginate --slurp repos/microsoft/aspire/issues/42/comments?per_page=100"];
+        string[] expected = scenario switch
         {
-            Assert.Contains(calls, call => call.StartsWith("api --method PATCH repos/microsoft/aspire/issues/comments/99 --input ", StringComparison.Ordinal));
-            var request = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "published-comment-request.json")))!;
-            Assert.StartsWith("<!-- analyze-ci-failure -->\n", request["body"]!.GetValue<string>(), StringComparison.Ordinal);
-        }
-        else
+            "shadow" => [],
+            "closed" => ["api repos/microsoft/aspire/pulls/42"],
+            "retry" => [.. lookups, "rerun", .. commentLookup, "comment-create"],
+            "existing" => [.. lookups, "rerun", .. commentLookup, "comment-edit"],
+            _ => [.. lookups, .. commentLookup, "comment-create"],
+        };
+        Assert.Equal(expected, effects);
+        var comment = scenario switch
         {
-            Assert.Contains(calls, call => call.StartsWith("pr comment 42 --repo microsoft/aspire --body-file ", StringComparison.Ordinal));
-            Assert.StartsWith(
-                "<!-- analyze-ci-failure -->\n",
-                await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "pr-comment.md")),
+            "existing" => JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "published-comment-request.json")))!["body"]!.GetValue<string>(),
+            "retry" or "code-issue" => await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "pr-comment.md")),
+            _ => null,
+        };
+        if (comment is not null)
+        {
+            Assert.StartsWith(marker + "\n", comment, StringComparison.Ordinal);
+            Assert.Contains(
+                scenario == "code-issue" ? "**Not retried automatically**: " : "Retrying Failed Jobs (retry 1 of 2)",
+                comment,
                 StringComparison.Ordinal);
         }
-        if (scenario == "code-issue")
-        {
-            Assert.Equal(
-                ["api repos/microsoft/aspire/pulls/42",
-                "api --method GET --paginate --slurp repos/microsoft/aspire/issues/42/comments?per_page=100",
-                "api repos/microsoft/aspire/pulls/42"],
-                calls.Take(3));
-            Assert.Equal(4, calls.Length);
-            Assert.StartsWith("pr comment 42 --repo microsoft/aspire --body-file ", calls[3], StringComparison.Ordinal);
-            var posted = Assert.Single(
-                await ReadHttpRequestsAsync(),
-                request =>
-                request!["method"]!.GetValue<string>() == "POST" && request["path"]!.GetValue<string>() == "/repos/microsoft/aspire/issues/42/comments")!;
-            Assert.Equal(
-                await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "pr-comment.md")),
-                posted["body"]!["body"]!.GetValue<string>());
-            var branch = await RunProcessAsync(
-                "git",
-                ["--no-pager", "--git-dir", "remote.git",
-                "show-ref", "--verify", "--quiet", "refs/heads/memory/ci-failure-analysis"]);
-            Assert.Equal(1, branch.ExitCode);
-        }
+        Assert.Contains(
+            scenario == "shadow" ? "- Mode: shadow" : "- Mode: enforce",
+            await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "step-summary")),
+            StringComparison.Ordinal);
+        var branch = await RunProcessAsync(
+            "git",
+            ["--no-pager", "--git-dir", "remote.git",
+            "show-ref", "--verify", "--quiet", "refs/heads/memory/ci-failure-analysis"]);
+        Assert.Equal(1, branch.ExitCode);
     }
 
     [Theory]
@@ -879,7 +880,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         JsonObject? history = null,
         string? body = null,
         string state = "open",
-        bool useTypedProposal = false)
+        bool useTypedProposal = false,
+        string? pullRequestMode = null)
     {
         await RunProcessAsync("git", ["--no-pager", "init", "--bare", "remote.git"]);
         await RunProcessAsync("git", ["--no-pager", "clone", "remote.git", "memory-repo"]);
@@ -919,12 +921,13 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                 printf 'not JSON' > ci-failure-analysis/evidence/diagnostics/failed-jobs.json
               fi
               if [[ "$2" = */pulls/42 ]]; then
-                if [ -f close-after-lookup ] && [ -f pr-lookup ]; then
-                  printf '%s' '{"state":"closed","locked":false}'
+                if [ -f pr-closed ]; then
+                  printf '%s' '{"state":"closed","locked":false,"head":{"sha":"pr-head"}}'
                 else
-                  printf '%s' '{"state":"open","locked":false}'
+                  printf '%s' '{"state":"open","locked":false,"head":{"sha":"pr-head"}}'
                 fi
-                touch pr-lookup
+              elif [[ "$2" = */actions/runs/123 ]]; then
+                printf '%s' '{"id":123,"run_attempt":1,"status":"completed","conclusion":"failure","head_sha":"pr-head"}'
               elif [[ "$*" = *"issues/42/comments"* ]]; then
                 if [ -f comments.json ]; then cat comments.json; else printf '[[]]'; fi
               elif [[ "$*" = *"issues/77/comments"* ]]; then
@@ -940,7 +943,11 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                     'map(if .id == $id then .body = $request[0].body else . end)' overflow-comments.json > overflow-comments.updated.json
                   mv overflow-comments.updated.json overflow-comments.json
                 fi
-                printf '{}'
+                if [[ "$endpoint" = */issues/comments/99 ]]; then
+                  printf '%s' '{"id":99,"html_url":"https://github.com/microsoft/aspire/pull/42#issuecomment-99"}'
+                else
+                  printf '{}'
+                fi
               elif [[ "$2" =~ /issues/[0-9]+$ ]]; then
                 if [ -f issue-lookup-failure ]; then printf '%s\n' 'injected issue lookup failure' >&2; exit 23; fi
                 if [ -f issue-details.json ]; then cat issue-details.json; else jq '.[0]' issue.json; fi
@@ -989,19 +996,21 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
               exit 1
             fi
             """);
-        return useTypedProposal ? await RunTypedPublicationCommandAsync(fakeGh, "2026-10-21T01:00:00Z") : await RunPublicationCommandAsync(fakeGh);
+        return useTypedProposal
+            ? await RunTypedPublicationCommandAsync(fakeGh, "2026-10-21T01:00:00Z", pullRequestMode)
+            : await RunPublicationCommandAsync(fakeGh, "2026-10-21T01:00:00Z", pullRequestMode);
     }
 
     private Task<CommandResult> RunPublicationCommandAsync(string fakeGh)
         => RunPublicationCommandAsync(fakeGh, "2026-10-21T01:00:00Z");
 
-    private Task<CommandResult> RunPublicationCommandAsync(string fakeGh, string observedAt)
+    private Task<CommandResult> RunPublicationCommandAsync(string fakeGh, string observedAt, string? pullRequestMode = null)
     {
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
-        return RunTypedPublicationCommandAsync(fakeGh, observedAt);
+        return RunTypedPublicationCommandAsync(fakeGh, observedAt, pullRequestMode);
     }
 
-    private async Task<CommandResult> RunTypedPublicationCommandAsync(string fakeGh, string observedAt)
+    private async Task<CommandResult> RunTypedPublicationCommandAsync(string fakeGh, string observedAt, string? pullRequestMode = null)
     {
         await PrepareFreshPublicationCheckoutAsync();
         _publicationHistoryBefore = await RunProcessAsync(
@@ -1018,6 +1027,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             new Dictionary<string, string>
             {
                 ["PATH"] = $"{Path.GetDirectoryName(fakeGh)}{Path.PathSeparator}{Environment.GetEnvironmentVariable("PATH")}",
+                // Pin the mode so an ambient value on the test machine cannot change PR publication.
+                [AnalyzeCiFailure.PullRequestAnalysisMode.EnvironmentVariable] = pullRequestMode ?? "",
             });
     }
 
@@ -1136,11 +1147,16 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.False(File.Exists(Path.Combine(_workspace.Path, "pr-comment.md")));
     }
 
-    private async Task WriteGroupedFixtureAsync()
+    private async Task WriteGroupedFixtureAsync(bool pullRequest = false)
     {
+        var scope = pullRequest
+            ? "\"run_scope\":\"pull-request\",\"pr\":{\"number\":42}"
+            : "\"run_scope\":\"main\",\"pr\":null";
         await WriteValidationFixtureAsync(
-            """{"run_id":123,"run_scope":"pull-request","verdict":"flaky-test","pr":{"number":42},"failed_jobs":[{"id":123,"classification":"flaky-test"}],"failed_tests":[{"name":"Tests.Method(value: 1/2)","job":"Tests","job_id":123,"error":"untrusted","classification":"flaky","reason":"Timeout"},{"name":"Tests.Other","job":"Tests","job_id":123,"error":"untrusted","classification":"flaky","reason":"Timeout"}],"causes":["debugger-timeout"]}""",
-            """{"run_id":123,"run_scope":"pull-request","pr_numbers":"42"}""",
+            $$"""{"run_id":123,{{scope}},"verdict":"flaky-test","failed_jobs":[{"id":123,"classification":"flaky-test"}],"failed_tests":[{"name":"Tests.Method(value: 1/2)","job":"Tests","job_id":123,"error":"untrusted","classification":"flaky","reason":"Timeout"},{"name":"Tests.Other","job":"Tests","job_id":123,"error":"untrusted","classification":"flaky","reason":"Timeout"}],"causes":["debugger-timeout"]}""",
+            pullRequest
+                ? """{"run_id":123,"run_scope":"pull-request","pr_numbers":"42"}"""
+                : """{"run_id":123,"run_scope":"main","pr_numbers":""}""",
             """[{"id":123,"name":"Tests"}]""",
             "debugger-timeout.json",
             """{"id":"debugger-timeout","type":"flaky-test","title":"Debugger timeout","error_pattern":"Connection timed out","job_ids":[123],"tests":[{"name":"Tests.Method(value: 1/2)","job_id":123},{"name":"Tests.Other","job_id":123}]}""");
@@ -1255,7 +1271,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [RequiresTools(["bash", "jq", "git"])]
     public async Task GroupedCauseAllowsFlakyAndDeterministicFailuresInOneJob()
     {
-        await WriteGroupedFixtureAsync();
+        await WriteGroupedFixtureAsync(pullRequest: true);
         var path = Path.Combine(_workspace.Path, "ci-analysis-output", "analysis-result.json");
         var summary = JsonNode.Parse(await File.ReadAllTextAsync(path))!;
         summary["verdict"] = "mixed";
@@ -1275,13 +1291,24 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         var result = await RunValidationScriptAsync("");
 
         Assert.True(result.ExitCode == 0, result.Output);
-        var published = await RunSuccessfulGroupedPublicationAsync();
+        var published = await RunSuccessfulGroupedPublicationAsync(pullRequestMode: "enforce");
         Assert.True(published.ExitCode == 0, published.Output);
-        var history = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "memory-repo", "causes", "debugger-timeout.json")))!;
-        Assert.Equal(2, history["occurrences"]![0]!["tests"]!.AsArray().Count);
-        var run = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "memory-repo", "runs", "123.json")))!;
-        Assert.Equal("mixed", run["verdict"]!.GetValue<string>());
-        Assert.Equal(3, run["failed_tests"]!.AsArray().Count);
+        var calls = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log"));
+        Assert.Collection(
+            calls,
+            call => Assert.Equal("api repos/microsoft/aspire/pulls/42", call),
+            call => Assert.Equal("api repos/microsoft/aspire/actions/runs/123", call),
+            call => Assert.Equal("api --method GET --paginate --slurp repos/microsoft/aspire/issues/42/comments?per_page=100", call),
+            call => Assert.StartsWith("pr comment 42 --repo microsoft/aspire --body-file ", call, StringComparison.Ordinal));
+        var comment = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "pr-comment.md"));
+        Assert.Contains("Mixed Failures", comment, StringComparison.Ordinal);
+        Assert.Contains("Tests.Deterministic", comment, StringComparison.Ordinal);
+        Assert.Contains("**Not retried automatically**: ", comment, StringComparison.Ordinal);
+        var branch = await RunProcessAsync(
+            "git",
+            ["--no-pager", "--git-dir", "remote.git",
+            "show-ref", "--verify", "--quiet", "refs/heads/memory/ci-failure-analysis"]);
+        Assert.Equal(1, branch.ExitCode);
     }
 
     [Fact]
@@ -1373,7 +1400,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             collected.Evidence,
             collected.CapturedPublication!,
             "2026-08-31T12:00:00Z");
-        var comment = AnalyzeCiFailure.PrCommentRenderer.Render(collected.Report, collected.Evidence.Jobs, collected.Run.Url);
+        var comment = AnalyzeCiFailure.PrCommentRenderer.RenderFinalReport(collected.Report, collected.Evidence.Jobs, collected.Run.Url, new AnalyzeCiFailure.PrCommentDetails());
         var projection = new JsonObject
         {
             ["occurrence"] = occurrence.DeepClone(),

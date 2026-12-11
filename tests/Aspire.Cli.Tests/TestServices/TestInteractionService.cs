@@ -19,6 +19,7 @@ internal sealed class TestInteractionService : IInteractionService
     public ConsoleOutput Console { get; set; }
 
     public bool SupportsLinks { get; set; }
+    public bool SupportsSelectionPrompts { get; set; } = true;
 
     // Callback hooks
     public Action<string>? DisplaySubtleMessageCallback { get; set; }
@@ -85,7 +86,7 @@ internal sealed class TestInteractionService : IInteractionService
         }
     }
 
-    public async Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false)
+    public async Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false, bool showElapsedTime = false)
     {
         lock (_displayLock)
         {
@@ -110,7 +111,7 @@ internal sealed class TestInteractionService : IInteractionService
 
     public List<string> DynamicStatusTexts { get; } = [];
 
-    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null)
+    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
     {
         AddDynamicStatusText(initialStatusText);
 
@@ -300,6 +301,9 @@ internal sealed class TestInteractionService : IInteractionService
 
         DisplayErrorCallback?.Invoke(errorMessage);
     }
+
+    public void DisplayWarning(string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
+        => DisplayMessage(KnownEmojis.PoliceCarLight, message, allowMarkup, consoleOverride);
 
     public void DisplayMessage(KnownEmoji emoji, string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
     {

@@ -9,42 +9,42 @@
       </trans-unit>
       <trans-unit id="AgentInstructionsFileAppended">
         <source>Added an Aspire section with the start flow of this AppHost to the existing {0}. The rest of the file was not changed.</source>
-        <target state="new">Added an Aspire section with the start flow of this AppHost to the existing {0}. The rest of the file was not changed.</target>
+        <target state="translated">Ajout d’une section Aspire contenant le flux de démarrage de cet AppHost au fichier existant {0}. Le reste du fichier n’a pas été modifié.</target>
         <note>{0} is the path of the AGENTS.md file.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileCreated">
         <source>Created {0} with the start flow of this AppHost for coding agents.</source>
-        <target state="new">Created {0} with the start flow of this AppHost for coding agents.</target>
+        <target state="translated">Créé avec le flux de démarrage de cet AppHost pour les agents de codage : {0}.</target>
         <note>{0} is the path of the AGENTS.md file.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileSkippedExternalLinkTarget">
         <source>Left {0} unchanged because it links to {1}, outside this directory, which other repositories can share. Add the Aspire section to that file yourself, or replace the link with a file in this directory.</source>
-        <target state="new">Left {0} unchanged because it links to {1}, outside this directory, which other repositories can share. Add the Aspire section to that file yourself, or replace the link with a file in this directory.</target>
+        <target state="translated">Left {0} inchangé, car il est lié à {1}, en dehors de ce répertoire, que d’autres dépôts peuvent partager. Ajoutez vous-même la section Aspire à ce fichier ou remplacez le lien par un fichier de ce répertoire.</target>
         <note>{0} is the path of the AGENTS.md file. {1} is the path of the file the link points to.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileSkippedMalformedSection">
         <source>Left {0} unchanged because its Aspire section markers are incomplete. The section must start with one closed '&lt;!-- aspire:begin --&gt;' comment and end with '{1}'; fix or remove the section to let the Aspire CLI update it.</source>
-        <target state="new">Left {0} unchanged because its Aspire section markers are incomplete. The section must start with one closed '&lt;!-- aspire:begin --&gt;' comment and end with '{1}'; fix or remove the section to let the Aspire CLI update it.</target>
+        <target state="translated">Laissez {0} inchangé, car ses marqueurs de section Aspire sont incomplets. La section doit commencer par un commentaire « &lt;!-- aspire:begin --&gt; » fermé et se terminer par « {1} »; corrigez ou supprimez la section pour permettre à l’interface CLI Aspire de la mettre à jour.</target>
         <note>{0} is the path of the AGENTS.md file. {1} is the end marker comment.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileSkippedUnclosedCodeFence">
         <source>Left {0} unchanged because its Aspire section markers follow a code fence that is never closed, so they may be part of an example. Close the code fence to let the Aspire CLI update the file.</source>
-        <target state="new">Left {0} unchanged because its Aspire section markers follow a code fence that is never closed, so they may be part of an example. Close the code fence to let the Aspire CLI update the file.</target>
+        <target state="translated">Laissez {0} inchangé, car ses marqueurs de section Aspire suivent une balise de code qui n’est jamais fermée et peuvent donc faire partie d’un exemple. Fermez la balise de code pour permettre à l’interface CLI Aspire de mettre à jour le fichier.</target>
         <note>{0} is the path of the AGENTS.md file.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileSkippedUnsupportedEncoding">
         <source>Left {0} unchanged because it isn't valid UTF-8 and has no UTF-16 or UTF-32 byte order mark, so rewriting it could lose text. Save it as UTF-8 to let the Aspire CLI update it.</source>
-        <target state="new">Left {0} unchanged because it isn't valid UTF-8 and has no UTF-16 or UTF-32 byte order mark, so rewriting it could lose text. Save it as UTF-8 to let the Aspire CLI update it.</target>
+        <target state="translated">Laissez {0} inchangé, car il n’est pas valide au format UTF-8 et ne comporte pas de marque d’ordre des octets UTF-16 ou UTF-32. Le réécrire pourrait entraîner une perte de texte. Enregistrez-le au format UTF-8 pour permettre à l’interface CLI Aspire de le mettre à jour.</target>
         <note>{0} is the path of the AGENTS.md file.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileUpdated">
         <source>Updated the Aspire section of {0}.</source>
-        <target state="new">Updated the Aspire section of {0}.</target>
+        <target state="translated">Mise à jour de la section Aspire de {0}.</target>
         <note>{0} is the path of the AGENTS.md file.</note>
       </trans-unit>
       <trans-unit id="AgentInstructionsFileWriteFailed">
         <source>Failed to write {0}: {1}</source>
-        <target state="new">Failed to write {0}: {1}</target>
+        <target state="translated">Échec de l’écriture dans {0}: {1}</target>
         <note>{0} is the path of the AGENTS.md file. {1} is the error message.</note>
       </trans-unit>
       <trans-unit id="AppHostNotRunning">
@@ -230,6 +230,11 @@
       <trans-unit id="PipelineStepsSummaryTitle">
         <source>Steps Summary:</source>
         <target state="translated">Résumé des étapes :</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="RunningAppHostSelectionUnavailable">
+        <source>Cannot show the running AppHost picker. Pass --apphost to specify which AppHost to use.</source>
+        <target state="new">Cannot show the running AppHost picker. Pass --apphost to specify which AppHost to use.</target>
         <note />
       </trans-unit>
       <trans-unit id="ScanningForRunningAppHosts">

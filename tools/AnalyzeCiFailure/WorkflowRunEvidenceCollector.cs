@@ -336,47 +336,19 @@ internal sealed partial class WorkflowRunEvidenceCollector
 
     private async Task<long?> FindAssociatedPullRequestNumberAsync(AnalysisGitHubClient gitHub, JsonObject run)
     {
-        static (long? Number, bool Ambiguous) SelectSinglePullRequestNumber(IEnumerable<JsonNode?> candidates)
+        var association = await PullRequestAssociation.FindAsync(gitHub, _repository, run);
+        if (association.Outcome == "ambiguous")
         {
-            var numbers = candidates.OfType<JsonValue>()
-                .Select(GitHubJson.ReadRequiredId).Distinct().ToArray();
-            return (numbers.Length == 1 ? numbers[0] : null, numbers.Length > 1);
-        }
-        var (subjectPrNumber, ambiguous) = SelectSinglePullRequestNumber((run["pull_requests"] as JsonArray ?? []).Where(pullRequest =>
-            Text(Field(Field(Field(pullRequest, "base"), "repo"), "url")) == $"https://api.github.com/repos/{_repository}")
-            .Select(pullRequest => Field(pullRequest, "number")));
-        var method = "run-metadata";
-        var mismatchedHead = false;
-        var headSha = Text(run["head_sha"]) ?? "";
-        if (subjectPrNumber is null && !ambiguous && headSha.Length > 0)
-        {
-            method = "commit";
-            var associatedPullRequests = await gitHub.GetRowsAsync($"repos/{_repository}/commits/{headSha}/pulls?per_page=100");
-            (subjectPrNumber, ambiguous) = SelectSinglePullRequestNumber(associatedPullRequests.Where(pullRequest => Text(Field(Field(Field(pullRequest, "base"), "repo"), "full_name")) == _repository)
-                .Select(pullRequest => Field(pullRequest, "number")));
-        }
-        var headOwner = Text(Field(Field(run["head_repository"], "owner"), "login")) ?? "";
-        var headBranch = Text(run["head_branch"]) ?? "";
-        if (subjectPrNumber is null && !ambiguous && headSha.Length > 0 && headOwner.Length > 0 && headBranch.Length > 0)
-        {
-            method = "head-branch";
-            var associatedPullRequests = await gitHub.GetRowsAsync(
-                $"repos/{_repository}/pulls?state=all&per_page=100&head={Uri.EscapeDataString($"{headOwner}:{headBranch}")}");
-            mismatchedHead = associatedPullRequests.Count > 0 && !associatedPullRequests.Any(pullRequest => Text(Field(Field(pullRequest, "head"), "sha")) == headSha);
-            (subjectPrNumber, ambiguous) = SelectSinglePullRequestNumber(associatedPullRequests.Where(pullRequest => Text(Field(Field(pullRequest, "head"), "sha")) == headSha).Select(pullRequest => Field(pullRequest, "number")));
-        }
-        if (ambiguous)
-        {
-            _progress.Diagnostics.Record("subject-pr", "ambiguous", new { method });
+            _progress.Diagnostics.Record("subject-pr", "ambiguous", new { method = association.Method });
             Console.WriteLine("::warning::Multiple associated PRs found. Analysis will proceed without subject PR context.");
             return null;
         }
 
         _progress.Diagnostics.Record(
             "subject-pr",
-            subjectPrNumber is not null ? "resolved" : mismatchedHead ? "head-sha-mismatch" : "no-match",
-            new { method, number = subjectPrNumber?.ToString(CultureInfo.InvariantCulture) });
-        return subjectPrNumber;
+            association.Outcome,
+            new { method = association.Method, number = association.Number?.ToString(CultureInfo.InvariantCulture) });
+        return association.Number;
     }
 
     private async Task CollectMainBranchComparisonContextAsync(AnalysisGitHubClient gitHub, JsonObject run, long runId)

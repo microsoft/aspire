@@ -1,0 +1,6 @@
+<!-- Do not import the repository's Directory.Build.targets. -->
+<Project>
+  <ItemGroup>
+    <InternalsVisibleTo Include="$(AssemblyName).tests" />
+  </ItemGroup>
+</Project>

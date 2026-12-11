@@ -10,5 +10,5 @@
               data-terminal-window-key="@TerminalKey"
               data-terminal-window-focus-group="@FocusGroup"
               data-terminal-window-url="@LaunchUrl">
-    <FluentIcon Value="@(new Icons.Regular.Size16.WindowNew())" Color="@IconColor" />
+    <FluentIcon Value="@(new Icons.Regular.Size16.WindowNew())" Color="@IconColor" CustomColor="@(IconColor == Microsoft.FluentUI.AspNetCore.Components.Color.Custom ? "currentColor" : null)" />
 </FluentButton>

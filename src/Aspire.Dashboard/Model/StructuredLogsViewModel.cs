@@ -60,7 +60,9 @@ public class StructuredLogsViewModel
         // Don't add duplicate filters.
         foreach (var existingFilter in _filters)
         {
-            if (existingFilter.Equals(filter))
+            // A header selection can require an exclusion that the user already saved as disabled.
+            if (existingFilter.Equals(filter) &&
+                (filter.Field != KnownStructuredLogFields.LevelField || filter.Enabled == existingFilter.Enabled))
             {
                 return;
             }
@@ -78,6 +80,16 @@ public class StructuredLogsViewModel
             return true;
         }
         return false;
+    }
+
+    public void ReplaceActiveLogLevelFilters(IEnumerable<FieldTelemetryFilter> replacements)
+    {
+        _filters.RemoveAll(IsActiveLogLevelFilter);
+        foreach (var filter in replacements)
+        {
+            AddFilter(filter);
+        }
+        ClearData();
     }
 
     public int StartIndex { get => _logsStartIndex; set => SetValue(ref _logsStartIndex, value); }
@@ -123,6 +135,29 @@ public class StructuredLogsViewModel
     public List<TelemetryFilter> GetFilters() => BuildFilters(Filters, FilterText, _logLevel);
 
     /// <summary>
+    /// Gets how many logs each log level has, with every filter except the log level filters applied.
+    /// </summary>
+    /// <remarks>
+    /// Like the resource filter's counts, a level's count doesn't change when the level is unselected, so it says how
+    /// many logs selecting it shows.
+    /// </remarks>
+    public Task<Dictionary<LogLevel, int>> GetLogLevelCountsAsync(CancellationToken cancellationToken)
+    {
+        if (ResourceKeys is { Count: 0 })
+        {
+            return Task.FromResult(new Dictionary<LogLevel, int>());
+        }
+
+        return _dataSource.TelemetryRepository.GetLogLevelCountsAsync(new GetLogsContext
+        {
+            ResourceKeys = ResourceKeys ?? (ResourceKey is { } key ? [key] : []),
+            StartIndex = 0,
+            Count = 0,
+            Filters = BuildFilters([.. Filters.Where(filter => filter.Field != KnownStructuredLogFields.LevelField)], FilterText, logLevel: null)
+        }, cancellationToken);
+    }
+
+    /// <summary>
     /// Builds the complete filter list from field filters, text filter, and log level.
     /// This is the single source of truth for structured log filtering logic.
     /// </summary>
@@ -141,6 +176,83 @@ public class StructuredLogsViewModel
 
         return filters;
     }
+
+    /// <summary>
+    /// The log levels a user can select, in ascending order of severity.
+    /// </summary>
+    public static IReadOnlyList<LogLevel> SelectableLogLevels { get; } =
+    [
+        Microsoft.Extensions.Logging.LogLevel.Trace,
+        Microsoft.Extensions.Logging.LogLevel.Debug,
+        Microsoft.Extensions.Logging.LogLevel.Information,
+        Microsoft.Extensions.Logging.LogLevel.Warning,
+        Microsoft.Extensions.Logging.LogLevel.Error,
+        Microsoft.Extensions.Logging.LogLevel.Critical
+    ];
+
+    /// <summary>
+    /// Gets the log levels shown by a minimum log level and the enabled log level filters in <paramref name="filters"/>.
+    /// </summary>
+    public static HashSet<LogLevel> GetSelectedLogLevels(LogLevel? minimumLogLevel, IEnumerable<FieldTelemetryFilter> filters)
+    {
+        var levelFilters = filters.Where(IsActiveLogLevelFilter).ToList();
+
+        return SelectableLogLevels
+            .Where(level => level >= minimumLogLevel.GetValueOrDefault() &&
+                levelFilters.All(filter => MatchesLogLevelFilter(level.ToString(), filter)))
+            .ToHashSet();
+    }
+
+    /// <summary>
+    /// Expresses a set of log levels with the existing filters: a minimum log level plus a <c>log.level</c> not-equal
+    /// exclusion for each unselected level above it. For example, Warning and Critical is a minimum of Warning that
+    /// excludes Error.
+    /// </summary>
+    /// <remarks>
+    /// Reusing the minimum log level keeps the toolbar's level select in sync, and keeps the common case of a contiguous
+    /// range, such as Error and Critical, free of extra filters. With no level selected, the minimum is Critical and
+    /// Critical is excluded, so no logs match. Exclusions use the textual <c>log.level</c> field because the Filters
+    /// dialog edits it as text, and every text condition it offers is supported for that field.
+    /// </remarks>
+    public static (LogLevel? MinimumLogLevel, List<FieldTelemetryFilter> Exclusions) CreateLogLevelFilters(IReadOnlySet<LogLevel> selectedLogLevels)
+    {
+        var minimumLogLevel = SelectableLogLevels.FirstOrDefault(selectedLogLevels.Contains, Microsoft.Extensions.Logging.LogLevel.Critical);
+        var excludedLogLevels = SelectableLogLevels
+            .Where(level => level >= minimumLogLevel && !selectedLogLevels.Contains(level))
+            .ToList();
+
+        if (minimumLogLevel != Microsoft.Extensions.Logging.LogLevel.Trace)
+        {
+            return (minimumLogLevel, excludedLogLevels.ConvertAll(CreateLogLevelExclusion));
+        }
+
+        // Trace is the lowest level, so as a minimum it's the same as no minimum. Without a minimum, logs with an
+        // unspecified severity (None) would still match a partial selection, so exclude them too.
+        if (excludedLogLevels.Count > 0)
+        {
+            excludedLogLevels.Add(Microsoft.Extensions.Logging.LogLevel.None);
+        }
+
+        return (null, excludedLogLevels.ConvertAll(CreateLogLevelExclusion));
+    }
+
+    private static FieldTelemetryFilter CreateLogLevelExclusion(LogLevel level) =>
+        new() { Field = KnownStructuredLogFields.LevelField, Condition = FilterCondition.NotEqual, Value = level.ToString() };
+
+    public static bool IsActiveLogLevelFilter(FieldTelemetryFilter filter) =>
+        filter is { Field: KnownStructuredLogFields.LevelField, Enabled: true };
+
+    // Match the repository's case-insensitive string predicates, where LIKE metacharacters are escaped.
+    private static bool MatchesLogLevelFilter(string name, FieldTelemetryFilter filter) =>
+        filter.Condition switch
+        {
+            FilterCondition.Equals => name.Equals(filter.Value, StringComparison.OrdinalIgnoreCase),
+            FilterCondition.NotEqual => !name.Equals(filter.Value, StringComparison.OrdinalIgnoreCase),
+            FilterCondition.Contains => name.Contains(filter.Value, StringComparison.OrdinalIgnoreCase),
+            FilterCondition.NotContains => !name.Contains(filter.Value, StringComparison.OrdinalIgnoreCase),
+            FilterCondition.GreaterThan or FilterCondition.LessThan or FilterCondition.GreaterThanOrEqual or FilterCondition.LessThanOrEqual => false,
+            _ => throw new ArgumentOutOfRangeException(nameof(filter), filter.Condition, null)
+        };
 
     public void ClearData()
     {

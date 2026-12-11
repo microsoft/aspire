@@ -240,17 +240,16 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         }
     }
 
-    [Theory]
-    [InlineData(10, false)]
-    [InlineData(11, true)]
-    public void AggregatePrValidationUsesCompactRenderingBeforeTheCommentBudget(int causeCount, bool accepted)
+    [Fact]
+    public void PrFinalReportDropsTestOutputBeforeExceedingTheCommentBudget()
     {
+        const int testCount = 11;
         var evidence = AnalyzeCiFailureFixtures.CreateEvidence(RunScope.PullRequest);
         evidence = evidence with
         {
             TestEvidence = evidence.TestEvidence with
             {
-                Failures = Enumerable.Range(1, causeCount).Select(index => new CollectedTestFailure
+                Failures = Enumerable.Range(1, testCount).Select(index => new CollectedTestFailure
                 {
                     Ref = $"test-{index}", JobId = 123, Name = $"Tests.Case{index}", DisplayName = $"Tests.Case{index}",
                     Diagnostics = new CollectedDiagnostics
@@ -278,15 +277,99 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             }).ToImmutableArray(),
         };
 
-        if (!accepted)
-        {
-            var error = Assert.Throws<ValidationException>(() => AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire"));
-            Assert.Contains("65000-byte", error.Message, StringComparison.Ordinal);
-            return;
-        }
         var result = AnalysisValidator.Validate(evidence, proposal, "microsoft/aspire");
-        var comment = PrCommentRenderer.Render(result.Report, result.Evidence.Jobs, result.Run.Url);
-        Assert.Contains("11 independent causes", comment, StringComparison.Ordinal);
-        Assert.Equal(11, result.Report.Tests.Length);
+        var comment = PrCommentRenderer.RenderFinalReport(
+            result.Report,
+            result.Evidence.Jobs,
+            result.Run.Url,
+            PrCommentDetails.From(result, "**Not retried automatically**: retry limit reached."));
+
+        // Eleven tests with 9,000 characters of output each cannot fit at full detail, so the report keeps
+        // every test's error and reason but omits captured output.
+        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(comment), 1, 65000);
+        Assert.Equal(testCount, comment.Split("Intermittent timeout", StringSplitOptions.None).Length - 1);
+        Assert.Equal(testCount, comment.Split("Independent timeout evidence", StringSplitOptions.None).Length - 1);
+        Assert.DoesNotContain("Standard Output", comment, StringComparison.Ordinal);
+        Assert.Contains("**Not retried automatically**: retry limit reached.", comment, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false, 150, 40, true)]
+    [InlineData(false, 5, 200, false)]
+    [InlineData(true, 150, 40, true)]
+    [InlineData(true, 5, 200, false)]
+    public void PrCommentsOmitTrailingJobsAndTestsToFitTheCommentBudget(bool retry, int jobCount, int testCount, bool jobsOmitted)
+    {
+        const string runUrl = "https://github.com/microsoft/aspire/actions/runs/123";
+        var ids = Enumerable.Range(1, jobCount).Select(index => JsonSerializer.SerializeToElement(index)).ToArray();
+        var report = new AnalysisReport
+        {
+            Verdict = AnalysisVerdict.CodeIssue,
+            Jobs = ids.Select(id => new AnalysisJob { Id = id, Classification = JobClassification.CodeIssue, Reason = new string('r', count: 500) }).ToImmutableArray(),
+            Tests = Enumerable.Range(1, testCount).Select(index => new AnalysisTest
+            {
+                Name = $"Tests.Case{index}", Job = "Job 1", Classification = TestClassification.CodeIssue, Reason = new string('t', count: 500),
+            }).ToImmutableArray(),
+        };
+        var jobs = ids.Select(id => new WorkflowJob { Id = id, Name = $"Job {id.GetInt32()}" }).ToArray();
+
+        var comment = retry
+            ? PrCommentRenderer.RenderRetry(report, jobs, runUrl, summary: null, retryNumber: 1)
+            : PrCommentRenderer.RenderFinalReport(report, jobs, runUrl, new PrCommentDetails { Outcome = "**Not retried automatically**: code issue." });
+
+        var listedJobs = ListedNumbers(comment, "Job ");
+        var listedTests = ListedNumbers(comment, "Tests.Case");
+        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(comment), 1, 65000);
+        Assert.Contains($"[Source CI run]({runUrl})", comment, StringComparison.Ordinal);
+        Assert.Equal(Enumerable.Range(1, listedJobs.Length), listedJobs);
+        Assert.Equal(Enumerable.Range(1, listedTests.Length), listedTests);
+        Assert.Equal(jobsOmitted, listedJobs.Length < jobCount);
+        Assert.InRange(listedTests.Length, 0, testCount - 1);
+        Assert.Contains($"- … and {(testCount - listedTests.Length).ToString(System.Globalization.CultureInfo.InvariantCulture)} more", comment, StringComparison.Ordinal);
+        if (jobsOmitted)
+        {
+            // Tests are omitted before jobs, because each failed test belongs to a listed job.
+            Assert.Empty(listedTests);
+            Assert.NotEmpty(listedJobs);
+            Assert.Contains($"- … and {(jobCount - listedJobs.Length).ToString(System.Globalization.CultureInfo.InvariantCulture)} more", comment, StringComparison.Ordinal);
+        }
+
+        static int[] ListedNumbers(string comment, string prefix)
+            => comment.Split('\n')
+                .Where(line => line.StartsWith("- ` " + prefix, StringComparison.Ordinal))
+                .Select(line => int.Parse(line[("- ` " + prefix).Length..].Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture))
+                .ToArray();
+    }
+
+    [Fact]
+    public void PrFinalReportOmitsTrailingTrackedCausesBeforeJobsToFitTheCommentBudget()
+    {
+        const string runUrl = "https://github.com/microsoft/aspire/actions/runs/123";
+        const int causeCount = 1000;
+        var ids = Enumerable.Range(1, 3).Select(index => JsonSerializer.SerializeToElement(index)).ToArray();
+        var causes = Enumerable.Range(1, causeCount).Select(index => $"tracked-cause-{index}-{new string('c', count: 60)}").ToImmutableArray();
+        var report = new AnalysisReport
+        {
+            Verdict = AnalysisVerdict.CodeIssue,
+            Jobs = ids.Select(id => new AnalysisJob { Id = id, Classification = JobClassification.CodeIssue, Reason = "Compilation failed" }).ToImmutableArray(),
+            Causes = causes,
+        };
+        var jobs = ids.Select(id => new WorkflowJob { Id = id, Name = $"Job {id.GetInt32()}" }).ToArray();
+
+        var comment = PrCommentRenderer.RenderFinalReport(report, jobs, runUrl, new PrCommentDetails
+        {
+            CauseIssueUrls = causes.ToImmutableDictionary(cause => cause, _ => "https://github.com/microsoft/aspire/issues/12345"),
+            Outcome = "**Not retried automatically**: code issue.",
+        });
+        var minimal = PrCommentRenderer.RenderMinimalReport(report, jobs, runUrl);
+
+        var listedCauses = comment.Split('\n').Count(line => line.StartsWith("- [` tracked-cause-", StringComparison.Ordinal));
+        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(comment), 1, 65000);
+        Assert.InRange(listedCauses, 1, causeCount - 1);
+        Assert.Contains($"- … and {(causeCount - listedCauses).ToString(System.Globalization.CultureInfo.InvariantCulture)} more", comment, StringComparison.Ordinal);
+        Assert.Contains("- ` Job 3 `", comment, StringComparison.Ordinal);
+        // Validation budgets for the tracked-cause section before issue links are resolved.
+        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(minimal), 1, 65000);
+        Assert.Contains("**Tracked causes:**", minimal, StringComparison.Ordinal);
     }
 }
