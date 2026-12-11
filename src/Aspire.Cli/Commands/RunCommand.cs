@@ -608,40 +608,45 @@ internal sealed class RunCommand : BaseCommand
 
                     async Task ProcessResourceStatesAsync(Action<string, string> endpointWriter)
                     {
-                        var resourceStates = backchannel.GetResourceStatesAsync(cancellationToken);
-                        await foreach (var resourceState in resourceStates.WithCancellation(cancellationToken))
+                        try
                         {
-                            ProcessResourceState(resourceState, endpointWriter);
-                        }
-                    }
-
-                    try
-                    {
-                        if (_hostEnvironment.SupportsInteractiveOutput)
-                        {
-                            await InteractionService.DisplayLiveAsync(
-                                BuildLiveRenderable(),
-                                updateTarget => ProcessResourceStatesAsync((resource, endpoint) =>
-                                {
-                                    discoveredEndpoints.Add((resource, endpoint));
-                                    updateTarget(BuildLiveRenderable());
-                                }));
-                        }
-                        else
-                        {
-                            AppendCtrlCMessage(longestLocalizedLengthWithColon);
-
-                            var isFirstEndpoint = true;
-                            await ProcessResourceStatesAsync((resource, endpoint) =>
+                            var resourceStates = backchannel.GetResourceStatesAsync(cancellationToken);
+                            await foreach (var resourceState in resourceStates.WithCancellation(cancellationToken))
                             {
-                                InteractionService.DisplayRenderable(BuildStaticEndpointRenderable(resource, endpoint, isFirstEndpoint));
-                                isFirstEndpoint = false;
-                            });
+                                ProcessResourceState(resourceState, endpointWriter);
+                            }
+                        }
+                        catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+                        {
+                            // The AppHost closed the backchannel. Either the user cancelled, or the AppHost stopped
+                            // without the CLI asking it to: on Unix `aspire stop` signals the AppHost process
+                            // directly, and the AppHost can also exit on its own. Neither is a CLI failure, so
+                            // handle it like the non-remote path and let the lifetime block below report the
+                            // AppHost's exit code instead of an unexpected error.
+                            _logger.LogDebug(ex, "AppHost backchannel closed while watching resource states.");
                         }
                     }
-                    catch (ConnectionLostException) when (cancellationToken.IsCancellationRequested)
+
+                    if (_hostEnvironment.SupportsInteractiveOutput)
                     {
-                        // Orderly shutdown
+                        await InteractionService.DisplayLiveAsync(
+                            BuildLiveRenderable(),
+                            updateTarget => ProcessResourceStatesAsync((resource, endpoint) =>
+                            {
+                                discoveredEndpoints.Add((resource, endpoint));
+                                updateTarget(BuildLiveRenderable());
+                            }));
+                    }
+                    else
+                    {
+                        AppendCtrlCMessage(longestLocalizedLengthWithColon);
+
+                        var isFirstEndpoint = true;
+                        await ProcessResourceStatesAsync((resource, endpoint) =>
+                        {
+                            InteractionService.DisplayRenderable(BuildStaticEndpointRenderable(resource, endpoint, isFirstEndpoint));
+                            isFirstEndpoint = false;
+                        });
                     }
                 }
 

@@ -188,14 +188,25 @@ internal sealed class WaitCommand : BaseCommand
 
         var connection = result.Connection!;
 
-        // The single-name human output predates batch waits; keep its messages so existing scripts
-        // and documentation that match on them keep working.
-        if (!waitForAll && resourceNames.Length == 1 && format != OutputFormat.Json)
+        try
         {
-            return CommandResult.FromExitCode(await WaitForResourceAsync(connection, resourceNames[0], status, timeoutSeconds, cancellationToken));
-        }
+            // The single-name human output predates batch waits; keep its messages so existing scripts
+            // and documentation that match on them keep working.
+            if (!waitForAll && resourceNames.Length == 1 && format != OutputFormat.Json)
+            {
+                return CommandResult.FromExitCode(await WaitForResourceAsync(connection, resourceNames[0], status, timeoutSeconds, cancellationToken));
+            }
 
-        return CommandResult.FromExitCode(await WaitForResourcesAsync(connection, resourceNames, waitForAll, includeHidden, status, timeoutSeconds, format, cancellationToken));
+            return CommandResult.FromExitCode(await WaitForResourcesAsync(connection, resourceNames, waitForAll, includeHidden, status, timeoutSeconds, format, cancellationToken));
+        }
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsDisconnectWithoutCancellation(ex, cancellationToken))
+        {
+            // The AppHost stopping during a wait ends every resource's wait at once, so it is reported
+            // once for the whole command rather than as a failure of each resource.
+            return CommandResult.Failure(
+                CliExitCodes.WaitResourceFailed,
+                AppHostFollowDisconnectHelpers.LogAndGetStatusMessage(_logger, ex, connection, "waiting for resources"));
+        }
     }
 
     private async Task<int> WaitForResourceAsync(

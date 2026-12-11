@@ -2897,6 +2897,86 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task RunCommand_InRemoteHost_WhenAppHostStopsWithoutCancellation_ReturnsAppHostExitCodeWithoutErrorTelemetry()
+    {
+        // On Unix `aspire stop` signals the AppHost process directly, so the resource-state stream ends with
+        // ConnectionLostException while the CLI's own token is still active.
+        const int sigtermExitCode = 143;
+        var streamDisconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var interactionService = new TestInteractionService();
+        var telemetryLogger = new FakeLogger<AspireCliTelemetry>();
+        using var telemetry = new TelemetryFixture(logger: telemetryLogger);
+
+        var backchannelFactory = (IServiceProvider sp) => new TestAppHostBackchannel
+        {
+            GetAppHostLogEntriesAsyncCallback = EmptyLogEntriesAsync,
+            GetResourceStatesAsyncCallback = cancellationToken => GetResourceStatesAsync(streamDisconnected, cancellationToken)
+        };
+
+        var runnerFactory = (IServiceProvider sp) =>
+        {
+            var runner = new TestDotNetCliRunner();
+            runner.BuildAsyncCallback = (projectFile, noRestore, options, ct) => 0;
+            runner.GetAppHostInformationAsyncCallback = (projectFile, options, ct) => (0, true, VersionHelper.GetDefaultTemplateVersion());
+            runner.RunAsyncCallback = async (projectFile, watch, noBuild, noRestore, args, env, backchannelCompletionSource, options, ct) =>
+            {
+                var backchannel = sp.GetRequiredService<IAppHostCliBackchannel>();
+                backchannelCompletionSource!.SetResult(backchannel);
+
+                await streamDisconnected.Task.WaitAsync(ct);
+                return sigtermExitCode;
+            };
+
+            return runner;
+        };
+
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AppHostBackchannelFactory = backchannelFactory;
+            options.DotNetCliRunnerFactory = runnerFactory;
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.InteractionServiceFactory = _ => interactionService;
+            options.TelemetryFactory = _ => telemetry.Telemetry;
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
+            options.ConfigurationCallback += config =>
+            {
+                config["VSCODE_IPC_HOOK_CLI"] = "test-ipc-hook";
+                config["SSH_CONNECTION"] = "127.0.0.1 1 127.0.0.1 2";
+            };
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var initialTelemetryLogCount = telemetryLogger.Collector.GetSnapshot().Count;
+
+        var exitCode = await command.Parse("run").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(sigtermExitCode, exitCode);
+        Assert.Empty(interactionService.DisplayedErrors);
+        Assert.DoesNotContain(telemetryLogger.Collector.GetSnapshot().Skip(initialTelemetryLogCount), log => log.Level >= LogLevel.Error);
+
+        static async IAsyncEnumerable<RpcResourceState> GetResourceStatesAsync(
+            TaskCompletionSource streamDisconnected,
+            [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            yield return new RpcResourceState
+            {
+                Resource = "frontend",
+                Type = "Project",
+                State = "Running",
+                Endpoints = ["http://localhost:5000"],
+                Health = "Healthy"
+            };
+
+            await Task.Yield();
+            cancellationToken.ThrowIfCancellationRequested();
+            streamDisconnected.SetResult();
+            throw new ConnectionLostException();
+        }
+    }
+
+    [Fact]
     public async Task RunCommand_InRemoteExtensionHost_DisplaysDashboardUrlsBeforeLiveEndpointDisplayCompletes()
     {
         var displayLiveStarted = new TaskCompletionSource();

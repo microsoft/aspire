@@ -173,7 +173,16 @@ internal sealed class LogsCommand : BaseCommand
         var connection = result.Connection!;
         var effectiveIncludeHidden = includeHidden || resourceName is not null;
         using var resourceWatcher = new ResourceSnapshotWatcher(connection, _resourceSnapshotWatcherLogger, effectiveIncludeHidden);
-        await resourceWatcher.WaitForInitialLoadAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await resourceWatcher.WaitForInitialLoadAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsDisconnectWithoutCancellation(ex, cancellationToken))
+        {
+            // The AppHost stopped before logs were read. Report it the same way as an AppHost that isn't running.
+            AppHostFollowDisconnectHelpers.LogAndWriteStatusMessage(InteractionService, _logger, ex, connection, "loading resources");
+            return CommandResult.Success();
+        }
 
         // Pre-resolve colors for all resource names so that assignment is
         // deterministic regardless of which resources are displayed.
@@ -240,9 +249,19 @@ internal sealed class LogsCommand : BaseCommand
         CancellationToken cancellationToken)
     {
         // Collect all logs, parsing into LogEntry with resolved resource names sorted by timestamp
-        var entries = await InteractionService.ShowStatusAsync(
-            LogsCommandStrings.GettingLogs,
-            async () => await CollectLogsAsync(connection, resourceWatcher, resourceName, tail, search, cancellationToken).ConfigureAwait(false));
+        IList<LogEntry> entries;
+        try
+        {
+            entries = await InteractionService.ShowStatusAsync(
+                LogsCommandStrings.GettingLogs,
+                async () => await CollectLogsAsync(connection, resourceWatcher, resourceName, tail, search, cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsDisconnectWithoutCancellation(ex, cancellationToken))
+        {
+            // The AppHost stopped while logs were being read. Report it the same way as an AppHost that isn't running.
+            AppHostFollowDisconnectHelpers.LogAndWriteStatusMessage(InteractionService, _logger, ex, connection, "reading logs");
+            return CliExitCodes.Success;
+        }
 
         // Keep the client-side search and tail passes even when a v2 AppHost already applied
         // them. Older AppHosts fall back to the legacy log stream, and this also preserves the
