@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -98,58 +99,166 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     }
 
     [Theory]
-    [InlineData("none", "POST /repos/microsoft/aspire/issues/42/comments")]
-    [InlineData("bot", "PATCH /repos/microsoft/aspire/issues/comments/7")]
-    [InlineData("human", "POST /repos/microsoft/aspire/issues/42/comments")]
-    [InlineData("other-attempt", "POST /repos/microsoft/aspire/issues/42/comments")]
-    public async Task PullRequestCommentIsEditedOnlyWhenTheBotAlreadyCommentedOnTheAttempt(string existing, string mutation)
+    [InlineData("none", 1, "POST /repos/microsoft/aspire/issues/42/comments", "1=reported/code-issue")]
+    [InlineData("bot", 1, "PATCH /repos/microsoft/aspire/issues/comments/7", "1=reported/code-issue")]
+    [InlineData("bot", 2, "PATCH /repos/microsoft/aspire/issues/comments/7", "1=retried/flaky-test,2=reported/code-issue")]
+    [InlineData("legacy", 2, "PATCH /repos/microsoft/aspire/issues/comments/7", "2=reported/code-issue")]
+    [InlineData("human", 1, "POST /repos/microsoft/aspire/issues/42/comments", "1=reported/code-issue")]
+    [InlineData("other-run", 1, "POST /repos/microsoft/aspire/issues/42/comments", "1=reported/code-issue")]
+    public async Task PullRequestCommentIsOnePerRunAndRecordsEachAttempt(string existing, int attempt, string mutation, string attempts)
     {
-        var marker = PullRequestEffects.CommentMarker(FakePullRequestGitHub.Run);
+        var run = FakePullRequestGitHub.Run with { Attempt = attempt };
+        var botFirstAttempt = PullRequestComment.Compose(123, run.RunUrl, [new(1, AttemptOutcome.Retried, AnalysisVerdict.FlakyTest)], "old\n");
         var github = new FakePullRequestGitHub
         {
             Comments = existing switch
             {
-                "bot" => [new JsonObject { ["id"] = 7, ["body"] = marker + "\nold", ["user"] = new JsonObject { ["login"] = "github-actions[bot]" } }],
-                "human" => [new JsonObject { ["id"] = 7, ["body"] = marker + "\nquoted", ["user"] = new JsonObject { ["login"] = "maintainer" } }],
-                "other-attempt" => [new JsonObject
-                {
-                    ["id"] = 7,
-                    ["body"] = PullRequestEffects.CommentMarker(FakePullRequestGitHub.Run with { Attempt = 2 }) + "\nold",
-                    ["user"] = new JsonObject { ["login"] = "github-actions[bot]" },
-                }],
+                "bot" => [CreateComment(botFirstAttempt, "github-actions[bot]")],
+                "legacy" => [CreateComment(PullRequestComment.Marker(123) + "\nold", "github-actions[bot]")],
+                "human" => [CreateComment(botFirstAttempt, "maintainer")],
+                "other-run" => [CreateComment(botFirstAttempt.Replace("run:123", "run:456", StringComparison.Ordinal), "github-actions[bot]")],
                 _ => [],
             },
         };
 
-        var url = await github.CreateEffects().UpsertCommentAsync(FakePullRequestGitHub.Run, "Report body");
+        var url = await github.CreateEffects().UpsertCommentAsync(run, "Report body\n", AttemptOutcome.Reported, AnalysisVerdict.CodeIssue);
+
+        Assert.Equal(["GET /repos/microsoft/aspire/issues/42/comments", mutation], github.Requests);
+        var (history, body) = PullRequestComment.Parse(123, github.CommentBody!);
+        Assert.Equal("Report body\n", body);
+        Assert.Equal(attempts, string.Join(',', history.Select(record => $"{record.Attempt}={record.Outcome.ToString().ToLowerInvariant()}" +
+            (record.Verdict is { } verdict ? "/" + CiFailureJson.EnumText(verdict) : ""))));
+        Assert.Equal($"https://github.com/microsoft/aspire/pull/42#issuecomment-{(mutation.StartsWith("PATCH", StringComparison.Ordinal) ? 7 : 100)}", url);
+    }
+
+    [Fact]
+    public void PullRequestCommentRoundTripsItsHistoryAndDiscardsTamperedHistory()
+    {
+        const string runUrl = "https://github.com/microsoft/aspire/actions/runs/123";
+        var text = PullRequestComment.Compose(
+            123,
+            runUrl,
+            [new(1, AttemptOutcome.Retried, AnalysisVerdict.FlakyTest), new(2, AttemptOutcome.Reported, AnalysisVerdict.CodeIssue)],
+            "Heading\n\nDetails\n");
 
         Assert.Equal(
-            ["GET /repos/microsoft/aspire/issues/42/comments", mutation],
-            github.Requests);
-        Assert.Equal(marker + "\nReport body", github.CommentBody);
-        Assert.Equal($"https://github.com/microsoft/aspire/pull/42#issuecomment-{(existing == "bot" ? 7 : 100)}", url);
+            """
+            <!-- analyze-ci-failure run:123 -->
+            <!-- analyze-ci-failure attempts:1=retried/flaky-test,2=reported/code-issue -->
+            Heading
+
+            Details
+            <!-- analyze-ci-failure history -->
+            **History**: [attempt 1](https://github.com/microsoft/aspire/actions/runs/123/attempts/1) flaky, retried · [attempt 2](https://github.com/microsoft/aspire/actions/runs/123/attempts/2) caused by this PR, not retried
+
+            """.ReplaceLineEndings("\n"),
+            text);
+        var (history, body) = PullRequestComment.Parse(123, text.ReplaceLineEndings("\r\n"));
+        Assert.Equal<AttemptRecord>(
+            [new(1, AttemptOutcome.Retried, AnalysisVerdict.FlakyTest), new(2, AttemptOutcome.Reported, AnalysisVerdict.CodeIssue)],
+            history);
+        Assert.Equal("Heading\n\nDetails\n", body);
+        Assert.Equal(([], null), PullRequestComment.Parse(456, text));
+        Assert.Equal(([], null), PullRequestComment.Parse(123, PullRequestComment.Marker(123) + "\nHeading\n"));
+        foreach (var tampered in new[] { "2=reported", "2=passed/code-issue", "2=retried/bogus", "2=unknown", "0=passed", "2=passed,x" })
+        {
+            var (tamperedHistory, tamperedBody) = PullRequestComment.Parse(123, text.Replace("2=reported/code-issue", tampered, StringComparison.Ordinal));
+            Assert.Empty(tamperedHistory);
+            Assert.Equal("Heading\n\nDetails\n", tamperedBody);
+        }
     }
 
     [Theory]
-    [InlineData("enforce", "pull-request", "42", 1, false, "dispatch")]
-    [InlineData("enforce", "pull-request", "42", 2, false, "dispatch")]
-    [InlineData("enforce", "", "", 1, false, "dispatch")]
-    [InlineData("enforce", "pull-request", "42", 3, false, "comment")]
-    [InlineData("enforce", "pull-request", "", 3, false, "comment")]
-    [InlineData("enforce", "", "", 3, false, "comment")]
-    [InlineData("enforce", "pull-request", "42", 1, true, "none")]
-    [InlineData("shadow", "pull-request", "42", 1, false, "none")]
-    [InlineData("enforce", "main", "", 1, false, "none")]
+    [InlineData("passed", "PATCH")]
+    [InlineData("shadow", "none")]
+    [InlineData("first-attempt", "none")]
+    [InlineData("failed", "none")]
+    [InlineData("advanced", "none")]
+    [InlineData("closed", "none")]
+    [InlineData("no-comment", "none")]
+    [InlineData("already-marked", "none")]
+    public async Task PullRequestRetryPassedMarksOnlyAnalyzedRunsThatPassedOnALaterAttempt(string scenario, string expected)
+    {
+        const string runUrl = "https://github.com/microsoft/aspire/actions/runs/123";
+        ImmutableArray<AttemptRecord> history = [new(1, AttemptOutcome.Retried, AnalysisVerdict.FlakyTest), new(2, AttemptOutcome.Retried, AnalysisVerdict.FlakyTest)];
+        if (scenario == "already-marked")
+        {
+            history = PullRequestComment.With(history, new(3, AttemptOutcome.Passed));
+        }
+        var github = new FakePullRequestGitHub
+        {
+            PrState = scenario == "closed" ? "closed" : "open",
+            RunAttempt = scenario == "advanced" ? 4 : 3,
+            RunConclusion = scenario == "failed" ? "failure" : "success",
+            Comments = scenario == "no-comment"
+                ? []
+                : [CreateComment(PullRequestComment.Compose(123, runUrl, history, "🔁 **CI Failure Analysis: Retrying Failed Jobs (retry 2 of 2)**\n\nSummary\n"), "github-actions[bot]")],
+        };
+        var environment = new Dictionary<string, string>
+        {
+            ["CI_PR_ANALYSIS_MODE"] = scenario == "shadow" ? "shadow" : "enforce",
+            ["RUN_ID"] = "123",
+            ["RUN_ATTEMPT"] = scenario == "first-attempt" ? "1" : "3",
+        };
+
+        using var api = github.CreateApi();
+        var exitCode = await PullRequestRetryPassed.RunAsync("microsoft/aspire", api, name => environment.GetValueOrDefault(name), CancellationToken.None);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal(
+            expected == "PATCH" ? ["PATCH /repos/microsoft/aspire/issues/comments/7"] : [],
+            github.Requests.Where(request => !request.StartsWith("GET ", StringComparison.Ordinal)));
+        if (expected == "PATCH")
+        {
+            var (updated, body) = PullRequestComment.Parse(123, github.CommentBody!);
+            Assert.Equal<AttemptRecord>([.. history, new(3, AttemptOutcome.Passed)], updated);
+            Assert.Equal(
+                "✅ **CI Failure Analysis: Retry Passed**\n\n[Attempt 3](https://github.com/microsoft/aspire/actions/runs/123/attempts/3) passed. " +
+                    "The earlier failure is summarized below.\n\nSummary\n",
+                body);
+        }
+    }
+
+    private static JsonObject CreateComment(string body, string author)
+        => new() { ["id"] = 7, ["body"] = body, ["user"] = new JsonObject { ["login"] = author } };
+
+    [Fact]
+    public void PlainTextNeutralizesMarkdownMentionsReferencesAndLinksInAgentText()
+    {
+        var text = MarkdownFormatting.PlainText(
+            "Hi @user,\n\n see #123 and GH-5 at https://evil.example or www.evil.example <img src=x> *bold* [x](y) `Code.Name` ok");
+
+        Assert.Equal(
+            "Hi \\@\u200Buser\\, see \\#\u200B123 and GH\\-\u200B5 at https\\:\u200B\\/\\/evil\\.example or www\u200B\\.evil\\.example " +
+                "\\<img src\\=x\\> \\*bold\\* \\[x\\]\\(y\\) ` Code.Name ` ok",
+            text);
+    }
+
+    [Theory]
+    [InlineData("enforce", "pull-request", "42", 1, "none", "dispatch")]
+    [InlineData("enforce", "pull-request", "42", 2, "none", "dispatch")]
+    [InlineData("enforce", "", "", 1, "none", "dispatch")]
+    [InlineData("enforce", "pull-request", "42", 3, "none", "comment")]
+    [InlineData("enforce", "pull-request", "", 3, "none", "comment")]
+    [InlineData("enforce", "", "", 3, "none", "comment")]
+    [InlineData("enforce", "pull-request", "42", 1, "attempt", "none")]
+    [InlineData("enforce", "pull-request", "42", 2, "earlier-attempt", "dispatch")]
+    [InlineData("shadow", "pull-request", "42", 1, "none", "none")]
+    [InlineData("enforce", "main", "", 1, "none", "none")]
     public async Task PullRequestFallbackHandsUndecidedRunsBackToTheAutoRerunWorkflowInEnforceMode(
-        string mode, string scope, string prNumbers, int attempt, bool alreadyCommented, string expected)
+        string mode, string scope, string prNumbers, int attempt, string commented, string expected)
     {
         var run = FakePullRequestGitHub.Run with { Attempt = attempt };
         var github = new FakePullRequestGitHub
         {
             RunAttempt = attempt,
-            Comments = alreadyCommented
-                ? [new JsonObject { ["id"] = 7, ["body"] = PullRequestEffects.CommentMarker(run) + "\nRetrying", ["user"] = new JsonObject { ["login"] = "github-actions[bot]" } }]
-                : [],
+            Comments = commented switch
+            {
+                // The run's comment records attempt 1, so it covers attempt 1 but not attempt 2.
+                "attempt" or "earlier-attempt" =>
+                    [CreateComment(PullRequestComment.Compose(123, run.RunUrl, [new(1, AttemptOutcome.Retried, AnalysisVerdict.FlakyTest)], "Retrying\n"), "github-actions[bot]")],
+                _ => [],
+            },
         };
         var environment = CreateFallbackEnvironment(mode, scope, prNumbers, attempt);
 
@@ -328,6 +437,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         public string PrHead { get; init; } = "a";
         public int RunAttempt { get; init; } = 1;
         public string RunStatus { get; init; } = "completed";
+        public string RunConclusion { get; init; } = "failure";
         public string RunEvent { get; init; } = "pull_request";
         public JsonArray RunPullRequests { get; init; } =
             [new JsonObject { ["number"] = 42, ["base"] = new JsonObject { ["repo"] = new JsonObject { ["url"] = "https://api.github.com/repos/microsoft/aspire" } } }];
@@ -357,7 +467,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                 case ("GET", "/repos/microsoft/aspire/actions/runs/123"):
                     return GitHubHttpMessageHandler.Json(new JsonObject
                     {
-                        ["id"] = 123, ["run_attempt"] = RunAttempt, ["status"] = RunStatus, ["conclusion"] = "failure", ["head_sha"] = "A",
+                        ["id"] = 123, ["run_attempt"] = RunAttempt, ["status"] = RunStatus, ["conclusion"] = RunConclusion, ["head_sha"] = "A",
                         ["event"] = RunEvent, ["pull_requests"] = RunPullRequests.DeepClone(),
                     }.ToJsonString());
                 case ("GET", "/repos/microsoft/aspire/commits/A/pulls"):

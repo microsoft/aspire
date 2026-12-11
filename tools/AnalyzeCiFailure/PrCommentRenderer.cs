@@ -35,18 +35,19 @@ internal sealed record PrCommentDetails
 
 /// <summary>Renders validated failure decisions as pull-request retry and final-report comments.</summary>
 /// <remarks>
-/// Rendered bodies exclude the per-attempt marker line, which <see cref="PullRequestEffects"/> prepends. Agent-authored
-/// text (summaries and reasons) is placed in code spans so it cannot add links or mention users.
+/// Rendered bodies exclude the marker and history lines, which <see cref="PullRequestEffects"/> adds. Agent-authored
+/// prose (summaries and reasons) is rendered with <see cref="MarkdownFormatting.PlainText"/> so it cannot add links,
+/// mention users, or reference issues. Names from the run, such as jobs and tests, are rendered as code spans.
 /// <para>
-/// The heading, summary, outcome, and run links stay visible. Error messages, failed jobs, failed tests, and cause
-/// occurrences are placed in <c>&lt;details&gt;</c> sections nested in one collapsed "Failure details" block so a
-/// comment stays short on the PR timeline.
+/// The heading, summary, outcome, and run links stay visible. Error messages, failed jobs, failed tests, and tracked
+/// causes are placed in <c>&lt;details&gt;</c> sections nested in one collapsed "Failure details" block so a comment
+/// stays short on the PR timeline.
 /// </para>
 /// </remarks>
 internal static class PrCommentRenderer
 {
-    // Leaves room for the marker line prepended by PullRequestEffects.
-    private const int MaximumBodyBytes = ValidationRules.MaximumCommentBytes - 100;
+    // Leaves room for the marker, attempt history and retry-passed lines that PullRequestEffects adds.
+    private const int MaximumBodyBytes = ValidationRules.MaximumCommentBytes - PullRequestComment.ReservedBytes;
     // A broken build can fail every test job with the same error, so long lists repeat one diagnosis. The leading
     // entries show the failure and the failed run link covers the rest. Also caps occurrence rows per cause.
     private const int MaximumListedItems = 10;
@@ -91,7 +92,7 @@ internal static class PrCommentRenderer
     {
         var jobs = Sanitize(collectedJobs);
         var description = details.Summary is { } text
-            ? "**Summary**: " + MarkdownFormatting.CodeSpan(text)
+            ? "**Summary**: " + MarkdownFormatting.PlainText(text)
             : analysis.Verdict == AnalysisVerdict.FlakyTest
                 ? "The failures appear to be caused by flaky tests."
                 : "The failures appear to be caused by transient infrastructure issues.";
@@ -128,7 +129,7 @@ internal static class PrCommentRenderer
     {
         (string Name, string Value)[] values =
         [
-            ("SUMMARY_SECTION", details.Summary is { } summary ? "\n\n**Summary**: " + MarkdownFormatting.CodeSpan(summary) : ""),
+            ("SUMMARY_SECTION", details.Summary is { } summary ? "\n\n**Summary**: " + MarkdownFormatting.PlainText(summary) : ""),
             ("RUN_URL", runUrl),
             ("ATTEMPT", attempt.ToString(CultureInfo.InvariantCulture)),
         ];
@@ -152,7 +153,7 @@ internal static class PrCommentRenderer
     {
         var errors = RenderErrors(analysis, jobs, runUrl, details, level);
         var jobLines = RenderJobs(analysis, jobs, runUrl);
-        var testLines = analysis.Tests.Select(test => RenderTest(test, jobs, runUrl)).ToArray();
+        var testLines = RenderTests(analysis, jobs, runUrl);
         var occurrences = RenderOccurrences(analysis, details);
         // Counts are ordered by shedding priority: tests, occurrences, errors, then jobs. Each failed test belongs to a
         // failed job that remains listed, occurrences link out to tracking issues, and the error messages and jobs
@@ -163,12 +164,12 @@ internal static class PrCommentRenderer
                 .. values,
                 ("DETAILS_SECTION", Sections(
                     (Label(errors.Length, "Error message", "Error messages"), RenderList(errors, counts[2], "error messages", "\n\n")),
-                    (Label(jobLines.Length, "Failed job", "Failed jobs"), RenderList(jobLines, counts[3], "failed jobs", "\n")),
-                    (Label(testLines.Length, "Failed test", "Failed tests"), RenderList(testLines, counts[0], "failed tests", "\n")),
-                    ("Occurrences", RenderList(occurrences, counts[1], "tracked causes", "\n\n")))),
+                    (Label(jobLines.Length, "Failed job", "Failed jobs"), RenderGroupedList(jobLines, counts[3], "failed jobs")),
+                    (Label(testLines.Length, "Failed test", "Failed tests"), RenderGroupedList(testLines, counts[0], "failed tests")),
+                    (Label(occurrences.Length, "Tracked cause", "Tracked causes"), RenderList(occurrences, counts[1], "tracked causes", "\n\n")))),
             ]) + "\n";
 
-        int[] capped = [.. new[] { testLines, occurrences, errors, jobLines }.Select(lines => Math.Min(lines.Length, MaximumListedItems))];
+        int[] capped = [.. new[] { testLines.Length, occurrences.Length, errors.Length, jobLines.Length }.Select(length => Math.Min(length, MaximumListedItems))];
         // Only the last tier omits list entries; richer tiers fall through to it when they do not fit.
         return level == DetailLevel.Compact ? FitLists(capped, Render) : Render(capped);
     }
@@ -236,7 +237,7 @@ internal static class PrCommentRenderer
     /// </summary>
     /// <remarks>
     /// The outer block keeps the comment short on the PR timeline. The first section is expanded so opening the outer
-    /// block shows the most important detail without a second click:
+    /// block shows the most important detail without a second click. The AI disclaimer closes the block:
     /// <code>
     /// &lt;details&gt;
     /// &lt;summary&gt;&lt;b&gt;Failure details&lt;/b&gt;&lt;/summary&gt;
@@ -251,6 +252,8 @@ internal static class PrCommentRenderer
     /// ...
     /// &lt;/details&gt;
     ///
+    /// 🤖 *This analysis is AI-generated and may be inaccurate.*
+    ///
     /// &lt;/details&gt;
     /// </code>
     /// Markdown inside an HTML block is only rendered after the block ends at a blank line, so every tag is surrounded
@@ -264,22 +267,86 @@ internal static class PrCommentRenderer
             .ToArray();
         return rendered.Length == 0
             ? ""
-            : $"\n\n<details>\n<summary><b>Failure details</b></summary>\n\n{string.Join("\n\n", rendered)}\n\n</details>";
+            : $"\n\n<details>\n<summary><b>Failure details</b></summary>\n\n{string.Join("\n\n", rendered)}\n\n{AiDisclaimer}\n\n</details>";
     }
 
+    private const string AiDisclaimer = "🤖 *This analysis is AI-generated and may be inaccurate.*";
+
     private static string Label(int count, string singular, string plural)
-        => count == 1 ? singular : $"{plural} ({count.ToString(CultureInfo.InvariantCulture)})";
+        => $"{(count == 1 ? singular : plural)} ({count.ToString(CultureInfo.InvariantCulture)})";
 
     private static string RenderList(string[] items, int count, string noun, string separator)
+        => WithOverflow(string.Join(separator, items.Take(count)), count, items.Length, noun);
+
+    /// <summary>Renders entries under their shared reason so a reason repeated by many jobs or tests is shown once.</summary>
+    /// <remarks>
+    /// Entries arrive ordered by group, and <paramref name="count"/> counts entries rather than groups so the
+    /// "Showing N of M" line matches the section's count:
+    /// <code>
+    /// - **Flaky**: The test timed out waiting for the resource to become healthy.
+    ///   - [`Tests / Hosting (ubuntu)`](…/job/1) · failed step `Run tests`
+    ///   - [`Tests / Hosting (windows)`](…/job/2) · failed step `Run tests`
+    /// - **Caused by this PR**: The project does not compile.
+    ///   - [`Build`](…/job/3) · failed step `Build`
+    /// </code>
+    /// </remarks>
+    private static string RenderGroupedList((string Group, string Entry)[] items, int count, string noun)
     {
-        var listed = string.Join(separator, items.Take(count));
-        if (count >= items.Length)
+        var builder = new StringBuilder();
+        string? group = null;
+        foreach (var (itemGroup, entry) in items.Take(count))
+        {
+            if (!string.Equals(itemGroup, group, StringComparison.Ordinal))
+            {
+                if (builder.Length > 0)
+                {
+                    builder.Append('\n');
+                }
+                builder.Append(itemGroup);
+                group = itemGroup;
+            }
+            builder.Append('\n').Append(entry);
+        }
+        return WithOverflow(builder.ToString(), count, items.Length, noun);
+    }
+
+    private static string WithOverflow(string listed, int count, int total, string noun)
+    {
+        if (count >= total)
         {
             return listed;
         }
-        var overflow = $"Showing {count.ToString(CultureInfo.InvariantCulture)} of {items.Length.ToString(CultureInfo.InvariantCulture)} {noun}.";
+        var overflow = $"Showing {count.ToString(CultureInfo.InvariantCulture)} of {total.ToString(CultureInfo.InvariantCulture)} {noun}.";
         return listed.Length == 0 ? overflow : listed + "\n\n" + overflow;
     }
+
+    /// <summary>Orders entries so entries with the same group are adjacent, keeping groups in first-appearance order.</summary>
+    private static (string Group, string Entry)[] Grouped(IEnumerable<(string Group, string Entry)> items)
+        => [.. items.GroupBy(item => item.Group, StringComparer.Ordinal).SelectMany(group => group)];
+
+    private static string ReasonGroup(string label, string? reason)
+    {
+        var text = DiagnosticTextSanitizer.Sanitize(reason ?? "", limit: 500);
+        return $"- **{label}**" + (text.Trim().Length == 0 ? "" : ": " + MarkdownFormatting.PlainText(text));
+    }
+
+    /// <summary>Describes a classification for PR authors instead of using the analysis vocabulary.</summary>
+    private static string ClassificationLabel(JobClassification? classification) => classification switch
+    {
+        JobClassification.TransientInfrastructure => "Transient",
+        JobClassification.FlakyTest => "Flaky",
+        JobClassification.CodeIssue => "Caused by this PR",
+        JobClassification.MainRepositoryBreakage => "Broken on main",
+        _ => "Unclassified",
+    };
+
+    private static string ClassificationLabel(TestClassification? classification) => classification switch
+    {
+        TestClassification.Flaky => "Flaky",
+        TestClassification.CodeIssue => "Caused by this PR",
+        TestClassification.TransientInfrastructure => "Transient",
+        _ => "Unclassified",
+    };
 
     /// <summary>Renders distinct error messages: failed-test errors first, then verified job log excerpts.</summary>
     /// <remarks>
@@ -347,26 +414,28 @@ internal static class PrCommentRenderer
         }).ToArray();
     }
 
-    private static string[] RenderJobs(AnalysisReport analysis, WorkflowJob[] jobs, string runUrl)
+    private static (string Group, string Entry)[] RenderJobs(AnalysisReport analysis, WorkflowJob[] jobs, string runUrl)
     {
         var classified = analysis.Jobs.ToDictionary(job => job.Id?.GetRawText() ?? "null");
-        return jobs.Select(job =>
+        return Grouped(jobs.Select(job =>
         {
             var decision = classified[job.Id?.GetRawText() ?? "null"];
-            var classification = decision.Classification is { } value ? EnumText(value) : "";
-            var text = $"- {JobReference(job, runUrl)} — {MarkdownFormatting.CodeSpan(DiagnosticTextSanitizer.Sanitize(decision.Reason ?? "", limit: 500))} ({classification})";
-            return FindFailedStep(job) is { } step ? text + "\n  - **Failed step**: " + MarkdownFormatting.CodeSpan(step) : text;
-        }).ToArray();
+            var entry = "  - " + JobReference(job, runUrl);
+            return (
+                ReasonGroup(ClassificationLabel(decision.Classification), decision.Reason),
+                FindFailedStep(job) is { } step ? entry + " · failed step " + MarkdownFormatting.CodeSpan(step) : entry);
+        }));
     }
 
-    private static string RenderTest(AnalysisTest test, WorkflowJob[] jobs, string runUrl)
-    {
-        var job = jobs.FirstOrDefault(j => j.Name == DiagnosticTextSanitizer.Sanitize(test.Job ?? "", limit: 500));
-        var classification = test.Classification is { } value ? EnumText(value) : "";
-        return $"- {MarkdownFormatting.CodeSpan(DiagnosticTextSanitizer.Sanitize(test.Name ?? "", limit: 500))}" +
-            (job is null ? "" : " in job " + JobReference(job, runUrl)) + $" ({classification})" +
-            "\n  - **Reason**: " + MarkdownFormatting.CodeSpan(DiagnosticTextSanitizer.Sanitize(test.Reason ?? "", limit: 500));
-    }
+    private static (string Group, string Entry)[] RenderTests(AnalysisReport analysis, WorkflowJob[] jobs, string runUrl)
+        => Grouped(analysis.Tests.Select(test =>
+        {
+            var job = jobs.FirstOrDefault(j => j.Name == DiagnosticTextSanitizer.Sanitize(test.Job ?? "", limit: 500));
+            return (
+                ReasonGroup(ClassificationLabel(test.Classification), test.Reason),
+                "  - " + MarkdownFormatting.CodeSpan(DiagnosticTextSanitizer.Sanitize(test.Name ?? "", limit: 500)) +
+                    (job is null ? "" : " in " + JobReference(job, runUrl)));
+        }));
 
     /// <summary>Renders each tracked cause with its tracking-issue link and most recent recorded occurrences.</summary>
     /// <remarks>Rows use the same table as the cause's tracking issue so the two read alike.</remarks>

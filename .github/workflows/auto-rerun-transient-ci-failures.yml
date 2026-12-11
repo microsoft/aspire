@@ -170,3 +170,49 @@ jobs:
             -f "inputs[run_id]=$RUN_ID" \
             -f "inputs[run_attempt]=$RUN_ATTEMPT" \
             -f "inputs[scope]=pull-request"
+
+  # When a retried pull-request run passes, update the run's analysis comment so the PR doesn't keep showing
+  # a failure that the retry resolved. Only 'enforce' mode comments on pull requests, and runs without an
+  # analysis comment are left unchanged.
+  mark-pr-retry-passed:
+    name: Mark pull-request retry passed
+    if: >-
+      ${{
+          github.repository == 'microsoft/aspire' &&
+          github.event_name == 'workflow_run' &&
+          github.event.workflow_run.event == 'pull_request' &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.run_attempt > 1 &&
+          (vars.CI_PR_ANALYSIS_MODE == '' || vars.CI_PR_ANALYSIS_MODE == 'enforce')
+      }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout trusted analysis tool
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            global.json
+            NuGet.config
+            tools/AnalyzeCiFailure/
+            tools/Aspire.TestTools/
+          sparse-checkout-cone-mode: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Update the analysis comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          CI_PR_ANALYSIS_MODE: ${{ vars.CI_PR_ANALYSIS_MODE || 'enforce' }}
+        run: |
+          dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj --configuration Release -- \
+            workflow pr-retry-passed --repo "$GITHUB_REPOSITORY"

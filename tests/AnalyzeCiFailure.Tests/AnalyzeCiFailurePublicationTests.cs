@@ -263,7 +263,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     public async Task PullRequestPublicationRetriesOrReportsWithoutWritingSharedState(string scenario)
     {
         await WriteGroupedFixtureAsync(pullRequest: true);
-        const string marker = "<!-- analyze-ci-failure run:123 attempt:1 -->";
+        const string marker = "<!-- analyze-ci-failure run:123 -->";
         if (scenario == "existing")
         {
             await File.WriteAllTextAsync(
@@ -323,7 +323,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         };
         if (comment is not null)
         {
-            Assert.StartsWith(marker + "\n", comment, StringComparison.Ordinal);
+            Assert.StartsWith(marker + "\n<!-- analyze-ci-failure attempts:1=", comment, StringComparison.Ordinal);
             Assert.Contains(
                 scenario == "code-issue" ? "**Not retried automatically**: " : "Retrying Failed Jobs (retry 1 of 2)",
                 comment,

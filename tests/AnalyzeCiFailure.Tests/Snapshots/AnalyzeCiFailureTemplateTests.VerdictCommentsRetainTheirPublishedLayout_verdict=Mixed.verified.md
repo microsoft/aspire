@@ -2,7 +2,7 @@
 
 The CI build contains both transient and non-transient failures.
 
-**Summary**: ` Tests failed after a classified failure. `
+**Summary**: Tests failed after a classified failure\.
 
 <details>
 <summary><b>Failure details</b></summary>
@@ -26,22 +26,23 @@ The CI build contains both transient and non-transient failures.
 </details>
 
 <details>
-<summary>Failed job</summary>
+<summary>Failed job (1)</summary>
 
-- [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123) — ` Classified failure ` (flaky-test)
-
-</details>
-
-<details>
-<summary>Failed test</summary>
-
-- ` Aspire.Tests.SampleTests.Fails ` in job [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123) (flaky)
-  - **Reason**: ` Classified test failure `
+- **Flaky**: Classified failure
+  - [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)
 
 </details>
 
 <details>
-<summary>Occurrences</summary>
+<summary>Failed test (1)</summary>
+
+- **Flaky**: Classified test failure
+  - ` Aspire.Tests.SampleTests.Fails ` in [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)
+
+</details>
+
+<details>
+<summary>Tracked cause (1)</summary>
 
 [` sample-cause `](https://github.com/microsoft/aspire/issues/456): Showing 2 most recent of 3 occurrences.
 
@@ -51,6 +52,8 @@ The CI build contains both transient and non-transient failures.
 | 2026-05-10 | [456](https://github.com/microsoft/aspire/actions/runs/456) | ` Tests / Windows ` | #100 |
 
 </details>
+
+🤖 *This analysis is AI-generated and may be inaccurate.*
 
 </details>
 
