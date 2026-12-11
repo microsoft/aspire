@@ -279,6 +279,11 @@
         <target state="translated">チャネル '{1}' 内に、ID '{0}' を含むパッケージが見つかりませんでした。</target>
         <note />
       </trans-unit>
+      <trans-unit id="NoRepositoryToolPackageFormat">
+        <source>Could not find an eligible Aspire.Cli version for the tool manifest '{0}' in channel '{1}'. Check that the channel's package source is reachable and contains Aspire.Cli. The manifest was not changed.</source>
+        <target state="new">Could not find an eligible Aspire.Cli version for the tool manifest '{0}' in channel '{1}'. Check that the channel's package source is reachable and contains Aspire.Cli. The manifest was not changed.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="NoWritePermissionToInstallDirectory">
         <source>Cannot write to installation directory '{0}'. Please run the update with elevated permissions (e.g., using sudo on Linux/macOS).</source>
         <target state="translated">インストール ディレクトリ '{0}' に書き込めません。管理者権限で更新を実行してください (例: Linux/macOS で sudo を使用)。</target>

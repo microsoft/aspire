@@ -493,6 +493,15 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Could not find an eligible Aspire.Cli version for the tool manifest &apos;{0}&apos; in channel &apos;{1}&apos;. Check that the channel&apos;s package source is reachable and contains Aspire.Cli. The manifest was not changed..
+        /// </summary>
+        internal static string NoRepositoryToolPackageFormat {
+            get {
+                return ResourceManager.GetString("NoRepositoryToolPackageFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Cannot write to installation directory &apos;{0}&apos;. Please run the update with elevated permissions (e.g., using sudo on Linux/macOS)..
         /// </summary>
         internal static string NoWritePermissionToInstallDirectory {

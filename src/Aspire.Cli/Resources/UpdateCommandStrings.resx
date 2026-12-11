@@ -74,6 +74,9 @@
   <data name="NoPackageFoundFormat" xml:space="preserve">
     <value>No package found with ID '{0}' in channel '{1}'.</value>
   </data>
+  <data name="NoRepositoryToolPackageFormat" xml:space="preserve">
+    <value>Could not find an eligible Aspire.Cli version for the tool manifest '{0}' in channel '{1}'. Check that the channel's package source is reachable and contains Aspire.Cli. The manifest was not changed.</value>
+  </data>
   <data name="PackageNotFoundInChannelWarningFormat" xml:space="preserve">
     <value>No package found with ID '{0}' in channel '{1}'. Skipping.</value>
   </data>
