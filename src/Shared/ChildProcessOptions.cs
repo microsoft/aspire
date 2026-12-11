@@ -67,6 +67,10 @@ internal record ChildProcessOptions
     /// Gets exact bytes to write to standard input before closing it, or null to give the child an
     /// empty standard input.
     /// </summary>
+    /// <remarks>
+    /// Delivery is best effort: a child can exit or close its input before reading it all, and the
+    /// child's exit code alone decides the result.
+    /// </remarks>
     public ReadOnlyMemory<byte>? StandardInput { get; init; }
 
     /// <summary>

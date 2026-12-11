@@ -253,7 +253,10 @@ internal sealed class DotNetCliRunner(
         }
 
         var exitCode = await execution.WaitForExitAsync(cancellationToken);
-        processActivity.SetDotNetCompleted(exitCode, outputCounters.StdoutLineCount, outputCounters.StderrLineCount);
+        processActivity.SetDotNetCompleted(
+            exitCode,
+            outputCounters.StdoutCountsLines ? outputCounters.StdoutLineCount : null,
+            outputCounters.StderrCountsLines ? outputCounters.StderrLineCount : null);
 
         return exitCode;
     }
@@ -332,6 +335,9 @@ internal sealed class DotNetCliRunner(
         var wrapOutputAsData = options.StandardOutputCallback is null && options.StandardOutputDataCallback is not null;
         var wrapErrorAsData = options.StandardErrorCallback is null && options.StandardErrorDataCallback is not null;
         var discardError = options.DiscardStandardError && options.StandardErrorCallback is null && options.StandardErrorDataCallback is null;
+        // Streams read as bytes or discarded have no line count to report.
+        outputCounters.StdoutCountsLines = !wrapOutputAsData;
+        outputCounters.StderrCountsLines = !wrapErrorAsData && !discardError;
 
         return options with
         {
@@ -387,6 +393,8 @@ internal sealed class DotNetCliRunner(
         public int StderrLineCount;
         public int FirstStdoutRecorded;
         public int FirstStderrRecorded;
+        public bool StdoutCountsLines;
+        public bool StderrCountsLines;
     }
 
     /// <summary>

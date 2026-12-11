@@ -1496,6 +1496,47 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task RunAsyncOmitsLineCountTelemetryForStreamsReadAsData()
+    {
+        const string sessionId = "data-stream-session";
+        var stoppedActivities = new ConcurrentQueue<Activity>();
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var projectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        await File.WriteAllTextAsync(projectFile.FullName, "Not a real project file.");
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ConfigurationCallback += config =>
+            {
+                config[ProfilingTelemetry.EnvironmentVariables.Enabled] = "true";
+                config[ProfilingTelemetry.EnvironmentVariables.SessionId] = sessionId;
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+        var profilingTelemetry = provider.GetRequiredService<ProfilingTelemetry>();
+        using var listener = ActivityListenerHelper.Create(profilingTelemetry.ActivitySource, onActivityStopped: stoppedActivities.Enqueue);
+        var runner = DotNetCliRunnerTestHelper.Create(provider, CreateExecutionContext(workspace.WorkspaceRoot), (_, _, _, _) => { }, 0);
+
+        var exitCode = await runner.RunAsync(
+            projectFile: projectFile,
+            watch: false,
+            noBuild: false,
+            noRestore: false,
+            args: [],
+            env: new Dictionary<string, string>(),
+            null,
+            new DotNetCliOptions { StandardOutputDataCallback = _ => { } },
+            CancellationToken.None).DefaultTimeout();
+
+        Assert.Equal(0, exitCode);
+        var processActivity = Assert.Single(stoppedActivities, activity =>
+            activity.OperationName == ProfilingTelemetry.Activities.Process &&
+            activity.Tags.Any(tag => tag.Key == ProfilingTelemetry.Tags.ProfilingSessionId && tag.Value == sessionId));
+        Assert.Null(processActivity.GetTagItem(ProfilingTelemetry.Tags.DotNetStdoutLines));
+        Assert.Equal(0, processActivity.GetTagItem(ProfilingTelemetry.Tags.DotNetStderrLines));
+    }
+
+    [Fact]
     public async Task RunAsyncParentsBackchannelConnectToRunOperationInsteadOfDotnetProcess()
     {
         const string sessionId = "backchannel-parent-session";
