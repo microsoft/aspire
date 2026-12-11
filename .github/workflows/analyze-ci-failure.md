@@ -237,6 +237,11 @@ safe-outputs:
   # the PR retry or comment, so they must not create repository issues or use up the shared issue caps.
   report-failure-as-issue: "${{ inputs.scope != 'pull-request' }}"
   report-failed-jobs: "${{ inputs.scope != 'pull-request' }}"
+  # The agent's diagnostic outputs file their own issues independently of the settings above.
+  report-missing-tool:
+    create-issue: "${{ inputs.scope != 'pull-request' }}"
+  report-incomplete:
+    create-issue: "${{ inputs.scope != 'pull-request' }}"
   jobs:
     publish-data:
       name: "Publish analysis data and act on the PR"

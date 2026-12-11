@@ -592,15 +592,18 @@ with a notice. A failed dispatch or comment fails the job; the completion check
 still runs and reports the fallback outcome.
 
 PR runs do not create gh-aw operational issues. The frontmatter sets
-`report-failure-as-issue` and `report-failed-jobs` to
+`report-failure-as-issue`, `report-failed-jobs`, and the `create-issue`
+settings of `report-missing-tool` and `report-incomplete` to
 `${{ inputs.scope != 'pull-request' }}`, so the built-in `conclusion` job files
-`[aw]` issues for agent failures and failed custom jobs only for main runs. PR
-runs are frequent and partly driven by PR content, and `report-failed-jobs`
-opens a new issue per run without deduplication, so PR failures are reported
-through the PR retry or comment and the analyzer run's status instead.
+issues for agent failures, failed custom jobs, and the agent's missing-tool or
+incomplete reports only for main runs. PR runs are frequent and
+partly driven by PR content, and `report-failed-jobs` opens a new issue per run
+without deduplication, so PR failures are reported through the PR retry or
+comment and the analyzer run's status instead.
 
 The analyzer cannot cover a run whose analysis was never admitted (for example a
-skipped activation), is cancelled, or whose threat detection failed. The
+skipped activation) or is cancelled. A threat-detection failure leaves the run
+unanalyzed, but the `require-publication` fallback still handles it. The
 auto-rerun workflow hands automatic PR retries to the analyzer only when its
 `dispatch-pr-analysis` job succeeded; when the dispatch fails it keeps the retry.
 The job analyzes attempts up to `MaxAutomaticRetries` + 1, so the last automatic
