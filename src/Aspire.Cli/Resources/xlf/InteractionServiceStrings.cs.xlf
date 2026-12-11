@@ -310,15 +310,15 @@
       <trans-unit id="SelectionPromptUnavailableForChoice">
         <source>Cannot show the selection prompt: {0}
 Rerun in an interactive terminal with ANSI support.</source>
-        <target state="new">Cannot show the selection prompt: {0}
-Rerun in an interactive terminal with ANSI support.</target>
+        <target state="translated">Nelze zobrazit výzvu k výběru: {0}
+Spusťte znovu v interaktivním terminálu s podporou ANSI.</target>
         <note>{0} is the text of the selection prompt that could not be shown.</note>
       </trans-unit>
       <trans-unit id="SelectionPromptUnavailableWithAlternative">
         <source>Cannot show the selection prompt: {0}
 Use {1} or rerun in an interactive terminal with ANSI support.</source>
-        <target state="new">Cannot show the selection prompt: {0}
-Use {1} or rerun in an interactive terminal with ANSI support.</target>
+        <target state="translated">Nelze zobrazit výzvu k výběru: {0}
+Použijte {1} nebo znovu spusťte v interaktivním terminálu s podporou ANSI.</target>
         <note>{0} is the text of the selection prompt. {1} is a command-line example that skips the prompt and should not be translated.</note>
       </trans-unit>
       <trans-unit id="SpecifiedProjectFileNotAppHostProject">

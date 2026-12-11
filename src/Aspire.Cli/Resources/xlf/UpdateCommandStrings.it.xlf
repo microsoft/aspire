@@ -4,7 +4,7 @@
     <body>
       <trans-unit id="AddedFeedFormat">
         <source>Add: {0}</source>
-        <target state="new">Add: {0}</target>
+        <target state="translated">Aggiungi: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="AnalyzeAppHost">

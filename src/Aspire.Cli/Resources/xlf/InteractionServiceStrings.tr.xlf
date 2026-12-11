@@ -69,7 +69,7 @@
       </trans-unit>
       <trans-unit id="CommandDisplayNameStatusFormat">
         <source>{0}...</source>
-        <target state="new">{0}...</target>
+        <target state="translated">{0}...</target>
         <note>{0} is a description of a long-running step, such as "Installing npm packages".</note>
       </trans-unit>
       <trans-unit id="CompilingAppHost">

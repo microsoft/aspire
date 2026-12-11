@@ -49,7 +49,7 @@
       </trans-unit>
       <trans-unit id="DashboardConnectionLost">
         <source>The connection to the dashboard was lost. The dashboard might have stopped or restarted, or it might have failed while reading telemetry. Check the dashboard logs for details.</source>
-        <target state="new">The connection to the dashboard was lost. The dashboard might have stopped or restarted, or it might have failed while reading telemetry. Check the dashboard logs for details.</target>
+        <target state="translated">与仪表板的连接已断开。仪表板可能已停止或重新启动，或者读取遥测时可能已失败。有关详细信息，请查看仪表板日志。</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailed">
@@ -79,12 +79,12 @@
       </trans-unit>
       <trans-unit id="DashboardRequestTimedOut">
         <source>Could not fetch telemetry data from the dashboard. The request to '{0}' timed out.</source>
-        <target state="new">Could not fetch telemetry data from the dashboard. The request to '{0}' timed out.</target>
+        <target state="translated">无法从仪表板提取遥测数据。对“{0}”的请求超时。</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardRequestTimedOutHint">
         <source>Verify the dashboard is running and responsive.</source>
-        <target state="new">Verify the dashboard is running and responsive.</target>
+        <target state="translated">验证仪表板是否正在运行且响应正常。</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardUrlAndAppHostExclusive">

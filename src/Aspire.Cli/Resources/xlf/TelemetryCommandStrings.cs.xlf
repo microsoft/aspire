@@ -49,7 +49,7 @@
       </trans-unit>
       <trans-unit id="DashboardConnectionLost">
         <source>The connection to the dashboard was lost. The dashboard might have stopped or restarted, or it might have failed while reading telemetry. Check the dashboard logs for details.</source>
-        <target state="new">The connection to the dashboard was lost. The dashboard might have stopped or restarted, or it might have failed while reading telemetry. Check the dashboard logs for details.</target>
+        <target state="translated">Připojení k řídicímu panelu bylo ztraceno. Řídicí panel se mohl zastavit nebo restartovat, případně došlo k selhání při čtení telemetrie. Podrobnosti najdete v protokolech řídicího panelu.</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailed">
