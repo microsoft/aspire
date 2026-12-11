@@ -300,6 +300,40 @@ logs, prompts, telemetry, or opaque bundles are uploaded. Failed or skipped scru
 summaries, output ingestion, and both artifact uploads even when filesystem errors
 leave private files on disk. Do not replace this gate with best-effort deletion.
 
+## .NET servicing update
+
+`dotnet-servicing-update.md` opens the monthly .NET servicing PR (for example
+#23170). .NET ships servicing releases on the second Tuesday of each month; the
+workflow runs every Wednesday at 19:00 UTC and can also be started manually.
+
+- **Detect job (no AI).** `dotnet-servicing-update/detect.cs` reads the
+  servicing pins (`DotNetRuntimeNet<N>VersionForTesting` and
+  `DotNetSdkNet<N>VersionForTesting` in `eng/Versions.props`, and the SDK in
+  `global.json`) and compares them with
+  `https://builds.dotnet.microsoft.com/dotnet/release-metadata/<major>.0/releases.json`.
+  It runs before activation in its own `ubuntu-latest` job because gh-aw's
+  pre-activation runner has no .NET SDK. The agent starts only when a newer
+  stable patch exists on the current SDK feature band and no open PR title
+  contains "Update .NET servicing dependencies". In practice it fires the day
+  after Patch Tuesday; a failed run retries the next week.
+- **Agent.** Read-only token, no GitHub tools, and a network allow-list limited
+  to the .NET download hosts and the dnceng feeds (not nuget.org). It reads the
+  validated targets from detection rather than raw release metadata, bumps the
+  pins, runs restore, and reports anything it cannot update in the PR body.
+- **Safe outputs.** The Aspire bot App opens the PR so CI runs. Before the handler
+  runs, `dotnet-servicing-update/patch-gate.cs` fails the job unless every change is
+  a forward version (same major.minor) or commit-SHA edit of a .NET pin in one of the
+  servicing files, with the fixed title. The workflow's `allowed-files` is the only
+  list of servicing files: gh-aw's handler enforces it and the gate reads it from the
+  workflow source in the trusted checkout. `tests/patch-gate.tests.cs` checks that each
+  listed file exists. When a servicing pin moves to a new file, update that list.
+
+The helpers are C# file-based apps that take no packages. Like `pr-docs-check/`, the
+folder's `global.json` and `Directory.Build.*` files isolate them from the repository
+build, so the workflow runs them from that folder (`dotnet run detect.cs -- ...`). Their
+tests are file-based xUnit apps in `tests/`; run one with `dotnet run patch-gate.tests.cs`
+from that folder. `DotNetServicingUpdateAppTests` in Infrastructure.Tests runs them in CI.
+
 ## Quarantine/Disable Test Workflow
 
 The `apply-test-attributes.yml` workflow allows repository maintainers to quarantine, unquarantine, disable, or enable tests directly from issue or PR comments.

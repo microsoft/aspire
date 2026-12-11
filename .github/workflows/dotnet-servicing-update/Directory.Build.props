@@ -1,0 +1,15 @@
+<Project>
+  <!--
+    Stops MSBuild's directory walk at this folder so the file-based apps never import the
+    repository's Directory.Build.props (Arcade SDK, analyzers, warnings-as-errors). The sibling
+    global.json selects the runner's SDK the same way, so the apps run in sparse checkouts and
+    before ./restore.sh installs the repository SDK.
+  -->
+  <PropertyGroup>
+    <!-- File-based apps default to Native AOT, which turns on trimming analyzers. These are
+         short-lived CI helpers that use reflection-based System.Text.Json. -->
+    <PublishAot>false</PublishAot>
+    <!-- These command-line apps have no synchronization context. -->
+    <NoWarn>$(NoWarn);CA2007</NoWarn>
+  </PropertyGroup>
+</Project>
