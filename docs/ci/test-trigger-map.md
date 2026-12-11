@@ -100,6 +100,7 @@ still select their normal validation.
 | `job:nix-package` | `tests.yml` `nix_package` |
 | `job:cli-starter-validation` | `tests.yml` `cli_starter_validation_{linux,windows,macos}_{x64,arm64}` → [`cli-starter-validation.yml`](../../.github/workflows/cli-starter-validation.yml) |
 | `job:native-dashboard-validation` | `tests.yml` `native_dashboard_validation_{linux,windows,macos}_{x64,arm64}` → [`native-dashboard-validation.yml`](../../.github/workflows/native-dashboard-validation.yml) |
+| `job:resx-translator-notes` | `tests.yml` `resx_translator_notes` — validates new or changed English RESX values against the PR merge base and real head. Infrastructure.Tests covers the checker itself. OneLoc XLF handbacks do not select this job. |
 | `job:deployment-e2e` | [`deployment-tests.yml`](../../.github/workflows/deployment-tests.yml) — *schedule/dispatch-only today* |
 | `DOTNET_TESTS` | every .NET test project in the PR `run-tests.yml` matrix, without non-.NET PR-gated jobs |
 | `ALL` | every selector target; PR CI runs the full PR test matrix and all PR-gated jobs, while independently scheduled, dispatched, or outerloop targets remain advisory |
@@ -225,7 +226,7 @@ Some regular PR-CI infrastructure is narrower than `ALL`:
 .github/actions/enumerate-tests/**      -> DOTNET_TESTS
 .github/actions/check-changed-files/**  -> test:Infrastructure.Tests
 .github/actions/select-tests/**         -> test:Infrastructure.Tests
-eng/github-ci/resolve-comparison-base.sh -> test:Infrastructure.Tests
+eng/github-ci/resolve-comparison-base.sh -> test:Infrastructure.Tests + job:resx-translator-notes
 .github/actions/setup-deno/**           -> test:Aspire.Hosting.JavaScript.Tests + job:extension-e2e
 ```
 
