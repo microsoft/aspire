@@ -45,6 +45,25 @@ public sealed class AppHostSyntaxErrorOutputTests(ITestOutputHelper output)
 
     [Fact]
     [CaptureWorkspaceOnFailure]
+    public Task RunReportsMissingImportDuringAutomaticAppHostDiscovery()
+    {
+        return RunSyntaxErrorScenarioAsync(
+            projectName: "BrokenAppHost",
+            template: null,
+            configureProject: directory => File.WriteAllText(Path.Combine(directory, "BrokenAppHost.csproj"), """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup><IsAspireHost>true</IsAspireHost></PropertyGroup>
+                  <Import Project="missing-discovery.targets" />
+                </Project>
+                """),
+            command: "aspire run --non-interactive",
+            expectedExitCode: 7,
+            outputExpectation: new CommandOutputExpectation(["MSB4019", "missing-discovery.targets"]),
+            timeout: TimeSpan.FromMinutes(2));
+    }
+
+    [Fact]
+    [CaptureWorkspaceOnFailure]
     public Task StartReportsSyntaxErrorsForDotNetAppHost()
     {
         return RunSyntaxErrorScenarioAsync(
@@ -87,7 +106,7 @@ public sealed class AppHostSyntaxErrorOutputTests(ITestOutputHelper output)
 
     private async Task RunSyntaxErrorScenarioAsync(
         string projectName,
-        AspireTemplate template,
+        AspireTemplate? template,
         Action<string> configureProject,
         string command,
         int expectedExitCode,
@@ -114,8 +133,17 @@ public sealed class AppHostSyntaxErrorOutputTests(ITestOutputHelper output)
         await auto.PrepareDockerEnvironmentAsync(counter, workspace);
         await auto.InstallAspireCliAsync(strategy, counter);
 
-        await auto.AspireNewAsync(projectName, counter, template: template);
-        configureProject(Path.Combine(workspace.WorkspaceRoot.FullName, projectName));
+        var projectDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, projectName);
+        if (template is { } appHostTemplate)
+        {
+            await auto.AspireNewAsync(projectName, counter, template: appHostTemplate);
+        }
+        else
+        {
+            // Automatic discovery needs a workspace without the selection recorded by 'aspire new'.
+            Directory.CreateDirectory(projectDirectory);
+        }
+        configureProject(projectDirectory);
 
         await AssertAspireCommandOutputAsync(
             auto,
