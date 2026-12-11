@@ -4,10 +4,11 @@
 #pragma warning disable ASPIRETERMINAL001
 #pragma warning disable ASPIREPERSISTENCE001 // Persistence annotation APIs are experimental.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using System.Diagnostics.CodeAnalysis;
+using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.Postgres;
@@ -21,7 +22,7 @@ namespace Aspire.Hosting;
 /// <summary>
 /// Provides extension methods for adding PostgreSQL resources to an <see cref="IDistributedApplicationBuilder"/>.
 /// </summary>
-public static class PostgresBuilderExtensions
+public static partial class PostgresBuilderExtensions
 {
     private const string UserEnvVarName = "POSTGRES_USER";
     private const string PasswordEnvVarName = "POSTGRES_PASSWORD";
@@ -536,7 +537,11 @@ public static class PostgresBuilderExtensions
     ///   <item><description>PostgreSQL 18 and later: <c>/var/lib/postgresql</c></description></item>
     /// </list>
     /// <para>
-    /// This method automatically selects the correct path based on the configured container image tag.
+    /// This method selects the path based on the configured container image tag. For PostgreSQL 18+
+    /// tags on the <c>postgres</c> and <c>pgvector/pgvector</c> images that previously selected the legacy
+    /// mount, that mount is retained and <c>PGDATA</c> defaults to that path to preserve existing volumes.
+    /// Other images are not assigned an automatic <c>PGDATA</c> override because they may use a different
+    /// data directory. An explicitly configured <c>PGDATA</c> takes precedence.
     /// </para>
     /// </remarks>
     [AspireExport]
@@ -545,6 +550,8 @@ public static class PostgresBuilderExtensions
         ArgumentNullException.ThrowIfNull(builder);
 
         var dataPath = GetPostgresDataDirectoryPath(builder);
+
+        ConfigureLegacyPgData(builder, dataPath);
 
         return builder.WithVolume(name ?? VolumeNameGenerator.Generate(builder, "data"),
             dataPath, isReadOnly);
@@ -567,7 +574,11 @@ public static class PostgresBuilderExtensions
     ///   <item><description>PostgreSQL 18 and later: <c>/var/lib/postgresql</c></description></item>
     /// </list>
     /// <para>
-    /// This method automatically selects the correct path based on the configured container image tag.
+    /// This method selects the path based on the configured container image tag. For PostgreSQL 18+
+    /// tags on the <c>postgres</c> and <c>pgvector/pgvector</c> images that previously selected the legacy
+    /// mount, that mount is retained and <c>PGDATA</c> defaults to that path to preserve existing bind mounts.
+    /// Other images are not assigned an automatic <c>PGDATA</c> override because they may use a different
+    /// data directory. An explicitly configured <c>PGDATA</c> takes precedence.
     /// </para>
     /// </remarks>
     [AspireExport]
@@ -577,6 +588,8 @@ public static class PostgresBuilderExtensions
         ArgumentException.ThrowIfNullOrEmpty(source);
 
         var dataPath = GetPostgresDataDirectoryPath(builder);
+
+        ConfigureLegacyPgData(builder, dataPath);
 
         return builder.WithBindMount(source, dataPath, isReadOnly);
     }
@@ -805,13 +818,30 @@ public static class PostgresBuilderExtensions
         if (builder.Resource.Annotations.OfType<ContainerImageAnnotation>().LastOrDefault() is { } imageAnnotation)
         {
             var tag = imageAnnotation.Tag ?? PostgresContainerImageTags.Tag;
-            if (TryParsePostgresMajorVersion(tag, out var majorVersion) && majorVersion >= 18)
+            // Keep the historical mount choice even when a pg-prefixed version is now recognized.
+            // Changing the target would hide existing data at the root of a named volume or bind mount.
+            if (TryParseNumericPostgresMajorVersion(tag, out var majorVersion) && majorVersion >= 18)
             {
                 return "/var/lib/postgresql";
             }
         }
 
         return "/var/lib/postgresql/data";
+    }
+
+    private static void ConfigureLegacyPgData(IResourceBuilder<PostgresServerResource> builder, string dataPath)
+    {
+        var image = builder.Resource.Annotations.OfType<ContainerImageAnnotation>().LastOrDefault();
+        var tag = image?.Tag ?? PostgresContainerImageTags.Tag;
+        var hasKnownPostgresDataLayout = image?.Image is "postgres" or "pgvector/pgvector";
+        if (hasKnownPostgresDataLayout &&
+            dataPath == "/var/lib/postgresql/data" &&
+            TryParsePostgresMajorVersion(tag, out var majorVersion) && majorVersion >= 18)
+        {
+            // Dockerfile-defined PGDATA is not available in the AppHost model, so only override it for
+            // images with a known layout; custom images can use a different writable data directory.
+            builder.WithEnvironment(context => context.EnvironmentVariables.TryAdd("PGDATA", dataPath));
+        }
     }
 
     /// <summary>
@@ -829,14 +859,29 @@ public static class PostgresBuilderExtensions
             return false;
         }
 
+        // Tags can include a pg-prefixed version such as "pg18-trixie" or "pg18.7-ts2.32.2".
+        var match = PostgresMajorVersionPgPrefixedRegex().Match(tag);
+        if (match.Success && int.TryParse(match.Groups[1].Value, out majorVersion) && majorVersion > 0)
+        {
+            return true;
+        }
+
+        return TryParseNumericPostgresMajorVersion(tag, out majorVersion);
+    }
+
+    private static bool TryParseNumericPostgresMajorVersion(string tag, out int majorVersion)
+    {
         // Handle tags like "18.1-alpine", "17.6-bookworm", etc.
         var versionPart = tag.Split('-')[0];
 
         // Handle tags like "18.1", "17", etc.
         var parts = versionPart.Split('.');
 
-        return parts.Length > 0 && int.TryParse(parts[0], out majorVersion) && majorVersion > 0;
+        return int.TryParse(parts[0], out majorVersion) && majorVersion > 0;
     }
+
+    [GeneratedRegex("(?:^|-)pg([0-9]{2})(?:[.][0-9]+)?(?:-|$)")]
+    private static partial Regex PostgresMajorVersionPgPrefixedRegex();
 
     private static async Task CreateDatabaseAsync(NpgsqlConnection npgsqlConnection, PostgresDatabaseResource npgsqlDatabase, IServiceProvider serviceProvider, CancellationToken cancellationToken)
     {
