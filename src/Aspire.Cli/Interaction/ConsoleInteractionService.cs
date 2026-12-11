@@ -787,9 +787,23 @@ internal class ConsoleInteractionService : IInteractionService
             : System.Console.IsOutputRedirected;
     }
 
-    public void DisplayMarkupLine(string markup)
+    public void DisplayMarkupLine(string markup, bool expandEmoji = true)
     {
-        MessageConsole.MarkupLine(markup);
+        if (expandEmoji)
+        {
+            MessageConsole.MarkupLine(markup);
+            return;
+        }
+
+        // Spectre's Markup expands emoji after parsing and escaping brackets, so
+        // ":rocket:rocket:" can still throw. Render the parsed segments directly.
+        var line = new Paragraph();
+        foreach (var segment in AnsiMarkup.Parse(markup + Environment.NewLine))
+        {
+            line.Append(segment.Text, segment.Style, segment.Link);
+        }
+
+        MessageConsole.Write(line);
     }
 
     public void WriteConsoleLog(string message, int? lineNumber = null, string? type = null, bool isErrorMessage = false)
