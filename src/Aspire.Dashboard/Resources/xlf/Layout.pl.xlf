@@ -507,11 +507,6 @@
         <target state="translated">{0} parametr</target>
         <note />
       </trans-unit>
-      <trans-unit id="ResourcePaneParameterNoConsoleLogs">
-        <source>Parameters do not produce console logs. Select to view this parameter's overview.</source>
-        <target state="translated">Parametry nie tworzą dzienników konsoli. Wybierz, aby wyświetlić przegląd tego parametru.</target>
-        <note />
-      </trans-unit>
       <trans-unit id="ResourcePaneParameterNoMetrics">
         <source>Parameters do not produce metrics. Select to view this parameter's overview.</source>
         <target state="translated">Parametry nie generują metryk. Wybierz, aby wyświetlić omówienie tego parametru.</target>

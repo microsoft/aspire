@@ -1257,7 +1257,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
         if (!selection.SequenceEqual(_selectedResourceNames, StringComparers.ResourceName))
         {
-            NavigationManager.NavigateTo(GetSelectionUrl(selection), new NavigationOptions { ReplaceHistoryEntry = true });
+            NavigationManager.NavigateTo(GetSelectionUrl(selection, isRowSelection: false), new NavigationOptions { ReplaceHistoryEntry = true });
         }
     }
 
@@ -2392,7 +2392,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             var telemetryResource = GetTelemetryResource(resource);
             return CurrentTab switch
             {
-                ResourceTab.Console => Loc[nameof(Resources.Layout.ResourcePaneParameterNoConsoleLogs)].Value,
                 ResourceTab.StructuredLogs or ResourceTab.Traces or ResourceTab.Metrics when telemetryResource is not null => GetTelemetryUnavailableReason(telemetryResource),
                 ResourceTab.StructuredLogs => Loc[nameof(Resources.Layout.ResourcePaneParameterNoStructuredLogs)].Value,
                 ResourceTab.Traces => Loc[nameof(Resources.Layout.ResourcePaneParameterNoTraces)].Value,
@@ -2410,7 +2409,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         };
     }
 
-    // A telemetry source isn't part of the app model, so like a parameter it has no console logs or terminal. Choosing
+    // A telemetry source isn't part of the app model, so it has no console logs or terminal. Choosing
     // it from console logs keeps that page, which explains why it's empty, and choosing it from the terminal opens its
     // overview (see GetSelectionUrl). Like the other rows, it's never unavailable while the content is closed (see
     // GetResourceUnavailableReason).
@@ -2661,9 +2660,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             var telemetryResource = GetTelemetryResource(resource);
             return tab switch
             {
-                ResourceTab.Overview => true,
-                // Parameters don't run, so they have no console logs.
-                ResourceTab.Console => !resource.IsParameter,
+                ResourceTab.Overview or ResourceTab.Console => true,
                 ResourceTab.Traces => telemetryResource is not null,
                 _ => telemetryResource is { UninstrumentedPeer: false }
             };
@@ -2728,12 +2725,17 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// the resources support the current tab. Terminals stays open when clearing the selection.
     /// Telemetry pages are kept for any selection but a single parameter without telemetry, and the current page can supply URLs that preserve its view.
     /// </summary>
-    private string GetSelectionUrl(IReadOnlyList<string> resourceNames)
+    private string GetSelectionUrl(IReadOnlyList<string> resourceNames, bool isRowSelection)
     {
         var selection = GetSelectionItems(resourceNames);
 
         ResourceTab tab;
-        if (IsTabAvailable(CurrentTab, selection) || (CurrentTab == ResourceTab.Terminal && selection.Count == 0))
+        if (isRowSelection && CurrentTab == ResourceTab.Console && selection is [{ Resource: { IsParameter: true } }])
+        {
+            // A plain click on a parameter row opens its overview; group and modifier selections stay on Console logs.
+            tab = ResourceTab.Overview;
+        }
+        else if (IsTabAvailable(CurrentTab, selection) || (CurrentTab == ResourceTab.Terminal && selection.Count == 0))
         {
             tab = CurrentTab;
         }
@@ -2768,7 +2770,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// <summary>
     /// Gets the URL a resource row links to, which selects only that resource.
     /// </summary>
-    private string GetRowUrl(string resourceName) => GetSelectionUrl([resourceName]);
+    private string GetRowUrl(string resourceName) => GetSelectionUrl([resourceName], isRowSelection: true);
 
     /// <summary>
     /// Handles a click on a resource row. A click selects the resource, Ctrl+click (Cmd+click on macOS) adds or
@@ -2808,7 +2810,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             _selectionAnchor = resourceName;
         }
 
-        await NavigateToSelectionAsync(selection);
+        await NavigateToSelectionAsync(selection, isRowSelection: !(e.ShiftKey || e.CtrlKey || e.MetaKey));
     }
 
     // A single selected resource is shown by its row alone, so a one-resource group doesn't duplicate the highlight.
@@ -2869,7 +2871,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
 
         _selectionAnchor = selection is [.., var last] ? last : null;
-        await NavigateToSelectionAsync(selection);
+        await NavigateToSelectionAsync(selection, isRowSelection: false);
     }
 
     private async Task OnAllResourcesClickAsync()
@@ -2894,7 +2896,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         SetResourceListVisible(false);
         if (!reopenCurrentContent)
         {
-            var url = DashboardClient.IsEnabled && CurrentTab == ResourceTab.Overview ? DashboardUrls.ResourceListUrl() : GetSelectionUrl([]);
+            var url = DashboardClient.IsEnabled && CurrentTab == ResourceTab.Overview ? DashboardUrls.ResourceListUrl() : GetSelectionUrl([], isRowSelection: false);
             _dockingNavigation = wasFullCanvas ? NavigationManager.ToAbsoluteUri(url).AbsoluteUri : null;
             NavigationManager.NavigateTo(url);
         }
@@ -2924,7 +2926,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         return names;
     }
 
-    private async Task NavigateToSelectionAsync(IReadOnlyList<string> resourceNames)
+    private async Task NavigateToSelectionAsync(IReadOnlyList<string> resourceNames, bool isRowSelection)
     {
         if (resourceNames.Count == 0)
         {
@@ -2932,7 +2934,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             await SetStoredSelectionAsync(resourceNames);
         }
 
-        var url = GetSelectionUrl(resourceNames);
+        var url = GetSelectionUrl(resourceNames, isRowSelection);
         _animatedPaneNavigation = _isPaneFullCanvas && resourceNames.Count == 1
             ? NavigationManager.ToAbsoluteUri(url).AbsoluteUri
             : null;

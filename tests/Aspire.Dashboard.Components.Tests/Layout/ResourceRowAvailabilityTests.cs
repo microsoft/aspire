@@ -30,7 +30,7 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
 {
     [Theory]
     [InlineData("/resources", null)]
-    [InlineData("/consolelogs", "Parameters do not produce console logs. Select to view this parameter's overview.")]
+    [InlineData("/consolelogs", null)]
     [InlineData("/structuredlogs", "Parameters do not produce structured logs. Select to view this parameter's overview.")]
     [InlineData("/traces", "Parameters do not produce traces. Select to view this parameter's overview.")]
     [InlineData("/metrics", "Parameters do not produce metrics. Select to view this parameter's overview.")]

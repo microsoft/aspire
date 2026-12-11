@@ -103,7 +103,7 @@
                        choosing an item like any other. *@
                     <div class="resource-row resource-row-all @(isAllSelected ? "selected" : string.Empty)">
                         <a class="resource-row-link"
-                           href="@GetSelectionUrl([])"
+                           href="@GetSelectionUrl([], isRowSelection: false)"
                            aria-current="@(isAllSelected ? "page" : null)"
                            aria-label="@allResourcesText"
                            aria-description="@allResourcesCountText"
@@ -289,7 +289,7 @@
 
         <div class="resource-tag-header @(isSelected ? "selected" : null) @(isSection ? "resource-pane-section-header" : null)">
             <a class="resource-tag-link"
-               href="@GetSelectionUrl(resourceNames)"
+               href="@GetSelectionUrl(resourceNames, isRowSelection: false)"
                aria-current="@(isSelected ? "true" : null)"
                aria-label="@string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourcePaneTagGroupLabel)], groupName, countText)"
                draggable="@(canReorder ? "true" : null)"

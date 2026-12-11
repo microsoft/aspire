@@ -368,6 +368,24 @@ public class LogEntriesTests
     }
 
     [Fact]
+    public void InsertSorted_FullBuffer_RenumbersEntriesAfterInsertion()
+    {
+        var logEntries = CreateLogEntries(maximumEntryCount: 3);
+        var timestamp = DateTime.UtcNow;
+        logEntries.InsertSorted(LogEntry.Create(timestamp.AddSeconds(1), "1", isErrorMessage: false));
+        logEntries.InsertSorted(LogEntry.Create(timestamp.AddSeconds(3), "3", isErrorMessage: false));
+        logEntries.InsertSorted(LogEntry.Create(timestamp.AddSeconds(5), "5", isErrorMessage: false));
+
+        logEntries.InsertSorted(LogEntry.Create(timestamp.AddSeconds(4), "4", isErrorMessage: false));
+        Assert.Equal([(2, "3"), (3, "4"), (4, "5")], GetNumberedLogs());
+
+        logEntries.InsertSorted(LogEntry.Create(timestamp, "0", isErrorMessage: false));
+        Assert.Equal([(3, "3"), (4, "4"), (5, "5")], GetNumberedLogs());
+
+        IEnumerable<(int, string?)> GetNumberedLogs() => logEntries.GetEntries().Select(e => (e.LineNumber, e.Content));
+    }
+
+    [Fact]
     public void CreateLogEntry_AnsiAndUrl_HasUrlAnchor()
     {
         // Arrange

@@ -1333,6 +1333,40 @@ public class ResourcesLayoutTests : DashboardTestContext
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task ParametersSection_FromConsoleLogs_KeepsConsoleLogsSelected(bool multipleParameters)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        string[] parameterNames = multipleParameters ? ["api-key", "theme"] : ["api-key"];
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [
+                ModelTestHelpers.CreateResource("api", resourceType: KnownResourceTypes.Project),
+                .. parameterNames.Select(name => ModelTestHelpers.CreateResource(name, resourceType: KnownResourceTypes.Parameter))
+            ], resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(DashboardUrls.AddResourceSelection(DashboardUrls.ConsoleLogsUrl(), ["api", "api-key"]));
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        var href = multipleParameters
+            ? DashboardUrls.AddResourceSelection(DashboardUrls.ConsoleLogsUrl(), parameterNames)
+            : DashboardUrls.ConsoleLogsUrl("api-key");
+        var sectionSelector = $".resource-pane-section-header a[href='{href}']";
+        cut.WaitForAssertion(() => Assert.Equal(["api", "api-key"], cut.Instance.SelectedResourceNames));
+
+        await cut.Find(sectionSelector).ClickAsync(new MouseEventArgs());
+        cut.Render();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(href, new Uri(navigation.Uri).PathAndQuery);
+            Assert.Equal(parameterNames, cut.Instance.SelectedResourceNames);
+            Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Console));
+        });
+        Assert.Equal(DashboardUrls.ResourceOverviewUrl("api-key"),
+            cut.Find("[data-resource-name='api-key'] .resource-row-link").GetAttribute("href"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task ParametersSection_ModifierClickClearsRememberedSelection(bool useCommand)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -4390,7 +4424,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             Assert.True(cut.Instance.IsTabAvailable(ResourceTab.StructuredLogs));
             Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Traces));
             Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Metrics));
-            Assert.False(cut.Instance.IsTabAvailable(ResourceTab.Console));
+            Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Console));
 
             var parameterRow = cut.Find(".resource-row-kind-parameter");
             Assert.False(parameterRow.ClassList.Contains("resource-row-unavailable"));

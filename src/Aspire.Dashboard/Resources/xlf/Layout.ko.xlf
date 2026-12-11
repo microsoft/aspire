@@ -507,11 +507,6 @@
         <target state="translated">{0} 매개 변수</target>
         <note />
       </trans-unit>
-      <trans-unit id="ResourcePaneParameterNoConsoleLogs">
-        <source>Parameters do not produce console logs. Select to view this parameter's overview.</source>
-        <target state="translated">매개 변수에서 콘솔 로그가 생성되지 않습니다. 선택하면 이 매개 변수의 개요를 볼 수 있습니다.</target>
-        <note />
-      </trans-unit>
       <trans-unit id="ResourcePaneParameterNoMetrics">
         <source>Parameters do not produce metrics. Select to view this parameter's overview.</source>
         <target state="translated">매개 변수에서 메트릭이 생성되지 않습니다. 선택하면 이 매개 변수의 개요를 볼 수 있습니다.</target>
