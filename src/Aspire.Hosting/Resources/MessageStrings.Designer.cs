@@ -277,6 +277,15 @@ namespace Aspire.Hosting.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Configuration key.
+        /// </summary>
+        internal static string ResourcePropertyParameterConfigurationKeyDisplayName {
+            get {
+                return ResourceManager.GetString("ResourcePropertyParameterConfigurationKeyDisplayName", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Saved to user secrets.
         /// </summary>
         internal static string ResourcePropertyParameterSavedToUserSecretsDisplayName {
@@ -291,6 +300,24 @@ namespace Aspire.Hosting.Resources {
         internal static string ResourcePropertyParameterValueDisplayName {
             get {
                 return ResourceManager.GetString("ResourcePropertyParameterValueDisplayName", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Value source.
+        /// </summary>
+        internal static string ResourcePropertyParameterValueSourceDisplayName {
+            get {
+                return ResourceManager.GetString("ResourcePropertyParameterValueSourceDisplayName", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Value source path.
+        /// </summary>
+        internal static string ResourcePropertyParameterValueSourcePathDisplayName {
+            get {
+                return ResourceManager.GetString("ResourcePropertyParameterValueSourcePathDisplayName", resourceCulture);
             }
         }
         

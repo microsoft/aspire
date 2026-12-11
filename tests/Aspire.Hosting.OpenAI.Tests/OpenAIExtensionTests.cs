@@ -5,6 +5,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Aspire.Hosting.OpenAI.Tests;
@@ -111,6 +112,33 @@ public class OpenAIExtensionTests
         Assert.True(parent.Resource.Key.Secret);
         // Model composes from parent; parent key exists
         Assert.NotNull(parent.Resource.Key);
+    }
+
+    [Theory]
+    [InlineData("Parameters:openai-openai-apikey", "configured-key", "in-memory-configuration")]
+    [InlineData("Parameters:openai_openai_apikey", "configured-key", "in-memory-configuration")]
+    [InlineData(null, "environment-key", "environment-variable")]
+    public async Task DefaultApiKeyPublishesValueSource(string? configurationKey, string expectedValue, string expectedSource)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        if (configurationKey is not null)
+        {
+            builder.Configuration.AddInMemoryCollection([KeyValuePair.Create<string, string?>(configurationKey, "configured-key")]);
+        }
+
+        var key = OpenAIExtensions.AddOpenAI(builder, "openai", static variable => variable == "OPENAI_API_KEY" ? "environment-key" : null).Resource.Key;
+        using var app = builder.Build();
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        var processor = app.Services.GetRequiredService<ParameterProcessor>();
+
+        await processor.InitializeParametersAsync([key]).DefaultTimeout();
+        var resourceEvent = await app.ResourceNotifications.WaitForResourceAsync(
+            key.Name, e => e.Snapshot.State?.Text == KnownResourceStates.Running, cts.Token);
+
+        Assert.Equal(expectedValue, await key.GetValueAsync(cts.Token));
+        Assert.Equal(expectedSource, Assert.Single(resourceEvent.Snapshot.Properties, p => p.Name == "parameter.valueSource").Value);
+        Assert.Equal("Parameters:openai-openai-apikey",
+            Assert.Single(resourceEvent.Snapshot.Properties, p => p.Name == CustomResourceKnownProperties.Source).Value);
     }
 
     [Fact]

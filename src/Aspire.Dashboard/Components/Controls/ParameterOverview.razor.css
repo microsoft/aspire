@@ -24,7 +24,7 @@
 
 .parameter-value-card {
     grid-column: 2;
-    align-self: start;
+    min-height: 220px;
 }
 
 .parameter-card-header {
@@ -58,16 +58,22 @@
     font-family: var(--fontFamilyBase);
 }
 
+/* The card stretches to the Status card's height, so fill the card and keep the read and edit actions at its bottom. */
 .parameter-value-form,
 .parameter-value-read {
-    display: grid;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
     gap: var(--aspire-space-2);
 }
 
 .parameter-value-display {
     display: flex;
     align-items: center;
-    min-width: 0;
+    align-self: flex-start;
+    box-sizing: border-box;
+    min-width: 70%;
+    max-width: 100%;
     min-height: 32px;
     padding: 0 2px 0 10px;
     border: 1px solid var(--colorNeutralStroke2);
@@ -81,26 +87,7 @@
 }
 
 .parameter-value-display ::deep .button-container {
-    display: flex;
-    align-items: center;
     margin-left: var(--spacingHorizontalXXS);
-}
-
-/* GridValue hides the visualizer button until its table cell is hovered. The value is the card's only content, so
-   the button is always shown here. */
-.parameter-value-display ::deep .defaultHidden {
-    display: inline-flex;
-    opacity: 1;
-    width: auto;
-}
-
-.parameter-value-display ::deep fluent-button,
-.parameter-value-display ::deep fluent-button::part(control) {
-    width: 28px;
-    min-width: 28px;
-    height: 28px;
-    min-height: 28px;
-    padding: 0;
 }
 
 .parameter-value-input {
@@ -111,7 +98,8 @@
     display: flex;
     justify-content: flex-end;
     gap: var(--aspire-space-2);
-    margin-top: 4px;
+    margin-top: auto;
+    padding-top: 4px;
 }
 
 @container (max-width: 760px) {

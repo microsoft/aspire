@@ -526,10 +526,10 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
         status.WaitForAssertion(() =>
         {
             var names = status.FindAll("td.nameColumn");
-            Assert.Equal(isParameter ? ["Display name", "State", "Type"] : ["Display name", "State", "Health state", "Type", "Start time", "Stop time", "Source"],
+            Assert.Equal(isParameter ? ["Display name", "State", "Type", "Start time"] : ["Display name", "State", "Health state", "Type", "Start time", "Stop time", "Source"],
                 names.Select(cell => cell.TextContent.Trim()));
             Assert.Equal(isParameter ? ["test-item", "Running", resourceType] : ["test-item", "Running", "Healthy", resourceType],
-                names.Take(4).Select(cell => cell.NextElementSibling!.TextContent.Trim()));
+                names.Take(isParameter ? 3 : 4).Select(cell => cell.NextElementSibling!.TextContent.Trim()));
             Assert.Single(status.FindAll("td.valueColumn svg.resource-icon"));
         });
 
