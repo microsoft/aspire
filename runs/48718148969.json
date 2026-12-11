@@ -1,0 +1,69 @@
+{
+  "run_id": 48718148969,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/48718148969",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-11T05:44:39Z",
+  "verdict": "flaky-test",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23157,
+    "title": "Enable pull-request CI failure analysis by default",
+    "author": "JamesNK",
+    "state": "closed",
+    "head_branch": "jamesnk/pr-analysis-default-enforce",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23157",
+    "merged_at": "2026-12-11T05:06:16Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "8a5ba46741bad635549cb440cb523cd364db5e94",
+    "failed_sha": "047cb82d1545846d34faa4543ecbd80ef43595e3",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "047cb82d1545846d34faa4543ecbd80ef43595e3",
+        "message": "Enable pull-request CI failure analysis by default (#23157) ## Description #23139 added agentic analysis of failed PR builds, but it only runs when the `CI_PR_ANALYSIS_MODE` repository variable is set to `shadow` or `enforce`. The variable is not set on microsoft/aspire, so PR builds currently get no analysis. This change turns it on by default. | `CI_PR_ANALYSIS_MODE` | Before | After | | --- | --- | --- | | unset | PR analysis disabled | `enforce`: the analysis decides retries and posts retry/",
+        "html_url": "https://github.com/microsoft/aspire/commit/047cb82d1545846d34faa4543ecbd80ef43595e3",
+        "pull_request": {
+          "number": 23157,
+          "title": "Enable pull-request CI failure analysis by default",
+          "url": "https://github.com/microsoft/aspire/pull/23157",
+          "merged_at": "2026-12-11T05:06:16Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.RabbitMQ.Client.Tests, RabbitMQ.Client, RabbitMQ.Client, tests/... / RabbitMQ.Client (ubuntu-latest)",
+      "id": 149758569754,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/48718148969/job/149758569754",
+      "classification": "flaky-test",
+      "reason": "Test ran and failed on net10.0 only due to an extra timing-dependent connection-closed log; same test passed on net11.0 in the same job.",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire.RabbitMQ.Client.Tests.AspireRabbitMQLoggingTests.TestInfoAndWarn",
+      "job": "Tests / No-package tests (regular, Aspire.RabbitMQ.Client.Tests, RabbitMQ.Client, RabbitMQ.Client, tests/... / RabbitMQ.Client (ubuntu-latest)",
+      "error": "Assert.Single() Failure: The collection contained 2 items\nCollection: [Tuple (Warning, \"Connection delegate was manually closed. Aborted r\"···, [···], 2), Tuple (Information, \"This is an informational message.\", [···], 1)]",
+      "stack_trace": "   at Aspire.RabbitMQ.Client.Tests.AspireRabbitMQLoggingTests.TestInfoAndWarn() in /_/tests/Aspire.RabbitMQ.Client.Tests/AspireRabbitMQLoggingTests.cs:line 85\n   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)\n   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)\n   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)\n   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "Extra 'Connection delegate was manually closed' warning logged nondeterministically; passed on net11.0 in same run.",
+      "job_id": 149758569754,
+      "execution_id": "dfa58474-2e2d-43c1-b35d-6cced9b95503",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "rabbitmq-logging-testinfoandwarn-extra-connection-warning"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "rabbitmq-logging-testinfoandwarn-extra-connection-warning",
+  "type": "flaky-test",
+  "title": "Flaky: AspireRabbitMQLoggingTests.TestInfoAndWarn fails with extra connection-closed warning in log collection",
+  "error_pattern": "Assert.Single() Failure: The collection contained 2 items\nCollection: [Tuple (Warning, \"Connection delegate was manually closed. Aborted r\"···, [···], 2), Tuple (Information, \"This is an informational message.\", [···], 1)]",
+  "occurrences": [
+    {
+      "run_id": 48718148969,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/48718148969",
+      "job": "Tests / No-package tests (regular, Aspire.RabbitMQ.Client.Tests, RabbitMQ.Client, RabbitMQ.Client, tests/... / RabbitMQ.Client (ubuntu-latest)",
+      "observed_at": "2026-12-11T05:44:39Z",
+      "pr_number": 0,
+      "tests": [
+        {
+          "name": "Aspire.RabbitMQ.Client.Tests.AspireRabbitMQLoggingTests.TestInfoAndWarn",
+          "job_id": 149758569754,
+          "job": "Tests / No-package tests (regular, Aspire.RabbitMQ.Client.Tests, RabbitMQ.Client, RabbitMQ.Client, tests/... / RabbitMQ.Client (ubuntu-latest)",
+          "error": "Assert.Single() Failure: The collection contained 2 items\nCollection: [Tuple (Warning, \"Connection delegate was manually closed. Aborted r\"···, [···], 2), Tuple (Information, \"This is an informational message.\", [···], 1)]",
+          "stack_trace": "   at Aspire.RabbitMQ.Client.Tests.AspireRabbitMQLoggingTests.TestInfoAndWarn() in /_/tests/Aspire.RabbitMQ.Client.Tests/AspireRabbitMQLoggingTests.cs:line 85\n   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)\n   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)\n   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)\n   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)",
+          "standard_output": "",
+          "standard_error": "",
+          "result_file": "00001.trx",
+          "result_format": "trx",
+          "execution_id": "dfa58474-2e2d-43c1-b35d-6cced9b95503"
+        }
+      ]
+    }
+  ]
+}
