@@ -42,6 +42,9 @@ public class AspireAzureProjectOpenAIExtensionsTests
     [InlineData("""{"Endpoint":"https://test.services.ai.azure.com/api/projects/test","DisableTracing":false,"DisableMetrics":false,"EnableSensitiveTelemetryData":false,"ClientOptions":{"NetworkTimeout":"00:00:30"}}""", true)]
     [InlineData("""{"Endpoint":"relative"}""", false)]
     [InlineData("""{"DisableMetrics":"true"}""", false)]
+    [InlineData("""{"project":{"DisableTracing":false,"ClientOptions":{"NetworkTimeout":"00:00:30"}}}""", true)]
+    [InlineData("""{"project":{"DisableTracing":1}}""", false)]
+    [InlineData("""{"project":{"ClientOptions":{"NetworkTimeout":"invalid"}}}""", false)]
     public void ConfigurationSchemaValidatesSettings(string settings, bool valid)
     {
         var schema = JsonSchema.FromFile(Path.Combine(AppContext.BaseDirectory, "ConfigurationSchema.json"),
