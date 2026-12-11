@@ -3,7 +3,7 @@
 The failures appear to be caused by transient infrastructure issues.
 
 <details>
-<summary>Failure details</summary>
+<summary><b>Failure details</b></summary>
 
 <details open>
 <summary>Error message</summary>

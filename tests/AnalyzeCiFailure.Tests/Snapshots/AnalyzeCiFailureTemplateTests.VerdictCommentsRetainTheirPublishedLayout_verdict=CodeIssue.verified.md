@@ -7,7 +7,7 @@ The CI build failed due to issue(s) caused by changes in this PR.
 **Not retried automatically**: retry limit reached. Please fix the issue and push an updated commit.
 
 <details>
-<summary>Failure details</summary>
+<summary><b>Failure details</b></summary>
 
 <details open>
 <summary>Error messages (2)</summary>

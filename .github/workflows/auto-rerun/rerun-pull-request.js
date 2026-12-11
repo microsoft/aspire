@@ -1003,7 +1003,7 @@ function buildPullRequestCommentBody({
         `GitHub was asked to rerun all failed jobs for that attempt, and the rerun is being tracked in ${formatMarkdownLink('the rerun attempt', rerunAttemptUrl)}.`,
         '',
         '<details>',
-        '<summary>Failure details</summary>',
+        '<summary><b>Failure details</b></summary>',
         '',
         ...sections.flatMap((section, index) => [
             index === 0 ? '<details open>' : '<details>',

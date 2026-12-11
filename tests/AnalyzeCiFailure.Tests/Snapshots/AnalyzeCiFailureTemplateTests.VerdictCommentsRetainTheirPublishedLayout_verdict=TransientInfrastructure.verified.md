@@ -5,7 +5,7 @@ The CI build failed due to transient infrastructure issues.
 **Summary**: ` Tests failed after a classified failure. `
 
 <details>
-<summary>Failure details</summary>
+<summary><b>Failure details</b></summary>
 
 <details open>
 <summary>Error messages (2)</summary>

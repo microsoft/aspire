@@ -5,7 +5,7 @@ The CI build contains both transient and non-transient failures.
 **Summary**: ` Tests failed after a classified failure. `
 
 <details>
-<summary>Failure details</summary>
+<summary><b>Failure details</b></summary>
 
 <details open>
 <summary>Error messages (2)</summary>

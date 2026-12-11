@@ -239,7 +239,7 @@ internal static class PrCommentRenderer
     /// block shows the most important detail without a second click:
     /// <code>
     /// &lt;details&gt;
-    /// &lt;summary&gt;Failure details&lt;/summary&gt;
+    /// &lt;summary&gt;&lt;b&gt;Failure details&lt;/b&gt;&lt;/summary&gt;
     ///
     /// &lt;details open&gt;
     /// &lt;summary&gt;Error messages (2)&lt;/summary&gt;
@@ -264,7 +264,7 @@ internal static class PrCommentRenderer
             .ToArray();
         return rendered.Length == 0
             ? ""
-            : $"\n\n<details>\n<summary>Failure details</summary>\n\n{string.Join("\n\n", rendered)}\n\n</details>";
+            : $"\n\n<details>\n<summary><b>Failure details</b></summary>\n\n{string.Join("\n\n", rendered)}\n\n</details>";
     }
 
     private static string Label(int count, string singular, string plural)

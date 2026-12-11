@@ -329,7 +329,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             comment.Split('\n').Where(line => line.StartsWith("Showing ", StringComparison.Ordinal)));
         Assert.Equal(
             [
-                "<summary>Failure details</summary>",
+                "<summary><b>Failure details</b></summary>",
                 jobCount == 1 ? "<summary>Failed job</summary>" : $"<summary>Failed jobs ({Text(jobCount)})</summary>",
                 testCount == 1 ? "<summary>Failed test</summary>" : $"<summary>Failed tests ({Text(testCount)})</summary>",
             ],
