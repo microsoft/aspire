@@ -231,14 +231,18 @@ internal sealed class RestoreCommand : BaseCommand
         CancellationToken cancellationToken)
     {
         if (languageId is not (KnownLanguageId.TypeScript or KnownLanguageId.TypeScriptAlias) ||
-            TypeScriptAppHostToolchainResolver.Resolve(directory, _environment, _logger) != TypeScriptAppHostToolchain.Npm ||
-            !PathLookupHelper.TryResolveExecutablePath("npm", out _))
+            TypeScriptAppHostToolchainResolver.Resolve(directory, _environment, _logger) != TypeScriptAppHostToolchain.Npm)
+        {
+            return true;
+        }
+
+        var environmentVariables = _environment.GetExecutableLookupOverrides();
+        if (!PathLookupHelper.TryResolveExecutablePath("npm", out _, environmentVariables))
         {
             return true;
         }
 
         var launcher = new ProcessGuestLauncher(languageId, _logger, fileLoggerProvider: null, _processExecutionFactory, outputCollectorCreated: null);
-        var environmentVariables = new Dictionary<string, string>();
         var (installDirectory, _, prefixOutput) = await GuestRuntime.ResolveNpmInstallDirectoryAsync(
             directory, launcher, environmentVariables, cancellationToken);
         if (installDirectory is null)

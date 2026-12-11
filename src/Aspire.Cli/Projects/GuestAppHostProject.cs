@@ -411,7 +411,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             integrations,
             config.SdkVersion,
             serverEnvironmentVariables: null,
-            guestEnvironmentVariables: new Dictionary<string, string>(),
+            guestEnvironmentVariables: _environment.GetExecutableLookupOverrides(),
             updateDependencies,
             treatMissingJavaScriptToolAsWarning: !hasNpmIntegrationHosts,
             showProgress: false,

@@ -235,6 +235,35 @@ public class RestoreCommandTests(ITestOutputHelper outputHelper)
 
     [Fact]
     [RequiresTools(["npm"])]
+    public async Task RestoreCommand_DoesNotStopAppHostWhenConfiguredPathExcludesNpm()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var directory = workspace.WorkspaceRoot;
+        var emptyBin = directory.CreateSubdirectory("empty-bin");
+        var appHostFile = new FileInfo(Path.Combine(directory.FullName, "apphost.ts"));
+        await File.WriteAllTextAsync(Path.Combine(directory.FullName, "package.json"), """{"name":"app"}""");
+        await File.WriteAllTextAsync(Path.Combine(directory.FullName, "package-lock.json"), "{}");
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        monitor.AddConnection("/test.sock", new TestAppHostAuxiliaryBackchannel
+        {
+            AppHostInfo = new AppHostInformation { AppHostPath = appHostFile.FullName, ProcessId = 1234 }
+        });
+        var stopper = new TestAppHostStopper { DefaultResult = false };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper,
+            options => options.AuxiliaryBackchannelMonitorFactory = _ => monitor);
+        services.AddSingleton<IEnvironment>(new TestEnvironment(new Dictionary<string, string?> { ["PATH"] = emptyBin.FullName }));
+        services.AddSingleton<Aspire.Cli.Processes.IAppHostStopper>(stopper);
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<Aspire.Cli.Commands.RestoreCommand>();
+
+        Assert.True(await command.StopRunningGuestAppHostsAsync(
+            directory, appHostFile, KnownLanguageId.TypeScript, TestContext.Current.CancellationToken));
+        Assert.Empty(stopper.StopRequests);
+        Assert.Equal(0, monitor.ScanCallCount);
+    }
+
+    [Fact]
+    [RequiresTools(["npm"])]
     public async Task RestoreCommand_StopsWorkspaceSiblingButNotIndependentAppHost()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
