@@ -1,0 +1,52 @@
+{
+  "run_id": 48699758283,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/48699758283",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-11T03:43:27Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23142,
+    "title": "Make the instrument chart pin button test deterministic",
+    "author": "sebastienros",
+    "state": "closed",
+    "head_branch": "sebros/fix-flaky-instrument-chart-pin-test",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23142",
+    "merged_at": "2026-12-11T02:38:47Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "ac0ae110de7fbd7c1a27025f26cd80b1687749fb",
+    "failed_sha": "8a5ba46741bad635549cb440cb523cd364db5e94",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "8a5ba46741bad635549cb440cb523cd364db5e94",
+        "message": "Make the instrument chart pin button test deterministic (#23142) ## Problem `MetricsTests.InstrumentChart_OnlyShowsPinButtonInTitleAndCanReturnViaGroupPicker` fails intermittently on loaded CI agents ([example run](https://github.com/microsoft/aspire/actions/runs/48597030643/job/149336994314)): ```text Bunit.Extensions.WaitForHelpers.WaitForFailedException : The assertion did not pass within the timeout period. Check count: 2. Component render count: 2. Total render count across all components: ",
+        "html_url": "https://github.com/microsoft/aspire/commit/8a5ba46741bad635549cb440cb523cd364db5e94",
+        "pull_request": {
+          "number": 23142,
+          "title": "Make the instrument chart pin button test deterministic",
+          "url": "https://github.com/microsoft/aspire/pull/23142",
+          "merged_at": "2026-12-11T02:38:47Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "id": 149698660112,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/48699758283/job/149698660112",
+      "classification": "transient-infra",
+      "reason": "Confirmed hosted-runner-loss annotation; no test failures observed.",
+      "failed_steps": []
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "hosted-runner-lost-communication-windows-template-tests"
+  ]
+}
