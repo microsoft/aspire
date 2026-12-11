@@ -110,6 +110,31 @@ public class ExecutionConfigurationGathererTests
     }
 
     [Fact]
+    public async Task ArgumentsExecutionConfigurationGatherer_CachedCallbackArgumentsReachLaterCallbacks()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var calls = 0;
+        var executable = builder.AddExecutable("test", "test.exe", ".")
+            .WithArgs(context =>
+            {
+                calls++;
+                context.Args.Add("first");
+            });
+        await builder.BuildAsync();
+
+        var gatherer = new ArgumentsExecutionConfigurationGatherer();
+        await gatherer.GatherAsync(new ExecutionConfigurationGathererContext(), executable.Resource, NullLogger.Instance, builder.ExecutionContext);
+
+        // The first callback's result is cached now, so only this callback runs.
+        executable.WithArgs(context => context.Args.Add($"after-{context.Args[0]}"));
+        var result = new ExecutionConfigurationGathererContext();
+        await gatherer.GatherAsync(result, executable.Resource, NullLogger.Instance, builder.ExecutionContext);
+
+        Assert.Equal(1, calls);
+        Assert.Equal<object>(["first", "after-first"], result.Arguments);
+    }
+
+    [Fact]
     public async Task GetReferencesFindsEndpointReferencesAcrossExecutionConfigurationValues()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
@@ -335,6 +360,123 @@ public class ExecutionConfigurationGathererTests
         // Assert
         Assert.Single(context.EnvironmentVariables);
         Assert.Equal("async-value", context.EnvironmentVariables["ASYNC_KEY"]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EnvironmentVariablesExecutionConfigurationGatherer_CachedCallbackValuesReachLaterCallbacks(bool sharedAnnotation)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var calls = 0;
+        var cachedCallback = new EnvironmentCallbackAnnotation(context =>
+        {
+            calls++;
+            context.EnvironmentVariables["KEY1"] = "value1";
+            context.EnvironmentVariables["KEY2"] = "value2";
+        });
+        var source = builder.AddContainer("source", "image").WithAnnotation(cachedCallback);
+        var target = sharedAnnotation
+            ? builder.AddContainer("target", "image").WithAnnotation(cachedCallback)
+            : source;
+        await builder.BuildAsync();
+
+        var gatherer = new EnvironmentVariablesExecutionConfigurationGatherer();
+        await gatherer.GatherAsync(new ExecutionConfigurationGathererContext(), source.Resource, NullLogger.Instance, builder.ExecutionContext);
+
+        // The first callback's result is cached now, so only this callback runs when the target is gathered.
+        target.WithEnvironment(context =>
+        {
+            context.EnvironmentVariables["COPIED"] = context.EnvironmentVariables["KEY1"];
+            context.EnvironmentVariables.Remove("KEY2");
+        });
+        var result = new ExecutionConfigurationGathererContext();
+        await gatherer.GatherAsync(result, target.Resource, NullLogger.Instance, builder.ExecutionContext);
+
+        Assert.Equal(1, calls);
+        Assert.Equal(new Dictionary<string, object>
+        {
+            ["KEY1"] = "value1",
+            ["COPIED"] = "value1"
+        }, result.EnvironmentVariables);
+
+        if (sharedAnnotation)
+        {
+            // The later callback changed its own copy, not the cached result that the source resource still uses.
+            var sourceResult = new ExecutionConfigurationGathererContext();
+            await gatherer.GatherAsync(sourceResult, source.Resource, NullLogger.Instance, builder.ExecutionContext);
+
+            Assert.Equal(new Dictionary<string, object>
+            {
+                ["KEY1"] = "value1",
+                ["KEY2"] = "value2"
+            }, sourceResult.EnvironmentVariables);
+        }
+    }
+
+    [Fact]
+    public async Task EnvironmentVariablesExecutionConfigurationGatherer_CallbacksCachedByDependencyDiscoveryKeepEarlierValues()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var container = builder.AddContainer("test", "image")
+            .WithEnvironment(context => context.EnvironmentVariables["KEY1"] = "value1");
+        await builder.BuildAsync();
+
+        var gatherer = new EnvironmentVariablesExecutionConfigurationGatherer();
+        await gatherer.GatherAsync(new ExecutionConfigurationGathererContext(), container.Resource, NullLogger.Instance, builder.ExecutionContext);
+
+        // Dependency discovery for containers caches the results of the callbacks that it runs, here only the new one.
+        container.WithEnvironment(context => context.EnvironmentVariables["KEY2"] = "value2");
+        await container.Resource.GetResourceDependenciesAsync(
+            builder.ExecutionContext,
+            new ResourceDependencyDiscoveryOptions
+            {
+                DiscoveryMode = ResourceDependencyDiscoveryMode.DirectOnly,
+                CacheAnnotationCallbackResults = true
+            },
+            TestContext.Current.CancellationToken);
+
+        var result = new ExecutionConfigurationGathererContext();
+        await gatherer.GatherAsync(result, container.Resource, NullLogger.Instance, builder.ExecutionContext);
+
+        Assert.Equal(new Dictionary<string, object>
+        {
+            ["KEY1"] = "value1",
+            ["KEY2"] = "value2"
+        }, result.EnvironmentVariables);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EnvironmentVariablesExecutionConfigurationGatherer_CallbacksShareOneDictionary(bool cachedByDependencyDiscovery)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        Dictionary<string, object>? captured = null;
+        var container = builder.AddContainer("test", "image")
+            .WithEnvironment(context => captured = context.EnvironmentVariables)
+            .WithEnvironment("LATER", "later-value");
+        await builder.BuildAsync();
+
+        if (cachedByDependencyDiscovery)
+        {
+            await container.Resource.GetResourceDependenciesAsync(
+                builder.ExecutionContext,
+                new ResourceDependencyDiscoveryOptions
+                {
+                    DiscoveryMode = ResourceDependencyDiscoveryMode.DirectOnly,
+                    CacheAnnotationCallbackResults = true
+                },
+                TestContext.Current.CancellationToken);
+        }
+
+        var result = new ExecutionConfigurationGathererContext();
+        await new EnvironmentVariablesExecutionConfigurationGatherer().GatherAsync(result, container.Resource, NullLogger.Instance, builder.ExecutionContext);
+
+        // A callback that keeps the dictionary, for example in a value provider, sees what later callbacks add.
+        Assert.NotNull(captured);
+        Assert.Equal(new Dictionary<string, object> { ["LATER"] = "later-value" }, captured);
+        Assert.Equal(new Dictionary<string, object> { ["LATER"] = "later-value" }, result.EnvironmentVariables);
     }
 
     [Fact]

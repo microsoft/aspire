@@ -1909,6 +1909,7 @@ class CreateBuilderOptions(typing.TypedDict, total=False):
     dashboardApplicationName: str | None
     allowUnsecuredTransport: bool
     enableResourceLogging: bool
+    defaultResourceWatchEnabled: bool | None
 
 class CreateInteractionInputOptions(typing.TypedDict, total=False):
     label: str | None
@@ -2111,7 +2112,7 @@ class ResourceUrlAnnotation(typing.TypedDict, total=False):
     displayLocation: UrlDisplayLocation
 
 class RunConfiguration(typing.TypedDict, total=False):
-    watchEnabled: bool
+    defaultResourceWatchEnabled: bool
 
 class TerminalOptions(typing.TypedDict, total=False):
     columns: int

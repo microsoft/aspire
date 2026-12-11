@@ -141,6 +141,7 @@ internal partial class BackchannelJsonSerializerContext : JsonSerializerContext
     internal static JsonSerializerOptions CreateJsonSerializerOptions()
     {
         var options = new JsonSerializerOptions(ModelContextProtocol.McpJsonUtilities.DefaultOptions);
+        options.Converters.Add(new EventIdJsonConverter());
         options.TypeInfoResolver = JsonTypeInfoResolver.Combine(
             Default,
             new RequestIdTypeInfoResolver(),

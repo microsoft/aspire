@@ -83,6 +83,19 @@ application-readiness health check on the preceding app and use `WaitFor` on the
 only pass after the preceding app has finished building. Without such a check, `WaitFor` does not provide
 a build-completion barrier either.
 
+When the AppHost runs under the .NET SDK's `dotnet watch` (a plain `dotnet watch` of the AppHost project, or
+`aspire run` with the `defaultWatchEnabled` feature), the watcher also acts as a project-only IDE session, but
+it can launch only projects that the AppHost references. Aspire doesn't send `AddDotnetProject` resources to it:
+they run as ordinary processes after the coordinated build, as outside an IDE, so `WithBuildEnvironment` and
+`WithDotnetBuildEnvironment` work and file-based apps are coordinated too. These processes aren't watched; use
+the Rebuild command after source changes. The watcher still launches and hot reloads `AddProject<T>` resources.
+It also receives `AddCSharpApp` and path-based `AddProject` resources, and fails to start them with "not found in
+the project graph" unless the AppHost references their projects; use `AddDotnetProject` for those. The
+processes inherit the watcher's `DOTNET_WATCH`, `DOTNET_WATCH_ITERATION`, and `DOTNET_MODIFIABLE_ASSEMBLIES`
+variables, as the dashboard does. Because of `DOTNET_WATCH`, Blazor Web apps on ASP.NET Core 11 or later don't
+serve their hot reload settings in Development, so the browser's developer tools show a failed request for
+`/_framework/dotnet-browser-tools/hot-reload-settings.json`; the app works normally.
+
 Endpoints, environment variables, and service discovery are configured from the project's
 `launchSettings.json` and Kestrel configuration. V2 VB services prefer
 `My Project/launchSettings.json`, falling back to `Properties/launchSettings.json`.
@@ -230,7 +243,8 @@ await builder.addDotnetProject("worker", "../worker/worker.csproj");
 
 IDE debugging requires a launcher that advertises `project-with-external-build.v1`. Aspire rejects
 this API when the active IDE session supports only the legacy project launch contract because that
-launcher cannot reliably locate output produced with app-wide build settings.
+launcher cannot reliably locate output produced with app-wide build settings. The .NET SDK's `dotnet watch`
+is not rejected, because .NET project resources run as processes when it runs the AppHost.
 
 Use `WithBuildEnvironment` when an environment variable must affect MSBuild evaluation for an SDK-style
 `.csproj`, `.fsproj`, or `.vbproj` resource. File-based `.cs` apps do not support build-only environment variables and are rejected when
@@ -248,7 +262,8 @@ project whose output paths depend on it.
 
 IDE debugging with `WithBuildEnvironment` requires a launcher that advertises
 `project-with-external-build.v1` and consumes the coordinated build context. Aspire rejects legacy
-project-only IDE sessions because those launchers cannot reliably locate customized build output.
+project-only IDE sessions because those launchers cannot reliably locate customized build output. The .NET
+SDK's `dotnet watch` is not rejected, because .NET project resources run as processes when it runs the AppHost.
 
 Container publishing rejects build environment properties that can redirect the artifact tracked by Aspire:
 `ContainerRepository`, `ContainerImageTag`, `ContainerImageTags`, `ContainerRegistry`,

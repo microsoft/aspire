@@ -29,7 +29,8 @@ public static class DotnetProjectHostingExtensions
     /// </exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="name"/> is empty.</exception>
     /// <exception cref="DistributedApplicationException">
-    /// Thrown when the active IDE session supports only the legacy project launch contract.
+    /// Thrown when the active IDE session, other than the .NET SDK's <c>dotnet watch</c>, supports only the legacy
+    /// project launch contract.
     /// </exception>
     /// <remarks>
     /// <para>
@@ -44,7 +45,9 @@ public static class DotnetProjectHostingExtensions
     /// <para>
     /// IDE debugging requires a launcher that advertises
     /// <see cref="KnownLaunchConfigurationTypes.ProjectWithExternalBuild"/>. Aspire rejects legacy project-only
-    /// IDE sessions because they cannot reliably locate output produced with custom build settings.
+    /// IDE sessions because they cannot reliably locate output produced with custom build settings. When the AppHost
+    /// runs under the .NET SDK's <c>dotnet watch</c>, .NET project resources run as processes instead of in the
+    /// watcher's session, so the settings are accepted.
     /// </para>
     /// <para>Do not use this API for secrets. Values can appear in build diagnostics.</para>
     /// </remarks>
@@ -100,7 +103,9 @@ public static class DotnetProjectHostingExtensions
     /// <para>
     /// IDE launches require support for <see cref="KnownLaunchConfigurationTypes.ProjectWithExternalBuild"/> so the
     /// launcher can consume the same build context. Aspire rejects legacy project-only IDE sessions because they
-    /// cannot reliably locate output produced with project-specific build settings.
+    /// cannot reliably locate output produced with project-specific build settings. When the AppHost runs under the
+    /// .NET SDK's <c>dotnet watch</c>, .NET project resources run as processes instead of in the watcher's session,
+    /// so the settings are accepted.
     /// </para>
     /// <para>
     /// When publishing a container, do not use this API to set MSBuild properties that control the output artifact's
@@ -154,7 +159,9 @@ public static class DotnetProjectHostingExtensions
     /// <para>
     /// IDE launches require support for <see cref="KnownLaunchConfigurationTypes.ProjectWithExternalBuild"/> so the
     /// launcher can consume the same build context. Aspire rejects legacy project-only IDE sessions because they
-    /// cannot reliably locate output produced with project-specific build settings.
+    /// cannot reliably locate output produced with project-specific build settings. When the AppHost runs under the
+    /// .NET SDK's <c>dotnet watch</c>, .NET project resources run as processes instead of in the watcher's session,
+    /// so the settings are accepted.
     /// </para>
     /// <para>
     /// When publishing a container, do not use this API to set MSBuild properties that control the output artifact's
@@ -203,7 +210,9 @@ public static class DotnetProjectHostingExtensions
     /// <para>
     /// IDE launches require support for <see cref="KnownLaunchConfigurationTypes.ProjectWithExternalBuild"/> so the
     /// launcher can consume the same build context. Aspire rejects legacy project-only IDE sessions because they
-    /// cannot reliably locate output produced with project-specific build settings.
+    /// cannot reliably locate output produced with project-specific build settings. When the AppHost runs under the
+    /// .NET SDK's <c>dotnet watch</c>, .NET project resources run as processes instead of in the watcher's session,
+    /// so the settings are accepted.
     /// </para>
     /// <para>
     /// When publishing a container, do not use this API to set MSBuild properties that control the output artifact's

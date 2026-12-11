@@ -19,6 +19,9 @@ internal class ArgumentsExecutionConfigurationGatherer : IExecutionConfiguration
         if (resource.TryGetAnnotationsOfType<CommandLineArgsCallbackAnnotation>(out var argumentAnnotations))
         {
             IList<object> args = [.. context.Arguments];
+
+            // Every callback shares one argument list; see CallbackAnnotationEvaluationExtensions for how cached
+            // callbacks contribute to it.
             var callbackContext = new CommandLineArgsCallbackContext(args, resource, cancellationToken)
             {
                 Logger = resourceLogger,
@@ -27,8 +30,7 @@ internal class ArgumentsExecutionConfigurationGatherer : IExecutionConfiguration
 
             foreach (var ann in argumentAnnotations)
             {
-                // Each annotation operates on a shared context.
-                args = await ann.AsCallbackAnnotation().EvaluateOnceAsync(callbackContext).ConfigureAwait(false);
+                await ann.AsCallbackAnnotation().EvaluateOnceIntoContextAsync(callbackContext).ConfigureAwait(false);
             }
 
             // Take the final result and apply to the gatherer context.

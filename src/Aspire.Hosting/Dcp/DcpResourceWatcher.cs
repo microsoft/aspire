@@ -350,6 +350,18 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
                     var status = GetResourceStatus(resource);
                     AddDcpResourceObservedEvent(resource, appModelResource, resourceKind, status);
 
+                    // A Stop of an object that the AppHost created without starting it reports that nothing was running
+                    // when DCP had launched nothing for the object (see DcpModelUtilities.IsStoppedBeforeLaunch). DCP can
+                    // still find a workload for the object afterwards, such as a persistent container that an earlier
+                    // run of the AppHost left running, and then stops it. The Stop said otherwise, so record it.
+                    if (resource is Container { Spec: { Start: false, Stop: true } } or Executable { Spec: { Start: false, Stop: true } } &&
+                        (previousState is null || previousState == KnownResourceStates.NotStarted) &&
+                        status.State is not null && status.State != KnownResourceStates.NotStarted)
+                    {
+                        _loggerService.GetLogger(resource.Metadata.Name).LogInformation(
+                            "The resource was found already running after it was stopped, for example because an earlier run of the AppHost left it running. It is stopped too.");
+                    }
+
                     // DCP resource watches and DCP log streams are independent. For a fast-failing
                     // resource the terminal resource event can arrive before the existing follow log
                     // stream has delivered the final stderr/stdout batches. Publishing that terminal
@@ -400,7 +412,10 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
 
                         publishTask = _executorEvents.PublishAsync(new OnResourceChangedContext(_shutdownToken, resourceType, appModelResource, resource.Metadata.Name, status,
                             resourceChange == ResourceChangeResult.Replaced ? null : previousState,
-                            s => snapshotFactory(resource, s)));
+                            s => snapshotFactory(resource, s))
+                        {
+                            IsOrchestratorObservation = true
+                        });
                     }
 
                     await publishTask.ConfigureAwait(false);
@@ -1032,7 +1047,10 @@ internal sealed class DcpResourceWatcher : IConsoleLogsService, IAsyncDisposable
                             return _snapshotBuilder.ToSnapshot(containerExec, s);
                         }
                         return s;
-                    }));
+                    })
+                    {
+                        IsOrchestratorObservation = true
+                    });
                 }
 
                 await publishTask.ConfigureAwait(false);

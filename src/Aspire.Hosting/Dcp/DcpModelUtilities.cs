@@ -28,6 +28,23 @@ internal static class DcpModelUtilities
             modelResource.GetLifetimeType() != Lifetime.Persistent;
     }
 
+    /// <summary>
+    /// Whether a Stop set <c>Spec.Stop</c> on an object that the AppHost created without starting it
+    /// (<c>Spec.Start = false</c>), and DCP hasn't launched anything for it.
+    /// </summary>
+    /// <remarks>
+    /// DCP doesn't change the status of such an object when it's stopped: it reports no state, as before, and never a
+    /// terminal one. <c>Spec.Stop</c> is recorded all the same, and it never goes back to <see langword="false"/>, so if
+    /// DCP then finds a workload for the object that is already running, such as a persistent container, it stops that
+    /// workload (reporting <c>Stopping</c> and then <c>Exited</c>) instead of adopting it as running.
+    /// </remarks>
+    internal static bool IsStoppedBeforeLaunch(Container container) =>
+        container.Spec is { Start: false, Stop: true } && container.Status?.State is null or "" or ContainerState.Pending;
+
+    /// <inheritdoc cref="IsStoppedBeforeLaunch(Container)"/>
+    internal static bool IsStoppedBeforeLaunch(Executable executable) =>
+        executable.Spec is { Start: false, Stop: true } && executable.Status?.State is null or "" or ExecutableState.Unknown;
+
     internal static void ValidateEndpointPorts(IResource modelResource, EndpointAnnotation endpoint)
     {
         var modelResourceName = modelResource.Name ?? "(unknown)";

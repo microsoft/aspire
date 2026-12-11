@@ -17,6 +17,8 @@ internal static class DcpEnvironmentVariables
         KnownConfigNames.AspireLogLevel
     ];
 
+    // Resource-watch variables configure the AppHost's own run; resources launched by DCP must not inherit them.
     public static bool IsExcluded(string name) =>
-        s_excluded.Contains(name, StringComparers.EnvironmentVariableName);
+        s_excluded.Contains(name, StringComparers.EnvironmentVariableName) ||
+        ResourceWatch.IsPrivateEnvironmentVariable(name);
 }

@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#pragma warning disable ASPIRERESOURCELIFECYCLE001 // Current-state reads and application-state sources are experimental.
+
 using System.Collections.Immutable;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -20,6 +22,267 @@ namespace Aspire.Hosting.Tests;
 [Trait("Partition", "3")]
 public class ResourceNotificationTests
 {
+    [Fact]
+    public async Task GetCurrentStatesReturnsTheStateOfEachInstanceOfTheResource()
+    {
+        var resource = new ExecutableResource("resource", "command", ".");
+        var other = new ExecutableResource("other", "command", ".");
+        var notifications = ResourceNotificationServiceTestHelpers.Create();
+        Assert.Empty(notifications.GetCurrentStates(resource));
+
+        await notifications.PublishUpdateAsync(resource, "instance-a", snapshot => snapshot with { State = KnownResourceStates.Running });
+        await notifications.PublishUpdateAsync(resource, "instance-b", snapshot => snapshot with { State = KnownResourceStates.Waiting });
+        await notifications.PublishUpdateAsync(other, "instance-c", snapshot => snapshot with { State = KnownResourceStates.Finished });
+
+        var states = notifications.GetCurrentStates(resource).OrderBy(state => state.ResourceId, StringComparer.Ordinal).ToArray();
+        Assert.Equal(["instance-a", "instance-b"], states.Select(state => state.ResourceId));
+        Assert.Equal([KnownResourceStates.Running, KnownResourceStates.Waiting], states.Select(state => state.Snapshot.State?.Text));
+        Assert.All(states, state => Assert.Same(resource, state.Resource));
+        Assert.Equal("instance-c", Assert.Single(notifications.GetCurrentStates(other)).ResourceId);
+
+        // Once the resource's instances are known, states of other instances, such as replaced ones, are left out.
+        resource.Annotations.Add(new DcpInstancesAnnotation([new DcpInstance("instance-b", "b", 0)]));
+        Assert.Equal("instance-b", Assert.Single(notifications.GetCurrentStates(resource)).ResourceId);
+    }
+
+    [Fact]
+    public async Task ApplicationStateReplacesTheObservedStateOfTheProcess()
+    {
+        var resource = new ExecutableResource("app", "command", ".");
+        var startedAt = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        ResourceApplicationStateContext? receivedContext = null;
+        resource.Annotations.Add(new ResourceApplicationStateAnnotation(context =>
+        {
+            receivedContext = context;
+            return new ResourceApplicationState(new ResourceStateSnapshot("Reloading", KnownResourceStateStyles.Info))
+            {
+                StartTimeStamp = startedAt,
+                ProcessId = 42
+            };
+        }));
+        var notifications = ResourceNotificationServiceTestHelpers.Create();
+
+        await notifications.PublishOrchestratorObservationAsync(resource, "app-1", snapshot => snapshot with
+        {
+            State = KnownResourceStates.Running,
+            StartTimeStamp = startedAt.AddMinutes(-1),
+            Properties = [new(KnownProperties.Executable.Pid, 7) { DisplayName = "PID" }]
+        });
+
+        Assert.True(notifications.TryGetCurrentState("app-1", out var update));
+        Assert.Equal(new ResourceStateSnapshot("Reloading", KnownResourceStateStyles.Info), update.Snapshot.State);
+        Assert.Equal(startedAt, update.Snapshot.StartTimeStamp);
+        var processId = Assert.Single(update.Snapshot.Properties, property => property.Name == KnownProperties.Executable.Pid);
+        Assert.Equal(42, processId.Value);
+        Assert.Equal("PID", processId.DisplayName);
+        Assert.NotNull(receivedContext);
+        Assert.Equal("app-1", receivedContext.ResourceInstanceId);
+        Assert.Equal(KnownResourceStates.Running, receivedContext.OrchestratorState?.State.Text);
+        Assert.Equal(startedAt.AddMinutes(-1), receivedContext.OrchestratorState?.StartTimeStamp);
+        Assert.Equal(7, receivedContext.OrchestratorState?.ProcessId);
+    }
+
+    [Theory]
+    [InlineData("NotStarted")]
+    [InlineData("Waiting")]
+    [InlineData("UnresolvedParameters")]
+    [InlineData("Hidden")]
+    public async Task ApplicationStateDoesNotReplaceStatesThatOnlyAspireReports(string state)
+    {
+        var resource = new ExecutableResource("app", "command", ".");
+        var calls = 0;
+        resource.Annotations.Add(new ResourceApplicationStateAnnotation(_ =>
+        {
+            calls++;
+            return new ResourceApplicationState(new ResourceStateSnapshot(KnownResourceStates.Running, null));
+        }));
+        var notifications = ResourceNotificationServiceTestHelpers.Create();
+
+        await notifications.PublishOrchestratorObservationAsync(resource, "app-1", snapshot => snapshot with { State = state });
+
+        Assert.True(notifications.TryGetCurrentState("app-1", out var update));
+        Assert.Equal(state, update.Snapshot.State?.Text);
+        Assert.Equal(0, calls);
+    }
+
+    [Theory]
+    [InlineData("Starting")]
+    [InlineData("Building")]
+    public async Task AspireStartingAndBuildingLastUntilTheNextObservationOfTheProcess(string phase)
+    {
+        var resource = new ExecutableResource("app", "command", ".");
+        var calls = 0;
+        resource.Annotations.Add(new ResourceApplicationStateAnnotation(_ =>
+        {
+            calls++;
+            return new ResourceApplicationState(new ResourceStateSnapshot("Booting", KnownResourceStateStyles.Info));
+        }));
+        var notifications = ResourceNotificationServiceTestHelpers.Create();
+
+        await notifications.PublishUpdateAsync(resource, "app-1", snapshot => snapshot with { State = phase });
+        await notifications.PublishUpdateAsync(resource, "app-1", snapshot => snapshot with { Properties = [new("logical", "update")] });
+
+        Assert.True(notifications.TryGetCurrentState("app-1", out var duringPhase));
+        Assert.Equal(phase, duringPhase.Snapshot.State?.Text);
+        Assert.Equal(0, calls);
+
+        // DCP reports its own Starting while it launches the process. As an observation of the process, it ends
+        // Aspire's phase even though the state text doesn't change.
+        await notifications.PublishOrchestratorObservationAsync(resource, "app-1", snapshot => snapshot with { State = KnownResourceStates.Starting });
+
+        Assert.True(notifications.TryGetCurrentState("app-1", out var afterObservation));
+        Assert.Equal("Booting", afterObservation.Snapshot.State?.Text);
+        Assert.Equal(1, calls);
+    }
+
+    [Theory]
+    [InlineData("FailedToStart")]
+    [InlineData("Unknown")]
+    [InlineData("RuntimeUnhealthy")]
+    [InlineData("Building")]
+    public async Task AspireFailedToStartLastsUntilTheInstanceStartsAgain(string observedState)
+    {
+        // These observations don't show a process or container that the orchestrator launched.
+        var resource = new ExecutableResource("app", "command", ".");
+        resource.Annotations.Add(new ResourceApplicationStateAnnotation(_ =>
+            new ResourceApplicationState(new ResourceStateSnapshot("Booting", KnownResourceStateStyles.Info))));
+        var notifications = ResourceNotificationServiceTestHelpers.Create();
+        var failedToStart = new ResourceStateSnapshot(KnownResourceStates.FailedToStart, KnownResourceStateStyles.Error);
+
+        await notifications.PublishUpdateAsync(resource, "app-1", snapshot => snapshot with { State = failedToStart });
+        await notifications.PublishOrchestratorObservationAsync(resource, "app-1", snapshot => snapshot with { State = observedState });
+
+        Assert.True(notifications.TryGetCurrentState("app-1", out var afterObservation));
+        Assert.Equal(failedToStart, afterObservation.Snapshot.State);
+
+        await notifications.PublishUpdateAsync(resource, "app-1", snapshot => snapshot with { State = KnownResourceStates.Starting });
+        await notifications.PublishOrchestratorObservationAsync(resource, "app-1", snapshot => snapshot with { State = KnownResourceStates.Running });
+
+        Assert.True(notifications.TryGetCurrentState("app-1", out var afterRestart));
+        Assert.Equal("Booting", afterRestart.Snapshot.State?.Text);
+    }
+
+    [Theory]
+    [InlineData("Starting", null)]
+    [InlineData("Running", null)]
+    [InlineData("Exited", 1)]
+    public async Task ObservationOfALaunchedProcessEndsAspireFailedToStart(string observedState, int? exitCode)
+    {
+        // A start can fail after the orchestrator created the process or container, for example when a connection-string
+        // handler that runs after the creation throws. The process or container then runs anyway.
+        var resource = new ExecutableResource("app", "command", ".");
+        resource.Annotations.Add(new ResourceApplicationStateAnnotation(_ =>
+            new ResourceApplicationState(new ResourceStateSnapshot("Booting", KnownResourceStateStyles.Info))));
+        var notifications = ResourceNotificationServiceTestHelpers.Create();
+
+        await notifications.PublishUpdateAsync(resource, "app-1", snapshot => snapshot with
+        {
+            State = new ResourceStateSnapshot(KnownResourceStates.FailedToStart, KnownResourceStateStyles.Error)
+        });
+        await notifications.PublishOrchestratorObservationAsync(resource, "app-1", snapshot => snapshot with { State = observedState, ExitCode = exitCode });
+
+        Assert.True(notifications.TryGetCurrentState("app-1", out var afterObservation));
+        Assert.Equal("Booting", afterObservation.Snapshot.State?.Text);
+    }
+
+    [Fact]
+    public async Task ApplicationStateSourceWithoutAStateShowsTheObservedStateOfTheProcess()
+    {
+        var resource = new ExecutableResource("app", "command", ".");
+        ResourceApplicationState? applicationState = new(new ResourceStateSnapshot("Booting", KnownResourceStateStyles.Info));
+        resource.Annotations.Add(new ResourceApplicationStateAnnotation(_ => applicationState));
+        var notifications = ResourceNotificationServiceTestHelpers.Create();
+        var startedAt = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+
+        await notifications.PublishOrchestratorObservationAsync(resource, "app-1", snapshot => snapshot with
+        {
+            State = KnownResourceStates.Running,
+            StartTimeStamp = startedAt,
+            Properties = [new(KnownProperties.Executable.Pid, 7)]
+        });
+        applicationState = null;
+        await notifications.PublishUpdateAsync(resource, "app-1", snapshot => snapshot with { HealthReports = [new("check", HealthStatus.Healthy, null, null)] });
+
+        Assert.True(notifications.TryGetCurrentState("app-1", out var update));
+        Assert.Equal(KnownResourceStates.Running, update.Snapshot.State?.Text);
+        Assert.Equal(startedAt, update.Snapshot.StartTimeStamp);
+        Assert.Equal(7, Assert.Single(update.Snapshot.Properties, property => property.Name == KnownProperties.Executable.Pid).Value);
+    }
+
+    [Fact]
+    public async Task ProcessIdOfTheApplicationStateIsNotRecordedAsTheObservedStateOfAContainer()
+    {
+        // A container's snapshot keeps the properties of the previous one and has no process ID of its own.
+        var resource = new ContainerResource("app");
+        ResourceApplicationState? applicationState = new(new ResourceStateSnapshot(KnownResourceStates.Running, null)) { ProcessId = 1234 };
+        resource.Annotations.Add(new ResourceApplicationStateAnnotation(_ => applicationState));
+        var notifications = ResourceNotificationServiceTestHelpers.Create();
+
+        await notifications.PublishOrchestratorObservationAsync(resource, "app-1", snapshot => snapshot with { State = KnownResourceStates.Running });
+        Assert.True(notifications.TryGetCurrentState("app-1", out var withApplicationState));
+        Assert.Equal(1234, Assert.Single(withApplicationState.Snapshot.Properties, property => property.Name == KnownProperties.Executable.Pid).Value);
+
+        await notifications.PublishOrchestratorObservationAsync(resource, "app-1", snapshot => snapshot with { State = KnownResourceStates.Running });
+        applicationState = null;
+        await notifications.PublishUpdateAsync(resource, "app-1", snapshot => snapshot with { HealthReports = [new("check", HealthStatus.Healthy, null, null)] });
+
+        Assert.True(notifications.TryGetCurrentState("app-1", out var update));
+        Assert.Equal(KnownResourceStates.Running, update.Snapshot.State?.Text);
+        Assert.Null(update.Snapshot.Properties.SingleOrDefault(property => property.Name == KnownProperties.Executable.Pid)?.Value);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FailingApplicationStateSourceShowsTheObservedStateWithOneWarning(bool reportsWaiting)
+    {
+        var resource = new ExecutableResource("app", "command", ".");
+        resource.Annotations.Add(new ResourceApplicationStateAnnotation(_ => reportsWaiting
+            ? new ResourceApplicationState(new ResourceStateSnapshot(KnownResourceStates.Waiting, null))
+            : throw new InvalidOperationException("The source failed.")));
+        var logger = new FakeLogger<ResourceNotificationService>();
+        var notifications = ResourceNotificationServiceTestHelpers.Create(logger);
+
+        await notifications.PublishOrchestratorObservationAsync(resource, "app-1", snapshot => snapshot with { State = KnownResourceStates.Running });
+        await notifications.PublishOrchestratorObservationAsync(resource, "app-1", snapshot => snapshot with { State = KnownResourceStates.Exited, ExitCode = 3 });
+
+        Assert.True(notifications.TryGetCurrentState("app-1", out var update));
+        Assert.Equal(KnownResourceStates.Exited, update.Snapshot.State?.Text);
+        Assert.Equal(3, update.Snapshot.ExitCode);
+        var warning = Assert.Single(logger.Collector.GetSnapshot(), record => record.Level >= LogLevel.Warning);
+        Assert.Equal(LogLevel.Warning, warning.Level);
+        Assert.Equal(
+            "The application-state source of resource app/app-1 failed. The resource shows the state of its process or container instead.",
+            warning.Message);
+        Assert.Equal(
+            reportsWaiting ? "An application-state source can't report the 'Waiting' state." : "The source failed.",
+            warning.Exception?.Message);
+    }
+
+    [Fact]
+    public async Task ApplicationStateSourceUrlsAreActiveOnlyWhileTheStateIsRunning()
+    {
+        var resource = new ExecutableResource("app", "command", ".");
+        var applicationState = new ResourceStateSnapshot("Booting", KnownResourceStateStyles.Info);
+        resource.Annotations.Add(new ResourceApplicationStateAnnotation(_ => new ResourceApplicationState(applicationState)));
+        var notifications = ResourceNotificationServiceTestHelpers.Create();
+
+        await notifications.PublishOrchestratorObservationAsync(resource, "app-1", snapshot => snapshot with
+        {
+            State = KnownResourceStates.Running,
+            Urls = [new("http", "http://localhost:1234", IsInternal: false), new("admin", "http://localhost:5678", IsInternal: false) { IsInactive = true }]
+        });
+
+        Assert.True(notifications.TryGetCurrentState("app-1", out var booting));
+        Assert.Equal([true, true], booting.Snapshot.Urls.Select(url => url.IsInactive));
+
+        applicationState = new ResourceStateSnapshot(KnownResourceStates.Running, null);
+        await notifications.PublishUpdateAsync(resource, "app-1", snapshot => snapshot with { Properties = [new("logical", "update")] });
+
+        Assert.True(notifications.TryGetCurrentState("app-1", out var running));
+        Assert.Equal([false, true], running.Snapshot.Urls.Select(url => url.IsInactive));
+    }
+
     [Fact]
     public void InitialStateCanBeSpecified()
     {

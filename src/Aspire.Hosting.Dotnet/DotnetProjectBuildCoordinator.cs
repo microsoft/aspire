@@ -33,6 +33,7 @@ internal static partial class DotnetProjectBuildCoordinator
     internal const string BuildResourceName = "__dotnet-project-build";
     private const string DebugSessionPortConfigurationKey = "DEBUG_SESSION_PORT";
     private const string DebugSessionInfoConfigurationKey = "DEBUG_SESSION_INFO";
+    private const string DotnetWatchConfigurationKey = "DOTNET_WATCH";
     private const string AspireStorePathConfigurationKey = "Aspire:Store:Path";
     private const string RestoreProjectsIndividuallyConfigurationKey = "Aspire:Dotnet:RestoreProjectsIndividually";
 
@@ -486,16 +487,27 @@ internal static partial class DotnetProjectBuildCoordinator
             return BuildCoordinationMode.BuildAndSuppress;
         }
 
-        // A launcher without a valid capability payload cannot opt into the external-build contract. Visual Studio's
-        // F5 build covers the startup project's MSBuild dependencies, but path-based project resources are
-        // intentionally not ProjectReference items. Build those projects before sending the unchanged legacy
-        // "project" request so Visual Studio has output to launch, while keeping IDE build suppression disabled.
-        // See https://github.com/microsoft/aspire/issues/21865.
         if (!DebugSessionInfoParser.TryGetSupportedLaunchConfigurations(
                 builder.Configuration[DebugSessionInfoConfigurationKey],
                 out var supportedLaunchConfigurations)
             || supportedLaunchConfigurations is null)
         {
+            // The .NET SDK's `dotnet watch` also hosts a capability-less session for the AppHost it runs, and sets
+            // DOTNET_WATCH=1 for it (Visual Studio doesn't). That session can launch only projects in the AppHost's
+            // ProjectReference graph, which path-based resources are intentionally not part of, so it rejects them as
+            // "not found in the project graph" (https://github.com/microsoft/aspire/issues/20997). Coordinate the full
+            // build instead: the resources then declare the external-build launch configuration, which a
+            // capability-less session can't take, so they run as processes, as they do without an IDE.
+            if (builder.Configuration.GetBool(DotnetWatchConfigurationKey) is true)
+            {
+                return BuildCoordinationMode.BuildAndSuppress;
+            }
+
+            // A launcher without a valid capability payload cannot opt into the external-build contract. Visual
+            // Studio's F5 build covers the startup project's MSBuild dependencies, but path-based project resources
+            // are intentionally not ProjectReference items. Build those projects before sending the unchanged legacy
+            // "project" request so Visual Studio has output to launch, while keeping IDE build suppression disabled.
+            // See https://github.com/microsoft/aspire/issues/21865.
             return BuildCoordinationMode.BuildOnly;
         }
 
