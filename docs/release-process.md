@@ -475,7 +475,7 @@ If ESRP published the RID packages but failed before publishing `@microsoft/aspi
 3. Set `SkipNpmRidPublish: true` and keep `SkipNpmPointerPublish: false` so only the pointer package is submitted.
 4. Set `SkipNpmPointerPublish: true` only after the pointer package is visible.
 
-If the pointer package published but the live npm registry validation failed afterward, re-run with `SkipNpmRidPublish: true` and `SkipNpmPointerPublish: true` so the pipeline retries the install smoke without resubmitting already-published packages.
+If the pointer package published but the live npm registry validation failed afterward, verify the published version manually with `npm install -g @microsoft/aspire-cli@<version>` and `aspire --version` before resuming the release; setting both `SkipNpmRidPublish` and `SkipNpmPointerPublish` to `true` skips registry validation as well as npm publishing.
 
 ### Tag already exists but points to different commit
 
