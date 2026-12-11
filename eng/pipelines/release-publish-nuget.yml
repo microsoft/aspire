@@ -2424,7 +2424,7 @@ extends:
 
           # ===== WINGET PUBLISHING =====
           - job: WinGetJob
-            displayName: 'Submit WinGet Release Manifests'
+            displayName: 'WinGet submission (wingetcreate)'
             dependsOn: ReleaseJob
             condition: |
               and(
@@ -2460,7 +2460,7 @@ extends:
 
       - ${{ if and(eq(parameters.WinGetPublishRoute, 'esrp'), eq(parameters.SkipWinGetPublish, false), eq(parameters.IsPrerelease, false)) }}:
         - stage: WinGetEsrp
-          displayName: 'Release WinGet through ESRP'
+          displayName: 'ESRP WinGet submission'
           dependsOn:
             - PrepareArtifacts
             - Release
@@ -2522,7 +2522,7 @@ extends:
                     WINGET_ESRP_RELEASE_ROOT: $(Pipeline.Workspace)/winget-esrp-release
 
             - job: WinGetJob
-              displayName: 'Release WinGet through ESRP'
+              displayName: 'ESRP WinGet submission'
               dependsOn: PrepareWinGetJob
               # Two ESRP releases each wait for approval, and ESRP's WinGet guidance gives
               # manifest validation a 5-hour SLA. Timing out while a submission is pending

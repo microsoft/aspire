@@ -155,7 +155,7 @@ steps:
 
     # ESRP takes the parent of manifests/ and submits the WinGet PR.
     - task: EsrpRelease@14
-      displayName: 'Submit WinGet manifest through ESRP'
+      displayName: 'ESRP WinGet submission'
       inputs:
         connectedservicename: 'EsrpThirdPartyPackageManager'
         usemanagedidentity: true
