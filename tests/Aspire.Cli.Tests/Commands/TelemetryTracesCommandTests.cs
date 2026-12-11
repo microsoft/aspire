@@ -8,17 +8,22 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
+using Aspire.Cli.Mcp.Tools;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
+using Aspire.Cli.Utils;
 using Aspire.Dashboard.Utils;
 using Aspire.Otlp.Serialization;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Time.Testing;
+using ModelContextProtocol.Protocol;
 
 namespace Aspire.Cli.Tests.Commands;
 
@@ -988,6 +993,264 @@ public class TelemetryTracesCommandTests(ITestOutputHelper outputHelper)
             """;
 
         Assert.Equal(expected, formattedJson, ignoreLineEndingDifferences: true);
+    }
+
+    [Fact]
+    public async Task TelemetryTracesCommand_SummaryView_JsonOutput_MatchesMcpListTracesSummary()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var provider = CreateSummaryTraceServices(workspace, outputWriter);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var exitCode = await command.Parse("otel traces --view summary --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var cliOutput = outputWriter.Logs.Single(l => l.TrimStart().StartsWith('['));
+
+        // The CLI and the MCP tool share the summary builder, so the same trace must produce the same summary.
+        var cliJson = JsonNode.Parse(cliOutput)!;
+        var mcpJson = await GetMcpTraceSummariesAsync();
+        Assert.True(JsonNode.DeepEquals(mcpJson, cliJson), $"CLI: {cliJson.ToJsonString()}{Environment.NewLine}MCP: {mcpJson.ToJsonString()}");
+
+        await Verify(TelemetryTestHelper.FormatJson(cliOutput), "json");
+    }
+
+    [Fact]
+    public async Task TelemetryTracesCommand_SummaryView_WithTraceId_JsonOutput_PrintsSingleSummary()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var provider = CreateSummaryTraceServices(workspace, outputWriter);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var exitCode = await command.Parse($"otel traces --trace-id {TelemetryTestHelper.SummaryTraceId} --view summary --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+
+        // Like the full view for one trace, a single trace prints as an object rather than an array.
+        var cliOutput = outputWriter.Logs.Single(l => l.TrimStart().StartsWith('{'));
+        var cliJson = JsonNode.Parse(cliOutput)!;
+        var mcpJson = await GetMcpTraceSummariesAsync();
+        Assert.True(JsonNode.DeepEquals(Assert.Single(mcpJson.AsArray()), cliJson), $"CLI: {cliJson.ToJsonString()}{Environment.NewLine}MCP: {mcpJson.ToJsonString()}");
+
+        await Verify(TelemetryTestHelper.FormatJson(cliOutput), "json");
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task TelemetryTracesCommand_SummaryView_TextOutput_ShowsRootSlowestAndFailedSpans(bool withTraceId, bool interactiveOutput)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var provider = CreateSummaryTraceServices(workspace, outputWriter, interactiveOutput ? TestHelpers.CreateInteractiveHostEnvironment() : null);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var commandLine = withTraceId
+            ? $"otel traces --trace-id {TelemetryTestHelper.SummaryTraceId} --view summary"
+            : "otel traces --view summary";
+        var exitCode = await command.Parse(commandLine).InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+
+        // Snapshot from the first summary line: earlier lines are AppHost discovery output. The fixed UTC time zone
+        // makes the timestamp stable. Interactive output links IDs to the dashboard; the test console writes a
+        // link as "text (url)".
+        var firstLine = outputWriter.Logs.ToList().FindIndex(l => l.StartsWith("15:00:00.000 ", StringComparison.Ordinal));
+        Assert.True(firstLine >= 0, "Summary header line not found.");
+        await Verify(string.Join('\n', outputWriter.Logs.Skip(firstLine)), "txt")
+            .UseParameters(withTraceId, interactiveOutput);
+    }
+
+    [Fact]
+    public async Task TelemetryTracesCommand_SummaryView_TextOutput_KeepsSpanNamesOnOneLine()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var response = CreateSummaryTraceResponse();
+        var spans = response.Data!.ResourceSpans!
+            .SelectMany(resource => resource.ScopeSpans!)
+            .SelectMany(scope => scope.Spans!)
+            .ToDictionary(span => span.SpanId!);
+        var longNamePrefix = new string('x', 46);
+        spans["1000000000000001"].Name = "GET\n/orders\u001B";
+        spans["2000000000000001"].Name = "SELECT\r\nFROM [orders]";
+        spans["2000000000000002"].Name = longNamePrefix + "\nUPDATE";
+        var tracesJson = JsonSerializer.Serialize(response, OtlpJsonSerializerContext.Default.TelemetryApiResponse);
+        using var provider = CreateSummaryTraceServices(workspace, outputWriter, tracesJson: tracesJson);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var exitCode = await command.Parse("otel traces --view summary").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(
+            [
+                @"15:00:00.000 frontend: GET\n/orders\u001B 0af7651 1.2s 4 spans ERR",
+                "  Resources: frontend, api",
+                @"  Root:      1000000 frontend: GET\n/orders\u001B ERR 1.2s 500 Internal Server Error",
+                @"  Slowest:   2000000 api: SELECT\r\nFROM [orders] OK 0.9s",
+                "               SELECT * FROM orders WHERE customer_id = $1",
+                $"  Failed:    2000000 api: {longNamePrefix}... ERR 70ms permission denied",
+                "               UPDATE orders SET status = 'seen'",
+                "               Npgsql.PostgresException: 25006: cannot execute UPDATE in a read-only transaction",
+                "Showing 1 of 1 traces"
+            ],
+            outputWriter.Logs.SkipWhile(line => !line.StartsWith("15:00:00.000 ", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task TelemetryTracesCommand_SummaryView_TextOutput_EscapesControlCharacters()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var response = CreateSummaryTraceResponse();
+        var failedSpan = response.Data!.ResourceSpans!
+            .SelectMany(resource => resource.ScopeSpans!)
+            .SelectMany(scope => scope.Spans!)
+            .Single(span => span.Events is { Length: > 0 });
+        Assert.Single(failedSpan.Attributes!).Value!.StringValue = "read [orders]\tfrom\r\n db\u001B";
+        var exception = Assert.Single(failedSpan.Events!);
+        exception.Attributes!.Single(attribute => attribute.Key == "exception.message").Value!.StringValue = "invalid\u0001 input\u007F here\u0080";
+        var tracesJson = JsonSerializer.Serialize(response, OtlpJsonSerializerContext.Default.TelemetryApiResponse);
+        using var provider = CreateSummaryTraceServices(workspace, outputWriter, tracesJson: tracesJson);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var exitCode = await command.Parse("otel traces --view summary").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var details = outputWriter.Logs
+            .Select(line => line.TrimStart())
+            .SkipWhile(line => !line.StartsWith("read ", StringComparison.Ordinal))
+            .Take(2);
+        Assert.Equal(
+            [
+                @"read [orders]\tfrom\r\n db\u001B",
+                @"Npgsql.PostgresException: invalid\u0001 input\u007F here\u0080"
+            ],
+            details);
+    }
+
+    [Theory]
+    [InlineData(null, 1)]
+    [InlineData(0, 1)]
+    [InlineData(3, 3)]
+    public async Task TelemetryTracesCommand_SummaryView_TextOutput_TotalCountAtLeastRenderedCount(int? totalCount, int expectedTotalCount)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var response = JsonSerializer.SerializeToNode(CreateSummaryTraceResponse(), OtlpJsonSerializerContext.Default.TelemetryApiResponse)!.AsObject();
+        if (totalCount is { } count)
+        {
+            response["totalCount"] = count;
+        }
+        else
+        {
+            response.Remove("totalCount");
+        }
+
+        using var provider = CreateSummaryTraceServices(workspace, outputWriter, tracesJson: response.ToJsonString());
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var exitCode = await command.Parse("otel traces --view summary").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal($"Showing 1 of {expectedTotalCount} traces", outputWriter.Logs.Last());
+    }
+
+    [Theory]
+    [InlineData("otel traces --view summary", "No traces found")]
+    [InlineData("otel traces --view summary --format json", "[]")]
+    public async Task TelemetryTracesCommand_SummaryView_WithNoTraces_ReportsNoData(string commandLine, string expectedOutput)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var emptyResponse = JsonSerializer.Serialize(
+            new TelemetryApiResponse { Data = new OtlpTelemetryDataJson { ResourceSpans = [] }, TotalCount = 0, ReturnedCount = 0 },
+            OtlpJsonSerializerContext.Default.TelemetryApiResponse);
+        using var provider = TelemetryTestHelper.CreateTelemetryTestServices(workspace, outputHelper, outputWriter,
+            resources: [new ResourceInfoJson { Name = "frontend", InstanceId = null }],
+            telemetryEndpoints: new Dictionary<string, string> { ["/api/telemetry/traces"] = emptyResponse });
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var exitCode = await command.Parse(commandLine).InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Contains(expectedOutput, outputWriter.Logs);
+    }
+
+    private ServiceProvider CreateSummaryTraceServices(TemporaryWorkspace workspace, TestOutputTextWriter outputWriter, ICliHostEnvironment? hostEnvironment = null, string? tracesJson = null)
+    {
+        tracesJson ??= JsonSerializer.Serialize(CreateSummaryTraceResponse(), OtlpJsonSerializerContext.Default.TelemetryApiResponse);
+
+        // The "/api/telemetry/traces" pattern also matches the single trace endpoint, "/api/telemetry/traces/{traceId}".
+        return TelemetryTestHelper.CreateTelemetryTestServices(workspace, outputHelper, outputWriter,
+            resources:
+            [
+                new ResourceInfoJson { Name = "frontend", InstanceId = null },
+                new ResourceInfoJson { Name = "api", InstanceId = null },
+            ],
+            telemetryEndpoints: new Dictionary<string, string> { ["/api/telemetry/traces"] = tracesJson },
+            hostEnvironment,
+            timeProvider: CreateUtcTimeProvider());
+    }
+
+    private static TelemetryApiResponse CreateSummaryTraceResponse() => new()
+    {
+        Data = new OtlpTelemetryDataJson { ResourceSpans = TelemetryTestHelper.CreateSummaryTraceResourceSpans() },
+        TotalCount = 1,
+        ReturnedCount = 1
+    };
+
+    private static FakeTimeProvider CreateUtcTimeProvider()
+    {
+        var timeProvider = new FakeTimeProvider();
+        timeProvider.SetLocalTimeZone(TimeZoneInfo.Utc);
+        return timeProvider;
+    }
+
+    /// <summary>
+    /// Calls the MCP list_traces tool on the trace from <see cref="TelemetryTestHelper.CreateSummaryTraceResourceSpans"/>
+    /// and returns the JSON array of trace summaries from its response.
+    /// </summary>
+    private static async Task<JsonNode> GetMcpTraceSummariesAsync()
+    {
+        var tracesJson = JsonSerializer.Serialize(
+            new TelemetryApiResponse { Data = new OtlpTelemetryDataJson { ResourceSpans = TelemetryTestHelper.CreateSummaryTraceResourceSpans() } },
+            OtlpJsonSerializerContext.Default.TelemetryApiResponse);
+        var resourcesJson = JsonSerializer.Serialize(
+            new ResourceInfoJson[] { new() { Name = "frontend" }, new() { Name = "api" } },
+            OtlpJsonSerializerContext.Default.ResourceInfoJsonArray);
+        using var handler = new MockHttpMessageHandler(request => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                request.RequestUri!.AbsolutePath.EndsWith("/resources", StringComparison.Ordinal) ? resourcesJson : tracesJson,
+                System.Text.Encoding.UTF8,
+                "application/json")
+        });
+
+        // Use the same dashboard URL as TelemetryTestHelper.CreateTelemetryTestServices so the dashboard links match.
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        monitor.AddConnection("socket.hash1", new TestAppHostAuxiliaryBackchannel
+        {
+            DashboardInfoResponse = new GetDashboardInfoResponse
+            {
+                ApiBaseUrl = "http://localhost:18888",
+                ApiToken = "test-token",
+                DashboardUrls = ["http://localhost:18888/login?t=test"]
+            }
+        });
+        var tool = new ListTracesTool(
+            new BackchannelDashboardInfoProvider(monitor, NullLogger<BackchannelDashboardInfoProvider>.Instance),
+            monitor,
+            new MockHttpClientFactory(handler),
+            NullLogger<ListTracesTool>.Instance);
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(), CancellationToken.None).DefaultTimeout();
+
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content!)).Text;
+        return JsonNode.Parse(text[text.IndexOf('[')..(text.LastIndexOf(']') + 1)])!;
     }
 
     [Fact]
