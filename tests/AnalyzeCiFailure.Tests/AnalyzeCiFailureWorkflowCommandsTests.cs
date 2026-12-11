@@ -177,6 +177,36 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         }
     }
 
+    [Theory]
+    [InlineData("failure", "success", 0)]
+    [InlineData("skipped", "success", 0)]
+    [InlineData("failure", "failure", 1)]
+    [InlineData("failure", "skipped", 1)]
+    [InlineData("failure", "cancelled", 1)]
+    public async Task SuccessfulPullRequestFallbackSatisfiesCompletionGate(string publication, string fallback, int exitCode)
+    {
+        var result = await RunValidatorCommandAsync(
+            ["workflow", "check-completion"],
+            new Dictionary<string, string>
+            {
+                ["HAS_WORK"] = "true",
+                ["PUBLICATION_RESULT"] = publication,
+                ["COLLECTION_STATUS"] = "ready",
+                ["COLLECTION_RESULT"] = "success",
+                ["FALLBACK_OUTCOME"] = fallback,
+            });
+
+        Assert.Equal(exitCode, result.ExitCode);
+        if (exitCode == 0)
+        {
+            Assert.Contains($"Analysis was not published (publication result: {publication}); the pull-request fallback handled the failed run instead.", result.Output, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Contains($"pull-request fallback outcome: {fallback}", result.Output, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public async Task CollectionRejectsValuelessOutputBeforeAcquisition()
     {
@@ -211,40 +241,5 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.Equal(2, result.ExitCode);
         Assert.Contains("Option '--run-id' is required", result.Output, StringComparison.Ordinal);
         Assert.False(File.Exists(Path.Combine(_workspace.Path, "workflow-output")));
-    }
-
-    [Theory]
-    [InlineData("""{"items":[]}""")]
-    [InlineData("""{"items":[{"type":"publish_data"}]}""")]
-    public async Task CSharpRerunReportsNoRequestsWithoutReadingProposal(string json)
-    {
-        var output = Path.Combine(_workspace.Path, "agent-output.json");
-        await File.WriteAllTextAsync(output, json);
-
-        var result = await RunValidatorCommandAsync(
-            ["workflow", "rerun", "--repo", "microsoft/aspire", "--analysis-dir", _workspace.Path, "--working-dir", _workspace.Path],
-            new Dictionary<string, string> { ["GH_AW_AGENT_OUTPUT"] = output, ["ENABLE_RERUN"] = "true" });
-
-        Assert.Equal(0, result.ExitCode);
-        Assert.Contains("No rerun_failed_jobs", result.Output, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("""{"items":null}""")]
-    [InlineData("""{"items":[],"it\u0065ms":[]}""")]
-    [InlineData("""{"items":[null]}""")]
-    [InlineData("""{"items":[{}]}""")]
-    [InlineData("""{"items":[{"type":1}]}""")]
-    public async Task CSharpRerunRejectsMalformedOutputEnvelope(string json)
-    {
-        var output = Path.Combine(_workspace.Path, "agent-output.json");
-        await File.WriteAllTextAsync(output, json);
-
-        var result = await RunValidatorCommandAsync(
-            ["workflow", "rerun", "--repo", "microsoft/aspire", "--analysis-dir", _workspace.Path, "--working-dir", _workspace.Path],
-            new Dictionary<string, string> { ["GH_AW_AGENT_OUTPUT"] = output, ["ENABLE_RERUN"] = "true" });
-
-        Assert.Equal(1, result.ExitCode);
-        Assert.Contains("::error::", result.Output, StringComparison.Ordinal);
     }
 }

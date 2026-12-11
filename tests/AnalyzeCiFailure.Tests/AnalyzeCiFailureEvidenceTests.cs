@@ -264,7 +264,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [RequiresTools(["bash", "jq", "git"])]
     public async Task PureCodeIssuePublicationDoesNotReadOptionalMetadata()
     {
-        await WriteGroupedFixtureAsync();
+        await WriteGroupedFixtureAsync(pullRequest: true);
         var analysisDirectory = Path.Combine(_workspace.Path, "ci-analysis-output");
         var summaryPath = Path.Combine(analysisDirectory, "analysis-result.json");
         var summary = JsonNode.Parse(await File.ReadAllTextAsync(summaryPath))!;
@@ -283,13 +283,12 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             await File.WriteAllTextAsync(Path.Combine(EvidenceDirectory, name), "not JSON");
         }
 
-        var result = await RunSuccessfulGroupedPublicationAsync();
+        var result = await RunSuccessfulGroupedPublicationAsync(pullRequestMode: "enforce");
 
         Assert.True(result.ExitCode == 0, result.Output);
-        Assert.StartsWith(
-            "<!-- analyze-ci-failure -->\n",
-            await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "pr-comment.md")),
-            StringComparison.Ordinal);
+        var comment = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "pr-comment.md"));
+        Assert.StartsWith("<!-- analyze-ci-failure run:123 attempt:1 -->\n", comment, StringComparison.Ordinal);
+        Assert.Contains("**Not retried automatically**: ", comment, StringComparison.Ordinal);
         Assert.False(Directory.Exists(Path.Combine(_workspace.Path, "memory-repo", "runs")));
         var branch = await RunProcessAsync(
             "git",
@@ -317,7 +316,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         {
             ["summary"] = JsonNode.Parse(history.Output),
             ["issue"] = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "issue-body.md")),
-            ["comment"] = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "pr-comment.md")),
         };
         await Verifier.Verify(
             projection.ToJsonString(new JsonSerializerOptions

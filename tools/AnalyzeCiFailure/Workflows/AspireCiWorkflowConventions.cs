@@ -55,11 +55,19 @@ internal sealed partial class AspireCiWorkflowConventions : IGitHubWorkflowConve
         }
         if (required)
         {
+            // A job that failed before running tests, e.g. at "Build test project" after a compile error, produces
+            // no TRX files, so its logs artifact is optional. A broad compile error fails dozens of test jobs, and
+            // requiring their logs would exceed the download budget and skip the analysis entirely. Require results
+            // unless the test-execution steps from run-tests.yml are present and were all skipped; a missing step
+            // list or an interrupted step leaves the job ambiguous.
+            var testSteps = steps.Where(step => TestExecutionStepNameRegex().IsMatch(Text(Field(step, "name")) ?? "")).ToArray();
+            var testsNeverRan = testSteps.Length > 0 && testSteps.All(step => Text(Field(step, "conclusion")) == "skipped");
+
             return [new(
                 name,
                 $"logs-{match.Groups["short"].Value}-{match.Groups["runner"].Value}",
                 TestArtifactFormat.Trx,
-                TestEvidencePolicy.Required)];
+                testsNeverRan ? TestEvidencePolicy.OptionalDiagnostics : TestEvidencePolicy.Required)];
         }
 
         var interrupted = !steps.Any(step => Text(Field(step, "conclusion")) == "failure") ||
@@ -79,6 +87,10 @@ internal sealed partial class AspireCiWorkflowConventions : IGitHubWorkflowConve
 
     [GeneratedRegex(@"^Tests / (No-package tests|Package tests - (Linux|Windows|macOS)|CLI archive tests)( \(| / )")]
     private static partial Regex RequiredTestJobNameRegex();
+
+    // Matches run-tests.yml steps such as "Run tests (Windows)" and "Run nuget dependent tests (Linux/macOS)".
+    [GeneratedRegex(@"^Run (nuget dependent )?tests \(")]
+    private static partial Regex TestExecutionStepNameRegex();
 
     [GeneratedRegex(@"^(Fail if|Check ).*(depend|failed)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AggregationStepNameRegex();

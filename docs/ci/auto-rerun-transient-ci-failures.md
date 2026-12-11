@@ -10,7 +10,10 @@ Automatic PR retries also re-fetch the associated PR immediately before requesti
 the rerun and require its current head SHA to match the failed commit. This avoids
 retrying an obsolete commit that could cancel newer PR CI through the shared
 concurrency group. Manual dispatch can still explicitly rerun a historical commit
-while its associated PR remains open.
+while its associated PR remains open. Dispatches from the Analyze CI Failure
+fallback set `expected_run_attempt` and are treated as automatic retries: they
+apply the attempt cap and current-head check and skip runs whose attempt has
+advanced.
 
 A failed `push` run for the current `main` SHA uses a separate, narrow infrastructure allowlist. Source attempt 1 may request one retry only when every non-aggregate failed job matches that allowlist; attempt 2 remains failed if it does not pass. Before the request, the workflow re-fetches the run, `refs/heads/main`, and the workflow's main run list. It skips the write unless the run is still the same completed failed attempt, the failed SHA is still current, no newer main CI run supersedes it, and the attempt cap is not exceeded. The GitHub API has no atomic expected-attempt precondition, so the final run revalidation minimizes but cannot eliminate the check-to-write race.
 
@@ -62,9 +65,29 @@ Passes 1–2 are hardcoded because they target well-known infrastructure signatu
 |---------|----------|
 | **Automatic PR rerun** (`workflow_run` on `CI` completion) | Currently reruns all failed jobs without classification when the run has an open associated PR, still matches its current head SHA, and is within the two-attempt cap. |
 | **Automatic current-main rerun** (`workflow_run` on `CI` pushes to `main`) | Selectively reruns failed jobs once from source attempt 1 when every real failed job matches the narrow current-main infrastructure allowlist and the failed run is still the latest run for the current `main` SHA. |
-| **Manual** (`workflow_dispatch`) | Enter a completed, failed PR `CI` run ID. It currently uses the same force-mode policy as automatic PR reruns; `dry_run` reports eligibility without requesting a rerun. |
+| **Manual** (`workflow_dispatch`) | Enter a completed, failed PR `CI` run ID. It currently uses the same force-mode policy as automatic PR reruns; `dry_run` reports eligibility without requesting a rerun. The optional `expected_run_attempt` input, set by the Analyze CI Failure fallback, makes the dispatch an automatic retry: it applies the attempt cap and current-head check, and reruns nothing if the run has advanced past that attempt. |
 
 The manual and automatic PR paths use the broad transient-failure analysis when force mode is disabled. Current-main reruns always use the separate policy below and do not consult the configurable PR job-log or TRX retry patterns.
+
+### Handoff to the Analyze CI Failure workflow
+
+The repository variable `CI_PR_ANALYSIS_MODE` connects failed PR runs to the
+agentic [Analyze CI Failure](analyze-ci-failure.md#pull-request-runs) workflow:
+
+| Value | Behavior |
+|-------|----------|
+| unset or other | No PR analysis is dispatched; this workflow owns PR retries. |
+| `shadow` | The `dispatch-pr-analysis` job dispatches the analyzer for each failed PR run within the attempt cap. The analyzer only reports its decision; this workflow still owns PR retries. |
+| `enforce` | The analyzer is dispatched and owns automatic PR retries and comments. Automatic PR runs here report "No jobs were rerun." If the `dispatch-pr-analysis` job did not succeed, this workflow warns and keeps the retry. Manual dispatch keeps its existing behavior. |
+
+The analyzer retries only transient-infrastructure and flaky-test failures, with
+the same two-retry budget, and posts a report instead of retrying deterministic
+failures such as compilation errors. When the analyzer cannot reach a decision,
+for example because collection failed or the agent failed, it dispatches this
+workflow for the run with `expected_run_attempt` so the pattern-based policy
+still applies, with the same attempt cap and head checks as an automatic retry. Start
+with `shadow`, compare its decisions with this workflow's reruns, then switch to
+`enforce`.
 
 The pull request attempt cap is defined in
 [`auto-rerun/common.js`](../../.github/workflows/auto-rerun/common.js), and the
@@ -228,7 +251,7 @@ The policies deliberately apply different rails:
 |------|-------|--------|
 | **Attempt limit** | All paths | Pull request source attempts use `defaultMaxRunAttempt` (2), defined in [`auto-rerun/common.js`](../../.github/workflows/auto-rerun/common.js). Current-`main` source attempts use `mainMaxRunAttempt` (1), defined in [`auto-rerun/rerun-main.js`](../../.github/workflows/auto-rerun/rerun-main.js), allowing exactly one retry. |
 | **Open PR** | Pull request and manual paths | At least one associated pull request must still be open during analysis, including manual dry runs and force mode. Execution rechecks that an associated PR remains open immediately before requesting a rerun. |
-| **Current PR head** | Automatic pull request execution | The associated PR must still be open and point to the failed commit immediately before the rerun request, including force mode. Missing head data prevents the retry. Explicit manual dispatch can rerun a historical commit. |
+| **Current PR head** | Automatic pull request execution | The associated PR must still be open and point to the failed commit immediately before the rerun request, including force mode. Missing head data prevents the retry. Explicit manual dispatch can rerun a historical commit; fallback dispatches with `expected_run_attempt` cannot. |
 | **Live source attempt** | Pull request and manual execution | Immediately before the write, the selected run must still be a completed failure at the source attempt analyzed earlier. |
 | **Retryable job cap** | Normal PR analysis and current-main | At least 1 but no more than 5 retryable jobs (default). Pull request attempts after the first use the existing stricter count rule. Current-main only considers source attempt 1 and requires every real failed job to match. Force mode bypasses this cap because it does not enumerate jobs. |
 | **Non-aggregator** | Normal PR analysis and current-main | Aggregator jobs (`Final Results`, `Tests / Final Test Results`) are excluded from analysis. Force mode bypasses analysis and lets GitHub rerun the failed set. |
@@ -265,7 +288,7 @@ Because the rerun uses GitHub's `rerun-failed-jobs` API — which reruns **all**
 **Force mode keeps:**
 
 - **The open-PR requirement** — a rerun only fires for a run that has a currently-open associated PR. Runs with no associated PR, or where every associated PR is closed/merged, are still skipped. There is no value in spending CI on an inactive PR, so force mode does not bypass this.
-- **The current-head requirement for automatic retries** — the PR must still point to the failed commit immediately before requesting a rerun. Force mode cannot retry an obsolete PR commit; explicit manual dispatch remains exempt.
+- **The current-head requirement for automatic retries** — the PR must still point to the failed commit immediately before requesting a rerun. Force mode cannot retry an obsolete PR commit; explicit manual dispatch remains exempt, but fallback dispatches with `expected_run_attempt` do not.
 - **The attempt cap** — pull request reruns still stop after the `defaultMaxRunAttempt` policy is exceeded.
 - **Failed-run-only triggering** — automatic execution only fires on `workflow_run.conclusion == 'failure'`, and manual execution validates that the selected run is completed with conclusion `failure`. A `cancelled` run (which is what you get when a run is cancelled, or when fail-fast cancels siblings) has conclusion `cancelled`, not `failure`, so it never triggers a rerun.
 
@@ -281,7 +304,7 @@ The workflow identifies the associated PR from the `workflow_run` event payload.
 
 | File | Role |
 |------|------|
-| [`.github/workflows/auto-rerun-transient-ci-failures.yml`](../../.github/workflows/auto-rerun-transient-ci-failures.yml) | Two thin callers: read-only analysis and write-capable execution |
+| [`.github/workflows/auto-rerun-transient-ci-failures.yml`](../../.github/workflows/auto-rerun-transient-ci-failures.yml) | Two thin callers: read-only analysis and write-capable execution, plus the `dispatch-pr-analysis` job |
 | [`.github/workflows/auto-rerun-transient-ci-failures.js`](../../.github/workflows/auto-rerun-transient-ci-failures.js) | Dispatcher: validates source context and selects the PR or current-main policy for each phase |
 | [`.github/workflows/auto-rerun/rerun-pull-request.js`](../../.github/workflows/auto-rerun/rerun-pull-request.js) | PR/manual policy: force mode, broad classification, configurable patterns, TRX artifact analysis, and rerun execution |
 | [`.github/workflows/auto-rerun/rerun-main.js`](../../.github/workflows/auto-rerun/rerun-main.js) | Current-main policy: narrow allowlist, one retry, final freshness checks, and rerun execution |

@@ -10,10 +10,18 @@ internal static class EvidencePackageStore
 {
 
     internal static ValidatedAnalysis ReadAndValidate(EvidencePaths paths, string analysisDirectory, string repository)
-        => AnalysisValidator.Validate(
+    {
+        var proposal = TransientJson.ReadUtf8<AnalysisProposal>(File.ReadAllBytes(Path.Combine(analysisDirectory, "proposal.json")));
+        var analysis = AnalysisValidator.Validate(
             TransientJson.ReadUtf8<EvidenceBundle>(File.ReadAllBytes(paths.Bundle)),
-            TransientJson.ReadUtf8<AnalysisProposal>(File.ReadAllBytes(Path.Combine(analysisDirectory, "proposal.json"))),
+            proposal,
             repository);
+        return analysis with
+        {
+            ErrorExcerpts = ReportDetails.VerifyErrorExcerpts(paths, proposal),
+            CauseIssueUrls = ReportDetails.ReadCauseIssueUrls(paths, analysis, repository),
+        };
+    }
 
     internal static async Task WriteDiagnosisAsync(EvidencePaths paths, DiagnosisInput input, CancellationToken ct)
     {
