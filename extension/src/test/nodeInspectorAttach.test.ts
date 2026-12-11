@@ -6,7 +6,7 @@ import * as path from 'path';
 import * as sinon from 'sinon';
 import * as vscode from 'vscode';
 import { AspireDebugSession } from '../debugger/AspireDebugSession';
-import { SystemLaunchedChildProcessQuery } from '../debugger/launchedChildProcessDiscovery';
+import { parseWindowsProcessList, ProcessDiscoveryError, SystemLaunchedChildProcessQuery } from '../debugger/launchedChildProcessDiscovery';
 import { denoAppHostInspectorAttachTimeoutMs, nodeDebuggerExtension } from '../debugger/languages/node';
 import { AspireResourceExtendedDebugConfiguration, NodeLaunchConfiguration } from '../dcp/types';
 
@@ -65,6 +65,7 @@ suite('Node Debugger Deno AppHost inspector attach (js-debug)', function () {
     // A cleanup that cannot stop the runtime leaves `fixture.closed` pending until the Mocha timeout, which
     // reports nothing about why. Keep each cleanup's outcome so a failed test can log it.
     let cleanupOutcomes: string[] = [];
+    let neverReadyStage: { waitingFor: string } | undefined;
 
     function resetCleanupOutcomes(): void {
         cleanupOutcomes = [];
@@ -76,7 +77,12 @@ suite('Node Debugger Deno AppHost inspector attach (js-debug)', function () {
         const index = outcomes.push(`${name}: pending`) - 1;
         return cleanup.then(
             () => { outcomes[index] = `${name}: succeeded after ${Date.now() - startedAt}ms`; },
-            error => { outcomes[index] = `${name}: failed after ${Date.now() - startedAt}ms: ${error instanceof Error ? error.message : String(error)}`; });
+            error => {
+                const detail = error instanceof ProcessDiscoveryError
+                    ? `discovery/${error.reason}`
+                    : error instanceof Error ? error.message : String(error);
+                outcomes[index] = `${name}: failed after ${Date.now() - startedAt}ms: ${detail}`;
+            });
     }
 
     suiteSetup(async () => {
@@ -163,6 +169,7 @@ suite('Node Debugger Deno AppHost inspector attach (js-debug)', function () {
             }
             controlSockets.forEach(socket => socket.destroy());
             resetCleanupOutcomes();
+            neverReadyStage = undefined;
         }
     });
 
@@ -171,6 +178,7 @@ suite('Node Debugger Deno AppHost inspector attach (js-debug)', function () {
             `pid ${fixture.pid} control socket ${fixture.isClosed() ? 'closed' : 'open'}, lines [${fixture.lines.join(', ')}]`);
         console.log([
             `Deno AppHost inspector attach diagnostics for failed test '${testTitle}':`,
+            ...(neverReadyStage ? [`  stage: ${neverReadyStage.waitingFor}`] : []),
             `  fixtures: ${fixtureStates.length > 0 ? fixtureStates.join('; ') : 'none started'}`,
             `  cleanups: ${cleanupOutcomes.length > 0 ? cleanupOutcomes.join('; ') : 'none tracked by the stub session'}`,
         ].join('\n'));
@@ -187,6 +195,13 @@ suite('Node Debugger Deno AppHost inspector attach (js-debug)', function () {
         await previousOutcome;
 
         assert.match(cleanupOutcomes[0], /^current: succeeded after \d+ms$/);
+    });
+
+    test('records a redacted discovery reason for failed cleanup', async () => {
+        const cleanup = Promise.resolve().then(() => { parseWindowsProcessList('private process command line'); });
+        await recordCleanupOutcome('never-ready-inspector', cleanup);
+
+        assert.match(cleanupOutcomes[0], /^never-ready-inspector: failed after \d+ms: discovery\/invalid-json$/);
     });
 
     async function createAppHostAttachConfiguration(
@@ -276,6 +291,8 @@ suite('Node Debugger Deno AppHost inspector attach (js-debug)', function () {
 
     test('fails with a clear error and stops the process when the inspector never becomes ready', async () => {
         const name = 'never-ready-inspector';
+        const stage = { waitingFor: 'configure-debugger' };
+        neverReadyStage = stage;
         // A short explicitly configured timeout stands in for the 120s default so the bounded failure
         // is observable within the test timeout.
         const debugConfig = await createAppHostAttachConfiguration(name, 2000);
@@ -285,16 +302,20 @@ suite('Node Debugger Deno AppHost inspector attach (js-debug)', function () {
         const startedAt = Date.now();
 
         const started = vscode.debug.startDebugging(undefined, debugConfig);
+        stage.waitingFor = 'fixture-start';
         const fixture = await fixtureStarted;
 
+        stage.waitingFor = 'launch-response';
         const response = await launchResponse;
         assert.strictEqual(response.success, false);
         assert.ok(response.error?.includes(`127.0.0.1:${debugConfig.attachSimplePort}`),
             `Expected the attach failure to name the inspector address, got: ${response.error}`);
         assert.ok(Date.now() - startedAt >= 2000, 'js-debug gave up before the configured inspector timeout');
 
+        stage.waitingFor = 'fixture-close';
         await fixture.closed;
         assert.ok(!fixture.lines.includes('attached'));
+        stage.waitingFor = 'start-debugging-result';
         assert.strictEqual(await started, false);
     });
 

@@ -43,6 +43,15 @@ export type LaunchedChildProcessSpawner = (
     options: childProcess.SpawnOptions,
 ) => childProcess.ChildProcessWithoutNullStreams;
 
+type ProcessDiscoveryFailureReason =
+    'command-error' | 'command-exit' | 'command-timeout' | 'cancelled' | 'output-limit' | 'invalid-json';
+
+export class ProcessDiscoveryError extends Error {
+    constructor(readonly reason: ProcessDiscoveryFailureReason) {
+        super('Unable to resolve the running application process.');
+    }
+}
+
 const maxProcessListingLength = 16 * 1024 * 1024;
 const windowsProcessProperties = 'ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine';
 const windowsProcessQuery = `$OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); Get-CimInstance Win32_Process | Select-Object ${windowsProcessProperties} | ConvertTo-Json -Compress`;
@@ -76,7 +85,7 @@ export function parseWindowsProcessList(output: string): readonly LaunchedChildP
         parsed = JSON.parse(output.replace(/^\uFEFF/, ''));
     }
     catch {
-        throw createProcessDiscoveryError();
+        throw new ProcessDiscoveryError('invalid-json');
     }
 
     const rows = Array.isArray(parsed) ? parsed : [parsed];
@@ -505,19 +514,19 @@ export class SystemLaunchedChildProcessCommandRunner implements LaunchedChildPro
                 cancellationRegistration?.dispose();
                 action();
             };
-            const fail = () => {
+            const fail = (reason: ProcessDiscoveryFailureReason) => {
                 // Discovery owns this short-lived `ps` or PowerShell child only. Never signal the
                 // launched workload or any descendant while resolving an attach target.
                 if (!process.killed) {
                     process.kill();
                 }
-                complete(() => reject(createProcessDiscoveryError()));
+                complete(() => reject(new ProcessDiscoveryError(reason)));
             };
 
             process.stdout.setEncoding('utf8');
             process.stdout.on('data', (chunk: string) => {
                 if (output.length + chunk.length > maxProcessListingLength) {
-                    fail();
+                    fail('output-limit');
                     return;
                 }
 
@@ -526,20 +535,21 @@ export class SystemLaunchedChildProcessCommandRunner implements LaunchedChildPro
             // Drain stderr so a failed fixed query cannot block on a full pipe. Its contents may
             // include command text and are intentionally neither logged nor returned.
             process.stderr.resume();
-            process.on('error', fail);
+            process.on('error', () => fail('command-error'));
             process.on('close', exitCode => {
                 if (exitCode === 0) {
                     complete(() => resolve(output));
                 }
                 else {
-                    complete(() => reject(createProcessDiscoveryError()));
+                    complete(() => reject(new ProcessDiscoveryError('command-exit')));
                 }
             });
 
-            cancellationRegistration = cancellationToken?.onCancellationRequested(fail);
-            timeout = setTimeout(fail, Math.max(1, timeoutMs));
+            const cancel = () => fail('cancelled');
+            cancellationRegistration = cancellationToken?.onCancellationRequested(cancel);
+            timeout = setTimeout(() => fail('command-timeout'), Math.max(1, timeoutMs));
             if (cancellationToken?.isCancellationRequested) {
-                fail();
+                cancel();
             }
         });
     }
