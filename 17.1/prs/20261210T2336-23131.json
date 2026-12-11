@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "CI run summary change",
+  "mergedAt": "2026-12-10T23:36:22Z",
+  "number": 23131,
+  "runDate": "2026-12-11T00:10:00Z",
+  "status": "excluded",
+  "title": "Keep passing Windows jobs out of CI resource summaries"
+}

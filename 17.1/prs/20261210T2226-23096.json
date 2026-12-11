@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test-only stabilization",
+  "mergedAt": "2026-12-10T22:26:17Z",
+  "number": 23096,
+  "runDate": "2026-12-11T00:10:00Z",
+  "status": "excluded",
+  "title": "[Automated] Stabilize the blocked-stdin process cancellation test"
+}

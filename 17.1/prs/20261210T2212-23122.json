@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "CI image build fix",
+  "mergedAt": "2026-12-10T22:12:07Z",
+  "number": 23122,
+  "runDate": "2026-12-11T00:10:00Z",
+  "status": "excluded",
+  "title": "[Automated] Fix Go SDK validation image build failing on apt 404 for unneeded libheif"
+}

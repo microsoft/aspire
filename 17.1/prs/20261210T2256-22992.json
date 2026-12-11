@@ -1,0 +1,9 @@
+{
+  "author": "adamint",
+  "comment": "Localization/CI tooling for extension, no user-facing change",
+  "mergedAt": "2026-12-10T22:56:59Z",
+  "number": 22992,
+  "runDate": "2026-12-11T00:10:00Z",
+  "status": "excluded",
+  "title": "Preserve VS Code English sources in OneLoc submissions"
+}

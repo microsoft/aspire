@@ -1,14 +1,16 @@
 {
   "area": "CLI",
-  "areaEmoji": "💻",
+  "areaEmoji": "\ud83d\udcbb",
   "backport": false,
   "breaking": false,
   "changeType": "Improvements",
   "communityContributors": [],
   "description": "CLI diagnostic log files are now size-bounded and pruned automatically, so they no longer grow without limit on disk.",
-  "docsPrs": [],
+  "docsPrs": [
+    2371
+  ],
   "docsRequired": false,
-  "emoji": "🗂️",
+  "emoji": "\ud83d\uddc2\ufe0f",
   "firstMergedAt": "2026-12-10T15:59:42Z",
   "lastMergedAt": "2026-12-10T15:59:42Z",
   "name": "Bounded CLI diagnostic logs",
