@@ -19,6 +19,9 @@ namespace Aspire.Hosting.ApplicationModel;
 /// </summary>
 public static class ResourceExtensions
 {
+    // NO MERGE: intentional compilation error used to exercise PR CI failure analysis.
+    internal static int CiAnalysisCompileErrorProbe() => "not an int";
+
     /// <summary>
     /// Attempts to get the last annotation of the specified type from the resource.
     /// </summary>
