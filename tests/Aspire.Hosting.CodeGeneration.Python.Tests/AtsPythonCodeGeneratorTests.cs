@@ -358,6 +358,47 @@ public class AtsPythonCodeGeneratorTests
     [Fact]
     [RequiresTools(["python3"])]
     [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
+    public Task GeneratedTransportMarshal_MaterializesIterablesOnUnix()
+        => GeneratedTransportMarshal_MaterializesIterables("python3");
+
+    [Fact]
+    [RequiresTools(["python"])]
+    [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
+    public Task GeneratedTransportMarshal_MaterializesIterablesOnWindows()
+        => GeneratedTransportMarshal_MaterializesIterables("python");
+
+    private Task GeneratedTransportMarshal_MaterializesIterables(string pythonExecutable)
+    {
+        var files = _generator.GenerateDistributedApplication(CreateContextFromTestAssembly());
+        return ExecuteGeneratedPythonAsync(pythonExecutable, files["aspire_app.py"],
+            """
+            import json
+            import aspire_app
+
+            client = aspire_app.AspireClient("unused")
+
+            def callback():
+                return None
+
+            actual = client._marshal_transport_value({
+                "tags": (tag for tag in ["AzureMonitor", "Sql"]),
+                "mapped": map(str, [1, 2]),
+                "callbacks": (callback for _ in range(1)),
+            })
+
+            assert actual["tags"] == ["AzureMonitor", "Sql"]
+            assert actual["mapped"] == ["1", "2"]
+            assert len(actual["callbacks"]) == 1
+            assert actual["callbacks"][0] in client._callback_registry
+            assert json.dumps(actual)
+            assert client._marshal_transport_value("text") == "text"
+            assert client._marshal_transport_value(b"bytes") == b"bytes"
+            """);
+    }
+
+    [Fact]
+    [RequiresTools(["python3"])]
+    [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
     public Task GeneratedTerminalCallback_ReturnsMutatedDtoOnUnix()
         => GeneratedTerminalCallback_ReturnsMutatedDto("python3");
 
