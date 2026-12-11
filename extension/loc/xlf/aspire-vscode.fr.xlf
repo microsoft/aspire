@@ -36,7 +36,7 @@
       </trans-unit>
       <trans-unit id="extension.debug.defaultConfiguration.name">
         <source xml:lang="en">Aspire: Launch default AppHost</source>
-        <target state="needs-review-translation">Aspire : Lancez l’apphost par défaut</target>
+        <target state="new">Aspire: Launch default AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.unsupportedResourceType">
         <source xml:lang="en">Attempted to start unsupported resource type: {0}.</source>
@@ -88,7 +88,7 @@
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.errorRetrievingAppHosts">
         <source xml:lang="en">Error retrieving AppHosts in the current workspace. Debug options may be incomplete.</source>
-        <target state="needs-review-translation">Erreur lors de la récupération des apphosts dans l’espace de travail actuel. Les options de débogage peuvent être incomplètes.</target>
+        <target state="new">Error retrieving AppHosts in the current workspace. Debug options may be incomplete.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.error">
         <source xml:lang="en">Error: {0}</source>
@@ -128,7 +128,7 @@
       </trans-unit>
       <trans-unit id="command.init">
         <source xml:lang="en">Initialize Aspire in an existing codebase</source>
-        <target state="needs-review-translation">Initialiser Aspire</target>
+        <target state="new">Initialize Aspire in an existing codebase</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.invalidLaunchConfiguration">
         <source xml:lang="en">Invalid launch configuration for {0}.</source>
@@ -144,15 +144,15 @@
       </trans-unit>
       <trans-unit id="extension.debug.defaultConfiguration.description">
         <source xml:lang="en">Launch the effective Aspire AppHost in your workspace</source>
-        <target state="needs-review-translation">Lancez l’apphost Aspire effectif dans votre espace de travail</target>
+        <target state="new">Launch the effective Aspire AppHost in your workspace</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.launchingWithAppHost">
         <source xml:lang="en">Launching Aspire debug session for AppHost {0}...</source>
-        <target state="needs-review-translation">Lancement de la session de débogage de l’apphost {0}...</target>
+        <target state="new">Launching Aspire debug session for AppHost {0}...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.launchingWithDirectory">
         <source xml:lang="en">Launching Aspire debug session using directory {0}: attempting to determine effective AppHost...</source>
-        <target state="needs-review-translation">Lancement de la session de débogage Aspire en utilisant le répertoire {0} : tentative de détermination de l’apphost effectif...</target>
+        <target state="new">Launching Aspire debug session using directory {0}: attempting to determine effective AppHost...</target>
       </trans-unit>
       <trans-unit id="command.new">
         <source xml:lang="en">New Aspire project</source>
@@ -164,11 +164,11 @@
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.noCsharpBuildTask">
         <source xml:lang="en">No C# Dev Kit build task found, defaulting to dotnet CLI. Maybe the workspace hasn't finished loading?</source>
-        <target state="needs-review-translation">Tâche de génération du Kit de développement C# introuvable.</target>
+        <target state="new">No C# Dev Kit build task found, defaulting to dotnet CLI. Maybe the workspace hasn't finished loading?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.noCsprojFound">
         <source xml:lang="en">No AppHost found in the current workspace.</source>
-        <target state="needs-review-translation">Apphost introuvable dans l’espace de travail actuel.</target>
+        <target state="new">No AppHost found in the current workspace.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.noOutputFromMsbuild">
         <source xml:lang="en">No output from msbuild.</source>
@@ -204,7 +204,7 @@
       </trans-unit>
       <trans-unit id="extension.debug.program">
         <source xml:lang="en">Path to the AppHost to run</source>
-        <target state="needs-review-translation">Chemin de l’apphost à exécuter</target>
+        <target state="new">Path to the AppHost to run</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.processExitedWithCode">
         <source xml:lang="en">Process exited with code {0}.</source>
@@ -228,7 +228,7 @@
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.incompatibleAppHostError">
         <source xml:lang="en">The AppHost is not compatible. Consider upgrading the AppHost or Aspire CLI.</source>
-        <target state="needs-review-translation">L’apphost n’est pas compatible. Envisagez de mettre à jour l’apphost ou l’interface Aspire CLI.</target>
+        <target state="new">The AppHost is not compatible. Consider upgrading the AppHost or Aspire CLI.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.fieldRequired">
         <source xml:lang="en">This field is required.</source>
@@ -248,24 +248,31 @@
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codeLensResourceUnresolvedParameters">
         <source xml:lang="en">$(warning)  Unresolved parameters</source>
+        <target state="new">$(warning)  Unresolved parameters</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandDisabledDescription">
         <source xml:lang="en">(disabled)</source>
+        <target state="new">(disabled)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCountDescription">
         <source xml:lang="en">({0} resources)</source>
+        <target state="new">({0} resources)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dotnetDisplayName">
         <source xml:lang="en">.NET: {0}</source>
+        <target state="new">.NET: {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachDebuggerAlreadyDebugging">
         <source xml:lang="en">A debugger is already attached to {0}.</source>
+        <target state="new">A debugger is already attached to {0}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.addAspireToWorkspaceLabel">
         <source xml:lang="en">Add Aspire to this workspace</source>
+        <target state="new">Add Aspire to this workspace</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.addAspireToWorkspaceDescription">
         <source xml:lang="en">Add an AppHost and Aspire configuration alongside applications already in this workspace.</source>
+        <target state="new">Add an AppHost and Aspire configuration alongside applications already in this workspace.</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.nextSteps.description">
         <source xml:lang="en">Add integrations, move toward production, or go deeper in the Aspire docs.
@@ -273,743 +280,999 @@
 [Add an integration](command:aspire-vscode.add)
 
 [Open Aspire docs](https://aspire.dev/docs/)</source>
+        <target state="new">Add integrations, move toward production, or go deeper in the Aspire docs.
+
+[Add an integration](command:aspire-vscode.add)
+
+[Open Aspire docs](https://aspire.dev/docs/)</target>
       </trans-unit>
       <trans-unit id="extension.debug.args">
         <source xml:lang="en">Additional arguments to pass to the Aspire CLI command</source>
+        <target state="new">Additional arguments to pass to the Aspire CLI command</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostOperationAlreadyInProgress">
         <source xml:lang="en">Another operation is already in progress for this Aspire AppHost. The new operation was cancelled.</source>
+        <target state="new">Another operation is already in progress for this Aspire AppHost. The new operation was cancelled.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleBusy">
         <source xml:lang="en">Another start or stop operation for this Aspire AppHost is still in progress. Wait for it to finish and try again.</source>
+        <target state="new">Another start or stop operation for this Aspire AppHost is still in progress. Wait for it to finish and try again.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostPathCopiedToClipboard">
         <source xml:lang="en">AppHost path copied to clipboard.</source>
+        <target state="new">AppHost path copied to clipboard.</target>
       </trans-unit>
       <trans-unit id="views.appHosts.name">
         <source xml:lang="en">AppHosts</source>
+        <target state="new">AppHosts</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.cmdShimPercentArgument">
         <source xml:lang="en">Arguments containing %NAME% cannot be forwarded through a Windows .cmd or .bat shim, because cmd.exe expands them before the Aspire CLI receives the value. Configure aspire.aspireCliExecutablePath to point at aspire.exe instead of the .cmd shim and try again.</source>
+        <target state="new">Arguments containing %NAME% cannot be forwarded through a Windows .cmd or .bat shim, because cmd.exe expands them before the Aspire CLI receives the value. Configure aspire.aspireCliExecutablePath to point at aspire.exe instead of the .cmd shim and try again.</target>
       </trans-unit>
       <trans-unit id="mcpServerDefinitionProviders.aspire.label">
         <source xml:lang="en">Aspire</source>
+        <target state="new">Aspire</target>
       </trans-unit>
       <trans-unit id="viewsContainers.aspirePanel.title">
         <source xml:lang="en">Aspire</source>
+        <target state="new">Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.cliFoundAtDefaultPath">
         <source xml:lang="en">Aspire CLI found at {0}. The extension will use this path.</source>
+        <target state="new">Aspire CLI found at {0}. The extension will use this path.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.cliNotAvailable">
         <source xml:lang="en">Aspire CLI is not available on PATH. Please install it and restart VS Code.</source>
+        <target state="new">Aspire CLI is not available on PATH. Please install it and restart VS Code.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.outdatedAspireCliWarning">
         <source xml:lang="en">Aspire CLI {0} at {1} has a newer version available for its current channel: {2}.</source>
+        <target state="new">Aspire CLI {0} at {1} has a newer version available for its current channel: {2}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.configInfoTimedOut">
         <source xml:lang="en">Aspire config info timed out after {0} seconds.</source>
+        <target state="new">Aspire config info timed out after {0} seconds.</target>
       </trans-unit>
       <trans-unit id="command.codeLensResourceAction">
         <source xml:lang="en">Aspire resource action</source>
+        <target state="new">Aspire resource action</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireRestoreAllCompleted">
         <source xml:lang="en">Aspire restore completed</source>
+        <target state="new">Aspire restore completed</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireRestoreCompleted">
         <source xml:lang="en">Aspire restore completed for {0}.</source>
+        <target state="new">Aspire restore completed for {0}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireRestoreFailedStatusBar">
         <source xml:lang="en">Aspire restore failed (click to retry)</source>
+        <target state="new">Aspire restore failed (click to retry)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireTerminalClosedBeforeProcessStarted">
         <source xml:lang="en">Aspire terminal closed before its process started.</source>
+        <target state="new">Aspire terminal closed before its process started.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.terminalCommandArgumentControlCharacters">
         <source xml:lang="en">Aspire terminal command arguments cannot contain control characters.</source>
+        <target state="new">Aspire terminal command arguments cannot contain control characters.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.terminalCommandUnsafeLiteral">
         <source xml:lang="en">Aspire terminal command syntax can only contain command names and flags.</source>
+        <target state="new">Aspire terminal command syntax can only contain command names and flags.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireTerminalProcessFailedToStart">
         <source xml:lang="en">Aspire terminal process failed to start.</source>
+        <target state="new">Aspire terminal process failed to start.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.defaultConfigurationNameForWorkspaceFolder">
         <source xml:lang="en">Aspire: Launch default AppHost ({0}: {1})</source>
+        <target state="new">Aspire: Launch default AppHost ({0}: {1})</target>
       </trans-unit>
       <trans-unit id="command.attachDebuggerToResource">
         <source xml:lang="en">Attach debugger</source>
+        <target state="new">Attach debugger</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceDebugToolConfirmationTitle">
         <source xml:lang="en">Attach debugger to Aspire resource</source>
+        <target state="new">Attach debugger to Aspire resource</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachDebuggerConfigurationName">
         <source xml:lang="en">Attach debugger: {0}</source>
+        <target state="new">Attach debugger: {0}</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.modelDescription">
         <source xml:lang="en">Attach the VS Code debugger to a running Aspire resource that the extension has already discovered. Requires a workspace-relative AppHost path and the resource name. The default auto strategy currently attaches to the resource; start and restart under debug are not supported.</source>
+        <target state="new">Attach the VS Code debugger to a running Aspire resource that the extension has already discovered. Requires a workspace-relative AppHost path and the resource name. The default auto strategy currently attaches to the resource; start and restart under debug are not supported.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.userDescription">
         <source xml:lang="en">Attach the debugger to a running Aspire resource.</source>
+        <target state="new">Attach the debugger to a running Aspire resource.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceDebugToolConfirmationMessage">
         <source xml:lang="en">Attach the debugger to resource {0} from Aspire AppHost {1}?</source>
+        <target state="new">Attach the debugger to resource {0} from Aspire AppHost {1}?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceDebugToolUnresolvedConfirmationMessage">
         <source xml:lang="en">Attach the debugger to the requested Aspire resource?</source>
+        <target state="new">Attach the debugger to the requested Aspire resource?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceDebugToolInvocationMessage">
         <source xml:lang="en">Attaching debugger to Aspire resource {0}...</source>
+        <target state="new">Attaching debugger to Aspire resource {0}...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceDebugToolUnavailableInvocationMessage">
         <source xml:lang="en">Attaching debugger to the requested Aspire resource...</source>
+        <target state="new">Attaching debugger to the requested Aspire resource...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachingDebugger">
         <source xml:lang="en">Attaching debugger to {0}...</source>
+        <target state="new">Attaching debugger to {0}...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.authorizationAndDcpHeadersRequired">
         <source xml:lang="en">Authorization and Microsoft-Developer-DCP-Instance-ID headers are required.</source>
+        <target state="new">Authorization and Microsoft-Developer-DCP-Instance-ID headers are required.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.authorizationHeaderRequired">
         <source xml:lang="en">Authorization header is required.</source>
+        <target state="new">Authorization header is required.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.authorizationHeaderMustStartWithBearer">
         <source xml:lang="en">Authorization header must start with 'Bearer '.</source>
+        <target state="new">Authorization header must start with 'Bearer '.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAutoRestore">
         <source xml:lang="en">Automatically run 'aspire restore' when the workspace opens and whenever aspire.config.json changes (e.g. after switching git branches). Keeps integration packages in sync and prevents editor errors.</source>
+        <target state="new">Automatically run 'aspire restore' when the workspace opens and whenever aspire.config.json changes (e.g. after switching git branches). Keeps integration packages in sync and prevents editor errors.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.azureFunctionsCmdDelayedExpansion">
         <source xml:lang="en">Azure Functions launch arguments containing "!" are not supported by cmd.exe because delayed environment variable expansion may change them. Configure terminal.integrated.automationProfile.windows to use PowerShell and try again.</source>
+        <target state="new">Azure Functions launch arguments containing "!" are not supported by cmd.exe because delayed environment variable expansion may change them. Configure terminal.integrated.automationProfile.windows to use PowerShell and try again.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.azureFunctionsCmdPercentArgument">
         <source xml:lang="en">Azure Functions launch arguments containing "%" are not supported by cmd.exe. Configure terminal.integrated.automationProfile.windows to use PowerShell and try again.</source>
+        <target state="new">Azure Functions launch arguments containing "%" are not supported by cmd.exe. Configure terminal.integrated.automationProfile.windows to use PowerShell and try again.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.azureFunctionsInvalidProcessId">
         <source xml:lang="en">Azure Functions returned an invalid worker process ID: {0}.</source>
+        <target state="new">Azure Functions returned an invalid worker process ID: {0}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.azureFunctionsTaskExitedBeforeStartup">
         <source xml:lang="en">Azure Functions task exited with code {0} before startup completed.</source>
+        <target state="new">Azure Functions task exited with code {0} before startup completed.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.unsupportedBrowserDebugTarget">
         <source xml:lang="en">Browser '{0}' cannot be debugged for '{1}'. Supported browsers are: {2}.</source>
+        <target state="new">Browser '{0}' cannot be debugged for '{1}'. Supported browsers are: {2}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.unsupportedBrowserDebugTargetWithoutUrl">
         <source xml:lang="en">Browser '{0}' cannot be debugged. Supported browsers are: {1}.</source>
+        <target state="new">Browser '{0}' cannot be debugged. Supported browsers are: {1}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.buildFailedForProjectWithError">
         <source xml:lang="en">Build failed for project {0} with error: {1}.</source>
+        <target state="new">Build failed for project {0} with error: {1}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.hotReloadDisabledNotice">
         <source xml:lang="en">C# Dev Kit Hot Reload is disabled. When enabled, it can apply .NET code edits while debugging where supported.</source>
+        <target state="new">C# Dev Kit Hot Reload is disabled. When enabled, it can apply .NET code edits while debugging where supported.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.lookingForDevkitBuildTask">
         <source xml:lang="en">C# Dev Kit is installed, looking for C# Dev Kit build task...</source>
+        <target state="new">C# Dev Kit is installed, looking for C# Dev Kit build task...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.csharpDevKitNotInstalled">
         <source xml:lang="en">C# Dev Kit is not installed, building using dotnet CLI...</source>
+        <target state="new">C# Dev Kit is not installed, building using dotnet CLI...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.changelogLabel">
         <source xml:lang="en">Changelog</source>
+        <target state="new">Changelog</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.installCli.description">
         <source xml:lang="en">Choose a package manager, install the Aspire CLI, and get ready to run your first app.
 
 [Install the Aspire CLI](command:aspire-vscode.installCli)</source>
+        <target state="new">Choose a package manager, install the Aspire CLI, and get ready to run your first app.
+
+[Install the Aspire CLI](command:aspire-vscode.installCli)</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.createProject.description">
         <source xml:lang="en">Choose a starter for your stack, or begin with an empty AppHost.
 
 [Create a new Aspire project](command:aspire-vscode.new)</source>
+        <target state="new">Choose a starter for your stack, or begin with an empty AppHost.
+
+[Create a new Aspire project](command:aspire-vscode.new)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.createWithAspirePlaceholder">
         <source xml:lang="en">Choose how to set up Aspire</source>
+        <target state="new">Choose how to set up Aspire</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.closeDashboardOnDebugEnd">
         <source xml:lang="en">Close the dashboard browser when the debug session ends. Works with debug browser options (Chrome, Edge, Firefox).</source>
+        <target state="new">Close the dashboard browser when the debug session ends. Works with debug browser options (Chrome, Edge, Firefox).</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codespaces">
         <source xml:lang="en">Codespaces</source>
+        <target state="new">Codespaces</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandSucceeded">
         <source xml:lang="en">Command '{0}' completed on '{1}'.</source>
+        <target state="new">Command '{0}' completed on '{1}'.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandFailedNoDetail">
         <source xml:lang="en">Command '{0}' on '{1}' failed.</source>
+        <target state="new">Command '{0}' on '{1}' failed.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandFailed">
         <source xml:lang="en">Command '{0}' on '{1}' failed: {2}</source>
+        <target state="new">Command '{0}' on '{1}' failed: {2}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.commandsLabel">
         <source xml:lang="en">Commands</source>
+        <target state="new">Commands</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandContinue">
         <source xml:lang="en">Continue</source>
+        <target state="new">Continue</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser">
         <source xml:lang="en">Controls what happens with the Aspire Dashboard when debugging starts.</source>
+        <target state="new">Controls what happens with the Aspire Dashboard when debugging starts.</target>
       </trans-unit>
       <trans-unit id="extension.debug.dashboardBrowser">
         <source xml:lang="en">Controls what happens with the Aspire Dashboard when this debug configuration starts. If not set, the global Aspire: Dashboard Browser setting is used.</source>
+        <target state="new">Controls what happens with the Aspire Dashboard when this debug configuration starts. If not set, the global Aspire: Dashboard Browser setting is used.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableHotReloadNotification">
         <source xml:lang="en">Controls whether the Aspire extension shows a notification when C# Dev Kit Hot Reload is disabled.</source>
+        <target state="new">Controls whether the Aspire extension shows a notification when C# Dev Kit Hot Reload is disabled.</target>
       </trans-unit>
       <trans-unit id="command.copyAppHostPath">
         <source xml:lang="en">Copy AppHost path</source>
+        <target state="new">Copy AppHost path</target>
       </trans-unit>
       <trans-unit id="command.copyLogFilePath">
         <source xml:lang="en">Copy Path</source>
+        <target state="new">Copy Path</target>
       </trans-unit>
       <trans-unit id="command.copyEndpointUrl">
         <source xml:lang="en">Copy URL</source>
+        <target state="new">Copy URL</target>
       </trans-unit>
       <trans-unit id="command.copyResourceName">
         <source xml:lang="en">Copy resource name</source>
+        <target state="new">Copy resource name</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.logFilePathInvalid">
         <source xml:lang="en">Could not determine the AppHost log file to open.</source>
+        <target state="new">Could not determine the AppHost log file to open.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostPathInvalid">
         <source xml:lang="en">Could not determine the AppHost path to copy.</source>
+        <target state="new">Could not determine the AppHost path to copy.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostSourceNotFound">
         <source xml:lang="en">Could not determine the AppHost source file to open.</source>
+        <target state="new">Could not determine the AppHost source file to open.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceSourceNotFound">
         <source xml:lang="en">Could not determine the resource source to open.</source>
+        <target state="new">Could not determine the resource source to open.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.blazorWasmDebugRelayFailed">
         <source xml:lang="en">Could not prepare Blazor WebAssembly debugging. See the Aspire output for details, then try again.</source>
+        <target state="new">Could not prepare Blazor WebAssembly debugging. See the Aspire output for details, then try again.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.denoInspectorAddressUnavailable">
         <source xml:lang="en">Could not reserve a loopback address for the Deno inspector.</source>
+        <target state="new">Could not reserve a loopback address for the Deno inspector.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.createNewAspireAppLabel">
         <source xml:lang="en">Create a new Aspire app</source>
+        <target state="new">Create a new Aspire app</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.createProject.title">
         <source xml:lang="en">Create your first Aspire app</source>
+        <target state="new">Create your first Aspire app</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandCustomChoiceDescription">
         <source xml:lang="en">Custom value</source>
+        <target state="new">Custom value</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.installCliDailyBuild">
         <source xml:lang="en">Daily build (dev)</source>
+        <target state="new">Daily build (dev)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboard">
         <source xml:lang="en">Dashboard</source>
+        <target state="new">Dashboard</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDebugActionLabel">
         <source xml:lang="en">Debug AppHost</source>
+        <target state="new">Debug AppHost</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.runApp.title">
         <source xml:lang="en">Debug AppHost</source>
+        <target state="new">Debug AppHost</target>
       </trans-unit>
       <trans-unit id="command.debugAppHost">
         <source xml:lang="en">Debug AppHost</source>
+        <target state="new">Debug AppHost</target>
       </trans-unit>
       <trans-unit id="command.codeLensDebugPipelineStep">
         <source xml:lang="en">Debug Aspire pipeline step</source>
+        <target state="new">Debug Aspire pipeline step</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.displayName">
         <source xml:lang="en">Debug Aspire resource</source>
+        <target state="new">Debug Aspire resource</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDebugPipelineStepActionLabel">
         <source xml:lang="en">Debug pipeline step</source>
+        <target state="new">Debug pipeline step</target>
       </trans-unit>
       <trans-unit id="command.debugPipelineStepAppHost">
         <source xml:lang="en">Debug pipeline step</source>
+        <target state="new">Debug pipeline step</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.strategy.description">
         <source xml:lang="en">Debug strategy. auto selects the available safe action, currently attach. attach only attaches a debugger; starting and restarting resources are not supported.</source>
+        <target state="new">Debug strategy. auto selects the available safe action, currently attach. attach only attaches a debugger; starting and restarting resources are not supported.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchChromeLabel">
         <source xml:lang="en">Debug with Chrome</source>
+        <target state="new">Debug with Chrome</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchFirefoxLabel">
         <source xml:lang="en">Debug with Firefox</source>
+        <target state="new">Debug with Firefox</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchEdgeLabel">
         <source xml:lang="en">Debug with Microsoft Edge</source>
+        <target state="new">Debug with Microsoft Edge</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDebuggingPipelineStepDescription">
         <source xml:lang="en">Debugging pipeline step...</source>
+        <target state="new">Debugging pipeline step...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.csharpExtensionMissingForBlazorDebugging">
         <source xml:lang="en">Debugging this Blazor client requires {0} version {1} or later. Install the C# extension, then start debugging again.</source>
+        <target state="new">Debugging this Blazor client requires {0} version {1} or later. Install the C# extension, then start debugging again.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.csharpExtensionOutdatedForBlazorDebugging">
         <source xml:lang="en">Debugging this Blazor client requires {0} version {2} or later. Installed version: {1}. Update the C# extension, then start debugging again.</source>
+        <target state="new">Debugging this Blazor client requires {0} version {2} or later. Installed version: {1}. Update the C# extension, then start debugging again.</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.welcome.description">
         <source xml:lang="en">Define your distributed app in code, run it from VS Code, and see the whole system in the Aspire Dashboard.</source>
+        <target state="new">Define your distributed app in code, run it from VS Code, and see the whole system in the Aspire Dashboard.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.denoTaskDebuggingUnsupported">
         <source xml:lang="en">Deno task launches cannot be debugged automatically because Deno does not accept inspector flags on the task subcommand. Use a direct Deno entrypoint for Aspire debugging, or configure and launch a Deno task that starts with an inspector flag manually.</source>
+        <target state="new">Deno task launches cannot be debugged automatically because Deno does not accept inspector flags on the task subcommand. Use a direct Deno entrypoint for Aspire debugging, or configure and launch a Deno task that starts with an inspector flag manually.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDeployActionLabel">
         <source xml:lang="en">Deploy AppHost</source>
+        <target state="new">Deploy AppHost</target>
       </trans-unit>
       <trans-unit id="command.deployAppHost">
         <source xml:lang="en">Deploy AppHost</source>
+        <target state="new">Deploy AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDeployingDescription">
         <source xml:lang="en">Deploying...</source>
+        <target state="new">Deploying...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDiscoveryProgress">
         <source xml:lang="en">Discovering AppHosts...</source>
+        <target state="new">Discovering AppHosts...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dismissLabel">
         <source xml:lang="en">Dismiss</source>
+        <target state="new">Dismiss</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchNoneLabel">
         <source xml:lang="en">Do not open the dashboard</source>
+        <target state="new">Do not open the dashboard</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.none">
         <source xml:lang="en">Do nothing — the dashboard URL is still printed in the terminal and available from the Aspire panel.</source>
+        <target state="new">Do nothing — the dashboard URL is still printed in the terminal and available from the Aspire panel.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireDashboardAutoLaunch.off">
         <source xml:lang="en">Do nothing — the dashboard URL is still printed in the terminal.</source>
+        <target state="new">Do nothing — the dashboard URL is still printed in the terminal.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.doYouWantToSelectDefaultApphost">
         <source xml:lang="en">Do you want to select the default AppHost for this workspace?</source>
+        <target state="new">Do you want to select the default AppHost for this workspace?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.doYouWantToSetDefaultApphost">
         <source xml:lang="en">Do you want to set {0} as the default AppHost for this workspace?</source>
+        <target state="new">Do you want to set {0} as the default AppHost for this workspace?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.usefulnessSurveyPrompt">
         <source xml:lang="en">Does Aspire improve your development experience?</source>
+        <target state="new">Does Aspire improve your development experience?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.usefulnessSurveyNeverAgain">
         <source xml:lang="en">Don't ask again</source>
+        <target state="new">Don't ask again</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandDontShowAgain">
         <source xml:lang="en">Don't show again</source>
+        <target state="new">Don't show again</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dontShowAgainLabel">
         <source xml:lang="en">Don't show again</source>
+        <target state="new">Don't show again</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableSettingsFileCreationPromptOnStartup">
         <source xml:lang="en">Enable AppHost discovery on extension activation and prompt to setup .aspire/settings.json.appHostPath if it does not exist in the workspace.</source>
+        <target state="new">Enable AppHost discovery on extension activation and prompt to setup .aspire/settings.json.appHostPath if it does not exist in the workspace.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireDcpDebugLogging">
         <source xml:lang="en">Enable Developer Control Plane (DCP) debug logging for Aspire applications. Logs will be stored in the workspace's .aspire/dcp/logs-{debugSessionId} folder.</source>
+        <target state="new">Enable Developer Control Plane (DCP) debug logging for Aspire applications. Logs will be stored in the workspace's .aspire/dcp/logs-{debugSessionId} folder.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireCliDebugLogging">
         <source xml:lang="en">Enable console debug logging for Aspire CLI commands executed by the extension. CLI log files are stored in the Aspire home directory's logs folder (~/.aspire/logs by default).</source>
+        <target state="new">Enable console debug logging for Aspire CLI commands executed by the extension. CLI log files are stored in the Aspire home directory's logs folder (~/.aspire/logs by default).</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.encounteredErrorStartingResource">
         <source xml:lang="en">Encountered an error starting resource: {0}.</source>
+        <target state="new">Encountered an error starting resource: {0}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandInvalidNumber">
         <source xml:lang="en">Enter a number using invariant culture, for example 1, -1.5, or 1e3.</source>
+        <target state="new">Enter a number using invariant culture, for example 1, -1.5, or 1e3.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.pipelineStepRequired">
         <source xml:lang="en">Enter a pipeline step name.</source>
+        <target state="new">Enter a pipeline step name.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.enterPipelineStep">
         <source xml:lang="en">Enter the pipeline step to execute</source>
+        <target state="new">Enter the pipeline step to execute</target>
       </trans-unit>
       <trans-unit id="extension.debug.env">
         <source xml:lang="en">Environment variables to set when launching the Aspire AppHost</source>
+        <target state="new">Environment variables to set when launching the Aspire AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.errorGettingConfigInfo">
         <source xml:lang="en">Error getting Aspire config info: {0}. Try updating the Aspire CLI with: aspire update</source>
+        <target state="new">Error getting Aspire config info: {0}. Try updating the Aspire CLI with: aspire update</target>
       </trans-unit>
       <trans-unit id="command.executeResourceCommandItem">
         <source xml:lang="en">Execute command</source>
+        <target state="new">Execute command</target>
       </trans-unit>
       <trans-unit id="command.do">
         <source xml:lang="en">Execute pipeline step (aspire do)</source>
+        <target state="new">Execute pipeline step (aspire do)</target>
       </trans-unit>
       <trans-unit id="command.executeResourceCommand">
         <source xml:lang="en">Execute resource command</source>
+        <target state="new">Execute resource command</target>
       </trans-unit>
       <trans-unit id="command.expandAll">
         <source xml:lang="en">Expand all resources</source>
+        <target state="new">Expand all resources</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireExplainLaunchFailure.displayName">
         <source xml:lang="en">Explain Aspire launch failure</source>
+        <target state="new">Explain Aspire launch failure</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireExplainLaunchFailure.userDescription">
         <source xml:lang="en">Explain the latest safely recorded launch failure for an Aspire AppHost.</source>
+        <target state="new">Explain the latest safely recorded launch failure for an Aspire AppHost.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireExplainLaunchFailure.modelDescription">
         <source xml:lang="en">Explain the latest sanitized launch failure recorded for one discovered AppHost. The result contains bounded failure categories and fixed recommended actions only; it never returns raw errors, logs, output, arguments, environment variables, URLs, process identifiers, or debug configurations.</source>
+        <target state="new">Explain the latest sanitized launch failure recorded for one discovered AppHost. The result contains bounded failure categories and fixed recommended actions only; it never returns raw errors, logs, output, arguments, environment variables, URLs, process identifiers, or debug configurations.</target>
       </trans-unit>
       <trans-unit id="command.settings">
         <source xml:lang="en">Extension settings</source>
+        <target state="new">Extension settings</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.denoInspectorPortAllocationFailed">
         <source xml:lang="en">Failed to allocate a Deno inspector port.</source>
+        <target state="new">Failed to allocate a Deno inspector port.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.azureFunctionsNodeInspectorPortAllocationFailed">
         <source xml:lang="en">Failed to allocate a Node inspector port.</source>
+        <target state="new">Failed to allocate a Node inspector port.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.failedToCleanUpMsBuildTemporaryDirectory">
         <source xml:lang="en">Failed to clean up temporary MSBuild directory '{0}': {1}</source>
+        <target state="new">Failed to clean up temporary MSBuild directory '{0}': {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.failedToGetConfigInfo">
         <source xml:lang="en">Failed to get Aspire config info (exit code: {0}). Try updating the Aspire CLI with: aspire update</source>
+        <target state="new">Failed to get Aspire config info (exit code: {0}). Try updating the Aspire CLI with: aspire update</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.failedToInspectRuntimeConfig">
         <source xml:lang="en">Failed to inspect runtimeconfig for {0}: {1}</source>
+        <target state="new">Failed to inspect runtimeconfig for {0}: {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandDynamicInputsFailed">
         <source xml:lang="en">Failed to load dynamic command inputs. Run this command from the Aspire Dashboard or Aspire CLI instead.</source>
+        <target state="new">Failed to load dynamic command inputs. Run this command from the Aspire Dashboard or Aspire CLI instead.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.logFileOpenFailed">
         <source xml:lang="en">Failed to open AppHost log file {0}: {1}</source>
+        <target state="new">Failed to open AppHost log file {0}: {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostSourceOpenFailed">
         <source xml:lang="en">Failed to open AppHost source file: {0}</source>
+        <target state="new">Failed to open AppHost source file: {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceSourceOpenFailed">
         <source xml:lang="en">Failed to open resource source: {0}</source>
+        <target state="new">Failed to open resource source: {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.failedToParseConfigInfo">
         <source xml:lang="en">Failed to parse Aspire config info: {0}. Try updating the Aspire CLI with: aspire update</source>
+        <target state="new">Failed to parse Aspire config info: {0}. Try updating the Aspire CLI with: aspire update</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireCliOutputParseFailed">
         <source xml:lang="en">Failed to parse {0} output: {1}</source>
+        <target state="new">Failed to parse {0} output: {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.failedToGetProjectRunProperties">
         <source xml:lang="en">Failed to resolve the run command for project {0}: {1}</source>
+        <target state="new">Failed to resolve the run command for project {0}: {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.errorStoppingAppHostWatcher">
         <source xml:lang="en">Failed to stop the previous AppHost watcher: {0}</source>
+        <target state="new">Failed to stop the previous AppHost watcher: {0}</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.dashboard.description">
         <source xml:lang="en">Follow resources, endpoints, logs, traces, and metrics from one dashboard.
 
 [Open dashboard](command:aspire-vscode.openDashboard)</source>
+        <target state="new">Follow resources, endpoints, logs, traces, and metrics from one dashboard.
+
+[Open dashboard](command:aspire-vscode.openDashboard)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireCliPathEnvironmentDescription">
         <source xml:lang="en">Forwards aspire.aspireCliExecutablePath as AspireCliPath so MSBuild bundle resolution and integrated terminals use the configured Aspire CLI.</source>
+        <target state="new">Forwards aspire.aspireCliExecutablePath as AspireCliPath so MSBuild bundle resolution and integrated terminals use the configured Aspire CLI.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireHotReloadStatus.displayName">
         <source xml:lang="en">Get Aspire Hot Reload status</source>
+        <target state="new">Get Aspire Hot Reload status</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireDebugSessionStatus.displayName">
         <source xml:lang="en">Get Aspire debug session status</source>
+        <target state="new">Get Aspire debug session status</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireDebugSessionStatus.userDescription">
         <source xml:lang="en">Get bounded status for an Aspire AppHost or resource.</source>
+        <target state="new">Get bounded status for an Aspire AppHost or resource.</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.title">
         <source xml:lang="en">Get started with Aspire</source>
+        <target state="new">Get started with Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.goLabel">
         <source xml:lang="en">Go</source>
+        <target state="new">Go</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.goDebuggerExtensionNotInstalled">
         <source xml:lang="en">Go AppHosts require Go debugger support. Set up {0} in the Extensions view, then start the AppHost again.</source>
+        <target state="new">Go AppHosts require Go debugger support. Set up {0} in the Extensions view, then start the AppHost again.</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.description">
         <source xml:lang="en">Go from a workspace to a running, observable distributed app.</source>
+        <target state="new">Go from a workspace to a running, observable distributed app.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.goDisplayName">
         <source xml:lang="en">Go: {0}</source>
+        <target state="new">Go: {0}</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.mode.description">
         <source xml:lang="en">How to start the AppHost: 'run' starts it without attaching the debugger, 'debug' starts it with the debugger attached.</source>
+        <target state="new">How to start the AppHost: 'run' starts it without attaching the debugger, 'debug' starts it with the debugger attached.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableDebugConfigEnvironmentLogging">
         <source xml:lang="en">Include environment variables when logging debug session configurations. This can help diagnose environment-related issues but may expose sensitive information in logs.</source>
+        <target state="new">Include environment variables when logging debug session configurations. This can help diagnose environment-related issues but may expose sensitive information in logs.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireDebugSessionStatus.modelDescription">
         <source xml:lang="en">Inspect the bounded status of one discovered Aspire AppHost controlled by the editor or an external process, optionally scoped to an exact resource name. Resource results include only resource type, runtime state, health status, exit code, and source; the tool never returns logs, output, process identifiers, debug configurations, URLs, or arbitrary resource data.</source>
+        <target state="new">Inspect the bounded status of one discovered Aspire AppHost controlled by the editor or an external process, optionally scoped to an exact resource name. Resource results include only resource type, runtime state, health status, exit code, and source; the tool never returns logs, output, process identifiers, debug configurations, URLs, or arbitrary resource data.</target>
       </trans-unit>
       <trans-unit id="command.installCli">
         <source xml:lang="en">Install Aspire CLI</source>
+        <target state="new">Install Aspire CLI</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachDebuggerCsharpExtensionRequired">
         <source xml:lang="en">Install or enable the C# extension, then retry attaching the debugger. The AppHost does not need to restart.</source>
+        <target state="new">Install or enable the C# extension, then retry attaching the debugger. The AppHost does not need to restart.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachDebuggerExtensionsRequired">
         <source xml:lang="en">Install or enable {0}, then retry attaching the debugger. The AppHost does not need to restart.</source>
+        <target state="new">Install or enable {0}, then retry attaching the debugger. The AppHost does not need to restart.</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.installCli.title">
         <source xml:lang="en">Install the Aspire CLI</source>
+        <target state="new">Install the Aspire CLI</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.invalidOrMissingToken">
         <source xml:lang="en">Invalid or missing token in Authorization header.</source>
+        <target state="new">Invalid or missing token in Authorization header.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.invalidTokenLength">
         <source xml:lang="en">Invalid token length in Authorization header.</source>
+        <target state="new">Invalid token length in Authorization header.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.javaLabel">
         <source xml:lang="en">Java</source>
+        <target state="new">Java</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.javaDebuggerExtensionNotInstalled">
         <source xml:lang="en">Java AppHosts require Java debugger support. Set up {0} in the Extensions view, then start the AppHost again.</source>
+        <target state="new">Java AppHosts require Java debugger support. Set up {0} in the Extensions view, then start the AppHost again.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.javaAttachNotSupported">
         <source xml:lang="en">Java resources are started by the IDE rather than attached to, and the app host requested an attach session. Aspire cannot start one because no debug address is available.</source>
+        <target state="new">Java resources are started by the IDE rather than attached to, and the app host requested an attach session. Aspire cannot start one because no debug address is available.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.javaDisplayName">
         <source xml:lang="en">Java: {0}</source>
+        <target state="new">Java: {0}</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.nextSteps.title">
         <source xml:lang="en">Keep building</source>
+        <target state="new">Keep building</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.installCliDailyBuildDescription">
         <source xml:lang="en">Latest build from main via the install script</source>
+        <target state="new">Latest build from main via the install script</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchChromeDescription">
         <source xml:lang="en">Launch Chrome as a child debug session.</source>
+        <target state="new">Launch Chrome as a child debug session.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.debugChrome">
         <source xml:lang="en">Launch Chrome as a debug session (auto-closes when debugging ends).</source>
+        <target state="new">Launch Chrome as a debug session (auto-closes when debugging ends).</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchFirefoxDescription">
         <source xml:lang="en">Launch Firefox as a child debug session.</source>
+        <target state="new">Launch Firefox as a child debug session.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.debugFirefox">
         <source xml:lang="en">Launch Firefox as a debug session (requires Firefox Debugger extension).</source>
+        <target state="new">Launch Firefox as a debug session (requires Firefox Debugger extension).</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchEdgeDescription">
         <source xml:lang="en">Launch Microsoft Edge as a child debug session.</source>
+        <target state="new">Launch Microsoft Edge as a child debug session.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.debugEdge">
         <source xml:lang="en">Launch Microsoft Edge as a debug session (auto-closes when debugging ends).</source>
+        <target state="new">Launch Microsoft Edge as a debug session (auto-closes when debugging ends).</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.launchProfileHasInvalidProperties">
         <source xml:lang="en">Launch profile '{0}' contains property values that dotnet run does not support.</source>
+        <target state="new">Launch profile '{0}' contains property values that dotnet run does not support.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.explicitLaunchProfileNotResolved">
         <source xml:lang="en">Launch profile '{0}' could not be uniquely resolved from the project launch settings.</source>
+        <target state="new">Launch profile '{0}' could not be uniquely resolved from the project launch settings.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.launchProfileUnsupportedCommandName">
         <source xml:lang="en">Launch profile '{0}' uses a commandName that dotnet run does not support. Use 'Project' or 'Executable'.</source>
+        <target state="new">Launch profile '{0}' uses a commandName that dotnet run does not support. Use 'Project' or 'Executable'.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.executableLaunchProfileMissingExecutablePath">
         <source xml:lang="en">Launch profile '{0}' uses commandName 'Executable' but does not specify an executablePath. Add an executablePath to the launch profile.</source>
+        <target state="new">Launch profile '{0}' uses commandName 'Executable' but does not specify an executablePath. Add an executablePath to the launch profile.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleLaunchProfileRequiresRun">
         <source xml:lang="en">Launch profiles are only supported for the run command.</source>
+        <target state="new">Launch profiles are only supported for the run command.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.launchingRunWithAppHost">
         <source xml:lang="en">Launching Aspire run session for AppHost {0}...</source>
+        <target state="new">Launching Aspire run session for AppHost {0}...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.launchingRunWithDirectory">
         <source xml:lang="en">Launching Aspire run session using directory {0}: attempting to determine effective AppHost...</source>
+        <target state="new">Launching Aspire run session using directory {0}: attempting to determine effective AppHost...</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireDashboardAutoLaunch">
         <source xml:lang="en">Legacy setting for Aspire Dashboard launch behavior. Use Aspire: Dashboard Browser instead. Explicit Aspire: Dashboard Browser none or notification values win. Otherwise, legacy notification or off values override browser-opening choices; launch uses Aspire: Dashboard Browser, falling back to VS Code's integrated browser for compatibility.</source>
+        <target state="new">Legacy setting for Aspire Dashboard launch behavior. Use Aspire: Dashboard Browser instead. Explicit Aspire: Dashboard Browser none or notification values win. Otherwise, legacy notification or off values override browser-opening choices; launch uses Aspire: Dashboard Browser, falling back to VS Code's integrated browser for compatibility.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireListDebugSessions.displayName">
         <source xml:lang="en">List Aspire debug sessions</source>
+        <target state="new">List Aspire debug sessions</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireListDebugSessions.modelDescription">
         <source xml:lang="en">List active discovered Aspire AppHosts controlled by this editor as bounded AppHost-level summaries. Results are capped and include only the safe AppHost path, state, mode, and controller; they never read or return child resources, process identifiers, raw debug configurations, output, logs, URLs, environment variables, arguments, or arbitrary session data.</source>
+        <target state="new">List active discovered Aspire AppHosts controlled by this editor as bounded AppHost-level summaries. Results are capped and include only the safe AppHost path, state, mode, and controller; they never read or return child resources, process identifiers, raw debug configurations, output, logs, URLs, environment variables, arguments, or arbitrary session data.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireListDebugSessions.userDescription">
         <source xml:lang="en">List bounded active Aspire AppHosts controlled by this editor.</source>
+        <target state="new">List bounded active Aspire AppHosts controlled by this editor.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.loadingPipelineSteps">
         <source xml:lang="en">Loading pipeline steps...</source>
+        <target state="new">Loading pipeline steps...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectAppHostToLaunch">
         <source xml:lang="en">Multiple AppHosts were found. Select the one to launch</source>
+        <target state="new">Multiple AppHosts were found. Select the one to launch</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.resourceName.description">
         <source xml:lang="en">Name of a running resource from the selected AppHost. Resource names are limited to 256 characters.</source>
+        <target state="new">Name of a running resource from the selected AppHost. Resource names are limited to 256 characters.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.noLabel">
         <source xml:lang="en">No</source>
+        <target state="new">No</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.noAppHostInWorkspace">
         <source xml:lang="en">No AppHost found in the Aspire settings file.</source>
+        <target state="new">No AppHost found in the Aspire settings file.</target>
       </trans-unit>
       <trans-unit id="views.appHosts.welcome">
         <source xml:lang="en">No Aspire AppHosts detected in this workspace.
 [Set up Aspire](command:aspire-vscode.createWithAspire)</source>
+        <target state="new">No Aspire AppHosts detected in this workspace.
+[Set up Aspire](command:aspire-vscode.createWithAspire)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardUrlNotFound">
         <source xml:lang="en">No Aspire Dashboard URL is available. Start an AppHost and try again.</source>
+        <target state="new">No Aspire Dashboard URL is available. Start an AppHost and try again.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.noCommandsAvailable">
         <source xml:lang="en">No commands available for this resource.</source>
+        <target state="new">No commands available for this resource.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.noPipelineStepsFound">
         <source xml:lang="en">No pipeline steps were found.</source>
+        <target state="new">No pipeline steps were found.</target>
       </trans-unit>
       <trans-unit id="views.appHosts.globalWelcome">
         <source xml:lang="en">No running Aspire AppHosts detected on this machine.
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
+        <target state="new">No running Aspire AppHosts detected on this machine.
+[Refresh](command:aspire-vscode.globalRefreshAppHosts)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDescribeMayNotBeSupported">
         <source xml:lang="en">No workspace resources were returned. Workspace resources require the AppHost to reference Aspire.Hosting {0} or newer.</source>
+        <target state="new">No workspace resources were returned. Workspace resources require the AppHost to reference Aspire.Hosting {0} or newer.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.debuggerExtensionDisabled">
         <source xml:lang="en">One or more extensions required for {0} debugging did not become available. They may be disabled or require a window reload. Open the Extensions view to continue setup.</source>
+        <target state="new">One or more extensions required for {0} debugging did not become available. They may be disabled or require a window reload. Open the Extensions view to continue setup.</target>
       </trans-unit>
       <trans-unit id="command.viewAppHostLogFile">
         <source xml:lang="en">Open AppHost logs file</source>
+        <target state="new">Open AppHost logs file</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostOpenSourceActionLabel">
         <source xml:lang="en">Open AppHost source</source>
+        <target state="new">Open AppHost source</target>
       </trans-unit>
       <trans-unit id="command.openAppHostSource">
         <source xml:lang="en">Open AppHost source</source>
+        <target state="new">Open AppHost source</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenDashboard.displayName">
         <source xml:lang="en">Open Aspire Dashboard</source>
+        <target state="new">Open Aspire Dashboard</target>
       </trans-unit>
       <trans-unit id="command.codeLensOpenDashboard">
         <source xml:lang="en">Open Aspire Dashboard</source>
+        <target state="new">Open Aspire Dashboard</target>
       </trans-unit>
       <trans-unit id="command.openDashboard">
         <source xml:lang="en">Open Aspire Dashboard</source>
+        <target state="new">Open Aspire Dashboard</target>
       </trans-unit>
       <trans-unit id="command.openDashboardToSide">
         <source xml:lang="en">Open Aspire Dashboard to the Side</source>
+        <target state="new">Open Aspire Dashboard to the Side</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenOutput.displayName">
         <source xml:lang="en">Open Aspire Output</source>
+        <target state="new">Open Aspire Output</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.openExtensionsLabel">
         <source xml:lang="en">Open Extensions</source>
+        <target state="new">Open Extensions</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.configuredCliPathRejectedOpenSetting">
         <source xml:lang="en">Open Setting</source>
+        <target state="new">Open Setting</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.openSettingsLabel">
         <source xml:lang="en">Open Settings</source>
+        <target state="new">Open Settings</target>
       </trans-unit>
       <trans-unit id="command.openGlobalSettings">
         <source xml:lang="en">Open global Aspire settings</source>
+        <target state="new">Open global Aspire settings</target>
       </trans-unit>
       <trans-unit id="command.openInIntegratedBrowser">
         <source xml:lang="en">Open in VS Code</source>
+        <target state="new">Open in VS Code</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchIntegratedBrowserLabel">
         <source xml:lang="en">Open in VS Code</source>
+        <target state="new">Open in VS Code</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.integratedBrowser">
         <source xml:lang="en">Open in VS Code's integrated browser (does not auto-close).</source>
+        <target state="new">Open in VS Code's integrated browser (does not auto-close).</target>
       </trans-unit>
       <trans-unit id="command.openInExternalBrowser">
         <source xml:lang="en">Open in browser</source>
+        <target state="new">Open in browser</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchExternalBrowserLabel">
         <source xml:lang="en">Open in external browser</source>
+        <target state="new">Open in external browser</target>
       </trans-unit>
       <trans-unit id="command.openLocalSettings">
         <source xml:lang="en">Open local Aspire settings</source>
+        <target state="new">Open local Aspire settings</target>
       </trans-unit>
       <trans-unit id="command.openResourceSource">
         <source xml:lang="en">Open resource source</source>
+        <target state="new">Open resource source</target>
       </trans-unit>
       <trans-unit id="command.openResourceTerminal">
         <source xml:lang="en">Open terminal</source>
+        <target state="new">Open terminal</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenDashboard.modelDescription">
         <source xml:lang="en">Open the Aspire Dashboard for a running discovered AppHost controlled by this editor using any explicitly configured browser or notification presentation, or the external browser by default when none is configured. This changes editor or browser UI. The result reports only whether it opened and the bounded presentation; it never returns the Dashboard URL.</source>
+        <target state="new">Open the Aspire Dashboard for a running discovered AppHost controlled by this editor using any explicitly configured browser or notification presentation, or the external browser by default when none is configured. This changes editor or browser UI. The result reports only whether it opened and the bounded presentation; it never returns the Dashboard URL.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenDashboard.userDescription">
         <source xml:lang="en">Open the Aspire Dashboard for an AppHost controlled by this editor.</source>
+        <target state="new">Open the Aspire Dashboard for an AppHost controlled by this editor.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.editorAssistanceOpenOutputConfirmationTitle">
         <source xml:lang="en">Open the VS Code Output panel and select the Aspire Extension output channel</source>
+        <target state="new">Open the VS Code Output panel and select the Aspire Extension output channel</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenOutput.modelDescription">
         <source xml:lang="en">Open the VS Code Output panel and select the Aspire Extension output channel in Visual Studio Code after confirmation, without reading or returning its content.</source>
+        <target state="new">Open the VS Code Output panel and select the Aspire Extension output channel in Visual Studio Code after confirmation, without reading or returning its content.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenOutput.userDescription">
         <source xml:lang="en">Open the VS Code Output panel and select the Aspire Extension output channel, without returning its content.</source>
+        <target state="new">Open the VS Code Output panel and select the Aspire Extension output channel, without returning its content.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchIntegratedBrowserDescription">
         <source xml:lang="en">Open the dashboard in VS Code's integrated browser.</source>
+        <target state="new">Open the dashboard in VS Code's integrated browser.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchExternalBrowserDescription">
         <source xml:lang="en">Open the dashboard in the system default browser.</source>
+        <target state="new">Open the dashboard in the system default browser.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.installCliViewAllOptionsDescription">
         <source xml:lang="en">Open the installation guide (includes the install script)</source>
+        <target state="new">Open the installation guide (includes the install script)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.editorAssistanceOpenDashboardInvocationMessage">
         <source xml:lang="en">Opening Aspire Dashboard for {0}...</source>
+        <target state="new">Opening Aspire Dashboard for {0}...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.editorAssistanceOpenOutputInvocationMessage">
         <source xml:lang="en">Opening the VS Code Output panel and selecting the Aspire Extension output channel...</source>
+        <target state="new">Opening the VS Code Output panel and selecting the Aspire Extension output channel...</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireHotReloadStatus.resourceName.description">
         <source xml:lang="en">Optional exact Aspire resource name to report on. The resource must already exist in an active AppHost. When omitted, the tool reports only when exactly one resource is unambiguously debugged by this editor.</source>
+        <target state="new">Optional exact Aspire resource name to report on. The resource must already exist in an active AppHost. When omitted, the tool reports only when exactly one resource is unambiguously debugged by this editor.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireDebugSessionStatus.resourceName.description">
         <source xml:lang="en">Optional exact Aspire resource name within the selected AppHost. The resource must already exist in the AppHost model.</source>
+        <target state="new">Optional exact Aspire resource name within the selected AppHost. The resource must already exist in the AppHost model.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.launchProfile.description">
         <source xml:lang="en">Optional launch profile name from the AppHost launchSettings.json. Use the profile name exactly as written.</source>
+        <target state="new">Optional launch profile name from the AppHost launchSettings.json. Use the profile name exactly as written.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireHotReloadStatus.appHostPath.description">
         <source xml:lang="en">Optional workspace-relative path of an AppHost that Aspire has already discovered in this workspace, for example 'AppHost/AppHost.csproj' or 'apphost.cs'. The value must match one of the discovered AppHosts exactly; arbitrary paths, absolute paths, and files Aspire did not discover are rejected. In a multi-root workspace, always prefix the path with the workspace folder name (for example 'backend/AppHost/AppHost.csproj'). When omitted, the tool looks across every active AppHost controlled by this editor.</source>
+        <target state="new">Optional workspace-relative path of an AppHost that Aspire has already discovered in this workspace, for example 'AppHost/AppHost.csproj' or 'apphost.cs'. The value must match one of the discovered AppHosts exactly; arbitrary paths, absolute paths, and files Aspire did not discover are rejected. In a multi-root workspace, always prefix the path with the workspace folder name (for example 'backend/AppHost/AppHost.csproj'). When omitted, the tool looks across every active AppHost controlled by this editor.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostPathLabel">
         <source xml:lang="en">Path</source>
+        <target state="new">Path</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.globalAppHostsPollingInterval">
         <source xml:lang="en">Polling interval in milliseconds for fetching running AppHosts and reconciling live status streaming. Minimum: 1000.</source>
+        <target state="new">Polling interval in milliseconds for fetching running AppHosts and reconciling live status streaming. Minimum: 1000.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.appHostsPollingInterval">
         <source xml:lang="en">Polling interval in milliseconds for fetching running AppHosts and reconciling live status streaming. Minimum: 1000.</source>
+        <target state="new">Polling interval in milliseconds for fetching running AppHosts and reconciling live status streaming. Minimum: 1000.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.modelDescription">
         <source xml:lang="en">Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Start an Aspire AppHost that Aspire has already discovered in the current workspace, using the editor's own debug lifecycle. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. Also requires whether to start it in 'run' mode (no debugger attached) or 'debug' mode (debugger attached). Optional 'isolated' starts the AppHost with randomized ports and isolated user secrets; when omitted, linked git worktrees start isolated automatically so they do not collide with the primary checkout. Explicit true or false overrides that inference. Optional 'launchProfile' selects a profile from the AppHost launchSettings.json by its exact name. Does not create, pick, or guess an AppHost: if the path does not name a discovered AppHost, or names more than one, the call fails and the result lists the AppHosts you can pass. If the AppHost is already starting or already running, no second process is started. A successful new launch includes the verified effective 'isolated' value; idempotent or uncertain results omit it.</source>
+        <target state="new">Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Start an Aspire AppHost that Aspire has already discovered in the current workspace, using the editor's own debug lifecycle. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. Also requires whether to start it in 'run' mode (no debugger attached) or 'debug' mode (debugger attached). Optional 'isolated' starts the AppHost with randomized ports and isolated user secrets; when omitted, linked git worktrees start isolated automatically so they do not collide with the primary checkout. Explicit true or false overrides that inference. Optional 'launchProfile' selects a profile from the AppHost launchSettings.json by its exact name. Does not create, pick, or guess an AppHost: if the path does not name a discovered AppHost, or names more than one, the call fails and the result lists the AppHosts you can pass. If the AppHost is already starting or already running, no second process is started. A successful new launch includes the verified effective 'isolated' value; idempotent or uncertain results omit it.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStop.modelDescription">
         <source xml:lang="en">Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Stop a running Aspire AppHost that Aspire has already discovered in the current workspace. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. AppHosts started by this editor stop through the coordinated debug lifecycle. AppHosts started outside the editor stop through 'aspire stop --apphost' for the same discovered path. The extension never kills arbitrary processes. If it cannot determine whether the AppHost is running, the call fails rather than reporting that nothing is running.</source>
+        <target state="new">Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Stop a running Aspire AppHost that Aspire has already discovered in the current workspace. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. AppHosts started by this editor stop through the coordinated debug lifecycle. AppHosts started outside the editor stop through 'aspire stop --apphost' for the same discovered path. The extension never kills arbitrary processes. If it cannot determine whether the AppHost is running, the call fails rather than reporting that nothing is running.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resolvedRunCommandDisablesDebugger">
         <source xml:lang="en">Project output {0} is not directly runnable; launching the resolved run command for {1} without debugger attach. Breakpoints will not be hit for this resource.</source>
+        <target state="new">Project output {0} is not directly runnable; launching the resolved run command for {1} without debugger attach. Breakpoints will not be hit for this resource.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostPublishActionLabel">
         <source xml:lang="en">Publish AppHost</source>
+        <target state="new">Publish AppHost</target>
       </trans-unit>
       <trans-unit id="command.publishAppHost">
         <source xml:lang="en">Publish AppHost</source>
+        <target state="new">Publish AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostPublishingDescription">
         <source xml:lang="en">Publishing...</source>
+        <target state="new">Publishing...</target>
       </trans-unit>
       <trans-unit id="command.refreshAppHosts">
         <source xml:lang="en">Refresh AppHosts</source>
+        <target state="new">Refresh AppHosts</target>
       </trans-unit>
       <trans-unit id="command.globalRefreshAppHosts">
         <source xml:lang="en">Refresh running AppHosts</source>
+        <target state="new">Refresh running AppHosts</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireHotReloadStatus.modelDescription">
         <source xml:lang="en">Report whether C# Dev Kit Hot Reload is enabled in this window and whether it is potentially applicable to one Aspire resource, and what to do instead when it is not. Read-only: it never applies, triggers, or verifies a code edit, and never reports that an edit reached a running process. Optionally takes an exact Aspire resource name and the workspace-relative path of a discovered AppHost. When the name is omitted, the tool answers only if exactly one resource is unambiguously debugged by this editor, and otherwise reports that the target is unavailable instead of guessing. When the AppHost path is omitted, every active AppHost controlled by this editor is considered, so pass it to disambiguate a resource name that several editor-controlled AppHosts use. An explicitly selected AppHost controlled by an external process fails closed without reading its resources. Resources this editor does not debug are never Hot Reload applicable. The result contains the enabled state, whether Hot Reload is potentially applicable, who controls the AppHost, bounded evidence identifiers, and an ordered fallback that restarts the affected resource first and rebuilds and restarts the AppHost only when restarting the resource is not enough. It never returns setting values, file paths, URLs, environment variables, process identifiers, logs, debug configurations, or arbitrary resource data.</source>
+        <target state="new">Report whether C# Dev Kit Hot Reload is enabled in this window and whether it is potentially applicable to one Aspire resource, and what to do instead when it is not. Read-only: it never applies, triggers, or verifies a code edit, and never reports that an edit reached a running process. Optionally takes an exact Aspire resource name and the workspace-relative path of a discovered AppHost. When the name is omitted, the tool answers only if exactly one resource is unambiguously debugged by this editor, and otherwise reports that the target is unavailable instead of guessing. When the AppHost path is omitted, every active AppHost controlled by this editor is considered, so pass it to disambiguate a resource name that several editor-controlled AppHosts use. An explicitly selected AppHost controlled by an external process fails closed without reading its resources. Resources this editor does not debug are never Hot Reload applicable. The result contains the enabled state, whether Hot Reload is potentially applicable, who controls the AppHost, bounded evidence identifiers, and an ordered fallback that restarts the affected resource first and rebuilds and restarts the AppHost only when restarting the resource is not enough. It never returns setting values, file paths, URLs, environment variables, process identifiers, logs, debug configurations, or arbitrary resource data.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireHotReloadStatus.userDescription">
         <source xml:lang="en">Report whether Hot Reload is enabled and could apply to an Aspire resource, and what to restart when it cannot.</source>
+        <target state="new">Report whether Hot Reload is enabled and could apply to an Aspire resource, and what to restart when it cannot.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceSourceOutsideWorkspace">
         <source xml:lang="en">Resource source is outside the current workspace: {0}. Add its folder to the workspace to reveal it in Explorer.</source>
+        <target state="new">Resource source is outside the current workspace: {0}. Add its folder to the workspace to reveal it in Explorer.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourcesGroupLabel">
         <source xml:lang="en">Resources</source>
+        <target state="new">Resources</target>
       </trans-unit>
       <trans-unit id="command.restartResource">
         <source xml:lang="en">Restart</source>
+        <target state="new">Restart</target>
       </trans-unit>
       <trans-unit id="command.restore">
         <source xml:lang="en">Restore packages</source>
+        <target state="new">Restore packages</target>
       </trans-unit>
       <trans-unit id="command.codeLensRevealAppHost">
         <source xml:lang="en">Reveal AppHost in Aspire panel</source>
+        <target state="new">Reveal AppHost in Aspire panel</target>
       </trans-unit>
       <trans-unit id="command.codeLensRevealResource">
         <source xml:lang="en">Reveal resource in Aspire panel</source>
+        <target state="new">Reveal resource in Aspire panel</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostRunActionLabel">
         <source xml:lang="en">Run AppHost</source>
+        <target state="new">Run AppHost</target>
       </trans-unit>
       <trans-unit id="command.runAppHost">
         <source xml:lang="en">Run AppHost</source>
+        <target state="new">Run AppHost</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.runApp.description">
         <source xml:lang="en">Run or debug your AppHost and let Aspire start every resource in the right order.
@@ -1017,480 +1280,645 @@
 [Run AppHost](command:aspire-vscode.runAppHostCommand)
 
 [Debug AppHost](command:aspire-vscode.debugAppHostCommand)</source>
+        <target state="new">Run or debug your AppHost and let Aspire start every resource in the right order.
+
+[Run AppHost](command:aspire-vscode.runAppHostCommand)
+
+[Debug AppHost](command:aspire-vscode.debugAppHostCommand)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostRunPipelineStepActionLabel">
         <source xml:lang="en">Run pipeline step</source>
+        <target state="new">Run pipeline step</target>
       </trans-unit>
       <trans-unit id="command.runPipelineStepAppHost">
         <source xml:lang="en">Run pipeline step</source>
+        <target state="new">Run pipeline step</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandArgumentsTitle">
         <source xml:lang="en">Run {0}</source>
+        <target state="new">Run {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.runProject">
         <source xml:lang="en">Run {0}</source>
+        <target state="new">Run {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandRunning">
         <source xml:lang="en">Running '{0}' on '{1}'...</source>
+        <target state="new">Running '{0}' on '{1}'...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.runningAppHostsGroupLabel">
         <source xml:lang="en">Running AppHosts</source>
+        <target state="new">Running AppHosts</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.runningAspireRestoreProgress">
         <source xml:lang="en">Running aspire restore ({0}/{1} projects) ...</source>
+        <target state="new">Running aspire restore ({0}/{1} projects) ...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.runningAspireRestore">
         <source xml:lang="en">Running aspire restore on {0} ...</source>
+        <target state="new">Running aspire restore on {0} ...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostRunningPipelineStepDescription">
         <source xml:lang="en">Running pipeline step...</source>
+        <target state="new">Running pipeline step...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustLabel">
         <source xml:lang="en">Rust</source>
+        <target state="new">Rust</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustDebuggerExtensionNotInstalled">
         <source xml:lang="en">Rust AppHosts require native debugger support. Set up {0} in the Extensions view, then start the AppHost again.</source>
+        <target state="new">Rust AppHosts require native debugger support. Set up {0} in the Extensions view, then start the AppHost again.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustDisplayName">
         <source xml:lang="en">Rust: {0}</source>
+        <target state="new">Rust: {0}</target>
       </trans-unit>
       <trans-unit id="views.appHosts.loading">
         <source xml:lang="en">Searching for AppHosts...</source>
+        <target state="new">Searching for AppHosts...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.openCliInstallInstructions">
         <source xml:lang="en">See CLI installation instructions</source>
+        <target state="new">See CLI installation instructions</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.dashboard.title">
         <source xml:lang="en">See the whole system</source>
+        <target state="new">See the whole system</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectCommandPlaceholder">
         <source xml:lang="en">Select a command to execute</source>
+        <target state="new">Select a command to execute</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectDashboardPlaceholder">
         <source xml:lang="en">Select a dashboard to open</source>
+        <target state="new">Select a dashboard to open</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectPipelineStep">
         <source xml:lang="en">Select a pipeline step to execute</source>
+        <target state="new">Select a pipeline step to execute</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectDirectoryTitle">
         <source xml:lang="en">Select directory</source>
+        <target state="new">Select directory</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectFileTitle">
         <source xml:lang="en">Select file</source>
+        <target state="new">Select file</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.installCliPlaceholder">
         <source xml:lang="en">Select how to install the Aspire CLI</source>
+        <target state="new">Select how to install the Aspire CLI</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectDefaultLaunchApphost">
         <source xml:lang="en">Select the default AppHost to launch when starting an Aspire debug session</source>
+        <target state="new">Select the default AppHost to launch when starting an Aspire debug session</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectWorkspaceFolderForAspireCommand">
         <source xml:lang="en">Select the workspace folder for the Aspire command</source>
+        <target state="new">Select the workspace folder for the Aspire command</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectDashboardLaunchBehavior">
         <source xml:lang="en">Select what should happen with the Aspire Dashboard when this launch configuration starts</source>
+        <target state="new">Select what should happen with the Aspire Dashboard when this launch configuration starts</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.debuggerSetupAction">
         <source xml:lang="en">Set Up</source>
+        <target state="new">Set Up</target>
       </trans-unit>
       <trans-unit id="command.createWithAspire">
         <source xml:lang="en">Set up Aspire</source>
+        <target state="new">Set up Aspire</target>
       </trans-unit>
       <trans-unit id="command.installDebuggerExtension">
         <source xml:lang="en">Set up debugger support</source>
+        <target state="new">Set up debugger support</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDebuggerSetupRequired">
         <source xml:lang="en">Set up {0} debugging support before debugging this AppHost. You can run it without debugging instead.</source>
+        <target state="new">Set up {0} debugging support before debugging this AppHost. You can run it without debugging instead.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.debuggerSetupNotification">
         <source xml:lang="en">Set up {0} debugging support to debug resources in this app.</source>
+        <target state="new">Set up {0} debugging support to debug resources in this app.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableCodeLens">
         <source xml:lang="en">Show CodeLens actions (state, restart, stop, logs) inline above resource declarations in AppHost files.</source>
+        <target state="new">Show CodeLens actions (state, restart, stop, logs) inline above resource declarations in AppHost files.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchNotificationLabel">
         <source xml:lang="en">Show a notification</source>
+        <target state="new">Show a notification</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchNotificationDescription">
         <source xml:lang="en">Show a notification with a link to open the dashboard.</source>
+        <target state="new">Show a notification with a link to open the dashboard.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.notification">
         <source xml:lang="en">Show a notification with a link to open the dashboard.</source>
+        <target state="new">Show a notification with a link to open the dashboard.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireDashboardAutoLaunch.notification">
         <source xml:lang="en">Show a notification with a link to open the dashboard.</source>
+        <target state="new">Show a notification with a link to open the dashboard.</target>
       </trans-unit>
       <trans-unit id="command.switchToGlobalView">
         <source xml:lang="en">Show all running AppHosts</source>
+        <target state="new">Show all running AppHosts</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableGutterDecorations">
         <source xml:lang="en">Show colored status dots in the editor gutter next to resource declarations in AppHost files.</source>
+        <target state="new">Show colored status dots in the editor gutter next to resource declarations in AppHost files.</target>
       </trans-unit>
       <trans-unit id="command.switchToWorkspaceView">
         <source xml:lang="en">Show workspace AppHosts</source>
+        <target state="new">Show workspace AppHosts</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.tooltipSource">
         <source xml:lang="en">Source:</source>
+        <target state="new">Source:</target>
       </trans-unit>
       <trans-unit id="command.startResource">
         <source xml:lang="en">Start</source>
+        <target state="new">Start</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.displayName">
         <source xml:lang="en">Start Aspire AppHost</source>
+        <target state="new">Start Aspire AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStartConfirmationTitle">
         <source xml:lang="en">Start Aspire AppHost</source>
+        <target state="new">Start Aspire AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.createNewAspireAppDescription">
         <source xml:lang="en">Start a greenfield application in a new directory using an Aspire template.</source>
+        <target state="new">Start a greenfield application in a new directory using an Aspire template.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.userDescription">
         <source xml:lang="en">Start an Aspire AppHost from this workspace in run or debug mode.</source>
+        <target state="new">Start an Aspire AppHost from this workspace in run or debug mode.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStartConfirmationMessageWithLaunchProfile">
         <source xml:lang="en">Start the Aspire AppHost {0} in {1} mode using launch profile {2}?</source>
+        <target state="new">Start the Aspire AppHost {0} in {1} mode using launch profile {2}?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStartConfirmationMessageIsolatedWithLaunchProfile">
         <source xml:lang="en">Start the Aspire AppHost {0} in {1} mode with isolation using launch profile {2}?</source>
+        <target state="new">Start the Aspire AppHost {0} in {1} mode with isolation using launch profile {2}?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStartConfirmationMessageIsolated">
         <source xml:lang="en">Start the Aspire AppHost {0} in {1} mode with isolation?</source>
+        <target state="new">Start the Aspire AppHost {0} in {1} mode with isolation?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStartConfirmationMessage">
         <source xml:lang="en">Start the Aspire AppHost {0} in {1} mode?</source>
+        <target state="new">Start the Aspire AppHost {0} in {1} mode?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStartInvocationMessage">
         <source xml:lang="en">Starting Aspire AppHost {0}...</source>
+        <target state="new">Starting Aspire AppHost {0}...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostStartingDescription">
         <source xml:lang="en">Starting...</source>
+        <target state="new">Starting...</target>
       </trans-unit>
       <trans-unit id="command.stopResource">
         <source xml:lang="en">Stop</source>
+        <target state="new">Stop</target>
       </trans-unit>
       <trans-unit id="command.stopAppHost">
         <source xml:lang="en">Stop</source>
+        <target state="new">Stop</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStop.displayName">
         <source xml:lang="en">Stop Aspire AppHost</source>
+        <target state="new">Stop Aspire AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStopConfirmationTitle">
         <source xml:lang="en">Stop Aspire AppHost</source>
+        <target state="new">Stop Aspire AppHost</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStop.userDescription">
         <source xml:lang="en">Stop a running Aspire AppHost from this workspace.</source>
+        <target state="new">Stop a running Aspire AppHost from this workspace.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStopConfirmationMessage">
         <source xml:lang="en">Stop the Aspire AppHost {0}?</source>
+        <target state="new">Stop the Aspire AppHost {0}?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStopInvocationMessage">
         <source xml:lang="en">Stopping Aspire AppHost {0}...</source>
+        <target state="new">Stopping Aspire AppHost {0}...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.testRunSessionManagerNotInitialized">
         <source xml:lang="en">Test run session manager has not been initialized with DCP server connection information.</source>
+        <target state="new">Test run session manager has not been initialized with DCP server connection information.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostSessionTerminated">
         <source xml:lang="en">The AppHost process has terminated. To view console output, select the AppHost session from the debug console dropdown.</source>
+        <target state="new">The AppHost process has terminated. To view console output, select the AppHost session from the debug console dropdown.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLaunchTargetChanged">
         <source xml:lang="en">The Aspire AppHost that was selected changed before it could be started. Try again.</source>
+        <target state="new">The Aspire AppHost that was selected changed before it could be started. Try again.</target>
       </trans-unit>
       <trans-unit id="extension.debug.command">
         <source xml:lang="en">The Aspire CLI command to execute (run, deploy, publish, or do)</source>
+        <target state="new">The Aspire CLI command to execute (run, deploy, publish, or do)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandCliNotInstalled">
         <source xml:lang="en">The Aspire CLI could not be started: {0}</source>
+        <target state="new">The Aspire CLI could not be started: {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardUrlUnsupported">
         <source xml:lang="en">The Aspire Dashboard URL must use http or https.</source>
+        <target state="new">The Aspire Dashboard URL must use http or https.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchBehaviorChanged">
         <source xml:lang="en">The Aspire Dashboard does not open automatically. Open it from the Aspire panel anytime, or configure a launch behavior.</source>
+        <target state="new">The Aspire Dashboard does not open automatically. Open it from the Aspire panel anytime, or configure a launch behavior.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustLaunchConfigurationMissingExecutable">
         <source xml:lang="en">The Aspire app host did not report which executable the Rust app in {0} produces, so there is nothing to debug.</source>
+        <target state="new">The Aspire app host did not report which executable the Rust app in {0} produces, so there is nothing to debug.</target>
       </trans-unit>
       <trans-unit id="views.appHosts.genericErrorWelcome">
         <source xml:lang="en">The Aspire panel couldn't load AppHost data right now. See Aspire Extension output for details.
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
+        <target state="new">The Aspire panel couldn't load AppHost data right now. See Aspire Extension output for details.
+[Refresh](command:aspire-vscode.globalRefreshAppHosts)</target>
       </trans-unit>
       <trans-unit id="views.appHosts.errorWelcome">
         <source xml:lang="en">The Aspire panel workspace view requires Aspire CLI 13.2.0 or newer and an AppHost that references Aspire.Hosting 13.2.0 or newer. Install or update the Aspire CLI and update your AppHost package to get started.
 [Update Aspire CLI](command:aspire-vscode.updateSelf)
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
+        <target state="new">The Aspire panel workspace view requires Aspire CLI 13.2.0 or newer and an AppHost that references Aspire.Hosting 13.2.0 or newer. Install or update the Aspire CLI and update your AppHost package to get started.
+[Update Aspire CLI](command:aspire-vscode.updateSelf)
+[Refresh](command:aspire-vscode.globalRefreshAppHosts)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.missingBlazorClientProject">
         <source xml:lang="en">The Blazor client project '{0}' does not exist. Restore or rebuild the AppHost, then start debugging again.</source>
+        <target state="new">The Blazor client project '{0}' does not exist. Restore or rebuild the AppHost, then start debugging again.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.denoAppHostRunCommandMissing">
         <source xml:lang="en">The Deno AppHost command does not contain the required 'run' subcommand.</source>
+        <target state="new">The Deno AppHost command does not contain the required 'run' subcommand.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.denoAppHostInspectorNotReady">
         <source xml:lang="en">The Deno AppHost inspector at {0} did not become ready within {1} seconds, so the debugger could not attach: {2}</source>
+        <target state="new">The Deno AppHost inspector at {0} did not become ready within {1} seconds, so the debugger could not attach: {2}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.goAppHostCommandNotRecognized">
         <source xml:lang="en">The Go AppHost launch command was not recognized and cannot be debugged.</source>
+        <target state="new">The Go AppHost launch command was not recognized and cannot be debugged.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.javaAppHostCommandNotRecognized">
         <source xml:lang="en">The Java AppHost launch command was not recognized and cannot be debugged.</source>
+        <target state="new">The Java AppHost launch command was not recognized and cannot be debugged.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandOutputOpenFailed">
         <source xml:lang="en">The command completed, but its output could not be opened: {0}</source>
+        <target state="new">The command completed, but its output could not be opened: {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.configuredCliPathRejected">
         <source xml:lang="en">The configured Aspire CLI path could not be used, so a different Aspire CLI is running instead: {0}. Check that aspire.aspireCliExecutablePath points to the aspire executable itself and that it runs.</source>
+        <target state="new">The configured Aspire CLI path could not be used, so a different Aspire CLI is running instead: {0}. Check that aspire.aspireCliExecutablePath points to the aspire executable itself and that it runs.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.azureFunctionsUnsupportedTaskShell">
         <source xml:lang="en">The configured VS Code task shell is not supported for Azure Functions launch arguments. Configure terminal.integrated.automationProfile to use PowerShell, Command Prompt, bash, zsh, fish, or WSL.</source>
+        <target state="new">The configured VS Code task shell is not supported for Azure Functions launch arguments. Configure terminal.integrated.automationProfile to use PowerShell, Command Prompt, bash, zsh, fish, or WSL.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustWindowsGnuDebuggerUnsupported">
         <source xml:lang="en">The cppvsdbg debugger cannot debug Rust target {0} because GNU Windows targets use DWARF symbols. Install CodeLLDB or build an MSVC Rust target such as x86_64-pc-windows-msvc.</source>
+        <target state="new">The cppvsdbg debugger cannot debug Rust target {0} because GNU Windows targets use DWARF symbols. Install CodeLLDB or build an MSVC Rust target such as x86_64-pc-windows-msvc.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchNoneDescription">
         <source xml:lang="en">The dashboard URL is still printed in the terminal and available from the Aspire panel.</source>
+        <target state="new">The dashboard URL is still printed in the terminal and available from the Aspire panel.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dotNetRunFileBasedExecutableProfileFallback">
         <source xml:lang="en">The default launch profile '{0}' is an Executable profile, so dotnet run-api does not return the file-based app {1}; launching it with dotnet run without debugger attach. Breakpoints will not be hit for this resource.</source>
+        <target state="new">The default launch profile '{0}' is an Executable profile, so dotnet run-api does not return the file-based app {1}; launching it with dotnet run without debugger attach. Breakpoints will not be hit for this resource.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.prebuiltProjectOutputMissing">
         <source xml:lang="en">The expected prebuilt output {1} for project {0} does not exist. Aspire will not rebuild the project because building is suppressed.</source>
+        <target state="new">The expected prebuilt output {1} for project {0} does not exist. Aspire will not rebuild the project because building is suppressed.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.debuggerInstalledRestartAppHost">
         <source xml:lang="en">The extensions required for {0} debugging are installed. Restart the AppHost to enable debugging.</source>
+        <target state="new">The extensions required for {0} debugging are installed. Restart the AppHost to enable debugging.</target>
       </trans-unit>
       <trans-unit id="extension.debug.launchProfile">
         <source xml:lang="en">The launch profile to use when running the Aspire AppHost.</source>
+        <target state="new">The launch profile to use when running the Aspire AppHost.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.aspireCliExecutablePath">
         <source xml:lang="en">The path to the Aspire CLI executable. Use '${workspaceFolder}' for the operation's workspace folder or '${workspaceFolder:name}' for a named folder. If not set, the extension will attempt to use 'aspire' from the system PATH.</source>
+        <target state="new">The path to the Aspire CLI executable. Use '${workspaceFolder}' for the operation's workspace folder or '${workspaceFolder:name}' for a named folder. If not set, the extension will attempt to use 'aspire' from the system PATH.</target>
       </trans-unit>
       <trans-unit id="extension.debug.step">
         <source xml:lang="en">The pipeline step name to execute when command is 'do'</source>
+        <target state="new">The pipeline step name to execute when command is 'do'</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleIsolationModeNotSupported">
         <source xml:lang="en">The selected Aspire CLI does not support the requested isolation mode.</source>
+        <target state="new">The selected Aspire CLI does not support the requested isolation mode.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleLaunchProfileNotSupported">
         <source xml:lang="en">The selected Aspire CLI does not support the requested launch profile.</source>
+        <target state="new">The selected Aspire CLI does not support the requested launch profile.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleIsolationCapabilityCouldNotBeVerified">
         <source xml:lang="en">The selected Aspire CLI isolation capability could not be verified.</source>
+        <target state="new">The selected Aspire CLI isolation capability could not be verified.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleLaunchProfileCapabilityCouldNotBeVerified">
         <source xml:lang="en">The selected Aspire CLI launch profile capability could not be verified.</source>
+        <target state="new">The selected Aspire CLI launch profile capability could not be verified.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachDebuggerResourceNotFound">
         <source xml:lang="en">The selected resource is no longer available. Refresh the Aspire pane and try again.</source>
+        <target state="new">The selected resource is no longer available. Refresh the Aspire pane and try again.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleLaunchAlreadyClaimed">
         <source xml:lang="en">This Aspire AppHost is already starting or running. The new debug session was cancelled so only one AppHost runs.</source>
+        <target state="new">This Aspire AppHost is already starting or running. The new debug session was cancelled so only one AppHost runs.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandDynamicInputsUnsupported">
         <source xml:lang="en">This command has dynamic inputs that the Aspire extension cannot prompt for yet. Run it from the Aspire Dashboard or Aspire CLI instead.</source>
+        <target state="new">This command has dynamic inputs that the Aspire extension cannot prompt for yet. Run it from the Aspire Dashboard or Aspire CLI instead.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandSecretWarning">
         <source xml:lang="en">This command has secret arguments. Values are masked while you enter them, but they are passed to the Aspire CLI as command-line arguments and may briefly be visible to other processes on this machine.</source>
+        <target state="new">This command has secret arguments. Values are masked while you enter them, but they are passed to the Aspire CLI as command-line arguments and may briefly be visible to other processes on this machine.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.editorAssistanceOpenOutputConfirmationMessage">
         <source xml:lang="en">This opens the VS Code Output panel and selects the Aspire Extension output channel.</source>
+        <target state="new">This opens the VS Code Output panel and selects the Aspire Extension output channel.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachDebuggerUnavailable">
         <source xml:lang="en">This resource cannot be attached to a debugger.</source>
+        <target state="new">This resource cannot be attached to a debugger.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.globalAppHostsPollingInterval.deprecated">
         <source xml:lang="en">This setting has been renamed to aspire.appHostsPollingInterval.</source>
+        <target state="new">This setting has been renamed to aspire.appHostsPollingInterval.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.azureFunctionsHostStartupTimedOut">
         <source xml:lang="en">Timed out after {0} seconds waiting for the Azure Functions host to start on port {1}.</source>
+        <target state="new">Timed out after {0} seconds waiting for the Azure Functions host to start on port {1}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.azureFunctionsWorkerStartupTimedOut">
         <source xml:lang="en">Timed out after {0} seconds waiting for the Azure Functions worker process to start.</source>
+        <target state="new">Timed out after {0} seconds waiting for the Azure Functions worker process to start.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.debugSessionStartTimedOut">
         <source xml:lang="en">Timed out after {1} seconds waiting for debug session '{0}' to start.</source>
+        <target state="new">Timed out after {1} seconds waiting for debug session '{0}' to start.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.debugSessionStopTimedOut">
         <source xml:lang="en">Timed out after {1} seconds waiting for debug session '{0}' to stop.</source>
+        <target state="new">Timed out after {1} seconds waiting for debug session '{0}' to stop.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.denoAppHostCleanupTimedOut">
         <source xml:lang="en">Timed out while confirming Deno AppHost process cleanup.</source>
+        <target state="new">Timed out while confirming Deno AppHost process cleanup.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.denoAppHostProcessIdentificationTimedOut">
         <source xml:lang="en">Timed out while identifying Deno AppHost processes.</source>
+        <target state="new">Timed out while identifying Deno AppHost processes.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.appHostDiscoveryTimeoutMs">
         <source xml:lang="en">Timeout in milliseconds for Aspire CLI commands that discover AppHost projects. Streaming discovery resets this timeout when output is received and has a maximum runtime of five minutes. Minimum: 1000.</source>
+        <target state="new">Timeout in milliseconds for Aspire CLI commands that discover AppHost projects. Streaming discovery resets this timeout when output is received and has a maximum runtime of five minutes. Minimum: 1000.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachDebuggerWorkspaceNotTrusted">
         <source xml:lang="en">Trust this workspace before attaching a debugger to an Aspire resource.</source>
+        <target state="new">Trust this workspace before attaching a debugger to an Aspire resource.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.unableToAddFolderToWorkspace">
         <source xml:lang="en">Unable to add folder to workspace: {0}</source>
+        <target state="new">Unable to add folder to workspace: {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceUnresolvedParameters">
         <source xml:lang="en">Unresolved parameters</source>
+        <target state="new">Unresolved parameters</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.updateAspireCliAction">
         <source xml:lang="en">Update Aspire CLI</source>
+        <target state="new">Update Aspire CLI</target>
       </trans-unit>
       <trans-unit id="command.updateSelf">
         <source xml:lang="en">Update Aspire CLI</source>
+        <target state="new">Update Aspire CLI</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandLoadingDynamicInputs">
         <source xml:lang="en">Updating command inputs...</source>
+        <target state="new">Updating command inputs...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandCustomChoice">
         <source xml:lang="en">Use "{0}"</source>
+        <target state="new">Use "{0}"</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codeLensJavaAppHostUseAspireTooltip">
         <source xml:lang="en">Use Aspire Run or Debug instead. The Java extension runs this file directly, so the AppHost starts with no Aspire session: none of its resources are launched, and the dashboard never appears.</source>
+        <target state="new">Use Aspire Run or Debug instead. The Java extension runs this file directly, so the AppHost starts with no Aspire session: none of its resources are launched, and the dashboard never appears.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codeLensSpringBootDashboardBypassesAspireTooltip">
         <source xml:lang="en">Use Aspire Run or Debug instead. The Spring Boot Dashboard starts the app on its own, so it receives none of the service discovery, connection string, or OpenTelemetry settings Aspire injects.</source>
+        <target state="new">Use Aspire Run or Debug instead. The Spring Boot Dashboard starts the app on its own, so it receives none of the service discovery, connection string, or OpenTelemetry settings Aspire injects.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codeLensJavaAppHostAlreadyRunningTooltip">
         <source xml:lang="en">Use Aspire controls instead. The Java extension starts another java process outside the running Aspire session.</source>
+        <target state="new">Use Aspire controls instead. The Java extension starts another java process outside the running Aspire session.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireDashboardAutoLaunch.launch">
         <source xml:lang="en">Use the configured dashboard browser behavior, falling back to VS Code's integrated browser for compatibility.</source>
+        <target state="new">Use the configured dashboard browser behavior, falling back to VS Code's integrated browser for compatibility.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.openExternalBrowser">
         <source xml:lang="en">Use the system default browser (cannot auto-close).</source>
+        <target state="new">Use the system default browser (cannot auto-close).</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.startDebuggingDeclined">
         <source xml:lang="en">VS Code did not start the Aspire {0} session for {1}.</source>
+        <target state="new">VS Code did not start the Aspire {0} session for {1}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachDebuggerDeclined">
         <source xml:lang="en">VS Code did not start the debugger attach session for {0}.</source>
+        <target state="new">VS Code did not start the debugger attach session for {0}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.parameterValueMissing">
         <source xml:lang="en">Value missing</source>
+        <target state="new">Value missing</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandMaxLength">
         <source xml:lang="en">Value must be {0} characters or fewer.</source>
+        <target state="new">Value must be {0} characters or fewer.</target>
       </trans-unit>
       <trans-unit id="command.verifyCliInstalled">
         <source xml:lang="en">Verify Aspire CLI installation</source>
+        <target state="new">Verify Aspire CLI installation</target>
       </trans-unit>
       <trans-unit id="command.codeLensViewAppHostLogs">
         <source xml:lang="en">View Aspire AppHost logs</source>
+        <target state="new">View Aspire AppHost logs</target>
       </trans-unit>
       <trans-unit id="command.codeLensViewLogs">
         <source xml:lang="en">View Aspire resource logs</source>
+        <target state="new">View Aspire resource logs</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.installCliViewAllOptions">
         <source xml:lang="en">View all installation options</source>
+        <target state="new">View all installation options</target>
       </trans-unit>
       <trans-unit id="command.viewResourceLogs">
         <source xml:lang="en">View logs</source>
+        <target state="new">View logs</target>
       </trans-unit>
       <trans-unit id="command.viewAppHostSource">
         <source xml:lang="en">View source</source>
+        <target state="new">View source</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.isolated.description">
         <source xml:lang="en">When true, start with randomized ports and isolated user secrets. When false, do not isolate. When omitted, linked git worktrees start isolated automatically.</source>
+        <target state="new">When true, start with randomized ports and isolated user secrets. When false, do not isolate. When omitted, linked git worktrees start isolated automatically.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.registerMcpServerInWorkspace">
         <source xml:lang="en">Whether to register the Aspire MCP server when a workspace is open. Enabled by default; set this to false to opt out.</source>
+        <target state="new">Whether to register the Aspire MCP server when a workspace is open. Enabled by default; set this to false to opt out.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleDisableLaunchProfileNotSupported">
         <source xml:lang="en">Without the C# extension, disableLaunchProfile has no effect: the Aspire CLI still applies the default AppHost launch profile. Install or enable the C# extension to disable launch profiles.</source>
+        <target state="new">Without the C# extension, disableLaunchProfile has no effect: the Aspire CLI still applies the default AppHost launch profile. Install or enable the C# extension to disable launch profiles.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.workspaceAppHostLabel">
         <source xml:lang="en">Workspace AppHost</source>
+        <target state="new">Workspace AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.workspaceAppHostsGroupLabel">
         <source xml:lang="en">Workspace AppHosts</source>
+        <target state="new">Workspace AppHosts</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireCliDescribeNotSupported">
         <source xml:lang="en">Workspace resources require Aspire CLI {0} or newer. Update the Aspire CLI and refresh the Aspire panel.</source>
+        <target state="new">Workspace resources require Aspire CLI {0} or newer. Update the Aspire CLI and refresh the Aspire panel.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.workspaceViewSelectedSingleAppHost">
         <source xml:lang="en">Workspace view selected because aspire ls found one buildable AppHost.</source>
+        <target state="new">Workspace view selected because aspire ls found one buildable AppHost.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.workspaceViewSelectedSingleAppHostWithLanguage">
         <source xml:lang="en">Workspace view selected because aspire ls found one buildable {0} AppHost.</source>
+        <target state="new">Workspace view selected because aspire ls found one buildable {0} AppHost.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.workspaceViewSelectedMultipleAppHosts">
         <source xml:lang="en">Workspace view selected because aspire ls found {0} buildable AppHosts.</source>
+        <target state="new">Workspace view selected because aspire ls found {0} buildable AppHosts.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHost.appHostPath.description">
         <source xml:lang="en">Workspace-relative path of an AppHost that Aspire has already discovered in this workspace, for example 'AppHost/AppHost.csproj' or 'apphost.cs'. The value must match one of the discovered AppHosts exactly; arbitrary paths, absolute paths, and files Aspire did not discover are rejected. In a multi-root workspace, always prefix the path with the workspace folder name (for example 'backend/AppHost/AppHost.csproj').</source>
+        <target state="new">Workspace-relative path of an AppHost that Aspire has already discovered in this workspace, for example 'AppHost/AppHost.csproj' or 'apphost.cs'. The value must match one of the discovered AppHosts exactly; arbitrary paths, absolute paths, and files Aspire did not discover are rejected. In a multi-root workspace, always prefix the path with the workspace folder name (for example 'backend/AppHost/AppHost.csproj').</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.appHostPath.description">
         <source xml:lang="en">Workspace-relative path of an AppHost that Aspire has already discovered. Absolute paths and paths Aspire did not discover are rejected. In a multi-root workspace, prefix the path with the workspace folder name.</source>
+        <target state="new">Workspace-relative path of an AppHost that Aspire has already discovered. Absolute paths and paths Aspire did not discover are rejected. In a multi-root workspace, prefix the path with the workspace folder name.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.yesLabel">
         <source xml:lang="en">Yes</source>
+        <target state="new">Yes</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.welcome.title">
         <source xml:lang="en">Your whole app, one F5 away</source>
+        <target state="new">Your whole app, one F5 away</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireCommandOutputTruncated">
         <source xml:lang="en">[Aspire command output truncated to {0} characters. Showing the beginning and end of the output.]</source>
+        <target state="new">[Aspire command output truncated to {0} characters. Showing the beginning and end of the output.]</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustBuildStderrTruncated">
         <source xml:lang="en">[cargo stderr truncated to the last {0} characters.]</source>
+        <target state="new">[cargo stderr truncated to the last {0} characters.]</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustBuildOutputRedacted">
         <source xml:lang="en">[redacted]</source>
+        <target state="new">[redacted]</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleInvalidLaunchProfile">
         <source xml:lang="en">an invalid launch profile</source>
+        <target state="new">an invalid launch profile</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleUnresolvedPath">
         <source xml:lang="en">an unresolved path</source>
+        <target state="new">an unresolved path</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostPathMustBeNonEmptyAbsolute">
         <source xml:lang="en">appHostPath must be a non-empty absolute path</source>
+        <target state="new">appHostPath must be a non-empty absolute path</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireRestoreFailed">
         <source xml:lang="en">aspire restore failed for {0}: {1}</source>
+        <target state="new">aspire restore failed for {0}: {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustBuildFailedWithError">
         <source xml:lang="en">cargo build failed in {0} with error: {1}.</source>
+        <target state="new">cargo build failed in {0} with error: {1}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustBuildFailedWithExitCode">
         <source xml:lang="en">cargo build failed in {0} with exit code {1}.</source>
+        <target state="new">cargo build failed in {0} with exit code {1}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustBuildProducedNoExecutable">
         <source xml:lang="en">cargo build in {0} completed but did not produce a runnable binary. Ensure the crate defines a binary target.</source>
+        <target state="new">cargo build in {0} completed but did not produce a runnable binary. Ensure the crate defines a binary target.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustBuildProducedMultipleExecutables">
         <source xml:lang="en">cargo build in {0} could not determine which target to debug. Available targets: {1}. Call WithCargoBinTarget to specify one.</source>
+        <target state="new">cargo build in {0} could not determine which target to debug. Available targets: {1}. Call WithCargoBinTarget to specify one.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.invalidMsBuildRunCommandResponse">
         <source xml:lang="en">dotnet msbuild returned an invalid run-command response.</source>
+        <target state="new">dotnet msbuild returned an invalid run-command response.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireCliCommandTimedOut">
         <source xml:lang="en">timed out after {0}ms</source>
+        <target state="new">timed out after {0}ms</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleUnspecifiedMode">
         <source xml:lang="en">unspecified</source>
+        <target state="new">unspecified</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.debugSessionsFailedToStop">
         <source xml:lang="en">{0} debug sessions failed to stop: {1}</source>
+        <target state="new">{0} debug sessions failed to stop: {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireCliCommandFailed">
         <source xml:lang="en">{0} exited with code {1}{2}</source>
+        <target state="new">{0} exited with code {1}{2}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostCandidateDescription">
         <source xml:lang="en">{0} · {1}</source>
+        <target state="new">{0} · {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandArgumentInputTitle">
         <source xml:lang="en">{0}: {1}</source>
+        <target state="new">{0}: {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codeLensJavaAppHostUseAspire">
         <source xml:lang="en">⚠️ Do not click the Java Run or Debug actions; they bypass Aspire</source>
+        <target state="new">⚠️ Do not click the Java Run or Debug actions; they bypass Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codeLensJavaAppHostAlreadyRunning">
         <source xml:lang="en">⚠️ Do not click the Java Run or Debug actions; this AppHost is already running in Aspire</source>
+        <target state="new">⚠️ Do not click the Java Run or Debug actions; this AppHost is already running in Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codeLensSpringBootDashboardBypassesAspire">
         <source xml:lang="en">⚠️ Do not start this app from the Spring Boot Dashboard; it bypasses Aspire</source>
+        <target state="new">⚠️ Do not start this app from the Spring Boot Dashboard; it bypasses Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codeLensSetUpDebugger">
         <source xml:lang="en">⚠️ Set up {0} debugger</source>
+        <target state="new">⚠️ Set up {0} debugger</target>
       </trans-unit>
     </body>
   </file>

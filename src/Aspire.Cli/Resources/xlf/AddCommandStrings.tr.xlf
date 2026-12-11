@@ -29,7 +29,7 @@
       </trans-unit>
       <trans-unit id="ExactPackageMatchSearchIncomplete">
         <source>No exact match was found for '{0}', but the package search was incomplete, so the integration might be in results that weren't searched. Resolve the package search warnings and try again.</source>
-        <target state="new">No exact match was found for '{0}', but the package search was incomplete, so the integration might be in results that weren't searched. Resolve the package search warnings and try again.</target>
+        <target state="translated">'{0}' için tam eşleşme bulunamadı, ancak paket araması tamamlanmadı, bu nedenle tümleştirme aranmayan sonuçlarda olabilir. Paket arama uyarılarını çözümleyin ve yeniden deneyin.</target>
         <note>{0} is the integration name provided by the user.</note>
       </trans-unit>
       <trans-unit id="FormatOptionDescription">
@@ -199,7 +199,7 @@
       </trans-unit>
       <trans-unit id="SpecifiedVersionSearchIncomplete">
         <source>The requested version '{1}' was not found for package '{0}', but the version search was incomplete. Resolve the package search warnings and try again.</source>
-        <target state="new">The requested version '{1}' was not found for package '{0}', but the version search was incomplete. Resolve the package search warnings and try again.</target>
+        <target state="translated">İstenen sürüm '{1}' paket '{0}' için bulunamadı, ancak sürüm araması tamamlanmadı. Paket arama uyarılarını çözümleyin ve yeniden deneyin.</target>
         <note>{0} is the package name, {1} is the requested version.</note>
       </trans-unit>
       <trans-unit id="StoppedRunningInstance" translate="yes" xml:space="preserve">

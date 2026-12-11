@@ -32,10 +32,10 @@
 Configuration file: {1}
 Configuration ref: {2}
 Source origin: {3}</source>
-        <target state="new">Configuration source: {0}
-Configuration file: {1}
-Configuration ref: {2}
-Source origin: {3}</target>
+        <target state="translated">Źródło konfiguracji: {0}
+Plik konfiguracyjny: {1}
+Odwołanie do konfiguracji: {2}
+Źródło źródłowe: {3}</target>
         <note>{0} is the Git repository address, {1} is the repository-relative configuration file path, {2} is the branch name, commit SHA, or default-branch label, and {3} is the source origin (an environment variable name or Microsoft employee default).</note>
       </trans-unit>
       <trans-unit id="CheckFailed">
@@ -70,12 +70,12 @@ Source origin: {3}</target>
       </trans-unit>
       <trans-unit id="DoctorAdoptFix">
         <source>Run 'aspire update' to choose whether this AppHost should use the available configuration source.</source>
-        <target state="new">Run 'aspire update' to choose whether this AppHost should use the available configuration source.</target>
+        <target state="translated">Uruchom polecenie „aspire update”, aby wybrać, czy ten plik AppHost ma używać dostępnego źródła konfiguracji.</target>
         <note>Do not translate "aspire update".</note>
       </trans-unit>
       <trans-unit id="DoctorAvailable">
         <source>A configuration source is available on this machine.</source>
-        <target state="new">A configuration source is available on this machine.</target>
+        <target state="translated">Na tym komputerze jest dostępne źródło konfiguracji.</target>
         <note />
       </trans-unit>
       <trans-unit id="DoctorBindingDetails">
@@ -83,47 +83,47 @@ Source origin: {3}</target>
 Configuration file: {1}
 Configuration ref: {2}
 Applied version: {3}</source>
-        <target state="new">Configuration source: {0}
-Configuration file: {1}
-Configuration ref: {2}
-Applied version: {3}</target>
+        <target state="translated">Źródło konfiguracji: {0}
+Plik konfiguracyjny: {1}
+Odwołanie do konfiguracji: {2}
+Zastosowana wersja: {3}</target>
         <note>{0} is the Git repository address, {1} is the repository-relative configuration path, {2} is the selected ref or default-branch label, and {3} is the version last applied.</note>
       </trans-unit>
       <trans-unit id="DoctorBound">
         <source>AppHost uses a saved configuration source.</source>
-        <target state="new">AppHost uses a saved configuration source.</target>
+        <target state="translated">Plik AppHost korzysta z zapisanego źródła konfiguracji.</target>
         <note />
       </trans-unit>
       <trans-unit id="DoctorCandidateFailed">
         <source>The machine configuration source could not be resolved.</source>
-        <target state="new">The machine configuration source could not be resolved.</target>
+        <target state="translated">Nie można rozpoznać źródła konfiguracji komputera.</target>
         <note />
       </trans-unit>
       <trans-unit id="DoctorOptOut">
         <source>AppHost has explicitly opted out of configuration sources.</source>
-        <target state="new">AppHost has explicitly opted out of configuration sources.</target>
+        <target state="translated">Dla pliku AppHost jawnie wyłączono używanie źródeł konfiguracji.</target>
         <note />
       </trans-unit>
       <trans-unit id="DoctorProjectDetails">
         <source>AppHost: {0}
 Settings file: {1}</source>
-        <target state="new">AppHost: {0}
-Settings file: {1}</target>
+        <target state="translated">AppHost: {0}
+Plik ustawień: {1}</target>
         <note>{0} is the AppHost file path and {1} is its settings file path.</note>
       </trans-unit>
       <trans-unit id="DoctorProjectFailed">
         <source>The AppHost configuration source could not be inspected.</source>
-        <target state="new">The AppHost configuration source could not be inspected.</target>
+        <target state="translated">Nie można sprawdzić źródła konfiguracji pliku AppHost.</target>
         <note />
       </trans-unit>
       <trans-unit id="DoctorUnavailable">
         <source>No configuration source is available on this machine.</source>
-        <target state="new">No configuration source is available on this machine.</target>
+        <target state="translated">Brak dostępnego źródła konfiguracji na tym komputerze.</target>
         <note />
       </trans-unit>
       <trans-unit id="DoctorUnbound">
         <source>A configuration source is available, but this AppHost has not selected a configuration source.</source>
-        <target state="new">A configuration source is available, but this AppHost has not selected a configuration source.</target>
+        <target state="translated">Źródło konfiguracji jest dostępne, ale dla tego pliku AppHost nie wybrano źródła konfiguracji.</target>
         <note />
       </trans-unit>
       <trans-unit id="EmployeeOrigin">

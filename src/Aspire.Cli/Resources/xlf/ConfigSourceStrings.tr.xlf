@@ -32,10 +32,10 @@
 Configuration file: {1}
 Configuration ref: {2}
 Source origin: {3}</source>
-        <target state="new">Configuration source: {0}
-Configuration file: {1}
-Configuration ref: {2}
-Source origin: {3}</target>
+        <target state="translated">Yapılandırma kaynağı: {0}
+Yapılandırma dosyası: {1}
+Yapılandırma başvurusu: {2}
+Kaynak kökeni: {3}</target>
         <note>{0} is the Git repository address, {1} is the repository-relative configuration file path, {2} is the branch name, commit SHA, or default-branch label, and {3} is the source origin (an environment variable name or Microsoft employee default).</note>
       </trans-unit>
       <trans-unit id="CheckFailed">
@@ -75,7 +75,7 @@ Source origin: {3}</target>
       </trans-unit>
       <trans-unit id="DoctorAvailable">
         <source>A configuration source is available on this machine.</source>
-        <target state="new">A configuration source is available on this machine.</target>
+        <target state="translated">Bu makinede bir yapılandırma kaynağı var.</target>
         <note />
       </trans-unit>
       <trans-unit id="DoctorBindingDetails">
@@ -83,10 +83,10 @@ Source origin: {3}</target>
 Configuration file: {1}
 Configuration ref: {2}
 Applied version: {3}</source>
-        <target state="new">Configuration source: {0}
-Configuration file: {1}
-Configuration ref: {2}
-Applied version: {3}</target>
+        <target state="translated">Yapılandırma kaynağı: {0}
+Yapılandırma dosyası: {1}
+Yapılandırma referansı: {2}
+Uygulanan sürüm: {3}</target>
         <note>{0} is the Git repository address, {1} is the repository-relative configuration path, {2} is the selected ref or default-branch label, and {3} is the version last applied.</note>
       </trans-unit>
       <trans-unit id="DoctorBound">
@@ -96,7 +96,7 @@ Applied version: {3}</target>
       </trans-unit>
       <trans-unit id="DoctorCandidateFailed">
         <source>The machine configuration source could not be resolved.</source>
-        <target state="new">The machine configuration source could not be resolved.</target>
+        <target state="translated">Makine yapılandırma kaynağı çözümlenemedi.</target>
         <note />
       </trans-unit>
       <trans-unit id="DoctorOptOut">
@@ -118,7 +118,7 @@ Settings file: {1}</target>
       </trans-unit>
       <trans-unit id="DoctorUnavailable">
         <source>No configuration source is available on this machine.</source>
-        <target state="new">No configuration source is available on this machine.</target>
+        <target state="translated">Bu makinede kullanılabilir yapılandırma kaynağı yok.</target>
         <note />
       </trans-unit>
       <trans-unit id="DoctorUnbound">

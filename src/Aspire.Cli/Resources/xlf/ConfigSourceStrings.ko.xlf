@@ -32,10 +32,10 @@
 Configuration file: {1}
 Configuration ref: {2}
 Source origin: {3}</source>
-        <target state="new">Configuration source: {0}
-Configuration file: {1}
-Configuration ref: {2}
-Source origin: {3}</target>
+        <target state="translated">구성 원본: {0}
+구성 파일: {1}
+구성 참조: {2}
+원본 출처: {3}</target>
         <note>{0} is the Git repository address, {1} is the repository-relative configuration file path, {2} is the branch name, commit SHA, or default-branch label, and {3} is the source origin (an environment variable name or Microsoft employee default).</note>
       </trans-unit>
       <trans-unit id="CheckFailed">
@@ -96,7 +96,7 @@ Applied version: {3}</target>
       </trans-unit>
       <trans-unit id="DoctorCandidateFailed">
         <source>The machine configuration source could not be resolved.</source>
-        <target state="new">The machine configuration source could not be resolved.</target>
+        <target state="translated">컴퓨터 구성 원본을 확인할 수 없습니다.</target>
         <note />
       </trans-unit>
       <trans-unit id="DoctorOptOut">
@@ -118,7 +118,7 @@ Settings file: {1}</target>
       </trans-unit>
       <trans-unit id="DoctorUnavailable">
         <source>No configuration source is available on this machine.</source>
-        <target state="new">No configuration source is available on this machine.</target>
+        <target state="translated">이 컴퓨터에서 사용할 수 있는 구성 원본이 없습니다.</target>
         <note />
       </trans-unit>
       <trans-unit id="DoctorUnbound">

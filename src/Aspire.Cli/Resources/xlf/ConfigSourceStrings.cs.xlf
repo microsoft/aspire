@@ -32,10 +32,10 @@
 Configuration file: {1}
 Configuration ref: {2}
 Source origin: {3}</source>
-        <target state="new">Configuration source: {0}
-Configuration file: {1}
-Configuration ref: {2}
-Source origin: {3}</target>
+        <target state="translated">Zdroj konfigurace: {0}
+Konfigurační soubor: {1}
+Odkaz na konfiguraci: {2}
+Původ zdroje: {3}</target>
         <note>{0} is the Git repository address, {1} is the repository-relative configuration file path, {2} is the branch name, commit SHA, or default-branch label, and {3} is the source origin (an environment variable name or Microsoft employee default).</note>
       </trans-unit>
       <trans-unit id="CheckFailed">
@@ -83,10 +83,10 @@ Source origin: {3}</target>
 Configuration file: {1}
 Configuration ref: {2}
 Applied version: {3}</source>
-        <target state="new">Configuration source: {0}
-Configuration file: {1}
-Configuration ref: {2}
-Applied version: {3}</target>
+        <target state="translated">Zdroj konfigurace: {0}
+Konfigurační soubor: {1}
+Odkaz na konfiguraci: {2}
+Použitá verze: {3}</target>
         <note>{0} is the Git repository address, {1} is the repository-relative configuration path, {2} is the selected ref or default-branch label, and {3} is the version last applied.</note>
       </trans-unit>
       <trans-unit id="DoctorBound">

@@ -99,7 +99,7 @@
       </trans-unit>
       <trans-unit id="LanguageNotEnabled">
         <source>The '{0}' language is experimental and not enabled. Run 'aspire config set features.{1} true' to enable it.</source>
-        <target state="new">The '{0}' language is experimental and not enabled. Run 'aspire config set features.{1} true' to enable it.</target>
+        <target state="translated">'{0}' dili deneyseldir ve etkin değildir. Etkinleştirmek için 'aspire config set features.{1} true' komutunu çalıştırın.</target>
         <note>{0} is the language provided by the user, {1} is the feature flag name. Do not translate the command.</note>
       </trans-unit>
       <trans-unit id="LanguageOptionDescription">
