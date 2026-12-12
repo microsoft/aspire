@@ -133,10 +133,7 @@
     <value>The running AppHost does not support slice inspection. Update the AppHost's Aspire.Hosting.AppHost package and restart it.</value>
   </data>
   <data name="SelectedSliceLabel" xml:space="preserve">
-    <value>Selected slice:</value>
-  </data>
-  <data name="SelectedSliceTagLabel" xml:space="preserve">
-    <value>Selected slice tag:</value>
+    <value>Selected slices:</value>
   </data>
   <data name="SlicesLabel" xml:space="preserve">
     <value>Slices:</value>

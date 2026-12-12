@@ -1650,7 +1650,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             activity.AddAppHostBuildReadyEvent();
         }
 
-        var hasExplicitSlice = context.Slice is not null || context.SliceTag is not null;
+        var hasExplicitSlice = context.Slices.Count > 0;
         // Older extensions can replace the CLI selectors with launch-profile values.
         var useCliForSliceLaunch = hasExplicitSlice && isExtensionHost && extensionBackchannel is not null &&
             !await extensionBackchannel.HasCapabilityAsync(KnownCapabilities.AppHostSliceEnvironment, cancellationToken);

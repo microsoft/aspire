@@ -28,11 +28,12 @@ public class SliceTests(ITestOutputHelper outputHelper)
     [Fact]
     public void PublicSliceApisUseSharedExperimentalDiagnostic()
     {
-        var types = new[] { typeof(SliceExtensions), typeof(SliceHandle), typeof(ExcludeFromSliceSelectionAnnotation) };
+        var types = new[] { typeof(SliceExtensions), typeof(SliceHandle) };
         var methods = typeof(SliceExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly);
         Assert.Equal(
             [
                 nameof(SliceExtensions.AddSlice),
+                nameof(SliceExtensions.ExcludeFromSlices),
                 nameof(SliceExtensions.WithSlices)
             ],
             methods.Select(method => method.Name).Order(StringComparer.Ordinal));
@@ -170,7 +171,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
         var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice);
         var early = builder.AddExecutable("early", "unused", ".");
         var late = new ExecutableResource("late", "unused", ".");
-        late.Annotations.Add(lateGroupSlice);
+        late.Annotations.Add(new SliceMembershipAnnotation(lateGroupSlice));
         builder.Pipeline.WithFinalAction(WellKnownPipelineSteps.BeforeStart, context =>
         {
             frontend.WithSlices(lateGroupSlice);
@@ -218,7 +219,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
         var frontendInfo = Assert.Single(info.Resources, resource => resource.Name == "frontend");
         var otherInfo = Assert.Single(info.Resources, resource => resource.Name == "other");
         Assert.Multiple(
-            () => Assert.Equal("frontend", info.SelectedSlice),
+            () => Assert.Equal(["frontend"], info.SelectedSlices),
             () => Assert.Equal(["frontend"], info.Slices),
             () => Assert.Equal(["frontend"], frontendInfo.Slices),
             () => Assert.Equal(SliceExclusionReason.None, frontendInfo.ExclusionReason),
@@ -476,19 +477,18 @@ public class SliceTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public async Task ManualStartResumesSelectedResourceWithoutChangingMembership(bool selectByTag, bool forceStart)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ManualStartResumesSelectedResourceWithoutChangingMembership(bool forceStart)
     {
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
         var backendSlice = builder.AddSlice("backend");
-        builder.Configuration[selectByTag ? "Aspire:SliceTag" : "Aspire:Slice"] = "frontend";
+        builder.Configuration["Aspire:Slice"] = "frontend";
         var backend = AddLongRunningExecutable("backend").WithSlices(backendSlice);
         var frontend = AddLongRunningExecutable("frontend")
             .WaitForStart(backend, WaitBehavior.WaitOnResourceUnavailable);
         var independent = AddLongRunningExecutable("independent");
-        builder.AddSlice("frontend", frontend, independent).WithTags("frontend");
+        builder.AddSlice("frontend", frontend, independent);
 
         await using var app = builder.Build();
         using var timeout = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
@@ -579,24 +579,23 @@ public class SliceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task SliceTagStartsOnlyResourcesInTaggedSlices()
+    public async Task MultipleSelectedSlicesStartTheirUnion()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["Aspire:Slice"] = "unrelated";
-        builder.Configuration["Aspire:SliceTag"] = "profile-default";
-        builder.Configuration["Aspire:CliSliceTag"] = "backend";
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        builder.Configuration["Aspire:CliSlice"] = "catalog, CHECKOUT catalog";
         var catalog = builder.AddExecutable("catalog", "unused", ".");
         var checkout = builder.AddExecutable("checkout", "unused", ".");
         var frontend = builder.AddExecutable("frontend", "unused", ".");
-        builder.AddSlice("catalog", catalog).WithTags("backend");
-        builder.AddSlice("checkout", checkout).WithTags("backend");
+        builder.AddSlice("catalog", catalog);
+        builder.AddSlice("checkout", checkout);
         builder.AddSlice("frontend", frontend);
         checkout.WithReferenceRelationship(frontend);
         await using var app = builder.Build();
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
         var metadata = app.Services.GetRequiredService<SliceMetadataService>().GetInformation();
-        Assert.Equal("backend", metadata.SelectedTag);
+        Assert.Equal(["catalog", "CHECKOUT"], metadata.SelectedSlices);
         Assert.Equal(SliceExclusionReason.NotInSelectedSlice, Assert.Single(metadata.Resources, resource => resource.Name == "frontend").ExclusionReason);
         Assert.False(catalog.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.False(checkout.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
@@ -717,7 +716,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
         var automaticInfo = Assert.Single(information.Resources, resource => resource.Name == "automatic");
         var manualInfo = Assert.Single(information.Resources, resource => resource.Name == "manual");
         Assert.Multiple(
-            () => Assert.Null(information.SelectedSlice),
+            () => Assert.Empty(information.SelectedSlices),
             () => Assert.False(automatic.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>()),
             () => Assert.Equal(SliceExclusionReason.None, automaticInfo.ExclusionReason),
             () => Assert.False(automaticInfo.ExplicitStart),
@@ -737,6 +736,20 @@ public class SliceTests(ITestOutputHelper outputHelper)
             () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal("Slice 'missing' is invalid. Select one of: local.", exception.Message);
+    }
+
+    [Fact]
+    public async Task InvalidSelectionListsEveryUnknownSlice()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        builder.AddSlice("local");
+        builder.Configuration["Aspire:Slice"] = "missing local other";
+        await using var app = builder.Build();
+
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
+            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal("Slices 'missing', 'other' are invalid. Select one of: local.", exception.Message);
     }
 
     [Theory]
@@ -773,21 +786,17 @@ public class SliceTests(ITestOutputHelper outputHelper)
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
         var information = app.Services.GetRequiredService<SliceMetadataService>().GetInformation();
-        Assert.Null(information.SelectedSlice);
+        Assert.Empty(information.SelectedSlices);
         Assert.Empty(information.Slices);
         Assert.False(resource.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 
     [Theory]
-    [InlineData("[\"catalog\", \"basket\"]", null, false)]
-    [InlineData("[\"catalog\", \"basket\"]", null, true)]
     [InlineData("{\"name\": \"catalog\"}", null, false)]
     [InlineData("{\"name\": \"catalog\"}", null, true)]
-    [InlineData("[\"catalog\", \"basket\"]", "catalog", false)]
-    [InlineData("[\"catalog\", \"basket\"]", "catalog", true)]
-    [InlineData("{\"name\": \"catalog\"}", "catalog", false)]
+    [InlineData("[[\"catalog\"]]", null, false)]
     [InlineData("{\"name\": \"catalog\"}", "catalog", true)]
-    public async Task NonScalarSelectionsFailBeforeStarting(string selection, string? scalarValue, bool useMembershipApi)
+    public async Task NonListSelectionsFailBeforeStarting(string selection, string? scalarValue, bool useMembershipApi)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var catalogSlice = builder.AddSlice("catalog");
@@ -808,9 +817,36 @@ public class SliceTests(ITestOutputHelper outputHelper)
         var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
             () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
 
-        Assert.Equal("Aspire:Slice must be a single slice name.", exception.Message);
+        Assert.Equal("Aspire:Slice must be a slice name, a list of slice names, or an array of slice names.", exception.Message);
         Assert.Single(app.Services.GetServices<SliceService>());
         Assert.False(resource.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+    }
+
+    [Theory]
+    [InlineData("[\"catalog\", \"BASKET\", \"Catalog\"]")]
+    [InlineData("\"catalog,basket\"")]
+    [InlineData("\" catalog \\t basket \"")]
+    public async Task ListSelectionsStartTheUnionOfSlices(string selection)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        using var json = new MemoryStream(Encoding.UTF8.GetBytes(
+            $$$"""{"Aspire": {"Slice": {{{selection}}}}}"""));
+        builder.Configuration.AddJsonStream(json);
+        var catalog = builder.AddExecutable("catalog", "unused", ".");
+        var basket = builder.AddExecutable("basket", "unused", ".");
+        var frontend = builder.AddExecutable("frontend", "unused", ".");
+        builder.AddSlice("catalog", catalog);
+        builder.AddSlice("basket", basket);
+        builder.AddSlice("frontend", frontend);
+        await using var app = builder.Build();
+
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
+
+        var metadata = app.Services.GetRequiredService<SliceMetadataService>().GetInformation();
+        Assert.Equal(["catalog", "basket"], metadata.SelectedSlices.Select(name => name.ToLowerInvariant()));
+        Assert.False(catalog.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+        Assert.False(basket.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+        Assert.True(frontend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 
     [Theory]
@@ -1121,11 +1157,11 @@ public class SliceTests(ITestOutputHelper outputHelper)
         builder.Configuration["Aspire:Slice"] = "catalog";
         builder.AddExecutable("catalog", "unused", ".").WithSlices(catalogSlice);
         var automatic = builder.AddExecutable("automatic", "unused", ".")
-            .WithAnnotation(new ExcludeFromSliceSelectionAnnotation());
+            .ExcludeFromSlices();
         var manual = builder.AddExecutable("manual", "unused", ".").WithExplicitStart()
-            .WithAnnotation(new ExcludeFromSliceSelectionAnnotation());
+            .ExcludeFromSlices();
         var differentGroup = builder.AddExecutable("different-group", "unused", ".").WithSlices(basketSlice)
-            .WithAnnotation(new ExcludeFromSliceSelectionAnnotation());
+            .ExcludeFromSlices();
         var ungrouped = builder.AddExecutable("ungrouped", "unused", ".");
         await using var app = builder.Build();
         var originalAnnotations = new[] { automatic.Resource, manual.Resource, differentGroup.Resource }
@@ -1154,7 +1190,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(["first", "second"], resource.Resource.Annotations.OfType<SliceHandle>().Select(slice => slice.Name));
+        Assert.Equal(["first", "second"], resource.Resource.Annotations.OfType<SliceMembershipAnnotation>().Select(annotation => annotation.Slice.Name));
         Assert.False(resource.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 
@@ -1177,7 +1213,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
 
             Assert.False(selected.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
             Assert.True(other.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-            Assert.Equal(["file"], selected.Resource.Annotations.OfType<SliceHandle>().Select(slice => slice.Name));
+            Assert.Equal(["file"], selected.Resource.Annotations.OfType<SliceMembershipAnnotation>().Select(annotation => annotation.Slice.Name));
         }
         finally
         {
@@ -1276,9 +1312,8 @@ public class SliceTests(ITestOutputHelper outputHelper)
 
     [Theory]
     [InlineData("missing")]
-    [InlineData("catalog,basket")]
+    [InlineData("catalog,missing")]
     [InlineData("catalog;basket")]
-    [InlineData(" catalog ")]
     public async Task InvalidSelectionsFailBeforeStarting(string selection)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
@@ -1317,6 +1352,8 @@ public class SliceTests(ITestOutputHelper outputHelper)
     [InlineData("catalog ")]
     [InlineData("catalog,basket")]
     [InlineData("catalog;basket")]
+    [InlineData("catalog basket")]
+    [InlineData("catalog\tbasket")]
     public void AddSliceRejectsInvalidNames(string? name)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
@@ -1349,7 +1386,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
         var worker = builder.AddExecutable("worker", "unused", ".");
 
         Assert.Throws<ArgumentException>("slices", () => worker.WithSlices(slice, foreignSlice));
-        Assert.Empty(worker.Resource.Annotations.OfType<SliceHandle>());
+        Assert.Empty(worker.Resource.Annotations.OfType<SliceMembershipAnnotation>());
     }
 
     [Fact]

@@ -77,7 +77,8 @@ public static class SliceExtensions
     /// <remarks>
     /// Repeated calls add membership rather than replacing it. Children inherit membership through structural
     /// and display parent links; their own membership adds to what they inherit. References and waits do not
-    /// add membership. Select a slice with <c>aspire run --slice</c> or a union with <c>aspire run --slice-tag</c>.
+    /// add membership. Select one or more slices with <c>aspire run --slice</c>, for example
+    /// <c>aspire run --slice catalog basket</c>; the selection is the union of the named slices.
     /// No selection preserves normal startup, and publishing is unaffected.
     /// </remarks>
     /// <example>
@@ -106,12 +107,37 @@ public static class SliceExtensions
 
         foreach (var slice in slices)
         {
-            if (!builder.Resource.Annotations.OfType<SliceHandle>().Contains(slice))
+            if (!builder.Resource.Annotations.OfType<SliceMembershipAnnotation>().Any(annotation => ReferenceEquals(annotation.Slice, slice)))
             {
-                builder.WithAnnotation(slice, ResourceAnnotationMutationBehavior.Append);
+                builder.WithAnnotation(new SliceMembershipAnnotation(slice), ResourceAnnotationMutationBehavior.Append);
             }
         }
 
         return builder;
+    }
+
+    /// <summary>
+    /// Keeps a resource's normal startup behavior when a slice is selected.
+    /// </summary>
+    /// <typeparam name="T">The resource type.</typeparam>
+    /// <param name="builder">The resource builder.</param>
+    /// <returns>The resource builder.</returns>
+    /// <remarks>
+    /// Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+    /// does not defer the resource even when it is not a member. This does not override
+    /// <see cref="ResourceBuilderExtensions.WithExplicitStart{T}(IResourceBuilder{T})"/>; a resource that is
+    /// explicitly started still waits for a manual start.
+    /// </remarks>
+    /// <example>
+    /// <code lang="csharp">
+    /// builder.AddContainer("otel-collector", "otel/opentelemetry-collector").ExcludeFromSlices();
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException">The builder is null.</exception>
+    [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public static IResourceBuilder<T> ExcludeFromSlices<T>(this IResourceBuilder<T> builder) where T : IResource
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.WithAnnotation(new ExcludeFromSliceSelectionAnnotation(), ResourceAnnotationMutationBehavior.Replace);
     }
 }
