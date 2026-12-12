@@ -526,18 +526,12 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
     public async Task ExecuteAsync(PipelineContext context)
     {
         var allSteps = await ResolveStepsAsync(context).ConfigureAwait(false);
-        context.SliceSelection = ResolveSliceSelection(context.Model, context.Services.GetService<IOptions<PipelineOptions>>()?.Value);
-        if (context.SliceSelection is not null)
-        {
-            throw new DistributedApplicationException("The pipeline does not support scoped deployment.");
-        }
 
-        if (allSteps.Count == 0)
+        var (stepsToExecute, stepsByName) = FilterStepsForExecution(allSteps, context);
+        if (stepsToExecute.Count == 0)
         {
             return;
         }
-
-        var (stepsToExecute, stepsByName) = FilterStepsForExecution(allSteps, context);
         context.SelectedSteps = stepsToExecute.AsReadOnly();
 
         // Build dependency graph and execute with readiness-based scheduler
@@ -683,9 +677,32 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
         List<PipelineStep> allSteps,
         PipelineContext context)
     {
-        var pipelineOptions = context.Services.GetService<Microsoft.Extensions.Options.IOptions<PipelineOptions>>();
-        var stepName = pipelineOptions?.Value.Step;
+        var pipelineOptions = context.Services.GetService<IOptions<PipelineOptions>>()?.Value;
+        var stepName = pipelineOptions?.Step;
         var allStepsByName = allSteps.ToDictionary(s => s.Name, StringComparer.Ordinal);
+
+        context.SliceSelection = ResolveSliceSelection(context.Model, pipelineOptions);
+        if (context.SliceSelection is { } slice)
+        {
+            if (stepName != WellKnownPipelineSteps.Deploy)
+            {
+                throw new DistributedApplicationException("A slice can only be selected for the 'deploy' pipeline step.");
+            }
+
+            if (pipelineOptions?.ClearCache == true)
+            {
+                throw new DistributedApplicationException("A scoped deployment cannot use --clear-cache.");
+            }
+
+            var scopedSteps = FilterSliceSteps(allSteps, allStepsByName, context.Model, slice);
+            context.Logger.LogInformation("Deploying {Slice} with pipeline steps: {Steps}", slice.Description, string.Join(", ", scopedSteps.Select(step => step.Name)));
+            return (scopedSteps, scopedSteps.ToDictionary(step => step.Name, StringComparer.Ordinal));
+        }
+
+        if (allSteps.Count == 0)
+        {
+            return (allSteps, allStepsByName);
+        }
 
         if (string.IsNullOrWhiteSpace(stepName))
         {
@@ -708,8 +725,58 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
         return (stepsToExecute, filteredStepsByName);
     }
 
+    private static List<PipelineStep> FilterSliceSteps(
+        List<PipelineStep> allSteps,
+        Dictionary<string, PipelineStep> allStepsByName,
+        DistributedApplicationModel model,
+        PipelineSliceSelection slice)
+    {
+        var computeResources = model.GetComputeResources().ToHashSet<IResource>(ReferenceEqualityComparer.Instance);
+        foreach (var resource in slice.Resources)
+        {
+            var environment = resource as IComputeEnvironmentResource ?? resource.GetDeploymentTargetAnnotation()?.ComputeEnvironment;
+            if (environment is not null && !environment.HasAnnotationOfType<SliceDeploymentSupportAnnotation>())
+            {
+                throw new DistributedApplicationException($"Compute environment '{environment.Name}' does not support scoped deployment.");
+            }
+        }
+
+        var seeds = allSteps.Where(step => step.Resource is { } resource && slice.Resources.Contains(resource)).ToList();
+        if (seeds.Count == 0)
+        {
+            throw new DistributedApplicationException($"{char.ToUpperInvariant(slice.Description[0])}{slice.Description[1..]} has no deployable resources.");
+        }
+
+        var steps = ComputeTransitiveDependencies(seeds, allStepsByName);
+        var deploymentTargets = model.Resources.SelectMany(resource => resource.Annotations.OfType<DeploymentTargetAnnotation>())
+            .Select(annotation => annotation.DeploymentTarget)
+            .ToHashSet<IResource>(ReferenceEqualityComparer.Instance);
+
+        foreach (var step in steps)
+        {
+            if (step.Name is WellKnownPipelineSteps.Deploy or WellKnownPipelineSteps.Build or WellKnownPipelineSteps.Push or "provision-azure-bicep-resources" ||
+                step.Name.StartsWith("destroy", StringComparison.OrdinalIgnoreCase) ||
+                step.Name.StartsWith("publish", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new DistributedApplicationException($"Deploying {slice.Description} cannot run pipeline step '{step.Name}' because it is not scoped to the slice.");
+            }
+
+            if (step.Resource is { } resource && !slice.Resources.Contains(resource) &&
+                (computeResources.Contains(resource) || deploymentTargets.Contains(resource)))
+            {
+                throw new DistributedApplicationException($"Deploying {slice.Description} requires deploying '{resource.Name}', which is outside the slice. Add it to the slice or run a full 'aspire deploy'.");
+            }
+        }
+
+        return GetTopologicalOrder(steps);
+    }
+
     internal static List<PipelineStep> ComputeTransitiveDependencies(
         PipelineStep step,
+        Dictionary<string, PipelineStep> stepsByName) => ComputeTransitiveDependencies([step], stepsByName);
+
+    private static List<PipelineStep> ComputeTransitiveDependencies(
+        IEnumerable<PipelineStep> steps,
         Dictionary<string, PipelineStep> stepsByName)
     {
         var visited = new HashSet<string>(StringComparer.Ordinal);
@@ -735,8 +802,10 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
             result.Add(currentStep);
         }
 
-        // Visit the target step itself (which will also visit all its dependencies)
-        Visit(step.Name);
+        foreach (var step in steps)
+        {
+            Visit(step.Name);
+        }
 
         return result;
     }
