@@ -1,9 +1,9 @@
 # Slices
 
-Slices select a named subset of an application's resources for a local run.
-They work with containers, executables, .NET projects, and resources that honor
-`WithExplicitStart`. Selection controls automatic startup; it does not pull required
-dependencies into the slice. Slices do not change publishing or deployment.
+Slices select a named subset of an application's resources for a local run or a
+scoped deployment. For local runs, they work with containers, executables, .NET
+projects, and resources that honor `WithExplicitStart`. Run selection controls
+automatic startup; it does not pull required dependencies into the slice.
 
 The public slice APIs are experimental and may change or be removed.
 Suppress `ASPIRESLICES001` to opt in when calling them from C#.
@@ -77,6 +77,38 @@ For IDE run/debug, put `"Aspire__Slice": "catalog"` in the AppHost launch profil
 preserved when an Aspire terminal delegates run/debug to VS Code.
 
 Omit the selection to preserve the existing full-application run.
+
+## Deploy a slice
+
+Use the same slice definitions to deploy a subset of your AppHost to Azure Container
+Apps or Azure App Service, or to deploy plain Azure Bicep resources:
+
+```shell
+aspire deploy --slice catalog
+aspire deploy --slice-tag backend
+```
+
+Only an explicit `--slice` or `--slice-tag` scopes a deployment. The `Aspire:Slice`
+and `Aspire:SliceTag` run defaults do not apply. If the AppHost does not support
+scoped deployment, the CLI stops rather than deploying the full application.
+
+A scoped deployment runs the pipeline steps for the selected resources and the
+steps they depend on. Infrastructure outside the slice is reused when its saved
+deployment matches. If it needs changes, or the Azure environment has not been
+deployed yet, run a full `aspire deploy` or opt in to infrastructure changes:
+
+```shell
+aspire deploy --slice catalog --allow-dependency-changes
+```
+
+That flag never redeploys an app outside the slice. If your slice references
+another app, the other app is assumed to be deployed already. If the pipeline
+requires deploying it, add it to the slice or run a full deployment.
+Changes to shared infrastructure can still affect apps that use it.
+
+Docker Compose and Kubernetes do not support scoped deployment. Slice selectors
+cannot be used with `aspire publish`, `aspire destroy`, `--clear-cache`, or
+`--list-steps`.
 
 ## Startup behavior
 
