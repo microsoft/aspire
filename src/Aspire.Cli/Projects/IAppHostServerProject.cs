@@ -88,6 +88,11 @@ internal interface IAppHostServerProject
     bool SupportsSlices => false;
 
     /// <summary>
+    /// Whether the prepared server declares scoped deployment support.
+    /// </summary>
+    bool SupportsSliceDeployment => false;
+
+    /// <summary>
     /// Prepares the AppHost server for running.
     /// For SDK mode: creates project files and builds the project.
     /// For bundle mode: restores integration packages from NuGet.

@@ -1,0 +1,52 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using System.Collections.Frozen;
+using System.Diagnostics.CodeAnalysis;
+using Aspire.Hosting.ApplicationModel;
+
+namespace Aspire.Hosting.Pipelines;
+
+/// <summary>
+/// Describes the resources and dependency policy for a scoped deployment.
+/// </summary>
+/// <remarks>
+/// This selection comes from explicit deployment options, not the AppHost's default run slice.
+/// Infrastructure dependencies can appear in the execution graph without belonging to the selection.
+/// </remarks>
+/// <example>
+/// <code>
+/// if (context.PipelineContext.SliceSelection is { } slice)
+/// {
+///     context.Logger.LogInformation("Deploying {Slice}", slice.Description);
+/// }
+/// </code>
+/// </example>
+[Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+public sealed class PipelineSliceSelection
+{
+    internal PipelineSliceSelection(string description, IEnumerable<IResource> resources, bool allowDependencyChanges)
+    {
+        Description = description;
+        Resources = resources.ToFrozenSet<IResource>(ReferenceEqualityComparer.Instance);
+        AllowDependencyChanges = allowDependencyChanges;
+    }
+
+    /// <summary>
+    /// Gets the display description of the selected slice or tag.
+    /// </summary>
+    public string Description { get; }
+
+    /// <summary>
+    /// Gets the slice members and their deployment targets, excluding out-of-slice dependencies.
+    /// </summary>
+    public IReadOnlySet<IResource> Resources { get; }
+
+    /// <summary>
+    /// Gets whether infrastructure dependencies outside the slice can be changed.
+    /// </summary>
+    /// <remarks>
+    /// This does not allow redeploying compute resources outside the slice.
+    /// </remarks>
+    public bool AllowDependencyChanges { get; }
+}

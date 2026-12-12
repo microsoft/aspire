@@ -37,12 +37,16 @@ internal static class BicepUtilities
     /// <summary>
     /// Converts the parameters to a JSON object compatible with the ARM template.
     /// </summary>
-    public static async Task SetParametersAsync(JsonObject parameters, AzureBicepResource resource, DistributedApplicationExecutionContext executionContext, bool skipKnownValues = false, CancellationToken cancellationToken = default)
+    public static Task SetParametersAsync(JsonObject parameters, AzureBicepResource resource, DistributedApplicationExecutionContext executionContext, bool skipKnownValues = false, CancellationToken cancellationToken = default)
+        => SetParametersAsync(parameters, resource, resource.Parameters, executionContext, skipKnownValues, cancellationToken);
+
+    private static async Task SetParametersAsync(JsonObject parameters, AzureBicepResource resource, Dictionary<string, object?> parameterValues,
+        DistributedApplicationExecutionContext executionContext, bool skipKnownValues, CancellationToken cancellationToken)
     {
         var valueProviderContext = new ValueProviderContext { ExecutionContext = executionContext, Caller = resource };
 
         // Convert the parameters to a JSON object
-        foreach (var parameter in resource.Parameters)
+        foreach (var parameter in parameterValues)
         {
             // Execute parameter values which are deferred.
             var parameterValue = parameter.Value is Func<object?> f ? f() : parameter.Value;
@@ -141,7 +145,12 @@ internal static class BicepUtilities
     /// <summary>
     /// Gets the current checksum for a Bicep resource from deployment state.
     /// </summary>
-    public static async ValueTask<string?> GetCurrentChecksumAsync(AzureBicepResource resource, DeploymentStateSection section, DistributedApplicationExecutionContext executionContext, ILogger logger, CancellationToken cancellationToken = default)
+    public static ValueTask<string?> GetCurrentChecksumAsync(AzureBicepResource resource, DeploymentStateSection section,
+        DistributedApplicationExecutionContext executionContext, ILogger logger, CancellationToken cancellationToken = default)
+        => GetCurrentChecksumAsync(resource, section, executionContext, logger, populateCurrentParameters: null, cancellationToken);
+
+    public static async ValueTask<string?> GetCurrentChecksumAsync(AzureBicepResource resource, DeploymentStateSection section,
+        DistributedApplicationExecutionContext executionContext, ILogger logger, Action<Dictionary<string, object?>>? populateCurrentParameters, CancellationToken cancellationToken)
     {
         if (section.Data[DeploymentStateParametersKey]?.GetValue<string>() is not { Length: > 0 } jsonString)
         {
@@ -164,7 +173,28 @@ internal static class BicepUtilities
 
             _ = resource.GetBicepTemplateString();
 
-            await SetParametersAsync(parameters, resource, executionContext, skipKnownValues: true, cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (populateCurrentParameters is null)
+            {
+                await SetParametersAsync(parameters, resource, executionContext, skipKnownValues: true, cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                var parameterValues = new Dictionary<string, object?>(resource.Parameters, resource.Parameters.Comparer);
+                populateCurrentParameters(parameterValues);
+                var current = new JsonObject();
+                await SetParametersAsync(current, resource, parameterValues, executionContext, skipKnownValues: false, cancellationToken).ConfigureAwait(false);
+                if (parameters.Count != current.Count || parameters.Any(pair => !current.ContainsKey(pair.Key)))
+                {
+                    return null;
+                }
+
+                // The stored checksum is order-sensitive. Keep the saved key order, but use
+                // only values resolved from the current payload and provisioning context.
+                foreach (var key in parameters.Select(pair => pair.Key).ToArray())
+                {
+                    parameters[key] = current[key]?.DeepClone();
+                }
+            }
             if (scope is not null)
             {
                 await SetScopeAsync(scope, resource, executionContext, cancellationToken).ConfigureAwait(false);

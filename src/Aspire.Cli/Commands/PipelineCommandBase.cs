@@ -161,6 +161,8 @@ internal abstract class PipelineCommandBase : BaseCommand
     /// </summary>
     protected virtual string[] GetCommandArgs(ParseResult parseResult) => [];
 
+    protected virtual bool RequiresSliceDeployment(ParseResult parseResult) => false;
+
     protected override bool IsJsonFormatRequested(ParseResult parseResult)
     {
         return base.IsJsonFormatRequested(parseResult) ||
@@ -177,6 +179,25 @@ internal abstract class PipelineCommandBase : BaseCommand
         var explicitAppHost = passedAppHostProjectFile is not null;
         var listSteps = parseResult.GetValue(s_listStepsOption);
         var unmatchedTokens = parseResult.UnmatchedTokens.ToArray();
+        if (unmatchedTokens.Any(static token =>
+        {
+            var name = token.Split('=', 2)[0];
+            return name.Equals("--slice", StringComparison.OrdinalIgnoreCase) ||
+                   name.Equals("--slice-tag", StringComparison.OrdinalIgnoreCase) ||
+                   name.Equals("--allow-dependency-changes", StringComparison.OrdinalIgnoreCase);
+        }))
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, DeployCommandStrings.SliceOptionsRequireDeploy);
+        }
+        if (RequiresSliceDeployment(parseResult) && unmatchedTokens.Any(static token =>
+        {
+            var key = token.Split('=', 2)[0].TrimStart('-', '/');
+            return key.Equals("step", StringComparison.OrdinalIgnoreCase) || key.Equals("Pipeline:Step", StringComparison.OrdinalIgnoreCase);
+        }))
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, DeployCommandStrings.SliceCannotOverrideStep);
+        }
+
         var targetStep = GetTargetStepName(parseResult);
         var outputFormat = OutputFormat.Table;
         if (listSteps && !TryResolveListStepsInvocation(parseResult, out outputFormat, out targetStep, out unmatchedTokens))
@@ -304,7 +325,8 @@ internal abstract class PipelineCommandBase : BaseCommand
                 WorkingDirectory = ExecutionContext.WorkingDirectory,
                 Debug = debugMode,
                 StartDebugSession = startDebugSession,
-                NoBuild = noBuild
+                NoBuild = noBuild,
+                RequiresSliceDeployment = RequiresSliceDeployment(parseResult)
             };
 
             var runTask = project.PublishAsync(publishContext, cancellationToken);

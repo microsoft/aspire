@@ -159,14 +159,21 @@ public sealed class ParameterProcessor(
     /// <param name="waitForResolution">Whether to wait for all parameters to be resolved before completing the returned Task.</param>
     /// <param name="cancellationToken">The cancellation token to observe while waiting for parameters to be resolved.</param>
     /// <returns>A task that completes when all parameters are resolved (if waitForResolution is true) or when initialization is complete.</returns>
-    public async Task InitializeParametersAsync(DistributedApplicationModel model, bool waitForResolution = false, CancellationToken cancellationToken = default)
+    public Task InitializeParametersAsync(DistributedApplicationModel model, bool waitForResolution = false, CancellationToken cancellationToken = default) =>
+        InitializeParametersForResourcesAsync(model.Resources, includeDeploymentReferences: false, waitForResolution, cancellationToken);
+
+    /// <summary>
+    /// Initializes parameters declared in or referenced by the supplied resources.
+    /// </summary>
+    internal async Task InitializeParametersForResourcesAsync(IEnumerable<IResource> resources, bool includeDeploymentReferences, bool waitForResolution, CancellationToken cancellationToken)
     {
         var referencedParameters = new Dictionary<string, ParameterResource>();
+        var resourceList = resources.ToList();
 
-        await CollectDependentParameterResourcesAsync(model, referencedParameters, cancellationToken).ConfigureAwait(false);
+        await CollectDependentParameterResourcesAsync(resourceList, referencedParameters, includeDeploymentReferences, cancellationToken).ConfigureAwait(false);
 
         // Combine explicit parameters with dependent parameters
-        var explicitParameters = model.Resources.OfType<ParameterResource>();
+        var explicitParameters = resourceList.OfType<ParameterResource>();
         var dependentParameters = referencedParameters.Values.Where(p => !explicitParameters.Contains(p));
         var allParameters = explicitParameters.Concat(dependentParameters).ToList();
 
@@ -182,16 +189,22 @@ public sealed class ParameterProcessor(
         }
     }
 
-    private async Task CollectDependentParameterResourcesAsync(DistributedApplicationModel model, Dictionary<string, ParameterResource> referencedParameters, CancellationToken cancellationToken)
+    private async Task CollectDependentParameterResourcesAsync(IEnumerable<IResource> resources, Dictionary<string, ParameterResource> referencedParameters, bool includeDeploymentReferences, CancellationToken cancellationToken)
     {
-        foreach (var resource in model.Resources)
+        var discoveryOptions = new ResourceDependencyDiscoveryOptions
+        {
+            DiscoveryMode = ResourceDependencyDiscoveryMode.Recursive,
+            IncludeDeploymentReferences = includeDeploymentReferences,
+        };
+
+        foreach (var resource in resources)
         {
             if (resource.IsExcludedFromPublish())
             {
                 continue;
             }
 
-            var dependencies = await resource.GetResourceDependenciesAsync(executionContext, ResourceDependencyDiscoveryMode.Recursive, cancellationToken).ConfigureAwait(false);
+            var dependencies = await resource.GetResourceDependenciesAsync(executionContext, discoveryOptions, cancellationToken).ConfigureAwait(false);
             foreach (var parameter in dependencies.OfType<ParameterResource>())
             {
                 referencedParameters.TryAdd(parameter.Name, parameter);

@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using Aspire.Hosting.ApplicationModel;
 using Microsoft.Extensions.Logging;
 
@@ -85,4 +86,14 @@ public sealed class PipelineContext(
     /// </example>
     [AspireExportIgnore(Reason = "The selected execution graph is runtime-only pipeline metadata.")]
     public IReadOnlyList<PipelineStep> SelectedSteps { get; internal set; } = [];
+
+    /// <summary>
+    /// Gets the explicit deployment slice selection, or <see langword="null"/> for an unscoped execution.
+    /// </summary>
+    /// <remarks>
+    /// This property is populated before deployment step actions execute.
+    /// </remarks>
+    [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExportIgnore(Reason = "The deployment slice selection is runtime-only pipeline metadata.")]
+    public PipelineSliceSelection? SliceSelection { get; internal set; }
 }

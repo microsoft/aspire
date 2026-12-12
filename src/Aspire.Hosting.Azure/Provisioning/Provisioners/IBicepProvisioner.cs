@@ -16,6 +16,10 @@ internal interface IBicepProvisioner
     /// <returns>A task that represents the asynchronous operation. The task result contains a value indicating whether the resource was successfully configured.</returns>
     Task<bool> ConfigureResourceAsync(AzureBicepResource resource, CancellationToken cancellationToken);
 
+    // Providers that do not verify the current payload cannot confirm reuse for a scoped deployment.
+    Task<bool> ConfigureScopedResourceAsync(AzureBicepResource resource, ProvisioningContext context, CancellationToken cancellationToken) =>
+        Task.FromResult(false);
+
     /// <summary>
     /// Reconciles persisted deployment state with the current ARM deployment state.
     /// </summary>

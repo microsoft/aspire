@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREPIPELINES003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+#pragma warning disable ASPIRESLICES001 // Azure deployment enforces the slice dependency policy.
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure.Provisioning;
@@ -118,7 +119,21 @@ public sealed class AzureEnvironmentResource : Resource
                 Action = async ctx =>
                 {
                     var provisioningContextProvider = ctx.Services.GetRequiredService<IProvisioningContextProvider>();
-                    var provisioningContext = await provisioningContextProvider.CreateProvisioningContextAsync(ctx.CancellationToken).ConfigureAwait(false);
+                    ProvisioningContext provisioningContext;
+                    if (ctx.PipelineContext.SliceSelection is { AllowDependencyChanges: false })
+                    {
+                        var existingProvider = RequireExistingDeploymentProvider(provisioningContextProvider);
+                        var deploymentState = await existingProvider.UseExistingDeploymentAsync(ctx.CancellationToken).ConfigureAwait(false);
+                        provisioningContext = await existingProvider.CreateExistingProvisioningContextAsync(deploymentState, ctx.CancellationToken).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        if (ctx.PipelineContext.SliceSelection is not null)
+                        {
+                            await RequireExistingDeploymentProvider(provisioningContextProvider).ValidateSavedScopeAsync(ctx.CancellationToken).ConfigureAwait(false);
+                        }
+                        provisioningContext = await provisioningContextProvider.CreateProvisioningContextAsync(ctx.CancellationToken).ConfigureAwait(false);
+                    }
                     ProvisioningContextTask.TrySetResult(provisioningContext);
 
                     // Add Azure deployment information to the pipeline summary
@@ -200,9 +215,23 @@ public sealed class AzureEnvironmentResource : Resource
     {
         // Tenant selection must finish before acquiring the deployment's tokens: changing
         // TenantId recreates the default credential and can select a different CLI account.
-        if (context.Services.GetRequiredService<IProvisioningContextProvider>() is PublishModeProvisioningContextProvider provisioningContextProvider)
+        var provisioningContextProvider = context.Services.GetRequiredService<IProvisioningContextProvider>();
+        if (context.PipelineContext.SliceSelection is { } slice)
         {
-            await provisioningContextProvider.RetrieveAzureProvisioningOptions(context.CancellationToken).ConfigureAwait(false);
+            var provider = RequireExistingDeploymentProvider(provisioningContextProvider);
+            if (slice.AllowDependencyChanges)
+            {
+                await provider.ValidateSavedScopeAsync(context.CancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await provider.UseExistingDeploymentAsync(context.CancellationToken).ConfigureAwait(false);
+            }
+        }
+        if (context.PipelineContext.SliceSelection is not { AllowDependencyChanges: false } &&
+            provisioningContextProvider is PublishModeProvisioningContextProvider publishProvider)
+        {
+            await publishProvider.RetrieveAzureProvisioningOptions(context.CancellationToken).ConfigureAwait(false);
         }
 
         var tokenCredentialProvider = context.Services.GetRequiredService<ITokenCredentialProvider>();
@@ -237,6 +266,10 @@ public sealed class AzureEnvironmentResource : Resource
             CompletionState.Completed,
             context.CancellationToken).ConfigureAwait(false);
     }
+
+    private static BaseProvisioningContextProvider RequireExistingDeploymentProvider(IProvisioningContextProvider provider) =>
+        provider as BaseProvisioningContextProvider ??
+        throw new DistributedApplicationException("The Azure provisioning context provider cannot reuse an existing deployment for a scoped deployment.");
 
     private static async Task DestroyAzureResourcesAsync(PipelineStepContext context)
     {

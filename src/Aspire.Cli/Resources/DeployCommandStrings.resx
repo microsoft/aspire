@@ -135,4 +135,31 @@
   <data name="ClearCacheOptionDescription" xml:space="preserve">
     <value>Clear the deployment cache associated with the current environment and do not save deployment state</value>
   </data>
+  <data name="AllowDependencyChangesOptionDescription" xml:space="preserve">
+    <value>Allow a scoped deployment to change infrastructure dependencies outside the slice</value>
+  </data>
+  <data name="AllowDependencyChangesRequiresSlice" xml:space="preserve">
+    <value>--allow-dependency-changes requires --slice or --slice-tag.</value>
+  </data>
+  <data name="SliceCannotClearCache" xml:space="preserve">
+    <value>A scoped deployment cannot use --clear-cache.</value>
+  </data>
+  <data name="SliceCannotListSteps" xml:space="preserve">
+    <value>A scoped deployment cannot use --list-steps.</value>
+  </data>
+  <data name="SliceCannotOverrideStep" xml:space="preserve">
+    <value>The pipeline step cannot be overridden during a scoped deployment.</value>
+  </data>
+  <data name="SliceDeploymentRequiresSupportedAppHost" xml:space="preserve">
+    <value>This AppHost does not support scoped deployment. Update the AppHost's Aspire Hosting packages before using --slice or --slice-tag.</value>
+  </data>
+  <data name="SliceOptionsRequireDeploy" xml:space="preserve">
+    <value>Slice deployment options must be passed directly to 'aspire deploy'.</value>
+  </data>
+  <data name="SliceOptionDescription" xml:space="preserve">
+    <value>Deploy resources in the specified slice</value>
+  </data>
+  <data name="SliceTagOptionDescription" xml:space="preserve">
+    <value>Deploy resources in slices with the specified tag</value>
+  </data>
 </root>

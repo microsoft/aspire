@@ -6,7 +6,9 @@
 #pragma warning disable ASPIREPIPELINES003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIRECONTAINERRUNTIME001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIREACAEXPRESS001
+#pragma warning disable ASPIRESLICES001 // Tests the experimental slice deployment APIs.
 
+using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using Azure.Core;
 using Aspire.Hosting.ApplicationModel;
@@ -35,6 +37,186 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
     private static readonly Guid s_testTenantId = Guid.Parse("87654321-4321-4321-4321-210987654321");
 
     private static string GetTestResourceId(string resourcePath) => $"/subscriptions/{TestSubscriptionId}/resourceGroups/{TestResourceGroupName}{resourcePath}";
+
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    public async Task ScopedDeployOnlyProvisionsBicepDependenciesWhenAllowed(bool cacheHit, bool allowChanges, bool includeDependency)
+    {
+        using var builder = CreateScopedBuilder(allowChanges);
+        builder.Configuration["Pipeline:AllowDependencyChanges"] = "true";
+        var reporter = new TestPipelineActivityReporter(testOutputHelper);
+        var provisioner = new NoOpBicepProvisioner { CanReuse = resource => cacheHit && resource.Name == "dependency" };
+        ConfigureTestServices(builder, activityReporter: reporter, bicepProvisioner: provisioner, deploymentStateManager: CreateSavedAzureDeployment());
+
+        var slice = builder.AddSlice("catalog");
+        var dependency = builder.AddBicepTemplateString("dependency", "output value string = 'test'");
+        if (includeDependency)
+        {
+            dependency.WithSlices(slice);
+        }
+        builder.AddBicepTemplateString("selected", "param value string\noutput result string = value")
+            .WithParameter("value", dependency.GetOutput("value"))
+            .WithSlices(slice);
+        builder.AddBicepTemplateString("other", "output value string = 'test'");
+
+        using var app = builder.Build();
+        await app.RunAsync().DefaultTimeout();
+
+        if (!cacheHit && !allowChanges && !includeDependency)
+        {
+            Assert.Equal(CompletionState.CompletedWithError, reporter.ResultCompletionState);
+            Assert.Empty(provisioner.ProvisionedResources);
+            Assert.Contains(reporter.CompletedTasks, task => task.CompletionState == CompletionState.CompletedWithError &&
+                task.CompletionMessage?.Contains("Deploying slice 'catalog' requires changes to 'dependency', which is outside the slice.", StringComparison.Ordinal) == true);
+        }
+        else
+        {
+            Assert.NotEqual(CompletionState.CompletedWithError, reporter.ResultCompletionState);
+            Assert.Equal(cacheHit ? ["selected"] : ["dependency", "selected"], provisioner.ProvisionedResources);
+            if (cacheHit)
+            {
+                Assert.Contains(reporter.CompletedTasks, task =>
+                    task.CompletionMessage == "Using existing deployment for **dependency**" && task.CompletionState == CompletionState.Completed);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StrictScopedDeployDoesNotCreateAMissingResourceGroup(bool hasSavedDeployment)
+    {
+        using var builder = CreateScopedBuilder();
+        var state = hasSavedDeployment ? CreateSavedAzureDeployment() : new InMemoryDeploymentStateManager();
+        var subscription = new TestSubscriptionResource(deploymentOutputs: [], resourceGroup: null, subscriptionId: TestSubscriptionId, resourceGroupLookupReturnsNotFound: true);
+        var reporter = new TestPipelineActivityReporter(testOutputHelper);
+        ConfigureTestServices(builder, activityReporter: reporter, deploymentStateManager: state,
+            armClientProvider: new TestArmClientProvider(new TestArmClient(subscription)));
+        builder.AddBicepTemplateString("selected", "output value string = 'test'").WithSlices(builder.AddSlice("catalog"));
+
+        using var app = builder.Build();
+        await app.RunAsync().DefaultTimeout();
+
+        Assert.Equal(CompletionState.CompletedWithError, reporter.ResultCompletionState);
+        Assert.Equal(hasSavedDeployment ? TestResourceGroupName : null, subscription.ResourceGroups.LastRequestedResourceGroupName);
+        Assert.Equal(0, subscription.ResourceGroups.CreateOrUpdateCallCount);
+        if (!hasSavedDeployment)
+        {
+            Assert.Contains(reporter.CompletedSteps, step => step.CompletionText.Contains("The Azure environment has not been deployed yet.", StringComparison.Ordinal));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ScopedDeployRejectsConfiguredGroupThatConflictsWithStateFile(bool allowChanges)
+    {
+        var aspireHome = Path.Combine(AppContext.BaseDirectory, $"scoped-azure-state-{Guid.NewGuid():N}");
+        var statePath = Path.Combine(aspireHome, "deployments", "apphost", "test.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(statePath)!);
+        try
+        {
+            var state = new JsonObject
+            {
+                ["Azure:SubscriptionId"] = TestSubscriptionId,
+                ["Azure:Location"] = "eastus2",
+                ["Azure:ResourceGroup"] = TestResourceGroupName
+            };
+            await File.WriteAllTextAsync(statePath, state.ToJsonString(), TestContext.Current.CancellationToken);
+
+            using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper, "--operation", "publish", "--step", "deploy-slice",
+                "--slice", "catalog", "--allow-dependency-changes", allowChanges.ToString(),
+                "--environment", "Test", $"ASPIRE_HOME={aspireHome}", "AppHostSha=apphost", "Azure:ResourceGroup=explicit-rg");
+            var reporter = new TestPipelineActivityReporter(testOutputHelper);
+            var subscription = new TestSubscriptionResource(deploymentOutputs: [], resourceGroup: null, subscriptionId: TestSubscriptionId, resourceGroupLookupReturnsNotFound: true);
+            ConfigureTestServices(builder, activityReporter: reporter, useConfiguredDeploymentState: true,
+                armClientProvider: new TestArmClientProvider(new TestArmClient(subscription)));
+            builder.AddBicepTemplateString("selected", "output value string = 'test'").WithSlices(builder.AddSlice("catalog"));
+
+            using var app = builder.Build();
+            await app.RunAsync().DefaultTimeout();
+
+            Assert.Equal(CompletionState.CompletedWithError, reporter.ResultCompletionState);
+            Assert.Contains(reporter.CompletedSteps, step => step.CompletionText.Contains("The Azure configuration does not match the saved deployment.", StringComparison.Ordinal));
+            Assert.Equal(TestSubscriptionId, builder.Configuration["Azure:SubscriptionId"]);
+            Assert.Null(subscription.ResourceGroups.LastRequestedResourceGroupName);
+            Assert.Equal(0, subscription.ResourceGroups.CreateOrUpdateCallCount);
+        }
+        finally
+        {
+            Directory.Delete(aspireHome, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ScopedContainerAppsDeployDoesNotBuildOrDeployUnselectedApps()
+    {
+        using var builder = CreateScopedBuilder(allowChanges: true);
+        var reporter = new TestPipelineActivityReporter(testOutputHelper);
+        ConfigureTestServices(builder, activityReporter: reporter, armClientProvider: new TestArmClientProvider(CreateExpressDeploymentOutputs));
+        builder.AddAzureContainerAppEnvironment("env").AsExpress();
+        builder.AddProject<Project>("api", launchProfileName: null)
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithSlices(builder.AddSlice("catalog"));
+        var other = builder.AddProject<Project>("other", launchProfileName: null)
+            .WithHttpEndpoint(targetPort: 8080);
+
+        using var app = builder.Build();
+        await app.RunAsync().DefaultTimeout();
+
+        Assert.NotEqual(CompletionState.CompletedWithError, reporter.ResultCompletionState);
+        Assert.Contains("deploy-api", reporter.CreatedSteps);
+        Assert.All(reporter.CreatedSteps, step => Assert.DoesNotContain("other", step, StringComparison.Ordinal));
+        Assert.Empty(other.Resource.Annotations.OfType<ContainerImagePushOptionsCallbackAnnotation>());
+    }
+
+    private IDistributedApplicationTestingBuilder CreateScopedBuilder(bool allowChanges = false) =>
+        TestDistributedApplicationBuilder.Create(testOutputHelper,
+            ["--operation", "publish", "--step", "deploy-slice", "--slice", "catalog",
+             .. (allowChanges ? new[] { "--allow-dependency-changes", "true" } : [])]);
+
+    [Theory]
+    [InlineData(true, true, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, true)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, false, false)]
+    public async Task ScopedDeployNeverAppliesAnEnvironmentTemplateWithEmbeddedDashboard(bool appService, bool dashboard, bool cacheHit)
+    {
+        using var builder = CreateScopedBuilder(allowChanges: true);
+        var reporter = new TestPipelineActivityReporter(testOutputHelper);
+        var provisioner = new NoOpBicepProvisioner { CanReuse = resource => resource.Name != "env" || cacheHit };
+        ConfigureTestServices(builder, activityReporter: reporter, bicepProvisioner: provisioner, deploymentStateManager: CreateSavedAzureDeployment());
+        var slice = builder.AddSlice("catalog");
+        if (appService)
+        {
+            builder.AddAzureAppServiceEnvironment("env").WithDashboard(dashboard).WithSlices(slice);
+        }
+        else
+        {
+            builder.AddAzureContainerAppEnvironment("env").WithDashboard(dashboard).WithSlices(slice);
+        }
+
+        using var app = builder.Build();
+        await app.RunAsync().DefaultTimeout();
+
+        if (dashboard && !cacheHit)
+        {
+            Assert.Equal(CompletionState.CompletedWithError, reporter.ResultCompletionState);
+            Assert.Empty(provisioner.ProvisionedResources);
+            Assert.Contains(reporter.CompletedTasks, task => task.CompletionState == CompletionState.CompletedWithError &&
+                task.CompletionMessage?.Contains("would redeploy the dashboard or other compute in Azure environment 'env'", StringComparison.Ordinal) == true);
+        }
+        else
+        {
+            Assert.NotEqual(CompletionState.CompletedWithError, reporter.ResultCompletionState);
+            Assert.Equal(cacheHit ? [] : ["env"], provisioner.ProvisionedResources);
+        }
+    }
 
     [Theory]
     [InlineData("provision-azure-bicep-resources", false)]
@@ -1741,7 +1923,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         IPipelineActivityReporter? activityReporter = null,
         IContainerRuntime? containerRuntime = null,
         IDeploymentStateManager? deploymentStateManager = null,
-        bool setDefaultProvisioningOptions = true)
+        bool setDefaultProvisioningOptions = true,
+        bool useConfiguredDeploymentState = false)
     {
         var options = setDefaultProvisioningOptions ? ProvisioningTestHelpers.CreateOptions() : ProvisioningTestHelpers.CreateOptions(null, null, null);
         var environment = ProvisioningTestHelpers.CreateEnvironment();
@@ -1752,8 +1935,12 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.Services.AddSingleton(armClientProvider);
         builder.Services.AddSingleton(azurePrincipalProvider);
         builder.Services.AddSingleton(tokenCredentialProvider);
-        builder.Services.AddSingleton(environment);
-        builder.Services.AddSingleton(options);
+        if (!useConfiguredDeploymentState)
+        {
+            builder.Services.AddSingleton(environment);
+            builder.Services.AddSingleton(options);
+            builder.Services.AddSingleton<IDeploymentStateManager>(deploymentStateManager ?? new NoOpDeploymentStateManager());
+        }
         if (interactionService is not null)
         {
             builder.Services.AddSingleton(interactionService);
@@ -1763,7 +1950,6 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             builder.Services.AddSingleton(activityReporter);
         }
         builder.Services.AddSingleton<IProvisioningContextProvider, PublishModeProvisioningContextProvider>();
-        builder.Services.AddSingleton<IDeploymentStateManager>(deploymentStateManager ?? new NoOpDeploymentStateManager());
         if (bicepProvisioner is not null)
         {
             builder.Services.AddSingleton(bicepProvisioner);
@@ -1795,13 +1981,20 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
     private sealed class NoOpBicepProvisioner : IBicepProvisioner
     {
+        public Func<AzureBicepResource, bool> CanReuse { get; init; } = _ => true;
+        public ConcurrentQueue<string> ProvisionedResources { get; } = new();
+
         public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, CancellationToken cancellationToken)
         {
-            return Task.FromResult(true);
+            return Task.FromResult(CanReuse(resource));
         }
+
+        public Task<bool> ConfigureScopedResourceAsync(AzureBicepResource resource, ProvisioningContext context, CancellationToken cancellationToken)
+            => ConfigureResourceAsync(resource, cancellationToken);
 
         public Task GetOrCreateResourceAsync(AzureBicepResource resource, ProvisioningContext context, CancellationToken cancellationToken)
         {
+            ProvisionedResources.Enqueue(resource.Name);
             return Task.CompletedTask;
         }
 
@@ -1809,6 +2002,18 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         {
             return Task.FromResult(false);
         }
+    }
+
+    private static InMemoryDeploymentStateManager CreateSavedAzureDeployment()
+    {
+        var state = new InMemoryDeploymentStateManager();
+        state.SetSection("Azure", new JsonObject
+        {
+            ["ResourceGroup"] = TestResourceGroupName,
+            ["SubscriptionId"] = TestSubscriptionId,
+            ["Location"] = "westus2"
+        });
+        return state;
     }
 
     private sealed class FailingBicepProvisioner : IBicepProvisioner

@@ -88,7 +88,61 @@ internal abstract partial class BaseProvisioningContextProvider(
         return !name.Contains("..");
     }
 
-    public virtual async Task<ProvisioningContext> CreateProvisioningContextAsync(CancellationToken cancellationToken = default)
+    public virtual Task<ProvisioningContext> CreateProvisioningContextAsync(CancellationToken cancellationToken = default)
+        => CreateProvisioningContextCoreAsync(existingDeployment: null, cancellationToken);
+
+    internal async Task<DeploymentStateSection> UseExistingDeploymentAsync(CancellationToken cancellationToken)
+    {
+        var state = await _deploymentStateManager.AcquireSectionAsync("Azure", cancellationToken).ConfigureAwait(false);
+        var resourceGroup = state.Data[ResourceGroupName]?.GetValue<string>();
+        var subscriptionId = state.Data[SubscriptionIdName]?.GetValue<string>();
+        var location = state.Data[LocationName]?.GetValue<string>();
+        var tenantId = state.Data["TenantId"]?.GetValue<string>();
+
+        if (string.IsNullOrWhiteSpace(resourceGroup) || string.IsNullOrWhiteSpace(subscriptionId) || string.IsNullOrWhiteSpace(location))
+        {
+            throw new DistributedApplicationException("The Azure environment has not been deployed yet. Run a full 'aspire deploy' first or pass --allow-dependency-changes.");
+        }
+
+        ValidateSavedScope(state);
+
+        // Use the recorded target when Azure options aren't configured, rather than prompting
+        // for a different group or deriving a new group name during scoped deployment.
+        _options.ResourceGroup = resourceGroup;
+        _options.SubscriptionId = subscriptionId;
+        _options.Location = location;
+        _options.TenantId ??= tenantId;
+        _options.TenantResourceSuffix ??= state.Data[TenantResourceSuffixName]?.GetValue<string>();
+
+        return state;
+    }
+
+    internal async Task ValidateSavedScopeAsync(CancellationToken cancellationToken)
+    {
+        var state = await _deploymentStateManager.AcquireSectionAsync("Azure", cancellationToken).ConfigureAwait(false);
+        ValidateSavedScope(state);
+    }
+
+    private void ValidateSavedScope(DeploymentStateSection state)
+    {
+        if (Differs(_options.ResourceGroup, state.Data[ResourceGroupName]?.GetValue<string>()) ||
+            Differs(_options.SubscriptionId, state.Data[SubscriptionIdName]?.GetValue<string>()) ||
+            Differs(_options.Location, state.Data[LocationName]?.GetValue<string>()) ||
+            Differs(_options.TenantId, state.Data["TenantId"]?.GetValue<string>()))
+        {
+            throw new DistributedApplicationException("The Azure configuration does not match the saved deployment. Run a full 'aspire deploy' to change the deployment target.");
+        }
+
+        static bool Differs(string? configured, string? saved) =>
+            !string.IsNullOrEmpty(configured) && !string.IsNullOrEmpty(saved) && !string.Equals(configured, saved, StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal Task<ProvisioningContext> CreateExistingProvisioningContextAsync(DeploymentStateSection existingDeployment, CancellationToken cancellationToken)
+        => CreateProvisioningContextCoreAsync(existingDeployment, cancellationToken);
+
+    private async Task<ProvisioningContext> CreateProvisioningContextCoreAsync(
+        DeploymentStateSection? existingDeployment,
+        CancellationToken cancellationToken)
     {
         var subscriptionId = _options.SubscriptionId ?? throw new MissingConfigurationException("An Azure subscription id is required. Set the Azure:SubscriptionId configuration value.");
 
@@ -119,12 +173,17 @@ internal abstract partial class BaseProvisioningContextProvider(
             : null;
 
         // Acquire Azure state section for reading/writing configuration
-        var azureStateSection = await _deploymentStateManager.AcquireSectionAsync("Azure", cancellationToken).ConfigureAwait(false);
+        var azureStateSection = existingDeployment ?? await _deploymentStateManager.AcquireSectionAsync("Azure", cancellationToken).ConfigureAwait(false);
 
         string resourceGroupName;
         bool createIfAbsent;
 
-        if (string.IsNullOrEmpty(_options.ResourceGroup))
+        if (existingDeployment is not null)
+        {
+            resourceGroupName = existingDeployment.Data[ResourceGroupName]!.GetValue<string>();
+            createIfAbsent = false;
+        }
+        else if (string.IsNullOrEmpty(_options.ResourceGroup))
         {
             // Generate an resource group name since none was provided
             // Create a unique resource group name and save it in deployment state
@@ -140,8 +199,8 @@ internal abstract partial class BaseProvisioningContextProvider(
             createIfAbsent = _options.AllowResourceGroupCreation ?? false;
         }
 
-        // In publish mode, always allow resource group creation
-        if (_distributedApplicationExecutionContext.IsPublishMode)
+        // A strict scoped deployment must not create even a group recorded in state if it no longer exists.
+        if (existingDeployment is null && _distributedApplicationExecutionContext.IsPublishMode)
         {
             createIfAbsent = true;
             _options.AllowResourceGroupCreation = true;
@@ -189,12 +248,15 @@ internal abstract partial class BaseProvisioningContextProvider(
 
         principal ??= await _azurePrincipalProvider.GetPrincipalAsync(cancellationToken).ConfigureAwait(false);
 
-        await SaveProvisioningOptionsAsync(
-            resourceGroupName,
-            tenantResource.TenantId?.ToString() ?? _options.TenantId,
-            tenantResource.DefaultDomain,
-            azureStateSection,
-            cancellationToken).ConfigureAwait(false);
+        if (existingDeployment is null)
+        {
+            await SaveProvisioningOptionsAsync(
+                resourceGroupName,
+                tenantResource.TenantId?.ToString() ?? _options.TenantId,
+                tenantResource.DefaultDomain,
+                azureStateSection,
+                cancellationToken).ConfigureAwait(false);
+        }
 
         return new ProvisioningContext(
                     credential,

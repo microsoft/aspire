@@ -2524,6 +2524,36 @@ public class GuestAppHostProjectTests : IDisposable
     }
 
     [Fact]
+    public async Task PublishAsync_RejectsSliceDeploymentBeforeLaunchingARunOnlyGuestServer()
+    {
+        var appHostFile = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts"));
+        await File.WriteAllTextAsync(appHostFile.FullName, "// test apphost");
+        var sessionFactory = new FakeAppHostServerSessionFactory();
+        var project = CreateGuestAppHostProject(
+            appHostServerProjectFactory: new TestAppHostServerProjectFactory
+            {
+                CreateAsyncCallback = (path, _) =>
+                    Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path) { SupportsSlices = true })
+            },
+            serverSessionFactory: sessionFactory);
+        var backchannel = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var context = new PublishContext
+        {
+            AppHostFile = appHostFile,
+            WorkingDirectory = _workspace.WorkspaceRoot,
+            BackchannelCompletionSource = backchannel,
+            RequiresSliceDeployment = true,
+            Arguments = ["--operation", "publish", "--step", "deploy", "--slice", "catalog"]
+        };
+
+        await project.PublishAsync(context, TestContext.Current.CancellationToken);
+
+        var exception = await Assert.ThrowsAsync<AppHostIncompatibleException>(() => backchannel.Task.DefaultTimeout());
+        Assert.Equal(DeployCommandStrings.SliceDeploymentRequiresSupportedAppHost, exception.Message);
+        Assert.Empty(sessionFactory.CreatedSessionEnvironments);
+    }
+
+    [Fact]
     public async Task PublishAsync_ClassifiesGuestPreLaunchFailureAsBuild()
     {
         var appHostFile = new FileInfo(Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts"));

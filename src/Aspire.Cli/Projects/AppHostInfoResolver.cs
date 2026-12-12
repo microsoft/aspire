@@ -17,9 +17,18 @@ internal interface IAppHostInfoResolver
 
 internal sealed class AppHostInfoResolver(IDotNetCliRunner runner, IAppHostInfoDiskCache diskCache) : IAppHostInfoResolver
 {
-    internal static bool SupportsSlices(string targetPath, ILogger logger) =>
-        File.Exists(targetPath) && Path.GetDirectoryName(targetPath) is { Length: > 0 } directory &&
-        AppHostSliceCapability.IsSupported(Path.Combine(directory, AppHostSliceCapability.HostingFileName), logger);
+    internal static bool SupportsSlices(string targetPath, ILogger logger, int requiredVersion)
+    {
+        if (!Path.IsPathFullyQualified(targetPath) ||
+            !Path.GetExtension(targetPath).Equals(".dll", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var target = new FileInfo(targetPath);
+        return target.Exists && target.LinkTarget is null && target.DirectoryName is { } directory &&
+            AppHostSliceCapability.IsSupported(Path.Combine(directory, AppHostSliceCapability.HostingFileName), logger, requiredVersion);
+    }
 
     private readonly ConcurrentDictionary<(string Path, DateTime LastWriteUtc), Task<AppHostProjectInfo>> _cache = new();
 

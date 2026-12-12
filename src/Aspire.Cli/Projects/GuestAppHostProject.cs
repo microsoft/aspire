@@ -1523,6 +1523,11 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             // Store output collector in context for exception handling
             context.OutputCollector = prepareOutput;
 
+            if (context.RequiresSliceDeployment && !appHostServerProject.SupportsSliceDeployment)
+            {
+                throw AppHostSliceCapability.CreateDeploymentNotSupportedException();
+            }
+
             // Read launch settings once and reuse them for both the temporary server and guest AppHost.
             var launchProfileEnvironmentVariables = ReadLaunchSettingsEnvironmentVariables(directory);
             var launchSettingsEnvVars = GetServerEnvironmentVariables(

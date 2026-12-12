@@ -316,6 +316,7 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
     /// </summary>
     /// <param name="context">The pipeline step context.</param>
     /// <param name="resource">The Azure Bicep resource to provision.</param>
+#pragma warning disable ASPIRESLICES001 // Bicep provisioning enforces the slice dependency policy.
     private static async Task ProvisionAzureBicepResourceAsync(PipelineStepContext context, AzureBicepResource resource)
     {
         // Skip if the resource is excluded from publish
@@ -352,8 +353,11 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
         {
             try
             {
-                if (await bicepProvisioner.ConfigureResourceAsync(
-                    resource, context.CancellationToken).ConfigureAwait(false))
+                var slice = context.PipelineContext.SliceSelection;
+                var reuse = slice is null
+                    ? await bicepProvisioner.ConfigureResourceAsync(resource, context.CancellationToken).ConfigureAwait(false)
+                    : await bicepProvisioner.ConfigureScopedResourceAsync(resource, provisioningContext, context.CancellationToken).ConfigureAwait(false);
+                if (reuse)
                 {
                     resource.ProvisioningTaskCompletionSource?.TrySetResult();
                     await resourceTask.CompleteAsync(
@@ -363,6 +367,20 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
                 }
                 else
                 {
+                    if (slice is not null)
+                    {
+                        if (resource is IAzureComputeEnvironmentResource && resource is AzureProvisioningResource environment &&
+                            environment.ContainsEmbeddedCompute())
+                        {
+                            throw new DistributedApplicationException($"Deploying {slice.Description} would redeploy the dashboard or other compute in Azure environment '{resource.Name}', which cannot be scoped to the slice. Run a full 'aspire deploy', or disable the dashboard with WithDashboard(false) and remove any other embedded compute.");
+                        }
+
+                        if (!slice.AllowDependencyChanges && !slice.Resources.Contains(resource))
+                        {
+                            throw new DistributedApplicationException($"Deploying {slice.Description} requires changes to '{resource.Name}', which is outside the slice. Re-run with --allow-dependency-changes to apply them, or run a full 'aspire deploy'.");
+                        }
+                    }
+
                     await bicepProvisioner.GetOrCreateResourceAsync(
                         resource, provisioningContext, context.CancellationToken)
                         .ConfigureAwait(false);
@@ -390,6 +408,7 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
             }
         }
     }
+#pragma warning restore ASPIRESLICES001
 
     /// <summary>
     /// Extracts detailed error information from Azure RequestFailedException responses.

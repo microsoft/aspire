@@ -1,9 +1,9 @@
 # Slices
 
-Slices select a named subset of an application's resources for a local run.
-They work with containers, executables, .NET projects, and resources that honor
-`WithExplicitStart`. Selection controls automatic startup; it does not pull required
-dependencies into the slice. Slices do not change publishing or deployment.
+Slices select a named subset of an application's resources for a local run or a
+scoped deployment. For local runs, they work with containers, executables, .NET
+projects, and resources that honor `WithExplicitStart`. Run selection controls
+automatic startup; it does not pull required dependencies into the slice.
 
 The public slice APIs are experimental and may change or be removed.
 Suppress `ASPIRESLICES001` to opt in when calling them from C#.
@@ -87,6 +87,64 @@ For IDE run/debug, put `"Aspire__Slice": "catalog"` in the AppHost launch profil
 preserved when an Aspire terminal delegates run/debug to VS Code.
 
 Omit the selection to preserve the existing full-application run.
+
+## Deploy a slice
+
+Use the same slice definitions to deploy a subset of your AppHost to Azure Container
+Apps or Azure App Service, or to deploy plain Azure Bicep resources:
+
+```shell
+aspire deploy --slice catalog
+aspire deploy --slice-tag backend
+```
+
+Only an explicit `--slice` or `--slice-tag` scopes a deployment. The `Aspire:Slice`
+and `Aspire:SliceTag` run defaults do not apply. App settings, user secrets, and
+environment variables cannot select a deployment slice or grant permission to
+change its dependencies. If the AppHost does not support scoped deployment, the
+CLI stops rather than deploying the full application. For .NET AppHosts, a
+scoped deploy launches the verified AppHost assembly directly instead of using
+MSBuild `RunCommand` or `RunArguments` overrides. The CLI owns this launch even
+when you run the command from VS Code.
+
+A scoped deployment runs the pipeline steps for the selected resources and the
+steps they depend on. It prompts only for parameters used by those resources
+and their dependencies, or for parameters explicitly included in the slice.
+
+The initial .NET AppHost build still follows MSBuild `ProjectReference` entries,
+including references to projects outside the slice. A compile error in one of
+those projects can stop deployment before the scoped pipeline starts.
+
+Scoped deployment checks the current Bicep inputs against saved
+deployment state before reusing infrastructure outside the slice. This is not a
+live Azure drift check. If infrastructure needs changes, or the Azure
+environment has not been deployed yet, run a full `aspire deploy` or opt in to
+infrastructure changes:
+
+```shell
+aspire deploy --slice catalog --allow-dependency-changes
+```
+
+That flag never redeploys an app outside the slice. If your slice references
+another app, the other app is assumed to be deployed already. If the pipeline
+requires deploying it, add it to the slice or run a full deployment.
+Changes to shared infrastructure can still affect apps that use it.
+
+Standard Azure Container Apps environments include an embedded Aspire dashboard by
+default. A scoped deploy can't create or update an environment with an
+embedded dashboard, even with `--allow-dependency-changes`. Run a full
+`aspire deploy` first to create or update the environment, then deploy the
+slice. To create or update the environment from a scoped deploy instead, use
+`WithDashboard(false)` and remove any other embedded compute from the
+environment template. The same restriction applies to App Service environments
+with an embedded dashboard. To change the Azure target when the configured
+resource group, subscription, or location differs from the saved deployment,
+run a full deployment.
+
+Docker Compose and Kubernetes do not support scoped deployment. Slice selectors
+cannot be used with `aspire publish`, `aspire destroy`, `--clear-cache`, or
+`--list-steps`. A scoped deployment also rejects environment-owned pipeline
+steps that the environment has not explicitly allowed for startup or deployment.
 
 ## Startup behavior
 

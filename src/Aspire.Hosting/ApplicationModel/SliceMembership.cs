@@ -41,19 +41,19 @@ internal static class SliceMembership
         {
             throw new DistributedApplicationException("Aspire:SliceTag must be a single tag name.");
         }
+        return ResolveMembership(model, selectedSlice, selectedTag);
+    }
+
+    internal static SliceSelection ResolveMembership(
+        DistributedApplicationModel model,
+        string? selectedSlice,
+        string? selectedTag)
+    {
         if (selectedSlice is not null && selectedTag is not null)
         {
             throw new DistributedApplicationException("Aspire:Slice and Aspire:SliceTag cannot be used together.");
         }
 
-        return ResolveMembership(model, selectedSlice, selectedTag);
-    }
-
-    private static SliceSelection ResolveMembership(
-        DistributedApplicationModel model,
-        string? selectedSlice,
-        string? selectedTag)
-    {
         var definitions = model.Resources.OfType<SliceDefinitionResource>()
             .Select(resource => resource.Definition)
             .ToHashSet();
