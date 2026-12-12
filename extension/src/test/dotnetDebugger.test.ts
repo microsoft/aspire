@@ -3648,6 +3648,64 @@ suite('Dotnet Debugger Extension Tests', () => {
         }
     });
 
+    test('AppHost CLI slice and slice-tag override the launch profile and debugger environment', async () => {
+        const tempRoot = nodePath.join(process.cwd(), '.test-temp', `dotnet-apphost-slice-${process.pid}-${Date.now()}`);
+        const propertiesDir = nodePath.join(tempRoot, 'Properties');
+        nodeFs.mkdirSync(propertiesDir, { recursive: true });
+
+        try {
+            const projectPath = nodePath.join(tempRoot, 'AppHost.csproj');
+            nodeFs.writeFileSync(projectPath, '<Project></Project>');
+            nodeFs.writeFileSync(nodePath.join(propertiesDir, 'launchSettings.json'), JSON.stringify({
+                profiles: {
+                    app: {
+                        commandName: 'Project',
+                        environmentVariables: {
+                            Aspire__CliSlice: 'profile-slice',
+                            Aspire__CliSliceTag: 'profile-tag',
+                            'aspire:clislicetag': 'profile-tag-alias',
+                            TEST_SLICE_ENVIRONMENT: 'profile'
+                        }
+                    }
+                }
+            }));
+
+            const { extension } = createDebuggerExtension(nodePath.join(tempRoot, 'AppHost.dll'), null, true, true);
+            const launchConfig: ProjectLaunchConfiguration = { type: 'project', project_path: projectPath };
+            const debugSessionConfig: AspireExtendedDebugConfiguration = {
+                type: 'aspire',
+                request: 'launch',
+                name: 'Aspire',
+                program: projectPath,
+                debuggers: { apphost: { env: { 'Aspire:CliSlice': 'debugger-slice' } } }
+            };
+            const debugSession = sinon.createStubInstance(AspireDebugSession);
+            debugSession.configuration = debugSessionConfig;
+
+            for (const [slice, tag] of [['catalog', ''], ['', 'backend']]) {
+                const debugConfig = await createDebugSessionConfiguration(
+                    debugSessionConfig,
+                    launchConfig,
+                    undefined,
+                    [
+                        { name: 'Aspire__CliSlice', value: slice },
+                        { name: 'Aspire__CliSliceTag', value: tag },
+                        { name: 'TEST_SLICE_ENVIRONMENT', value: 'cli' }
+                    ],
+                    { debug: true, runId: '1', debugSessionId: '1', isApphost: true, debugSession },
+                    extension);
+
+                assert.strictEqual(debugConfig.env.Aspire__CliSlice, slice);
+                assert.strictEqual(debugConfig.env.Aspire__CliSliceTag, tag);
+                assert.strictEqual(debugConfig.env['Aspire:CliSlice'], slice);
+                assert.strictEqual(debugConfig.env['aspire:clislicetag'], tag);
+                assert.strictEqual(debugConfig.env.TEST_SLICE_ENVIRONMENT, 'profile');
+            }
+        } finally {
+            removeDirectorySafely(tempRoot);
+        }
+    });
+
     test('AppHost preserves CLI environment when no default launch profile exists', async () => {
         const fs = require('fs');
         const tempRoot = nodePath.join(process.cwd(), '.test-temp', `dotnet-apphost-no-default-profile-${process.pid}-${Date.now()}`);
@@ -3917,6 +3975,7 @@ suite('Dotnet Debugger Extension Tests', () => {
         assert.strictEqual(projectDebuggerExtension.resourceType, 'project');
         assert.strictEqual(externalBuildProjectDebuggerExtension.resourceType, 'project-with-external-build.v1');
         assert.ok(getSupportedCapabilities().includes('project-with-external-build.v1'));
+        assert.ok(getSupportedCapabilities().includes('apphost-slice-environment.v1'));
         assert.strictEqual(projectDebuggerExtension.debugAdapter, 'coreclr');
         assert.deepStrictEqual(projectDebuggerExtension.getSupportedFileTypes(), ['.cs', '.csproj', '.fsproj', '.vbproj']);
         assert.deepStrictEqual(externalBuildProjectDebuggerExtension.getSupportedFileTypes(), projectDebuggerExtension.getSupportedFileTypes());
@@ -3935,7 +3994,8 @@ suite('Dotnet Debugger Extension Tests', () => {
             extensionId === 'Ionide.Ionide-fsharp' ? { id: extensionId } as vscode.Extension<unknown> : undefined);
 
         const projectCapabilities = getSupportedCapabilities().filter(capability =>
-            capability === 'project' || capability === 'project-with-external-build.v1' || capability === csharpExtensionId);
+            capability === 'project' || capability === 'project-with-external-build.v1' ||
+            capability === 'apphost-slice-environment.v1' || capability === csharpExtensionId);
         const projectDebuggers = getResourceDebuggerExtensions().filter(extension =>
             extension.resourceType === 'project' || extension.resourceType === 'project-with-external-build.v1');
 
