@@ -85,6 +85,10 @@ public class AzureAppServiceEnvironmentResource :
     public AzureAppServiceEnvironmentResource(string name, Action<AzureResourceInfrastructure> configureInfrastructure)
         : base(name, configureInfrastructure)
     {
+#pragma warning disable ASPIRESLICES001 // App Service deploys each app through its own pipeline steps.
+        Annotations.Add(new SliceDeploymentSupportAnnotation());
+#pragma warning restore ASPIRESLICES001
+
         // Add pipeline step annotation to create steps and expand deployment target steps
         Annotations.Add(new PipelineStepAnnotation(async (factoryContext) =>
         {

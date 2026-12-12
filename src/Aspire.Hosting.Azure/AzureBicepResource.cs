@@ -363,6 +363,13 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
                 }
                 else
                 {
+#pragma warning disable ASPIRESLICES001 // Bicep provisioning enforces the slice dependency policy.
+                    if (context.PipelineContext.SliceSelection is { AllowDependencyChanges: false } slice && !slice.Resources.Contains(resource))
+                    {
+                        throw new DistributedApplicationException($"Deploying {slice.Description} requires changes to '{resource.Name}', which is outside the slice. Re-run with --allow-dependency-changes to apply them, or run a full 'aspire deploy'.");
+                    }
+#pragma warning restore ASPIRESLICES001
+
                     await bicepProvisioner.GetOrCreateResourceAsync(
                         resource, provisioningContext, context.CancellationToken)
                         .ConfigureAwait(false);
