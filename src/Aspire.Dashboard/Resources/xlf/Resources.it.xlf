@@ -827,6 +827,11 @@
         <target state="new">Selected slice:</target>
         <note />
       </trans-unit>
+      <trans-unit id="ResourceSlicesSelectedTag">
+        <source>Selected slice tag:</source>
+        <target state="new">Selected slice tag:</target>
+        <note />
+      </trans-unit>
       <trans-unit id="ResourceSlicesUngrouped">
         <source>Ungrouped</source>
         <target state="new">Ungrouped</target>

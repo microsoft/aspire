@@ -1033,6 +1033,15 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Selected slice tag:.
+        /// </summary>
+        public static string ResourceSlicesSelectedTag {
+            get {
+                return ResourceManager.GetString("ResourceSlicesSelectedTag", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Inherited from.
         /// </summary>
         public static string ResourceSlicesInheritedFrom {

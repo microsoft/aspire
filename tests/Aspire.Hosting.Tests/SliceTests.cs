@@ -17,6 +17,8 @@ using Aspire.Hosting.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 
 namespace Aspire.Hosting.Tests;
 
@@ -285,6 +287,10 @@ public class SliceTests(ITestOutputHelper outputHelper)
         Assert.Equal(
             ["frontend --wait--> backend", "frontend --wait-for-completion--> installer"],
             GetValues(waiting.Snapshot, KnownProperties.Resource.SliceBlockedByPath));
+        var hops = Assert.Single(waiting.Snapshot.Properties, property => property.Name == KnownProperties.Resource.SliceBlockedByHops);
+        Assert.Equal(
+            """[ [ [ "frontend", "" ], [ "backend", "wait" ] ], [ [ "frontend", "" ], [ "installer", "wait-for-completion" ] ] ]""",
+            Google.Protobuf.JsonFormatter.Default.Format(Aspire.Hosting.Dashboard.ResourceSnapshot.ConvertToValue(hops.Value)));
 
         await notifications.PublishUpdateAsync(installer.Resource, snapshot => snapshot with { State = KnownResourceStates.Running });
         await notifications.PublishUpdateAsync(backend.Resource, snapshot => snapshot with { State = KnownResourceStates.Running });
@@ -301,11 +307,81 @@ public class SliceTests(ITestOutputHelper outputHelper)
 
         await notifications.WaitForResourceAsync(frontend.Resource.Name, resourceEvent =>
             !resourceEvent.Snapshot.Properties.Any(property =>
-                property.Name is KnownProperties.Resource.SliceBlockedBy or KnownProperties.Resource.SliceBlockedByReason or KnownProperties.Resource.SliceBlockedByPath),
+                property.Name is KnownProperties.Resource.SliceBlockedBy or KnownProperties.Resource.SliceBlockedByReason
+                    or KnownProperties.Resource.SliceBlockedByPath or KnownProperties.Resource.SliceBlockedByHops),
             timeout.Token);
 
         static string[] GetValues(CustomResourceSnapshot snapshot, string name) =>
             Assert.IsType<string[]>(Assert.Single(snapshot.Properties, property => property.Name == name).Value);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task SliceBlockersFollowPendingWaitsOnIntermediateResources(bool intermediateExcluded, bool forceStarted)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        builder.Configuration["Aspire:Slice"] = "selected";
+        const WaitBehavior wait = WaitBehavior.WaitOnResourceUnavailable;
+        var first = builder.AddExecutable("first", "unused", ".");
+        var second = builder.AddExecutable("second", "unused", ".");
+        var intermediate = builder.AddExecutable("intermediate", "unused", ".")
+            .WaitForStart(first, wait).WaitForStart(second, wait);
+        var root = builder.AddExecutable("root", "unused", ".").WaitForStart(intermediate, wait);
+        var slice = builder.AddSlice("selected", root);
+        if (!intermediateExcluded)
+        {
+            intermediate.WithSlices(slice);
+        }
+
+        await using var app = builder.Build();
+        using var timeout = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        await app.ExecuteBeforeStartHooksAsync(timeout.Token);
+        var notifications = app.ResourceNotifications;
+
+        var rootWait = notifications.WaitForDependenciesAsync(root.Resource, timeout.Token);
+        if (intermediateExcluded)
+        {
+            await AssertBlockersAsync(root.Resource, ["intermediate"]);
+            await notifications.PublishUpdateAsync(intermediate.Resource, s => s with { State = KnownResourceStates.Starting });
+        }
+
+        var intermediateWait = notifications.WaitForDependenciesAsync(intermediate.Resource, timeout.Token);
+        try
+        {
+            await AssertBlockersAsync(intermediate.Resource, ["first", "second"]);
+            await AssertBlockersAsync(root.Resource, ["first", "second"]);
+
+            if (forceStarted)
+            {
+                // Force Start moves the resource out of Waiting without satisfying its dependencies.
+                await notifications.PublishUpdateAsync(intermediate.Resource, s => s with { State = KnownResourceStates.Starting });
+                await AssertBlockersAsync(root.Resource, []);
+            }
+            else
+            {
+                await notifications.PublishUpdateAsync(first.Resource, s => s with { State = KnownResourceStates.Running });
+                await AssertBlockersAsync(root.Resource, ["second"]);
+                Assert.False(rootWait.IsCompleted);
+            }
+        }
+        finally
+        {
+            await notifications.PublishUpdateAsync(first.Resource, s => s with { State = KnownResourceStates.Running });
+            await notifications.PublishUpdateAsync(second.Resource, s => s with { State = KnownResourceStates.Running });
+            await notifications.PublishUpdateAsync(intermediate.Resource, s => s with { State = KnownResourceStates.Running });
+            await Task.WhenAll(rootWait, intermediateWait);
+        }
+
+        async Task AssertBlockersAsync(IResource resource, string[] expected)
+        {
+            var state = await notifications.WaitForResourceAsync(resource.Name, resourceEvent =>
+                resourceEvent.Snapshot.State?.Text == KnownResourceStates.Waiting &&
+                (resourceEvent.Snapshot.Properties.FirstOrDefault(p => p.Name == KnownProperties.Resource.SliceBlockedBy)?.Value as string[] ?? [])
+                    .SequenceEqual(expected), timeout.Token);
+            Assert.Equal(KnownResourceStates.Waiting, state.Snapshot.State?.Text);
+        }
     }
 
     [Theory]
@@ -810,6 +886,8 @@ public class SliceTests(ITestOutputHelper outputHelper)
     public async Task ReferenceToExcludedResourceDoesNotBlockStartup()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+        var logs = new TestSink();
+        builder.Services.AddLogging(logging => logging.AddProvider(new TestLoggerProvider(logs)));
         var backendSlice = builder.AddSlice("backend");
         var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
@@ -834,6 +912,9 @@ public class SliceTests(ITestOutputHelper outputHelper)
         await notifications.WaitForDependenciesAsync(frontend.Resource, TestContext.Current.CancellationToken);
         Assert.True(notifications.TryGetCurrentState(frontend.Resource.Name, out var state));
         Assert.Equal(KnownResourceStates.Starting, state.Snapshot.State?.Text);
+        var warning = Assert.Single(logs.Writes, entry => entry.LoggerName == typeof(SliceService).FullName && entry.LogLevel == LogLevel.Warning);
+        Assert.Equal("Resource 'frontend' references 'backend', but 'backend' is outside the selected slice. Add it to the slice or run 'aspire resource backend start' before connecting.",
+            warning.Message);
     }
 
     [Fact]

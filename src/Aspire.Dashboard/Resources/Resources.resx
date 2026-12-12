@@ -145,6 +145,9 @@
   <data name="ResourceSlicesSelected" xml:space="preserve">
     <value>Selected slice:</value>
   </data>
+  <data name="ResourceSlicesSelectedTag" xml:space="preserve">
+    <value>Selected slice tag:</value>
+  </data>
   <data name="ResourceSlicesNotInSelected" xml:space="preserve">
     <value>Not in slice</value>
   </data>

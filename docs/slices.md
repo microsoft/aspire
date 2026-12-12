@@ -46,6 +46,10 @@ default in the AppHost's `appsettings.json`:
 
 Use a single name or tag, not a list. A selection that doesn't match a declared
 slice or tag fails before resources start, rather than running the full application.
+Configuration defaults such as `Aspire:Slice` in `appsettings.json` require a
+version of Aspire.Hosting that supports slices. Older versions ignore these defaults
+and start everything. Use `--slice` or `--slice-tag` to have the CLI check for slice
+support before launch.
 
 ## Selecting a slice
 
@@ -55,6 +59,10 @@ polyglot AppHosts, including detached runs and AppHost watch mode.
 The CLI checks the built Hosting assembly for slice support before launching an
 AppHost with a CLI or environment selector. If the artifact doesn't declare support,
 update the AppHost SDK or bundle. A version number alone doesn't enable slices.
+For .NET AppHosts, use a `Project` launch profile and the default SDK run command so
+the CLI can verify what it will run. For these runs, the CLI launches the AppHost
+itself rather than letting an editor extension choose a different target. To debug
+the AppHost, attach to the running process.
 
 ```powershell
 aspire start --apphost playground\TestShop\TestShop.AppHost\TestShop.AppHost.csproj --slice catalog --isolated
@@ -135,11 +143,13 @@ var diagnostics = builder.AddExecutable("diagnostics", "dotnet", ".")
 in both slices. Its memberships are available to discovery tools, but selecting either
 slice does not start it or its dependencies.
 
-Before startup, Aspire finds the local dependencies that automatically starting
-resources wait for, including transitive dependencies. Only authored waits count:
+Aspire reports the local dependencies a starting resource is still waiting for,
+including transitive dependencies. Only authored waits count:
 `WaitFor`, `WaitForStart`, and `WaitForCompletion`. A reference such as `WithReference`
-wires configuration but never holds a resource in **Waiting**, so a resource that
-references a dependency outside the slice starts normally. If a waited-for local
+wires configuration but never holds a resource in **Waiting**. If an automatically
+started resource only references a local dependency outside the slice, Aspire warns
+at startup but starts the resource normally. Add the dependency to the slice or run
+`aspire resource <name> start` before connecting. If a waited-for local
 dependency would not start automatically, the dependent resource stays in **Waiting**.
 Start the dependency manually and the dependent resumes automatically once its wait
 is satisfied. Aspire records the dependency path through waits, connection-string

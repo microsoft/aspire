@@ -3045,6 +3045,26 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Fact]
+    public void SelectedTag_DisplaysSelectionBanner()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new SliceTestDashboardClient(
+            new() { SelectedTag = "backend", Slices = { "Web", "Data" } },
+            [ModelTestHelpers.CreateResource("api")],
+            Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
+
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal("Selected slice tag:", cut.Find(".resource-slice-banner .resource-slice-label").TextContent);
+            Assert.Equal("backend", cut.Find(".resource-slice-banner .resource-slice-name").TextContent);
+            Assert.Empty(cut.FindAll(".resource-slice-banner .resource-slice-description"));
+        });
+    }
+
+    [Fact]
     public void SelectedSlice_KeepsDeepLinkedExcludedResourceVisible()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -3193,6 +3213,45 @@ public class ResourcesLayoutTests : DashboardTestContext
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
 
         cut.WaitForAssertion(() => Assert.Equal(["api", "unknown"], GetVisibleResourceNames(cut)));
+    }
+
+    [Fact]
+    public void SliceFilters_QueryRemainsAppliedAfterSelectingResource()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        List<string>? savedGroups = null;
+        var key = BrowserStorageKeys.ResourcePaneSlicesKey("SlicesApp");
+        var sessionStorage = new TestSessionStorage
+        {
+            OnGetAsync = storageKey => (storageKey == key && savedGroups is not null, storageKey == key ? savedGroups : null),
+            OnSetAsync = (storageKey, value) =>
+            {
+                if (storageKey == key)
+                {
+                    savedGroups = Assert.IsType<List<string>>(value);
+                }
+            }
+        };
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new SliceTestDashboardClient(
+            CreateSliceRestorationInformation(),
+            CreateSliceRestorationResources(),
+            Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>,
+            applicationName: "SlicesApp"),
+            services => services.AddSingleton<ISessionStorage>(sessionStorage));
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/resources?hiddenSlices=Data");
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.Equal(["api", "unknown"], GetVisibleResourceNames(cut)));
+
+        cut.Find("[data-resource-name='api'] .resource-row-link").Click();
+        cut.Render();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(navigation.ToAbsoluteUri(DashboardUrls.ResourceOverviewUrl("api")).AbsoluteUri, navigation.Uri);
+            Assert.Equal(["api"], cut.Instance.SelectedResourceNames);
+            Assert.Equal(["api", "unknown"], GetVisibleResourceNames(cut));
+        });
     }
 
     [Fact]

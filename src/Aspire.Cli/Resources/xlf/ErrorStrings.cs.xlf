@@ -12,6 +12,11 @@
         <target state="translated">AppHost není kompatibilní s rozhraním příkazového řádku. AppHost musí být aktualizován na verzi, která podporuje funkci {0}.</target>
         <note />
       </trans-unit>
+      <trans-unit id="AppHostSliceLaunchNotVerified">
+        <source>Could not verify that the AppHost launch target supports {0}. Use a Project launch profile with the default .NET run command, update Aspire.Hosting to a version that supports slices, and rebuild.</source>
+        <target state="new">Could not verify that the AppHost launch target supports {0}. Use a Project launch profile with the default .NET run command, update Aspire.Hosting to a version that supports slices, and rebuild.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="AppHostWasSpecifiedButDoesntExist">
         <source>AppHost file was specified in '{0}' but it does not exist at '{1}'.</source>
         <target state="translated">Soubor AppHost byl zadán v {0}, ale v {1} neexistuje.</target>
