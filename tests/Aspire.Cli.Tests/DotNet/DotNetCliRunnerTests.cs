@@ -1633,8 +1633,10 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         Assert.Equal(0, exitCode);
     }
 
-    [Fact]
-    public async Task RunAsyncKeepsExtensionLaunchedAppHostAliveUntilBackchannelDisconnects()
+    [Theory]
+    [InlineData("catalog", "")]
+    [InlineData("", "backend")]
+    public async Task RunAsyncKeepsExtensionLaunchedAppHostAliveUntilBackchannelDisconnects(string slice, string tag)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var projectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
@@ -1685,7 +1687,9 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             args: [],
             env: new Dictionary<string, string>
             {
-                [KnownConfigNames.UnixSocketPath] = Path.Combine(workspace.WorkspaceRoot.FullName, "cli.sock")
+                [KnownConfigNames.UnixSocketPath] = Path.Combine(workspace.WorkspaceRoot.FullName, "cli.sock"),
+                ["Aspire__CliSlice"] = slice,
+                ["Aspire__CliSliceTag"] = tag
             },
             backchannelCompletionSource,
             options: new ProcessInvocationOptions
@@ -1699,6 +1703,9 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             cancellationToken: CancellationToken.None);
 
         await launchAppHostStarted.Task.DefaultTimeout();
+        var launchEnvironment = Assert.IsType<List<EnvVar>>(testExtensionInteractionService?.LaunchAppHostEnvironment);
+        Assert.Equal(slice, Assert.Single(launchEnvironment, entry => entry.Name == "Aspire__CliSlice").Value);
+        Assert.Equal(tag, Assert.Single(launchEnvironment, entry => entry.Name == "Aspire__CliSliceTag").Value);
         Assert.False(extensionLaunchCompleted.Task.IsCompleted);
         Assert.False(backchannel.ConnectAsyncCalled.Task.IsCompleted);
 

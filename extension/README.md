@@ -55,6 +55,8 @@ The selection works with or without the C# extension, including Run Without Debu
 
 Without the C# extension, `disableLaunchProfile: true` has no effect and displays a warning: the CLI still applies the default AppHost launch profile. Install or enable the C# extension to disable launch profiles.
 
+An explicit `aspire run --slice` or `--slice-tag` takes precedence over slice settings in the launch profile. If the Aspire extension is too old to preserve that selection, the CLI launches the AppHost without a debugger rather than letting the profile change which slice runs.
+
 ## Bring your stack
 
 Aspire can bring together C#, TypeScript and JavaScript, Python, Go, Java, containers, databases, cloud resources, and more. Browse the [integration gallery](https://aspire.dev/integrations/gallery/) to find the pieces your app needs.
