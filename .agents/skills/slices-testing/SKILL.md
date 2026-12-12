@@ -1,6 +1,6 @@
 ---
 name: slices-testing
-description: Validate Aspire slice selection and manual dependency startup in a local AppHost. Use when testing named or tagged slices or slice diagnostics.
+description: Validate Aspire slice selection and manual dependency startup in a local AppHost. Use when testing named or tagged slices, slice diagnostics, or the Dashboard's blocker controls.
 ---
 
 # Test Aspire slices
@@ -23,9 +23,10 @@ app=playground/TestShop/TestShop.AppHost/TestShop.AppHost.csproj
 ```
 
 Wait for `orderprocessor` to report `Waiting` and `messaging` as its
-`not-in-slice` blocker. Unrelated workloads should remain `NotStarted`. Run
-`./run-aspire.sh resource messaging start --apphost "$app" --non-interactive`
-to start the blocker.
+`not-in-slice` blocker. Unrelated workloads should remain `NotStarted`. In the
+Dashboard, confirm that **Show hidden resources** reveals `messaging`, then open
+`orderprocessor` and start `messaging` from **Blocked by**. To test the CLI
+instead, run `./run-aspire.sh resource messaging start --apphost "$app" --non-interactive`.
 
 ```bash
 ./run-aspire.sh wait orderprocessor --status up --timeout 120 --apphost "$app" --non-interactive

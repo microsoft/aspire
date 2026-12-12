@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
+using System.Globalization;
+using System.Web;
 using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Model.ResourceGraph;
@@ -10,8 +12,6 @@ using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Resources;
 using Aspire.Dashboard.Utils;
 using Humanizer;
-using System.Globalization;
-using System.Web;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Web;
@@ -46,6 +46,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private const string ResourcesSectionKey = "section:resources";
     private const string ParametersSectionKey = "section:parameters";
     private const string TelemetrySectionKey = "section:telemetry";
+    private const string HiddenSlicesQueryParameter = "hiddenSlices";
 
     // The tab shown for each route's first path segment. Any other route shows Overview.
     private static readonly Dictionary<string, ResourceTab> s_tabsByBasePath = new(StringComparers.UrlPath)
@@ -69,6 +70,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private ResourcePaneGrouping _grouping;
     private readonly CancellationTokenSource _cts = new();
     private readonly ResourceFilter _filter = new();
+    private SliceInformationViewModel? _sliceFilterInformation;
+    private string? _sliceFilterApplicationName;
     private (ResourceTab Tab, SelectionUrlProvider Provider)? _selectionUrlProvider;
     private readonly string _tabOverflowRegistrationId = Guid.NewGuid().ToString("N");
     // Registered with the main layout, which lists these views in the narrow layout's navigation menu. It's created
@@ -427,6 +430,15 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             _filter.ShowHiddenResources = showHiddenResources.Value;
         }
 
+        if (DashboardClient.IsEnabled)
+        {
+            // The initial resource snapshot can arrive after the dashboard connects. Wait for it before reading launch
+            // groups because the AppHost finalizes that metadata while it prepares its initial resource model.
+            await DashboardClient.WhenConnected;
+            await DashboardClient.WhenResourcesReady;
+            await ReconcileSliceFiltersAsync(_lastLocation!, restoreFromLocation: true);
+        }
+
         // Don't subscribe after DisposeAsync has run: nothing would dispose these subscriptions.
         if (cancellationToken.IsCancellationRequested)
         {
@@ -479,7 +491,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
         // Wait for stored tags, order and collapsed state before showing resources, so the list doesn't first appear in another arrangement.
         await settingsLoaded;
-        var (snapshot, subscription) = await DataSource.ResourceRepository.SubscribeResourcesAsync(cancellationToken);
+        var (snapshot, subscription) = await DashboardClient.SubscribeResourcesAsync(cancellationToken);
         foreach (var resource in snapshot)
         {
             UpsertResource(resource);
@@ -511,6 +523,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
                 await InvokeAsync(async () =>
                 {
+                    await ReconcileSliceFiltersAsync(_lastLocation!, restoreFromLocation: false);
                     UpdateResourceTagFilters();
                     UpdateTelemetryOnlyResources();
                     // After the telemetry sources are refreshed, so both kinds of row handlers are pruned against
@@ -582,6 +595,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             return;
         }
 
+        await RestoreSliceFiltersAsync(location);
         _lastLocation = location;
         // Only a row selection owns this reveal. Tab changes and unrelated navigation
         // cancel it rather than replaying a stale full-canvas transition.
@@ -1420,12 +1434,15 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             r.DisplayName.Contains(_filter.TextFilter, StringComparisons.UserTextSearch));
 
     private IEnumerable<ResourceViewModel> GetOrderableResources() =>
-        _resourceByName.Values.Where(r => !r.IsParameter && !r.IsResourceHidden(_filter.ShowHiddenResources));
+        _resourceByName.Values.Where(r => !r.IsParameter && IsResourceVisibleInPane(r));
 
     internal IEnumerable<ResourceGridViewModel> GetPaneRows()
     {
         var filteredResources = DisplayStore.OrderResources(GetOrderableResources())
-            .Where(_filter.Matches)
+            .Where(resource => _filter.Matches(
+                resource,
+                _filter.TextFilter,
+                includeExcludedFromSelection: IsSelected(GetResourceName(resource))))
             .Select(r => new ResourceGridViewModel { Resource = r })
             .ToList();
 
@@ -1436,7 +1453,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private List<ResourceViewModel> GetParameterPaneRows() =>
         _resourceByName.Values
-            .Where(r => r.IsParameter && _filter.Matches(r))
+            .Where(r => r.IsParameter && IsResourceVisibleInPane(r) &&
+                _filter.Matches(r, _filter.TextFilter, includeExcludedFromSelection: IsSelected(GetResourceName(r))))
             .OrderBy(r => r.HasMissingParameterValueState() ? 0 : 1)
             .ThenBy(r => r, ResourceViewModelNameComparer.Instance)
             .ToList();
@@ -1508,7 +1526,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// </summary>
     private List<ResourceGroup> GetResourceGroups()
     {
-        var resources = _resourceByName.Values.Where(r => !r.IsResourceHidden(_filter.ShowHiddenResources));
+        var resources = _resourceByName.Values.Where(IsResourceVisibleInPane);
         var byTags = _grouping == ResourcePaneGrouping.Tags;
         var groups = byTags ? GetTagGroups(resources) : resources
             .Where(r => !r.IsParameter)
@@ -1526,7 +1544,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 var textFilter = group.Value is not null && GetGroupName(group.Value).Contains(_filter.TextFilter, StringComparisons.UserTextSearch)
                     ? string.Empty
                     : _filter.TextFilter;
-                return new ResourceGroup(group.Value, group.Resources.Where(r => _filter.Matches(r, textFilter)).ToList());
+                return new ResourceGroup(group.Value, group.Resources.Where(r => _filter.Matches(
+                    r,
+                    textFilter,
+                    includeExcludedFromSelection: IsSelected(GetResourceName(r)))).ToList());
             })
             .Where(group => group.Resources.Count > 0)
             .ToList();
@@ -1598,7 +1619,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
 
         var parentKeys = _resourceByName.Values
-            .Where(r => !r.IsResourceHidden(_filter.ShowHiddenResources) && parentNames.Contains(r.Name))
+            .Where(r => IsResourceVisibleInPane(r) && parentNames.Contains(r.Name))
             .Select(r => r.PersistentKey)
             .ToList();
         if (parentKeys.Count == 0)
@@ -1734,31 +1755,165 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         StateHasChanged();
     });
 
-    private IReadOnlyList<ResourcePaneFilter.FilterGroup> GetFilterGroups() =>
-    [
-        // Telemetry sources aren't resources, so they have no type, but they're listed with the resources. Their
-        // option comes after the types, which include Parameter.
-        new("types", ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesResourceTypesHeader)], _filter.ResourceTypesToVisibility, r => [r.ResourceType],
-            TrailingOptions:
-            [
-                new ResourcePaneFilter.FilterOption(
-                    "telemetry-sources",
-                    Loc[nameof(Resources.Layout.NavMenuTelemetrySourcesTab)],
-                    () => _telemetryOnlyResources.Count,
-                    () => ShowTelemetryOnlyResources,
-                    SetTelemetrySourcesShownAsync)
-            ]),
-        new("states", ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesResourceStatesHeader)], _filter.ResourceStatesToVisibility, r => [r.State ?? string.Empty]),
-        new("health", ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesDetailsHealthStateProperty)], _filter.ResourceHealthStatusesToVisibility, r => [r.HealthStatus?.Humanize() ?? string.Empty]),
-        new("tags",
-            Loc[nameof(Resources.Layout.NavMenuTagsTab)],
-            _filter.ResourceTagsToVisibility,
-            r => _filter.ResourceTagsByResource.GetValueOrDefault(r.DisplayName) ?? [string.Empty],
-            key => string.IsNullOrEmpty(key) ? Loc[nameof(Resources.Layout.ResourcePaneUntaggedGroup)] : key)
-    ];
+    private IReadOnlyList<ResourcePaneFilter.FilterGroup> GetFilterGroups()
+    {
+        var groups = new List<ResourcePaneFilter.FilterGroup>
+        {
+            // Telemetry sources aren't resources, so they have no type, but they're listed with the resources. Their
+            // option comes after the types, which include Parameter.
+            new("types", ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesResourceTypesHeader)], _filter.ResourceTypesToVisibility, r => [r.ResourceType],
+                TrailingOptions:
+                [
+                    new ResourcePaneFilter.FilterOption(
+                        "telemetry-sources",
+                        Loc[nameof(Resources.Layout.NavMenuTelemetrySourcesTab)],
+                        () => _telemetryOnlyResources.Count,
+                        () => ShowTelemetryOnlyResources,
+                        SetTelemetrySourcesShownAsync)
+                ]),
+            new("states", ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesResourceStatesHeader)], _filter.ResourceStatesToVisibility, r => [r.State ?? string.Empty]),
+            new("health", ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesDetailsHealthStateProperty)], _filter.ResourceHealthStatusesToVisibility, r => [r.HealthStatus?.Humanize() ?? string.Empty]),
+            new("tags",
+                Loc[nameof(Resources.Layout.NavMenuTagsTab)],
+                _filter.ResourceTagsToVisibility,
+                r => _filter.ResourceTagsByResource.GetValueOrDefault(r.DisplayName) ?? [string.Empty],
+                key => string.IsNullOrEmpty(key) ? Loc[nameof(Resources.Layout.ResourcePaneUntaggedGroup)] : key)
+        };
+
+        if (!_filter.ResourceSlicesToVisibility.IsEmpty)
+        {
+            groups.Add(new(
+                "slices",
+                ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourceSlicesHeader)],
+                _filter.ResourceSlicesToVisibility,
+                SliceInformationViewModel.GetFilterKeys,
+                key => string.IsNullOrEmpty(key)
+                    ? ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourceSlicesUngrouped)]
+                    : key));
+        }
+
+        return groups;
+    }
 
     private IEnumerable<ResourceViewModel> GetFilterCountResources() =>
-        _resourceByName.Values.Where(r => !r.IsResourceHidden(_filter.ShowHiddenResources));
+        _resourceByName.Values.Where(IsResourceVisibleInPane);
+
+    private async Task ReconcileSliceFiltersAsync(string location, bool restoreFromLocation)
+    {
+        var information = DashboardClient.Slices;
+        var applicationName = DashboardClient.ApplicationName;
+        if (ReferenceEquals(information, _sliceFilterInformation) &&
+            string.Equals(applicationName, _sliceFilterApplicationName, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (string.Equals(applicationName, _sliceFilterApplicationName, StringComparison.Ordinal))
+        {
+            var hiddenGroups = _filter.ResourceSlicesToVisibility
+                .Where(pair => !pair.Value)
+                .Select(pair => pair.Key)
+                .ToList();
+            SliceInformationViewModel.ReconcileVisibility(information, _filter.ResourceSlicesToVisibility, hiddenGroups);
+        }
+        else
+        {
+            // Add the current keys before the storage read yields. The filter component can render while this
+            // asynchronous initialization is in progress, and its keyed slice section must exist in that render.
+            SliceInformationViewModel.ReconcileVisibility(information, _filter.ResourceSlicesToVisibility, []);
+            _sliceFilterInformation = information;
+            _sliceFilterApplicationName = applicationName;
+
+            var hiddenGroups = await GetStoredSliceFiltersAsync(location, useQuery: restoreFromLocation);
+            if (ReferenceEquals(information, _sliceFilterInformation) &&
+                string.Equals(applicationName, _sliceFilterApplicationName, StringComparison.Ordinal))
+            {
+                SliceInformationViewModel.SetHiddenGroups(_filter.ResourceSlicesToVisibility, hiddenGroups);
+            }
+            return;
+        }
+
+        _sliceFilterInformation = information;
+        _sliceFilterApplicationName = applicationName;
+    }
+
+    private async Task RestoreSliceFiltersAsync(string location)
+    {
+        if (_filter.ResourceSlicesToVisibility.IsEmpty)
+        {
+            return;
+        }
+
+        SliceInformationViewModel.SetHiddenGroups(
+            _filter.ResourceSlicesToVisibility,
+            await GetStoredSliceFiltersAsync(location, useQuery: true));
+    }
+
+    private async Task<IReadOnlyList<string>> GetStoredSliceFiltersAsync(string location, bool useQuery)
+    {
+        var uri = NavigationManager.ToAbsoluteUri(location);
+        var query = HttpUtility.ParseQueryString(uri.Query);
+
+        if (useQuery && query.AllKeys.Contains(HiddenSlicesQueryParameter, StringComparer.OrdinalIgnoreCase))
+        {
+            return DeserializeSliceFilters(query.GetValues(HiddenSlicesQueryParameter));
+        }
+
+        var storedGroups = await SessionStorage.GetAsync<List<string>>(
+            BrowserStorageKeys.ResourcePaneSlicesKey(DashboardClient.ApplicationName));
+        return storedGroups is { Success: true, Value: { } groups } ? groups : [];
+    }
+
+    private async Task OnPaneFiltersChangedAsync()
+    {
+        if (_filter.ResourceSlicesToVisibility.IsEmpty)
+        {
+            return;
+        }
+
+        var hiddenGroups = _filter.ResourceSlicesToVisibility
+            .Where(pair => !pair.Value)
+            .Select(pair => pair.Key)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        await SessionStorage.SetAsync(
+            BrowserStorageKeys.ResourcePaneSlicesKey(DashboardClient.ApplicationName),
+            hiddenGroups);
+
+        var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
+        var query = HttpUtility.ParseQueryString(uri.Query);
+        query.Remove(HiddenSlicesQueryParameter);
+
+        if (SerializeSliceFilters(hiddenGroups) is { } serialized)
+        {
+            query[HiddenSlicesQueryParameter] = serialized;
+        }
+
+        var queryString = query.ToString();
+        var updatedUri = uri.GetLeftPart(UriPartial.Path) +
+            (string.IsNullOrEmpty(queryString) ? string.Empty : $"?{queryString}") +
+            uri.Fragment;
+
+        if (!string.Equals(uri.AbsoluteUri, updatedUri, StringComparison.Ordinal))
+        {
+            NavigationManager.NavigateTo(updatedUri, replace: true);
+        }
+    }
+
+    private static IReadOnlyList<string> DeserializeSliceFilters(string[]? values)
+    {
+        return values?
+            .SelectMany(value => value.Split(' '))
+            .Select(value => HttpUtility.UrlDecode(value) ?? string.Empty)
+            .ToList() ?? [];
+    }
+
+    private static string? SerializeSliceFilters(IEnumerable<string> groups)
+    {
+        var escapedGroups = groups.Select(HttpUtility.UrlEncode).ToList();
+        return escapedGroups.Count == 0 ? null : string.Join(" ", escapedGroups);
+    }
 
     private void UpdateResourceTagFilters()
     {
@@ -1791,7 +1946,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         _filter.ResourceTypesToVisibility.Values.All(v => v) &&
         _filter.ResourceStatesToVisibility.Values.All(v => v) &&
         _filter.ResourceHealthStatusesToVisibility.Values.All(v => v) &&
-        _filter.ResourceTagsToVisibility.Values.All(v => v);
+        _filter.ResourceTagsToVisibility.Values.All(v => v) &&
+        _filter.ResourceSlicesToVisibility.Values.All(v => v);
 
     private bool CanReorderPane =>
         _isLoaded && DashboardClient.IsEnabled &&
@@ -1929,10 +2085,18 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     });
 
     internal bool ShowHiddenResources => _filter.ShowHiddenResources;
+    internal IReadOnlyDictionary<string, bool> ResourceSlicesToVisibility => _filter.ResourceSlicesToVisibility;
 
     internal EventCallback<bool> ShowHiddenResourcesChanged => EventCallback.Factory.Create<bool>(this, SetShowHiddenResources);
 
-    private int GetHiddenResourceCount() => _resourceByName.Values.Count(r => r.IsResourceHidden(showHiddenResources: false));
+    private int GetHiddenResourceCount() => _resourceByName.Values.Count(r =>
+        r.IsResourceHidden(showHiddenResources: false) || SliceInformationViewModel.IsExcludedFromSelection(r));
+
+    private bool IsResourceVisibleInPane(ResourceViewModel resource) =>
+        !resource.IsResourceHidden(_filter.ShowHiddenResources) &&
+        (_filter.ShowHiddenResources ||
+            !SliceInformationViewModel.IsExcludedFromSelection(resource) ||
+            IsSelected(GetResourceName(resource)));
 
     // The setting is shared with the pages' own show hidden resources option, so it's saved to the same session key.
     private async Task SetShowHiddenResourcesFromFilterAsync(bool value)
@@ -2202,7 +2366,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         return ExecuteResourceCommandAsync(resource, command);
     }
 
-    private Task ExecuteResourceCommandAsync(ResourceViewModel resource, CommandViewModel command)
+    internal Task ExecuteResourceCommandAsync(ResourceViewModel resource, CommandViewModel command)
     {
         if (resource.IsParameter &&
             string.Equals(command.Name, CommandViewModel.SetParameterCommand, StringComparisons.CommandName))
@@ -2214,6 +2378,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
         return DashboardCommandExecutor.ExecuteAsync(resource, command, GetResourceName);
     }
+
+    internal bool IsResourceCommandExecuting(ResourceViewModel resource, CommandViewModel command) =>
+        DashboardCommandExecutor.IsExecuting(resource.Name, command.Name);
 
     internal string GetResourceName(ResourceViewModel resource) =>
         IsReplica(resource) ? resource.Name : resource.DisplayName;
@@ -2952,7 +3119,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
 
         var names = _resourceByName.Values
-            .Where(r => !r.IsResourceHidden(_filter.ShowHiddenResources))
+            .Where(IsResourceVisibleInPane)
             .OrderBy(r => r.ResourceType)
             .ThenBy(r => r, ResourceViewModelNameComparer.Instance)
             .Select(GetResourceName)

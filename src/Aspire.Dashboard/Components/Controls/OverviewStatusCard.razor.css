@@ -66,3 +66,45 @@
     font-family: var(--aspire-font-mono);
     font-size: var(--aspire-font-size-secondary);
 }
+
+.overview-slice-blocker {
+    display: grid;
+    justify-items: start;
+    gap: var(--aspire-space-2);
+    margin-top: var(--aspire-space-3);
+    padding-top: var(--aspire-space-3);
+    border-top: 1px solid var(--colorNeutralStroke3);
+}
+
+.overview-slice-blocker h3,
+.overview-slice-blocker p,
+.overview-slice-blocker dl,
+.overview-slice-blocker dd {
+    margin: 0;
+}
+
+.overview-slice-blocker h3 {
+    font-size: var(--aspire-font-size-body);
+    font-weight: var(--aspire-font-weight-semibold);
+}
+
+.overview-slice-blocker dl {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--aspire-space-1) var(--aspire-space-2);
+    max-width: 100%;
+}
+
+.overview-slice-blocker dt {
+    color: var(--colorNeutralForeground3);
+}
+
+.overview-slice-blocker dd {
+    overflow-wrap: anywhere;
+}
+
+.overview-slice-blocker-view {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--aspire-space-1);
+}

@@ -16,6 +16,7 @@ public partial class ResourcePaneFilter
 
     private readonly Dictionary<string, bool> _expandedOverrides = new(StringComparer.Ordinal);
     private bool _isOpen;
+    private int _resetVersion;
     private FluentButton? _button;
 
     /// <summary>
@@ -156,6 +157,9 @@ public partial class ResourcePaneFilter
             await ShowHiddenResourcesChanged.InvokeAsync(false);
         }
 
+        // Recreate the Fluent checkboxes after Reset. Updating their checked attribute alone
+        // can leave the custom element's live checked and ARIA state unchanged.
+        _resetVersion++;
         await OnChanged.InvokeAsync();
     }
 

@@ -27,6 +27,19 @@
             OnAllValuesCheckedChangedAsync="OnAllFilterVisibilityCheckedChangedAsync"
             OnValueVisibilityChangedAsync="OnResourceFilterVisibilityChangedAsync"/>
     </fieldset>
+    @if (Slices is not null)
+    {
+        <fieldset class="filter-group">
+            <legend>@Loc[nameof(Resources.Resources.ResourceSlicesHeader)]</legend>
+            <SelectResourceOptions
+                TValue="string"
+                Id="resource-slices"
+                Values="Slices"
+                GetLabel="@(group => string.IsNullOrEmpty(group) ? Loc[nameof(Resources.Resources.ResourceSlicesUngrouped)] : group)"
+                OnAllValuesCheckedChangedAsync="OnAllFilterVisibilityCheckedChangedAsync"
+                OnValueVisibilityChangedAsync="OnResourceFilterVisibilityChangedAsync"/>
+        </fieldset>
+    }
 </FluentStack>
 
 @code {
@@ -39,6 +52,9 @@
 
     [Parameter, EditorRequired]
     public required ConcurrentDictionary<string, bool> ResourceHealthStates { get; set; }
+
+    [Parameter]
+    public ConcurrentDictionary<string, bool>? Slices { get; set; }
 
     [Parameter, EditorRequired]
     public required Func<Task> OnAllFilterVisibilityCheckedChangedAsync { get; set; }

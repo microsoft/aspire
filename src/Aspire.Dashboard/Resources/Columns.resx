@@ -164,6 +164,14 @@ For more information, see https://aka.ms/aspire/container-runtime-unhealthy.</va
   <data name="StateColumnResourceNotStarted" xml:space="preserve">
     <value>Resource is not configured to start automatically.</value>
   </data>
+  <data name="StateColumnResourceNotInSlice" xml:space="preserve">
+    <value>Not in active slice '{0}'</value>
+    <comment>{0} is the AppHost's selected slice name.</comment>
+  </data>
+  <data name="StateColumnResourceNotInSliceTag" xml:space="preserve">
+    <value>Not in any slice tagged '{0}'</value>
+    <comment>{0} is the AppHost's selected slice tag.</comment>
+  </data>
   <data name="StateColumnResourceWaiting" xml:space="preserve">
     <value>Resource is waiting for dependencies.</value>
   </data>
@@ -174,5 +182,53 @@ For more information, see https://aka.ms/aspire/container-runtime-unhealthy.</va
   <data name="StateColumnResourceWaitingForParameters" xml:space="preserve">
     <value>Waiting for parameters: {0}</value>
     <comment>{0} is a comma-separated list of unresolved parameter resource names.</comment>
+  </data>
+  <data name="StateColumnResourceWaitingForSliceBlocker" xml:space="preserve">
+    <value>Waiting for {0}.</value>
+    <comment>{0} is the name of the resource blocking startup.</comment>
+  </data>
+  <data name="StateColumnResourceWaitingForSliceBlockerVia" xml:space="preserve">
+    <value>Waiting for {0} via {1}.</value>
+    <comment>{0} is the name of the resource blocking startup. {1} is the resource immediately before it in the dependency path.</comment>
+  </data>
+  <data name="StateColumnResourceWaitingForSliceBlockerNotInSlice" xml:space="preserve">
+    <value>Waiting for {0}, which isn't in the selected slice.</value>
+    <comment>{0} is the name of the resource blocking startup.</comment>
+  </data>
+  <data name="StateColumnResourceWaitingForSliceBlockerNotInSliceVia" xml:space="preserve">
+    <value>Waiting for {0}, which isn't in the selected slice, via {1}.</value>
+    <comment>{0} is the name of the resource blocking startup. {1} is the resource immediately before it in the dependency path.</comment>
+  </data>
+  <data name="StateColumnResourceWaitingForSliceBlockerExplicitStart" xml:space="preserve">
+    <value>Waiting for {0}, which must be started explicitly.</value>
+    <comment>{0} is the name of the resource blocking startup.</comment>
+  </data>
+  <data name="StateColumnResourceWaitingForSliceBlockerExplicitStartVia" xml:space="preserve">
+    <value>Waiting for {0}, which must be started explicitly, via {1}.</value>
+    <comment>{0} is the name of the resource blocking startup. {1} is the resource immediately before it in the dependency path.</comment>
+  </data>
+  <data name="StateColumnResourceWaitingSliceBlocker" xml:space="preserve">
+    <value>Waiting: {0}</value>
+    <comment>{0} is the name of the resource blocking startup.</comment>
+  </data>
+  <data name="StateColumnResourceWaitingSliceBlockerVia" xml:space="preserve">
+    <value>Waiting: {0}, via {1}</value>
+    <comment>{0} is the name of the resource blocking startup. {1} is the resource immediately before it in the dependency path.</comment>
+  </data>
+  <data name="StateColumnResourceWaitingSliceBlockerNotInSlice" xml:space="preserve">
+    <value>Waiting: {0} isn't in the selected slice</value>
+    <comment>{0} is the name of the resource blocking startup.</comment>
+  </data>
+  <data name="StateColumnResourceWaitingSliceBlockerNotInSliceVia" xml:space="preserve">
+    <value>Waiting: {0} isn't in the selected slice, via {1}</value>
+    <comment>{0} is the name of the resource blocking startup. {1} is the resource immediately before it in the dependency path.</comment>
+  </data>
+  <data name="StateColumnResourceWaitingSliceBlockerExplicitStart" xml:space="preserve">
+    <value>Waiting: {0} must be started explicitly</value>
+    <comment>{0} is the name of the resource blocking startup.</comment>
+  </data>
+  <data name="StateColumnResourceWaitingSliceBlockerExplicitStartVia" xml:space="preserve">
+    <value>Waiting: {0} must be started explicitly, via {1}</value>
+    <comment>{0} is the name of the resource blocking startup. {1} is the resource immediately before it in the dependency path.</comment>
   </data>
 </root>

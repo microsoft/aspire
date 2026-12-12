@@ -371,6 +371,13 @@ class ResourceGraph {
             r1.tags.some((tag, index) => tag.name !== r2.tags[index].name || tag.color !== r2.tags[index].color)) {
             return false;
         }
+        const slices1 = r1.slices ?? [];
+        const slices2 = r2.slices ?? [];
+        if (slices1.length !== slices2.length ||
+            slices1.some((slice, index) => slice.id !== slices2[index].id ||
+                slice.label !== slices2[index].label || slice.color !== slices2[index].color)) {
+            return false;
+        }
 
         return true;
     }
@@ -430,6 +437,7 @@ class ResourceGraph {
                     stateIcon: createIcon(resource.stateIcon),
                     isHidden: resource.isHidden,
                     tags: resource.tags,
+                    slices: resource.slices,
                     degree: degree
                 }));
             } else {
@@ -443,6 +451,7 @@ class ResourceGraph {
                     stateIcon: createIcon(resource.stateIcon),
                     isHidden: resource.isHidden,
                     tags: resource.tags,
+                    slices: resource.slices,
                     degree: degree
                 });
             }
@@ -463,15 +472,22 @@ class ResourceGraph {
     updateTagGroups() {
         const groups = new Map();
         for (const node of this.nodes) {
-            node.tagKeys = new Set(node.tags.map(tag => tag.name.toUpperCase()));
+            node.tagKeys = new Set();
             for (const tag of node.tags) {
-                const key = tag.name.toUpperCase();
+                addMembership(tag.name.toUpperCase(), tag.name, tag.color, false);
+            }
+            for (const slice of node.slices ?? []) {
+                // The lowercase prefix keeps slice keys separate from uppercase tag keys.
+                addMembership(`slice:${slice.id}`, slice.label, slice.color, true);
+            }
+
+            function addMembership(key, label, color, isSlice) {
                 if (!groups.has(key)) {
-                    groups.set(key, { key, label: tag.name, color: tag.color, nodes: [] });
+                    groups.set(key, { key, label, color, isSlice, nodes: [] });
                 }
-                const members = groups.get(key).nodes;
-                if (!members.includes(node)) {
-                    members.push(node);
+                if (!node.tagKeys.has(key)) {
+                    node.tagKeys.add(key);
+                    groups.get(key).nodes.push(node);
                 }
             }
         }
@@ -560,17 +576,19 @@ class ResourceGraph {
         this.tagControls = this.tagControlsG.selectAll(".resource-tag-controls")
             .data(paintOrder, group => group.key)
             .join(enter => {
-                const controls = enter.append("g").attr("class", "resource-tag-controls");
+                const controls = enter.append("g").attr("class", "resource-tag-controls")
+                    .classed("resource-slice-controls", group => group.isSlice);
                 controls.append("text").attr("class", "resource-tag-label");
                 if (this.menuIcon) {
                     // Keep the hover bridge outside the button so it doesn't stretch the focus outline.
-                    controls.append("rect")
+                    const tagControls = controls.filter(group => !group.isSlice);
+                    tagControls.append("rect")
                         .attr("class", "resource-tag-menu-bridge")
                         .attr("y", tagMenuCogYOffset - menuCogRadius)
                         .attr("width", tagMenuCogGap + tagMenuBridgeOverlap)
                         .attr("height", menuCogRadius * 2)
                         .attr("fill", "transparent");
-                    this.appendMenuCog(controls, this.openTagContextMenu)
+                    this.appendMenuCog(tagControls, this.openTagContextMenu)
                         .classed("resource-tag-menu-cog", true);
                 }
                 return controls;
@@ -611,7 +629,7 @@ class ResourceGraph {
         const hasMenu = !!this.menuIcon;
         this.tagControls?.each(function (group) {
             const controls = d3.select(this);
-            if (hasMenu) {
+            if (hasMenu && !group.isSlice) {
                 const labelWidth = controls.select(".resource-tag-label").node().getComputedTextLength();
                 const cogX = labelWidth + tagMenuCogGap + menuCogRadius;
                 controls.select(".resource-tag-menu-cog").attr("transform", `translate(${cogX},${tagMenuCogYOffset})`);
@@ -1245,9 +1263,14 @@ class ResourceGraph {
     };
 
     selectTagGroup = event => {
+        const group = event.currentTarget.__data__;
+        if (group.isSlice) {
+            return;
+        }
+
         event.preventDefault();
         event.stopPropagation();
-        return this.resourcesInterop.invokeMethodAsync('SelectTagGroup', event.currentTarget.__data__.label, {
+        return this.resourcesInterop.invokeMethodAsync('SelectTagGroup', group.label, {
             ctrlKey: event.ctrlKey,
             metaKey: event.metaKey,
             shiftKey: event.shiftKey

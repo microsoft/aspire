@@ -134,6 +134,24 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Not in active slice &apos;{0}&apos;.
+        /// </summary>
+        public static string StateColumnResourceNotInSlice {
+            get {
+                return ResourceManager.GetString("StateColumnResourceNotInSlice", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Not in any slice tagged &apos;{0}&apos;.
+        /// </summary>
+        public static string StateColumnResourceNotInSliceTag {
+            get {
+                return ResourceManager.GetString("StateColumnResourceNotInSliceTag", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Resource is not configured to start automatically..
         /// </summary>
         public static string StateColumnResourceNotStarted {
@@ -166,6 +184,114 @@ namespace Aspire.Dashboard.Resources {
         public static string StateColumnResourceWaitingForParameters {
             get {
                 return ResourceManager.GetString("StateColumnResourceWaitingForParameters", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Waiting for {0}..
+        /// </summary>
+        public static string StateColumnResourceWaitingForSliceBlocker {
+            get {
+                return ResourceManager.GetString("StateColumnResourceWaitingForSliceBlocker", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Waiting for {0}, which must be started explicitly..
+        /// </summary>
+        public static string StateColumnResourceWaitingForSliceBlockerExplicitStart {
+            get {
+                return ResourceManager.GetString("StateColumnResourceWaitingForSliceBlockerExplicitStart", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Waiting for {0}, which must be started explicitly, via {1}..
+        /// </summary>
+        public static string StateColumnResourceWaitingForSliceBlockerExplicitStartVia {
+            get {
+                return ResourceManager.GetString("StateColumnResourceWaitingForSliceBlockerExplicitStartVia", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Waiting for {0}, which isn&apos;t in the selected slice..
+        /// </summary>
+        public static string StateColumnResourceWaitingForSliceBlockerNotInSlice {
+            get {
+                return ResourceManager.GetString("StateColumnResourceWaitingForSliceBlockerNotInSlice", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Waiting for {0}, which isn&apos;t in the selected slice, via {1}..
+        /// </summary>
+        public static string StateColumnResourceWaitingForSliceBlockerNotInSliceVia {
+            get {
+                return ResourceManager.GetString("StateColumnResourceWaitingForSliceBlockerNotInSliceVia", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Waiting for {0} via {1}..
+        /// </summary>
+        public static string StateColumnResourceWaitingForSliceBlockerVia {
+            get {
+                return ResourceManager.GetString("StateColumnResourceWaitingForSliceBlockerVia", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Waiting: {0}.
+        /// </summary>
+        public static string StateColumnResourceWaitingSliceBlocker {
+            get {
+                return ResourceManager.GetString("StateColumnResourceWaitingSliceBlocker", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Waiting: {0} must be started explicitly.
+        /// </summary>
+        public static string StateColumnResourceWaitingSliceBlockerExplicitStart {
+            get {
+                return ResourceManager.GetString("StateColumnResourceWaitingSliceBlockerExplicitStart", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Waiting: {0} must be started explicitly, via {1}.
+        /// </summary>
+        public static string StateColumnResourceWaitingSliceBlockerExplicitStartVia {
+            get {
+                return ResourceManager.GetString("StateColumnResourceWaitingSliceBlockerExplicitStartVia", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Waiting: {0} isn&apos;t in the selected slice.
+        /// </summary>
+        public static string StateColumnResourceWaitingSliceBlockerNotInSlice {
+            get {
+                return ResourceManager.GetString("StateColumnResourceWaitingSliceBlockerNotInSlice", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Waiting: {0} isn&apos;t in the selected slice, via {1}.
+        /// </summary>
+        public static string StateColumnResourceWaitingSliceBlockerNotInSliceVia {
+            get {
+                return ResourceManager.GetString("StateColumnResourceWaitingSliceBlockerNotInSliceVia", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Waiting: {0}, via {1}.
+        /// </summary>
+        public static string StateColumnResourceWaitingSliceBlockerVia {
+            get {
+                return ResourceManager.GetString("StateColumnResourceWaitingSliceBlockerVia", resourceCulture);
             }
         }
 

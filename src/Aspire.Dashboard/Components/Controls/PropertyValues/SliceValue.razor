@@ -1,0 +1,32 @@
+@if (Slices.Count == 0)
+{
+    <FluentHighlighter HighlightedText="@HighlightText" Text="@Value" />
+}
+else
+{
+    @for (var index = 0; index < Slices.Count; index++)
+    {
+        var group = Slices[index];
+        @if (index > 0)
+        {
+            <text>, </text>
+        }
+        @if (_textPrefix.Length > 0)
+        {
+            <FluentHighlighter HighlightedText="@HighlightText" Text="@_textPrefix" />
+        }
+        @if (DashboardClient.Slices is { } information)
+        {
+            var members = GetMembersText(information, group);
+            <span class="slice-value" tabindex="0" data-tooltip="@members" aria-description="@members"><FluentHighlighter HighlightedText="@HighlightText" Text="@group" /></span>
+        }
+        else
+        {
+            <FluentHighlighter HighlightedText="@HighlightText" Text="@group" />
+        }
+        @if (_textSuffix.Length > 0)
+        {
+            <FluentHighlighter HighlightedText="@HighlightText" Text="@_textSuffix" />
+        }
+    }
+}

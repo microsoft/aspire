@@ -17,9 +17,11 @@ public static class CommonMenuItems
         bool showHiddenResources,
         IEnumerable<ResourceViewModel> resources,
         ISessionStorage sessionStorage,
-        EventCallback<bool> refreshFunction)
+        EventCallback<bool> refreshFunction,
+        Func<ResourceViewModel, bool>? isAdditionallyHidden = null)
     {
-        var areResourcesHidden = resources.Any(r => r.IsResourceHidden(false));
+        var areResourcesHidden = resources.Any(r =>
+            r.IsResourceHidden(false) || isAdditionallyHidden?.Invoke(r) == true);
         if (!showHiddenResources)
         {
             menuItems.Add(new MenuButtonItem

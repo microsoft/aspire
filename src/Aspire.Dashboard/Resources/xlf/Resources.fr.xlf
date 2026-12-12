@@ -717,6 +717,36 @@
         <target state="translated">{0} de plus</target>
         <note />
       </trans-unit>
+      <trans-unit id="ResourceOverviewSliceBlockerExplicitStart">
+        <source>{0} must be started explicitly.</source>
+        <target state="new">{0} must be started explicitly.</target>
+        <note>{0} is the name of the resource blocking startup.</note>
+      </trans-unit>
+      <trans-unit id="ResourceOverviewSliceBlockerNotInSlice">
+        <source>{0} isn't in the selected slice.</source>
+        <target state="new">{0} isn't in the selected slice.</target>
+        <note>{0} is the name of the resource blocking startup.</note>
+      </trans-unit>
+      <trans-unit id="ResourceOverviewSliceBlockerPath">
+        <source>Dependency path</source>
+        <target state="new">Dependency path</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceOverviewSliceBlockerStartAction">
+        <source>Start {0}</source>
+        <target state="new">Start {0}</target>
+        <note>{0} is the name of the resource blocking startup.</note>
+      </trans-unit>
+      <trans-unit id="ResourceOverviewSliceBlockerTitle">
+        <source>Blocked by</source>
+        <target state="new">Blocked by</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceOverviewSliceBlockerUnknown">
+        <source>{0} is preventing this resource from starting.</source>
+        <target state="new">{0} is preventing this resource from starting.</target>
+        <note>{0} is the name of the resource blocking startup.</note>
+      </trans-unit>
       <trans-unit id="ResourceOverviewStatusTitle">
         <source>Status</source>
         <target state="translated">État</target>
@@ -761,6 +791,51 @@
         <source>{0} (persistent)</source>
         <target state="translated">{0} (persistant)</target>
         <note>{0} is the resource type, for example Container. Persistence describes the container lifetime, not durable data.</note>
+      </trans-unit>
+      <trans-unit id="ResourceSlicesEffectiveMembership">
+        <source>Slices</source>
+        <target state="new">Slices</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceSlicesExplicitStart">
+        <source>Explicit start</source>
+        <target state="new">Explicit start</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceSlicesHeader">
+        <source>Slices</source>
+        <target state="new">Slices</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceSlicesInheritedFrom">
+        <source>Inherited from</source>
+        <target state="new">Inherited from</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceSlicesNone">
+        <source>None</source>
+        <target state="new">None</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceSlicesNotInSelected">
+        <source>Not in slice</source>
+        <target state="new">Not in slice</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceSlicesSelected">
+        <source>Selected slice:</source>
+        <target state="new">Selected slice:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceSlicesUngrouped">
+        <source>Ungrouped</source>
+        <target state="new">Ungrouped</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceSlicesYes">
+        <source>Yes</source>
+        <target state="new">Yes</target>
+        <note />
       </trans-unit>
       <trans-unit id="ResourceTagsAdd">
         <source>Add tag</source>
