@@ -39,7 +39,7 @@ public sealed partial class ResourceOverview
             return resource.ResourceTypeDisplayName == resource.ResourceType;
         }
 
-        return s_statusCardPropertyNames.Contains(propertyName);
+        return s_statusCardPropertyNames.Contains(propertyName) || SliceDisplayHelpers.IsSliceProperty(propertyName);
     }
 
     private readonly List<DisplayedResourcePropertyViewModel> _properties = new();
@@ -104,15 +104,6 @@ public sealed partial class ResourceOverview
             }
 
             _properties.Add(new DisplayedResourcePropertyViewModel(displayedProperty, Loc, TimeProvider));
-        }
-
-        _properties.AddRange(SliceDisplayHelpers.GetProperties(resource.Slice, Loc)
-            .Select(property => new DisplayedResourcePropertyViewModel(property, Loc, TimeProvider)));
-
-        if (resource.Slice is { } slice)
-        {
-            _propertyValueComponents ??= [];
-            SliceValue.AddValueComponents(_propertyValueComponents, slice, showHiddenResources: false);
         }
 
         _propertiesMask.Apply(_properties);

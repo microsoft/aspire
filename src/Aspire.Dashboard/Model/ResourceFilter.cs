@@ -10,11 +10,15 @@ internal sealed class ResourceFilter
 {
     public string TextFilter { get; set; } = "";
     public bool ShowHiddenResources { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether resources left unstarted because they aren't in the selected slices are shown.
+    /// </summary>
+    public bool ShowResourcesNotInSlices { get; set; }
     public ConcurrentDictionary<string, bool> ResourceTypesToVisibility { get; } = new(StringComparers.ResourceName);
     public ConcurrentDictionary<string, bool> ResourceStatesToVisibility { get; } = new(StringComparers.ResourceState);
     public ConcurrentDictionary<string, bool> ResourceHealthStatusesToVisibility { get; } = new(StringComparer.Ordinal);
     public ConcurrentDictionary<string, bool> ResourceTagsToVisibility { get; } = new(StringComparer.OrdinalIgnoreCase);
-    public ConcurrentDictionary<string, bool> ResourceSlicesToVisibility { get; } = new(StringComparer.OrdinalIgnoreCase);
     public IReadOnlyDictionary<string, IReadOnlyList<string>> ResourceTagsByResource { get; set; } =
         new Dictionary<string, IReadOnlyList<string>>(StringComparers.ResourceName);
 
@@ -27,10 +31,9 @@ internal sealed class ResourceFilter
                && IsKeyValueTrue(resource.State ?? string.Empty, ResourceStatesToVisibility)
                && IsKeyValueTrue(resource.HealthStatus?.Humanize() ?? string.Empty, ResourceHealthStatusesToVisibility)
                && IsResourceTagVisible(resource)
-               && SliceInformationViewModel.IsVisible(resource, ResourceSlicesToVisibility)
                && (textFilter.Length == 0 || resource.MatchesFilter(textFilter))
                && !resource.IsResourceHidden(ShowHiddenResources)
-               && (ShowHiddenResources || includeExcludedFromSelection || !SliceInformationViewModel.IsExcludedFromSelection(resource));
+               && (ShowResourcesNotInSlices || includeExcludedFromSelection || !SliceInformationViewModel.IsExcludedFromSelection(resource));
     }
 
     private bool IsResourceTagVisible(ResourceViewModel resource)

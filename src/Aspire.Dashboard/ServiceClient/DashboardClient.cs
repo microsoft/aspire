@@ -653,7 +653,7 @@ internal sealed class DashboardClient : IDashboardClient
                     foreach (var resource in response.InitialData.Resources)
                     {
                         // Add to map.
-                        var viewModel = CreateResourceViewModel(resource);
+                        var viewModel = resource.ToViewModel(CalculateReplicaIndex(resource.DisplayName), _knownPropertyLookup, _logger);
                         viewModel.ConsoleLogsLoaded = resourcesWithLoadedConsoleLogs.Contains(resource.Name);
                         _resourceByName[resource.Name] = viewModel;
 
@@ -673,7 +673,7 @@ internal sealed class DashboardClient : IDashboardClient
                         if (change.KindCase == WatchResourcesChange.KindOneofCase.Upsert)
                         {
                             // Upsert (i.e. add or replace)
-                            var viewModel = CreateResourceViewModel(change.Upsert);
+                            var viewModel = change.Upsert.ToViewModel(CalculateReplicaIndex(change.Upsert.DisplayName), _knownPropertyLookup, _logger);
                             if (_resourceByName.TryGetValue(change.Upsert.Name, out var existingResource))
                             {
                                 viewModel.ConsoleLogsLoaded = existingResource.ConsoleLogsLoaded;
@@ -1380,19 +1380,12 @@ internal sealed class DashboardClient : IDashboardClient
             {
                 foreach (var data in initialData)
                 {
-                    _resourceByName[data.Name] = CreateResourceViewModel(data);
+                    _resourceByName[data.Name] = data.ToViewModel(CalculateReplicaIndex(data.DisplayName), _knownPropertyLookup, _logger);
                 }
             }
         }
 
         _initialDataReceivedTcs.TrySetResult();
-    }
-
-    private ResourceViewModel CreateResourceViewModel(Resource resource)
-    {
-        var viewModel = resource.ToViewModel(CalculateReplicaIndex(resource.DisplayName), _knownPropertyLookup, _logger);
-        Slices?.ApplyToResource(viewModel);
-        return viewModel;
     }
 
     private void UpdateApplicationInformation(ApplicationInformationResponse response)

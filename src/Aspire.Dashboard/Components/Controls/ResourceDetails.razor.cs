@@ -146,7 +146,9 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
             _displayedResourcePropertyViewModels.Clear();
             foreach (var property in _resource.Properties.Values)
             {
-                if (property.Name is KnownProperties.Resource.SliceBlockedBy or KnownProperties.Resource.SliceBlockedByReason or KnownProperties.Resource.SliceBlockedByPath)
+                // Slice properties are shown through ResourceSliceViewModel below, so they aren't listed twice.
+                if (property.Name is KnownProperties.Resource.SliceBlockedBy or KnownProperties.Resource.SliceBlockedByReason or KnownProperties.Resource.SliceBlockedByPath ||
+                    SliceDisplayHelpers.IsSliceProperty(property.Name))
                 {
                     continue;
                 }
@@ -247,20 +249,6 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
         if (_valueComponents is not null && Resource.Slice is { } slice)
         {
             SliceValue.AddValueComponents(_valueComponents, slice, ShowHiddenResources);
-        }
-
-        if (_valueComponents is not null && ResourceStateViewModel.GetSliceStateDescription(Resource) is { } description)
-        {
-            _valueComponents[StateDescriptionPropertyKey] = new ComponentMetadata
-            {
-                Type = typeof(SliceValue),
-                Parameters =
-                {
-                    ["Slices"] = new[] { description.Group },
-                    ["TextFormat"] = ColumnsLoc[description.ResourceName].Value,
-                    ["ShowHiddenResources"] = ShowHiddenResources
-                }
-            };
         }
 
         UpdateTelemetryProperties();
