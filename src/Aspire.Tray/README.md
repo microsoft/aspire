@@ -707,7 +707,9 @@ installed.
   `aspire stop --apphost <absolute path> --pid <pid> --started-at <Unix milliseconds> --format json --protocol-version 1 --non-interactive --nologo`.
   The CLI revalidates the process lifetime before connection-bound shutdown.
   There is no fallback to PID-only or project-wide stop. If process lifetime
-  cannot be discovered, the row remains visible but Stop is disabled.
+  cannot be discovered or multiple AppHosts share a process, the running paths
+  remain visible but Stop is disabled. Stop waits for the process to exit, which
+  a sibling AppHost can prevent.
 - Stop runs off the UI thread, with independent progress and errors per AppHost
   and a 60-second command timeout. Stopping one does not block stopping another;
   duplicate requests for the same instance are rejected. The discovery stream

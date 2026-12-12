@@ -149,6 +149,66 @@ public class TrayWatchStreamTests
             message => Assert.Empty(message.AppHosts!));
     }
 
+    [Fact]
+    public async Task AppHostsSharingAProcessStayListedWithoutALifetime()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var snapshots = Channel.CreateUnbounded<IReadOnlyList<IAppHostAuxiliaryBackchannel>>();
+        var monitor = new TestAuxiliaryBackchannelMonitor { WatchConnectionsHandler = token => snapshots.Reader.ReadAllAsync(token) };
+        var running = Connection("/project/tests.csproj", 20);
+        var joined = Connection("/project/tests.csproj", 20);
+        var otherPath = Connection("/project/other.csproj", 20);
+        snapshots.Writer.TryWrite([running]);
+        var messages = new List<TrayWatchMessage>();
+        var stream = CreateStream(monitor, new FakeTimeProvider(), new TestProcessIdentityProvider { GetStartTime = _ => 1000 });
+
+        var result = await stream.RunAsync((json, _) =>
+        {
+            messages.Add(Deserialize(json));
+            switch (messages.Count)
+            {
+                case 1:
+                    snapshots.Writer.TryWrite([running, joined, otherPath]);
+                    break;
+                case 2:
+                    snapshots.Writer.TryWrite([otherPath]);
+                    break;
+                default:
+                    cancellation.Cancel();
+                    break;
+            }
+            return Task.CompletedTask;
+        }, cancellation.Token).DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, result);
+        Assert.Collection(messages,
+            message =>
+            {
+                var host = Assert.Single(message.AppHosts!);
+                Assert.Equal("/project/tests.csproj", host.AppHostPath);
+                Assert.Equal(1000, host.ProcessStartTimeUnixMilliseconds);
+            },
+            message => Assert.Collection(message.AppHosts!,
+                host =>
+                {
+                    Assert.Equal("/project/other.csproj", host.AppHostPath);
+                    Assert.Equal(20, host.AppHostPid);
+                    Assert.Null(host.ProcessStartTimeUnixMilliseconds);
+                },
+                host =>
+                {
+                    Assert.Equal("/project/tests.csproj", host.AppHostPath);
+                    Assert.Equal(20, host.AppHostPid);
+                    Assert.Null(host.ProcessStartTimeUnixMilliseconds);
+                }),
+            message =>
+            {
+                var host = Assert.Single(message.AppHosts!);
+                Assert.Equal("/project/other.csproj", host.AppHostPath);
+                Assert.Equal(1000, host.ProcessStartTimeUnixMilliseconds);
+            });
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]

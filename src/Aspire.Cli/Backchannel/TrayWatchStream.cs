@@ -201,24 +201,33 @@ internal sealed class TrayWatchStream(
                     }
 
                     candidates = [];
-                    foreach (var connection in connections.Current)
-                    {
-                        if (connection.AppHostInfo is not { } info)
-                        {
-                            continue;
-                        }
-                        if (candidates.Count == TrayCliProtocol.MaximumAppHosts)
-                        {
-                            return Error("limit_exceeded");
-                        }
 
-                        var startedAt = processIdentityProvider.GetStartTimeUnixMilliseconds(info.ProcessId);
-                        candidates.Add((connection, new TrayAppHost
+                    // Tests can host several AppHosts in one process, each with its own socket.
+                    // Publish one row per path and PID so running paths never offer Start, which
+                    // would shut down existing instances. Omit the lifetime for shared PIDs to
+                    // disable Stop: it waits for the process to exit, not just one AppHost.
+                    var pathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+                    var processes = connections.Current
+                        .Where(connection => connection.AppHostInfo is not null)
+                        .GroupBy(connection => connection.AppHostInfo!.ProcessId);
+                    foreach (var process in processes)
+                    {
+                        var startedAt = process.Skip(1).Any() ? null : processIdentityProvider.GetStartTimeUnixMilliseconds(process.Key);
+                        foreach (var instance in process.GroupBy(connection => connection.AppHostInfo!.AppHostPath, pathComparer))
                         {
-                            AppHostPath = info.AppHostPath,
-                            AppHostPid = info.ProcessId,
-                            ProcessStartTimeUnixMilliseconds = startedAt is > 0 ? startedAt : null
-                        }));
+                            if (candidates.Count == TrayCliProtocol.MaximumAppHosts)
+                            {
+                                return Error("limit_exceeded");
+                            }
+
+                            var connection = instance.First();
+                            candidates.Add((connection, new TrayAppHost
+                            {
+                                AppHostPath = instance.Key,
+                                AppHostPid = process.Key,
+                                ProcessStartTimeUnixMilliseconds = startedAt is > 0 ? startedAt : null
+                            }));
+                        }
                     }
 
                     var currentConnections = new Dictionary<IAppHostAuxiliaryBackchannel, TrayAppHost>(ReferenceEqualityComparer.Instance);
