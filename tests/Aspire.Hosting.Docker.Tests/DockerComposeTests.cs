@@ -493,6 +493,9 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
     [InlineData("ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT", "", "browser-token")]
     [InlineData("ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT", "invalid", "browser-token")]
     [InlineData("ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT", "${SUPPRESS_TOKEN}", "token-unknown")]
+    [InlineData("Logging__Console__LogLevel__Default", "None", "token-unknown")]
+    [InlineData("Logging__LogLevel__Aspire.Dashboard.DashboardWebApplication", "Warning", "token-unknown")]
+    [InlineData("ASPNETCORE_Logging__Console__LogLevel__Default", "None", "token-unknown")]
     [InlineData("ASPIRE_DASHBOARD_CONFIG_FILE_PATH", "/config/dashboard.json", "unknown")]
     [InlineData("DASHBOARD__FRONTEND__AUTHMODE", "${AUTH_MODE}", "unknown")]
     public async Task DashboardLoginGuidanceMatchesAuthenticationMode(string? name, string? value, string expectedMode)

@@ -436,6 +436,18 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
         bool? tokenAvailableInLogs = loggingAvailable is false || suppressToken is true
             ? false
             : loggingAvailable is null || suppressToken is null ? null : true;
+        // The login URL is an Information message. Filters such as
+        // "Logging__Console__LogLevel__Default=None" can hide it independently of token suppression.
+        // https://learn.microsoft.com/aspnet/core/fundamentals/logging/#how-filtering-rules-are-applied
+        if (tokenAvailableInLogs is true && service.Environment.Keys
+            .Select(NormalizeKey)
+            .Any(key => (key.StartsWith("Logging:", StringComparison.OrdinalIgnoreCase) ||
+                key.StartsWith("DOTNET_Logging:", StringComparison.OrdinalIgnoreCase) ||
+                key.StartsWith("ASPNETCORE_Logging:", StringComparison.OrdinalIgnoreCase)) &&
+                key.Contains(":LogLevel:", StringComparison.OrdinalIgnoreCase)))
+        {
+            tokenAvailableInLogs = null;
+        }
 
         // GetBool falls back to the legacy key for invalid literals, but interpolated or duplicate
         // settings (for example "${ALLOW_ANONYMOUS}") cannot be resolved until Compose starts.
@@ -495,9 +507,9 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
             setting = matches is [var match] && !match.Value.Contains('$') ? match.Value : null;
             return matches.Count > 0;
         }
-
-        static string NormalizeKey(string key) => key.Replace("__", ":", StringComparison.Ordinal);
     }
+
+    private static string NormalizeKey(string key) => key.Replace("__", ":", StringComparison.Ordinal);
 
     // Accepts the same values as the dashboard's configuration GetBool: "true"/"false" or an integer.
     private static bool? ParseBool(string? value) => value switch
