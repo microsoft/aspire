@@ -22,6 +22,81 @@ public class LogEntriesTests
         logEntries.InsertSorted(logEntry);
     }
 
+    [Fact]
+    public void ContainsPause_TracksInsertedEvictedAndDroppedRows()
+    {
+        var entries = CreateLogEntries(maximumEntryCount: 2);
+        var start = new DateTime(2024, 8, 19, 6, 0, 0, DateTimeKind.Utc);
+        var pauseEntry = LogEntry.CreatePause("resource", start, start.AddSeconds(1));
+        var pause = pauseEntry.Pause!;
+        entries.InsertSorted(pauseEntry);
+        entries.InsertSorted(pauseEntry.Clone());
+        Assert.True(entries.ContainsPause(pause));
+
+        entries.InsertSorted(LogEntry.Create(start.AddSeconds(2), "first", isErrorMessage: false));
+        Assert.True(entries.ContainsPause(pause));
+        entries.InsertSorted(LogEntry.Create(start.AddSeconds(3), "second", isErrorMessage: false));
+        Assert.False(entries.ContainsPause(pause));
+        var hidden = LogEntry.Create(start, "hidden", isErrorMessage: false);
+        hidden.ResourcePrefix = "resource";
+        Assert.Same(pause, entries.FindPauseFilter(hidden));
+
+        var fullEntries = CreateLogEntries(maximumEntryCount: 2);
+        fullEntries.InsertSorted(LogEntry.Create(start.AddSeconds(2), "first", isErrorMessage: false));
+        fullEntries.InsertSorted(LogEntry.Create(start.AddSeconds(3), "second", isErrorMessage: false));
+        fullEntries.InsertSorted(pauseEntry.Clone());
+        Assert.False(fullEntries.ContainsPause(pause));
+        Assert.Equal(["first", "second"], fullEntries.GetEntries().Select(e => e.Content));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ContainsPause_ClearTracksRetainedActiveRows(bool keepActivePauseEntries)
+    {
+        var entries = CreateLogEntries();
+        var start = new DateTime(2024, 8, 19, 6, 0, 0, DateTimeKind.Utc);
+        var ended = LogEntry.CreatePause("resource", start, start.AddSeconds(1));
+        var active = LogEntry.CreatePause("resource", start.AddSeconds(2));
+        entries.InsertSorted(ended);
+        entries.InsertSorted(active);
+
+        entries.Clear(keepActivePauseEntries);
+
+        Assert.False(entries.ContainsPause(ended.Pause!));
+        Assert.Equal(keepActivePauseEntries, entries.ContainsPause(active.Pause!));
+    }
+
+    [Fact]
+    public void ContainsPause_TracksReplacedBuffers()
+    {
+        var entries = CreateLogEntries();
+        var source = CreateLogEntries();
+        var start = new DateTime(2024, 8, 19, 6, 0, 0, DateTimeKind.Utc);
+        var original = LogEntry.CreatePause("resource", start, start.AddSeconds(1));
+        var replacement = LogEntry.CreatePause("resource", start.AddSeconds(2));
+        entries.InsertSorted(original);
+        source.InsertSorted(replacement);
+
+        entries.ReplaceEntriesFrom(source);
+        Assert.False(entries.ContainsPause(original.Pause!));
+        Assert.True(entries.ContainsPause(replacement.Pause!));
+
+        entries.ReplaceEntries([], baseLineNumber: null, static _ => true);
+        Assert.False(entries.ContainsPause(replacement.Pause!));
+        var hidden = LogEntry.Create(start.AddSeconds(3), "hidden", isErrorMessage: false);
+        hidden.ResourcePrefix = "resource";
+        Assert.Same(replacement.Pause, entries.FindPauseFilter(hidden));
+
+        entries.ReplaceEntries([replacement.Clone()], baseLineNumber: null, static _ => true);
+        Assert.True(entries.ContainsPause(replacement.Pause!));
+        entries.ClearLogsRetainingPauses();
+        Assert.True(entries.ContainsPause(replacement.Pause!));
+        source.Clear(keepActivePauseEntries: false);
+        entries.ReplaceEntriesFrom(source);
+        Assert.False(entries.ContainsPause(replacement.Pause!));
+    }
+
     [Theory]
     [InlineData(int.MaxValue)]
     [InlineData(300)]

@@ -440,8 +440,8 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                                 subscription.History.InsertSortedRange(sourceEntriesToInsert);
                                 sourceEntriesToInsert.Clear();
 
-                                var sourceHasPause = subscription.History.GetEntries().Any(e => ReferenceEquals(e.Pause, filteredPause));
-                                var viewerHasPause = _logEntries.GetEntries().Any(e => ReferenceEquals(e.Pause, filteredPause));
+                                var sourceHasPause = subscription.History.ContainsPause(filteredPause);
+                                var viewerHasPause = _logEntries.ContainsPause(filteredPause);
                                 if (!sourceHasPause || !viewerHasPause)
                                 {
                                     // An evicted pause still filters replay; restore its row so hidden lines
