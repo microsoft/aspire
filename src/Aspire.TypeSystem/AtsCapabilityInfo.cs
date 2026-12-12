@@ -359,6 +359,12 @@ public sealed class AtsCapabilityInfo
     public AtsCapabilityKind CapabilityKind { get; init; }
 
     /// <summary>
+    /// Gets whether a property getter has a setter usable after initialization, even if the setter is not exported.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsPropertyMutable { get; init; }
+
+    /// <summary>
     /// Gets or sets the source location where this capability is defined.
     /// </summary>
     /// <remarks>

@@ -39,6 +39,49 @@ public class AtsPythonCodeGeneratorTests
     }
 
     [Fact]
+    [RequiresTools(["python3"])]
+    [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
+    public Task GeneratedSliceHandle_ReflectsMetadataChangesOnUnix()
+        => GeneratedSliceHandle_ReflectsMetadataChanges("python3");
+
+    [Fact]
+    [RequiresTools(["python"])]
+    [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
+    public Task GeneratedSliceHandle_ReflectsMetadataChangesOnWindows()
+        => GeneratedSliceHandle_ReflectsMetadataChanges("python");
+
+    private Task GeneratedSliceHandle_ReflectsMetadataChanges(string pythonExecutable)
+    {
+        var files = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies());
+        return ExecuteGeneratedPythonAsync(pythonExecutable, files["aspire_app.py"],
+            """
+            import aspire_app
+
+            client = aspire_app.AspireClient("unused")
+            state = {"tags": []}
+
+            def invoke_capability(capability_id, args):
+                if capability_id == "Aspire.Hosting.ApplicationModel/SliceHandle.tags":
+                    return state["tags"]
+                assert capability_id == "Aspire.Hosting.ApplicationModel/SliceHandle.withTags"
+                state["tags"] = args["tags"]
+                return slice_handle
+
+            client.invoke_capability = invoke_capability
+            slice_handle = aspire_app.SliceHandle(
+                aspire_app.Handle({
+                    "$handle": "slice",
+                    "$type": "Aspire.Hosting/Aspire.Hosting.ApplicationModel.SliceHandle"
+                }),
+                client
+            )
+            assert slice_handle.tags == []
+            slice_handle.with_tags(["backend"])
+            assert slice_handle.tags == ["backend"]
+            """);
+    }
+
+    [Fact]
     public async Task GenerateDistributedApplication_WithTestTypes_GeneratesCorrectOutput()
     {
         // Arrange

@@ -30,6 +30,8 @@ resources, and can declare a slice that has no members yet. `WithSlices` adds
 membership without replacing existing memberships. Names and tags are case-insensitive.
 TypeScript, Python, Go, Java, and Rust AppHosts can also declare slices, set their
 metadata, and attach handles to resources using their generated bindings.
+In Rust, pass `slice.clone()` in the vector to `with_slices` if you need to reuse
+the handle on another resource.
 
 Configuration selects a slice; it doesn't define one. For example, put this
 default in the AppHost's `appsettings.json`:

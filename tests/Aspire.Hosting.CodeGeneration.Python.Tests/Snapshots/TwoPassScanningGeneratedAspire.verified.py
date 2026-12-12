@@ -7334,14 +7334,6 @@ class SliceHandle:
         )
         return typing.cast(str | None, result)
 
-    @display_name.setter
-    def display_name(self, value: str | None) -> None:
-        """Sets the DisplayName property"""
-        self._client.invoke_capability(
-            'Aspire.Hosting.ApplicationModel/SliceHandle.setDisplayName',
-            {'context': self._handle, 'value': value}
-        )
-
     @_uncached_property
     def description(self) -> str | None:
         """Gets the description."""
@@ -7351,14 +7343,6 @@ class SliceHandle:
         )
         return typing.cast(str | None, result)
 
-    @description.setter
-    def description(self, value: str | None) -> None:
-        """Sets the Description property"""
-        self._client.invoke_capability(
-            'Aspire.Hosting.ApplicationModel/SliceHandle.setDescription',
-            {'context': self._handle, 'value': value}
-        )
-
     @_uncached_property
     def tags(self) -> typing.Iterable[str]:
         """Gets the tags associated with the slice."""
@@ -7367,14 +7351,6 @@ class SliceHandle:
             {'context': self._handle}
         )
         return typing.cast(typing.Iterable[str], result)
-
-    @tags.setter
-    def tags(self, value: typing.Iterable[str]) -> None:
-        """Sets the Tags property"""
-        self._client.invoke_capability(
-            'Aspire.Hosting.ApplicationModel/SliceHandle.setTags',
-            {'context': self._handle, 'value': value}
-        )
 
     def with_display_name(self, display_name: str) -> SliceHandle:
         """Sets the display name."""

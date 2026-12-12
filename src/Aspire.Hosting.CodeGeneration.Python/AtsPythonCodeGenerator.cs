@@ -1311,7 +1311,7 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
                 return;
             }
             var returnType = MapTypeRefToPython(getter.ReturnType);
-            var propertyType = setter != null ? "@_uncached_property" : "@_cached_property";
+            var propertyType = setter != null || getter.IsPropertyMutable ? "@_uncached_property" : "@_cached_property";
             if (!string.IsNullOrEmpty(getter.Description))
             {
                 sb.AppendLine(CultureInfo.InvariantCulture, $"    {propertyType}");

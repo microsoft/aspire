@@ -110,8 +110,8 @@ public class AtsRustCodeGeneratorTests
                 """, timeout.Token);
             await File.WriteAllTextAsync(Path.Combine(directory.FullName, "terminal.rs"), """
                 use terminal_callback_probe::{
-                    ref_expr, CertificateTrustExecutionConfigurationContext, ExecutableResource,
-                    ReferenceExpression, TerminalOptions,
+                    ref_expr, CertificateTrustExecutionConfigurationContext, ContainerResource,
+                    ExecutableResource, ReferenceExpression, SliceHandle, TerminalOptions,
                 };
                 use serde_json::json;
 
@@ -123,6 +123,24 @@ public class AtsRustCodeGeneratorTests
                         options.columns = 200.0;
                         json!({"p0": options.to_map()})
                     });
+                }
+
+                #[test]
+                fn slice_configuration_compiles() {
+                    fn configure(
+                        slice: SliceHandle,
+                        container: &ContainerResource,
+                        executable: &ExecutableResource,
+                    ) -> Result<(), Box<dyn std::error::Error>> {
+                        container.with_slices(vec![slice.clone()])?
+                            .with_environment("REGION", json!("west"))?
+                            .with_entrypoint("server")?;
+                        executable.with_slices(vec![slice])?
+                            .with_working_directory("/app")?;
+                        Ok(())
+                    }
+
+                    let _ = configure;
                 }
 
                 #[test]
