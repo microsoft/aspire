@@ -3096,19 +3096,24 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     }
 
     [Theory]
-    [InlineData(false, false, false)]
-    [InlineData(false, true, false)]
-    [InlineData(true, false, false)]
-    [InlineData(true, true, false)]
-    [InlineData(false, true, true)]
-    public async Task RunAsync_SliceBuildsInCliAndKeepsExtensionLaunch(bool singleFile, bool supportsSlices, bool extensionSupportsCliBuild)
+    [InlineData(false, false, false, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, true, true, false)]
+    [InlineData(false, true, true, true)]
+    [InlineData(false, true, true, false)]
+    [InlineData(true, true, true, true)]
+    public async Task RunAsync_SliceBuildsInCliAndDelegatesOnlyToCompatibleExtension(
+        bool singleFile, bool supportsSlices, bool extensionSupportsCliBuild, bool extensionSupportsSliceEnvironment)
     {
         var appHostFile = singleFile ? CreateSingleFileAppHost() : CreateProjectAppHost();
         var output = Path.Combine(_workspace.WorkspaceRoot.FullName, "slice-capable-output", "AppHost.dll");
         var extension = new TestExtensionBackchannel
         {
             HasCapabilityAsyncCallback = (capability, _) => Task.FromResult(
-                capability == KnownCapabilities.Project || extensionSupportsCliBuild && capability == KnownCapabilities.BuildDotnetUsingCli)
+                capability == KnownCapabilities.Project ||
+                extensionSupportsCliBuild && capability == KnownCapabilities.BuildDotnetUsingCli ||
+                extensionSupportsSliceEnvironment && capability == KnownCapabilities.AppHostSliceEnvironment)
         };
         var builds = 0;
         var launches = 0;
@@ -3124,10 +3129,14 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) =>
                 (0, CreateAppHostInfoJson(runCommand: singleFile ? null : "dotnet", targetPath: output,
                     runArguments: singleFile ? null : $"exec \"{output}\"")),
-            RunAsyncCallback = (_, _, noBuild, _, _, _, _, options, _) =>
+            RunAsyncCallback = (_, _, noBuild, _, _, env, _, options, _) =>
             {
                 Assert.True(noBuild);
-                Assert.False(options.DisableExtensionLaunch);
+                Assert.Equal(!extensionSupportsSliceEnvironment, options.DisableExtensionLaunch);
+                Assert.Equal("catalog", env!["Aspire__CliSlice"]);
+                Assert.Empty(env["Aspire__CliSliceTag"]);
+                Assert.Equal("catalog", options.SdkRunEnvironmentOverrides!["Aspire__CliSlice"]);
+                Assert.Empty(options.SdkRunEnvironmentOverrides["Aspire__CliSliceTag"]);
                 launches++;
                 return Task.FromResult(0);
             }

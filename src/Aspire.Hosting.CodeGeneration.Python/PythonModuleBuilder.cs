@@ -1905,15 +1905,37 @@ internal sealed class PythonModuleBuilder
             return isinstance(arg, expected_type)
 
 
-        def _validate_tuple_types(args: typing.Any, arg_types: tuple[typing.Any, ...]) -> bool:
-            if not isinstance(args, tuple):
+        def _select_constructor_option(value: typing.Any, option_types: tuple[typing.Any, ...]) -> int | None:
+            # Prefer a definite match over one that would require advancing an iterator.
+            deferred = None
+            for index, expected_type in enumerate(option_types):
+                match = (
+                    _validate_tuple_types(value, expected_type, probe=True) if isinstance(expected_type, tuple)
+                    else _validate_type(value, expected_type, probe=True)
+                )
+                if match is True:
+                    return index
+                if match is None and deferred is None:
+                    deferred = index
+            return deferred
+
+
+        def _normalize_constructor_argument(value: typing.Any, expected_type: typing.Any) -> typing.Any:
+            if value is None:
+                return None
+            normalized = _normalize_argument(value, expected_type)
+            if _validate_type(normalized, expected_type, probe=True) is False:
+                raise TypeError(f"Invalid constructor argument. Expected: {expected_type}")
+            return normalized
+
+
+        def _validate_tuple_types(args: typing.Any, arg_types: tuple[typing.Any, ...], *, probe: bool = False) -> bool | None:
+            if not isinstance(args, tuple) or len(args) != len(arg_types):
                 return False
-            if len(args) != len(arg_types):
-                return False
-            for arg, expected_type in zip(args, arg_types):
-                if not _validate_type(arg, expected_type):
-                    return False
-            return True
+            return _combine_type_matches(
+                (_validate_type(arg, expected_type, probe=probe) for arg, expected_type in zip(args, arg_types)),
+                require_all=True
+            )
 
 
         def _typed_dict_fields(arg_types: typing.Any) -> typing.Iterator[tuple[str, typing.Any, bool]]:
