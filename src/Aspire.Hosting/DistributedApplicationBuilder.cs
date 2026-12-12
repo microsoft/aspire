@@ -868,9 +868,6 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
 
             // Pipeline options (valid for aspire do based commands)
             { "--step", "Pipeline:Step" },
-            { "--slice", "Pipeline:Slice" },
-            { "--slice-tag", "Pipeline:SliceTag" },
-            { "--allow-dependency-changes", "Pipeline:AllowDependencyChanges" },
             { "--list-steps", "Pipeline:ListSteps" },
             { "--output-path", "Pipeline:OutputPath" },
             { "--log-level", "Pipeline:LogLevel" },
@@ -890,6 +887,7 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
         };
 
         _innerBuilder.Configuration.AddCommandLine(options.Args ?? [], switchMappings);
+        _innerBuilder.Services.AddSingleton(SliceDeploymentInvocation.Parse(options.Args ?? []));
 
         // Configure PipelineOptions from the Pipeline section
         _innerBuilder.Services.Configure<PipelineOptions>(_innerBuilder.Configuration.GetSection("Pipeline"));

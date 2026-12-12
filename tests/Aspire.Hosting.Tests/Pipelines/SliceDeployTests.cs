@@ -7,6 +7,7 @@
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Testing;
 using Aspire.Hosting.Utils;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -23,6 +24,8 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper, step: "inspect");
         builder.Services.AddSingleton<IPipelineActivityReporter>(new TestPipelineActivityReporter(outputHelper));
         builder.Configuration["Aspire:Slice"] = runDefault;
+        using var settings = new MemoryStream("""{"Pipeline":{"Slice":"catalog","SliceTag":"smoke","AllowDependencyChanges":true}}"""u8.ToArray());
+        builder.Configuration.AddJsonStream(settings);
         builder.AddSlice("catalog");
         using var app = builder.Build();
         var pipeline = new DistributedApplicationPipeline();
@@ -35,6 +38,75 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         await pipeline.ExecuteAsync(CreateContext(app));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EnvironmentConfigurationDoesNotSelectOrAuthorizeASlice(bool explicitSelection)
+    {
+        using var builder = explicitSelection
+            ? CreateScopedBuilder()
+            : TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper, step: "inspect");
+        if (!explicitSelection)
+        {
+            builder.Services.AddSingleton<IPipelineActivityReporter>(new TestPipelineActivityReporter(outputHelper));
+        }
+        var prefix = $"AspireTest_{Guid.NewGuid():N}_";
+        Environment.SetEnvironmentVariable($"{prefix}Pipeline__Slice", "unexpected");
+        Environment.SetEnvironmentVariable($"{prefix}Pipeline__AllowDependencyChanges", "true");
+        try
+        {
+            builder.Configuration.AddEnvironmentVariables(prefix);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable($"{prefix}Pipeline__Slice", null);
+            Environment.SetEnvironmentVariable($"{prefix}Pipeline__AllowDependencyChanges", null);
+        }
+
+        var resource = builder.AddContainer("selected", "image").WithSlices(builder.AddSlice("catalog")).Resource;
+        using var app = builder.Build();
+        var pipeline = new DistributedApplicationPipeline();
+        var executed = false;
+        pipeline.AddStep(new PipelineStep
+        {
+            Name = "inspect",
+            Resource = resource,
+            Action = context =>
+            {
+                executed = true;
+                var selection = context.PipelineContext.SliceSelection;
+                if (explicitSelection)
+                {
+                    Assert.NotNull(selection);
+                    Assert.Equal("slice 'catalog'", selection.Description);
+                    Assert.False(selection.AllowDependencyChanges);
+                }
+                else
+                {
+                    Assert.Null(selection);
+                }
+                return Task.CompletedTask;
+            }
+        });
+
+        await pipeline.ExecuteAsync(CreateContext(app));
+
+        Assert.True(executed);
+    }
+
+    [Fact]
+    public async Task ScopedStepWithoutExplicitSelectorDoesNotFallBackToFullDeploy()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper, "--operation", "publish", "--step", "deploy-slice");
+        builder.Configuration["Pipeline:Slice"] = "catalog";
+        using var app = builder.Build();
+
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() =>
+            new DistributedApplicationPipeline().ExecuteAsync(CreateContext(app)));
+
+        Assert.Equal("A scoped deployment requires --slice or --slice-tag.", exception.Message);
+    }
+
     [Fact]
     public void UnknownSliceUsesTheRunDiagnostic()
     {
@@ -44,7 +116,7 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
 
         var exception = Assert.Throws<DistributedApplicationException>(() =>
-            DistributedApplicationPipeline.ResolveSliceSelection(model, new() { Slice = "unknown" }));
+            DistributedApplicationPipeline.ResolveSliceSelection(model, SliceDeploymentInvocation.Parse(["--slice", "unknown"])));
 
         Assert.Equal("Slice 'unknown' is invalid. Select one of: catalog.", exception.Message);
     }
@@ -61,7 +133,7 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         using var app = builder.Build();
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
 
-        var selection = DistributedApplicationPipeline.ResolveSliceSelection(model, new() { Slice = "catalog", AllowDependencyChanges = true });
+        var selection = DistributedApplicationPipeline.ResolveSliceSelection(model, SliceDeploymentInvocation.Parse(["--slice", "catalog", "--allow-dependency-changes", "true"]));
 
         Assert.NotNull(selection);
         Assert.Equal("slice 'catalog'", selection.Description);
@@ -103,10 +175,10 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("destroy", false, "A slice can only be selected for the 'deploy' pipeline step.")]
-    [InlineData("publish", false, "A slice can only be selected for the 'deploy' pipeline step.")]
-    [InlineData("deploy", true, "A scoped deployment cannot use --clear-cache.")]
-    [InlineData("deploy", false, "Slice 'catalog' has no deployable resources.")]
+    [InlineData("destroy", false, "A slice can only be selected for the 'deploy-slice' pipeline step.")]
+    [InlineData("publish", false, "A slice can only be selected for the 'deploy-slice' pipeline step.")]
+    [InlineData("deploy-slice", true, "A scoped deployment cannot use --clear-cache.")]
+    [InlineData("deploy-slice", false, "Slice 'catalog' has no deployable resources.")]
     public async Task ScopedDeployRejectsUnsupportedOptionsOrAnEmptySelection(string step, bool clearCache, string message)
     {
         using var builder = CreateScopedBuilder(step);
@@ -156,8 +228,7 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
     [InlineData(true)]
     public async Task ScopedDeployNeverRedeploysOutOfSliceCompute(bool useDeploymentTarget)
     {
-        using var builder = CreateScopedBuilder();
-        builder.Configuration["Pipeline:AllowDependencyChanges"] = "true";
+        using var builder = CreateScopedBuilder(allowChanges: true);
         var selected = builder.AddContainer("selected", "image").WithSlices(builder.AddSlice("catalog")).Resource;
         var other = builder.AddContainer("other", "image").Resource;
         var target = new ContainerResource("other-target");
@@ -253,10 +324,10 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         return resource;
     }
 
-    private IDistributedApplicationTestingBuilder CreateScopedBuilder(string step = "deploy")
+    private IDistributedApplicationTestingBuilder CreateScopedBuilder(string step = "deploy-slice", bool allowChanges = false)
     {
-        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper, step: step);
-        builder.Configuration["Pipeline:Slice"] = "catalog";
+        var builder = TestDistributedApplicationBuilder.Create(outputHelper, "--operation", "publish", "--step", step,
+            "--slice", "catalog", "--allow-dependency-changes", allowChanges.ToString());
         builder.Services.AddSingleton<IPipelineActivityReporter>(new TestPipelineActivityReporter(outputHelper));
         return builder;
     }

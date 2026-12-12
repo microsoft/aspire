@@ -52,6 +52,11 @@
         <target state="new">A scoped deployment cannot use --list-steps.</target>
         <note />
       </trans-unit>
+      <trans-unit id="SliceCannotOverrideStep">
+        <source>The pipeline step cannot be overridden during a scoped deployment.</source>
+        <target state="new">The pipeline step cannot be overridden during a scoped deployment.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="SliceDeploymentRequiresSupportedAppHost">
         <source>This AppHost does not support scoped deployment. Update the AppHost's Aspire Hosting packages before using --slice or --slice-tag.</source>
         <target state="new">This AppHost does not support scoped deployment. Update the AppHost's Aspire Hosting packages before using --slice or --slice-tag.</target>

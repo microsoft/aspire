@@ -11,7 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <AssemblyMetadata Include="Aspire.Hosting.Slices" Value="2" />
+    <AssemblyMetadata Include="Aspire.Hosting.Slices" Value="3" />
     <None Include="buildTransitive\Aspire.Hosting.targets" Pack="true" PackagePath="buildTransitive\$(DefaultTargetFramework)" />
     <None Include="buildTransitive\Aspire.Hosting.Hex1b.targets" Pack="true" PackagePath="buildTransitive\$(DefaultTargetFramework)" />
   </ItemGroup>

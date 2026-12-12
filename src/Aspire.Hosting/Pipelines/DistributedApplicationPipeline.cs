@@ -546,14 +546,14 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
         await ExecuteStepsAsTaskDag(stepsToExecute, stepsByName, context).ConfigureAwait(false);
     }
 
-    internal static PipelineSliceSelection? ResolveSliceSelection(DistributedApplicationModel model, PipelineOptions? options)
+    internal static PipelineSliceSelection? ResolveSliceSelection(DistributedApplicationModel model, SliceDeploymentInvocation? invocation)
     {
-        if (options is null || (options.Slice is null && options.SliceTag is null))
+        if (invocation is null || (invocation.Slice is null && invocation.SliceTag is null))
         {
             return null;
         }
 
-        var selection = SliceMembership.ResolveMembership(model, options.Slice, options.SliceTag);
+        var selection = SliceMembership.ResolveMembership(model, invocation.Slice, invocation.SliceTag);
         var resources = new HashSet<IResource>(selection.Members, ReferenceEqualityComparer.Instance);
         foreach (var member in selection.Members)
         {
@@ -564,7 +564,7 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
         }
 
         var description = selection.Name is not null ? $"slice '{selection.Name}'" : $"slice tag '{selection.Tag}'";
-        return new PipelineSliceSelection(description, resources, options.AllowDependencyChanges);
+        return new PipelineSliceSelection(description, resources, invocation.AllowDependencyChanges);
     }
 
     /// <summary>
@@ -689,12 +689,13 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
         var stepName = pipelineOptions?.Step;
         var allStepsByName = allSteps.ToDictionary(s => s.Name, StringComparer.Ordinal);
 
-        context.SliceSelection = ResolveSliceSelection(context.Model, pipelineOptions);
+        var invocation = context.Services.GetService<SliceDeploymentInvocation>();
+        context.SliceSelection = ResolveSliceSelection(context.Model, invocation);
         if (context.SliceSelection is { } slice)
         {
-            if (stepName != WellKnownPipelineSteps.Deploy)
+            if (invocation?.Step != SliceDeploymentInvocation.StepName)
             {
-                throw new DistributedApplicationException("A slice can only be selected for the 'deploy' pipeline step.");
+                throw new DistributedApplicationException("A slice can only be selected for the 'deploy-slice' pipeline step.");
             }
 
             if (pipelineOptions?.ClearCache == true)
@@ -705,6 +706,12 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
             var scopedSteps = FilterSliceSteps(allSteps, allStepsByName, context.Model, slice);
             context.Logger.LogInformation("Deploying {Slice} with pipeline steps: {Steps}", slice.Description, string.Join(", ", scopedSteps.Select(step => step.Name)));
             return (scopedSteps, scopedSteps.ToDictionary(step => step.Name, StringComparer.Ordinal));
+        }
+
+        if (invocation?.Step == SliceDeploymentInvocation.StepName || stepName == SliceDeploymentInvocation.StepName ||
+            invocation?.AllowDependencyChanges == true)
+        {
+            throw new DistributedApplicationException("A scoped deployment requires --slice or --slice-tag.");
         }
 
         if (allSteps.Count == 0)

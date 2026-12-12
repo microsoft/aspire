@@ -15,7 +15,7 @@ internal static class AppHostSliceCapability
     internal const string HostingAssemblyName = "Aspire.Hosting";
     internal const string HostingFileName = HostingAssemblyName + ".dll";
     internal const int RunVersion = 1;
-    internal const int DeployVersion = 2;
+    internal const int DeployVersion = 3;
 
     internal static AppHostIncompatibleException CreateDeploymentNotSupportedException() =>
         new(DeployCommandStrings.SliceDeploymentRequiresSupportedAppHost, "Aspire.Hosting.Slices");

@@ -31,7 +31,7 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var target = Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.dll");
-        WriteHostingAssembly(Path.Combine(workspace.WorkspaceRoot.FullName, AppHostSliceCapability.HostingFileName), "2");
+        WriteHostingAssembly(Path.Combine(workspace.WorkspaceRoot.FullName, AppHostSliceCapability.HostingFileName), "3");
         string[]? forwarded = null;
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
@@ -56,8 +56,8 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.Equal(allowChanges
-            ? ["--operation", "publish", "--step", "deploy", selector, value, "--allow-dependency-changes", "true"]
-            : ["--operation", "publish", "--step", "deploy", selector, value], forwarded);
+            ? ["--operation", "publish", "--step", "deploy-slice", selector, value, "--allow-dependency-changes", "true"]
+            : ["--operation", "publish", "--step", "deploy-slice", selector, value], forwarded);
     }
 
     [Theory]
@@ -91,12 +91,14 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
         Assert.NotEqual(CliExitCodes.Success, exitCode);
     }
 
-    [Fact]
-    public async Task ScopedDeployNeverLaunchesAnAppHostWithOnlyRunSliceSupport()
+    [Theory]
+    [InlineData("1")]
+    [InlineData("2")]
+    public async Task ScopedDeployNeverLaunchesAnAppHostWithoutTheRuntimeProtocol(string version)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var assemblyPath = Path.Combine(workspace.WorkspaceRoot.FullName, AppHostSliceCapability.HostingFileName);
-        WriteHostingAssembly(assemblyPath, "1");
+        WriteHostingAssembly(assemblyPath, version);
         Assert.True(AppHostSliceCapability.IsSupported(assemblyPath, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, AppHostSliceCapability.RunVersion));
         var launched = false;
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>

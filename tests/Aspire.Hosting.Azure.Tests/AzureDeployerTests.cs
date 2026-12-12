@@ -45,9 +45,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
     [InlineData(false, false, true)]
     public async Task ScopedDeployOnlyProvisionsBicepDependenciesWhenAllowed(bool cacheHit, bool allowChanges, bool includeDependency)
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper, step: WellKnownPipelineSteps.Deploy);
-        builder.Configuration["Pipeline:Slice"] = "catalog";
-        builder.Configuration["Pipeline:AllowDependencyChanges"] = allowChanges.ToString();
+        using var builder = CreateScopedBuilder(allowChanges);
+        builder.Configuration["Pipeline:AllowDependencyChanges"] = "true";
         var reporter = new TestPipelineActivityReporter(testOutputHelper);
         var provisioner = new NoOpBicepProvisioner { CanReuse = resource => cacheHit && resource.Name == "dependency" };
         ConfigureTestServices(builder, activityReporter: reporter, bicepProvisioner: provisioner, deploymentStateManager: CreateSavedAzureDeployment());
@@ -90,8 +89,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
     [InlineData(true)]
     public async Task StrictScopedDeployDoesNotCreateAMissingResourceGroup(bool hasSavedDeployment)
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper, step: WellKnownPipelineSteps.Deploy);
-        builder.Configuration["Pipeline:Slice"] = "catalog";
+        using var builder = CreateScopedBuilder();
         var state = hasSavedDeployment ? CreateSavedAzureDeployment() : new InMemoryDeploymentStateManager();
         var subscription = new TestSubscriptionResource(deploymentOutputs: [], resourceGroup: null, subscriptionId: TestSubscriptionId, resourceGroupLookupReturnsNotFound: true);
         var reporter = new TestPipelineActivityReporter(testOutputHelper);
@@ -114,9 +112,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
     [Fact]
     public async Task ScopedContainerAppsDeployDoesNotBuildOrDeployUnselectedApps()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper, step: WellKnownPipelineSteps.Deploy);
-        builder.Configuration["Pipeline:Slice"] = "catalog";
-        builder.Configuration["Pipeline:AllowDependencyChanges"] = "true";
+        using var builder = CreateScopedBuilder(allowChanges: true);
         var reporter = new TestPipelineActivityReporter(testOutputHelper);
         ConfigureTestServices(builder, activityReporter: reporter, armClientProvider: new TestArmClientProvider(CreateExpressDeploymentOutputs));
         builder.AddAzureContainerAppEnvironment("env").AsExpress();
@@ -134,6 +130,10 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         Assert.All(reporter.CreatedSteps, step => Assert.DoesNotContain("other", step, StringComparison.Ordinal));
         Assert.Empty(other.Resource.Annotations.OfType<ContainerImagePushOptionsCallbackAnnotation>());
     }
+
+    private IDistributedApplicationTestingBuilder CreateScopedBuilder(bool allowChanges = false) =>
+        TestDistributedApplicationBuilder.Create(testOutputHelper, "--operation", "publish", "--step", "deploy-slice",
+            "--slice", "catalog", "--allow-dependency-changes", allowChanges.ToString());
 
     [Theory]
     [InlineData("provision-azure-bicep-resources", false)]

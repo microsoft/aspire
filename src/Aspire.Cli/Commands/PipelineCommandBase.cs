@@ -183,6 +183,15 @@ internal abstract class PipelineCommandBase : BaseCommand
         {
             return CommandResult.Failure(CliExitCodes.InvalidCommand, DeployCommandStrings.SliceOptionsRequireDeploy);
         }
+        if (RequiresSliceDeployment(parseResult) && unmatchedTokens.Any(static token =>
+        {
+            var key = token.Split('=', 2)[0].TrimStart('-', '/');
+            return key.Equals("step", StringComparison.OrdinalIgnoreCase) || key.Equals("Pipeline:Step", StringComparison.OrdinalIgnoreCase);
+        }))
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, DeployCommandStrings.SliceCannotOverrideStep);
+        }
+
         var targetStep = GetTargetStepName(parseResult);
         var outputFormat = OutputFormat.Table;
         if (listSteps && !TryResolveListStepsInvocation(parseResult, out outputFormat, out targetStep, out unmatchedTokens))

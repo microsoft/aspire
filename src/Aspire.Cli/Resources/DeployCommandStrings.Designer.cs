@@ -151,6 +151,15 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The pipeline step cannot be overridden during a scoped deployment..
+        /// </summary>
+        internal static string SliceCannotOverrideStep {
+            get {
+                return ResourceManager.GetString("SliceCannotOverrideStep", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to This AppHost does not support scoped deployment. Update the AppHost's Aspire Hosting packages before using --slice or --slice-tag..
         /// </summary>
         internal static string SliceDeploymentRequiresSupportedAppHost {

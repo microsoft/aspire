@@ -147,6 +147,9 @@
   <data name="SliceCannotListSteps" xml:space="preserve">
     <value>A scoped deployment cannot use --list-steps.</value>
   </data>
+  <data name="SliceCannotOverrideStep" xml:space="preserve">
+    <value>The pipeline step cannot be overridden during a scoped deployment.</value>
+  </data>
   <data name="SliceDeploymentRequiresSupportedAppHost" xml:space="preserve">
     <value>This AppHost does not support scoped deployment. Update the AppHost's Aspire Hosting packages before using --slice or --slice-tag.</value>
   </data>

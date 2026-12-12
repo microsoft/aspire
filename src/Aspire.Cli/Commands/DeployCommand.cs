@@ -67,7 +67,9 @@ internal sealed class DeployCommand : PipelineCommandBase
 
     protected override Task<string[]> GetRunArgumentsAsync(string? fullyQualifiedOutputPath, string[] unmatchedTokens, string? targetStep, ParseResult parseResult, CancellationToken cancellationToken)
     {
-        var baseArgs = new List<string> { "--operation", "publish", "--step", "deploy" };
+        // The launched AppHost can differ from the artifact inspected by the capability check.
+        // An older host must see an unknown step, not a request for a full deployment.
+        var baseArgs = new List<string> { "--operation", "publish", "--step", RequiresSliceDeployment(parseResult) ? "deploy-slice" : "deploy" };
 
         if (fullyQualifiedOutputPath != null)
         {
