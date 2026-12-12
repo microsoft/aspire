@@ -128,6 +128,10 @@ public sealed class AzureEnvironmentResource : Resource
                     }
                     else
                     {
+                        if (ctx.PipelineContext.SliceSelection is not null)
+                        {
+                            await RequireExistingDeploymentProvider(provisioningContextProvider).ValidateSavedScopeAsync(ctx.CancellationToken).ConfigureAwait(false);
+                        }
                         provisioningContext = await provisioningContextProvider.CreateProvisioningContextAsync(ctx.CancellationToken).ConfigureAwait(false);
                     }
                     ProvisioningContextTask.TrySetResult(provisioningContext);
@@ -212,11 +216,20 @@ public sealed class AzureEnvironmentResource : Resource
         // Tenant selection must finish before acquiring the deployment's tokens: changing
         // TenantId recreates the default credential and can select a different CLI account.
         var provisioningContextProvider = context.Services.GetRequiredService<IProvisioningContextProvider>();
-        if (context.PipelineContext.SliceSelection is { AllowDependencyChanges: false })
+        if (context.PipelineContext.SliceSelection is { } slice)
         {
-            await RequireExistingDeploymentProvider(provisioningContextProvider).UseExistingDeploymentAsync(context.CancellationToken).ConfigureAwait(false);
+            var provider = RequireExistingDeploymentProvider(provisioningContextProvider);
+            if (slice.AllowDependencyChanges)
+            {
+                await provider.ValidateSavedScopeAsync(context.CancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await provider.UseExistingDeploymentAsync(context.CancellationToken).ConfigureAwait(false);
+            }
         }
-        else if (provisioningContextProvider is PublishModeProvisioningContextProvider publishProvider)
+        if (context.PipelineContext.SliceSelection is not { AllowDependencyChanges: false } &&
+            provisioningContextProvider is PublishModeProvisioningContextProvider publishProvider)
         {
             await publishProvider.RetrieveAzureProvisioningOptions(context.CancellationToken).ConfigureAwait(false);
         }

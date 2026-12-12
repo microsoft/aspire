@@ -104,11 +104,7 @@ internal abstract partial class BaseProvisioningContextProvider(
             throw new DistributedApplicationException("The Azure environment has not been deployed yet. Run a full 'aspire deploy' first or pass --allow-dependency-changes.");
         }
 
-        if (Differs(_options.ResourceGroup, resourceGroup) || Differs(_options.SubscriptionId, subscriptionId) ||
-            Differs(_options.Location, location) || Differs(_options.TenantId, tenantId))
-        {
-            throw new DistributedApplicationException("The Azure configuration does not match the saved deployment. Run a full 'aspire deploy' first or pass --allow-dependency-changes.");
-        }
+        ValidateSavedScope(state);
 
         // Use the recorded target when Azure options aren't configured, rather than prompting
         // for a different group or deriving a new group name during scoped deployment.
@@ -119,9 +115,26 @@ internal abstract partial class BaseProvisioningContextProvider(
         _options.TenantResourceSuffix ??= state.Data[TenantResourceSuffixName]?.GetValue<string>();
 
         return state;
+    }
+
+    internal async Task ValidateSavedScopeAsync(CancellationToken cancellationToken)
+    {
+        var state = await _deploymentStateManager.AcquireSectionAsync("Azure", cancellationToken).ConfigureAwait(false);
+        ValidateSavedScope(state);
+    }
+
+    private void ValidateSavedScope(DeploymentStateSection state)
+    {
+        if (Differs(_options.ResourceGroup, state.Data[ResourceGroupName]?.GetValue<string>()) ||
+            Differs(_options.SubscriptionId, state.Data[SubscriptionIdName]?.GetValue<string>()) ||
+            Differs(_options.Location, state.Data[LocationName]?.GetValue<string>()) ||
+            Differs(_options.TenantId, state.Data["TenantId"]?.GetValue<string>()))
+        {
+            throw new DistributedApplicationException("The Azure configuration does not match the saved deployment. Run a full 'aspire deploy' to change the deployment target.");
+        }
 
         static bool Differs(string? configured, string? saved) =>
-            !string.IsNullOrEmpty(configured) && saved is not null && !string.Equals(configured, saved, StringComparison.OrdinalIgnoreCase);
+            !string.IsNullOrEmpty(configured) && !string.IsNullOrEmpty(saved) && !string.Equals(configured, saved, StringComparison.OrdinalIgnoreCase);
     }
 
     internal Task<ProvisioningContext> CreateExistingProvisioningContextAsync(DeploymentStateSection existingDeployment, CancellationToken cancellationToken)

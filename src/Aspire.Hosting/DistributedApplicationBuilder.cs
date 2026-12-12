@@ -289,7 +289,9 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
         var assemblyMetadata = AppHostAssembly?.GetCustomAttributes<AssemblyMetadataAttribute>();
         var aspireDir = ResolveAspireStorePath(assemblyMetadata, AppHostDirectory);
 
+        var sliceInvocation = SliceDeploymentInvocation.Parse(options.Args ?? []);
         ConfigurePipelineOptions(options);
+        _innerBuilder.Services.AddSingleton(sliceInvocation);
 
         // Compute the dashboard application name - use DashboardApplicationName if set for file-based apps,
         // otherwise fall back to the environment's ApplicationName
@@ -385,11 +387,9 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
             ["AppHost:Sha256"] = appHostSha
         });
 
-        // Load deployment state early in the configuration chain if in publish mode
-        // This must happen before command line args are added so they can override saved state
         if (ExecutionContext.IsPublishMode)
         {
-            LoadDeploymentState(deploymentStatePathSha, legacyDeploymentStatePathSha);
+            LoadDeploymentState(deploymentStatePathSha, legacyDeploymentStatePathSha, sliceInvocation.Step == SliceDeploymentInvocation.StepName);
         }
 
         // Core things
@@ -887,7 +887,6 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
         };
 
         _innerBuilder.Configuration.AddCommandLine(options.Args ?? [], switchMappings);
-        _innerBuilder.Services.AddSingleton(SliceDeploymentInvocation.Parse(options.Args ?? []));
 
         // Configure PipelineOptions from the Pipeline section
         _innerBuilder.Services.Configure<PipelineOptions>(_innerBuilder.Configuration.GetSection("Pipeline"));
@@ -1217,7 +1216,7 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
     /// </summary>
     /// <param name="appHostSha">The current SHA hash of the app host.</param>
     /// <param name="legacyAppHostSha">The previous SHA hash used for source-file AppHosts.</param>
-    private void LoadDeploymentState(string appHostSha, string? legacyAppHostSha)
+    private void LoadDeploymentState(string appHostSha, string? legacyAppHostSha, bool scopedDeployment)
     {
         // Only load if ClearCache is false
         var clearCache = _innerBuilder.Configuration.GetValue<bool>("Pipeline:ClearCache");
@@ -1250,6 +1249,22 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
             if (effectiveState.Count > 0)
             {
                 var flattenedState = JsonFlattener.FlattenJsonObject(effectiveState);
+                if (scopedDeployment)
+                {
+                    // The saved Azure scope is a fallback, not an override. The Azure provider
+                    // must see the configured target to compare it with the separately read state.
+                    foreach (var key in flattenedState.Select(pair => pair.Key).ToArray())
+                    {
+                        if ((key.Equals("Azure:ResourceGroup", StringComparison.OrdinalIgnoreCase) ||
+                             key.Equals("Azure:SubscriptionId", StringComparison.OrdinalIgnoreCase) ||
+                             key.Equals("Azure:Location", StringComparison.OrdinalIgnoreCase) ||
+                             key.Equals("Azure:TenantId", StringComparison.OrdinalIgnoreCase)) &&
+                            _innerBuilder.Configuration[key] is not null)
+                        {
+                            flattenedState.Remove(key);
+                        }
+                    }
+                }
                 using var stream = new MemoryStream(Encoding.UTF8.GetBytes(flattenedState.ToJsonString()));
                 _innerBuilder.Configuration.AddJsonStream(stream);
             }

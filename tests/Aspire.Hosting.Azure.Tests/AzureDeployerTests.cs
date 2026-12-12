@@ -109,6 +109,48 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ScopedDeployRejectsConfiguredGroupThatConflictsWithStateFile(bool allowChanges)
+    {
+        var aspireHome = Path.Combine(AppContext.BaseDirectory, $"scoped-azure-state-{Guid.NewGuid():N}");
+        var statePath = Path.Combine(aspireHome, "deployments", "apphost", "test.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(statePath)!);
+        try
+        {
+            var state = new JsonObject
+            {
+                ["Azure:SubscriptionId"] = TestSubscriptionId,
+                ["Azure:Location"] = "eastus2",
+                ["Azure:ResourceGroup"] = TestResourceGroupName
+            };
+            await File.WriteAllTextAsync(statePath, state.ToJsonString(), TestContext.Current.CancellationToken);
+
+            using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper, "--operation", "publish", "--step", "deploy-slice",
+                "--slice", "catalog", "--allow-dependency-changes", allowChanges.ToString(),
+                "--environment", "Test", $"ASPIRE_HOME={aspireHome}", "AppHostSha=apphost", "Azure:ResourceGroup=explicit-rg");
+            var reporter = new TestPipelineActivityReporter(testOutputHelper);
+            var subscription = new TestSubscriptionResource(deploymentOutputs: [], resourceGroup: null, subscriptionId: TestSubscriptionId, resourceGroupLookupReturnsNotFound: true);
+            ConfigureTestServices(builder, activityReporter: reporter, useConfiguredDeploymentState: true,
+                armClientProvider: new TestArmClientProvider(new TestArmClient(subscription)));
+            builder.AddBicepTemplateString("selected", "output value string = 'test'").WithSlices(builder.AddSlice("catalog"));
+
+            using var app = builder.Build();
+            await app.RunAsync().DefaultTimeout();
+
+            Assert.Equal(CompletionState.CompletedWithError, reporter.ResultCompletionState);
+            Assert.Contains(reporter.CompletedSteps, step => step.CompletionText.Contains("The Azure configuration does not match the saved deployment.", StringComparison.Ordinal));
+            Assert.Equal(TestSubscriptionId, builder.Configuration["Azure:SubscriptionId"]);
+            Assert.Null(subscription.ResourceGroups.LastRequestedResourceGroupName);
+            Assert.Equal(0, subscription.ResourceGroups.CreateOrUpdateCallCount);
+        }
+        finally
+        {
+            Directory.Delete(aspireHome, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task ScopedContainerAppsDeployDoesNotBuildOrDeployUnselectedApps()
     {
@@ -1880,7 +1922,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         IPipelineActivityReporter? activityReporter = null,
         IContainerRuntime? containerRuntime = null,
         IDeploymentStateManager? deploymentStateManager = null,
-        bool setDefaultProvisioningOptions = true)
+        bool setDefaultProvisioningOptions = true,
+        bool useConfiguredDeploymentState = false)
     {
         var options = setDefaultProvisioningOptions ? ProvisioningTestHelpers.CreateOptions() : ProvisioningTestHelpers.CreateOptions(null, null, null);
         var environment = ProvisioningTestHelpers.CreateEnvironment();
@@ -1891,8 +1934,12 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.Services.AddSingleton(armClientProvider);
         builder.Services.AddSingleton(azurePrincipalProvider);
         builder.Services.AddSingleton(tokenCredentialProvider);
-        builder.Services.AddSingleton(environment);
-        builder.Services.AddSingleton(options);
+        if (!useConfiguredDeploymentState)
+        {
+            builder.Services.AddSingleton(environment);
+            builder.Services.AddSingleton(options);
+            builder.Services.AddSingleton<IDeploymentStateManager>(deploymentStateManager ?? new NoOpDeploymentStateManager());
+        }
         if (interactionService is not null)
         {
             builder.Services.AddSingleton(interactionService);
@@ -1902,7 +1949,6 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             builder.Services.AddSingleton(activityReporter);
         }
         builder.Services.AddSingleton<IProvisioningContextProvider, PublishModeProvisioningContextProvider>();
-        builder.Services.AddSingleton<IDeploymentStateManager>(deploymentStateManager ?? new NoOpDeploymentStateManager());
         if (bicepProvisioner is not null)
         {
             builder.Services.AddSingleton(bicepProvisioner);
