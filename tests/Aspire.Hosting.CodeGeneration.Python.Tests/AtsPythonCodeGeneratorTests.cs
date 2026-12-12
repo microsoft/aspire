@@ -592,6 +592,7 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("typed_dict_union_validates_fields")]
     [InlineData("any_union")]
     [InlineData("callable_iterable")]
+    [InlineData("constructor_callable_iterable")]
     [InlineData("callback_union_preserves_iterator")]
     [InlineData("standalone_export")]
     [InlineData("property_setter")]
@@ -617,6 +618,7 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("typed_dict_union_validates_fields")]
     [InlineData("any_union")]
     [InlineData("callable_iterable")]
+    [InlineData("constructor_callable_iterable")]
     [InlineData("callback_union_preserves_iterator")]
     [InlineData("standalone_export")]
     [InlineData("property_setter")]
@@ -780,6 +782,33 @@ public class AtsPythonCodeGeneratorTests
                 assert capability == "Tests/withCallableUnion", calls
                 assert args["items"].startswith("callback_"), args
                 assert next(callback) == items[0]
+            elif scenario == "constructor_callable_iterable":
+                aspire_app.ExecutableResource(
+                    handle, client, args=CallableIterator(), args_callback=CallableIterator(),
+                    pipeline_step_factory={
+                        "step_name": "deploy", "callback": CallableIterator(), "depends_on": CallableIterator(),
+                    },
+                )
+                [(capability, args), (callback_capability, callback_args), (step_capability, step_args)] = calls
+                assert (capability, args) == ("Aspire.Hosting/withArgs", {
+                    "builder": handle.to_json(), "args": items,
+                }), calls
+                assert callback_capability == "Aspire.Hosting/withArgsCallback", calls
+                assert step_capability == "Aspire.Hosting/withPipelineStepFactory", calls
+                assert step_args["dependsOn"] == items, calls
+                for callback_id in (callback_args["callback"], step_args["callback"]):
+                    assert client._callback_registry[callback_id]({"p0": None}, client) == items
+                rejected = CallableIterator()
+                try:
+                    aspire_app.ExecutableResource(handle, client, pipeline_step_factory={
+                        "step_name": "deploy", "callback": CallableIterator(), "depends_on": rejected, "tags": 1,
+                    })
+                except TypeError:
+                    pass
+                else:
+                    raise AssertionError("Expected an invalid constructor option to be rejected")
+                assert list(rejected) == items
+                assert len(calls) == 3, calls
             elif scenario == "callback_union_preserves_iterator":
                 callback = CallableIterator()
                 resource.with_collection_or_callback(callback)
