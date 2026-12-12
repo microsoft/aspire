@@ -3,7 +3,6 @@
 
 #pragma warning disable ASPIRESLICES001 // Internal use of slice membership annotations.
 
-using System.Globalization;
 using Aspire.Dashboard.Model;
 using Microsoft.Extensions.Configuration;
 
@@ -19,56 +18,49 @@ internal static class SliceMembership
 
     internal static SliceSelection Resolve(DistributedApplicationModel model, IConfiguration configuration)
     {
-        // A CLI selection replaces the AppHost's configured selection rather than adding to it.
-        var selectedSlices = ReadSliceNames(configuration.GetSection(KnownConfigNames.CliSlice));
-        if (selectedSlices.Count == 0)
-        {
-            selectedSlices = ReadSliceNames(configuration.GetSection(SelectionKey));
-        }
+        // Read both keys before choosing one so an unsupported shape in either key fails even
+        // when the other key decides the selection.
+        var cliSlices = ReadSliceNames(configuration.GetSection(KnownConfigNames.CliSlice));
+        var configuredSlices = ReadSliceNames(configuration.GetSection(SelectionKey));
 
-        return ResolveMembership(model, selectedSlices);
+        // A CLI selection replaces the AppHost's configured selection rather than adding to it.
+        return ResolveMembership(model, cliSlices.Count > 0 ? cliSlices : configuredSlices);
     }
 
-    // Accepts a single value or a configuration array, and splits each value on whitespace and commas:
-    //   Aspire:Slice = "catalog basket"          -> [catalog, basket]
-    //   Aspire:Slice = "catalog,basket"          -> [catalog, basket]
-    //   Aspire:Slice:0 = "catalog", :1 = "basket" -> [catalog, basket]
+    // Accepts one string and splits it on whitespace and commas:
+    //   Aspire:Slice = "catalog basket"  -> [catalog, basket]
+    //   Aspire:Slice = "catalog,basket"  -> [catalog, basket]
     // Empty values select nothing, so a profile can clear an inherited selection with Aspire__Slice="".
     // Names keep their first casing and duplicates are removed case-insensitively.
-    // Objects and nested arrays are rejected so a mistyped shape does not silently select nothing.
+    // Child keys are rejected rather than merged. Configuration providers override a key one path
+    // at a time, so a scalar override such as Aspire__Slice="" cannot remove array entries such as
+    // Aspire:Slice:0 that come from appsettings.json or another environment variable.
     internal static IReadOnlyList<string> ReadSliceNames(IConfigurationSection section)
     {
-        var values = new List<string?> { section.Value };
-        foreach (var child in section.GetChildren())
+        if (section.GetChildren().Any())
         {
-            if (!int.TryParse(child.Key, NumberStyles.None, CultureInfo.InvariantCulture, out _) || child.GetChildren().Any())
-            {
-                throw new DistributedApplicationException($"{section.Path} must be a slice name, a list of slice names, or an array of slice names.");
-            }
-
-            values.Add(child.Value);
+            throw new DistributedApplicationException(
+                $"Configuration key '{section.Path}' must be a single string of slice names separated by spaces or commas, for example \"catalog basket\". " +
+                $"Arrays and nested values, such as '{section.Path}:0' or the environment variable '{section.Path.Replace(":", "__", StringComparison.Ordinal)}__0', are not supported.");
         }
 
-        return ParseSliceNames(values);
+        return ParseSliceNames(section.Value);
     }
 
-    internal static IReadOnlyList<string> ParseSliceNames(IEnumerable<string?> values)
+    internal static IReadOnlyList<string> ParseSliceNames(string? value)
     {
         var names = new List<string>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var value in values)
+        if (string.IsNullOrWhiteSpace(value))
         {
-            if (string.IsNullOrWhiteSpace(value))
-            {
-                continue;
-            }
+            return names;
+        }
 
-            foreach (var name in value.Split(s_separators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in value.Split(s_separators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (seen.Add(name))
             {
-                if (seen.Add(name))
-                {
-                    names.Add(name);
-                }
+                names.Add(name);
             }
         }
 

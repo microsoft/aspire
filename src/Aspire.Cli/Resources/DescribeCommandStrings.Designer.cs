@@ -151,6 +151,15 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Blocked by.
+        /// </summary>
+        internal static string HeaderBlockedBy {
+            get {
+                return ResourceManager.GetString("HeaderBlockedBy", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to URLs.
         /// </summary>
         internal static string HeaderURLs {

@@ -183,6 +183,10 @@
   <data name="HeaderURLs" xml:space="preserve">
     <value>URLs</value>
   </data>
+  <data name="HeaderBlockedBy" xml:space="preserve">
+    <value>Blocked by</value>
+    <comment>Table column header listing the resources and dependency paths that keep a resource from starting, for example "not-in-slice: web --wait--&gt; inventory".</comment>
+  </data>
   <data name="HeaderSliceResource" xml:space="preserve">
     <value>Resource</value>
     <comment>Table column header for the resource name in 'aspire describe --slices' output.</comment>

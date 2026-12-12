@@ -478,7 +478,7 @@ ordinal tie-breaker.
 
 | Field | Description |
 | ----- | ----------- |
-| `selectedSlice` | Selected slice. Omitted when no slice is selected. |
+| `selectedSlices` | Selected slice names in selection order. An empty array when no slice is selected. |
 | `slices` | All known slices, including empty slices. |
 | `resources` | Finalized slice information for each resource, including hidden helpers. |
 

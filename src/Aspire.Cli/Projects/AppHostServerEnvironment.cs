@@ -20,7 +20,10 @@ internal static class AppHostServerEnvironment
             return;
         }
 
-        foreach (var key in environment.Keys.Where(IsSliceSelectionVariable).ToArray())
+        // Replace every spelling of the scalar keys. Indexed keys such as Aspire__Slice__0 stay so
+        // Hosting rejects the unsupported array shape the same way on every launch path; the SDK
+        // launch path cannot remove launch-profile variables, only override their values.
+        foreach (var key in environment.Keys.Where(IsScalarSelectionVariable).ToArray())
         {
             environment.Remove(key);
         }
@@ -50,17 +53,11 @@ internal static class AppHostServerEnvironment
 
         // The SDK overlays the profile after inheriting the process environment. Override its
         // exact keys too: .NET configuration folds case and treats ':' and '__' as aliases.
-        // Array entries such as Aspire__Slice__0 are blanked so they do not add to the selection.
         if (launchProfileEnvironment is not null)
         {
-            foreach (var name in launchProfileEnvironment.Keys)
+            foreach (var name in launchProfileEnvironment.Keys.Where(IsScalarSelectionVariable))
             {
-                if (IsSliceSelectionVariable(name))
-                {
-                    overrides[name] = IsSelectionKey(name, "aspire:slice") || IsSelectionKey(name, "aspire:clislice")
-                        ? selection
-                        : string.Empty;
-                }
+                overrides[name] = selection;
             }
         }
 
@@ -70,25 +67,69 @@ internal static class AppHostServerEnvironment
     internal static bool IsSliceSelectionVariable(string name) =>
         IsSliceNameVariable(name) || IsCliSliceNameVariable(name);
 
+    // Detects a selection for launches that replace the inherited selection as a whole whenever the
+    // launch environment sets any spelling of a key (see Apply). Used for AppHost server launches.
     internal static string? GetSliceOption(IReadOnlyDictionary<string, string> environment, IEnvironment inheritedEnvironment)
     {
         var inherited = inheritedEnvironment.GetEnvironmentVariables().ToArray();
-        return HasValue(IsCliSliceNameVariable) || HasValue(IsSliceNameVariable) ? "--slice" : null;
+        return HasSelector(IsCliSliceNameVariable) || HasSelector(IsSliceNameVariable) ? "--slice" : null;
 
-        bool HasValue(Func<string, bool> matches)
+        bool HasSelector(Func<string, bool> matches)
         {
             var local = environment.Where(pair => matches(pair.Key)).ToArray();
             return local.Length > 0
-                ? local.Any(pair => !string.IsNullOrWhiteSpace(pair.Value))
-                : inherited.Any(pair => matches(pair.Name) && !string.IsNullOrWhiteSpace(pair.Value));
+                ? local.Any(pair => IsSelector(pair.Key, pair.Value))
+                : inherited.Any(pair => matches(pair.Name) && IsSelector(pair.Name, pair.Value));
         }
     }
 
-    // Matches the key and its configuration array entries in either separator form:
+    // Detects a selection for launches that overlay each layer on the inherited environment one
+    // variable at a time, as dotnet run does with launch-profile variables:
+    // https://github.com/dotnet/sdk/blob/b30a646cb33f3f2699335778e9edf23ef27f461c/src/Cli/dotnet/Commands/Run/CommonRunHelpers.cs#L204-L223
+    // A later layer only replaces the same variable name, so inherited Aspire__Slice__0=catalog
+    // survives a profile's Aspire__Slice="". Other spellings of a key also survive; they are all
+    // checked because configuration does not define which spelling wins.
+    internal static string? GetOverlaidSliceOption(IEnvironment inheritedEnvironment, params IReadOnlyDictionary<string, string>?[] layers)
+    {
+        // Environment variable names are case-insensitive only on Windows.
+        var effective = new Dictionary<string, string?>(
+            inheritedEnvironment.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        foreach (var (name, value) in inheritedEnvironment.GetEnvironmentVariables())
+        {
+            if (IsSliceSelectionVariable(name))
+            {
+                effective[name] = value;
+            }
+        }
+
+        foreach (var layer in layers)
+        {
+            foreach (var (name, value) in layer ?? new Dictionary<string, string>())
+            {
+                if (IsSliceSelectionVariable(name))
+                {
+                    effective[name] = value;
+                }
+            }
+        }
+
+        return effective.Any(pair => IsSelector(pair.Key, pair.Value)) ? "--slice" : null;
+    }
+
+    // A scalar selects slices only when it contains names. Any indexed key, such as
+    // Aspire__Slice__0, counts as a selection even when empty: slice-aware Hosting rejects it,
+    // and an AppHost that predates slices must not silently start every resource.
+    private static bool IsSelector(string name, string? value) =>
+        !IsScalarSelectionVariable(name) || !string.IsNullOrWhiteSpace(value);
+
+    // Matches the key and its indexed or nested children in either separator form:
     //   Aspire__Slice, Aspire:Slice, Aspire__Slice__0, Aspire:Slice:1
     private static bool IsSliceNameVariable(string name) => MatchesSelectionKey(name, "aspire:slice");
 
     private static bool IsCliSliceNameVariable(string name) => MatchesSelectionKey(name, "aspire:clislice");
+
+    private static bool IsScalarSelectionVariable(string name) =>
+        IsSelectionKey(name, "aspire:slice") || IsSelectionKey(name, "aspire:clislice");
 
     private static bool MatchesSelectionKey(string name, string key)
     {
@@ -112,8 +153,8 @@ internal static class AppHostServerEnvironment
         var overridesSlice = overrides.Keys.Any(IsSliceNameVariable);
         var overridesCliSlice = overrides.Keys.Any(IsCliSliceNameVariable);
 
-        // Replace an inherited selection as a whole, including its array entries and aliases,
-        // so a stale entry cannot add slices to the explicit selection.
+        // Replace an inherited selection as a whole, including its indexed entries and aliases,
+        // so a stale ambient entry cannot reach the AppHost alongside the launch selection.
         foreach (var inheritedKey in environment.Keys.Where(key =>
             (overridesSlice && IsSliceNameVariable(key)) || (overridesCliSlice && IsCliSliceNameVariable(key))).ToArray())
         {

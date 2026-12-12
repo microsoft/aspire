@@ -796,15 +796,21 @@ public class SliceTests(ITestOutputHelper outputHelper)
     [InlineData("{\"name\": \"catalog\"}", null, true)]
     [InlineData("[[\"catalog\"]]", null, false)]
     [InlineData("{\"name\": \"catalog\"}", "catalog", true)]
-    public async Task NonListSelectionsFailBeforeStarting(string selection, string? scalarValue, bool useMembershipApi)
+    [InlineData("[\"catalog\", \"basket\"]", null, false)]
+    [InlineData("[\"catalog\", \"basket\"]", null, true)]
+    [InlineData("[\"catalog\", \"basket\"]", "", false)]
+    [InlineData("[\"catalog\", \"basket\"]", "catalog", true)]
+    public async Task NonStringSelectionsFailBeforeStarting(string selection, string? scalarValue, bool useMembershipApi)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var catalogSlice = builder.AddSlice("catalog");
+        builder.AddSlice("basket");
         using var json = new MemoryStream(Encoding.UTF8.GetBytes(
             $$$"""{"Aspire": {"Slice": {{{selection}}}}}"""));
         builder.Configuration.AddJsonStream(json);
         if (scalarValue is not null)
         {
+            // A higher-precedence scalar override cannot remove array entries from a lower provider.
             builder.Configuration["Aspire:Slice"] = scalarValue;
         }
         var resource = builder.AddExecutable("catalog", "unused", ".");
@@ -817,15 +823,33 @@ public class SliceTests(ITestOutputHelper outputHelper)
         var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
             () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
 
-        Assert.Equal("Aspire:Slice must be a slice name, a list of slice names, or an array of slice names.", exception.Message);
+        Assert.Equal(
+            "Configuration key 'Aspire:Slice' must be a single string of slice names separated by spaces or commas, for example \"catalog basket\". " +
+            "Arrays and nested values, such as 'Aspire:Slice:0' or the environment variable 'Aspire__Slice__0', are not supported.",
+            exception.Message);
         Assert.Single(app.Services.GetServices<SliceService>());
         Assert.False(resource.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 
+    [Fact]
+    public async Task CliSelectionDoesNotHideArrayConfiguredSelection()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        builder.AddSlice("catalog", builder.AddExecutable("catalog", "unused", "."));
+        builder.Configuration["Aspire:Slice:0"] = "catalog";
+        builder.Configuration["Aspire:CliSlice"] = "catalog";
+        await using var app = builder.Build();
+
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
+            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+
+        Assert.StartsWith("Configuration key 'Aspire:Slice' must be a single string", exception.Message);
+    }
+
     [Theory]
-    [InlineData("[\"catalog\", \"BASKET\", \"Catalog\"]")]
     [InlineData("\"catalog,basket\"")]
     [InlineData("\" catalog \\t basket \"")]
+    [InlineData("\"catalog BASKET Catalog\"")]
     public async Task ListSelectionsStartTheUnionOfSlices(string selection)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
@@ -847,6 +871,29 @@ public class SliceTests(ITestOutputHelper outputHelper)
         Assert.False(catalog.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.False(basket.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.True(frontend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+    }
+
+    [Theory]
+    [InlineData("frontend", new[] { "frontend" })]
+    [InlineData("", new string[0])]
+    [InlineData(" ", new string[0])]
+    public async Task ScalarOverrideReplacesOrClearsConfiguredSelection(string overrideValue, string[] expected)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        using var json = new MemoryStream(Encoding.UTF8.GetBytes(
+            """{"Aspire": {"Slice": "catalog basket"}}"""));
+        builder.Configuration.AddJsonStream(json);
+        builder.Configuration["Aspire:Slice"] = overrideValue;
+        var catalog = builder.AddExecutable("catalog", "unused", ".");
+        builder.AddSlice("catalog", catalog);
+        builder.AddSlice("basket", builder.AddExecutable("basket", "unused", "."));
+        builder.AddSlice("frontend", builder.AddExecutable("frontend", "unused", "."));
+        await using var app = builder.Build();
+
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, app.Services.GetRequiredService<SliceMetadataService>().GetInformation().SelectedSlices);
+        Assert.Equal(expected.Length > 0, catalog.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 
     [Theory]

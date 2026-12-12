@@ -12,6 +12,11 @@
         <target state="translated">持续流式传输资源状态更改</target>
         <note />
       </trans-unit>
+      <trans-unit id="HeaderBlockedBy">
+        <source>Blocked by</source>
+        <target state="new">Blocked by</target>
+        <note>Table column header listing the resources and dependency paths that keep a resource from starting, for example "not-in-slice: web --wait--&gt; inventory".</note>
+      </trans-unit>
       <trans-unit id="HeaderHealth">
         <source>Health</source>
         <target state="translated">运行状况</target>
