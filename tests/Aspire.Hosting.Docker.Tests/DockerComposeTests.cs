@@ -615,6 +615,51 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("volume")]
+    [InlineData("config")]
+    [InlineData("secret")]
+    public void DashboardLoginSettingsTreatMountedConfigurationAsUnknown(string mountType)
+    {
+        var service = new Service { Name = "dashboard" };
+        switch (mountType)
+        {
+            case "volume":
+                service.Volumes.Add(new Volume { Name = "config", Source = "./config", Target = "/app", Type = "bind" });
+                break;
+            case "config":
+                service.Configs.Add(new ConfigReference { Source = "settings", Target = "/app/appsettings.json" });
+                break;
+            case "secret":
+                service.Secrets.Add(new SecretReference { Source = "settings", Target = "/app/appsettings.json" });
+                break;
+        }
+
+        var settings = DockerComposeServiceResource.GetDashboardLoginSettings(service);
+        Assert.Equal(DockerComposeServiceResource.DashboardLoginMode.Unknown, settings.Mode);
+        Assert.Null(settings.TokenAvailableInLogs);
+    }
+
+    [Theory]
+    [InlineData("fluentd", null)]
+    [InlineData("syslog", null)]
+    [InlineData("${LOGGING_DRIVER}", null)]
+    [InlineData("json-file", true)]
+    [InlineData("local", true)]
+    [InlineData("none", false)]
+    public void DashboardLoginSettingsAccountForLoggingDriverReadSupport(string driver, bool? expectedAvailability)
+    {
+        var service = new Service
+        {
+            Name = "dashboard",
+            Logging = new Logging { Driver = driver, Options = { ["cache-disabled"] = "true" } }
+        };
+
+        var settings = DockerComposeServiceResource.GetDashboardLoginSettings(service);
+        Assert.Equal(DockerComposeServiceResource.DashboardLoginMode.BrowserToken, settings.Mode);
+        Assert.Equal(expectedAvailability, settings.TokenAvailableInLogs);
+    }
+
+    [Theory]
     [InlineData("OpenIdConnect", false)]
     [InlineData("Unsecured", false)]
     [InlineData("BrowserToken", true)]

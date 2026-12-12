@@ -404,10 +404,13 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
     /// </remarks>
     internal static DashboardLoginSettings GetDashboardLoginSettings(Service? service)
     {
+        // Mounts can supply appsettings.json or environment-specific configuration without an
+        // explicit dashboard config-path setting. Their contents are opaque at publish time.
         if (service is null ||
-            service.EnvFile.Count > 0 || service.Entrypoint.Count > 0 || service.Command.Count > 0)
+            service.EnvFile.Count > 0 || service.Entrypoint.Count > 0 || service.Command.Count > 0 ||
+            service.Volumes.Count > 0 || service.Configs.Count > 0 || service.Secrets.Count > 0)
         {
-            return new(DashboardLoginMode.Unknown, false);
+            return new(DashboardLoginMode.Unknown, null);
         }
 
         string[] externalConfigNames =
@@ -425,8 +428,11 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
         bool? loggingAvailable = service.Logging?.Driver switch
         {
             "none" => false,
-            { } driver when driver.Contains('$') => null,
-            _ => true
+            null or "" or "json-file" or "local" or "journald" => true,
+            // Remote drivers rely on daemon support or dual-logging cache settings such as
+            // "cache-disabled=true"; Compose alone cannot guarantee readable logs.
+            // https://docs.docker.com/engine/logging/dual-logging/
+            _ => null
         };
         bool? suppressToken = TryGetSetting(service, KnownConfigNames.DashboardSuppressBrowserTokenInOutput, out var suppress)
             ? suppress is null ? null : ParseBool(suppress) ?? false
