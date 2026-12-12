@@ -678,9 +678,8 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
             SlicesProvider = () => Volatile.Read(ref selectedSlice) is { } group
                 ? new SliceInformation
                 {
-                    SelectedSlice = group,
-                    Slices = { group },
-                    Resources = { new SliceResourceInfo { Name = "shell", Slices = { group } } }
+                    SelectedSlices = { group },
+                    SliceMetadata = { new SliceMetadata { Name = group, Id = $"slice:{group}" } }
                 }
                 : null,
             ResourceUpdatesProvider = () =>
@@ -699,8 +698,7 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
         await first.Writer.WriteAsync(new WatchResourcesUpdate { InitialData = initialData });
         await ready.DefaultTimeout();
         Assert.Equal("FrontendApp", client.ApplicationName);
-        Assert.Equal("frontend", client.Slices?.SelectedSlice);
-        Assert.Equal("frontend", Assert.Single(client.GetResources()).Slice?.SelectedSlice);
+        Assert.Equal(["frontend"], client.Slices?.SelectedSlices);
 
         Volatile.Write(ref selectedSlice, clearMetadata ? null : "backend");
         Volatile.Write(ref applicationName, "BackendApp");
@@ -710,19 +708,14 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
         await client.WhenResourcesReady.DefaultTimeout();
 
         Assert.Equal("BackendApp", client.ApplicationName);
-        var resource = Assert.Single(client.GetResources());
         if (clearMetadata)
         {
             Assert.Null(client.Slices);
-            Assert.Null(resource.Slice);
         }
         else
         {
-            Assert.Equal("backend", client.Slices?.SelectedSlice);
-            Assert.Equal(["backend"], client.Slices!.Slices);
-            var slice = Assert.IsType<ResourceSliceViewModel>(resource.Slice);
-            Assert.Equal("backend", slice.SelectedSlice);
-            Assert.Equal(["backend"], slice.Slices);
+            Assert.Equal(["backend"], client.Slices?.SelectedSlices);
+            Assert.Equal(["backend"], client.Slices!.Metadata.Keys);
         }
     }
 

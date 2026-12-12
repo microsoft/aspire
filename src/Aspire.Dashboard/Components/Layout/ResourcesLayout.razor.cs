@@ -1946,7 +1946,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private int GetHiddenResourceCount() => _resourceByName.Values.Count(r => r.IsResourceHidden(showHiddenResources: false));
 
     // Counts by display name so replicas of one resource count once, matching how the banner describes resources.
-    internal int GetResourcesNotInSlicesCount() => _resourceByName.Values
+    // Without slice information (a read-only data source) every resource is shown, so there's nothing to toggle.
+    internal int GetResourcesNotInSlicesCount() => DashboardClient.Slices is null ? 0 : _resourceByName.Values
         .Where(r => !r.IsResourceHidden(_filter.ShowHiddenResources) && SliceInformationViewModel.IsExcludedFromSelection(r))
         .Select(r => r.DisplayName)
         .Distinct(StringComparers.ResourceName)

@@ -250,29 +250,37 @@ falling back to the ordinary resource list.
 
 ## Inspecting slices in the Dashboard
 
-The Dashboard Resources page shows the active slice and its description, if set.
-Resources excluded at startup are hidden by default. Turn on **Show hidden
-resources**, or open a direct link to an excluded resource, to see it marked
-**Not in slice**. Slice filters work alongside resource tag filters and don't
-change which resources started. The all-resources graph also hides excluded
-resources until **Show hidden resources** is enabled. The graph draws separate
-boundaries for slices and resource tags, with one node per resource. Tags on
-a slice organize selection; they aren't applied to its resources.
+The Dashboard Resources page shows a banner with the selected slices, the number
+of resources that aren't running because they're outside those slices, and a
+**Show** toggle. The slice description appears when one slice is selected.
+Resources outside the selected slices are hidden until you select **Show**; then
+they're marked **Not in slice**. **Show hidden resources** doesn't reveal them.
+A resource you open or link to directly stays visible either way. The
+all-resources graph follows the same toggle and draws separate boundaries for
+slices and resource tags, with one node per resource. Showing or hiding
+resources doesn't change which resources started.
 
-Resource details show **Slices** (the resource's effective memberships)
-in both Status and Properties, without repeating the AppHost's active slice.
-Hover over or focus a slice to see its effective members, including
-resources that inherit membership. Hidden members appear when **Show hidden resources**
-is enabled. Details also show the inheritance source and explicit-start setting
-when relevant. For a resource excluded from initial startup, **State details**
-explains **Not in active slice 'catalog'**. Hover over or focus the active slice's
-name in the explanation to see its members.
+Resource details show **Slices** in the Status card (the resource's effective
+memberships, or **None**). Hover over or focus a slice to see its members,
+including resources that inherit membership. Hidden members appear when
+**Show hidden resources** is enabled. Status also shows **Inherited from** and
+**Explicit start** when they apply. For a resource that didn't start because
+it's outside the selected slices, **State details** says **Not in the selected
+slices**. Resources that use `ExcludeFromSlices()` show only their membership.
 
-When a selected resource is waiting, the overview shows **Blocked by** with the
-reason and dependency path. Use the blocker's **Start** action (for example,
-**Start messaging**) to start just that resource. For a replicated blocker, Start
-targets one replica at a time. If Start isn't available, **View** opens the
-blocker's details. The dependent resumes when its wait is satisfied.
+The Dashboard reads these facts from each resource's properties, so a resource
+added after startup isn't treated as outside the selected slices. A read-only
+Dashboard and historical runs don't have the current selection, so they show
+every resource without the banner.
+
+When a selected resource is waiting on a blocker, its state reads
+**Waiting for messaging (not in the selected slices)** or
+**Waiting for messaging (must be started explicitly)**. The overview shows
+**Blocked by** with the reason and dependency path. Use the blocker's **Start**
+action (for example, **Start messaging**) to start just that resource. For a
+replicated blocker, Start targets one replica at a time. If Start isn't
+available, **View** opens the blocker's details. The dependent resumes when its
+wait is satisfied.
 
 ### Try it in TestShop
 
@@ -285,7 +293,7 @@ aspire describe orderprocessor --apphost "$app"
 ```
 
 In the Dashboard, `orderprocessor` waits for `messaging`, which isn't in
-`order-worker`. Turn on **Show hidden resources** to see it, or open
+`order-worker`. Select **Show** in the slice banner to see it, or open
 `orderprocessor` and start `messaging` from **Blocked by**. To do the same from
 the terminal:
 
@@ -318,8 +326,8 @@ The `orders` slice contains messaging and the order processor.
 also declare `basket` directly; their management relationships do not inherit the
 Redis server's `frontend` membership.
 
-In the Dashboard, filter the Resources page by `catalog`, `basket`, `frontend`, or
-`orders`. The filter doesn't switch the running slice or start filtered resources.
+In the Dashboard, the slice banner lists the selected slices. Select **Show** to
+see the resources outside them. Showing them doesn't start them.
 
 To start `basketservice` after a catalog-only run, manually start its dependencies
 (`basketcache` and `messaging`) as well. Start does not automatically start them:

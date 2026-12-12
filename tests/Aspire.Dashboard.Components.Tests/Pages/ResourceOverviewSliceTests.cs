@@ -8,7 +8,6 @@ using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Tests.Shared;
-using Aspire.DashboardService.Proto.V1;
 using Aspire.Tests.Shared.DashboardModel;
 using Bunit;
 using Google.Protobuf.WellKnownTypes;
@@ -22,7 +21,7 @@ namespace Aspire.Dashboard.Components.Tests.Pages;
 [UseCulture("en-US")]
 public class ResourceOverviewSliceTests : DashboardTestContext
 {
-    private static readonly (string Name, string Value)[] s_expectedProperties =
+    private static readonly (string Name, string Value)[] s_expectedStatusSliceValues =
     [
         ("Slices", "Web, Shared"),
         ("Inherited from", "parent"),
@@ -30,7 +29,7 @@ public class ResourceOverviewSliceTests : DashboardTestContext
     ];
 
     [Fact]
-    public void Overview_DisplaysReadOnlySliceMetadataSeparately()
+    public void Overview_StatusCardShowsSliceFactsFromResourceProperties()
     {
         var cut = RenderOverview(withSlices: true, customPropertyCount: 0);
 
@@ -40,37 +39,36 @@ public class ResourceOverviewSliceTests : DashboardTestContext
         Assert.Equal(
             ["Display name", "State", "Health state", "Type", "Start time", "Stop time", "Slices", "Inherited from", "Explicit start"],
             values.Keys);
-        Assert.Equal(s_expectedProperties, values.TakeLast(3).Select(pair => (pair.Key, pair.Value)));
+        Assert.Equal(s_expectedStatusSliceValues, values.TakeLast(3).Select(pair => (pair.Key, pair.Value)));
         Assert.Equal("Running", values["State"]);
     }
 
     [Fact]
-    public void Overview_ExclusionExplainedInStateDetails()
+    public void Overview_PropertiesCardDoesNotRepeatSliceFacts()
+    {
+        var cut = RenderOverview(withSlices: true, customPropertyCount: 1);
+
+        cut.WaitForAssertion(() => Assert.Equal([("custom-01", "value-1")], GetPropertyValues(cut)));
+    }
+
+    [Fact]
+    public void Overview_ResourceNotInSelectedSlicesExplainedInState()
     {
         var cut = RenderOverview(
             withSlices: true,
             customPropertyCount: 0,
-            slice: SliceTestHelpers.CreateResource(
-                "api",
-                groups: ["Shared"],
-                exclusionReason: SliceExclusionReason.NotInSelectedSlice),
+            apiSliceProperties: ModelTestHelpers.CreateSliceProperties(slices: ["Shared"], exclusion: ResourceSliceViewModel.NotInSelectedSlices),
             state: KnownResourceState.NotStarted);
 
         cut.WaitForAssertion(() =>
         {
             var status = GetStatusValues(cut);
-            Assert.Equal("Not in active slice 'Web'", status["State details"]);
+            Assert.Equal("Not in the selected slices", status["State details"]);
             Assert.Equal(
                 ["Display name", "State", "State details", "Type", "Start time", "Stop time", "Slices"],
                 status.Keys);
-            Assert.Equal([("Slices", "Shared")], GetPropertyValues(cut));
-            Assert.Equal(
-                [("Web", "worker"), ("Shared", "api, cache")],
-                GetGroupValues(cut.Find("[aria-labelledby='overview-status-title']")));
-            var stateDetails = cut.Find("[aria-labelledby='overview-status-title']")
-                .QuerySelectorAll(".overview-status-grid td.nameColumn").Single(cell => cell.TextContent.Trim() == "State details").NextElementSibling!;
-            var tooltipTarget = Assert.Single(stateDetails.QuerySelectorAll("[tabindex]"));
-            Assert.Equal("Web", tooltipTarget.TextContent.Trim());
+            Assert.Equal([("Shared", "api, cache")], GetGroupValues(cut.Find("[aria-labelledby='overview-status-title']")));
+            Assert.Empty(GetPropertyValues(cut));
         });
     }
 
@@ -85,13 +83,11 @@ public class ResourceOverviewSliceTests : DashboardTestContext
             resourceChannel: channel);
 
         cut.WaitForAssertion(() =>
-            Assert.Equal("Not in active slice 'Web'", GetStatusValues(cut)["State details"]));
-        var slice = cut.Instance.ResourceByName["api"].Slice;
+            Assert.Equal("Not in the selected slices", GetStatusValues(cut)["State details"]));
 
         foreach (var state in new[] { KnownResourceState.Running, KnownResourceState.FailedToStart, KnownResourceState.Exited })
         {
-            var updatedResource = ModelTestHelpers.CreateResource("api", state: state);
-            updatedResource.Slice = slice;
+            var updatedResource = ModelTestHelpers.CreateResource("api", state: state, properties: CreateApiSliceProperties());
             await channel.Writer.WriteAsync([
                 new ResourceViewModelChange(ResourceViewModelChangeType.Upsert, updatedResource)
             ]);
@@ -119,7 +115,6 @@ public class ResourceOverviewSliceTests : DashboardTestContext
                         : $"{updatedResource.ResourceTypeDisplayName} is no longer running.";
                     Assert.Equal(expectedDescription, status["State details"]);
                 }
-                Assert.Equal(s_expectedProperties, GetPropertyValues(cut));
                 Assert.Equal(
                     [("Web", "api, worker"), ("Shared", "api, cache")],
                     GetGroupValues(cut.Find("[aria-labelledby='overview-status-title']")));
@@ -165,8 +160,9 @@ public class ResourceOverviewSliceTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("Waiting: setup must be started explicitly, via api", GetStatusValues(cut)["State"]);
-            Assert.Equal("Waiting for setup, which must be started explicitly, via api.", GetStatusValues(cut)["State details"]);
+            var status = GetStatusValues(cut);
+            Assert.Equal("Waiting for setup (must be started explicitly)", status["State"]);
+            Assert.False(status.ContainsKey("State details"));
             var blockerSection = cut.Find(".overview-slice-blocker");
             Assert.Equal("Blocked by", blockerSection.QuerySelector("h3")!.TextContent.Trim());
             Assert.Contains("setup must be started explicitly.", blockerSection.TextContent, StringComparison.Ordinal);
@@ -214,65 +210,33 @@ public class ResourceOverviewSliceTests : DashboardTestContext
     }
 
     [Fact]
-    public void Overview_PropertiesDisplayReadOnlySliceMetadata()
-    {
-        var cut = RenderOverview(withSlices: true, customPropertyCount: 0);
-
-        cut.WaitForAssertion(() => Assert.Equal(s_expectedProperties, GetPropertyValues(cut)));
-    }
-
-    [Fact]
-    public void Overview_ExpandedAndCorePropertiesIncludeSliceMetadata()
-    {
-        var cut = RenderOverview(withSlices: true, customPropertyCount: 11);
-        var propertiesSelector = "[aria-labelledby='overview-properties-title']";
-
-        cut.WaitForAssertion(() => Assert.Equal(10, GetPropertyValues(cut).Length));
-        cut.Find($"{propertiesSelector} .overview-show-more").Click();
-
-        cut.WaitForAssertion(() =>
-        {
-            var properties = GetPropertyValues(cut);
-            Assert.Equal(14, properties.Length);
-            Assert.Equal(s_expectedProperties, properties.Skip(11));
-        });
-
-        cut.Find($"{propertiesSelector} [aria-label='Show core properties']").Click();
-        cut.WaitForAssertion(() => Assert.Equal(s_expectedProperties, GetPropertyValues(cut)));
-    }
-
-    [Fact]
-    public void Overview_DefaultMetadataDoesNotShowExtraRows()
+    public void Overview_ExcludedFromSlicesShowsOnlyMembership()
     {
         var cut = RenderOverview(
             withSlices: true,
             customPropertyCount: 0,
-            slice: SliceTestHelpers.CreateResource(
-                "api",
-                groups: ["Web"],
-                exclusionReason: SliceExclusionReason.ExemptFromSelection));
+            apiSliceProperties: ModelTestHelpers.CreateSliceProperties(slices: ["Web"], exclusion: ResourceSliceViewModel.ExcludedFromSlices));
 
         cut.WaitForAssertion(() =>
         {
             var status = GetStatusValues(cut);
+            Assert.Equal("Running", status["State"]);
             Assert.Equal("Slices", status.Keys.Last());
-            Assert.Equal([("Slices", "Web")], GetPropertyValues(cut));
+            Assert.Equal("Web", status["Slices"]);
         });
     }
 
     [Fact]
-    public void Overview_GroupValuesExposeEffectiveMembersOnHoverAndFocus()
+    public void Overview_RuntimeAddedResourceHasNoSliceRows()
     {
-        var cut = RenderOverview(withSlices: true, customPropertyCount: 0);
+        var cut = RenderOverview(withSlices: true, customPropertyCount: 0, apiSliceProperties: [], state: KnownResourceState.NotStarted);
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(
-                [("Web", "api, worker"), ("Shared", "api, cache")],
-                GetGroupValues(cut.Find("[aria-labelledby='overview-status-title']")));
-            Assert.Equal(
-                [("Web", "api, worker"), ("Shared", "api, cache")],
-                GetGroupValues(cut.Find("[aria-labelledby='overview-properties-title']")));
+            var status = GetStatusValues(cut);
+            Assert.Equal("Not started", status["State"]);
+            Assert.DoesNotContain("Slices", status.Keys);
+            Assert.Empty(cut.FindAll(".slice-value"));
         });
     }
 
@@ -281,33 +245,21 @@ public class ResourceOverviewSliceTests : DashboardTestContext
     {
         var cut = RenderOverview(withSlices: true, customPropertyCount: 0);
 
-        cut.WaitForAssertion(() =>
-        {
-            Assert.Equal(
-                [("Web", "api, worker"), ("Shared", "api, cache")],
-                GetGroupValues(cut.Find("[aria-labelledby='overview-status-title']")));
-            Assert.Equal(
-                [("Web", "api, worker"), ("Shared", "api, cache")],
-                GetGroupValues(cut.Find("[aria-labelledby='overview-properties-title']")));
-        });
+        cut.WaitForAssertion(() => Assert.Equal(
+            [("Web", "api, worker"), ("Shared", "api, cache")],
+            GetGroupValues(cut.Find("[aria-labelledby='overview-status-title']"))));
 
         await cut.InvokeAsync(() => cut.Instance.ShowHiddenResourcesChanged.InvokeAsync(true));
 
-        cut.WaitForAssertion(() =>
-        {
-            Assert.Equal(
-                [("Web", "api, api-rebuilder, worker"), ("Shared", "api, cache")],
-                GetGroupValues(cut.Find("[aria-labelledby='overview-status-title']")));
-            Assert.Equal(
-                [("Web", "api, api-rebuilder, worker"), ("Shared", "api, cache")],
-                GetGroupValues(cut.Find("[aria-labelledby='overview-properties-title']")));
-        });
+        cut.WaitForAssertion(() => Assert.Equal(
+            [("Web", "api, api-rebuilder, worker"), ("Shared", "api, cache")],
+            GetGroupValues(cut.Find("[aria-labelledby='overview-status-title']"))));
     }
 
     [Fact]
     public void Overview_OlderAppHostKeepsDefaultStatusRows()
     {
-        var cut = RenderOverview(withSlices: false, customPropertyCount: 0);
+        var cut = RenderOverview(withSlices: false, customPropertyCount: 0, apiSliceProperties: []);
 
         cut.WaitForAssertion(() => Assert.Equal(["api"], cut.Instance.SelectedResourceNames));
 
@@ -315,10 +267,17 @@ public class ResourceOverviewSliceTests : DashboardTestContext
         Assert.Empty(GetPropertyValues(cut));
     }
 
+    private static Dictionary<string, ResourcePropertyViewModel> CreateApiSliceProperties() =>
+        ModelTestHelpers.CreateSliceProperties(
+            slices: ["Web", "Shared"],
+            inheritedFrom: "parent",
+            explicitStart: true,
+            exclusion: ResourceSliceViewModel.NotInSelectedSlices);
+
     private IRenderedComponent<ResourcesLayout> RenderOverview(
         bool withSlices,
         int customPropertyCount,
-        SliceResourceInfo? slice = null,
+        Dictionary<string, ResourcePropertyViewModel>? apiSliceProperties = null,
         KnownResourceState state = KnownResourceState.Running,
         Channel<IReadOnlyList<ResourceViewModelChange>>? resourceChannel = null,
         IReadOnlyDictionary<string, ResourcePropertyViewModel>? resourceProperties = null,
@@ -327,43 +286,29 @@ public class ResourceOverviewSliceTests : DashboardTestContext
         Func<string, string, CommandViewModel, ExecuteResourceCommandOptions, CancellationToken, Task<ResourceCommandResponseViewModel>>? executeResourceCommand = null)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
-        var properties = Enumerable.Range(1, customPropertyCount).ToDictionary(
-            number => $"custom-{number:D2}",
-            number => new ResourcePropertyViewModel($"custom-{number:D2}", Value.ForString($"value-{number}"), false, null, 0, null, false));
-        if (resourceProperties is not null)
+        var properties = apiSliceProperties ?? CreateApiSliceProperties();
+        foreach (var number in Enumerable.Range(1, customPropertyCount))
         {
-            foreach (var (name, property) in resourceProperties)
-            {
-                properties.Add(name, property);
-            }
+            properties[$"custom-{number:D2}"] = new ResourcePropertyViewModel($"custom-{number:D2}", Value.ForString($"value-{number}"), false, null, 0, null, false);
+        }
+        foreach (var (name, property) in resourceProperties ?? new Dictionary<string, ResourcePropertyViewModel>())
+        {
+            properties[name] = property;
         }
         var resource = ModelTestHelpers.CreateResource("api", state: state, properties: properties);
         var resources = new List<ResourceViewModel>
         {
             resource,
-            ModelTestHelpers.CreateResource("api-rebuilder", hidden: true),
-            ModelTestHelpers.CreateResource("worker-1", displayName: "worker", hidden: true),
-            ModelTestHelpers.CreateResource("worker-2", displayName: "worker")
+            SliceTestHelpers.CreateResource("api-rebuilder", slices: ["Web"], inheritedFrom: "api", hidden: true),
+            SliceTestHelpers.CreateResource("worker-1", slices: ["Web"], inheritedFrom: "api", displayName: "worker", hidden: true),
+            SliceTestHelpers.CreateResource("worker-2", slices: ["Web"], inheritedFrom: "api", displayName: "worker"),
+            SliceTestHelpers.CreateResource("cache", slices: ["Shared"])
         };
         resources.AddRange(additionalResources ?? []);
         var channel = resourceChannel ?? Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
         IDashboardClient client = withSlices
             ? new SliceTestDashboardClient(
-                SliceTestHelpers.CreateInformation(
-                    selectedSlice: "Web",
-                    groups: ["Web", "Shared"],
-                    resources:
-                    [
-                        slice ?? SliceTestHelpers.CreateResource(
-                            "api",
-                            groups: ["Web", "Shared"],
-                            inheritedFrom: "parent",
-                            explicitStart: true,
-                            exclusionReason: SliceExclusionReason.NotInSelectedSlice),
-                        SliceTestHelpers.CreateResource("worker", groups: ["Web"], inheritedFrom: "api"),
-                        SliceTestHelpers.CreateResource("api-rebuilder", groups: ["Web"], inheritedFrom: "api"),
-                        SliceTestHelpers.CreateResource("cache", groups: ["Shared"])
-                    ]),
+                SliceTestHelpers.CreateInformation(selectedSlices: ["Web"]),
                 resources,
                 () => channel,
                 resourceCommandsChannel: resourceCommandsChannel,

@@ -99,8 +99,14 @@ internal sealed record ResourceSliceViewModel(
                 : [];
         var inheritedFrom = GetString(properties, KnownProperties.Resource.SliceInheritedFrom);
         var exclusion = GetString(properties, KnownProperties.Resource.SliceExclusion);
+        // The AppHost converts a bool snapshot value to the string "True", so accept that as well as a proto bool.
         var explicitStart = properties.TryGetValue(KnownProperties.Resource.SliceExplicitStart, out var explicitStartProperty) &&
-            explicitStartProperty.Value is { KindCase: Value.KindOneofCase.BoolValue, BoolValue: true };
+            explicitStartProperty.Value switch
+            {
+                { KindCase: Value.KindOneofCase.BoolValue } value => value.BoolValue,
+                { KindCase: Value.KindOneofCase.StringValue } value => bool.TryParse(value.StringValue, out var parsed) && parsed,
+                _ => false
+            };
 
         if (slices.IsEmpty && inheritedFrom is null && exclusion is null && !explicitStart)
         {

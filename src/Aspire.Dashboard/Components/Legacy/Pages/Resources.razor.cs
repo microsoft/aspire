@@ -375,8 +375,13 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
 
     private SliceBanner? GetSliceBanner()
     {
-        var slices = DashboardClient.Slices;
-        var selectedSlices = slices?.SelectedSliceDisplayNames.ToList() ?? [];
+        if (DashboardClient.Slices is not { } slices)
+        {
+            // Without slice information every resource is shown, so there's no banner or toggle.
+            return null;
+        }
+
+        var selectedSlices = slices.SelectedSliceDisplayNames.ToList();
         var notInSlicesCount = _resourceByName.Values
             .Where(r => !r.IsResourceHidden(PageViewModel.ShowHiddenResources) && SliceInformationViewModel.IsExcludedFromSelection(r))
             .Select(r => r.DisplayName)
@@ -385,7 +390,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
 
         return selectedSlices.Count == 0 && notInSlicesCount == 0
             ? null
-            : new SliceBanner(selectedSlices, notInSlicesCount, slices?.SelectedSliceDescription);
+            : new SliceBanner(selectedSlices, notInSlicesCount, slices.SelectedSliceDescription);
     }
 
     private string GetResourcesNotInSlicesText(int count) => count == 1
