@@ -7,6 +7,7 @@ export type Capability =
     | 'secret-prompts.v1'
     | 'file-pickers.v1'
     | 'build-dotnet-using-cli' // Support building .NET projects using the CLI
+    | 'apphost-slice-environment.v1' // Preserve explicit CLI slice selectors when launching a .NET AppHost
     | 'devkit' // Support for .NET DevKit extension (old, used for determining whether to build .NET projects in extension)
     | 'ms-dotnettools.csdevkit' // Older AppHost versions used this extension identifier instead of devkit
     | 'project' // Support for running SDK-style .NET projects and file-based C# apps
@@ -231,6 +232,7 @@ export function getSupportedCapabilities(platform: NodeJS.Platform = process.pla
     if (isCsharpInstalled()) {
         capabilities.push("project");
         capabilities.push("project-with-external-build.v1");
+        capabilities.push("apphost-slice-environment.v1");
         capabilities.push(csharpExtensionId);
 
         // Azure Functions debugging requires both C# (coreclr attach to the worker

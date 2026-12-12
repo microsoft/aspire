@@ -1167,8 +1167,37 @@ function createProjectEnvironment(
     }
 
     applyEnvironmentVariables(environment, launchOptions.debugSession.configuration?.debuggers?.['apphost']?.env);
+    applyExplicitSliceEnvironment(environment, runSessionEnvironment);
 
     return environment;
+}
+
+function applyExplicitSliceEnvironment(environment: NodeJS.ProcessEnv, runSessionEnvironment: EnvVar[]): void {
+    const sliceKey = 'Aspire__CliSlice';
+    const tagKey = 'Aspire__CliSliceTag';
+    const slice = runSessionEnvironment.find(entry => entry.name === sliceKey)?.value;
+    const tag = runSessionEnvironment.find(entry => entry.name === tagKey)?.value;
+
+    // An explicit CLI selection supplies both keys, with an empty value for the unused selector.
+    // Without that pair, keep the usual launch-profile precedence.
+    if (slice == null || tag == null || (slice === '') === (tag === '')) {
+        return;
+    }
+
+    // .NET configuration folds case on all platforms and treats ':' and '__' as aliases.
+    // Overwrite those aliases too so a profile cannot restore the unused selector.
+    for (const name of Object.keys(environment)) {
+        switch (name.toLowerCase().replace('__', ':')) {
+            case 'aspire:clislice':
+                environment[name] = slice;
+                break;
+            case 'aspire:clislicetag':
+                environment[name] = tag;
+                break;
+        }
+    }
+    setEnvironmentVariable(environment, sliceKey, slice);
+    setEnvironmentVariable(environment, tagKey, tag);
 }
 
 function createAppHostBaseEnvironment(
