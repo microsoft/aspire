@@ -1,5 +1,44 @@
 # GitHub Workflows
 
+## Script inputs
+
+Pass GitHub expressions containing inputs, matrix values, or step outputs through
+step `env:` values, then reference quoted shell variables (or `process.env` in
+JavaScript). Do not interpolate them into executable `run:` or `script:` bodies.
+See [GitHub's script injection guidance](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions#understanding-the-risk-of-script-injections).
+
+Reusable workflows accepting argument strings use `parse-command-line.py` to
+split them into argument arrays. The parser supports POSIX-style
+quoting, for example `--filter-trait "Partition=My Tests"`, on all platforms.
+The parser does not evaluate shell expressions, command substitution, variable
+expansion, or wildcard expansion. Malformed quoting fails the step. It uses the
+Python installation supplied by the GitHub-hosted runner (`python` on Windows,
+`python3` on Linux/macOS); callers must pass the resulting arrays without
+evaluating them as shell source.
+Changes to the parser trigger both the quarantine and outerloop PR workflows.
+
+On Windows, invoke `eng/build.ps1` through `pwsh -NoProfile -File` and call the
+SDK's `dotnet.exe` resolved by `InitializeDotNetCli` in `eng/common/tools.ps1`.
+Keep its SDK bootstrap and first-run settings, but bypass `build.cmd` and
+`dotnet.cmd`: those wrappers reparse arguments as PowerShell or CMD source.
+Array splatting before a batch wrapper is not sufficient to keep inputs literal.
+See [PowerShell native argument passing](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_parsing?view=powershell-7.5#passing-arguments-that-contain-quote-characters).
+
+The child `pwsh` also preserves the build's external-process output boundary.
+Arcade launches native tools with inherited console handles, so calling its
+scripts in-process does not send their native output through PowerShell stream
+redirection. Capturing the child process preserves native output and host output
+in test-build logs.
+
+These changes remove workflow expression interpolation and batch-wrapper
+reparsing, not all downstream interpretation. Parsing is not general sanitization:
+downstream build scripts and tools may interpret values. This does not establish
+arbitrary Unicode or end-to-end safety.
+
+Large matrices must travel through files rather than executable here-strings or
+environment variables, which are subject to per-variable OS size limits.
+`enumerate-tests` writes `artifacts/github-test-matrix.json` for `tests.yml`.
+
 ## Agentic workflow maintenance
 
 Agentic workflows are authored in `.github/workflows/*.md`. Upgrade the active
@@ -42,7 +81,8 @@ CI. Two compilations in the same checkout can agree while still differing from C
 The explicit seed preserves the canonical schedule regardless of checkout context.
 
 `validate-agentic-workflows.yml` recompiles with the pinned gh-aw version, checks
-for generated-file drift, runs `gh aw lint --shellcheck` as a blocking lint gate,
+for generated-file drift, runs `gh aw lint --shellcheck` on the generated workflows
+as a blocking lint gate,
 and runs the `Category=AgenticWorkflow` contracts in `Infrastructure.Tests`.
 Class-level traits group generated-workflow, validation trigger/drift, and shared
 process-runner tests without including unrelated negative-test diagnostics.
@@ -239,6 +279,8 @@ contents stop reconciliation before the agent can propose a duplicate fix.
   Alert collection suppresses its own diagnostics. Pre-scrub error detection and
   secret-redaction parsers are withheld because they can re-emit private log data;
   their transcript-derived classifications are unavailable, not reported as zero.
+  The generated GitHub rate-limit loggers stay unchanged because they only report
+  API quota counters and read no agent-written data.
   GitHub still records actual execution failures and exit statuses. Unsupported
   execution layouts fail compilation rather than silently losing this boundary.
 
@@ -246,9 +288,6 @@ Prerequisites:
 - The `auto-sec` label must exist.
 - The Aspire bot App needs pull request write access, and contents write access to
   push the `auto-sec` branch.
-
-Because the compiler's Windows build mis-handles redaction paths, compile this
-workflow on Linux or WSL.
 
 After compiling `auto-sec`, run
 `node .github/workflows/auto-sec/publication-guard.js`. The pinned compiler emits

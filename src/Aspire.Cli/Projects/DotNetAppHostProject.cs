@@ -54,6 +54,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
     private readonly IProcessTreeGracefulShutdownSignaler _gracefulShutdownSignaler;
     private readonly CliExecutionContext _executionContext;
     private readonly IEnvironment _environment;
+    private readonly ITemporaryStorage _temporaryStorage;
     private readonly AppHostConfigurationProjector _appHostConfigurationProjector;
 
     private static readonly string[] s_detectionPatterns = ["*.csproj", "*.fsproj", "*.vbproj", "apphost.cs"];
@@ -86,6 +87,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         IDotNetSdkInstaller sdkInstaller,
         IBundleService bundleService,
         IEnvironment environment,
+        ITemporaryStorage temporaryStorage,
         AppHostConfigurationProjector appHostConfigurationProjector,
         ILogger<DotNetAppHostProject> logger,
         Diagnostics.FileLoggerProvider fileLoggerProvider,
@@ -107,6 +109,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         _sdkInstaller = sdkInstaller;
         _bundleService = bundleService;
         _environment = environment;
+        _temporaryStorage = temporaryStorage;
         _appHostConfigurationProjector = appHostConfigurationProjector;
         _logger = logger;
         _fileLoggerProvider = fileLoggerProvider;
@@ -169,9 +172,16 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
     private static bool IsValidSingleFileAppHost(FileInfo candidateFile)
     {
         // Check no sibling .csproj files exist
-        var siblingCsprojFiles = candidateFile.Directory!.EnumerateFiles("*.csproj", SearchOption.TopDirectoryOnly);
-        if (siblingCsprojFiles.Any())
+        try
         {
+            if (candidateFile.Directory!.EnumerateFiles("*.csproj", SearchOption.TopDirectoryOnly).Any())
+            {
+                return false;
+            }
+        }
+        catch (Exception ex) when (AppHostCandidateValidation.IsVanished(ex, candidateFile))
+        {
+            // CanHandle is a predicate used outside validation, so it cannot throw when a candidate vanishes.
             return false;
         }
 
@@ -252,7 +262,10 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
     {
         try
         {
-            root = XDocument.Load(path).Root;
+            // The string overload treats the path as a URI, which rejects valid Windows
+            // filesystem paths such as \\?\C:\src\AppHost.csproj.
+            using var stream = File.OpenRead(path);
+            root = XDocument.Load(stream).Root;
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or XmlException)
@@ -1358,6 +1371,81 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         return false;
     }
 
+    /// <summary>
+    /// Determines whether the AppHost declares the obsolete Aspire.AppHost.Sdk (ASPIRE012) directly in
+    /// its project file or file-based <c>apphost.cs</c>, and has not suppressed the ASPIRE012 warning there.
+    /// </summary>
+    internal static bool UsesObsoleteAppHostSdk(FileInfo appHostFile)
+    {
+        if (appHostFile.Extension.Equals(".cs", StringComparison.OrdinalIgnoreCase))
+        {
+            string content;
+            try
+            {
+                content = File.ReadAllText(appHostFile.FullName);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+
+            if (!FallbackProjectParser.HasAppHostSdkDirective(content))
+            {
+                return false;
+            }
+
+            var preamble = FallbackProjectParser.GetDirectivePreamble(content);
+            var directiveSuppressed = PropertyDirectiveRegex().Matches(preamble)
+                .Any(m => IsAspire012SuppressionProperty(m.Groups["name"].Value, m.Groups["value"].Value));
+            return !directiveSuppressed;
+        }
+
+        if (!TryLoadProjectRoot(appHostFile.FullName, out var root) || root is null
+            || !root.Name.LocalName.Equals("Project", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var usesSdk = (root.Attribute("Sdk")?.Value is { } sdkAttribute && ContainsAspireAppHostSdk(sdkAttribute))
+            || root.Descendants().Any(e =>
+                (e.Name.LocalName.Equals("Sdk", StringComparison.Ordinal)
+                    && string.Equals(e.Attribute("Name")?.Value, AspireAppHostSdkName, StringComparison.OrdinalIgnoreCase))
+                || (e.Name.LocalName.Equals("Import", StringComparison.Ordinal)
+                    && string.Equals(e.Attribute("Sdk")?.Value, AspireAppHostSdkName, StringComparison.OrdinalIgnoreCase)));
+        if (!usesSdk)
+        {
+            return false;
+        }
+
+        // Conditions are not evaluated, so conditional suppressions are conservatively treated as inactive.
+        var suppressed = root.Descendants().Any(e =>
+            IsAspire012SuppressionProperty(e.Name.LocalName, e.Value)
+            && !e.AncestorsAndSelf().Any(IsConditionalElement));
+        return !suppressed;
+    }
+
+    private static bool IsConditionalElement(XElement element) =>
+        element.Attribute("Condition") is not null
+        || element.Name.LocalName.Equals("Choose", StringComparison.Ordinal);
+
+    private static bool IsAspire012SuppressionProperty(string name, string value)
+    {
+        if (name.Equals("SuppressAspireAppHostSdkObsoleteWarning", StringComparison.OrdinalIgnoreCase))
+        {
+            return string.Equals(value.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return name.Equals("NoWarn", StringComparison.OrdinalIgnoreCase)
+            && Aspire012NoWarnRegex().IsMatch(value);
+    }
+
+    // Must match the NoWarn check in Aspire.AppHost.Sdk's Sdk.in.targets (__WarnOnAspireAppHostSdkObsolete).
+    [GeneratedRegex(@"(^|[;,\s])ASPIRE012($|[;,\s])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Aspire012NoWarnRegex();
+
+    [GeneratedRegex(@"^[\t ]*#:property[\t ]+(?<name>[A-Za-z0-9_.\-]+)[\t ]*=(?<value>.*?)\r?$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex PropertyDirectiveRegex();
+
     // ═══════════════════════════════════════════════════════════════
     // CREATION
     // ═══════════════════════════════════════════════════════════════
@@ -1452,6 +1540,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
         var effectiveAppHostFile = context.AppHostFile;
         var isExtensionHost = ExtensionHelper.IsExtensionHost(_interactionService, out _, out var extensionBackchannel);
+        isExtensionHost &= !context.IsTestRun;
 
         var buildOutputCollector = new OutputCollector(_fileLoggerProvider, CliLogFormat.Categories.Build);
 
@@ -1497,7 +1586,9 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         // the Hosting version so a temporary compatibility path cannot become an override.
         ConfigureCliBundleBuildEnvironment(env, cliBundleLease);
 
-        var watch = !isSingleFileAppHost && _features.IsFeatureEnabled(KnownFeatures.DefaultWatchEnabled, defaultValue: false);
+        // The dotnet run hook passes --no-build after building the AppHost. Starting dotnet watch
+        // would build it again, so an explicit --no-build takes precedence over the watch default.
+        var watch = !context.NoBuild && !context.IsTestRun && !isSingleFileAppHost && _features.IsFeatureEnabled(KnownFeatures.DefaultWatchEnabled, defaultValue: false);
         var (preparationExitCode, builtByCli, deferBuildCompletion) = await PrepareAppHostAsync(
             context,
             effectiveAppHostFile,
@@ -1547,6 +1638,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             StandardOutputCallback = runOutputCollector.AppendOutput,
             StandardErrorCallback = runOutputCollector.AppendError,
             StartDebugSession = context.StartDebugSession,
+            DisableExtensionLaunch = context.IsTestRun,
             Debug = context.Debug,
             KillEntireProcessTreeOnCancel = ShouldKillEntireProcessTreeOnCancel(_environment.IsWindows()),
             // Run path opts into the shared shutdown ladder so pure .NET AppHosts get the
@@ -1583,6 +1675,10 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         if (isSingleFileAppHost)
         {
             ConfigureSingleFileRunEnvironment(effectiveAppHostFile, env, args: context.UnmatchedTokens);
+        }
+        if (context.IsTestRun && context.EnvironmentVariables.TryGetValue(KnownConfigNames.TestOutputPath, out var testOutputPath))
+        {
+            env[KnownConfigNames.TestOutputPath] = testOutputPath;
         }
 
         env[KnownConfigNames.DcpWorkloadId] = AppHostWorkloadId.Create(effectiveAppHostFile);
@@ -1775,7 +1871,8 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             StandardErrorCallback = buildOutputCollector.AppendError,
         };
 
-        var buildExitCode = await AppHostHelper.BuildAppHostAsync(_runner, _interactionService, effectiveAppHostFile, noRestore, buildEnvironment, buildOptions, context.WorkingDirectory, cancellationToken);
+        using var restoreProgressTargetsFile = CreateRestoreProgressTargetsFile(noRestore, buildEnvironment);
+        var buildExitCode = await AppHostHelper.BuildAppHostAsync(_runner, _interactionService, effectiveAppHostFile, noRestore, buildEnvironment, restoreProgressTargetsFile?.Path, buildOptions, showElapsedTime: true, cancellationToken);
         buildActivity.SetAppHostBuildExitCode(buildExitCode);
 
         if (buildExitCode == 0)
@@ -1791,7 +1888,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         return (CliExitCodes.FailedToBuildArtifacts, false, false);
     }
 
-    private async Task<(bool IsCompatibleAppHost, string? AspireHostingVersion)> CheckAppHostCompatibilityAsync(
+    private async Task<(bool IsCompatibleAppHost, string? AspireHostingVersion, bool IsUsingCliBundle)> CheckAppHostCompatibilityAsync(
         FileInfo effectiveAppHostFile,
         bool isSingleFileAppHost,
         CancellationToken cancellationToken)
@@ -1804,7 +1901,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             // version). Report that same value here so the compatibility check reflects what the
             // apphost actually pins, honoring ASPIRE_CLI_VERSION / sidecar overrides rather than
             // the physical assembly version.
-            return (true, _executionContext.IdentitySdkVersion);
+            return (true, _executionContext.IdentitySdkVersion, IsUsingCliBundle: true);
         }
 
         using var compatibilityActivity = _profilingTelemetry.StartAppHostCheckCompatibility();
@@ -1826,7 +1923,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             supportsBackchannel: appHostCompatibilityCheck.IsCompatibleAppHost,
             appHostCompatibilityCheck.AspireHostingVersion);
 
-        return appHostCompatibilityCheck;
+        return (appHostCompatibilityCheck.IsCompatibleAppHost, appHostCompatibilityCheck.AspireHostingVersion, info.IsUsingCliBundle);
     }
 
     private async Task<DirectAppHostRunSpec?> TryCreateDirectRunSpecAsync(
@@ -2404,6 +2501,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
         var effectiveAppHostFile = context.AppHostFile;
         var isSingleFileAppHost = !IsProjectFile(effectiveAppHostFile) && IsValidSingleFileAppHost(effectiveAppHostFile);
+        var isUsingCliBundle = isSingleFileAppHost;
         var env = new Dictionary<string, string>(context.EnvironmentVariables);
 
         // Check compatibility for project-based apphosts
@@ -2427,14 +2525,24 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                 context.BackchannelCompletionSource?.TrySetException(exception);
                 throw exception;
             }
+
+            isUsingCliBundle = compatibilityCheck.IsUsingCliBundle;
         }
 
         var builtByCli = false;
+        using var cliBundleLease = isUsingCliBundle && (!context.NoBuild || isSingleFileAppHost)
+            ? await AcquireCliBundleLayoutAsync(cancellationToken)
+            : null;
 
         // Project AppHosts honor --no-build. File-based AppHosts always require a CLI-owned safety
         // build before local or extension launch so run-api metadata cannot be missing or stale.
         if (!context.NoBuild || isSingleFileAppHost)
         {
+            // Match run's bundle metadata so an unchanged AppHost need not be rebuilt over
+            // its running executable or assembly, which Windows keeps locked.
+            var buildEnvironment = new Dictionary<string, string>(env);
+            ConfigureCliBundleBuildEnvironment(buildEnvironment, cliBundleLease);
+
             var buildOutputCollector = new OutputCollector(_fileLoggerProvider, CliLogFormat.Categories.Build);
             var buildOptions = new ProcessInvocationOptions
             {
@@ -2442,14 +2550,16 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                 StandardErrorCallback = buildOutputCollector.AppendError,
             };
 
+            using var restoreProgressTargetsFile = CreateRestoreProgressTargetsFile(noRestore: false, buildEnvironment);
             var buildExitCode = await AppHostHelper.BuildAppHostAsync(
                 _runner,
                 _interactionService,
                 effectiveAppHostFile,
                 noRestore: false,
-                env: env,
+                env: buildEnvironment,
+                restoreProgressTargetsFile?.Path,
                 buildOptions,
-                context.WorkingDirectory,
+                showElapsedTime: false,
                 cancellationToken);
 
             if (buildExitCode != 0)
@@ -2458,7 +2568,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                 context.OutputCollector = buildOutputCollector;
                 // Signal the backchannel completion source so the caller doesn't wait forever
                 context.BackchannelCompletionSource?.TrySetException(
-                    new InvalidOperationException("The app host build failed."));
+                    new AppHostStartupException(AppHostStartupPhase.Build, exitCode: null, innerException: null));
                 return CliExitCodes.FailedToBuildArtifacts;
             }
 
@@ -2675,6 +2785,30 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
     private bool HasEnvironmentOverride(IReadOnlyDictionary<string, string> env, string name)
         => !string.IsNullOrWhiteSpace(GetEffectiveEnvironmentValue(env, name));
+
+    private RestoreProgressTargetsFile? CreateRestoreProgressTargetsFile(bool noRestore, IDictionary<string, string> env)
+    {
+        if (noRestore)
+        {
+            return null;
+        }
+
+        if (_environment.IsFlagEnabled(CliConfigNames.DisableRestoreProgress))
+        {
+            return null;
+        }
+
+        // The targets file is injected through CustomBeforeMicrosoftCommonTargets. Replacing a value the
+        // user already set would skip their targets, so the CLI shows a single status for the whole build instead.
+        const string name = RestoreProgressTargets.CustomBeforeMicrosoftCommonTargetsName;
+        var existingValue = env.TryGetValue(name, out var value) ? value : _environment.GetEnvironmentVariable(name);
+        if (!string.IsNullOrWhiteSpace(existingValue))
+        {
+            return null;
+        }
+
+        return RestoreProgressTargets.CreateTargetsFile(_temporaryStorage, _logger);
+    }
 
     private string? GetEffectiveEnvironmentValue(IReadOnlyDictionary<string, string> env, string name)
         => env.TryGetValue(name, out var value) ? value : _environment.GetEnvironmentVariable(name);

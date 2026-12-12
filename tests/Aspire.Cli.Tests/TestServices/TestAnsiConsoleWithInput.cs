@@ -23,6 +23,12 @@ internal sealed class TestAnsiConsoleWithInput : IAnsiConsole
         _testInput = new KeyInput(keys);
     }
 
+    public TestAnsiConsoleWithInput(IAnsiConsole inner, Func<CancellationToken, Task<ConsoleKeyInfo?>> readKeyAsync)
+    {
+        _inner = inner;
+        _testInput = new AsyncKeyInput(readKeyAsync);
+    }
+
     public Profile Profile => _inner.Profile;
     public IAnsiConsoleCursor Cursor => _inner.Cursor;
     public IAnsiConsoleInput Input => _testInput;
@@ -71,5 +77,12 @@ internal sealed class TestAnsiConsoleWithInput : IAnsiConsole
 
         public Task<ConsoleKeyInfo?> ReadKeyAsync(bool intercept, CancellationToken cancellationToken)
             => Task.FromResult(ReadKey(intercept));
+    }
+
+    private sealed class AsyncKeyInput(Func<CancellationToken, Task<ConsoleKeyInfo?>> readKeyAsync) : IAnsiConsoleInput
+    {
+        public bool IsKeyAvailable() => true;
+        public ConsoleKeyInfo? ReadKey(bool intercept) => throw new NotSupportedException();
+        public Task<ConsoleKeyInfo?> ReadKeyAsync(bool intercept, CancellationToken cancellationToken) => readKeyAsync(cancellationToken);
     }
 }

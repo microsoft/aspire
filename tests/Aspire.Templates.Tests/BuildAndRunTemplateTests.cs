@@ -242,6 +242,7 @@ public partial class BuildAndRunTemplateTests : TemplateTestsBase
             var projectContents = File.ReadAllText(projectName);
 
             var modifiedContents = AppHostVersionRegex().Replace(projectContents, $@"<PackageReference Include=""Aspire.Hosting.AppHost"" Version=""{version}"" />");
+            modifiedContents = RemoveAspireHostMarkerForLegacyPackage(modifiedContents);
 
             File.WriteAllText(projectName, modifiedContents);
         }

@@ -5,10 +5,12 @@ using System.Globalization;
 using System.Xml.Linq;
 using Aspire.Cli.Agents;
 using Aspire.Cli.Agents.AspireSkills;
+using Aspire.Cli.Agents.ClaudeCode;
 using Aspire.Cli.Utils;
 using Aspire.Cli.Commands;
 using RootCommand = Aspire.Cli.Commands.RootCommand;
 using Aspire.Cli.Configuration;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.NuGet;
 using Aspire.Cli.Packaging;
@@ -189,6 +191,32 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         Assert.NotNull(config);
         Assert.Equal(PackageChannelNames.Staging, config.Channel);
         Assert.Equal(VersionHelper.GetDefaultSdkVersion(), config.SdkVersion);
+    }
+
+    [Fact]
+    public async Task NewCommand_CSharpEmptyTemplate_WritesAppHostSettingsWithProjectTemplateLogLevels()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var services = CreateServiceCollection(workspace);
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse($"new {KnownTemplateId.CSharpEmptyAppHost} --language csharp --name TemplateOut --output ./TemplateOut --localhost-tld false");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+
+        // Single-file AppHosts read apphost.settings.json the same way project AppHosts read appsettings.json,
+        // so it must quiet the resource server and DCP logs like the project templates do.
+        var settingsPath = Path.Combine(workspace.WorkspaceRoot.FullName, "TemplateOut", "apphost.settings.json");
+        Assert.True(File.Exists(settingsPath), $"Expected '{settingsPath}' to be created.");
+
+        using var settings = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(settingsPath));
+        var logLevels = settings.RootElement.GetProperty("Logging").GetProperty("LogLevel");
+        Assert.Equal("Information", logLevels.GetProperty("Default").GetString());
+        Assert.Equal("Warning", logLevels.GetProperty("Microsoft.AspNetCore").GetString());
+        Assert.Equal("Warning", logLevels.GetProperty("Aspire.Hosting.Dcp").GetString());
     }
 
     [Fact]
@@ -1233,12 +1261,17 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task NewCommandWithExplicitLanguageAfterEmptyTemplateSubcommandCreatesTypeScriptAppHost()
+    public async Task NewCommandWithEmptyTemplateAndUnavailableLanguagePromptShowsLanguageOption()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         string? scaffoldedLanguageId = null;
+        var interaction = new TestInteractionService { SupportsSelectionPrompts = false };
 
-        var services = CreateServiceCollection(workspace);
+        var services = CreateServiceCollection(workspace, options =>
+        {
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
+            options.InteractionServiceFactory = _ => interaction;
+        });
 
         services.AddSingleton<IScaffoldingService>(new TestScaffoldingService
         {
@@ -1252,10 +1285,18 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<NewCommand>();
-        var result = command.Parse("new aspire-empty --name TestApp --output ./output --language typescript --localhost-tld false --suppress-agent-init");
+        const string commandLine = "new aspire-empty --name TestApp --output ./output --localhost-tld false --suppress-agent-init";
+        var exitCode = await command.Parse(commandLine).InvokeAsync().DefaultTimeout();
 
-        var exitCode = await result.InvokeAsync().DefaultTimeout();
-        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(CliExitCodes.MissingRequiredArgument, exitCode);
+        Assert.Equal("Cannot show the selection prompt: Which language would you like to use?\nUse '--language <language>' or rerun in an interactive terminal with ANSI support.",
+            Assert.Single(interaction.DisplayedErrors).ReplaceLineEndings("\n"));
+        Assert.Null(scaffoldedLanguageId);
+
+        var retryExitCode = await command.Parse($"{commandLine} --language typescript").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, retryExitCode);
+        Assert.Single(interaction.DisplayedErrors);
         Assert.Equal(KnownLanguageId.TypeScript, scaffoldedLanguageId);
         Assert.True(File.Exists(Path.Combine(workspace.WorkspaceRoot.FullName, "output", "apphost.mts")));
     }
@@ -1452,6 +1493,38 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         AssertSourceOverrideNuGetConfig(Path.Combine(workspace.WorkspaceRoot.FullName, "output"), sourceOverride);
+    }
+
+    [Fact]
+    public async Task NewCommandWritesAgentInstructionsBesideConfiguredAppHost()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var provider = CreateServiceCollection(workspace, options =>
+        {
+            options.CliHostEnvironmentFactory = sp => new CliHostEnvironment(sp.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(), nonInteractive: true);
+        }).BuildServiceProvider();
+        var result = provider.GetRequiredService<NewCommand>().Parse(
+            "new aspire-empty --name TestApp --output ./output --language csharp --localhost-tld false --agents none");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        var newLine = Environment.NewLine;
+        Assert.Equal(
+            $"# Agent instructions{newLine}{newLine}{AgentInstructionsFile.CreateSection("apphost.cs", aspireSkillsPluginRegistered: false, newLine)}{newLine}",
+            await File.ReadAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "output", AgentInstructionsFile.FileName)));
+    }
+
+    [Fact]
+    public async Task NewCommandWithSuppressAgentInit_DoesNotWriteAgentInstructions()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var provider = CreateServiceCollection(workspace).BuildServiceProvider();
+        var result = provider.GetRequiredService<NewCommand>().Parse(
+            "new aspire-empty --name TestApp --output ./output --language csharp --localhost-tld false --suppress-agent-init");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        var outputDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "output");
+        Assert.True(File.Exists(Path.Combine(outputDirectory, "aspire.config.json")));
+        Assert.False(File.Exists(Path.Combine(outputDirectory, AgentInstructionsFile.FileName)));
     }
 
     [Theory]
@@ -1715,10 +1788,14 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("13.6.1", false)]
-    [InlineData("17.0.0-preview.1", true)]
-    [InlineData("17.0.0", true)]
-    public async Task NewCommandCSharpTemplateUsesVersionCompatibleDirectives(string version, bool packageOnly)
+    [InlineData("13.6.1", false, true)]
+    [InlineData("17.0.0-preview.1.26479.11", true, true)]
+    [InlineData("17.0.0-preview.1.26552.6", true, true)]
+    [InlineData("17.0.0-pr.21564", true, true)]
+    [InlineData("17.0.0", true, false)]
+    [InlineData("17.1.0-preview.1", true, false)]
+    [InlineData("17.1.0-pr.21564", true, false)]
+    public async Task NewCommandCSharpTemplateUsesVersionCompatibleDirectives(string version, bool packageOnly, bool explicitBundle)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var cache = new FakeNuGetPackageCache
@@ -1736,19 +1813,25 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
         var content = await File.ReadAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "output", "apphost.cs"));
-        Assert.Contains("#:property AspireUseCliBundle=true", content);
-        Assert.DoesNotContain("{{", content);
-        if (packageOnly)
+        var directives = packageOnly
+            ? $"""
+                #:package Aspire.Hosting.AppHost@{version}
+                #:package Aspire.Hosting.Dotnet@{version}
+                """
+            : $"#:sdk Aspire.AppHost.Sdk@{version}";
+        if (explicitBundle)
         {
-            Assert.Contains($"#:package Aspire.Hosting.AppHost@{version}", content);
-            Assert.Contains($"#:package Aspire.Hosting.Dotnet@{version}", content);
-            Assert.DoesNotContain("#:sdk", content);
+            directives += "\n#:property AspireUseCliBundle=true";
         }
-        else
-        {
-            Assert.Contains($"#:sdk Aspire.AppHost.Sdk@{version}", content);
-            Assert.DoesNotContain("#:package", content);
-        }
+
+        var expected = $$"""
+            {{directives}}
+
+            var builder = DistributedApplication.CreateBuilder(args);
+
+            builder.Build().Run();
+            """;
+        Assert.Equal(expected.ReplaceLineEndings("\n"), content.ReplaceLineEndings("\n").TrimEnd('\n'));
     }
 
     [Fact]
@@ -2480,6 +2563,38 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         Assert.False(Directory.Exists(Path.Combine(outputDir, ".agents", "skills")));
     }
 
+    [Theory]
+    [InlineData("", false)]
+    [InlineData(" --remove-skill-copies", true)]
+    [InlineData(" --remove-skill-copies=false", false)]
+    public async Task NewCommandNonInteractive_RemovesSkillCopiesOnlyWhenRequested(string option, bool removed)
+    {
+        // `aspire new` requires an empty output directory, so only user-level copies can exist here.
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var homeDirectory = workspace.CreateDirectory("fake-home");
+        var skillDirectory = Path.Combine(homeDirectory.FullName, ".agents", "skills", CommonAgentApplicators.AspireSkillName);
+        Directory.CreateDirectory(skillDirectory);
+        await File.WriteAllTextAsync(Path.Combine(skillDirectory, "SKILL.md"), "My customized Aspire instructions.");
+        var services = CreateServiceCollection(workspace, options =>
+        {
+            options.CliExecutionContextFactory = _ => TestExecutionContextHelper.CreateExecutionContext(
+                workspace.WorkspaceRoot, identityChannel: PackageChannelNames.Stable, homeDirectory: homeDirectory);
+            options.CliHostEnvironmentFactory = (sp) =>
+            {
+                var configuration = sp.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>();
+                return new CliHostEnvironment(configuration, nonInteractive: true);
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<NewCommand>();
+        var result = command.Parse($"new aspire-empty --name TestApp --output ./output --agents copilot --scope global --skills aspire{option}");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(!removed, Directory.Exists(skillDirectory));
+    }
+
     [Fact]
     public async Task NewCommandNonInteractiveWithoutTemplate_DisplaysErrorWithAvailableTemplates()
     {
@@ -3150,7 +3265,9 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
                     sp.GetRequiredService<ICliHostEnvironment>(),
                     sp.GetRequiredService<IProcessPathProvider>(),
                     NullLoggerFactory.Instance,
-                    sp.GetRequiredService<ConsoleLogBufferContext>());
+                    sp.GetRequiredService<ConsoleLogBufferContext>(),
+                    sp.GetRequiredService<FileLoggerProvider>(),
+                    TimeProvider.System);
 
                 return new ExtensionInteractionService(
                     consoleInteractionService,
@@ -3513,10 +3630,12 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var homeDirectory = workspace.CreateDirectory("fake-home");
+        var hooks = new TestTelemetryHookConfigurator();
         var services = CreateServiceCollection(workspace, options =>
         {
             options.CliExecutionContextFactory = _ => TestExecutionContextHelper.CreateExecutionContext(
                 workspace.WorkspaceRoot, identityChannel: PackageChannelNames.Stable, homeDirectory: homeDirectory);
+            options.TelemetryHookConfiguratorFactory = _ => hooks;
         });
         using var provider = services.BuildServiceProvider();
 
@@ -3527,6 +3646,7 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         Assert.True(AspireSkillsRemoteConfiguration.HasPluginRegistration(
             [configurationPath], [SkillSource.BuiltIn]));
         Assert.Equal([configurationPath], Directory.EnumerateFiles(homeDirectory.FullName, "*", SearchOption.AllDirectories));
+        Assert.Equal([ClaudeCodeAgentClient.ClientId], hooks.SelectedClientIds);
         var outputDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "output");
         Assert.False(Directory.Exists(Path.Combine(outputDirectory, ".claude", "skills")));
         Assert.False(Directory.Exists(Path.Combine(outputDirectory, ".agents", "skills")));

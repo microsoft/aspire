@@ -1,8 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Aspire.Cli.EndToEnd.Tests.Helpers;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using Aspire.Cli.EndToEnd.Tests.Helpers;
 using Aspire.Cli.Resources;
 using Hex1b.Automation;
 using Xunit;
@@ -15,6 +16,77 @@ namespace Aspire.Cli.EndToEnd.Tests;
 /// </summary>
 public sealed class DescribeCommandTests(ITestOutputHelper output)
 {
+    [Fact]
+    [CaptureWorkspaceOnFailure]
+    public async Task DescribeWithTwoRunningAppHostsRequiresAnExplicitTargetWhenRedirected()
+    {
+        const string firstAppHost = "PickerFirst/apphost.cs";
+        const string secondAppHost = "PickerSecond/apphost.cs";
+        const string firstResource = "picker-first-marker";
+        const string secondResource = "picker-second-marker";
+
+        var repoRoot = CliE2ETestHelpers.GetRepoRoot();
+        var strategy = CliInstallStrategy.Detect(output.WriteLine);
+        using var workspace = TemporaryWorkspace.Create(output);
+        using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, workspace: workspace);
+        var counter = new SequenceCounter();
+        var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
+
+        await auto.PrepareDockerEnvironmentAsync(counter, workspace);
+        await auto.InstallAspireCliAsync(strategy, counter);
+        await auto.AspireNewCSharpEmptyAppHostAsync("PickerFirst", counter);
+        await auto.AspireNewCSharpEmptyAppHostAsync("PickerSecond", counter);
+        AddMarkerResource(firstAppHost, firstResource);
+        AddMarkerResource(secondAppHost, secondResource);
+
+        await auto.AspireStartAsync(counter, isolated: true, apphost: firstAppHost);
+        await auto.AspireStartAsync(counter, isolated: true, apphost: secondAppHost);
+
+        // Exercise normal terminal detection, not the E2E harness's forced playground settings.
+        await auto.RunCommandAsync("unset ASPIRE_PLAYGROUND", counter);
+        await auto.RunCommandAsync(
+            $"aspire describe --format json --nologo </dev/null > redirected.json 2> redirected.stderr; " +
+            $"result=$?; cat redirected.stderr; test \"$result\" -eq {CliExitCodes.MissingRequiredArgument}",
+            counter, TimeSpan.FromSeconds(30));
+
+        Assert.Empty(File.ReadAllBytes(Path.Combine(workspace.WorkspaceRoot.FullName, "redirected.json")));
+        var stderr = File.ReadAllText(Path.Combine(workspace.WorkspaceRoot.FullName, "redirected.stderr"));
+        Assert.Contains(SharedCommandStrings.RunningAppHostSelectionUnavailable,
+            string.Join(' ', stderr.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
+
+        await auto.TypeAsync("aspire describe --format json --nologo");
+        await auto.EnterAsync();
+        var pickerTitle = new CellPatternSearcher().Find("Select an AppHost to describe:");
+        await auto.WaitUntilAsync(snapshot => pickerTitle.Search(snapshot).Count > 0,
+            TimeSpan.FromSeconds(30), description: "waiting for the running AppHost picker");
+        // The picker defaults to the most recently started AppHost.
+        await auto.EnterAsync();
+        await auto.WaitUntilTextAsync(secondResource, timeout: TimeSpan.FromSeconds(30));
+        await auto.WaitForSuccessPromptAsync(counter);
+
+        await auto.RunCommandAsync(
+            $"aspire describe --apphost {firstAppHost} --format json --nologo </dev/null > explicit.json",
+            counter, TimeSpan.FromSeconds(30));
+        using var explicitJson = JsonDocument.Parse(File.ReadAllText(Path.Combine(workspace.WorkspaceRoot.FullName, "explicit.json")));
+        var resources = explicitJson.RootElement.GetProperty("resources").EnumerateArray();
+        Assert.Equal([firstResource], resources.Select(resource => resource.GetProperty("name").GetString())
+            .Where(name => name is firstResource or secondResource));
+
+        await auto.AspireStopAsync(counter, apphost: firstAppHost);
+        await auto.AspireStopAsync(counter, apphost: secondAppHost);
+
+        void AddMarkerResource(string appHost, string resource)
+        {
+            var path = Path.Combine(workspace.WorkspaceRoot.FullName, appHost);
+            var content = File.ReadAllText(path);
+            const string builderDeclaration = "var builder = DistributedApplication.CreateBuilder(args);";
+            Assert.Contains(builderDeclaration, content);
+            File.WriteAllText(path, content.Replace(builderDeclaration,
+                $"{builderDeclaration}\nbuilder.AddParameter(\"{resource}\", \"test-value\");", StringComparison.Ordinal));
+        }
+    }
+
     [Fact]
     public async Task DescribeCommandShowsRunningResources()
     {
@@ -109,6 +181,91 @@ public sealed class DescribeCommandTests(ITestOutputHelper output)
         await auto.EnterAsync();
         await auto.WaitUntilAppHostStoppedSuccessfullyAsync(timeout: TimeSpan.FromMinutes(1));
         await auto.WaitForSuccessPromptAsync(counter);
+    }
+
+    [Fact]
+    [CaptureWorkspaceOnFailure]
+    public async Task DescribeCommandReportsOtlpConfiguredResourcesThatSentNoTelemetry()
+    {
+        var repoRoot = CliE2ETestHelpers.GetRepoRoot();
+        var strategy = CliInstallStrategy.Detect(output.WriteLine);
+
+        using var workspace = TemporaryWorkspace.Create(output);
+
+        using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, mountDockerSocket: true, workspace: workspace);
+
+        var counter = new SequenceCounter();
+        var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
+
+        await auto.PrepareDockerEnvironmentAsync(counter, workspace);
+        await auto.InstallAspireCliAsync(strategy, counter);
+
+        // The starter's apiservice and webfrontend export telemetry through their ServiceDefaults.
+        await auto.AspireNewAsync("AspireOtlpStatusApp", counter, useRedisCache: false);
+
+        await auto.TypeAsync("cd AspireOtlpStatusApp/AspireOtlpStatusApp.AppHost");
+        await auto.EnterAsync();
+        await auto.WaitForSuccessPromptAsync(counter);
+
+        await auto.TypeAsync("aspire add Aspire.Hosting.JavaScript --non-interactive");
+        await auto.EnterAsync();
+        await auto.WaitForSuccessPromptAsync(counter);
+
+        // A Node app without an OpenTelemetry SDK receives the OTEL_* variables from AddNodeApp but exports nothing.
+        var projectDir = Path.Combine(workspace.WorkspaceRoot.FullName, "AspireOtlpStatusApp");
+        var appHostDir = Path.Combine(projectDir, "AspireOtlpStatusApp.AppHost");
+        Directory.CreateDirectory(Path.Combine(projectDir, "silent"));
+        File.WriteAllText(Path.Combine(projectDir, "silent", "server.js"), "setInterval(() => {}, 60_000);\n");
+
+        var appHostFilePath = Path.Combine(appHostDir, "AppHost.cs");
+        var content = File.ReadAllText(appHostFilePath);
+        const string runCall = "builder.Build().Run();";
+        Assert.Contains(runCall, content);
+        File.WriteAllText(appHostFilePath, content.Replace(runCall, $"""
+            builder.AddNodeApp("silent", "../silent", "server.js");
+
+            {runCall}
+            """, StringComparison.Ordinal));
+
+        await auto.AspireStartAsync(counter);
+
+        await auto.TypeAsync("aspire wait apiservice --status up --timeout 300 && aspire wait silent --status up --timeout 300");
+        await auto.EnterAsync();
+        await auto.WaitForSuccessPromptAsync(counter, timeout: TimeSpan.FromMinutes(11));
+
+        // The instrumented apps export their first logs shortly after start; poll until the dashboard has them.
+        await auto.TypeAsync(
+            "for i in $(seq 1 60); do aspire describe --format json > resources.json && " +
+            "jq -e '[.resources[] | select(.displayName == \"apiservice\" or .displayName == \"webfrontend\") | .telemetryReceived == true] | length == 2 and all' resources.json > /dev/null && break; " +
+            "sleep 2; done");
+        await auto.EnterAsync();
+        await auto.WaitForSuccessPromptAsync(counter, timeout: TimeSpan.FromMinutes(5));
+
+        await auto.TypeAsync("aspire describe > describe-table.txt 2>&1");
+        await auto.EnterAsync();
+        await auto.WaitForSuccessPromptAsync(counter);
+
+        // The workspace is a bind mount, so files written inside the container are readable from here.
+        using var resourcesJson = JsonDocument.Parse(File.ReadAllText(Path.Combine(appHostDir, "resources.json")));
+        var telemetryReceived = resourcesJson.RootElement.GetProperty("resources").EnumerateArray()
+            .Where(r => r.GetProperty("displayName").GetString() is "apiservice" or "webfrontend" or "silent")
+            .Select(r => (r.GetProperty("displayName").GetString(), r.GetProperty("telemetryReceived").GetBoolean()))
+            .OrderBy(r => r.Item1, StringComparer.Ordinal);
+        Assert.Equal(new (string?, bool)[] { ("apiservice", true), ("silent", false), ("webfrontend", true) }, telemetryReceived);
+
+        // The redirected output keeps ANSI styling and OSC 8 hyperlinks, and the note can wrap at the console
+        // width, so strip escape sequences and collapse whitespace before matching:
+        //   \e[38;5;12mℹ️\e[0m  OpenTelemetry export is configured, but no telemetry has been received from: silent
+        //   \e[2mThe OTEL_* settings only take effect when the app registers an OpenTelemetry SDK. ...\e[0m
+        var table = File.ReadAllText(Path.Combine(appHostDir, "describe-table.txt"));
+        table = Regex.Replace(table, @"\x1B(\[[0-9;]*[A-Za-z]|\][^\x1B\x07]*(\x1B\\|\x07))", string.Empty);
+        table = Regex.Replace(table, @"\s+", " ");
+        var note = Regex.Match(table, "no telemetry has been received from: (?<names>.*?) The OTEL_\\* settings");
+        Assert.True(note.Success, $"Expected the no-telemetry note in the describe table output:{Environment.NewLine}{table}");
+        Assert.Equal("silent", note.Groups["names"].Value);
+
+        await auto.AspireStopAsync(counter);
     }
 
     private static void AssertResourceTypes(List<JsonElement> resources, string displayName, string expectedResourceType, string expectedTypeDisplayName)

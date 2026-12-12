@@ -99,7 +99,7 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task AppHostTargetsDefaultAspireHostingSDKVersionWhenSdkIsNotUsed()
+    public async Task AppHostPackageVersionIsAvailableInProjectBodyWhenSdkIsNotUsed()
     {
         // Simulates a Project Resource v2 / AddDotnetProject AppHost that uses the plain
         // Microsoft.NET.Sdk with an explicit Aspire.Hosting.AppHost PackageReference, and never
@@ -108,24 +108,27 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
         var project = await CreateRunHookProjectAsync(
             workspace.Path,
             aspireUseCliBundle: true,
-            extraProjectXml: null,
+            extraProjectXml: """
+              <PropertyGroup>
+                <VersionedDir>obj/aspire/$(AspireHostingSDKVersion)</VersionedDir>
+              </PropertyGroup>
+            """,
             includeBundlePaths: false);
 
-        // Remove the AspireHostingSDKVersion set by the test helper so this project matches a
-        // real non-SDK AppHost, where no component sets that property.
+        // Remove the test helper's explicit version so the project uses the package default.
         var projectXml = await File.ReadAllTextAsync(project.ProjectFile);
         projectXml = projectXml.Replace($"<AspireHostingSDKVersion>{AspireCliVersion}</AspireHostingSDKVersion>", string.Empty);
         await File.WriteAllTextAsync(project.ProjectFile, projectXml);
 
-        var properties = await GetTargetPropertiesAsync(
-            project,
-            "CollectPackageReferences",
-            "AspireHostingSDKVersion,IsAspireHost",
-            extraArguments: null,
-            environment: null);
+        var result = await RunDotNetWithArgumentsAsync(project.ProjectDirectory,
+            ["msbuild", "-nologo", "-getProperty:AspireHostingSDKVersion,IsAspireHost,VersionedDir"]);
 
-        Assert.Equal(AspireCliVersion, properties["AspireHostingSDKVersion"]);
-        Assert.Equal("true", properties["IsAspireHost"]);
+        Assert.True(result.ExitCode == 0, result.Output);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        var properties = document.RootElement.GetProperty("Properties");
+        Assert.Equal(AspireCliVersion, properties.GetProperty("AspireHostingSDKVersion").GetString());
+        Assert.Equal("true", properties.GetProperty("IsAspireHost").GetString());
+        Assert.Equal($"obj/aspire/{AspireCliVersion}", properties.GetProperty("VersionedDir").GetString());
     }
 
     [Fact]
@@ -229,6 +232,51 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
         Assert.Equal("true", properties["IsAspireHost"]);
     }
 
+    [Theory]
+    [InlineData("Path", "13.6.0", "aspire.cli@13.5.0")]
+    [InlineData("Dnx", "13.6.0", "aspire.cli@13.6.0")]
+    [InlineData("Dnx", "13.6.0-preview.1.25001.1+sha.abc", "aspire.cli@13.6.0-preview.1.25001.1+sha.abc")]
+    [InlineData("DnxPinned", "13.6.0", "aspire.cli@13.5.0")]
+    public async Task DnxCliVersionOverridesPackageReferenceOnlyForDnxMode(string invocationMode, string dnxCliVersion, string expectedPackageReference)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var project = await CreateRunHookProjectAsync(workspace.Path, aspireUseCliBundle: true);
+
+        var properties = await GetTargetPropertiesAsync(
+            project,
+            "CollectPackageReferences",
+            "AspireDnxCliVersion,_AspireCliDnxPackageReference",
+            extraArguments:
+            [
+                $"-p:AspireCliInvocationMode={invocationMode}",
+                $"-p:AspireDnxCliVersion={dnxCliVersion}"
+            ],
+            environment: null);
+
+        Assert.Equal(dnxCliVersion, properties["AspireDnxCliVersion"]);
+        Assert.Equal(expectedPackageReference, properties["_AspireCliDnxPackageReference"]);
+    }
+
+    [Theory]
+    [InlineData("Path", "aspire.cli@13.5.0")]
+    [InlineData("Dnx", "aspire.cli")]
+    [InlineData("DnxPinned", "aspire.cli@13.5.0")]
+    public async Task DnxCliVersionIsUnsetByDefault(string invocationMode, string expectedPackageReference)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var project = await CreateRunHookProjectAsync(workspace.Path, aspireUseCliBundle: true);
+
+        var properties = await GetTargetPropertiesAsync(
+            project,
+            "CollectPackageReferences",
+            "AspireDnxCliVersion,_AspireCliDnxPackageReference",
+            extraArguments: [$"-p:AspireCliInvocationMode={invocationMode}"],
+            environment: null);
+
+        Assert.Empty(properties["AspireDnxCliVersion"]);
+        Assert.Equal(expectedPackageReference, properties["_AspireCliDnxPackageReference"]);
+    }
+
     private static async Task<string> RunWriteDashboardAndDcpTargetAsync(TemporaryWorkspace workspace, string? extraProjectXml, bool setUsingAspireAppHostSdkMarker = true)
     {
         var repoRoot = GetRepoRoot();
@@ -318,19 +366,23 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
         AssertDashboardAndOrchestrationReferences(packageReferences);
     }
 
-    [Fact]
-    public async Task ComputeRunArgumentsUsesAspireCliWhenCliBundleIsEnabled()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(null)]
+    public async Task ComputeRunArgumentsUsesAspireCliWhenCliBundleIsEnabledOrDefaulted(bool? aspireUseCliBundle)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var project = await CreateRunHookProjectAsync(workspace.Path, aspireUseCliBundle: true);
+        var project = await CreateRunHookProjectAsync(workspace.Path, aspireUseCliBundle);
         var fakeCliDirectory = Directory.CreateDirectory(Path.Combine(workspace.Path, "fake-cli"));
         var aspireCliPath = await CreateFakeAspireCliAsync(fakeCliDirectory.FullName);
         await CreateFakeDnxAsync(fakeCliDirectory.FullName);
+        var environment = CreatePathEnvironment(fakeCliDirectory.FullName);
+        environment["AspireUseCliBundle"] = string.Empty;
 
         var properties = await GetComputeRunArgumentsPropertiesAsync(
             project,
             ["-p:RunArguments=--custom foo"],
-            CreatePathEnvironment(fakeCliDirectory.FullName));
+            environment);
 
         Assert.Equal("Aspire", properties["_AspireResolvedCliInvocationMode"]);
         Assert.Equal("13.5.0", properties["_AspireResolvedCliVersion"]);
@@ -338,6 +390,128 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
         Assert.Equal(GetExpectedAspireRunCommand(aspireCliPath), properties["RunCommand"]);
         Assert.Equal(GetExpectedAspireRunArguments(aspireCliPath, project, "--custom foo"), properties["RunArguments"]);
         Assert.Equal(project.ProjectDirectory, properties["RunWorkingDirectory"]);
+    }
+
+    [Theory]
+    [InlineData(false, false, false, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(false, false, true, false)]
+    [InlineData(false, true, false, true)]
+    public async Task RepoTestingTargetsResolveHostingTasksForRunHook(bool overrideTasksAssembly, bool buildMissingTasks, bool disableTaskHostFactory, bool designTimeBuild)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var sourceRepoRoot = GetRepoRoot();
+        var repoRoot = Path.Combine(workspace.Path, "repo");
+        var tasksAssembly = GetAspireHostingTasksAssemblyPath();
+        var configurationDirectory = Directory.GetParent(tasksAssembly)!.Parent!;
+        var repoTestingTargets = SecurityElement.Escape(Path.Combine(sourceRepoRoot, "tests", "Shared", "RepoTesting", "Aspire.RepoTesting.targets"));
+        var artifactsPath = Path.Combine(workspace.Path, "artifacts");
+        var expectedAssembly = Path.Combine(workspace.Path, "custom-tasks-output", "Aspire.Hosting.Tasks.dll");
+        var overrideAssembly = Path.Combine(workspace.Path, "override", "Aspire.Hosting.Tasks.dll");
+        var tasksAssemblyOverride = overrideTasksAssembly
+            ? $"<_AspireTasksAssembly>{SecurityElement.Escape(overrideAssembly)}</_AspireTasksAssembly>"
+            : string.Empty;
+        var taskHostFactoryOverride = disableTaskHostFactory
+            ? "<_AspireUseTaskHostFactory>false</_AspireUseTaskHostFactory>"
+            : string.Empty;
+
+        foreach (var target in new[]
+        {
+            Path.Combine("src", "Aspire.Hosting.AppHost", "build", "Aspire.Hosting.AppHost.in.targets"),
+            Path.Combine("src", "Aspire.AppHost.Sdk", "SDK", "Sdk.in.targets")
+        })
+        {
+            var destination = Path.Combine(repoRoot, target);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.Copy(Path.Combine(sourceRepoRoot, target), destination);
+        }
+
+        var taskProject = Path.Combine(repoRoot, "src", "Aspire.Hosting.Tasks", "Aspire.Hosting.Tasks.csproj");
+        Directory.CreateDirectory(Path.GetDirectoryName(taskProject)!);
+        await File.WriteAllTextAsync(taskProject, $$"""
+            <Project>
+              <Target Name="Build" Returns="{{SecurityElement.Escape(expectedAssembly)}}">
+                <Error Condition="'$(DesignTimeBuild)' == 'true' or '$(BuildingProject)' == 'false' or '$(SkipCompilerExecution)' == 'true'"
+                       Text="The tasks project requires a full build." />
+                <MakeDir Directories="{{SecurityElement.Escape(Path.GetDirectoryName(expectedAssembly))}}" />
+                <Copy SourceFiles="{{SecurityElement.Escape(tasksAssembly)}}" DestinationFiles="{{SecurityElement.Escape(expectedAssembly)}}" />
+              </Target>
+            </Project>
+            """);
+
+        if (overrideTasksAssembly)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(overrideAssembly)!);
+            File.Copy(tasksAssembly, overrideAssembly);
+        }
+        else if (!buildMissingTasks)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(expectedAssembly)!);
+            File.Copy(tasksAssembly, expectedAssembly);
+        }
+        else
+        {
+            Assert.False(File.Exists(expectedAssembly));
+        }
+
+        // A later project-reference build must be able to replace the source assembly
+        // after the run hook has loaded its copy.
+        var checkUnlockedSource = overrideTasksAssembly ? string.Empty : $$"""
+              <Target Name="VerifySourceTasksAreNotLocked" AfterTargets="_ResolveAspireCliInvocation">
+                <Copy SourceFiles="{{SecurityElement.Escape(tasksAssembly)}}" DestinationFiles="{{SecurityElement.Escape(expectedAssembly)}}" Retries="0" />
+              </Target>
+            """;
+        var projectFile = Path.Combine(workspace.Path, "AppHost.csproj");
+        await File.WriteAllTextAsync(projectFile, $$"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <OutputType>Exe</OutputType>
+                <TargetFramework>net10.0</TargetFramework>
+                <IsAspireHost>true</IsAspireHost>
+                <RepoRoot>{{SecurityElement.Escape(Path.TrimEndingDirectorySeparator(repoRoot) + Path.DirectorySeparatorChar)}}</RepoRoot>
+                <ArtifactsBinDir>{{SecurityElement.Escape(Path.TrimEndingDirectorySeparator(artifactsPath) + Path.DirectorySeparatorChar)}}</ArtifactsBinDir>
+                <Configuration>{{configurationDirectory.Name}}</Configuration>
+                <AspireUseCliBundle>true</AspireUseCliBundle>
+                <SkipAddAspireDefaultReferences>true</SkipAddAspireDefaultReferences>
+                {{tasksAssemblyOverride}}
+                {{taskHostFactoryOverride}}
+              </PropertyGroup>
+              <Import Project="{{repoTestingTargets}}" />
+              {{checkUnlockedSource}}
+            </Project>
+            """);
+
+        var fakeCliDirectory = Directory.CreateDirectory(Path.Combine(workspace.Path, "fake-cli"));
+        var aspireCliPath = await CreateFakeAspireCliAsync(fakeCliDirectory.FullName);
+        var environment = CreatePathEnvironment(fakeCliDirectory.FullName);
+        environment["AspireCliPath"] = string.Empty;
+        environment["_AspireTasksAssembly"] = string.Empty;
+        environment["_AspireUseTaskHostFactory"] = string.Empty;
+        environment["ASPIRE_SUPPRESS_CLI_RUN_HOOK"] = string.Empty;
+
+        var project = new RunHookProject(workspace.Path, projectFile);
+        var properties = await GetTargetPropertiesAsync(
+            project,
+            "ComputeRunArguments",
+            "RunCommand,RunArguments,_AspireResolvedCliInvocationMode,_AspireTasksAssembly,_AspireUseTaskHostFactory",
+            extraArguments: designTimeBuild ? ["-p:DesignTimeBuild=true", "-p:BuildingProject=false", "-p:SkipCompilerExecution=true"] : null,
+            environment: environment);
+
+        if (overrideTasksAssembly)
+        {
+            Assert.Equal(overrideAssembly, properties["_AspireTasksAssembly"]);
+            Assert.False(File.Exists(expectedAssembly));
+        }
+        else
+        {
+            Assert.True(File.Exists(expectedAssembly));
+            Assert.True(File.Exists(Path.GetFullPath(properties["_AspireTasksAssembly"], workspace.Path)));
+        }
+        Assert.Equal(disableTaskHostFactory ? "false" : "true", properties["_AspireUseTaskHostFactory"]);
+        Assert.Equal("Aspire", properties["_AspireResolvedCliInvocationMode"]);
+        Assert.Equal(GetExpectedAspireRunCommand(aspireCliPath), properties["RunCommand"]);
+        Assert.Equal(GetExpectedAspireRunArguments(aspireCliPath, project), properties["RunArguments"]);
     }
 
     [Theory]
@@ -411,6 +585,35 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("Path", "aspire.cli@13.5.0")]
+    [InlineData("Dnx", "aspire.cli@13.6.0")]
+    [InlineData("DnxPinned", "aspire.cli@13.5.0")]
+    public async Task ComputeRunArgumentsUsesConfiguredDnxCliVersionOnlyForDnxMode(string invocationMode, string expectedPackageReference)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var fakeCliDirectory = Directory.CreateDirectory(Path.Combine(workspace.Path, "fake-cli"));
+        await CreateFakeDnxAsync(fakeCliDirectory.FullName, additionalPackageReference: "aspire.cli@13.6.0");
+        var project = await CreateRunHookProjectAsync(workspace.Path, aspireUseCliBundle: true);
+
+        var properties = await GetComputeRunArgumentsPropertiesAsync(
+            project,
+            [
+                $"-p:AspireCliInvocationMode={invocationMode}",
+                "-p:AspireDnxCliVersion=13.6.0",
+                "-p:RunArguments=--custom foo"
+            ],
+            new Dictionary<string, string>
+            {
+                [GetPathEnvironmentVariableName()] = CreatePathWithoutAspire(fakeCliDirectory.FullName)
+            });
+
+        Assert.Equal("Dnx", properties["_AspireResolvedCliInvocationMode"]);
+        Assert.Contains($"--yes {expectedPackageReference} -- --version", properties["_AspireCliVersionCommand"]);
+        Assert.Contains($"--yes {expectedPackageReference} -- run", properties["RunArguments"]);
+        Assert.Equal(project.ProjectDirectory, properties["RunWorkingDirectory"]);
+    }
+
+    [Theory]
     [InlineData("Dnx")]
     [InlineData("DnxPinned")]
     public async Task ComputeRunArgumentsFailsWhenDnxModeIsConfiguredAndDnxIsMissing(string invocationMode)
@@ -434,6 +637,30 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
         Assert.Contains($"AspireCliInvocationMode={invocationMode}", result.Output);
         Assert.Contains("dnx command could not be found on PATH", result.Output);
         Assert.Contains("Install or use the .NET SDK 10.0 or later", result.Output);
+    }
+
+    [Theory]
+    [InlineData("13.6.0 --add-source https://example.invalid")]
+    [InlineData("latest")]
+    [InlineData("13.6.0\"")]
+    public async Task ComputeRunArgumentsFailsWhenDnxCliVersionIsInvalid(string dnxCliVersion)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var fakeCliDirectory = Directory.CreateDirectory(Path.Combine(workspace.Path, "fake-cli"));
+        await CreateFakeDnxAsync(fakeCliDirectory.FullName);
+        var project = await CreateRunHookProjectAsync(workspace.Path, aspireUseCliBundle: true,
+            $$"""
+              <PropertyGroup>
+                <AspireCliInvocationMode>Dnx</AspireCliInvocationMode>
+                <AspireDnxCliVersion>{{SecurityElement.Escape(dnxCliVersion)}}</AspireDnxCliVersion>
+              </PropertyGroup>
+            """);
+
+        var result = await RunComputeRunArgumentsAsync(project, CreatePathEnvironment(fakeCliDirectory.FullName));
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("error ASPIRE016", result.Output);
+        Assert.Contains("which is not a valid NuGet package version", result.Output);
     }
 
     [Theory]
@@ -643,8 +870,84 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
         AssertUsesExplicitAspireCli(properties, project, aspireCliPath);
     }
 
-    [Fact]
-    public async Task ComputeRunArgumentsUsesFileBasedAppHostPathWhenCliBundleIsEnabled()
+    [Theory]
+    [InlineData("Dnx")]
+    [InlineData("DnxPinned")]
+    [InlineData("dNxPiNnEd")]
+    public async Task ComputeRunArgumentsWarnsWhenAmbientAspireCliPathOverridesDnxMode(string invocationMode)
+    {
+        // Regression test for https://github.com/microsoft/aspire/issues/19713: tooling such as the
+        // VS Code extension can set AspireCliPath in the environment, which silently overrode an
+        // explicitly configured DNX invocation mode.
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var fakeCliDirectory = Directory.CreateDirectory(Path.Combine(workspace.Path, "fake-cli"));
+        var aspireCliPath = await CreateFakeAspireCliAsync(fakeCliDirectory.FullName);
+        await CreateFakeDnxAsync(fakeCliDirectory.FullName);
+        var project = await CreateRunHookProjectAsync(workspace.Path, aspireUseCliBundle: true,
+            $$"""
+              <PropertyGroup>
+                <AspireCliInvocationMode>{{invocationMode}}</AspireCliInvocationMode>
+              </PropertyGroup>
+            """);
+
+        var result = await RunDotNetWithArgumentsAsync(
+            project.ProjectDirectory,
+            ["msbuild", "-nologo", "-restore", "-t:ComputeRunArguments", "-getProperty:_AspireResolvedCliInvocationMode,RunCommand,RunArguments", project.ProjectFile],
+            new Dictionary<string, string>
+            {
+                ["AspireCliPath"] = aspireCliPath,
+                [GetPathEnvironmentVariableName()] = CreatePathWithoutAspire(fakeCliDirectory.FullName)
+            });
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Contains("warning ASPIRE015", result.Output);
+        Assert.Contains($"AspireCliInvocationMode={invocationMode} is ignored because AspireCliPath is set to '{aspireCliPath}'", result.Output);
+
+        // AspireCliPath remains authoritative; the warning only makes the override visible.
+        var jsonStart = result.StandardOutput.IndexOf('{');
+        var jsonEnd = result.StandardOutput.LastIndexOf('}');
+        Assert.True(jsonStart >= 0 && jsonEnd > jsonStart, result.Output);
+        using var document = JsonDocument.Parse(result.StandardOutput[jsonStart..(jsonEnd + 1)]);
+        var properties = document.RootElement.GetProperty("Properties")
+            .EnumerateObject()
+            .ToDictionary(property => property.Name, property => property.Value.GetString() ?? string.Empty);
+        Assert.Equal("Aspire", properties["_AspireResolvedCliInvocationMode"]);
+        AssertUsesExplicitAspireCli(properties, project, aspireCliPath);
+    }
+
+    [Theory]
+    [InlineData("Path", null)]
+    [InlineData("DnxPinned", "ASPIRE015")]
+    public async Task ComputeRunArgumentsDoesNotWarnWhenAspireCliPathDoesNotOverrideDnxMode(string invocationMode, string? noWarn)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var fakeCliDirectory = Directory.CreateDirectory(Path.Combine(workspace.Path, "fake-cli"));
+        var aspireCliPath = await CreateFakeAspireCliAsync(fakeCliDirectory.FullName);
+        var project = await CreateRunHookProjectAsync(workspace.Path, aspireUseCliBundle: true,
+            $$"""
+              <PropertyGroup>
+                <AspireCliInvocationMode>{{invocationMode}}</AspireCliInvocationMode>
+                <NoWarn>$(NoWarn);{{noWarn}}</NoWarn>
+              </PropertyGroup>
+            """);
+
+        var result = await RunDotNetWithArgumentsAsync(
+            project.ProjectDirectory,
+            ["msbuild", "-nologo", "-restore", "-t:ComputeRunArguments", project.ProjectFile],
+            new Dictionary<string, string>
+            {
+                ["AspireCliPath"] = aspireCliPath,
+                [GetPathEnvironmentVariableName()] = CreatePathWithoutAspire(fakeCliDirectory.FullName)
+            });
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.DoesNotContain("ASPIRE015", result.Output);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(null)]
+    public async Task ComputeRunArgumentsUsesFileBasedAppHostPathWhenCliBundleIsEnabledOrDefaulted(bool? aspireUseCliBundle)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var appHostDirectory = Path.Combine(workspace.Path, "FileApp");
@@ -669,14 +972,16 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
                 </RuntimeHostConfigurationOption>
               </ItemGroup>
             """;
-        var project = await CreateRunHookProjectAsync(workspace.Path, aspireUseCliBundle: true, extraProjectXml: extraProjectXml);
+        var project = await CreateRunHookProjectAsync(workspace.Path, aspireUseCliBundle, extraProjectXml: extraProjectXml);
         var fakeCliDirectory = Directory.CreateDirectory(Path.Combine(workspace.Path, "fake-cli"));
         var aspireCliPath = await CreateFakeAspireCliAsync(fakeCliDirectory.FullName);
+        var environment = CreatePathEnvironment(fakeCliDirectory.FullName);
+        environment["AspireUseCliBundle"] = string.Empty;
 
         var properties = await GetComputeRunArgumentsPropertiesAsync(
             project,
             ["-p:RunArguments=--custom foo"],
-            CreatePathEnvironment(fakeCliDirectory.FullName));
+            environment);
 
         Assert.Equal(GetExpectedAspireRunCommand(aspireCliPath), properties["RunCommand"]);
         Assert.Equal(GetExpectedAspireRunArguments(aspireCliPath, appHostFile, "--custom foo"), properties["RunArguments"]);
@@ -728,6 +1033,37 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
         {
             Assert.Contains("AppHost requires the Aspire CLI bundle. Remove AspireUseCliBundle or set it to true, and install the matching Aspire CLI from https://get.aspire.dev. ASPIRE013 cannot be suppressed to disable the bundle. See https://aka.ms/aspire/diagnostics/aspire013 for more information.", result.Output);
         }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CSharpAppHostRespectsInheritedDisabledCliBundle(bool useEnvironmentVariable)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        if (!useEnvironmentVariable)
+        {
+            await File.WriteAllTextAsync(Path.Combine(workspace.Path, "Directory.Build.props"), """
+                <Project>
+                  <PropertyGroup>
+                    <AspireUseCliBundle>false</AspireUseCliBundle>
+                  </PropertyGroup>
+                </Project>
+                """);
+        }
+
+        var project = await CreateRunHookProjectAsync(workspace.Path, aspireUseCliBundle: null);
+        var environment = new Dictionary<string, string>
+        {
+            ["AspireUseCliBundle"] = useEnvironmentVariable ? "false" : string.Empty
+        };
+        var result = await RunDotNetWithArgumentsAsync(
+            project.ProjectDirectory,
+            ["msbuild", "-nologo", "-restore", "-t:PrepareForBuild"],
+            environment);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal(["error ASPIRE013"], Regex.Matches(result.Output, @"\b(?:warning|error) ASPIRE\d+:").Select(match => match.Value.TrimEnd(':')));
     }
 
     [Theory]
@@ -789,6 +1125,28 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
             : [];
 
         var properties = await GetComputeRunArgumentsPropertiesAsync(project, extraArguments, environment);
+
+        AssertUsesDotNetRun(properties, project);
+    }
+
+    [Fact]
+    public async Task ComputeRunArgumentsDoesNotUseAspireCliForMtpTestApplications()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var project = await CreateRunHookProjectAsync(
+            workspace.Path,
+            aspireUseCliBundle: true,
+            extraProjectXml: """
+              <PropertyGroup>
+                <IsTestingPlatformApplication>true</IsTestingPlatformApplication>
+              </PropertyGroup>
+            """);
+        var fakeCliDirectory = Directory.CreateDirectory(Path.Combine(workspace.Path, "fake-cli"));
+        var aspireCliPath = await CreateFakeAspireCliAsync(fakeCliDirectory.FullName);
+
+        var properties = await GetComputeRunArgumentsPropertiesAsync(
+            project,
+            [$"-p:AspireCliPath={aspireCliPath}", "-p:_AspireSuppressCliRunHook=false", $"-p:{SuppressCliRunHookEnvironmentVariable}=false"]);
 
         AssertUsesDotNetRun(properties, project);
     }
@@ -1082,6 +1440,38 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ResolveAspireCliBundlePathsUsesExactVersionDnxBundleWhenDnxCliVersionIsConfigured()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dnxDirectory = Directory.CreateDirectory(Path.Combine(workspace.Path, "dnx"));
+        await CreateFakeDnxAsync(dnxDirectory.FullName, additionalPackageReference: "aspire.cli@13.6.0");
+        var aspireHome = Path.Combine(workspace.Path, "aspire-home");
+        var sharedBundle = CreateFakeCliBundle(aspireHome);
+        var project = await CreateRunHookProjectAsync(workspace.Path, aspireUseCliBundle: true,
+            """
+              <PropertyGroup>
+                <AspireCliInvocationMode>Dnx</AspireCliInvocationMode>
+                <AspireDnxCliVersion>13.6.0</AspireDnxCliVersion>
+              </PropertyGroup>
+            """,
+            includeBundlePaths: false);
+        var environment = new Dictionary<string, string>
+        {
+            ["ASPIRE_HOME"] = aspireHome,
+            [GetPathEnvironmentVariableName()] = CreatePathWithoutAspire(dnxDirectory.FullName)
+        };
+
+        var properties = await GetResolveAspireCliBundlePathPropertiesAsync(project, environment, ["-warnaserror"]);
+        var pinnedLayoutDirectory = GetPinnedDnxLayoutDirectory(aspireHome, "13.6.0");
+        var pinnedBundle = GetFakeCliBundlePaths(pinnedLayoutDirectory);
+
+        Assert.Equal("Dnx", properties["_AspireResolvedCliInvocationMode"]);
+        Assert.Equal(pinnedBundle.DcpDirectory, Path.TrimEndingDirectorySeparator(properties["DcpDir"]));
+        Assert.NotEqual(sharedBundle.DcpDirectory, Path.TrimEndingDirectorySeparator(properties["DcpDir"]));
+        AssertCliBundleExists(pinnedLayoutDirectory, JsonSerializer.Serialize(properties));
+    }
+
+    [Fact]
     public async Task ResolveAspireCliBundlePathsReusesExistingPinnedDnxBundle()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
@@ -1160,7 +1550,7 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
 
-        var directory = ResolveAspireCliBundle.GetPinnedLayoutDirectory(workspace.Path, version);
+        var directory = Aspire.Shared.AspireCliBundleLayoutResolver.GetPinnedLayoutDirectory(workspace.Path, version);
 
         Assert.Equal(Path.Combine(workspace.Path, "dnx", "aspire.cli", expectedDirectoryName), directory);
     }
@@ -1782,9 +2172,15 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
         var projectDirectory = Path.Combine(workspace, "AppHost");
         Directory.CreateDirectory(projectDirectory);
 
-        var appHostPropsPath = SecurityElement.Escape(Path.Combine(repoRoot, "src", "Aspire.Hosting.AppHost", "build", "Aspire.Hosting.AppHost.props"));
+        var appHostBuildDirectory = Path.Combine(repoRoot, "src", "Aspire.Hosting.AppHost", "build");
+        const string appHostPropsFileName = "Aspire.Hosting.AppHost.props";
+        File.Copy(Path.Combine(appHostBuildDirectory, appHostPropsFileName), Path.Combine(projectDirectory, "Aspire.Hosting.AppHost.Common.props"), overwrite: true);
+        var appHostPropsFile = Path.Combine(projectDirectory, appHostPropsFileName);
+        var appHostProps = await File.ReadAllTextAsync(Path.Combine(appHostBuildDirectory, "Aspire.Hosting.AppHost.in.props"));
+        await File.WriteAllTextAsync(appHostPropsFile, appHostProps.Replace("@VERSION@", AspireCliVersion));
+        var appHostPropsPath = SecurityElement.Escape(appHostPropsFile);
         var appHostTargetsFile = Path.Combine(projectDirectory, "Aspire.Hosting.AppHost.targets");
-        var appHostTargets = await File.ReadAllTextAsync(Path.Combine(repoRoot, "src", "Aspire.Hosting.AppHost", "build", "Aspire.Hosting.AppHost.in.targets"));
+        var appHostTargets = await File.ReadAllTextAsync(Path.Combine(appHostBuildDirectory, "Aspire.Hosting.AppHost.in.targets"));
         await File.WriteAllTextAsync(appHostTargetsFile, appHostTargets.Replace("@VERSION@", AspireCliVersion));
         var appHostTargetsPath = SecurityElement.Escape(appHostTargetsFile);
         var projectFile = Path.Combine(projectDirectory, $"AppHost{projectExtension}");
@@ -2019,7 +2415,7 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
         return aspirePath;
     }
 
-    private static async Task<string> CreateFakeDnxAsync(string fakeCliDirectory, string cliVersion = AspireCliVersion)
+    private static async Task<string> CreateFakeDnxAsync(string fakeCliDirectory, string cliVersion = AspireCliVersion, string? additionalPackageReference = null)
     {
         var dnxPath = Path.Combine(fakeCliDirectory, OperatingSystem.IsWindows() ? "dnx.cmd" : "dnx");
         if (OperatingSystem.IsWindows())
@@ -2029,9 +2425,14 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
             await File.WriteAllTextAsync(Path.Combine(fakeSdkDirectory.FullName, "dotnet.dll"), "");
         }
 
+        additionalPackageReference ??= $"aspire.cli@{AspireCliVersion}";
         await File.WriteAllTextAsync(dnxPath, OperatingSystem.IsWindows()
-            ? """
+            ? $$"""
                 @echo off
+                if "%~1"=="--yes" if "%~2"=="{{additionalPackageReference}}" if "%~3"=="--" if "%~4"=="--version" (
+                    echo 13.5.0
+                    exit /b 0
+                )
                 if "%~1"=="--yes" if "%~2"=="aspire.cli@13.5.0" if "%~3"=="--" if "%~4"=="--version" (
                     echo 13.5.0
                     exit /b 0
@@ -2047,13 +2448,13 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
                 shift
                 goto loop
                 """
-            : ("""
+            : ($$"""
                 #!/bin/sh
-                if [ "$1" = "--yes" ] && { [ "$2" = "aspire.cli@13.5.0" ] || [ "$2" = "aspire.cli" ]; } && [ "$3" = "--" ] && [ "$4" = "--version" ]; then
+                if [ "$1" = "--yes" ] && { [ "$2" = "{{additionalPackageReference}}" ] || [ "$2" = "aspire.cli@{{AspireCliVersion}}" ] || [ "$2" = "aspire.cli" ]; } && [ "$3" = "--" ] && [ "$4" = "--version" ]; then
                     echo "13.5.0"
                     exit 0
                 fi
-                if [ "$1" = "--yes" ] && { [ "$2" = "aspire.cli@13.5.0" ] || [ "$2" = "aspire.cli" ]; } && [ "$3" = "--" ] && [ "$4" = "setup" ] && [ "$5" = "--install-path" ]; then
+                if [ "$1" = "--yes" ] && { [ "$2" = "{{additionalPackageReference}}" ] || [ "$2" = "aspire.cli@{{AspireCliVersion}}" ] || [ "$2" = "aspire.cli" ]; } && [ "$3" = "--" ] && [ "$4" = "setup" ] && [ "$5" = "--install-path" ]; then
                     # Like the real CLI, setup validates the extracted layout through layout discovery,
                     # which only probes ASPIRE_LAYOUT_PATH and the Aspire home for a DNX-hosted CLI.
                     printf '%s\n' "$@" > "$ASPIRE_TEST_CAPTURE_PATH"

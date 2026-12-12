@@ -32,6 +32,10 @@ on:
         required: false
         type: boolean
         default: false
+      publishAttemptLabeledTrx:
+        required: false
+        type: boolean
+        default: false
 
 jobs:
 
@@ -47,7 +51,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Identify relevant test projects
-        run: ./eng/scripts/generate-specialized-test-projects-list.sh ${{ inputs.attributeName }} ${{ github.workspace }}/artifacts/BeforeBuildProps.props
+        env:
+          ATTRIBUTE_NAME: ${{ inputs.attributeName }}
+        run: ./eng/scripts/generate-specialized-test-projects-list.sh "$ATTRIBUTE_NAME" "$GITHUB_WORKSPACE/artifacts/BeforeBuildProps.props"
 
       # We need to build test projects, so that we can interrogate each test project
       # and find out whether it contains any tests of the specified type.
@@ -66,17 +72,24 @@ jobs:
         id: generate_tests_matrix_raw
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
-        run: >
-          ./build.sh
-          --test
-          /p:TestRunnerName=${{ inputs.testRunnerName }}
-          ${{ inputs.extraRunSheetBuilderArgs }}
-          -c Debug
-          /p:Restore=false
-          /p:Build=false
-          /p:InstallBrowsersForPlaywright=false
-          /p:BeforeBuildPropsPath=${{ github.workspace }}/artifacts/BeforeBuildProps.props
-          /bl:${{ github.workspace }}/artifacts/log/Debug/runsheet.binlog
+          TEST_RUNNER_NAME: ${{ inputs.testRunnerName }}
+          EXTRA_RUNSHEET_ARGS: ${{ inputs.extraRunSheetBuilderArgs }}
+        run: |
+          args_file=$(mktemp)
+          trap 'rm -f "$args_file"' EXIT
+          python3 .github/workflows/parse-command-line.py --format nul EXTRA_RUNSHEET_ARGS > "$args_file"
+          runsheet_args=()
+          while IFS= read -r -d '' arg; do runsheet_args+=("$arg"); done < "$args_file"
+          ./build.sh \
+            --test \
+            "/p:TestRunnerName=$TEST_RUNNER_NAME" \
+            "${runsheet_args[@]}" \
+            -c Debug \
+            /p:Restore=false \
+            /p:Build=false \
+            /p:InstallBrowsersForPlaywright=false \
+            "/p:BeforeBuildPropsPath=$GITHUB_WORKSPACE/artifacts/BeforeBuildProps.props" \
+            "/bl:$GITHUB_WORKSPACE/artifacts/log/Debug/runsheet.binlog"
 
       - name: Inject enablePlaywrightInstall into runsheet properties
         id: inject_properties
@@ -126,7 +139,7 @@ jobs:
 
       - name: Upload logs, and test results
         if: ${{ always() }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: logs-runsheet
           path: |
@@ -185,6 +198,7 @@ jobs:
       extraTestArgs: ${{ inputs.extraTestArgs }}
       ignoreTestFailures: ${{ inputs.ignoreTestFailures || matrix.tests.properties.nonBlockingTestFailures }}
       allowZeroTests: ${{ inputs.allowZeroTests }}
+      includeArtifactMetadata: ${{ inputs.publishAttemptLabeledTrx }}
 
 
   results:
@@ -200,8 +214,10 @@ jobs:
       # Check if there were no tests to run
       - name: Check if tests were run
         id: check_tests
+        env:
+          RUNSHEET: ${{ needs.generate_tests_matrix.outputs.runsheet }}
         run: |
-          if [ "${{ needs.generate_tests_matrix.outputs.runsheet }}" = "[]" ]; then
+          if [ "$RUNSHEET" = "[]" ]; then
             echo "No tests found for this test type"
             echo "tests_run=false" >> $GITHUB_OUTPUT
           else
@@ -209,7 +225,7 @@ jobs:
           fi
 
       # get all the test logs artifacts into a single directory
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: steps.check_tests.outputs.tests_run == 'true'
         with:
           pattern: 'logs-*'
@@ -250,6 +266,36 @@ jobs:
           --
           ${{ github.workspace }}/testresults
           --combined
+
+      - name: Assemble attempt-labeled TRX bundle
+        if: ${{ always() && inputs.publishAttemptLabeledTrx }}
+        shell: pwsh
+        env:
+          RUNSHEET_JSON: ${{ needs.generate_tests_matrix.outputs.runsheet }}
+          RUNSHEET_RESULT: ${{ needs.generate_tests_matrix.result }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          $runsheetPath = Join-Path $env:RUNNER_TEMP 'specialized-test-runsheet.json'
+          [System.IO.File]::WriteAllText(
+            $runsheetPath,
+            $env:RUNSHEET_JSON,
+            [System.Text.UTF8Encoding]::new($false))
+          ./eng/scripts/create-specialized-test-results-bundle.ps1 `
+            -InputDirectory "${{ github.workspace }}/artifacts/all-logs" `
+            -OutputDirectory "${{ github.workspace }}/test-results-bundle" `
+            -RunsheetPath $runsheetPath `
+            -RunsheetResult $env:RUNSHEET_RESULT `
+            -RunId $env:RUN_ID `
+            -CurrentAttempt ([int] $env:RUN_ATTEMPT)
+
+      - name: Upload attempt-labeled TRX bundle
+        if: ${{ always() && inputs.publishAttemptLabeledTrx }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: outerloop-test-results-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ github.workspace }}/test-results-bundle/
+          retention-days: 5
 
       - name: Fail if any dependency failed
         # 'skipped' can be when a transitive dependency fails and the dependent job gets 'skipped'.

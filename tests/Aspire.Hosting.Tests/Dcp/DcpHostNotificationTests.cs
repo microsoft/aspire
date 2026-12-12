@@ -8,7 +8,9 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Dcp;
+using Aspire.Hosting.Dcp.Model;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Resources;
 using Aspire.Hosting.Tests.Utils;
@@ -32,7 +34,7 @@ public sealed class DcpHostNotificationTests
 {
     private static Locations CreateTestLocations()
     {
-        var directoryService = new FileSystemService(new ConfigurationBuilder().Build());
+        var directoryService = new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage());
         return new Locations(directoryService);
     }
 
@@ -724,7 +726,7 @@ public sealed class DcpHostNotificationTests
         // Disposing the managed file system service must therefore not delete the folder once DCP has been launched,
         // but the folder must still be deleted when the DCP launcher reports that startup failed.
         var launcherDir = Directory.CreateTempSubdirectory("aspire-dcp-launcher");
-        var fileSystemService = new FileSystemService(new ConfigurationBuilder().Build());
+        var fileSystemService = new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage());
         var locations = new Locations(fileSystemService);
         var dcpOptions = new DcpOptions { CliPath = CreateFakeDcpLauncher(launcherDir.FullName, launcherExitCode) };
         var dcpHost = new DcpHost(
@@ -742,8 +744,25 @@ public sealed class DcpHostNotificationTests
         try
         {
             await File.WriteAllTextAsync(locations.DcpKubeconfigPath, "kubeconfig written by DCP");
+            var environmentComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+            var inheritedSalt = dcpHost.CreateDcpProcessSpec(locations).EnvironmentVariables
+                .FirstOrDefault(pair => environmentComparer.Equals(pair.Key, MsBuildNodeReuseIsolation.HandshakeSaltEnvironmentVariable)).Value;
 
             dcpHost.EnsureDcpHostRunning();
+
+            var spec = new ExecutableSpec();
+            if (dcpHost.MsBuildNodeReuseIsolation is { } isolation)
+            {
+                isolation.Apply(
+                    new ExecutableResource("__dotnet-project-build", "dotnet", "."),
+                    spec,
+                    new SecretRedactionHistory());
+                Assert.StartsWith($"{inheritedSalt}:", Assert.Single(spec.Env!).Value, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Null(spec.Env);
+            }
 
             // Shut down without waiting for the launcher result, as an AppHost that stops right after starting DCP would.
             fileSystemService.Dispose();
@@ -953,7 +972,7 @@ public sealed class DcpHostNotificationTests
     [Fact]
     public void DcpSessionFolder_IsDeletedOnDisposeWhenDcpWasNotStarted()
     {
-        var fileSystemService = new FileSystemService(new ConfigurationBuilder().Build());
+        var fileSystemService = new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage());
         var locations = new Locations(fileSystemService);
         var sessionDir = locations.DcpSessionDir;
         File.WriteAllText(locations.DcpKubeconfigPath, "kubeconfig");

@@ -27,6 +27,11 @@
         <target state="translated">Si è verificato un errore durante la ricerca delle integrazioni: {0}</target>
         <note />
       </trans-unit>
+      <trans-unit id="ExactPackageMatchSearchIncomplete">
+        <source>No exact match was found for '{0}', but the package search was incomplete, so the integration might be in results that weren't searched. Resolve the package search warnings and try again.</source>
+        <target state="new">No exact match was found for '{0}', but the package search was incomplete, so the integration might be in results that weren't searched. Resolve the package search warnings and try again.</target>
+        <note>{0} is the integration name provided by the user.</note>
+      </trans-unit>
       <trans-unit id="FormatOptionDescription">
         <source>Output format (Table or Json)</source>
         <target state="translated">Formato di output (tabella o JSON)</target>
@@ -94,7 +99,7 @@
       </trans-unit>
       <trans-unit id="IntegrationSourceExplanation">
         <source>One or more integration sources are configured. An integration source lets an organization share integrations to customize your development experience.</source>
-        <target state="new">One or more integration sources are configured. An integration source lets an organization share integrations to customize your development experience.</target>
+        <target state="translated">Sono configurate una o più origini di integrazione. Un'origine di integrazione consente a un'organizzazione di condividere le integrazioni per personalizzare l'esperienza di sviluppo.</target>
         <note />
       </trans-unit>
       <trans-unit id="NoIntegrationPackagesFound">
@@ -129,7 +134,7 @@
       </trans-unit>
       <trans-unit id="NonInteractiveRequiresIntegrationName">
         <source>An integration name is required in non-interactive mode. Specify an exact package ID or friendly name, for example 'aspire add redis'.</source>
-        <target state="new">An integration name is required in non-interactive mode. Specify an exact package ID or friendly name, for example 'aspire add redis'.</target>
+        <target state="translated">In modalità non interattiva è necessario specificare un nome per l'integrazione. Specificare un ID pacchetto esatto o un nome descrittivo, ad esempio 'aspire add redis'.</target>
         <note />
       </trans-unit>
       <trans-unit id="PackageAddedSuccessfully">
@@ -191,6 +196,11 @@
         <source>When --version is specified in non-interactive mode, the integration name must exactly match a package or friendly name. No exact match was found for '{0}'.</source>
         <target state="translated">Quando --version è specificato in modalità non interattiva, il nome dell'integrazione deve corrispondere esattamente a un pacchetto o a un nome descrittivo. Non è stata trovata alcuna corrispondenza esatta per '{0}'.</target>
         <note>{0} is the integration name provided by the user.</note>
+      </trans-unit>
+      <trans-unit id="SpecifiedVersionSearchIncomplete">
+        <source>The requested version '{1}' was not found for package '{0}', but the version search was incomplete. Resolve the package search warnings and try again.</source>
+        <target state="new">The requested version '{1}' was not found for package '{0}', but the version search was incomplete. Resolve the package search warnings and try again.</target>
+        <note>{0} is the package name, {1} is the requested version.</note>
       </trans-unit>
       <trans-unit id="StoppedRunningInstance" translate="yes" xml:space="preserve">
           <source>Stopped a running Aspire AppHost instance to allow package modification.</source>

@@ -5,6 +5,10 @@ param inboundaddressprefix_value string
 
 param allowedsubscription_value string
 
+param allowedservicetag_value string
+
+param secondallowedservicetag_value string
+
 param outboundfqdn_value string
 
 resource my_nsp 'Microsoft.Network/networkSecurityPerimeters@2025-05-01' = {
@@ -43,6 +47,20 @@ resource my_nsp_profile_allow_subscription 'Microsoft.Network/networkSecurityPer
       {
         id: allowedsubscription_value
       }
+    ]
+  }
+  parent: my_nsp_profile
+}
+
+resource my_nsp_profile_allow_service_tag 'Microsoft.Network/networkSecurityPerimeters/profiles/accessRules@2025-05-01' = {
+  name: 'allow-service-tag'
+  properties: {
+    direction: 'Inbound'
+    serviceTags: [
+      'AzureMonitor'
+      'AzureKeyVault'
+      allowedservicetag_value
+      secondallowedservicetag_value
     ]
   }
   parent: my_nsp_profile

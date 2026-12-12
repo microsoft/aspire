@@ -119,6 +119,7 @@ internal sealed class InitCommand : BaseCommand
         Options.Add(_agentInitCommand.AgentsOption);
         Options.Add(AgentInitCommand.s_scopeOption);
         Options.Add(AgentInitCommand.s_skillsOption);
+        Options.Add(AgentInitCommand.s_removeSkillCopiesOption);
     }
 
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
@@ -128,6 +129,13 @@ internal sealed class InitCommand : BaseCommand
         // Step 1: Get the language selection.
         var explicitLanguage = parseResult.GetValue(_languageOption);
         DisplayDeprecatedOptionWarnings(parseResult);
+
+        // An unknown or disabled --language is invalid input. Reject it here with an actionable message
+        // instead of letting language selection fail with an unexpected error.
+        if (!string.IsNullOrWhiteSpace(explicitLanguage) && _languageDiscovery.GetLanguageById(explicitLanguage) is null)
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, await GetInvalidLanguageMessageAsync(explicitLanguage, cancellationToken));
+        }
 
         var projectSelection = await _languageService.GetOrPromptForProjectSelectionAsync(explicitLanguage, saveLanguageSelection: false, cancellationToken);
         var selectedProject = projectSelection.Project;
@@ -217,6 +225,7 @@ internal sealed class InitCommand : BaseCommand
             PromptBinding.Create(parseResult, _agentInitCommand.AgentsOption),
             PromptBinding.Create(parseResult, AgentInitCommand.s_skillsOption, CommonAgentApplicators.AspireSkillName),
             PromptBinding.Create(parseResult, AgentInitCommand.s_scopeOption, AgentConfigurationScope.Project),
+            PromptBinding.CreateBoolConfirm(parseResult, AgentInitCommand.s_removeSkillCopiesOption, defaultValue: false),
             cancellationToken);
 
         if (agentInitResult.ExitCode == CliExitCodes.Success)
@@ -242,6 +251,21 @@ internal sealed class InitCommand : BaseCommand
         return CommandResult.FromExitCode(agentInitResult.ExitCode);
     }
 
+    private async Task<string> GetInvalidLanguageMessageAsync(string languageId, CancellationToken cancellationToken)
+    {
+        if (DefaultLanguageDiscovery.GetExperimentalFeatureFlag(languageId) is { } featureFlag)
+        {
+            return string.Format(CultureInfo.CurrentCulture, InitCommandStrings.LanguageNotEnabled, languageId, featureFlag);
+        }
+
+        var availableLanguages = await _languageDiscovery.GetAvailableLanguagesAsync(cancellationToken);
+        return string.Format(
+            CultureInfo.CurrentCulture,
+            InitCommandStrings.UnknownLanguage,
+            languageId,
+            string.Join(", ", availableLanguages.Select(language => language.LanguageId.Value)));
+    }
+
     private void DisplayDeprecatedOptionWarnings(ParseResult parseResult)
     {
         DisplayDeprecatedOptionWarningIfProvided(parseResult.GetValue(s_sourceOption), "--source");
@@ -253,8 +277,7 @@ internal sealed class InitCommand : BaseCommand
     {
         if (value is not null)
         {
-            InteractionService.DisplayMessage(
-                KnownEmojis.PoliceCarLight,
+            InteractionService.DisplayWarning(
                 string.Format(CultureInfo.CurrentCulture, InitCommandStrings.DeprecatedOptionWarning, optionName));
         }
     }
@@ -361,7 +384,6 @@ internal sealed class InitCommand : BaseCommand
         var aspireVersion = _executionContext.IdentitySdkVersion;
         var appHostContent = $$"""
             {{CliTemplateFactory.GetCSharpAppHostDirectives(aspireVersion)}}
-            #:property AspireUseCliBundle=true
 
             var builder = DistributedApplication.CreateBuilder(args);
 
@@ -468,7 +490,7 @@ internal sealed class InitCommand : BaseCommand
             selection = await _templateNuGetConfigService.ResolveTemplatePackageAsync(query, cancellationToken);
         }
         catch (ChannelNotFoundException) when
-            (string.Equals(_executionContext.IdentityChannel, PackageChannelNames.Local, StringComparison.OrdinalIgnoreCase))
+            (string.Equals(_executionContext.IdentityChannel, PackageChannelNames.Local, StringComparisons.ChannelName))
         {
             // Locally-built CLI (identity=local) on a machine where ~/.aspire/hives/local
             // isn't installed. The PackagingService produces no "local" channel in that
@@ -622,7 +644,7 @@ internal sealed class InitCommand : BaseCommand
                 catch (JsonException ex)
                 {
                     InteractionService.DisplayError(string.Format(CultureInfo.CurrentCulture, InitCommandStrings.FailedToParseExistingConfig, AspireConfigFile.FileName, configPath, ex.Message));
-                    InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Format(CultureInfo.CurrentCulture, InitCommandStrings.FixOrRemoveConfigAndRerun, AspireConfigFile.FileName));
+                    InteractionService.DisplayWarning(string.Format(CultureInfo.CurrentCulture, InitCommandStrings.FixOrRemoveConfigAndRerun, AspireConfigFile.FileName));
                     return (CliExitCodes.FailedToCreateNewProject, default);
                 }
             }

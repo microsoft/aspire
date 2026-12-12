@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using System.Globalization;
 using System.Text.Json;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Interaction;
@@ -42,7 +43,7 @@ internal sealed class TelemetryLogsCommand : BaseCommand
     // Logs-specific option
     private static readonly Option<string?> s_severityOption = new("--severity")
     {
-        Description = TelemetryCommandStrings.SeverityOptionDescription
+        Description = string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.SeverityOptionDescription, string.Join(", ", TelemetryLogSeverity.Names))
     };
 
     public TelemetryLogsCommand(
@@ -97,7 +98,22 @@ internal sealed class TelemetryLogsCommand : BaseCommand
             return CommandResult.Failure(CliExitCodes.InvalidCommand, TelemetryCommandStrings.LimitMustBePositive);
         }
 
-        var dashboardApi = await TelemetryCommandHelpers.GetDashboardApiAsync(
+        // Validate --severity before contacting the dashboard. Older dashboards treat an unknown level as
+        // no filter, so a typo such as "Warnng" would otherwise silently return logs of every level.
+        // Send the canonical name so any dashboard version parses it the same way.
+        if (severity is not null)
+        {
+            if (!TelemetryLogSeverity.TryParse(severity, out var minimumSeverity))
+            {
+                return CommandResult.Failure(
+                    CliExitCodes.InvalidCommand,
+                    string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.InvalidSeverity, severity, string.Join(", ", TelemetryLogSeverity.Names)));
+            }
+
+            severity = minimumSeverity.ToString();
+        }
+
+        await using var dashboardApi = await TelemetryCommandHelpers.GetDashboardApiAsync(
             _connectionResolver, _interactionService, _httpClientFactory, _logger, passedAppHostProjectFile, dashboardUrl, apiKey, requireDashboard: true, cancellationToken);
 
         if (!dashboardApi.Success)
@@ -159,6 +175,12 @@ internal sealed class TelemetryLogsCommand : BaseCommand
             _logger.LogError("Failed to fetch logs from Dashboard API");
             var errorInfo = await TelemetryCommandHelpers.FormatTelemetryErrorAsync(ex, baseUrl, dashboardOnly, _httpClientFactory, _logger, cancellationToken);
             TelemetryCommandHelpers.DisplayTelemetryError(_interactionService, errorInfo);
+            return CliExitCodes.DashboardFailure;
+        }
+        catch (TaskCanceledException ex) when (TelemetryCommandHelpers.IsHttpClientTimeout(ex, cancellationToken))
+        {
+            Telemetry.RecordError("Timed out fetching logs from Dashboard API", ex);
+            TelemetryCommandHelpers.DisplayTelemetryError(_interactionService, TelemetryCommandHelpers.GetTimeoutError(baseUrl));
             return CliExitCodes.DashboardFailure;
         }
     }

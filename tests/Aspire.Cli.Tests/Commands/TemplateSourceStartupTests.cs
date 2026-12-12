@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Aspire.Cli.Acquisition;
 using Aspire.Cli.Configuration;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Templating;
@@ -22,6 +23,51 @@ namespace Aspire.Cli.Tests.Commands;
 
 public class TemplateSourceStartupTests(ITestOutputHelper outputHelper)
 {
+    [Theory]
+    [InlineData(null, null, null, true)]
+    [InlineData("false", null, null, false)]
+    [InlineData("false", true, null, true)]
+    [InlineData("false", true, false, false)]
+    public void ConfigSourceFlag_UsesStandardCliConfigurationPrecedence(string? environment, bool? global, bool? local, bool expected)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = workspace.CreateDirectory("aspire-home");
+        var workingDirectory = workspace.CreateDirectory("project");
+        if (global is { } globalValue)
+        {
+            new AspireConfigFile { Features = new() { [KnownFeatures.ConfigSourceEnabled] = globalValue } }.Save(home.FullName);
+        }
+        if (local is { } localValue)
+        {
+            new AspireConfigFile { Features = new() { [KnownFeatures.ConfigSourceEnabled] = localValue } }.Save(workingDirectory.FullName);
+        }
+
+        var options = new RemoteInvokeOptions();
+        options.StartInfo.WorkingDirectory = workingDirectory.FullName;
+        using (RemoteExecutor.Invoke(static async (homePath, environmentValue, expectedValue) =>
+        {
+            Environment.SetEnvironmentVariable("ASPIRE_HOME", homePath);
+            Environment.SetEnvironmentVariable("ASPIRE_EXTENSION_ENDPOINT", null);
+            Environment.SetEnvironmentVariable("features__configSourceEnabled", environmentValue.Length == 0 ? null : environmentValue);
+            string[] args = ["template", "source", "list"];
+            using var cancellationManager = new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan);
+            using var startupContext = CreateStartupContext(args, cancellationManager);
+            using var host = await Program.BuildApplicationAsync(args, startupContext).DefaultTimeout();
+
+            var service = host.Services.GetRequiredService<ConfigSourceService>();
+            if (bool.Parse(expectedValue))
+            {
+                service.EnsureEnabled();
+            }
+            else
+            {
+                Assert.Equal(ConfigSourceStrings.FeatureDisabled, Assert.Throws<ConfigSourceException>(service.EnsureEnabled).Message);
+            }
+        }, home.FullName, environment ?? "", expected.ToString(), options))
+        {
+        }
+    }
+
     [Theory]
     [InlineData("template source list", true)]
     [InlineData("template source list --format json", true)]
@@ -362,7 +408,8 @@ public class TemplateSourceStartupTests(ITestOutputHelper outputHelper)
         var loggingOptions = Program.ParseLoggingOptions(args);
         var errorWriter = new TestStartupErrorWriter();
         var logBufferContext = new ConsoleLogBufferContext();
-        var (loggerFactory, fileLoggerProvider) = Program.CreateLoggerFactory(args, loggingOptions, errorWriter, logBufferContext);
+        var fileLoggerProvider = new FileLoggerProvider(loggingOptions.LogFilePath, loggingOptions.LogsDirectory, errorWriter, loggingOptions.IsAutomaticLogFile);
+        var loggerFactory = Program.CreateLoggerFactory(args, loggingOptions, logBufferContext, fileLoggerProvider);
         return new Program.CliStartupContext(
             loggingOptions, errorWriter, loggerFactory, fileLoggerProvider, logBufferContext,
             loggerFactory.CreateLogger(Program.RootLoggerName), cancellationManager,

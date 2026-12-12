@@ -73,7 +73,9 @@ public sealed class ResourceTagPaneTests : PlaywrightTestsBase<ResourceTagPaneTe
         protected override IReadOnlyList<ResourceViewModel>? Resources =>
         [
             ModelTestHelpers.CreateResource(resourceName: "tag-a", state: KnownResourceState.Running),
-            ModelTestHelpers.CreateResource(resourceName: "tag-b", state: KnownResourceState.Running),
+            // A non-highlighted command means View JSON isn't the only item in tag-b's menus, so tests can check that it's last.
+            ModelTestHelpers.CreateResource(resourceName: "tag-b", state: KnownResourceState.Running,
+                commands: [new("restart", CommandViewModelState.Enabled, "Restart", "", "", [], isHighlighted: false, iconName: "", iconVariant: Microsoft.FluentUI.AspNetCore.Components.IconVariant.Regular)]),
             ModelTestHelpers.CreateResource(resourceName: "tag-c", state: KnownResourceState.Running)
         ];
     }

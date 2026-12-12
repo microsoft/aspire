@@ -8,7 +8,6 @@ using Aspire.Dashboard.Utils;
 using Xunit;
 using NavSection = Aspire.Dashboard.Components.Layout.DesktopNavMenu.NavSection;
 using ResourceTab = Aspire.Dashboard.Components.Layout.ResourceTab;
-using ResourcesPage = Aspire.Dashboard.Components.Pages.Resources;
 
 namespace Aspire.Dashboard.Components.Tests.Layout;
 
@@ -23,7 +22,7 @@ public class ResourcesNavigationTests
     [InlineData("consolelogs", nameof(NavSection.Resources))]
     [InlineData("consolelogs?pane=resources#logs", nameof(NavSection.Resources))]
     [InlineData("consolelogs?resource=api&resource=worker", nameof(NavSection.Resources))]
-    [InlineData("consolelogs?pane=telemetry", nameof(NavSection.Telemetry))]
+    [InlineData("consolelogs?pane=telemetry", nameof(NavSection.Resources))]
     [InlineData("structuredlogs?logLevel=error", nameof(NavSection.Resources))]
     [InlineData("traces/detail/abc", nameof(NavSection.Resources))]
     [InlineData("metrics/resource/frontend", nameof(NavSection.Resources))]
@@ -39,8 +38,9 @@ public class ResourcesNavigationTests
     }
 
     [Theory]
-    [InlineData("", nameof(NavSection.None))]
-    [InlineData("resources/frontend", nameof(NavSection.None))]
+    [InlineData("", nameof(NavSection.Telemetry))]
+    [InlineData("resources", nameof(NavSection.Telemetry))]
+    [InlineData("resources/frontend", nameof(NavSection.Telemetry))]
     [InlineData("terminals", nameof(NavSection.None))]
     [InlineData("structuredlogs", nameof(NavSection.Telemetry))]
     [InlineData("traces/detail/abc", nameof(NavSection.Telemetry))]
@@ -53,7 +53,7 @@ public class ResourcesNavigationTests
     [Theory]
     [InlineData("resources?pane=tags", ResourcePaneMode.Tags)]
     [InlineData("resources?pane=TAGS", ResourcePaneMode.Tags)]
-    [InlineData("structuredlogs?pane=telemetry", ResourcePaneMode.Telemetry)]
+    [InlineData("structuredlogs?pane=telemetry", null)]
     [InlineData("resources?resource=api&pane=resources", ResourcePaneMode.Resources)]
     [InlineData("consolelogs/resource/api?pane=tags#end", ResourcePaneMode.Tags)]
     [InlineData("resources", null)]
@@ -65,33 +65,10 @@ public class ResourcesNavigationTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void TelemetryUrls_SelectDedicatedSection(bool hasResourceService)
-    {
-        Assert.Equal(NavSection.Telemetry, DesktopNavMenu.GetSection(DashboardUrls.TelemetrySourcesUrl().TrimStart('/'), hasResourceService));
-        Assert.Equal(NavSection.Telemetry, DesktopNavMenu.GetSection("traces/detail/abc?pane=telemetry", hasResourceService));
-        Assert.Equal("/structuredlogs?pane=telemetry", DashboardUrls.TelemetrySourcesUrl());
-    }
-
-    [Theory]
-    [InlineData("/traces?pane=telemetry", "/traces?pane=telemetry")]
-    [InlineData("/traces?pane=tags", "/traces?pane=telemetry")]
-    [InlineData("/traces?resource=api#details", "/traces?resource=api&pane=telemetry#details")]
-    public void TelemetryUrls_PreserveQueryAndFragment(string url, string expected)
-    {
-        Assert.Equal(expected, DashboardUrls.AddTelemetryPane(url));
-    }
-
-    [Theory]
     [InlineData("resources", nameof(ResourceTab.Overview), null, false)]
     [InlineData("resources/frontend", nameof(ResourceTab.Overview), "frontend", false)]
     [InlineData("resources/my%20app?x=1", nameof(ResourceTab.Overview), "my app", false)]
-    [InlineData("resources/shell?terminal=true", nameof(ResourceTab.Terminal), "shell", false)]
-    [InlineData("resources/shell?pane=tags&terminal=TRUE#output", nameof(ResourceTab.Terminal), "shell", false)]
-    [InlineData("resources/shell?terminal=false", nameof(ResourceTab.Overview), "shell", false)]
-    [InlineData("resources/shell?terminal=invalid", nameof(ResourceTab.Overview), "shell", false)]
-    [InlineData("resources?terminal=true", nameof(ResourceTab.Overview), null, false)]
+    [InlineData("resources/shell?terminal=true", nameof(ResourceTab.Overview), "shell", false)]
     [InlineData("consolelogs", nameof(ResourceTab.Console), null, false)]
     [InlineData("consolelogs/resource/frontend", nameof(ResourceTab.Console), "frontend", false)]
     [InlineData("terminals", nameof(ResourceTab.Terminal), null, false)]
@@ -132,7 +109,7 @@ public class ResourcesNavigationTests
     [InlineData(nameof(ResourceTab.Overview), null, "/resources")]
     [InlineData(nameof(ResourceTab.Console), "api", "/consolelogs/resource/api")]
     [InlineData(nameof(ResourceTab.Console), null, "/consolelogs")]
-    [InlineData(nameof(ResourceTab.Terminal), "shell #1", "/resources/shell%20%231?terminal=true")]
+    [InlineData(nameof(ResourceTab.Terminal), "shell #1", "/terminals/resource/shell%20%231")]
     [InlineData(nameof(ResourceTab.Terminal), null, "/terminals")]
     [InlineData(nameof(ResourceTab.StructuredLogs), "api", "/structuredlogs/resource/api")]
     [InlineData(nameof(ResourceTab.Traces), null, "/traces")]
@@ -141,18 +118,6 @@ public class ResourcesNavigationTests
     public void GetTabUrl_ReturnsTabUrl(string tab, string? resourceName, string expectedUrl)
     {
         Assert.Equal(expectedUrl, ResourcesLayout.GetTabUrl(Enum.Parse<ResourceTab>(tab), resourceName is null ? [] : [resourceName]));
-    }
-
-    [Theory]
-    [InlineData("/resources/shell", true, "/resources/shell?terminal=true")]
-    [InlineData("/resources/shell?terminal=true", true, "/resources/shell?terminal=true")]
-    [InlineData("/resources/shell?terminal=true", false, "/resources/shell")]
-    [InlineData("/resources/shell?pane=tags&terminal=true#output", false, "/resources/shell?pane=tags#output")]
-    [InlineData("/resources/shell?pane=tags#output", true, "/resources/shell?pane=tags&terminal=true#output")]
-    [InlineData("/resources/shell?resource=shell&resource=worker&terminal=true", false, "/resources/shell?resource=shell&resource=worker")]
-    public void TerminalFocusUrl_PreservesResourcePaneAndOtherState(string url, bool focused, string expected)
-    {
-        Assert.Equal(expected, DashboardUrls.SetResourceTerminalFocus(url, focused));
     }
 
     [Theory]
@@ -179,17 +144,6 @@ public class ResourcesNavigationTests
     public void TryGetLegacyRedirectUrl_MapsLegacyResourcesQuery(string? resourceName, string? viewKind, string? expectedUrl)
     {
         Assert.Equal(expectedUrl, Home.TryGetLegacyRedirectUrl(resourceName, viewKind));
-    }
-
-    [Theory]
-    [InlineData("graph", ResourcesPage.ResourceViewKind.Graph)]
-    [InlineData("graph?hiddenTypes=Container", ResourcesPage.ResourceViewKind.Graph)]
-    [InlineData("parameters", ResourcesPage.ResourceViewKind.Parameters)]
-    [InlineData("parameters#top", ResourcesPage.ResourceViewKind.Parameters)]
-    [InlineData("", ResourcesPage.ResourceViewKind.Table)]
-    public void GetViewKindFromPath_ReturnsRouteViewKind(string path, ResourcesPage.ResourceViewKind expectedViewKind)
-    {
-        Assert.Equal(expectedViewKind, ResourcesPage.GetViewKindFromPath(path));
     }
 
     [Fact]

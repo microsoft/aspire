@@ -168,6 +168,9 @@ extends:
             - osx-arm64
             - osx-x64
           codeSign: true
+          # Match the real-signing gate above; codeSign is also true for test signing.
+          ${{ if and(ne(variables['_RunAsPublic'], 'true'), ne(variables['Build.Reason'], 'PullRequest')) }}:
+            macOsCodeSignTimeoutInMinutes: 165
           teamName: $(_TeamName)
           aspireCliChannelOverride: ${{ parameters.aspireCliChannelOverride }}
           extraBuildArgs: >-
@@ -693,7 +696,8 @@ extends:
               ne(dependencies.build_sign_native.outputs['BuildNative_linux_x64.ComputeVars.installerChannel'], 'stable'),
               or(
                 eq(variables['Build.SourceBranch'], 'refs/heads/main'),
-                startsWith(variables['Build.SourceBranch'], 'refs/heads/release/')
+                startsWith(variables['Build.SourceBranch'], 'refs/heads/release/'),
+                startsWith(variables['Build.SourceBranch'], 'refs/heads/internal/release/')
               )
             )
           )

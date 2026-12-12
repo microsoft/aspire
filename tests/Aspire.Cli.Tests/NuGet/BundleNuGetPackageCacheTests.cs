@@ -331,7 +331,7 @@ public class BundleNuGetPackageCacheTests(ITestOutputHelper outputHelper)
         Assert.Equal("Aspire.Hosting.Redis", observedQuery);
         Assert.Equal(1000, observedTake);
         Assert.Collection(
-            packages,
+            packages.Packages,
             package =>
             {
                 Assert.Equal("Aspire.Hosting.Redis", package.Id);
@@ -375,7 +375,7 @@ public class BundleNuGetPackageCacheTests(ITestOutputHelper outputHelper)
             useCache: true,
             CancellationToken.None);
 
-        Assert.Empty(packages);
+        Assert.Empty(packages.Packages);
     }
 
     [Fact]
@@ -400,13 +400,13 @@ public class BundleNuGetPackageCacheTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
 
         var nuGetPackageCache = CreateCache(provider);
-        var package = Assert.Single(await nuGetPackageCache.GetPackageVersionsAsync(
+        var package = Assert.Single((await nuGetPackageCache.GetPackageVersionsAsync(
             workspace.WorkspaceRoot,
             "Aspire.Hosting.Dapr",
             prerelease: false,
             nugetConfigFile: null,
             useCache: true,
-            CancellationToken.None));
+            CancellationToken.None)).Packages);
 
         Assert.Equal("Aspire.Hosting.Dapr", package.Id);
     }

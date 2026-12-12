@@ -27,6 +27,11 @@
         <target state="translated">ログはまだ使用できません</target>
         <note />
       </trans-unit>
+      <trans-unit id="ConsoleLogsNoLogsForTelemetrySource">
+        <source>No console logs for the selected telemetry source</source>
+        <target state="translated">選択したテレメトリ ソースのコンソール ログはありません</target>
+        <note />
+      </trans-unit>
       <trans-unit id="ConsoleLogsNoLogsFound">
         <source>No logs found</source>
         <target state="translated">ログが見つかりません</target>

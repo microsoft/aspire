@@ -144,6 +144,8 @@ internal static class AuxiliaryBackchannelCapabilities
     public const string V2 = "aux.v2";  // 13.2+ with request objects
     public const string V3 = "aux.v3";  // 13.4+ with batched console log streaming
     public const string ResourceSnapshotVersions_V1 = "resource-snapshot-versions.v1";
+    public const string ResourceInventory_V1 = "resource-inventory.v1";
+    public const string StopResourceCleanup_V1 = "stop-resource-cleanup.v1";
 }
 ```
 
@@ -164,6 +166,30 @@ internal static class AuxiliaryBackchannelCapabilities
 When both sides advertise `resource-snapshot-versions.v1`, `ResourceSnapshot.Version` is monotonic and can order the initial GET against watch updates. The CLI starts the watch before the GET and retains the newest snapshot when the calls overlap.
 
 Older AppHosts omit `ResourceSnapshot.Version`, which deserializes as `0`. Without the capability, the CLI treats snapshot ordering as unknown and preserves the legacy GET-first behavior. A version of `0` must not participate in stale-snapshot comparisons.
+
+### Resource Inventory Compatibility
+
+Resource listings include only resources that have published a state, so a listing taken while the AppHost is starting can be partial. When the AppHost advertises `resource-inventory.v1`, `WaitForResourcesInitializedAsync(WaitForResourcesInitializedRequest)` completes once every resource in the application model has published its initial snapshot. `aspire wait --all` calls it before listing resources.
+
+The MCP `wait_for_resources` tool does not use this handshake, so omitting `resourceNames` is not equivalent to `aspire wait --all`. The tool selects the visible resources that are not excluded from MCP from a single `GetResourceSnapshotsAsync` read, without waiting for the inventory. During startup it can therefore report success while missing resources that have not published a state yet. It also does not skip explicit-start resources, so a `healthy` wait that includes one the AppHost never starts on its own times out.
+
+The same capability means `ResourceSnapshot.IsExplicitStart` reports whether the resource has `ExplicitStartupAnnotation`, or inherits it from the nearest parent that owns its lifetime. For example, a database added to a server container that uses `WithExplicitStart` reports `true`, because it follows the server's state and cannot start on its own. A child that runs on its own, such as a container or project with a parent, only reports its own annotation. Older AppHosts omit the field, which deserializes as `false`, so the CLI only relies on it when the capability is advertised. Without the capability, `aspire wait --all` falls back to `WaitForAppHostReadyAsync` and treats `NotStarted` resources as waiting for an explicit start.
+
+### Resource Wait Response Compatibility
+
+When a `healthy` or `up` wait stops because the resource reached a terminal state, `WaitForResourceAsync` returns `Success = false` with the `State`, `HealthStatus`, and `ExitCode` of the snapshot that stopped the wait, so the CLI can report a resource that exited with code 0 as completed.
+
+`ErrorMessage` is human-readable text, not a stable contract; consumers should use `State`, `ExitCode`, and the response flags instead of parsing it. When a `healthy` wait stops and the snapshot has an exit code, the message reports the stopped state and exit code (`Stopped waiting for resource '<name>' to become healthy because it stopped in state '<state>' with exit code <code>.`). Without an exit code it keeps the previous `... because it failed to start.` text. The `up` wait message is unchanged.
+
+Older AppHosts omit `ExitCode`, and their `healthy` wait returns only `ErrorMessage` when it stops. For those AppHosts the CLI reads the exit code from the resource snapshot watch and, if the watch has not caught up after a short grace period, from a `GetResourceSnapshotsAsync` read bounded by the wait timeout.
+
+When the requested name is a display name shared by several replicas, the AppHost does not wait and returns `Success = false` with `ResourceAmbiguous = true`. The CLI reports that as a failure that asks for an exact instance name and never resolves it as a completion. Older AppHosts omit `ResourceAmbiguous`; for them the CLI confirms a display-name match against a full `GetResourceSnapshotsAsync` read before treating it as a single resource.
+
+### Stop Resource Cleanup Compatibility
+
+When the AppHost advertises `stop-resource-cleanup.v1`, `StopAsync(StopAppHostRequest)` honors `WaitForResourceCleanup = true`: the AppHost asks DCP to clean up the application resources, waits until DCP reports the cleanup complete, responds with `StopAppHostResponse.ResourcesCleanedUp`, and then stops itself. The client bounds the wait with its cancellation token; the AppHost still stops when the wait is canceled. Concurrent requests share one cleanup: each receives its result, the cleanup is canceled once no client is waiting for it any more, and the AppHost stops once, after the cleanup completes. A client stops waiting when it cancels its request or disconnects, and also when the AppHost shuts down for another reason (for example a plain `aspire stop` from another client): the AppHost then stops serving every connection, so the cleanup is canceled, and each waiter that can still be reached receives `ResourcesCleanedUp = false`. `aspire stop --wait` uses this to return only after resources such as fixed-name containers are gone.
+
+Older AppHosts ignore `WaitForResourceCleanup` and stop without waiting. Without the capability, the CLI does not send the request, stops the AppHost normally, and reports that the teardown could not be confirmed.
 
 ### Compatibility Matrix
 

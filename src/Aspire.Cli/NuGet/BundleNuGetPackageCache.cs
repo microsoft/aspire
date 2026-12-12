@@ -106,7 +106,7 @@ internal sealed class BundleNuGetPackageCache(
         return new(matches, packages.LimitReached, packages.FailedSources);
     }
 
-    public async Task<IEnumerable<NuGetPackage>> GetPackageVersionsAsync(
+    public async Task<PackageSearchResult<NuGetPackage>> GetPackageVersionsAsync(
         NuGetPackageOperationConfiguration configuration,
         string exactPackageId,
         bool prerelease,
@@ -125,15 +125,21 @@ internal sealed class BundleNuGetPackageCache(
         var exactMatch = results.Packages.FirstOrDefault(package => package.Id.Equals(exactPackageId, StringComparison.Ordinal));
         if (exactMatch is null)
         {
-            return [];
+            // A truncated search may have dropped the exact match, so the empty result is only complete
+            // when the search returned everything.
+            return new([], results.LimitReached, results.FailedSources);
         }
 
-        return exactMatch.AllVersions.Select(version => new NuGetPackage
+        // The matched result carries every version of the package, so the version list is complete even if
+        // the search that found it was truncated.
+        var versions = exactMatch.AllVersions.Select(version => new NuGetPackage
         {
             Id = exactMatch.Id,
             Version = version,
             Source = exactMatch.Source
         }).ToList();
+
+        return new(versions, LimitReached: false, results.FailedSources);
     }
 
     private async Task<PackageSearchResult<NuGetPackage>> SearchAsync(

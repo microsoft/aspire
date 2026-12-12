@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.TestServices;
@@ -118,11 +119,9 @@ public class ReportedLogExportTests(ITestOutputHelper outputHelper)
             Environment.SetEnvironmentVariable("OTEL_RESOURCE_ATTRIBUTES", null);
             var isEnabled = bool.Parse(enabledValue);
             var configuration = new TelemetryConfiguration { ReportedTelemetryEnabled = isEnabled };
-            var loggingOptions = new Program.CliLoggingOptions(LogLevel.Error, false, directory, Path.Combine(directory, "cli.log"));
-            var (factory, fileProvider) = Program.CreateLoggerFactory(
-                [], loggingOptions, new TestStartupErrorWriter(), new ConsoleLogBufferContext());
-            using var loggerFactory = factory;
-            using var fileLogger = fileProvider;
+            var loggingOptions = new Program.CliLoggingOptions(LogLevel.Error, false, directory, Path.Combine(directory, "cli.log"), IsAutomaticLogFile: false);
+            using var fileProvider = new FileLoggerProvider(loggingOptions.LogFilePath, loggingOptions.LogsDirectory, new TestStartupErrorWriter(), loggingOptions.IsAutomaticLogFile);
+            using var factory = Program.CreateLoggerFactory([], loggingOptions, new ConsoleLogBufferContext(), fileProvider);
             var localSink = new TestSink();
             factory.AddProvider(new TestLoggerProvider(localSink));
             var tagsSource = new TelemetryTagsSource(NullLogger<TelemetryTagsSource>.Instance);
@@ -191,6 +190,7 @@ public class ReportedLogExportTests(ITestOutputHelper outputHelper)
                 Assert.Equal("aspire-cli", record.GetProperty("tags").GetProperty("ai.cloud.role").GetString());
                 var properties = record.GetProperty("data").GetProperty("baseData").GetProperty("properties");
                 Assert.Equal(AspireCliTelemetry.EventLogCategoryName, properties.GetProperty("CategoryName").GetString());
+                Assert.False(properties.TryGetProperty("process.runtime.version", out _));
                 Assert.False(properties.TryGetProperty("secret", out _));
                 Assert.Equal(activity.TraceId.ToHexString(), record.GetProperty("tags").GetProperty("ai.operation.id").GetString());
                 Assert.Equal(activity.SpanId.ToHexString(), record.GetProperty("tags").GetProperty("ai.operation.parentId").GetString());
@@ -198,8 +198,8 @@ public class ReportedLogExportTests(ITestOutputHelper outputHelper)
             if (isEnabled)
             {
                 Assert.Equal("test-event", records[0].GetProperty("tags").GetProperty("ai.operation.name").GetString());
-                Assert.Equal("System.InvalidOperationException", records[1].GetProperty("data").GetProperty("baseData")
-                    .GetProperty("properties").GetProperty("exception.type").GetString());
+                var errorProperties = records[1].GetProperty("data").GetProperty("baseData").GetProperty("properties");
+                Assert.Equal("System.InvalidOperationException", errorProperties.GetProperty("exception.type").GetString());
             }
 
             ordinaryLogger.LogError("Still logging locally");

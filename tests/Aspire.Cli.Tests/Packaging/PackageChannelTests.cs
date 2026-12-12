@@ -305,7 +305,7 @@ public class PackageChannelTests(ITestOutputHelper outputHelper)
             packageId,
             workspace.WorkspaceRoot,
             sourceMappings,
-            CancellationToken.None)).ToArray();
+            CancellationToken.None)).Packages.ToArray();
         var polyglotIds = await channel.GetPolyglotCompatiblePackageIdsAsync(
             workspace.WorkspaceRoot,
             sourceMappings,

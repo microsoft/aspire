@@ -16,6 +16,56 @@ using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 
+/// <summary>
+/// Describes an observed test resource instance without framework-specific test results.
+/// </summary>
+internal sealed record TestResourceState
+{
+    public required string ResourceName { get; init; }
+    public string? ResourceId { get; init; }
+    public string? State { get; init; }
+    public int? ExitCode { get; init; }
+    public int ExpectedReplicas { get; init; } = 1;
+    public string Outcome { get; init; } = "pending";
+}
+
+/// <summary>
+/// Streams test resource observations followed by an authoritative aggregate completion.
+/// </summary>
+internal sealed class TestRunEvent
+{
+    public TestResourceState? Resource { get; init; }
+    public PublishedTestResult? Result { get; init; }
+    public TestCollectionState? Collection { get; init; }
+    public bool? Passed { get; init; }
+}
+
+internal sealed record PublishedTestResult
+{
+    public required string ResourceName { get; init; }
+    public required string Name { get; init; }
+    public required string Outcome { get; init; }
+    public double? DurationMilliseconds { get; init; }
+    public string? Message { get; init; }
+
+    // Published timeouts/cancellations fail testing without cancelling the command itself.
+    internal bool IsFailure() => Outcome switch
+    {
+        "passed" or "skipped" => false,
+        "failed" or "inconclusive" or "error" or "timedOut" or "cancelled" => true,
+        _ => throw new InvalidOperationException("The AppHost sent an invalid published test outcome.")
+    };
+}
+
+internal sealed record TestCollectionState
+{
+    public required string ResourceName { get; init; }
+    public string? OutputPath { get; init; }
+    public int CollectorCount { get; init; }
+    public required string Status { get; init; }
+    public string? Error { get; init; }
+}
+
 // =============================================================================
 // Auxiliary Backchannel Contract Rules:
 //
@@ -66,6 +116,20 @@ internal static class AuxiliaryBackchannelCapabilities
     /// Resource snapshot version capability: snapshots include monotonic versions that can be used for ordering.
     /// </summary>
     public const string ResourceSnapshotVersions_V1 = "resource-snapshot-versions.v1";
+
+    /// <summary>
+    /// Resource inventory capability: the AppHost exposes <c>WaitForResourcesInitializedAsync</c>, which completes once
+    /// every resource has published its initial snapshot, and resource snapshots report
+    /// <see cref="ResourceSnapshot.IsExplicitStart"/>.
+    /// </summary>
+    public const string ResourceInventory_V1 = "resource-inventory.v1";
+
+    /// <summary>
+    /// Stop resource cleanup capability: <c>StopAsync</c> honors <see cref="StopAppHostRequest.WaitForResourceCleanup"/>
+    /// by tearing down the application resources before it responds, and reports the outcome in
+    /// <see cref="StopAppHostResponse.ResourcesCleanedUp"/>.
+    /// </summary>
+    public const string StopResourceCleanup_V1 = "stop-resource-cleanup.v1";
 }
 
 /// <summary>
@@ -248,6 +312,26 @@ internal sealed class WaitForAppHostReadyResponse
 }
 
 /// <summary>
+/// Request for waiting until every resource has published its initial snapshot.
+/// </summary>
+internal sealed class WaitForResourcesInitializedRequest : BackchannelRequest
+{
+    /// <inheritdoc />
+    public override WaitForResourcesInitializedRequest WithTraceContext(BackchannelTraceContext traceContext) => new() { TraceContext = traceContext };
+}
+
+/// <summary>
+/// Response returned once every resource has published its initial snapshot.
+/// </summary>
+internal sealed class WaitForResourcesInitializedResponse
+{
+    /// <summary>
+    /// Gets whether every resource has published its initial snapshot.
+    /// </summary>
+    public bool IsInitialized { get; init; }
+}
+
+/// <summary>
 /// Request for getting resource snapshots.
 /// </summary>
 internal sealed class GetResourcesRequest : BackchannelRequest
@@ -420,18 +504,38 @@ internal sealed class StopAppHostRequest : BackchannelRequest
     /// </summary>
     public int? ExitCode { get; init; }
 
+    /// <summary>
+    /// Gets a value indicating whether the AppHost should tear down its resources before responding.
+    /// </summary>
+    /// <remarks>
+    /// Only honored by AppHosts that advertise <see cref="AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1"/>.
+    /// Older AppHosts ignore it and initiate a regular stop.
+    /// </remarks>
+    public bool? WaitForResourceCleanup { get; init; }
+
     /// <inheritdoc />
     public override StopAppHostRequest WithTraceContext(BackchannelTraceContext traceContext) => new()
     {
         TraceContext = traceContext,
-        ExitCode = ExitCode
+        ExitCode = ExitCode,
+        WaitForResourceCleanup = WaitForResourceCleanup
     };
 }
 
 /// <summary>
 /// Response from stopping the AppHost.
 /// </summary>
-internal sealed class StopAppHostResponse { }
+internal sealed class StopAppHostResponse
+{
+    /// <summary>
+    /// Gets a value indicating whether the AppHost confirmed that its resources were torn down before responding.
+    /// </summary>
+    /// <remarks>
+    /// <see langword="null"/> when <see cref="StopAppHostRequest.WaitForResourceCleanup"/> was not requested or the
+    /// AppHost does not support it.
+    /// </remarks>
+    public bool? ResourcesCleanedUp { get; init; }
+}
 
 /// <summary>
 /// Request for executing a resource command.
@@ -669,9 +773,26 @@ internal sealed class WaitForResourceResponse
     public string? HealthStatus { get; init; }
 
     /// <summary>
+    /// Gets the exit code of the resource when the wait ended on a resource that exited.
+    /// </summary>
+    /// <remarks>
+    /// Older AppHosts omit this value, and their healthy wait also omits <see cref="State"/> when it stops
+    /// because the resource exited.
+    /// </remarks>
+    public int? ExitCode { get; init; }
+
+    /// <summary>
     /// Gets whether the resource was not found.
     /// </summary>
     public bool ResourceNotFound { get; init; }
+
+    /// <summary>
+    /// Gets whether the requested name is shared by several replicas, so the AppHost did not wait.
+    /// </summary>
+    /// <remarks>
+    /// Older AppHosts omit this value and only describe the ambiguity in <see cref="ErrorMessage"/>.
+    /// </remarks>
+    public bool ResourceAmbiguous { get; init; }
 
     /// <summary>
     /// Gets whether the wait timed out.
@@ -953,11 +1074,26 @@ internal static class CompletionStates
     public const string CompletedWithError = "CompletedWithError";
 }
 
+/// <summary>
+/// Names of AppHost log events that the CLI displays to the user, in addition to writing them to its log file.
+/// </summary>
+internal static class BackchannelLogEventNames
+{
+    public const string DashboardStoppedUnexpectedly = "DashboardStoppedUnexpectedly";
+}
+
 internal class BackchannelLogEntry
 {
     public long SequenceNumber { get; set; }
     public Guid GenerationId { get; set; }
     public required EventId EventId { get; set; }
+
+    /// <summary>
+    /// Gets or sets the name of the log event. <see cref="EventId"/> does not round-trip through the
+    /// CLI's JSON serializer, so the name is also sent as a plain string.
+    /// </summary>
+    public string? EventName { get; set; }
+
     public required LogLevel LogLevel { get; set; }
     public required string Message { get; set; }
 
@@ -1194,6 +1330,14 @@ internal sealed class ResourceSnapshot
     /// Gets a value indicating whether this resource is hidden.
     /// </summary>
     public bool IsHidden { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the resource only starts when it is started explicitly, for example with
+    /// <c>WithExplicitStart</c>. A child that follows its parent's lifetime, such as a database on a server
+    /// container, inherits the value from that parent. Older AppHosts omit this value, so clients only rely on it
+    /// when the AppHost advertises <see cref="AuxiliaryBackchannelCapabilities.ResourceInventory_V1"/>.
+    /// </summary>
+    public bool IsExplicitStart { get; init; }
 
     /// <summary>
     /// Gets the MCP server information if the resource exposes an MCP endpoint.

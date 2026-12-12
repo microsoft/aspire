@@ -1,10 +1,11 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Net;
 using Aspire.TestUtilities;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Utils;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Azure.Cosmos;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -57,7 +58,7 @@ public class AzureCosmosDBEmulatorFunctionalTests(ITestOutputHelper testOutputHe
 
         await pendingStart;
 
-        await app.StopAsync();
+        await app.StopAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
     }
 
     [Theory(Skip = "Using CosmosDB emulator in integration tests leads to flaky tests - https://github.com/microsoft/aspire/issues/5820")]
@@ -101,7 +102,7 @@ public class AzureCosmosDBEmulatorFunctionalTests(ITestOutputHelper testOutputHe
 
         using var host = hb.Build();
 
-        await host.StartAsync();
+        await host.StartAsync().DefaultTimeout();
 
         // This needs to be outside the pipeline because when the CosmosClient is disposed,
         // there is an exception in the pipeline
@@ -187,7 +188,7 @@ public class AzureCosmosDBEmulatorFunctionalTests(ITestOutputHelper testOutputHe
 
                 using (var host = hb.Build())
                 {
-                    await host.StartAsync();
+                    await host.StartAsync().DefaultTimeout();
 
                     // This needs to be outside the pipeline because when the CosmosClient is disposed,
                     // there is an exception in the pipeline
@@ -205,7 +206,7 @@ public class AzureCosmosDBEmulatorFunctionalTests(ITestOutputHelper testOutputHe
             finally
             {
                 // Stops the container, or the Volume/mount would still be in use
-                await app.StopAsync();
+                await app.StopAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
             }
         }
 
@@ -236,7 +237,7 @@ public class AzureCosmosDBEmulatorFunctionalTests(ITestOutputHelper testOutputHe
 
                 using (var host = hb.Build())
                 {
-                    await host.StartAsync();
+                    await host.StartAsync().DefaultTimeout();
 
                     // This needs to be outside the pipeline because when the CosmosClient is disposed,
                     // there is an exception in the pipeline
@@ -260,7 +261,7 @@ public class AzureCosmosDBEmulatorFunctionalTests(ITestOutputHelper testOutputHe
             finally
             {
                 // Stops the container, or the Volume/mount would still be in use
-                await app.StopAsync();
+                await app.StopAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
             }
         }
 

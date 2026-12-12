@@ -41,6 +41,11 @@
   </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="AspireCliChannel" Value="$(AspireCliChannel)" />
+    <AssemblyMetadata Include="DcpTestDirectory" Value="$(DcpDir)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageDownload Include="Microsoft.DeveloperControlPlane.$(BuildOs)-$(BuildArch)" Version="[$(MicrosoftDeveloperControlPlanedarwinamd64Version)]" />
   </ItemGroup>
 
   <ItemGroup>
@@ -64,6 +69,7 @@
     <PackageReference Include="Verify.XunitV3" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../Infrastructure.Tests/ExecutableFile.cs" Link="shared/ExecutableFile.cs" />
     <Compile Include="$(TestsSharedDir)Logging\*.cs" LinkBase="shared/Logging" />
     <Compile Include="$(TestsSharedDir)Telemetry\TestTelemetryProcessor.cs" LinkBase="shared/Telemetry" />
     <Compile Include="$(TestsSharedDir)Telemetry\TestTelemetryMetadataProviders.cs" LinkBase="shared/Telemetry" />

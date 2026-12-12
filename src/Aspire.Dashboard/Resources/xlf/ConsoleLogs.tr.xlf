@@ -27,6 +27,11 @@
         <target state="translated">Günlükler henüz kullanılamıyor</target>
         <note />
       </trans-unit>
+      <trans-unit id="ConsoleLogsNoLogsForTelemetrySource">
+        <source>No console logs for the selected telemetry source</source>
+        <target state="translated">Seçili telemetri kaynağı için konsol günlüğü yok</target>
+        <note />
+      </trans-unit>
       <trans-unit id="ConsoleLogsNoLogsFound">
         <source>No logs found</source>
         <target state="translated">Günlük bulunamadı</target>

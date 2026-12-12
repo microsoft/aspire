@@ -120,7 +120,7 @@ internal sealed class RepositoryToolUpdater(INpmRunner npmRunner, IInteractionSe
                     : manifest.IsNpm && reference.Version.StartsWith('~') ? "~" : string.Empty;
                 if (!SemVersion.TryParse(reference.Version[prefix.Length..], SemVersionStyles.Strict, out var currentVersion))
                 {
-                    interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Format(CultureInfo.CurrentCulture,
+                    interactionService.DisplayWarning(string.Format(CultureInfo.CurrentCulture,
                         UpdateCommandStrings.UnsupportedToolVersionFormat, manifest.File.FullName, reference.Version));
                     skippedReference = true;
                     continue;
@@ -148,10 +148,12 @@ internal sealed class RepositoryToolUpdater(INpmRunner npmRunner, IInteractionSe
             return null;
         }
 
+        // Escape the translated text before inserting the styled values so only code supplies Spectre tags.
+        var format = UpdateCommandStrings.RepositoryToolVersionChangeFormat.EscapeMarkup();
         var displayText = string.Join(Environment.NewLine, updates.Select(update =>
-            string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.RepositoryToolUpdateFormat,
-                update.Manifest.File.FullName.EscapeMarkup(), update.Manifest.PackageId.EscapeMarkup(),
-                update.Reference.Version.EscapeMarkup(), update.Version.EscapeMarkup())));
+            string.Format(CultureInfo.CurrentCulture, format,
+                update.Manifest.File.FullName.EscapeMarkup(), $"[bold yellow]{update.Manifest.PackageId.EscapeMarkup()}[/]",
+                $"[bold green]{update.Reference.Version.EscapeMarkup()}[/]", $"[bold green]{update.Version.EscapeMarkup()}[/]")));
         return new RepositoryToolsUpdateStep(displayText, () => ApplyUpdatesAsync(updates, cancellationToken))
         {
             Files = updates.Select(static update => update.Manifest.File).DistinctBy(static file => file.FullName).ToArray()
@@ -165,11 +167,13 @@ internal sealed class RepositoryToolUpdater(INpmRunner npmRunner, IInteractionSe
     {
         if (manifests.Any(manifest => !manifest.IsNpm))
         {
-            interactionService.DisplayMessage(KnownEmojis.Information, UpdateCommandStrings.RestoreRepositoryDotNetTool);
+            interactionService.DisplayMessage(KnownEmojis.Information, string.Format(CultureInfo.CurrentCulture,
+                UpdateCommandStrings.RestoreRepositoryDotNetToolFormat, "dotnet tool restore"));
         }
         if (manifests.Any(manifest => manifest.IsNpm))
         {
-            interactionService.DisplayMessage(KnownEmojis.Information, UpdateCommandStrings.RestoreRepositoryNpmTool);
+            interactionService.DisplayMessage(KnownEmojis.Information, string.Format(CultureInfo.CurrentCulture,
+                UpdateCommandStrings.RestoreRepositoryNpmToolFormat, "npm install"));
         }
     }
 

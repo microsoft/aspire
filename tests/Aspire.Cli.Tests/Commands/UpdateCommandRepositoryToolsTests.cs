@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
@@ -20,6 +21,116 @@ namespace Aspire.Cli.Tests.Commands;
 
 public class UpdateCommandRepositoryToolsTests(ITestOutputHelper outputHelper)
 {
+    [Fact]
+    public async Task Update_DryRunDoesNotOfferCliSelfUpdate()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHost = new FileInfo(Path.Combine(workspace.Path, "AppHost.csproj"));
+        await File.WriteAllTextAsync(appHost.FullName, "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+        var interaction = new TestInteractionService
+        {
+            ConfirmCallback = (_, _) => throw new InvalidOperationException("Dry runs must not prompt to update.")
+        };
+        var validated = false;
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            ConfigureUpdates(options, interaction);
+            options.ProjectLocatorFactory = _ => new TestProjectLocator
+            {
+                FindAppHostProjectFilesAsyncCallback = (_, _, _, skipValidation) =>
+                {
+                    Assert.True(skipValidation);
+                    return Task.FromResult(new List<FileInfo> { appHost });
+                },
+                UseOrFindAppHostProjectFileAsyncCallback = (_, _, _) => throw new InvalidOperationException("Dry runs must not validate through the locator.")
+            };
+            options.ProjectUpdaterFactory = _ => new TestProjectUpdater
+            {
+                UpdateProjectAsyncCallback = (context, _) =>
+                {
+                    Assert.True(context.DryRun);
+                    Assert.Empty(context.AdditionalUpdateSteps);
+                    validated = true;
+                    return Task.FromResult(new ProjectUpdateResult { UpdatedApplied = false });
+                }
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var result = await provider.GetRequiredService<RootCommand>()
+            .Parse("update --channel stable --dry-run --non-interactive").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, result);
+        Assert.True(validated);
+        Assert.Empty(interaction.BooleanPromptCalls);
+    }
+
+    [Theory]
+    [InlineData("tr-TR", false)]
+    [InlineData("ru-RU", true)]
+    public async Task Update_LocalizedRepositoryToolPlanReachesConfirmation(string cultureName, bool approve)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var directory = workspace.CreateDirectory("repo [tools]");
+        var (dotnetManifest, npmManifest) = await CreateManifestsAsync(directory);
+        var originalDotnet = await File.ReadAllBytesAsync(dotnetManifest);
+        var originalNpm = await File.ReadAllBytesAsync(npmManifest);
+        using var output = new StringWriter();
+        using var errors = new StringWriter();
+        using var input = new StringReader(approve ? "y" : "n");
+        var console = TestHelpers.CreateConsoleEnvironment(output, errors);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            ConfigureUpdates(options);
+            options.WorkingDirectory = directory;
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
+            options.ProjectLocatorFactory = _ => new TestProjectLocator
+            {
+                UseOrFindAppHostProjectFileAsyncCallback = (_, _, _) =>
+                    throw new ProjectLocatorException(ErrorStrings.NoProjectFileFound, ProjectLocatorFailureReason.NoProjectFileFound)
+            };
+        });
+        services.AddSingleton(new ConsoleEnvironment(new TestAnsiConsoleWithInput(console.Out, input), console.Error, input));
+        using var provider = services.BuildServiceProvider();
+
+        var previousCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+            var result = await provider.GetRequiredService<RootCommand>()
+                .Parse("update --channel stable").InvokeAsync().DefaultTimeout();
+
+            var transcript = output.ToString();
+            var prompt = UpdateCommandStrings.PerformUpdatesPrompt;
+            Assert.NotEqual(UpdateCommandStrings.ResourceManager.GetString(nameof(UpdateCommandStrings.PerformUpdatesPrompt), CultureInfo.InvariantCulture), prompt);
+            Assert.Contains(prompt, transcript);
+            Assert.Equal(CliExitCodes.Success, result);
+            Assert.Contains(dotnetManifest, transcript);
+            Assert.Contains(npmManifest, transcript);
+            Assert.Contains("13.4.0", transcript);
+            Assert.Contains("13.5.4", transcript);
+
+            if (approve)
+            {
+                Assert.Contains("dotnet tool restore", transcript);
+                Assert.Contains("npm install", transcript);
+                Assert.Equal("13.5.4", JsonNode.Parse(await File.ReadAllTextAsync(dotnetManifest))!["tools"]!["aspire.cli"]!["version"]!.GetValue<string>());
+                Assert.Equal("^13.5.4", JsonNode.Parse(await File.ReadAllTextAsync(npmManifest))!["devDependencies"]![RepositoryToolUpdater.NpmPackageId]!.GetValue<string>());
+            }
+            else
+            {
+                Assert.Equal(originalDotnet, await File.ReadAllBytesAsync(dotnetManifest));
+                Assert.Equal(originalNpm, await File.ReadAllBytesAsync(npmManifest));
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousCulture;
+            outputHelper.WriteLine(output.ToString());
+            outputHelper.WriteLine(errors.ToString());
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -91,10 +202,12 @@ public class UpdateCommandRepositoryToolsTests(ITestOutputHelper outputHelper)
             npm["devDependencies"]![RepositoryToolUpdater.NpmPackageId] = "^99.0.0";
             await File.WriteAllTextAsync(npmManifest, npm.ToJsonString());
         }
+        var dotnetGuidance = string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.RestoreRepositoryDotNetToolFormat, "dotnet tool restore");
+        var npmGuidance = string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.RestoreRepositoryNpmToolFormat, "npm install");
         var expectedGuidance = new List<string>();
         if (manifestKind is "both" or "dotnet")
         {
-            expectedGuidance.Add(UpdateCommandStrings.RestoreRepositoryDotNetTool);
+            expectedGuidance.Add(dotnetGuidance);
         }
         else
         {
@@ -102,7 +215,7 @@ public class UpdateCommandRepositoryToolsTests(ITestOutputHelper outputHelper)
         }
         if (manifestKind is "both" or "npm")
         {
-            expectedGuidance.Add(UpdateCommandStrings.RestoreRepositoryNpmTool);
+            expectedGuidance.Add(npmGuidance);
         }
         else
         {
@@ -176,7 +289,7 @@ public class UpdateCommandRepositoryToolsTests(ITestOutputHelper outputHelper)
             Assert.Equal(UpdateCommandStrings.RepositoryToolsUpdated, Assert.Single(interaction.DisplayedSuccess));
         }
         Assert.Equal(expectedGuidance, interaction.DisplayedMessages
-            .Where(message => message.Message == UpdateCommandStrings.RestoreRepositoryDotNetTool || message.Message == UpdateCommandStrings.RestoreRepositoryNpmTool)
+            .Where(message => message.Message == dotnetGuidance || message.Message == npmGuidance)
             .Select(message => message.Message));
         Assert.Contains(interaction.DisplayedMessages, message => message.Message == UpdateCommandStrings.ProjectUpdateSkippedAfterCliUpdateMessage);
         Assert.Empty(interaction.BooleanPromptCalls);
@@ -385,16 +498,19 @@ public class UpdateCommandRepositoryToolsTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(true, true, true, 0)]
-    [InlineData(true, true, true, 1)]
-    [InlineData(true, false, true, 0)]
-    [InlineData(true, false, true, 1)]
-    [InlineData(true, true, false, 0)]
-    [InlineData(true, false, false, 0)]
-    [InlineData(false, true, true, 0)]
-    [InlineData(false, false, true, 0)]
-    public async Task Update_PersistsRepositoryToolsOnlyAfterSuccessfulCandidateRestore(
-        bool confirmUpdates, bool projectNeedsUpdates, bool confirmConfiguration, int restoreExitCode)
+    [InlineData(true, true, true, 0, false)]
+    [InlineData(true, true, true, 1, true)]
+    [InlineData(true, false, true, 0, false)]
+    [InlineData(true, false, true, 1, true)]
+    [InlineData(true, true, false, 0, false)]
+    [InlineData(true, false, false, 0, false)]
+    [InlineData(false, true, true, 0, false)]
+    [InlineData(false, false, true, 0, false)]
+    [InlineData(true, true, true, 0, true)]
+    [InlineData(true, false, true, 0, true)]
+    [InlineData(false, true, false, 0, true)]
+    public async Task Update_ChannelUpdatesToolsOnlyInApplyMode(
+        bool confirmUpdates, bool projectNeedsUpdates, bool confirmConfiguration, int restoreExitCode, bool dryRun)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var directory = workspace.WorkspaceRoot;
@@ -484,6 +600,7 @@ public class UpdateCommandRepositoryToolsTests(ITestOutputHelper outputHelper)
             };
             options.ProjectLocatorFactory = _ => new TestProjectLocator
             {
+                GetAppHostFromSettingsAsyncCallback = _ => Task.FromResult<FileInfo?>(appHost),
                 UseOrFindAppHostProjectFileAsyncCallback = (_, _, _) => Task.FromResult<FileInfo?>(appHost)
             };
             options.PackagingServiceFactory = _ => new TestPackagingService
@@ -533,14 +650,13 @@ public class UpdateCommandRepositoryToolsTests(ITestOutputHelper outputHelper)
 
         // The real multi-file update transaction needs headroom for filesystem contention in full-suite runs.
         var result = await provider.GetRequiredService<RootCommand>()
-            .Parse("update --channel daily").InvokeAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+            .Parse(dryRun ? "update --channel daily --dry-run --non-interactive" : "update --channel daily")
+            .InvokeAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
 
-        var restoreAttempted = confirmUpdates && confirmConfiguration;
-        var updatesApplied = restoreAttempted && restoreExitCode == 0;
-        Assert.Equal(restoreAttempted && restoreExitCode != 0 ? CliExitCodes.FailedToUpgradeProject : CliExitCodes.Success, result);
-        Assert.Single(interaction.BooleanPromptCalls, call => call.PromptText == UpdateCommandStrings.PerformUpdatesPrompt);
-        Assert.Equal(confirmUpdates ? 2 : 1, interaction.BooleanPromptCalls.Count);
-        Assert.Equal(restoreAttempted ? 1 : 0, restoreCalls);
+        var updatesApplied = !dryRun && confirmUpdates && confirmConfiguration;
+        Assert.Equal(dryRun && restoreExitCode != 0 ? CliExitCodes.FailedToUpgradeProject : CliExitCodes.Success, result);
+        Assert.Equal(dryRun ? 0 : confirmUpdates ? 2 : 1, interaction.BooleanPromptCalls.Count);
+        Assert.Equal(dryRun ? 1 : 0, restoreCalls);
         if (updatesApplied)
         {
             AssertProjectPackagesUpdated();
@@ -557,7 +673,8 @@ public class UpdateCommandRepositoryToolsTests(ITestOutputHelper outputHelper)
         else
         {
             AssertFilesUnchanged([.. originals.Keys]);
-            Assert.Empty(interaction.DisplayedSuccess);
+            Assert.Equal(dryRun && restoreExitCode == 0 ? [UpdateCommandStrings.DryRunSuccessful] : Array.Empty<string>(),
+                interaction.DisplayedSuccess);
         }
         Assert.Equal(originals[lockPath], await File.ReadAllBytesAsync(lockPath));
 
@@ -581,6 +698,11 @@ public class UpdateCommandRepositoryToolsTests(ITestOutputHelper outputHelper)
     private static void ConfigureUpdates(CliServiceCollectionTestOptions options, TestInteractionService interaction)
     {
         options.InteractionServiceFactory = _ => interaction;
+        ConfigureUpdates(options);
+    }
+
+    private static void ConfigureUpdates(CliServiceCollectionTestOptions options)
+    {
         options.PackagingServiceFactory = _ => new TestPackagingService
         {
             GetChannelsAsyncCallback = _ => Task.FromResult<IEnumerable<PackageChannel>>(

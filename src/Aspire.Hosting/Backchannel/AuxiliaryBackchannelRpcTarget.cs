@@ -10,6 +10,7 @@ using System.Threading.Channels;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Diagnostics;
+using Aspire.Hosting.Orchestrator;
 using Aspire.Shared;
 using Aspire.Shared.ConsoleLogs;
 using Microsoft.Extensions.Configuration;
@@ -35,6 +36,17 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 {
     private static readonly TimeSpan s_mcpDiscoveryTimeout = TimeSpan.FromSeconds(5);
 
+    /// <summary>
+    /// Gets the token that is canceled when the backchannel stops serving the client connection of this target.
+    /// </summary>
+    /// <remarks>
+    /// The connection stops being served when the client disconnects, and also when the AppHost shuts down while the
+    /// client is still connected. A request bound to this token can therefore still have a client to reply to.
+    /// <see cref="CancellationToken.None"/> when the target is not bound to a connection, for example when it is
+    /// invoked directly in-process.
+    /// </remarks>
+    public CancellationToken ConnectionClosed { get; init; }
+
     #region V2 API Methods
 
     /// <summary>
@@ -58,7 +70,9 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                 AuxiliaryBackchannelCapabilities.V2,
                 AuxiliaryBackchannelCapabilities.V3,
                 AuxiliaryBackchannelCapabilities.Terminals_V1,
-                AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1
+                AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1,
+                AuxiliaryBackchannelCapabilities.ResourceInventory_V1,
+                AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1
             ]
         });
     }
@@ -263,8 +277,56 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     public async Task<StopAppHostResponse> StopAsync(StopAppHostRequest? request = null, CancellationToken cancellationToken = default)
     {
         using var activity = profilingTelemetry.StartJsonRpcServerCall(nameof(StopAsync), streaming: false, request?.TraceContext);
-        await StopAppHostAsync(cancellationToken).ConfigureAwait(false);
-        return new StopAppHostResponse();
+        if (request?.WaitForResourceCleanup is not true)
+        {
+            await StopAppHostAsync(cancellationToken).ConfigureAwait(false);
+            return new StopAppHostResponse();
+        }
+
+        var orchestrator = serviceProvider.GetService<ApplicationOrchestrator>();
+        if (orchestrator is null)
+        {
+            // The orchestrator only exists in run mode. Without it the AppHost created no resources to tear down.
+            await StopAppHostAsync(cancellationToken).ConfigureAwait(false);
+            return new StopAppHostResponse { ResourcesCleanedUp = true };
+        }
+
+        // The regular stop returns immediately and the resources are torn down by DCP after the AppHost
+        // process has exited, so a caller has no way to know when they are gone. Tear them down here,
+        // before responding, so the response can report that the application resources (for example,
+        // fixed-name containers) no longer exist. The caller bounds the wait with its cancellation token.
+        //
+        // Concurrent callers share one cleanup, and the AppHost stop is scheduled once, when that cleanup
+        // completes, rather than by each caller. Otherwise a caller that gives up early would stop the AppHost
+        // and close the connections of callers that are still waiting for the result. The AppHost still always
+        // stops: when the last waiter gives up, the cleanup is canceled, completes, and schedules the stop.
+        //
+        // A client that disconnects must stop counting as a waiter, or a stalled cleanup it was waiting for could
+        // never be canceled. The connection does not cancel this method when it closes (StreamJsonRpc's
+        // CancelLocallyInvokedMethodsWhenConnectionIsClosed is off), and a client that exits while waiting, for
+        // example a CLI killed with Ctrl+C, may never send its $/cancelRequest, so the wait is also bound to the
+        // connection's lifetime.
+        logger.LogDebug("Tearing down application resources before stopping the AppHost");
+        using var waitCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, ConnectionClosed);
+        try
+        {
+            var resourcesCleanedUp = await orchestrator.StopAndWaitForResourceCleanupAsync(
+                () => _ = StopAppHostAsync(CancellationToken.None),
+                waitCancellation.Token).ConfigureAwait(false);
+
+            return new StopAppHostResponse { ResourcesCleanedUp = resourcesCleanedUp };
+        }
+        catch (OperationCanceledException) when (ConnectionClosed.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            // The connection stopped being served while the client was still waiting. That also happens when the AppHost
+            // shuts down with the client connected (for example after Ctrl+C in `aspire run`, an IDE stop, or a plain
+            // `aspire stop` sent by another client), and that client is then still there to receive a reply. Throwing
+            // would make StreamJsonRpc reply that the request was canceled, which the client did not ask for. The
+            // cleanup was not confirmed, so say that instead. The reply is best effort: the connection is about to be
+            // closed and may not carry it, which the client reports the same way.
+            logger.LogDebug("Stopped waiting for the application resource cleanup because the connection is no longer served.");
+            return new StopAppHostResponse { ResourcesCleanedUp = false };
+        }
     }
 
     /// <summary>
@@ -668,6 +730,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             {
                 Success = false,
                 ResourceNotFound = targetResolution.ResourceNotFound,
+                ResourceAmbiguous = targetResolution.ResourceAmbiguous,
                 ErrorMessage = targetResolution.ErrorMessage
             };
         }
@@ -706,7 +769,20 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
         if (resourceEvent.Snapshot.HealthStatus != HealthStatus.Healthy)
         {
-            throw new DistributedApplicationException($"Stopped waiting for resource '{target.DisplayName}' to become healthy because it failed to start.");
+            // Return the snapshot that stopped the wait instead of only an error. Callers read the snapshots on a
+            // separate stream, so the state and exit code here are the only reliable way for them to tell a
+            // resource that ran to completion (for example, a migration that exited with 0) from one that crashed.
+            return new WaitForResourceResponse
+            {
+                Success = false,
+                State = resourceEvent.Snapshot.State?.Text,
+                HealthStatus = resourceEvent.Snapshot.HealthStatus?.ToString(),
+                ExitCode = resourceEvent.Snapshot.ExitCode,
+                // A resource that ran and then exited did start, so name the state and exit code instead.
+                ErrorMessage = resourceEvent.Snapshot.ExitCode is int exitCode
+                    ? $"Stopped waiting for resource '{target.DisplayName}' to become healthy because it stopped in state '{resourceEvent.Snapshot.State?.Text}' with exit code {exitCode}."
+                    : $"Stopped waiting for resource '{target.DisplayName}' to become healthy because it failed to start."
+            };
         }
 
         resourceEvent = await WaitForResourceEventAsync(
@@ -746,6 +822,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             Success = isRunning,
             State = state,
             HealthStatus = resourceEvent.Snapshot.HealthStatus?.ToString(),
+            ExitCode = resourceEvent.Snapshot.ExitCode,
             ErrorMessage = isRunning ? null : $"Resource '{target.DisplayName}' failed to reach 'Running' state. Current state: {state ?? "Unknown"}."
         };
     }
@@ -763,7 +840,8 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         {
             Success = true,
             State = resourceEvent.Snapshot.State?.Text,
-            HealthStatus = resourceEvent.Snapshot.HealthStatus?.ToString()
+            HealthStatus = resourceEvent.Snapshot.HealthStatus?.ToString(),
+            ExitCode = resourceEvent.Snapshot.ExitCode
         };
     }
 
@@ -854,18 +932,20 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         }
     }
 
-    private sealed record WaitTargetResolutionResult(WaitResourceTarget? Target, bool ResourceNotFound, string ErrorMessage)
+    private sealed record WaitTargetResolutionResult(WaitResourceTarget? Target, bool ResourceNotFound, bool ResourceAmbiguous, string ErrorMessage)
     {
-        public static WaitTargetResolutionResult Success(WaitResourceTarget target) => new(target, ResourceNotFound: false, string.Empty);
+        public static WaitTargetResolutionResult Success(WaitResourceTarget target) => new(target, ResourceNotFound: false, ResourceAmbiguous: false, string.Empty);
 
         public static WaitTargetResolutionResult NotFound(string requestedResourceName) => new(
             null,
             ResourceNotFound: true,
+            ResourceAmbiguous: false,
             $"Resource '{requestedResourceName}' was not found.");
 
         public static WaitTargetResolutionResult Ambiguous(string requestedResourceName) => new(
             null,
             ResourceNotFound: false,
+            ResourceAmbiguous: true,
             $"Resource '{requestedResourceName}' is ambiguous because it has multiple replicas. Specify the exact instance name.");
     }
 
@@ -972,6 +1052,22 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         var startupState = serviceProvider.GetRequiredService<AppHostStartupState>();
         await startupState.WaitForReadyAsync(cancellationToken).ConfigureAwait(false);
         return new WaitForAppHostReadyResponse { IsReady = true };
+    }
+
+    /// <summary>
+    /// Waits until every resource in the application model has published its initial snapshot, so a following
+    /// resource listing contains the complete inventory.
+    /// </summary>
+    /// <param name="request">The request (currently unused, for future expansion).</param>
+    /// <param name="cancellationToken">A cancellation token.</param>
+    /// <returns>The resource initialization state.</returns>
+    public async Task<WaitForResourcesInitializedResponse> WaitForResourcesInitializedAsync(WaitForResourcesInitializedRequest? request = null, CancellationToken cancellationToken = default)
+    {
+        using var activity = profilingTelemetry.StartJsonRpcServerCall(nameof(WaitForResourcesInitializedAsync), streaming: false, request?.TraceContext);
+
+        var notificationService = serviceProvider.GetRequiredService<ResourceNotificationService>();
+        await notificationService.WaitForInitialStatesPublishedAsync(cancellationToken).ConfigureAwait(false);
+        return new WaitForResourcesInitializedResponse { IsInitialized = true };
     }
 
     /// <summary>
@@ -1215,6 +1311,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             WaitingFor = waitingFor,
             StateStyle = snapshot.State?.Style,
             IsHidden = snapshot.IsHidden,
+            IsExplicitStart = IsExplicitStartResource(resource),
             HealthStatus = snapshot.HealthStatus?.ToString(),
             ExitCode = snapshot.ExitCode,
             CreatedAt = snapshot.CreationTimeStamp,
@@ -1229,6 +1326,35 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             McpServer = mcpServer,
             Commands = commands
         };
+    }
+
+    /// <summary>
+    /// Determines whether a resource stays idle until something explicitly starts it.
+    /// </summary>
+    /// <remarks>
+    /// A child without its own lifetime, such as a database on a server container, follows its parent's state
+    /// (see <see cref="ApplicationOrchestrator.ResourceHasOwnLifetime(IResource)"/>). When an ancestor
+    /// that owns that lifetime uses <c>WithExplicitStart</c>, the child cannot start either, so it is reported as
+    /// explicit-start too. Children that run on their own, such as a container parented to another resource, only
+    /// report their own annotation.
+    /// </remarks>
+    internal static bool IsExplicitStartResource(IResource resource)
+    {
+        var current = resource;
+        while (true)
+        {
+            if (current.HasAnnotationOfType<ExplicitStartupAnnotation>())
+            {
+                return true;
+            }
+
+            if (ApplicationOrchestrator.ResourceHasOwnLifetime(current) || current is not IResourceWithParent { Parent: var parent })
+            {
+                return false;
+            }
+
+            current = parent;
+        }
     }
 
     /// <summary>

@@ -147,9 +147,9 @@
         <target state="translated">Erstellen oder stellen Sie das Projekt nicht vor dem Ausführen wieder her.</target>
         <note />
       </trans-unit>
-      <trans-unit id="NoBuildNotSupportedWithWatchMode">
-        <source>The --no-build option cannot be used when watch mode is enabled.</source>
-        <target state="translated">Die Option „--no-build“ kann nicht verwendet werden, wenn der Überwachungsmodus aktiviert ist.</target>
+      <trans-unit id="NoBuildNotSupportedInExtensionTerminal">
+        <source>The --no-build option is not supported when aspire run starts the AppHost through the Aspire VS Code extension.</source>
+        <target state="new">The --no-build option is not supported when aspire run starts the AppHost through the Aspire VS Code extension.</target>
         <note />
       </trans-unit>
       <trans-unit id="PressCtrlCToStopAppHost">
