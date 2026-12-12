@@ -8,6 +8,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dcp;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -127,12 +128,73 @@ public class AddYarpTests(ITestOutputHelper testOutputHelper)
         var env = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(
             gateway.Resource, DistributedApplicationOperation.Publish, TestServiceProvider.Instance);
 
-        Assert.Equal("/first/{**catchall}", env["REVERSEPROXY__ROUTES__route0__MATCH__PATH"]);
-        Assert.Equal("cluster_first", env["REVERSEPROXY__ROUTES__route0__CLUSTERID"]);
-        Assert.Equal("http://first", env["REVERSEPROXY__CLUSTERS__cluster_first__DESTINATIONS__destination1__ADDRESS"]);
-        Assert.Equal("/second/{**catchall}", env["REVERSEPROXY__ROUTES__route1__MATCH__PATH"]);
-        Assert.Equal("cluster_second", env["REVERSEPROXY__ROUTES__route1__CLUSTERID"]);
-        Assert.Equal("http://second", env["REVERSEPROXY__CLUSTERS__cluster_second__DESTINATIONS__destination1__ADDRESS"]);
+        Assert.Equal("/first/{**catchall}", env["REVERSEPROXY__ROUTES__aspire_route0__MATCH__PATH"]);
+        Assert.Equal("aspire_cluster_first", env["REVERSEPROXY__ROUTES__aspire_route0__CLUSTERID"]);
+        Assert.Equal("http://first", env["REVERSEPROXY__CLUSTERS__aspire_cluster_first__DESTINATIONS__destination1__ADDRESS"]);
+        Assert.Equal("/second/{**catchall}", env["REVERSEPROXY__ROUTES__aspire_route1__MATCH__PATH"]);
+        Assert.Equal("aspire_cluster_second", env["REVERSEPROXY__ROUTES__aspire_route1__CLUSTERID"]);
+        Assert.Equal("http://second", env["REVERSEPROXY__CLUSTERS__aspire_cluster_second__DESTINATIONS__destination1__ADDRESS"]);
+        Assert.Equal("GlobeArrowForward", Assert.Single(gateway.Resource.Annotations.OfType<ResourceIconAnnotation>()).IconName);
+    }
+
+    [Fact]
+    public async Task VerifyProjectHostedYarpReferencesDistinctNamedEndpointsInRunMode()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var projectPath = Path.Combine(workspace.Path, "Gateway.csproj");
+        File.WriteAllText(projectPath, "<Project Sdk=\"Microsoft.NET.Sdk.Web\" />");
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+
+        var backend = builder.AddResource(new TestServiceDiscoveryResource("backend"))
+            .WithHttpEndpoint(name: "public")
+            .WithHttpEndpoint(name: "internal")
+            .WithEndpoint("public", endpoint => endpoint.AllocatedEndpoint = new AllocatedEndpoint(endpoint, "localhost", 3101))
+            .WithEndpoint("internal", endpoint => endpoint.AllocatedEndpoint = new AllocatedEndpoint(endpoint, "localhost", 3102));
+
+        var gateway = builder.AddDotnetProject("gateway", projectPath, options => options.ExcludeLaunchProfile = true)
+            .WithYarp(yarp =>
+            {
+                yarp.AddRoute("/public/{**catchall}", backend.GetEndpoint("public"));
+                yarp.AddRoute("/internal/{**catchall}", backend.GetEndpoint("internal"));
+            });
+
+        var env = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(
+            gateway.Resource, DistributedApplicationOperation.Run, TestServiceProvider.Instance);
+
+        Assert.Equal("http://localhost:3101", env["services__backend__public__0"]);
+        Assert.Equal("http://localhost:3102", env["services__backend__internal__0"]);
+        Assert.Equal("aspire_cluster_backend_public", env["REVERSEPROXY__ROUTES__aspire_route0__CLUSTERID"]);
+        Assert.Equal("aspire_cluster_backend_internal", env["REVERSEPROXY__ROUTES__aspire_route1__CLUSTERID"]);
+        Assert.Equal("http://_public.backend", env["REVERSEPROXY__CLUSTERS__aspire_cluster_backend_public__DESTINATIONS__destination1__ADDRESS"]);
+        Assert.Equal("http://_internal.backend", env["REVERSEPROXY__CLUSTERS__aspire_cluster_backend_internal__DESTINATIONS__destination1__ADDRESS"]);
+
+        // Simulate appsettings.json followed by environment variables, which use __ as the key separator.
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ReverseProxy:Routes:route0:Match:Path"] = "/local/{**catchall}",
+                ["ReverseProxy:Routes:route0:ClusterId"] = "cluster_backend",
+                ["ReverseProxy:Clusters:cluster_backend:Destinations:destination1:Address"] = "https://example.com/"
+            })
+            .AddInMemoryCollection(env.Select(pair => new KeyValuePair<string, string?>(pair.Key.Replace("__", ":", StringComparison.Ordinal), pair.Value)))
+            .Build();
+
+        Assert.Equal("/local/{**catchall}", configuration["ReverseProxy:Routes:route0:Match:Path"]);
+        Assert.Equal("cluster_backend", configuration["ReverseProxy:Routes:route0:ClusterId"]);
+        Assert.Equal("https://example.com/", configuration["ReverseProxy:Clusters:cluster_backend:Destinations:destination1:Address"]);
+    }
+
+    [Fact]
+    public void VerifyProjectHostedYarpPreservesCustomIcon()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var gateway = builder.AddDotnetProject("gateway", "Gateway.csproj", options => options.ExcludeLaunchProfile = true)
+            .WithIconName("Shield", IconVariant.Regular)
+            .WithYarp(_ => { });
+
+        var icon = Assert.Single(gateway.Resource.Annotations.OfType<ResourceIconAnnotation>());
+        Assert.Equal("Shield", icon.IconName);
+        Assert.Equal(IconVariant.Regular, icon.IconVariant);
     }
 
     [Fact]

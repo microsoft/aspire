@@ -51,20 +51,7 @@ builder.AddDotnetProject("gateway", "../Gateway/Gateway.csproj")
        .WithYarp(yarp => yarp.AddRoute("/api/{**catchall}", backend));
 ```
 
-In the gateway project, configure YARP to load the `ReverseProxy` section and register service discovery for Aspire destinations:
-
-```csharp
-builder.Services.AddServiceDiscovery();
-builder.Services.AddReverseProxy()
-       .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
-       .AddServiceDiscoveryDestinationResolver();
-
-var app = builder.Build();
-app.MapReverseProxy();
-app.Run();
-```
-
-The gateway project needs `Yarp.ReverseProxy` and `Microsoft.Extensions.ServiceDiscovery.Yarp`. If the project uses Aspire's service defaults, `AddServiceDefaults()` already registers service discovery.
+Aspire uses the `aspire_` prefix for route and cluster IDs it generates for `WithYarp`. See [Configure the ASP.NET Core gateway](../../docs/yarp-project-gateway.md) for the gateway project's setup.
 
 ### Configuration with external services
 

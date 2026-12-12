@@ -18,6 +18,8 @@ public static class YarpResourceExtensions
 {
     private const int Port = 5000;
     private const int HttpsPort = 5001;
+    private const string YarpIconName = "GlobeArrowForward";
+    private const string HostedYarpConfigurationPrefix = "aspire_";
 
     /// <summary>
     /// Adds a YARP container to the application model.
@@ -38,7 +40,7 @@ public static class YarpResourceExtensions
                       .WithImage(YarpContainerImageTags.Image)
                       .WithImageRegistry(YarpContainerImageTags.Registry)
                       .WithImageTag(YarpContainerImageTags.Tag)
-                      .WithIconName("GlobeArrowForward")
+                      .WithIconName(YarpIconName)
                       .WithEnvironment("ASPNETCORE_ENVIRONMENT", builder.Environment.EnvironmentName)
                       .WithEntrypoint("dotnet")
                       .WithArgs("/app/yarp.dll")
@@ -107,7 +109,7 @@ public static class YarpResourceExtensions
     [AspireExport(RunSyncOnBackgroundThread = true)]
     public static IResourceBuilder<YarpResource> WithConfiguration(this IResourceBuilder<YarpResource> builder, Action<IYarpConfigurationBuilder> configurationBuilder)
     {
-        var configBuilder = new YarpConfigurationBuilder(builder, builder.Resource.Routes, builder.Resource.Clusters);
+        var configBuilder = new YarpConfigurationBuilder(builder, builder.Resource.Routes, builder.Resource.Clusters, configurationPrefix: "");
         configurationBuilder(configBuilder);
         return builder;
     }
@@ -123,6 +125,7 @@ public static class YarpResourceExtensions
     /// <remarks>
     /// The application must load the <c>ReverseProxy</c> configuration section. For destinations
     /// that reference Aspire resources, register YARP's service discovery destination resolver.
+    /// Generated route and cluster IDs use the <c>aspire_</c> prefix.
     /// <code>
     /// var backend = builder.AddDotnetProject("backend", "../Backend/Backend.csproj");
     /// builder.AddDotnetProject("gateway", "../Gateway/Gateway.csproj")
@@ -144,9 +147,17 @@ public static class YarpResourceExtensions
             // Later calls append to the same configuration so route IDs remain unique.
             builder.WithAnnotation(configuration).WithEnvironment(context =>
                 YarpEnvConfigGenerator.PopulateEnvVariables(context.EnvironmentVariables, configuration.Routes, configuration.Clusters));
+
+            // A .NET project already has a language icon. Replace the default while preserving
+            // a custom icon configured on the gateway.
+            if (!builder.Resource.TryGetLastAnnotation<ResourceIconAnnotation>(out var icon) ||
+                (icon.IconVariant == IconVariant.Filled && icon.IconName is "CodeCsRectangle" or "CodeFsRectangle" or "CodeVbRectangle"))
+            {
+                builder.WithIconName(YarpIconName);
+            }
         }
 
-        configurationBuilder(new YarpConfigurationBuilder(builder, configuration.Routes, configuration.Clusters));
+        configurationBuilder(new YarpConfigurationBuilder(builder, configuration.Routes, configuration.Clusters, HostedYarpConfigurationPrefix));
 
         return builder;
     }
