@@ -10,6 +10,7 @@ namespace Aspire.Hosting.ApplicationModel;
 /// <summary>
 /// Represents a declared named slice.
 /// </summary>
+[AspireExport(ExposeProperties = true, ExposeMethods = true)]
 [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
 public sealed class SliceHandle : IResourceAnnotation
 {

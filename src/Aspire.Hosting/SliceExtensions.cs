@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIRESLICES001 // Internal use of the experimental slice API.
-#pragma warning disable ASPIREEXPORT008 // Slice extensions are only available to C# AppHosts.
 
 using System.Diagnostics.CodeAnalysis;
 using Aspire.Hosting.ApplicationModel;
@@ -26,6 +25,7 @@ public static class SliceExtensions
     /// <exception cref="ArgumentException">The name is invalid or a member belongs to another application.</exception>
     /// <exception cref="DistributedApplicationException">A slice with this name is already declared.</exception>
     [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExportIgnore(Reason = "Polyglot hosts add members using WithSlices.")]
     public static SliceHandle AddSlice(
         this IDistributedApplicationBuilder builder,
         string name,
@@ -68,6 +68,21 @@ public static class SliceExtensions
     }
 
     /// <summary>
+    /// Declares a named slice for a polyglot AppHost.
+    /// </summary>
+    /// <param name="builder">The distributed application builder.</param>
+    /// <param name="name">The case-insensitive slice name.</param>
+    /// <returns>A handle for configuring slice metadata and assigning members.</returns>
+    [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExport("addSlice")]
+    internal static SliceHandle AddSliceForPolyglot(
+        this IDistributedApplicationBuilder builder,
+        string name)
+    {
+        return builder.AddSlice(name);
+    }
+
+    /// <summary>
     /// Adds a resource to one or more declared slices.
     /// </summary>
     /// <typeparam name="T">The resource type.</typeparam>
@@ -90,6 +105,7 @@ public static class SliceExtensions
     /// <exception cref="ArgumentNullException">The builder, slices array, or a slice handle is null.</exception>
     /// <exception cref="ArgumentException">A slice handle is not declared in the resource's application.</exception>
     [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExport]
     public static IResourceBuilder<T> WithSlices<T>(this IResourceBuilder<T> builder, params SliceHandle[] slices) where T : IResource
     {
         ArgumentNullException.ThrowIfNull(builder);
