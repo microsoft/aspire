@@ -1747,6 +1747,8 @@ internal sealed class PythonModuleBuilder
                 self._normalized: dict[typing.Any, typing.Any] = {}
 
             def __getitem__(self, key: typing.Any) -> typing.Any:
+                if key not in self._value:
+                    raise KeyError(key)
                 if key not in self._normalized:
                     self._normalized[key] = _normalize_constructor_value(self._value[key])
                 return self._normalized[key]

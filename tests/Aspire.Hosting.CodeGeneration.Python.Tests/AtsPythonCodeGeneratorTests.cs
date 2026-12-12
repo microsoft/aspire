@@ -584,6 +584,7 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("readonly_mapping")]
     [InlineData("optional_iterable")]
     [InlineData("constructor_options")]
+    [InlineData("defaultdict_options")]
     [RequiresTools(["python3"])]
     [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
     public Task GeneratedCollectionParameters_PreserveJsonShapeOnUnix(string scenario)
@@ -598,6 +599,7 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("readonly_mapping")]
     [InlineData("optional_iterable")]
     [InlineData("constructor_options")]
+    [InlineData("defaultdict_options")]
     [RequiresTools(["python"])]
     [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
     public Task GeneratedCollectionParameters_PreserveJsonShapeOnWindows(string scenario)
@@ -634,6 +636,7 @@ public class AtsPythonCodeGeneratorTests
             $"scenario = '{scenario}'{Environment.NewLine}" +
             """
             import json
+            from collections import defaultdict
             from types import MappingProxyType
             import aspire_app
 
@@ -662,7 +665,16 @@ public class AtsPythonCodeGeneratorTests
             items = ["build", "restore"]
             options = {"build": "debug", "restore": "cached"}
 
-            if scenario == "readonly_mapping":
+            if scenario == "defaultdict_options":
+                hidden_options = defaultdict(int)
+                aspire_app.ExecutableResource(handle, client, hidden_on_completion=hidden_options)
+                assert calls == [("Aspire.Hosting/withHiddenOnCompletion", {
+                    "builder": handle.to_json(),
+                    "exitCode": None,
+                    "exitCodes": None,
+                })], calls
+                assert not hidden_options, hidden_options
+            elif scenario == "readonly_mapping":
                 command_service = aspire_app.ResourceCommandService(handle, client)
                 command_service.execute_command("app", "restart", arguments=MappingProxyType(options))
                 assert calls == [("Aspire.Hosting/executeResourceCommand", {
