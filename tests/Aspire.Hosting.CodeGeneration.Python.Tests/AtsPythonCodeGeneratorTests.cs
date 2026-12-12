@@ -533,7 +533,8 @@ public class AtsPythonCodeGeneratorTests
                     aspire_app.ExecutableResource(handle, client, slices=groups)
                     raise AssertionError("Invalid slices was accepted")
                 except TypeError as error:
-                    assert "slices" in str(error)
+                    message = str(error)
+                    assert "Iterable[" in message and "SliceHandle]" in message, message
                 assert calls == []
 
             callback = lambda context: None

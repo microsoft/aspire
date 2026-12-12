@@ -9575,10 +9575,10 @@ class _BaseResource(AbstractResource):
             else:
                 raise TypeError("Invalid type for option 'display_order'. Expected: int")
         if (_slices := kwargs.pop("slices", None)) is not None:
-            _slices = _normalize_constructor_value(_slices)
-            if _validate_type(_slices, typing.Iterable[SliceHandle]):
+            _slices_variation = _select_constructor_option(_slices, (typing.Iterable[SliceHandle],))
+            if _slices_variation == 0:
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["slices"] = _normalize_argument(typing.cast(typing.Iterable[SliceHandle], _slices), typing.Iterable[SliceHandle])
+                rpc_args["slices"] = _normalize_constructor_argument(typing.cast(typing.Iterable[SliceHandle], _slices), typing.Iterable[SliceHandle])
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withSlices', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'slices'. Expected: Iterable[SliceHandle]")
