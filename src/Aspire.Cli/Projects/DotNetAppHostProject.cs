@@ -1654,9 +1654,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             StandardOutputCallback = runOutputCollector.AppendOutput,
             StandardErrorCallback = runOutputCollector.AppendError,
             StartDebugSession = context.StartDebugSession,
-            // Sliced runs still hand off to the extension so the AppHost can be debugged.
-            // The gate above rejects executable profiles and redirected run targets, so
-            // the extension launches the same project output that was checked.
+            // Keep extension launch for AppHost debugging, even for sliced runs.
             DisableExtensionLaunch = context.IsTestRun,
             Debug = context.Debug,
             KillEntireProcessTreeOnCancel = ShouldKillEntireProcessTreeOnCancel(_environment.IsWindows()),
@@ -2247,7 +2245,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                 return string.IsNullOrEmpty(launchProfile);
             }
 
-            if (!TryGetLaunchProfile(launchSettingsPath, launchProfile, out var profileName, out var profile))
+            if (!TryGetLaunchProfile(launchSettingsPath, launchProfile, out var profileName, out var profile, out _))
             {
                 _logger.LogDebug(
                     "Falling back to dotnet run for {Project}; launch settings do not contain the requested or a supported default profile.",
@@ -2347,9 +2345,12 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                 return (null, !string.IsNullOrEmpty(launchProfile));
             }
 
-            return TryGetLaunchProfile(launchSettingsPath, launchProfile, out _, out var profile)
+            // If no default profile was selected, dotnet run reports a diagnostic and
+            // falls back to the project output, which we can still verify.
+            // https://github.com/dotnet/sdk/blob/v11.0.100/src/Cli/dotnet/Commands/Run/RunCommand.cs#L237-L243
+            return TryGetLaunchProfile(launchSettingsPath, launchProfile, out _, out var profile, out var noDefaultProfile)
                 ? (profile, false)
-                : (null, true);
+                : (null, !noDefaultProfile);
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
@@ -2393,8 +2394,10 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         string launchSettingsPath,
         string? requestedProfileName,
         out string profileName,
-        out AppHostLaunchProfile profile)
+        out AppHostLaunchProfile profile,
+        out bool noDefaultProfile)
     {
+        noDefaultProfile = false;
         using var stream = File.OpenRead(launchSettingsPath);
         using var document = JsonDocument.Parse(stream, new JsonDocumentOptions
         {
@@ -2464,6 +2467,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             {
                 profileName = null!;
                 profile = null!;
+                noDefaultProfile = true;
                 return false;
             }
         }

@@ -55,9 +55,10 @@ AppHosts, including detached runs and AppHost watch mode.
 The CLI checks the built Hosting assembly for slice support before launching an
 AppHost with a CLI or environment selector. If the artifact doesn't declare support,
 update the AppHost SDK or bundle. A version number alone doesn't enable slices.
-For .NET AppHosts, use a `Project` launch profile and the default SDK run command so
-the CLI can verify what it will run. Executable profiles and custom run commands
-are rejected when a slice is selected.
+For .NET AppHosts, use the default SDK run command and, if you use a launch
+profile, choose a `Project` profile. Executable profiles and custom run commands
+are rejected when a slice is selected. The CLI doesn't check the VS Code
+debugger's own `debuggers.apphost.launchProfile` setting.
 
 ```powershell
 aspire start --apphost playground\TestShop\TestShop.AppHost\TestShop.AppHost.csproj --slice catalog --isolated
