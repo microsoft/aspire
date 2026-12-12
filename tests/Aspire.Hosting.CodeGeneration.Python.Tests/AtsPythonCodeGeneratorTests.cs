@@ -859,9 +859,12 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("defaultdict_options")]
     [InlineData("iterable_union")]
     [InlineData("mapping_union")]
+    [InlineData("mapping_union_preserves_iterator")]
     [InlineData("typed_dict_union")]
+    [InlineData("typed_dict_union_validates_fields")]
     [InlineData("any_union")]
     [InlineData("callable_iterable")]
+    [InlineData("callback_union_preserves_iterator")]
     [InlineData("standalone_export")]
     [InlineData("property_setter")]
     [RequiresTools(["python3"])]
@@ -881,9 +884,12 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("defaultdict_options")]
     [InlineData("iterable_union")]
     [InlineData("mapping_union")]
+    [InlineData("mapping_union_preserves_iterator")]
     [InlineData("typed_dict_union")]
+    [InlineData("typed_dict_union_validates_fields")]
     [InlineData("any_union")]
     [InlineData("callable_iterable")]
+    [InlineData("callback_union_preserves_iterator")]
     [InlineData("standalone_export")]
     [InlineData("property_setter")]
     [RequiresTools(["python"])]
@@ -923,6 +929,7 @@ public class AtsPythonCodeGeneratorTests
             $"scenario = '{scenario}'{Environment.NewLine}" +
             """
             import json
+            import typing
             from collections import defaultdict
             from types import MappingProxyType
             import aspire_app
@@ -963,7 +970,7 @@ public class AtsPythonCodeGeneratorTests
                     return next(self.items)
 
                 def __call__(self, context):
-                    pass
+                    return list(self)
 
             if scenario == "defaultdict_options":
                 hidden_options = defaultdict(int)
@@ -989,6 +996,21 @@ public class AtsPythonCodeGeneratorTests
                     ("Tests/withReversedMappingUnion", {"builder": handle.to_json(), "items": options}),
                     ("Tests/withMappingUnion", {"builder": handle.to_json(), "items": ["build"]}),
                 ], calls
+            elif scenario == "mapping_union_preserves_iterator":
+                iterator = iter(items)
+                resource.with_mapping_union({"catalog": iterator})
+                resource.with_args(iterator)
+                constructor_iterator = iter(items)
+                aspire_app.ExecutableResource(handle, client, mapping_union={"catalog": constructor_iterator})
+                resource.with_args(constructor_iterator)
+                assert calls == [
+                    ("Tests/withMappingUnion", {"builder": handle.to_json(), "items": ["catalog"]}),
+                    ("Aspire.Hosting/withArgs", {"builder": handle.to_json(), "args": items}),
+                    ("Tests/withMappingUnion", {"builder": handle.to_json(), "items": ["catalog"]}),
+                    ("Aspire.Hosting/withArgs", {"builder": handle.to_json(), "args": items}),
+                ], calls
+                union = typing.Iterable[int] | typing.Mapping[str, typing.Iterable[str]]
+                assert aspire_app._normalize_argument({"catalog": iter(items)}, union) == {"catalog": items}
             elif scenario == "typed_dict_union":
                 config = {"name": "build"}
                 resource.with_typed_dict_union(config)
@@ -997,6 +1019,19 @@ public class AtsPythonCodeGeneratorTests
                     ("Tests/withTypedDictUnion", {"builder": handle.to_json(), "items": config}),
                     ("Tests/withTypedDictUnion", {"builder": handle.to_json(), "items": items}),
                 ], calls
+            elif scenario == "typed_dict_union_validates_fields":
+                class Config(typing.TypedDict):
+                    name: str
+                    aliases: typing.NotRequired[typing.Iterable[str]]
+
+                union = typing.Iterable[str] | Config
+                assert aspire_app._normalize_argument({"name": "build"}, union) == {"name": "build"}
+                assert aspire_app._normalize_argument({"aliases": ["build"]}, union) == ["aliases"]
+                assert aspire_app._normalize_argument({"name": "build", "aliases": [1]}, union) == ["name", "aliases"]
+                resource.with_typed_dict_union({"name": 7})
+                assert calls == [("Tests/withTypedDictUnion", {
+                    "builder": handle.to_json(), "items": ["name"],
+                })], calls
             elif scenario == "any_union":
                 mixed_items = ["build", 1, {"restore": None}]
                 resource.with_any_union((item for item in mixed_items))
@@ -1017,6 +1052,15 @@ public class AtsPythonCodeGeneratorTests
                 assert capability == "Tests/withCallableUnion", calls
                 assert args["items"].startswith("callback_"), args
                 assert next(callback) == items[0]
+            elif scenario == "callback_union_preserves_iterator":
+                callback = CallableIterator()
+                resource.with_collection_or_callback(callback)
+                aspire_app.ExecutableResource(handle, client, collection_or_callback=CallableIterator())
+                assert len(calls) == 2, calls
+                for capability, args in calls:
+                    assert capability == "Tests/withCollectionOrCallback", calls
+                    assert args["items"].startswith("callback_"), args
+                    assert client._callback_registry[args["items"]]({"p0": None}, client) == items
             elif scenario == "standalone_export":
                 aspire_app.send_collection(client)
                 aspire_app.send_collection(client, (item for item in items))
@@ -1547,6 +1591,7 @@ public class AtsPythonCodeGeneratorTests
         };
         var dto = new AtsTypeRef { TypeId = "Tests/TestConfigDto", Category = AtsTypeCategory.Dto };
         var none = Primitive(AtsConstants.Void);
+        var callback = new AtsTypeRef { TypeId = "Tests/CollectionCallback", Category = AtsTypeCategory.Callback };
 
         return new AtsContext
         {
@@ -1556,13 +1601,10 @@ public class AtsPythonCodeGeneratorTests
                 CollectionMethod("withIterableUnion", UnionOf(IterableOf(AtsConstants.Number), strings)),
                 CollectionMethod("withMappingUnion", UnionOf(strings, mapping)),
                 CollectionMethod("withReversedMappingUnion", UnionOf(mapping, strings)),
-                CollectionMethod("withTypedDictUnion", UnionOf(dto, strings)),
+                CollectionMethod("withTypedDictUnion", UnionOf(strings, dto)),
                 CollectionMethod("withAnyUnion", UnionOf(IterableOf(AtsConstants.Any), Primitive(AtsConstants.Number))),
-                CollectionMethod("withCallableUnion", UnionOf(new AtsTypeRef
-                {
-                    TypeId = "Tests/CollectionCallback",
-                    Category = AtsTypeCategory.Callback
-                }, strings)),
+                CollectionMethod("withCallableUnion", UnionOf(callback, strings)),
+                CollectionMethod("withCollectionOrCallback", UnionOf(IterableOf(AtsConstants.Number), callback)),
                 new AtsCapabilityInfo
                 {
                     CapabilityId = "Tests/sendCollection",

@@ -2088,7 +2088,10 @@ public class ResourceNotificationTests
     private static readonly string[] s_snapshotContentPropertyExclusions =
     [
         nameof(CustomResourceSnapshot.Version),
-        nameof(CustomResourceSnapshot.HealthStatus)
+        nameof(CustomResourceSnapshot.HealthStatus),
+        // Only authored waits produce this metadata, and it is cleared outside Waiting.
+        // SliceTests exercise its effect on blocker notifications.
+        nameof(CustomResourceSnapshot.PendingDependencyWaits)
     ];
 
     private static TheoryData<string> CreatePropertyTheoryData(Type type, params string[] excludedPropertyNames)

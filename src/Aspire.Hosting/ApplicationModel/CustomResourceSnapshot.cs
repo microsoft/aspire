@@ -159,6 +159,9 @@ public sealed record CustomResourceSnapshot
     /// </summary>
     internal bool SupportsDetailedTelemetry { get; init; }
 
+    // WaitingFor remains a list of names for snapshot consumers. Slice paths also need to know which waits remain.
+    internal ImmutableDictionary<string, ImmutableHashSet<WaitType>>? PendingDependencyWaits { get; init; }
+
     /// <summary>
     /// The custom icon name for the resource. This should be a valid FluentUI icon name.
     /// If not specified, the dashboard will use default icons based on the resource type.
