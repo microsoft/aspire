@@ -296,7 +296,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Excluded by selected slice.
+        ///   Looks up a localized string similar to Not in the selected slices.
         /// </summary>
         internal static string StartupExcludedBySelectedSlice {
             get {
@@ -305,7 +305,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Exempt from selection.
+        ///   Looks up a localized string similar to Ignores slices.
         /// </summary>
         internal static string StartupExemptFromSelection {
             get {
