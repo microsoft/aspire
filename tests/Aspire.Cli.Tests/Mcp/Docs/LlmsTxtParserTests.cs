@@ -39,6 +39,316 @@ public class LlmsTxtParserTests
     }
 
     [Fact]
+    public async Task ParseAsync_WithTrailingSourceLine_ExtractsUrlAndStripsLine()
+    {
+        var content = """
+            # Set up Redis
+            > Redis hosting.
+
+            Intro.
+
+            ## Installation
+
+            Install it.
+
+            Source: <https://aspire.dev/integrations/caching/redis/redis-host/>
+
+            # Next Page
+
+            Next body.
+            """;
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        Assert.Equal(2, result.Count);
+        var doc = result[0];
+        Assert.Equal("https://aspire.dev/integrations/caching/redis/redis-host/", doc.SourceUrl);
+        Assert.Equal("Redis hosting.", doc.Summary);
+        Assert.Equal("# Set up Redis\n> Redis hosting.\n\nIntro.\n\n## Installation\n\nInstall it.", doc.Content.ReplaceLineEndings("\n"));
+        var section = Assert.Single(doc.Sections);
+        Assert.Equal("## Installation\n\nInstall it.", section.Content.ReplaceLineEndings("\n"));
+        Assert.Null(result[1].SourceUrl);
+    }
+
+    [Fact]
+    public async Task ParseAsync_WithoutSourceLine_SourceUrlIsNull()
+    {
+        var content = """
+            # Help Option
+
+            Shows help.
+            """;
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        var doc = Assert.Single(result);
+        Assert.Null(doc.SourceUrl);
+        Assert.Contains("Shows help.", doc.Content);
+    }
+
+    [Fact]
+    public async Task ParseAsync_WithSourceLines_OnlyTrailingLineIsFooter()
+    {
+        var content = """
+            # Page
+
+            ```text
+            Source: <https://example.com/in-fence/>
+            ```
+
+            Source: <https://aspire.dev/first/>
+
+            Source: <relative/path/>
+
+            Source: https://aspire.dev/not-autolink/
+
+            Source: <https://aspire.dev/last/>
+            """;
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        var doc = Assert.Single(result);
+        Assert.Equal("https://aspire.dev/last/", doc.SourceUrl);
+        Assert.Contains("Source: <https://aspire.dev/first/>", doc.Content);
+        Assert.DoesNotContain("aspire.dev/last/", doc.Content);
+    }
+
+    [Fact]
+    public async Task ParseAsync_WithCrlfLineEndings_ExtractsAndStripsSourceLine()
+    {
+        var content = "# Page\r\n> Summary.\r\n\r\nBody.\r\n\r\nSource: <https://aspire.dev/page/>\r\n\r\n# Next\r\nNext body.\r\n";
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        Assert.Equal(2, result.Count);
+        Assert.Equal("https://aspire.dev/page/", result[0].SourceUrl);
+        Assert.Equal("# Page\r\n> Summary.\r\n\r\nBody.", result[0].Content);
+    }
+
+    [Fact]
+    public async Task ParseAsync_WithSourceLineFollowedByContent_IsNotTreatedAsFooter()
+    {
+        var content = """
+            # Page
+
+            Source: <https://aspire.dev/page/>
+
+            Trailing paragraph.
+            """;
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        var doc = Assert.Single(result);
+        Assert.Null(doc.SourceUrl);
+        Assert.Equal(content.ReplaceLineEndings("\n"), doc.Content.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public async Task ParseAsync_WithSourceLineOnlyInTildeFence_SourceUrlIsNull()
+    {
+        var content = """
+            # Page
+
+            ~~~text
+            Source: <https://example.com/example/>
+            ~~~
+            """;
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        var doc = Assert.Single(result);
+        Assert.Null(doc.SourceUrl);
+        Assert.Equal(content.ReplaceLineEndings("\n"), doc.Content.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public async Task ParseAsync_WithSourceLineInUnterminatedTildeFence_SourceUrlIsNull()
+    {
+        var content = """
+            # Page
+
+            ~~~text
+            Source: <https://example.com/example/>
+            """;
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        var doc = Assert.Single(result);
+        Assert.Null(doc.SourceUrl);
+        Assert.Equal(content.ReplaceLineEndings("\n"), doc.Content.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public async Task ParseAsync_WithSourceLineInUnterminatedLongerBacktickFence_SourceUrlIsNull()
+    {
+        var content = """
+            # Page
+
+            ````markdown
+            ```text
+            Source: <https://example.com/fixture/>
+            """;
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        var doc = Assert.Single(result);
+        Assert.Null(doc.SourceUrl);
+        Assert.Equal(content.ReplaceLineEndings("\n"), doc.Content.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public async Task ParseAsync_WithSourceLineAfterClosedLongerBacktickFence_ExtractsFooter()
+    {
+        var content = """
+            # Page
+
+            ````markdown
+            ```text
+            Source: <https://example.com/example/>
+            ```
+            ````
+
+            Source: <https://aspire.dev/page/>
+            """;
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        var doc = Assert.Single(result);
+        Assert.Equal("https://aspire.dev/page/", doc.SourceUrl);
+        Assert.Equal("# Page\n\n````markdown\n```text\nSource: <https://example.com/example/>\n```\n````", doc.Content.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public async Task ParseAsync_WithSourceLineAfterClosedTildeFence_ExtractsFooter()
+    {
+        var content = """
+            # Page
+
+            ~~~text
+            Source: <https://example.com/example/>
+            ~~~
+
+            Source: <https://aspire.dev/page/>
+            """;
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        var doc = Assert.Single(result);
+        Assert.Equal("https://aspire.dev/page/", doc.SourceUrl);
+        Assert.Equal("# Page\n\n~~~text\nSource: <https://example.com/example/>\n~~~", doc.Content.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public async Task ParseAsync_WithHeadingsInsideTildeFence_IgnoresThem()
+    {
+        // The four-tilde fence is not closed by the shorter "~~~" line or by the ``` lines,
+        // so everything up to the final "~~~~" is code.
+        var content = """
+            # Page
+
+            ~~~~markdown
+            # Not a document
+            ~~~
+            ```bash
+            ## Not a section
+            ```
+            ~~~~
+
+            ## Real section
+            Body.
+            """;
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        var doc = Assert.Single(result);
+        Assert.Equal("Page", doc.Title);
+        var section = Assert.Single(doc.Sections);
+        Assert.Equal("Real section", section.Heading);
+    }
+
+    [Fact]
+    public async Task ParseAsync_WithManyTildeFencesAndLaterBacktickFence_IgnoresHeadingsInAllFences()
+    {
+        // The first fence contains ``` so the cached backtick opener is consumed by the tilde
+        // region; the many backtick-free tilde fences that follow must still be detected, and
+        // the real backtick fence afterwards must be found again.
+        var builder = new System.Text.StringBuilder("# Page\n\n~~~\n```\n~~~\n");
+        for (var i = 0; i < 200; i++)
+        {
+            builder.Append(System.Globalization.CultureInfo.InvariantCulture, $"~~~\n## Not a section {i}\n~~~\n");
+        }
+
+        builder.Append("```bash\n## Not a section either\n```\n\n## Real section\nBody.\n");
+
+        var result = await LlmsTxtParser.ParseAsync(builder.ToString()).DefaultTimeout();
+
+        var doc = Assert.Single(result);
+        var section = Assert.Single(doc.Sections);
+        Assert.Equal("Real section", section.Heading);
+    }
+
+    [Fact]
+    public async Task ParseAsync_WithOnlyTitleAndSourceLine_HasNoSummaryOrSections()
+    {
+        var content = """
+            # Wrong route?
+
+            Source: <https://aspire.dev/404/>
+            """;
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        var doc = Assert.Single(result);
+        Assert.Equal("https://aspire.dev/404/", doc.SourceUrl);
+        Assert.Null(doc.Summary);
+        Assert.Equal("# Wrong route?", doc.Content);
+        Assert.Empty(doc.Sections);
+    }
+
+    [Theory]
+    [InlineData("http://localhost:4321/page/", "http://localhost:4321/page/")]
+    [InlineData("ftp://aspire.dev/page/", null)]
+    [InlineData("mailto:docs@aspire.dev", null)]
+    [InlineData("javascript:alert(1)", null)]
+    [InlineData("", null)]
+    public async Task ParseAsync_WithSourceLineScheme_OnlyAcceptsHttpAndHttps(string url, string? expected)
+    {
+        var content = $"# Page\n\nBody.\n\nSource: <{url}>\n";
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        var doc = Assert.Single(result);
+        Assert.Equal(expected, doc.SourceUrl);
+        Assert.Equal(expected is null, doc.Content.Contains("Source: <", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ParseAsync_WithSourceLineAfterNestedSection_StripsFromAllEnclosingSections()
+    {
+        var content = """
+            # Page
+
+            ## Parent
+
+            Parent body.
+
+            ### Child
+
+            Child body.
+
+            Source: <https://aspire.dev/page/>
+            """;
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        var doc = Assert.Single(result);
+        Assert.Equal("https://aspire.dev/page/", doc.SourceUrl);
+        Assert.Collection(doc.Sections,
+            s => Assert.Equal("## Parent\n\nParent body.\n\n### Child\n\nChild body.", s.Content.ReplaceLineEndings("\n")),
+            s => Assert.Equal("### Child\n\nChild body.", s.Content.ReplaceLineEndings("\n")));
+    }
+
+    [Fact]
     public async Task ParseAsync_WithSingleDocument_ParsesCorrectly()
     {
         var content = """

@@ -133,7 +133,7 @@
     <value>The search query</value>
   </data>
   <data name="SlugArgumentDescription" xml:space="preserve">
-    <value>The slug of the documentation page (e.g., 'redis-integration')</value>
+    <value>The slug, page URL, or site path of the documentation page (e.g., 'redis-integration' or '/integrations/caching/redis/')</value>
   </data>
   <data name="FormatOptionDescription" xml:space="preserve">
     <value>Output format (Table or Json)</value>
@@ -155,6 +155,10 @@
   </data>
   <data name="DocumentNotFound" xml:space="preserve">
     <value>Documentation page '{0}' not found. Use 'aspire docs list' to see available pages.</value>
+  </data>
+  <data name="DocumentSource" xml:space="preserve">
+    <value>Source: {0}</value>
+    <comment>{0} is the canonical URL of the documentation page.</comment>
   </data>
   <data name="FoundDocumentationPages" xml:space="preserve">
     <value>Found {0} documentation pages.</value>

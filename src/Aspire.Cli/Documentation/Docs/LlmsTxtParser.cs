@@ -26,6 +26,11 @@ internal sealed class LlmsDocument
     public string? Summary { get; init; }
 
     /// <summary>
+    /// Gets the canonical URL of the page, from the trailing <c>Source: &lt;url&gt;</c> line, if present.
+    /// </summary>
+    public string? SourceUrl { get; init; }
+
+    /// <summary>
     /// Gets the full document content (including title and summary).
     /// </summary>
     public required string Content { get; init; }
@@ -352,6 +357,15 @@ internal static partial class LlmsTxtParser
 
         var titleString = title.ToString();
 
+        // Exclude the trailing "Source: <url>" line from content and sections so it is not
+        // returned as page text or scored as body text in the last section.
+        var sourceUrl = FindSourceUrl(docSpan, firstNewline, docCodeBlocks, out var sourceLineStart);
+        if (sourceLineStart >= 0)
+        {
+            docSpan = docSpan[..sourceLineStart].TrimEnd();
+            firstNewline = docSpan.IndexOf('\n');
+        }
+
         // Find summary (first blockquote after title)
         var remaining = firstNewline >= 0 ? docSpan[(firstNewline + 1)..] : [];
         var summary = FindSummary(remaining);
@@ -367,9 +381,73 @@ internal static partial class LlmsTxtParser
             Title = titleString,
             Slug = GenerateUniqueSlug(titleString, slugCounts),
             Summary = summary,
+            SourceUrl = sourceUrl,
             Content = content,
             Sections = sections
         };
+    }
+
+    /// <summary>
+    /// Finds the canonical page URL that aspire.dev appends as the last line of each document.
+    /// </summary>
+    /// <remarks>
+    /// The line is a standalone markdown autolink, for example:
+    /// <code>
+    /// ...last paragraph of the page...
+    ///
+    /// Source: &lt;https://aspire.dev/integrations/caching/redis/redis-host/&gt;
+    ///
+    /// # Next page title
+    /// </code>
+    /// The line is optional: partial pages and older or self-hosted corpora don't have it.
+    /// Only the document's last non-blank line is considered, and only when it is outside a
+    /// ``` or ~~~ fence (including an unterminated fence that runs to end-of-document). A
+    /// "Source:" line anywhere else, such as a sample in prose or a fenced example, is page
+    /// content rather than the footer.
+    /// </remarks>
+    /// <param name="docSpan">The document span, starting at its H1.</param>
+    /// <param name="firstNewline">Index of the newline ending the H1 line, or -1.</param>
+    /// <param name="docCodeBlocks">Document-local fenced code block regions.</param>
+    /// <param name="sourceLineStart">When a footer is found, the index where its line starts so
+    /// the caller can trim it; otherwise -1.</param>
+    private static string? FindSourceUrl(
+        ReadOnlySpan<char> docSpan,
+        int firstNewline,
+        (int Start, int End)[] docCodeBlocks,
+        out int sourceLineStart)
+    {
+        sourceLineStart = -1;
+        if (firstNewline < 0)
+        {
+            return null;
+        }
+
+        var body = docSpan[..(firstNewline + 1 + docSpan[(firstNewline + 1)..].TrimEnd().Length)];
+        var lineStart = body.LastIndexOf('\n') + 1;
+
+        // An unterminated ``` or ~~~ fence runs to end-of-document, so its last line is still code.
+        if (IsInsideCodeBlock(lineStart, docCodeBlocks))
+        {
+            return null;
+        }
+
+        const string Prefix = "Source: <";
+        var line = body[lineStart..];
+        if (!line.StartsWith(Prefix, StringComparison.Ordinal) || line[^1] is not '>')
+        {
+            return null;
+        }
+
+        var url = line[Prefix.Length..^1];
+        if (url.IndexOfAny('<', '>') >= 0
+            || !Uri.TryCreate(url.ToString(), UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+        {
+            return null;
+        }
+
+        sourceLineStart = lineStart;
+        return uri.OriginalString;
     }
 
     /// <summary>
@@ -495,33 +573,64 @@ internal static partial class LlmsTxtParser
     }
 
     /// <summary>
-    /// Finds all code block regions (```...```) to exclude from heading detection.
+    /// Finds all fenced code block regions (```...``` and ~~~...~~~) to exclude from heading
+    /// and source-footer detection.
     /// </summary>
+    /// <remarks>
+    /// Backtick fences are matched anywhere in a line because the minified corpus collapses
+    /// whole fenced blocks onto one line (for example <c>Trust it ```bash aspire certs trust ``` ## Next</c>).
+    /// A backtick fence closes at the next run of at least as many backticks as its opener.
+    /// Tilde fences follow CommonMark (https://spec.commonmark.org/0.31.2/#fenced-code-blocks):
+    /// the opener is a line starting with up to three spaces and at least three <c>~</c>, the
+    /// closer is a line with at least as many <c>~</c> and nothing else, and an unterminated
+    /// fence runs to the end of the content. Whichever fence opens first wins, so a ``` inside a
+    /// ~~~ block (or vice versa) is content of the outer block, keeping regions sorted and
+    /// non-overlapping for <see cref="TryGetContainingCodeBlock"/>.
+    /// </remarks>
     private static (int Start, int End)[] FindCodeBlockRegions(ReadOnlySpan<char> content)
     {
         var regions = new List<(int Start, int End)>();
         var position = 0;
 
+        // Cache the next backtick and tilde openers across iterations: re-searching from every
+        // fence would rescan the rest of the (multi-MB) corpus once per fence. A cached opener
+        // is only stale once a region has consumed it, and once none is found no later search
+        // can find one, so the scan stays linear.
+        var backtickOpen = -2;
+        var tildeOpen = -2;
+        var tildeCount = 0;
+
         while (position < content.Length - 2)
         {
-            // Find opening ```
-            var openIndex = content[position..].IndexOf("```");
-            if (openIndex < 0)
+            if (backtickOpen is -2 || (backtickOpen >= 0 && backtickOpen < position))
+            {
+                var backtickIndex = content[position..].IndexOf("```");
+                backtickOpen = backtickIndex < 0 ? -1 : position + backtickIndex;
+            }
+
+            if (tildeOpen is -2 || (tildeOpen >= 0 && tildeOpen < position))
+            {
+                tildeOpen = FindTildeFenceOpener(content, position, out tildeCount);
+            }
+
+            if (backtickOpen < 0 && tildeOpen < 0)
             {
                 break;
             }
 
-            var absoluteOpen = position + openIndex;
-
-            // Find closing ``` (must be after opening)
-            var searchStart = absoluteOpen + 3;
-            if (searchStart >= content.Length)
+            if (tildeOpen >= 0 && (backtickOpen < 0 || tildeOpen < backtickOpen))
             {
-                break;
+                var tildeEnd = FindTildeFenceEnd(content, tildeOpen, tildeCount);
+                regions.Add((tildeOpen, tildeEnd));
+                position = tildeEnd;
+                continue;
             }
 
-            var closeIndex = content[searchStart..].IndexOf("```");
-            if (closeIndex < 0)
+            var absoluteOpen = backtickOpen;
+            var openCount = CountBackticks(content, absoluteOpen);
+
+            var absoluteClose = FindBacktickFenceEnd(content, absoluteOpen + openCount, openCount);
+            if (absoluteClose < 0)
             {
                 // Unclosed fence — extend the region to end-of-content. If the
                 // corpus is ever truncated mid-fence (download interrupted,
@@ -532,7 +641,6 @@ internal static partial class LlmsTxtParser
                 break;
             }
 
-            var absoluteClose = searchStart + closeIndex + 3;
             regions.Add((absoluteOpen, absoluteClose));
             position = absoluteClose;
         }
@@ -540,6 +648,139 @@ internal static partial class LlmsTxtParser
         // Convert the build-time List<T> into a fixed-size array so the result is
         // not silently mutable; downstream call sites only read via indexer.
         return regions.Count is 0 ? s_emptyRegions : regions.ToArray();
+    }
+
+    // Returns the exclusive end of the first run of at least `openCount` backticks at or after
+    // `from`, or -1 when there is none. Shorter runs are fence content, so a ```text line inside a
+    // ````markdown example does not close the outer fence:
+    //   ````markdown
+    //   ```text
+    //   Source: <https://example.com/fixture/>
+    //   ````
+    // A longer run closes the fence and is consumed whole so its extra backticks cannot open
+    // another one (https://spec.commonmark.org/0.31.2/#fenced-code-blocks).
+    private static int FindBacktickFenceEnd(ReadOnlySpan<char> content, int from, int openCount)
+    {
+        var search = from;
+
+        while (search < content.Length)
+        {
+            var index = content[search..].IndexOf("```");
+            if (index < 0)
+            {
+                return -1;
+            }
+
+            var runStart = search + index;
+            var runEnd = runStart + CountBackticks(content, runStart);
+            if (runEnd - runStart >= openCount)
+            {
+                return runEnd;
+            }
+
+            search = runEnd;
+        }
+
+        return -1;
+    }
+
+    private static int CountBackticks(ReadOnlySpan<char> content, int start)
+    {
+        var count = 0;
+        while (start + count < content.Length && content[start + count] is '`')
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+    // Returns the index of the next line at or after `from` that opens a tilde fence, or -1.
+    private static int FindTildeFenceOpener(ReadOnlySpan<char> content, int from, out int tildeCount)
+    {
+        var search = from;
+
+        while (search < content.Length)
+        {
+            var index = content[search..].IndexOf("~~~");
+            if (index < 0)
+            {
+                break;
+            }
+
+            var tildeStart = search + index;
+            var lineStart = content[..tildeStart].LastIndexOf('\n') + 1;
+            var indent = content[lineStart..tildeStart];
+
+            // Only a run of up to three spaces may precede the tildes on an opener line.
+            if (lineStart >= from
+                && indent.Length <= 3
+                && !indent.ContainsAnyExcept(' ')
+                && TryGetTildeFenceLength(content[lineStart..], out tildeCount, out _))
+            {
+                return lineStart;
+            }
+
+            search = tildeStart + 3;
+        }
+
+        tildeCount = 0;
+        return -1;
+    }
+
+    // Returns the exclusive end of the tilde fence opened at `openLineStart`: the end of its
+    // closing line, or the end of the content when the fence is never closed.
+    private static int FindTildeFenceEnd(ReadOnlySpan<char> content, int openLineStart, int openCount)
+    {
+        var lineEnd = content[openLineStart..].IndexOf('\n');
+        if (lineEnd < 0)
+        {
+            return content.Length;
+        }
+
+        var position = openLineStart + lineEnd + 1;
+        while (position < content.Length)
+        {
+            var nextNewline = content[position..].IndexOf('\n');
+            var end = nextNewline < 0 ? content.Length : position + nextNewline;
+
+            if (TryGetTildeFenceLength(content[position..end], out var closeCount, out var info)
+                && closeCount >= openCount
+                && info.IsWhiteSpace())
+            {
+                return end;
+            }
+
+            position = end + 1;
+        }
+
+        return content.Length;
+    }
+
+    // Matches a line that starts with up to three spaces followed by three or more '~', returning
+    // the run length and the remainder of the line (the info string for an opener).
+    private static bool TryGetTildeFenceLength(ReadOnlySpan<char> line, out int tildeCount, out ReadOnlySpan<char> rest)
+    {
+        var lineEnd = line.IndexOf('\n');
+        if (lineEnd >= 0)
+        {
+            line = line[..lineEnd];
+        }
+
+        var indent = 0;
+        while (indent < line.Length && indent < 4 && line[indent] is ' ')
+        {
+            indent++;
+        }
+
+        tildeCount = 0;
+        while (indent + tildeCount < line.Length && line[indent + tildeCount] is '~')
+        {
+            tildeCount++;
+        }
+
+        rest = line[(indent + tildeCount)..];
+        return indent <= 3 && tildeCount >= 3;
     }
 
     /// <summary>

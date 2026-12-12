@@ -340,6 +340,237 @@ public class DocsIndexServiceTests
         Assert.Equal("redis-integration", doc.Slug);
     }
 
+    [Theory]
+    [InlineData("https://aspire.dev/integrations/caching/redis/redis-host/")]
+    [InlineData("http://ASPIRE.dev/integrations/caching/redis/redis-host")]
+    [InlineData("/integrations/caching/redis/redis-host/")]
+    [InlineData("integrations/caching/redis/redis-host")]
+    [InlineData("/Integrations/Caching/Redis/Redis-Host")]
+    public async Task GetDocumentAsync_BySourceUrlOrPath_ReturnsDocument(string urlOrPath)
+    {
+        var content = """
+            # Set up Redis
+            > Redis hosting.
+
+            Redis content.
+
+            Source: <https://aspire.dev/integrations/caching/redis/redis-host/>
+
+            # Redis Host
+            Not this one.
+            """;
+
+        var service = CreateService(CreateMockFetcher(content));
+
+        var doc = await service.GetDocumentAsync(urlOrPath);
+
+        Assert.NotNull(doc);
+        Assert.Equal("set-up-redis", doc.Slug);
+        Assert.Equal("https://aspire.dev/integrations/caching/redis/redis-host/", doc.SourceUrl);
+        Assert.DoesNotContain("Source:", doc.Content);
+    }
+
+    [Fact]
+    public async Task GetDocumentAsync_BareWordMatchingPathSegment_DoesNotResolveByPath()
+    {
+        var content = """
+            # Set up Redis
+            Redis content.
+
+            Source: <https://aspire.dev/redis/>
+            """;
+
+        var service = CreateService(CreateMockFetcher(content));
+
+        Assert.Null(await service.GetDocumentAsync("redis"));
+        Assert.NotNull(await service.GetDocumentAsync("/redis"));
+    }
+
+    [Fact]
+    public async Task ListAndSearch_IncludeSourceUrl_AndUrlIsNotSearchable()
+    {
+        var content = """
+            # Set up Redis
+            > Redis hosting.
+
+            ## Usage
+
+            Redis content.
+
+            Source: <https://aspire.dev/integrations/zzuniquetoken/>
+
+            # Partial Page
+            Redis partial content.
+            """;
+
+        var service = CreateService(CreateMockFetcher(content));
+
+        var list = await service.ListDocumentsAsync();
+        Assert.Collection(list,
+            d => Assert.Equal("https://aspire.dev/integrations/zzuniquetoken/", d.SourceUrl),
+            d => Assert.Null(d.SourceUrl));
+
+        var results = await service.SearchAsync("redis");
+        Assert.Equal("https://aspire.dev/integrations/zzuniquetoken/", results.Single(r => r.Slug == "set-up-redis").SourceUrl);
+
+        Assert.Empty(await service.SearchAsync("zzuniquetoken"));
+    }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("https://aspire.dev/")]
+    [InlineData("/integrations/caching/redis/")]
+    [InlineData("https://aspire.dev/integrations/caching/redis/redis-host/extra/")]
+    [InlineData("https://contoso.example.com/integrations/caching/redis/redis-host/")]
+    public async Task GetDocumentAsync_WithNonMatchingSourcePath_ReturnsNull(string urlOrPath)
+    {
+        var content = """
+            # Set up Redis
+            Redis content.
+
+            Source: <https://aspire.dev/integrations/caching/redis/redis-host/>
+            """;
+
+        var service = CreateService(CreateMockFetcher(content));
+
+        Assert.Null(await service.GetDocumentAsync(urlOrPath));
+    }
+
+    [Theory]
+    [InlineData("https://aspire.dev/")]
+    [InlineData("https://aspire.dev")]
+    [InlineData("/")]
+    public async Task GetDocumentAsync_BySiteRootSourceUrl_ReturnsDocument(string urlOrPath)
+    {
+        var content = """
+            # Aspire
+            Home page content.
+
+            Source: <https://aspire.dev/>
+
+            # Set up Redis
+            Redis content.
+
+            Source: <https://aspire.dev/redis/>
+            """;
+
+        var service = CreateService(CreateMockFetcher(content));
+
+        var doc = await service.GetDocumentAsync(urlOrPath);
+
+        Assert.NotNull(doc);
+        Assert.Equal("aspire", doc.Slug);
+        Assert.Equal("https://aspire.dev/", doc.SourceUrl);
+    }
+
+    [Theory]
+    [InlineData("http://localhost:4321/redis/")]
+    [InlineData("https://aspire.dev/redis/")]
+    public async Task GetDocumentAsync_WithConfiguredSiteHost_ResolvesConfiguredAndSourceHosts(string urlOrPath)
+    {
+        var content = """
+            # Set up Redis
+            Redis content.
+
+            Source: <https://aspire.dev/redis/>
+            """;
+
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [DocsSourceConfiguration.LlmsTxtUrlConfigPath] = "http://localhost:4321/llms-small.txt"
+            })
+            .Build();
+
+        var service = CreateService(CreateMockFetcher(content), configuration: configuration);
+
+        var doc = await service.GetDocumentAsync(urlOrPath);
+
+        Assert.NotNull(doc);
+        Assert.Equal("set-up-redis", doc.Slug);
+        Assert.Null(await service.GetDocumentAsync("https://contoso.example.com/redis/"));
+    }
+
+    [Fact]
+    public async Task GetDocumentAsync_BySourceUrlWithSection_ReturnsSectionAndSourceUrl()
+    {
+        var content = """
+            # Set up Redis
+
+            ## Installation
+
+            Install Redis.
+
+            ## Usage
+
+            Use Redis.
+
+            Source: <https://aspire.dev/redis/>
+            """;
+
+        var service = CreateService(CreateMockFetcher(content));
+
+        var doc = await service.GetDocumentAsync("https://aspire.dev/redis/", "Usage");
+
+        Assert.NotNull(doc);
+        Assert.Equal("https://aspire.dev/redis/", doc.SourceUrl);
+        Assert.Equal("## Usage\n\nUse Redis.", doc.Content.Trim().ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public async Task EnsureIndexedAsync_CachedIndex_PreservesSourceUrlWhenSourceUnavailable()
+    {
+        var cache = new MemoryDocsCache();
+        await CreateService(
+            CreateMockFetcher("""
+                # Set up Redis
+                Redis content.
+
+                Source: <https://aspire.dev/redis/>
+                """),
+            cache).EnsureIndexedAsync();
+
+        var offlineService = CreateService(CreateMockFetcher(null), cache);
+
+        var doc = Assert.Single(await offlineService.ListDocumentsAsync());
+        Assert.Equal("https://aspire.dev/redis/", doc.SourceUrl);
+        Assert.NotNull(await offlineService.GetDocumentAsync("/redis/"));
+    }
+
+    [Fact]
+    public async Task EnsureIndexedAsync_CachedIndexFromPreviousSchema_IsReparsed()
+    {
+        const string content = """
+            # Set up Redis
+            Redis content.
+
+            Source: <https://aspire.dev/redis/>
+            """;
+
+        // Simulates an index cached by a CLI that predates Source line parsing: same source
+        // content, but no SourceUrl and the line still in the content.
+        var cache = new MemoryDocsCache();
+        await cache.SetIndexAsync(
+        [
+            new LlmsDocument
+            {
+                Title = "Set up Redis",
+                Slug = "set-up-redis",
+                Content = content,
+                Sections = []
+            }
+        ]);
+        await cache.SetIndexSourceFingerprintAsync(Aspire.Cli.Documentation.SourceContentFingerprint.Compute(content, schemaVersion: 2));
+
+        var service = CreateService(CreateMockFetcher(content), cache);
+
+        var doc = await service.GetDocumentAsync("set-up-redis");
+
+        Assert.NotNull(doc);
+        Assert.Equal("https://aspire.dev/redis/", doc.SourceUrl);
+        Assert.Equal("# Set up Redis\n\nRedis content.", doc.Content.Trim().ReplaceLineEndings("\n"));
+    }
+
     [Fact]
     public async Task GetDocumentAsync_CaseInsensitive()
     {

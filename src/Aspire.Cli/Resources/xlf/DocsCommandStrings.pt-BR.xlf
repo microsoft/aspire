@@ -12,6 +12,11 @@
         <target state="translated">Página de documentação '{0}' não encontrada. Use 'aspire docs list' para ver as páginas disponíveis.</target>
         <note />
       </trans-unit>
+      <trans-unit id="DocumentSource">
+        <source>Source: {0}</source>
+        <target state="new">Source: {0}</target>
+        <note>{0} is the canonical URL of the documentation page.</note>
+      </trans-unit>
       <trans-unit id="FormatOptionDescription">
         <source>Output format (Table or Json)</source>
         <target state="translated">Formato de saída (Tabela ou Json)</target>
@@ -98,8 +103,8 @@
         <note />
       </trans-unit>
       <trans-unit id="SlugArgumentDescription">
-        <source>The slug of the documentation page (e.g., 'redis-integration')</source>
-        <target state="translated">O slug da página de documentação (por exemplo, 'redis-integration')</target>
+        <source>The slug, page URL, or site path of the documentation page (e.g., 'redis-integration' or '/integrations/caching/redis/')</source>
+        <target state="needs-review-translation">O slug da página de documentação (por exemplo, 'redis-integration')</target>
         <note />
       </trans-unit>
     </body>

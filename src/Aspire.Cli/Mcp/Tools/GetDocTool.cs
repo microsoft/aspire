@@ -17,7 +17,7 @@ internal sealed class GetDocTool(IDocsIndexService docsIndexService) : CliMcpToo
     public override string Name => KnownMcpTools.GetDoc;
 
     public override string Description => """
-        Retrieves the full content of a specific Aspire documentation page by its slug.
+        Retrieves the full content of a specific Aspire documentation page by its slug or page URL.
         Optionally filter to a specific section by providing a section heading.
         Use list_docs to browse available pages, or search_docs to find relevant content by keyword.
         """;
@@ -30,7 +30,7 @@ internal sealed class GetDocTool(IDocsIndexService docsIndexService) : CliMcpToo
               "properties": {
                 "slug": {
                   "type": "string",
-                  "description": "The slug of the documentation page to retrieve (e.g., 'redis-integration', 'getting-started')."
+                  "description": "The slug of the documentation page to retrieve (e.g., 'redis-integration', 'getting-started'), or its page URL or site path (e.g., 'https://aspire.dev/get-started/app-host/', '/get-started/app-host/')."
                 },
                 "section": {
                   "type": "string",
@@ -86,9 +86,13 @@ internal sealed class GetDocTool(IDocsIndexService docsIndexService) : CliMcpToo
             };
         }
 
+        var text = doc.SourceUrl is { } sourceUrl
+            ? $"{doc.Content.TrimEnd()}\n\nSource: <{sourceUrl}>"
+            : doc.Content;
+
         return new CallToolResult
         {
-            Content = [new TextContentBlock { Text = doc.Content }]
+            Content = [new TextContentBlock { Text = text }]
         };
     }
 }

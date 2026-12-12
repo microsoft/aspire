@@ -232,6 +232,86 @@ public class DocsCommandTests(ITestOutputHelper outputHelper)
         Assert.True(codePos < tablePos);
     }
 
+    [Theory]
+    [InlineData("https://aspire.dev/redis/", true)]
+    [InlineData(null, false)]
+    public async Task DocsGetCommand_TextOutput_ShowsSourceFooterOnlyWhenPresent(string? sourceUrl, bool expectFooter)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var services = CreateServicesWithDocument(workspace, outputWriter, sourceUrl);
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<Aspire.Cli.Commands.RootCommand>();
+        var exitCode = await command.Parse("docs get redis").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(0, exitCode);
+        var output = string.Join("\n", outputWriter.Logs);
+        var bodyPos = output.IndexOf("Redis body.", StringComparison.Ordinal);
+        var footerPos = output.IndexOf("Source: https://aspire.dev/redis/", StringComparison.Ordinal);
+        Assert.True(bodyPos >= 0);
+        Assert.Equal(expectFooter, footerPos > bodyPos);
+        Assert.Equal(expectFooter, output.Contains("Source:", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("docs get redis --format json")]
+    [InlineData("docs list --format json")]
+    public async Task DocsCommands_JsonOutput_IncludesSourceUrl(string commandLine)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var services = CreateServicesWithDocument(workspace, outputWriter, "https://aspire.dev/redis/");
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<Aspire.Cli.Commands.RootCommand>();
+        var exitCode = await command.Parse(commandLine).InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(0, exitCode);
+        var output = string.Join("\n", outputWriter.Logs);
+        Assert.Contains("\"sourceUrl\": \"https://aspire.dev/redis/\"", output);
+    }
+
+    [Fact]
+    public async Task DocsGetCommand_JsonOutput_OmitsSourceUrlWhenMissing()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var services = CreateServicesWithDocument(workspace, outputWriter, sourceUrl: null);
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<Aspire.Cli.Commands.RootCommand>();
+        var exitCode = await command.Parse("docs get redis --format json").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(0, exitCode);
+        var json = string.Join("\n", outputWriter.Logs);
+        using var document = System.Text.Json.JsonDocument.Parse(json[json.IndexOf('{')..(json.LastIndexOf('}') + 1)]);
+        Assert.False(document.RootElement.TryGetProperty("sourceUrl", out _));
+    }
+
+    private IServiceCollection CreateServicesWithDocument(TemporaryWorkspace workspace, TestOutputTextWriter outputWriter, string? sourceUrl)
+    {
+        var document = new DocsContent
+        {
+            Title = "Redis",
+            Slug = "redis",
+            SourceUrl = sourceUrl,
+            Content = "# Redis\n\nRedis body.",
+            Sections = []
+        };
+
+        return CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.OutputTextWriter = outputWriter;
+            options.DisableAnsi = true;
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
+            options.DocsIndexServiceFactory = _ => new TestDocsIndexService(new Dictionary<string, DocsContent>
+            {
+                [document.Slug] = document
+            });
+        });
+    }
+
     [Fact]
     public async Task DocsGetCommand_WithInvalidSlug_ReturnsError()
     {
@@ -279,7 +359,7 @@ internal sealed class TestDocsIndexService : IDocsIndexService
     public ValueTask<IReadOnlyList<DocsListItem>> ListDocumentsAsync(CancellationToken cancellationToken = default)
     {
         var docs = _documents.Values
-            .Select(doc => new DocsListItem { Title = doc.Title, Slug = doc.Slug, Summary = doc.Summary })
+            .Select(doc => new DocsListItem { Title = doc.Title, Slug = doc.Slug, Summary = doc.Summary, SourceUrl = doc.SourceUrl })
             .ToList();
 
         docs.Add(new DocsListItem { Title = "PostgreSQL Integration", Slug = "postgresql-integration", Summary = "Learn how to use PostgreSQL" });

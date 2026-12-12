@@ -42,9 +42,9 @@ internal interface IDocsIndexService
     ValueTask<IReadOnlyList<DocsSearchResult>> SearchAsync(string query, int topK = 10, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Gets a document by slug, optionally returning only a specific section.
+    /// Gets a document by slug or canonical page URL/path, optionally returning only a specific section.
     /// </summary>
-    /// <param name="slug">The document slug.</param>
+    /// <param name="slug">The document slug, page URL (e.g. <c>https://aspire.dev/get-started/app-host/</c>), or site path (e.g. <c>/get-started/app-host/</c>).</param>
     /// <param name="section">Optional section heading to return only that section.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The document content, or null if not found.</returns>
@@ -60,6 +60,7 @@ internal sealed class DocsListItem
     public required string Title { get; init; }
     public required string Slug { get; init; }
     public string? Summary { get; init; }
+    public string? SourceUrl { get; init; }
 }
 
 /// <summary>
@@ -70,6 +71,7 @@ internal sealed class DocsSearchResult
     public required string Title { get; init; }
     public required string Slug { get; init; }
     public string? Summary { get; init; }
+    public string? SourceUrl { get; init; }
     public string? MatchedSection { get; init; }
     public required float Score { get; init; }
 }
@@ -83,6 +85,7 @@ internal sealed class DocsContent
     public required string Title { get; init; }
     public required string Slug { get; init; }
     public string? Summary { get; init; }
+    public string? SourceUrl { get; init; }
     public required string Content { get; init; }
     public required IReadOnlyList<string> Sections { get; init; }
 }
@@ -132,11 +135,17 @@ internal sealed partial class DocsIndexService(IDocsFetcher docsFetcher, IDocsCa
     // upstream llms-full.txt changes.
     //   v1 — original LlmsTxtParser output.
     //   v2 — slug disambiguation suffixes + fenced-bash-comment H1 fix.
-    private const int IndexSchemaVersion = 2;
+    //   v3 — trailing "Source: <url>" line parsed into SourceUrl and stripped from content.
+    private const int IndexSchemaVersion = 3;
 
     private readonly IDocsFetcher _docsFetcher = docsFetcher;
     private readonly IDocsCache _docsCache = docsCache;
     private readonly string _llmsTxtUrl = DocsSourceConfiguration.GetLlmsTxtUrl(configuration);
+
+    // Host of the configured docs site (e.g. "aspire.dev" for https://aspire.dev/llms-full.txt).
+    // Absolute URLs passed to GetDocumentAsync must point at this host (or at the page's own
+    // Source host) so an unrelated site's URL with a coincidentally matching path doesn't resolve.
+    private readonly string? _siteHost = DocsSourceConfiguration.GetSiteRoot(DocsSourceConfiguration.GetLlmsTxtUrl(configuration))?.Host;
     private readonly ILogger<DocsIndexService> _logger = logger;
 
     // Volatile ensures the double-checked locking pattern publishes the fully initialized
@@ -301,7 +310,8 @@ internal sealed partial class DocsIndexService(IDocsFetcher docsFetcher, IDocsCa
             {
                 Title = d.Source.Title,
                 Slug = d.Source.Slug,
-                Summary = d.Source.Summary
+                Summary = d.Source.Summary,
+                SourceUrl = d.Source.SourceUrl
             })
         ];
     }
@@ -378,6 +388,7 @@ internal sealed partial class DocsIndexService(IDocsFetcher docsFetcher, IDocsCa
                     Title = r.Document.Source.Title,
                     Slug = r.Document.Source.Slug,
                     Summary = r.Document.Source.Summary,
+                    SourceUrl = r.Document.Source.SourceUrl,
                     MatchedSection = r.MatchedSection,
                     Score = r.Score
                 })
@@ -423,7 +434,8 @@ internal sealed partial class DocsIndexService(IDocsFetcher docsFetcher, IDocsCa
         }
 
         var doc = _indexedDocuments.FirstOrDefault(d =>
-            d.Source.Slug.Equals(slug, StringComparison.OrdinalIgnoreCase));
+            d.Source.Slug.Equals(slug, StringComparison.OrdinalIgnoreCase))
+            ?? FindDocumentBySourcePath(_indexedDocuments, slug);
 
         if (doc is null)
         {
@@ -453,9 +465,62 @@ internal sealed partial class DocsIndexService(IDocsFetcher docsFetcher, IDocsCa
             Title = doc.Source.Title,
             Slug = doc.Source.Slug,
             Summary = doc.Source.Summary,
+            SourceUrl = doc.Source.SourceUrl,
             Content = content,
             Sections = [.. doc.Source.Sections.Select(static s => s.Heading)]
         };
+    }
+
+    // Resolves a page from its canonical URL ("https://aspire.dev/get-started/app-host/") or
+    // site path ("/get-started/app-host" or "get-started/app-host/"). Paths are compared
+    // case-insensitively. An absolute URL must use the configured docs site's host (derived from
+    // docs:llmsTxtUrl) or the page's own Source host; the latter keeps canonical aspire.dev URLs
+    // working when the corpus is served from a local or mirror llms.txt source.
+    private IndexedDocument? FindDocumentBySourcePath(List<IndexedDocument> documents, string urlOrPath)
+    {
+        if (!TryParseSourceReference(urlOrPath, out var host, out var path))
+        {
+            return null;
+        }
+
+        return documents.FirstOrDefault(d =>
+            d.Source.SourceUrl is { } sourceUrl &&
+            TryParseSourceReference(sourceUrl, out var sourceHost, out var sourcePath) &&
+            string.Equals(sourcePath, path, StringComparison.OrdinalIgnoreCase) &&
+            (host is null ||
+             string.Equals(host, _siteHost, StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(host, sourceHost, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    // Splits a URL or site path into its host (null for a site path) and normalized path,
+    // e.g. "https://aspire.dev/get-started/" -> ("aspire.dev", "/get-started") and
+    // "https://aspire.dev/" or "/" -> (host, "/") for the site root.
+    private static bool TryParseSourceReference(string urlOrPath, out string? host, out string path)
+    {
+        host = null;
+        path = string.Empty;
+
+        if (string.IsNullOrWhiteSpace(urlOrPath))
+        {
+            return false;
+        }
+
+        var value = urlOrPath.Trim();
+
+        if (Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
+            (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
+        {
+            host = uri.Host;
+            value = uri.AbsolutePath;
+        }
+        else if (!value.Contains('/'))
+        {
+            // A bare word is a slug, not a path; don't let "redis" match "/redis/".
+            return false;
+        }
+
+        path = $"/{value.Trim('/')}";
+        return true;
     }
 
     private float[] GetQueryTokenWeights(string[] queryTokens)
