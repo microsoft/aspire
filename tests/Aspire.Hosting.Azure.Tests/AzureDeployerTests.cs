@@ -136,6 +136,46 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             "--slice", "catalog", "--allow-dependency-changes", allowChanges.ToString());
 
     [Theory]
+    [InlineData(true, true, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, true)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, false, false)]
+    public async Task ScopedDeployNeverAppliesAnEnvironmentTemplateWithEmbeddedDashboard(bool appService, bool dashboard, bool cacheHit)
+    {
+        using var builder = CreateScopedBuilder(allowChanges: true);
+        var reporter = new TestPipelineActivityReporter(testOutputHelper);
+        var provisioner = new NoOpBicepProvisioner { CanReuse = resource => cacheHit && resource.Name == "env" };
+        ConfigureTestServices(builder, activityReporter: reporter, bicepProvisioner: provisioner, deploymentStateManager: CreateSavedAzureDeployment());
+        var slice = builder.AddSlice("catalog");
+        if (appService)
+        {
+            builder.AddAzureAppServiceEnvironment("env").WithDashboard(dashboard).WithSlices(slice);
+        }
+        else
+        {
+            builder.AddAzureContainerAppEnvironment("env").WithDashboard(dashboard).WithSlices(slice);
+        }
+
+        using var app = builder.Build();
+        await app.RunAsync().DefaultTimeout();
+
+        if (dashboard && !cacheHit)
+        {
+            Assert.Equal(CompletionState.CompletedWithError, reporter.ResultCompletionState);
+            Assert.Empty(provisioner.ProvisionedResources);
+            Assert.Contains(reporter.CompletedTasks, task => task.CompletionState == CompletionState.CompletedWithError &&
+                task.CompletionMessage?.Contains("would redeploy the dashboard or other compute in Azure environment 'env'", StringComparison.Ordinal) == true);
+        }
+        else
+        {
+            Assert.NotEqual(CompletionState.CompletedWithError, reporter.ResultCompletionState);
+            Assert.Equal(cacheHit ? [] : ["env"], provisioner.ProvisionedResources);
+        }
+    }
+
+    [Theory]
     [InlineData("provision-azure-bicep-resources", false)]
     [InlineData("login-to-acr-registry", true)]
     [InlineData("push", true)]

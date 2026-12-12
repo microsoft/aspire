@@ -364,9 +364,18 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
                 else
                 {
 #pragma warning disable ASPIRESLICES001 // Bicep provisioning enforces the slice dependency policy.
-                    if (context.PipelineContext.SliceSelection is { AllowDependencyChanges: false } slice && !slice.Resources.Contains(resource))
+                    if (context.PipelineContext.SliceSelection is { } slice)
                     {
-                        throw new DistributedApplicationException($"Deploying {slice.Description} requires changes to '{resource.Name}', which is outside the slice. Re-run with --allow-dependency-changes to apply them, or run a full 'aspire deploy'.");
+                        if (resource is IAzureComputeEnvironmentResource && resource is AzureProvisioningResource environment &&
+                            environment.ContainsEmbeddedCompute())
+                        {
+                            throw new DistributedApplicationException($"Deploying {slice.Description} would redeploy the dashboard or other compute in Azure environment '{resource.Name}', which cannot be scoped to the slice. Run a full 'aspire deploy', or disable the dashboard with WithDashboard(false) and remove any other embedded compute.");
+                        }
+
+                        if (!slice.AllowDependencyChanges && !slice.Resources.Contains(resource))
+                        {
+                            throw new DistributedApplicationException($"Deploying {slice.Description} requires changes to '{resource.Name}', which is outside the slice. Re-run with --allow-dependency-changes to apply them, or run a full 'aspire deploy'.");
+                        }
                     }
 #pragma warning restore ASPIRESLICES001
 

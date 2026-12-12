@@ -97,6 +97,12 @@ public class AzureProvisioningResource(string name, Action<AzureResourceInfrastr
 
         ConfigureInfrastructure(infrastructure);
 
+        if (this is IAzureComputeEnvironmentResource)
+        {
+            _containsEmbeddedCompute = infrastructure.GetProvisionableResources().OfType<ProvisionableResource>().Any(resource =>
+                resource.IsExistingResource is not true && IsEmbeddedComputeType(resource.ResourceType.ToString()));
+        }
+
         // Scope can change in a customization callback after role preparation. Keep the role
         // modules aligned without running callbacks early or rebuilding shared provisioning values.
         if (_roleAssignmentResources is { } roleAssignments)
@@ -139,6 +145,23 @@ public class AzureProvisioningResource(string name, Action<AzureResourceInfrastr
     }
 
     private string? _generatedBicep;
+    private bool _containsEmbeddedCompute;
+
+    internal bool ContainsEmbeddedCompute()
+    {
+        // Inspect the generated environment, including infrastructure customizations, rather than
+        // assuming a setting such as EnableDashboard always creates a resource in the template.
+        _ = GetBicepTemplateString();
+        return _containsEmbeddedCompute;
+    }
+
+    private static bool IsEmbeddedComputeType(string resourceType) =>
+        resourceType.Equals("Microsoft.Web/sites", StringComparison.OrdinalIgnoreCase) ||
+        resourceType.StartsWith("Microsoft.Web/sites/", StringComparison.OrdinalIgnoreCase) ||
+        resourceType.Equals("Microsoft.App/containerApps", StringComparison.OrdinalIgnoreCase) ||
+        resourceType.StartsWith("Microsoft.App/containerApps/", StringComparison.OrdinalIgnoreCase) ||
+        resourceType.Equals("Microsoft.App/jobs", StringComparison.OrdinalIgnoreCase) ||
+        resourceType.Equals("Microsoft.App/managedEnvironments/dotNetComponents", StringComparison.OrdinalIgnoreCase);
 
     /// <inheritdoc />
     public override string GetBicepTemplateString()
