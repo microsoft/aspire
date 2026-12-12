@@ -45,8 +45,13 @@ default in the AppHost's `appsettings.json`:
 }
 ```
 
-To select more than one slice, separate the names with spaces or commas
-(`"catalog basket"`) or use a configuration array (`"Slice": ["catalog", "basket"]`).
+To select more than one slice, put the names in one string separated by spaces or
+commas (`"catalog basket"` or `"catalog,basket"`). Arrays aren't supported: a value
+such as `"Slice": ["catalog", "basket"]` or an indexed key such as `Aspire__Slice__0`
+fails before resources start. Configuration overrides one key at a time, so an
+override such as `Aspire__Slice=""` couldn't clear entries an array defines.
+An empty string selects nothing, so a launch profile or environment variable can
+clear an `appsettings.json` default with `Aspire__Slice=""`.
 The selection is the combined membership of every named slice. A selection that
 names an undeclared slice fails before resources start, rather than running the
 full application.
