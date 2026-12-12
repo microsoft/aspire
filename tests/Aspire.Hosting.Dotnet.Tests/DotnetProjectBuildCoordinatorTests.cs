@@ -7449,9 +7449,10 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task DeferredBuildWaitersHandleCancellationAndShutdownBeforeDcpPreparation(bool shutdown)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task DeferredBuildWaitersHandleCancellationAndShutdownBeforeDcpPreparation(bool shutdown, bool hasInitialSnapshot)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         using var builder = TestDistributedApplicationBuilder.Create(
@@ -7489,6 +7490,11 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         await app.ExecuteBeforeStartHooksAsync(timeout.Token);
         var build = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
         var completion = Assert.Single(project.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
+        if (hasInitialSnapshot)
+        {
+            await app.ResourceNotifications.PublishUpdateAsync(build, snapshot => snapshot with { State = null });
+        }
+
         using var cancellation = new CancellationTokenSource();
         var firstWait = completion.Callback(app.Services, cancellation.Token);
         var retainedWait = completion.Callback(app.Services, timeout.Token);

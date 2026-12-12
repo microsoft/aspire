@@ -59,6 +59,15 @@ internal class AppResource<TDcpResource> : IAppResource, IDisposable, IEquatable
         _initializedTcs.TrySetResult();
     }
 
+    internal void FailInitialization(Exception exception)
+    {
+        if (_initializedTcs.TrySetException(exception))
+        {
+            // A workload that nobody tries to start may never have a waiter.
+            _ = _initializedTcs.Task.Exception;
+        }
+    }
+
     public void Dispose()
     {
         SerializedOpSemaphore.Dispose();
