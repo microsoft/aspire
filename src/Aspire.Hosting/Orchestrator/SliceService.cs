@@ -153,7 +153,7 @@ internal sealed class SliceService(
         IResource root,
         IReadOnlySet<IResource> members,
         IReadOnlySet<IResource> modelResources,
-        Func<IResource, IResource, bool>? isPending = null,
+        Func<IResource, IResource, WaitType, bool>? isPending = null,
         Func<IResource, bool>? isBlockerEndpoint = null)
     {
         var blockers = new List<SliceBlocker>();
@@ -167,9 +167,20 @@ internal sealed class SliceService(
             {
                 const DependencyKind waitKinds = DependencyKind.Wait | DependencyKind.HealthWait | DependencyKind.CompletionWait;
                 var kind = edge.Kind;
-                if (isPending is not null && (kind & waitKinds) != 0 && !isPending(item.Resource, edge.Target))
+                if (isPending is not null)
                 {
-                    kind &= ~waitKinds;
+                    if ((kind & DependencyKind.Wait) != 0 && !isPending(item.Resource, edge.Target, WaitType.WaitUntilStarted))
+                    {
+                        kind &= ~DependencyKind.Wait;
+                    }
+                    if ((kind & DependencyKind.HealthWait) != 0 && !isPending(item.Resource, edge.Target, WaitType.WaitUntilHealthy))
+                    {
+                        kind &= ~DependencyKind.HealthWait;
+                    }
+                    if ((kind & DependencyKind.CompletionWait) != 0 && !isPending(item.Resource, edge.Target, WaitType.WaitForCompletion))
+                    {
+                        kind &= ~DependencyKind.CompletionWait;
+                    }
                 }
                 if (kind == 0 || (item.FirstHop is null && (kind & waitKinds) == 0))
                 {

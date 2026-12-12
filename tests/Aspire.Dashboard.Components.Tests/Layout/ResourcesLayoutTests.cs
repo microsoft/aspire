@@ -3215,20 +3215,32 @@ public class ResourcesLayoutTests : DashboardTestContext
         cut.WaitForAssertion(() => Assert.Equal(["api", "unknown"], GetVisibleResourceNames(cut)));
     }
 
-    [Fact]
-    public void SliceFilters_QueryRemainsAppliedAfterSelectingResource()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SliceFilters_QueryRemainsAppliedAfterSelectingResource(bool storageWriteFails)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
-        List<string>? savedGroups = null;
+        List<string> savedGroups = ["Web"];
+        List<string>? attemptedGroups = null;
         var key = BrowserStorageKeys.ResourcePaneSlicesKey("SlicesApp");
         var sessionStorage = new TestSessionStorage
         {
-            OnGetAsync = storageKey => (storageKey == key && savedGroups is not null, storageKey == key ? savedGroups : null),
+            OnGetAsync = storageKey => storageKey == key ? (true, savedGroups) : (false, null),
             OnSetAsync = (storageKey, value) =>
             {
                 if (storageKey == key)
                 {
-                    savedGroups = Assert.IsType<List<string>>(value);
+                    attemptedGroups = Assert.IsType<List<string>>(value);
+                    if (!storageWriteFails)
+                    {
+                        savedGroups = attemptedGroups;
+                    }
+                }
+
+                if (storageWriteFails)
+                {
+                    throw new JSException("Session storage is full.");
                 }
             }
         };
@@ -3251,6 +3263,8 @@ public class ResourcesLayoutTests : DashboardTestContext
             Assert.Equal(navigation.ToAbsoluteUri(DashboardUrls.ResourceOverviewUrl("api")).AbsoluteUri, navigation.Uri);
             Assert.Equal(["api"], cut.Instance.SelectedResourceNames);
             Assert.Equal(["api", "unknown"], GetVisibleResourceNames(cut));
+            Assert.Equal(["Data"], attemptedGroups);
+            Assert.Equal([storageWriteFails ? "Web" : "Data"], savedGroups);
         });
     }
 

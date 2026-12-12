@@ -6,7 +6,7 @@ namespace Aspire.Hosting.ApplicationModel;
 /// <summary>Identifies potential blockers and resolves the paths that are still pending.</summary>
 internal sealed record SliceBlockAnnotation(
     IReadOnlyList<SliceBlocker> Blockers,
-    Func<Func<IResource, IResource, bool>, Func<IResource, bool>, IReadOnlyList<SliceBlocker>> ResolvePending) : IResourceAnnotation;
+    Func<Func<IResource, IResource, WaitType, bool>, Func<IResource, bool>, IReadOnlyList<SliceBlocker>> ResolvePending) : IResourceAnnotation;
 
 /// <summary>Describes a manually started dependency and how a waiting resource reaches it.</summary>
 internal sealed record SliceBlocker(IResource Resource, bool Excluded, IReadOnlyList<SliceBlockerHop> Hops, IResource FirstHop)
