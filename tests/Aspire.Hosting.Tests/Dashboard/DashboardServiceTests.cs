@@ -275,6 +275,117 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task WatchResources_SharedIconSentOncePerStream()
+    {
+        const string iconData = "data:image/png;base64,AQID";
+        var resourceLoggerService = new ResourceLoggerService();
+        var resourceNotificationService = CreateResourceNotificationService(resourceLoggerService);
+        using var dashboardServiceData = CreateDashboardServiceData(resourceLoggerService: resourceLoggerService, resourceNotificationService: resourceNotificationService);
+        var dashboardService = CreateDashboardService(dashboardServiceData);
+        var first = new TestResource("first");
+        var second = new TestResource("second");
+
+        foreach (var resource in new[] { first, second })
+        {
+            await resourceNotificationService.PublishUpdateAsync(resource, s => s with { State = new ResourceStateSnapshot("Starting", null), IconData = iconData }).DefaultTimeout();
+            await dashboardServiceData.WaitForResourceAsync(resource.Name, r => r.IconData == iconData).DefaultTimeout();
+        }
+
+        var cts1 = new CancellationTokenSource();
+        var context1 = TestServerCallContext.Create(cancellationToken: cts1.Token);
+        var writer1 = new TestServerStreamWriter<WatchResourcesUpdate>(context1);
+        var task1 = dashboardService.WatchResources(new WatchResourcesRequest(), writer1, context1);
+
+        var initial1 = (await writer1.ReadNextAsync().DefaultTimeout()).InitialData;
+        var key = Assert.Single(initial1.Icons).Key;
+        Assert.Equal(iconData, initial1.Icons[key]);
+        Assert.All(initial1.Resources, r => Assert.Equal((key, false), (r.IconKey, r.HasIconData)));
+
+        // A later update on the same stream references the image without resending it.
+        await resourceNotificationService.PublishUpdateAsync(first, s => s with { State = new ResourceStateSnapshot("Running", null) }).DefaultTimeout();
+        var changes = (await writer1.ReadNextAsync().DefaultTimeout()).Changes;
+        Assert.Empty(changes.Icons);
+        Assert.Equal(key, Assert.Single(changes.Value).Upsert.IconKey);
+
+        // A new stream must not depend on images sent on another stream.
+        var cts2 = new CancellationTokenSource();
+        var context2 = TestServerCallContext.Create(cancellationToken: cts2.Token);
+        var writer2 = new TestServerStreamWriter<WatchResourcesUpdate>(context2);
+        var task2 = dashboardService.WatchResources(new WatchResourcesRequest(), writer2, context2);
+
+        var initial2 = (await writer2.ReadNextAsync().DefaultTimeout()).InitialData;
+        var key2 = Assert.Single(initial2.Icons).Key;
+        Assert.Equal(iconData, initial2.Icons[key2]);
+        Assert.All(initial2.Resources, r => Assert.Equal(key2, r.IconKey));
+
+        await CancelTokenAndAwaitTask(cts1, task1).DefaultTimeout();
+        await CancelTokenAndAwaitTask(cts2, task2).DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task WatchResources_DistinctIconsSplitAcrossBoundedMessages()
+    {
+        // 16 MiB is the dashboard client's receive limit. 60 distinct images of the maximum size (~350 KB as
+        // data URIs) are ~21 MB, so they can't all travel in the initial data message.
+        const int maxMessageSize = 16 * 1024 * 1024;
+        const int resourceCount = 60;
+        var resourceLoggerService = new ResourceLoggerService();
+        var resourceNotificationService = CreateResourceNotificationService(resourceLoggerService);
+        using var dashboardServiceData = CreateDashboardServiceData(resourceLoggerService: resourceLoggerService, resourceNotificationService: resourceNotificationService);
+        var dashboardService = CreateDashboardService(dashboardServiceData);
+        var iconsByResourceName = new Dictionary<string, string>();
+
+        for (var i = 0; i < resourceCount; i++)
+        {
+            var resource = new TestResource($"resource{i}");
+            var iconData = $"data:image/png;base64,{i:D4}{new string('A', 350_000)}";
+            iconsByResourceName.Add(resource.Name, iconData);
+            await resourceNotificationService.PublishUpdateAsync(resource, s => s with { State = new ResourceStateSnapshot("Starting", null), IconData = iconData }).DefaultTimeout();
+            await dashboardServiceData.WaitForResourceAsync(resource.Name, r => r.IconData == iconData).DefaultTimeout();
+        }
+
+        var cts = new CancellationTokenSource();
+        var context = TestServerCallContext.Create(cancellationToken: cts.Token);
+        var writer = new TestServerStreamWriter<WatchResourcesUpdate>(context);
+        var task = dashboardService.WatchResources(new WatchResourcesRequest(), writer, context);
+
+        // Images that don't fit arrive first, in messages without changes, so every key is known by the time
+        // the initial data references it.
+        var iconsByKey = new Dictionary<string, string>();
+        var imageOnlyMessageCount = 0;
+        WatchResourcesUpdate update;
+        while ((update = await writer.ReadNextAsync().DefaultTimeout()).KindCase == WatchResourcesUpdate.KindOneofCase.Changes)
+        {
+            imageOnlyMessageCount++;
+            Assert.Empty(update.Changes.Value);
+            Assert.NotEmpty(update.Changes.Icons);
+            Assert.InRange(update.CalculateSize(), 1, maxMessageSize);
+            AddIcons(update.Changes.Icons);
+        }
+
+        Assert.InRange(imageOnlyMessageCount, 1, int.MaxValue);
+        Assert.InRange(update.CalculateSize(), 1, maxMessageSize);
+        AddIcons(update.InitialData.Icons);
+        Assert.Equal(
+            iconsByResourceName.OrderBy(pair => pair.Key, StringComparer.Ordinal),
+            update.InitialData.Resources
+                .Where(r => iconsByResourceName.ContainsKey(r.Name))
+                .Select(r => KeyValuePair.Create(r.Name, iconsByKey[r.IconKey]))
+                .OrderBy(pair => pair.Key, StringComparer.Ordinal));
+
+        await CancelTokenAndAwaitTask(cts, task).DefaultTimeout();
+
+        void AddIcons(IDictionary<string, string> icons)
+        {
+            foreach (var (key, data) in icons)
+            {
+                // Each image is sent once.
+                iconsByKey.Add(key, data);
+            }
+        }
+    }
+
+    [Fact]
     public async Task ExecuteResourceCommand_WithArguments_PassesArgumentsToCommand()
     {
         var resourceLoggerService = new ResourceLoggerService();

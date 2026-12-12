@@ -327,13 +327,15 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
         {
             var (initialData, updates) = serviceData.SubscribeResources();
 
+            var iconTable = new ResourceIconTable(logger);
             var data = new InitialResourceData();
 
             foreach (var resource in initialData)
             {
-                data.Resources.Add(Resource.FromSnapshot(resource));
+                data.Resources.Add(Resource.FromSnapshot(resource, iconTable));
             }
 
+            await WriteIconsAsync(data.Icons).ConfigureAwait(false);
             await responseStream.WriteAsync(new() { InitialData = data }, cancellationToken).ConfigureAwait(false);
 
             await foreach (var batch in updates.WithCancellation(cancellationToken).ConfigureAwait(false))
@@ -346,11 +348,12 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
 
                     if (update.ChangeType is ResourceSnapshotChangeType.Upsert)
                     {
-                        change.Upsert = Resource.FromSnapshot(update.Resource);
+                        change.Upsert = Resource.FromSnapshot(update.Resource, iconTable);
                     }
                     else if (update.ChangeType is ResourceSnapshotChangeType.Delete)
                     {
                         change.Delete = new() { ResourceName = update.Resource.Name, ResourceType = update.Resource.ResourceType };
+                        iconTable.Release(update.Resource.Name);
                     }
                     else
                     {
@@ -360,7 +363,21 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
                     changes.Value.Add(change);
                 }
 
+                await WriteIconsAsync(changes.Icons).ConfigureAwait(false);
                 await responseStream.WriteAsync(new() { Changes = changes }, cancellationToken).ConfigureAwait(false);
+            }
+
+            // Puts the images first used by the message being built into its icons table. Images that would make
+            // the message too large for the dashboard to receive are sent ahead of it in image-only messages.
+            // Those are "changes" messages with no changes, even ahead of the initial data, rather than a new
+            // message kind: dashboards that predate icon tables apply them as a no-op instead of failing the
+            // stream on an unknown kind.
+            async Task WriteIconsAsync(MapField<string, string> messageIcons)
+            {
+                foreach (var icons in iconTable.TakePendingIcons(messageIcons))
+                {
+                    await responseStream.WriteAsync(new() { Changes = icons }, cancellationToken).ConfigureAwait(false);
+                }
             }
         }
     }

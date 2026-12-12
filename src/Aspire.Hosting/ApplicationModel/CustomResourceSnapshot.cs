@@ -166,6 +166,22 @@ public sealed record CustomResourceSnapshot
     public string? IconName { get; init; }
 
     /// <summary>
+    /// Gets the custom resource image as a base64 image data URI.
+    /// </summary>
+    public string? IconData { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="IconData"/> was copied from the resource's
+    /// <see cref="ResourceIconAnnotation"/> rather than set on the snapshot.
+    /// </summary>
+    /// <remarks>
+    /// The annotation's image is only a default, so it has to give way when the snapshot later asks for a named
+    /// icon. An image the snapshot set itself must be kept in that case, even if it is the same image, so the
+    /// origin is recorded instead of being inferred by comparing the two.
+    /// </remarks>
+    internal bool IconDataFromAnnotation { get; init; }
+
+    /// <summary>
     /// The custom icon variant for the resource.
     /// </summary>
     public IconVariant? IconVariant { get; init; }
@@ -215,6 +231,11 @@ public sealed record CustomResourceSnapshot
             ResourceReadyEvent != other.ResourceReadyEvent ||
             IsHidden != other.IsHidden ||
             SupportsDetailedTelemetry != other.SupportsDetailedTelemetry ||
+            IconData != other.IconData ||
+            // Not visible to consumers, but it must be stored: if an update that only changes the image's
+            // origin were dropped as a no-op, a later update would treat the snapshot's own image as the
+            // annotation's and discard it.
+            IconDataFromAnnotation != other.IconDataFromAnnotation ||
             IconName != other.IconName ||
             IconVariant != other.IconVariant)
         {
