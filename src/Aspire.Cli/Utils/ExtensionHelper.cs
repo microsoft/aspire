@@ -34,6 +34,7 @@ internal static class KnownCapabilities
     public const string Node = "node";
     public const string Deno = "deno.v1";
     public const string BuildDotnetUsingCli = "build-dotnet-using-cli";
+    public const string AppHostSliceEnvironment = "apphost-slice-environment.v1";
     public const string Baseline = "baseline.v1";
     public const string SecretPrompts = "secret-prompts.v1";
     public const string FilePickers = "file-pickers.v1";

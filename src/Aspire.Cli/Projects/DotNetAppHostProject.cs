@@ -1549,6 +1549,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         var isSingleFileAppHost = !IsProjectFile(effectiveAppHostFile);
 
         var env = new Dictionary<string, string>(context.EnvironmentVariables);
+        // The debugger launches the AppHost directly; it only gets the selectors from this environment.
         AppHostServerEnvironment.ApplyExplicitSlice(env, context);
 
         // Enable debug logging in the app host so that debug-level output is
@@ -1649,13 +1650,16 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             activity.AddAppHostBuildReadyEvent();
         }
 
+        var hasExplicitSlice = context.Slice is not null || context.SliceTag is not null;
+        // Older extensions can replace the CLI selectors with launch-profile values.
+        var useCliForSliceLaunch = hasExplicitSlice && isExtensionHost && extensionBackchannel is not null &&
+            !await extensionBackchannel.HasCapabilityAsync(KnownCapabilities.AppHostSliceEnvironment, cancellationToken);
         var runOptions = new ProcessInvocationOptions
         {
             StandardOutputCallback = runOutputCollector.AppendOutput,
             StandardErrorCallback = runOutputCollector.AppendError,
             StartDebugSession = context.StartDebugSession,
-            // Keep extension launch for AppHost debugging, even for sliced runs.
-            DisableExtensionLaunch = context.IsTestRun,
+            DisableExtensionLaunch = context.IsTestRun || useCliForSliceLaunch,
             Debug = context.Debug,
             KillEntireProcessTreeOnCancel = ShouldKillEntireProcessTreeOnCancel(_environment.IsWindows()),
             // Run path opts into the shared shutdown ladder so pure .NET AppHosts get the
@@ -1676,7 +1680,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             // Preserve that selection for both direct launch and the dotnet run fallback,
             // while allowing an explicit Aspire CLI option to take precedence.
             LaunchProfile = launchProfile,
-            EnvironmentVariableFilter = context.Slice is not null || context.SliceTag is not null
+            EnvironmentVariableFilter = hasExplicitSlice
                 ? AppHostServerEnvironment.IsSliceSelectionVariable
                 : null,
             ExtensionAppHostLaunchCompletedAsync = deferBuildCompletion
