@@ -324,7 +324,7 @@ all of them, including the first one. For example:
 {
   "resource": "inventory",
   "reason": "not-in-slice",
-  "path": "web --reference--> api --wait--> inventory"
+  "path": "web --wait--> api --wait--> inventory"
 }
 ```
 
@@ -497,8 +497,8 @@ startup and also be outside the selected slice or exempt from slice filtering.
 Exemption and exclusion by the selected slice are mutually exclusive.
 
 This command reads metadata already captured by the running AppHost. It does not
-evaluate another application model, invoke environment or argument callbacks,
-start resources, or trigger deferred builds. An older AppHost without the
+evaluate another application model, invoke environment or argument callbacks, or
+start resources. An older AppHost without the
 `slices.v1` capability fails as incompatible; JSON stdout remains empty.
 When no AppHost is running, the command keeps the existing successful empty-result
 behavior. A resource name, `--follow`, Mermaid output, `--include-hidden`, and

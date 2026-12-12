@@ -12,6 +12,11 @@
         <target state="translated">AppHost가 CLI와 호환되지 않습니다. AppHost를 {0} 기능을 지원하는 버전으로 업데이트해야 합니다.</target>
         <note />
       </trans-unit>
+      <trans-unit id="AppHostSliceLaunchNotVerified">
+        <source>Could not verify that the AppHost launch target supports {0}. Use a Project launch profile with the default .NET run command, update Aspire.Hosting to a version that supports slices, and rebuild.</source>
+        <target state="new">Could not verify that the AppHost launch target supports {0}. Use a Project launch profile with the default .NET run command, update Aspire.Hosting to a version that supports slices, and rebuild.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="AppHostWasSpecifiedButDoesntExist">
         <source>AppHost file was specified in '{0}' but it does not exist at '{1}'.</source>
         <target state="translated">appHost 파일이 '{0}'에 지정되었지만, '{1}'에 존재하지 않습니다.</target>

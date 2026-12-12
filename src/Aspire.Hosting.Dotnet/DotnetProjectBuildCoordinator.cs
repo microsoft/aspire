@@ -862,7 +862,8 @@ internal static partial class DotnetProjectBuildCoordinator
                 var state = snapshot.State?.Text;
                 // A failed Rebuild may have overwritten these outputs after this helper succeeded.
                 // Recheck the latest writer inside the shared start task so retries still coalesce.
-                if (!string.Equals(state, KnownResourceStates.NotStarted, StringComparison.Ordinal) &&
+                if (state is not null &&
+                    !string.Equals(state, KnownResourceStates.NotStarted, StringComparison.Ordinal) &&
                     (!IsSettledBuildSnapshot(snapshot) ||
                      (IsSuccessfulBuildSnapshot(snapshot) && !HasNewerFailedWriter())))
                 {

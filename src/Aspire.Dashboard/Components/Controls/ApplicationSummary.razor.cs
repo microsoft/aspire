@@ -214,7 +214,8 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
             return;
         }
 
-        var (snapshot, subscription) = await DataSource.ResourceRepository.SubscribeResourcesAsync(_cts.Token);
+        // The selected client projects slice membership onto replacement models before we filter the graph.
+        var (snapshot, subscription) = await DashboardClient.SubscribeResourcesAsync(_cts.Token);
         foreach (var resource in snapshot)
         {
             _resourceByName[resource.Name] = resource;

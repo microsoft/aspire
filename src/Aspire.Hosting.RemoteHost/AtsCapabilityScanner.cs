@@ -1756,6 +1756,7 @@ public static class AtsCapabilityScanner
                 var propertyDocumentation = GetXmlDocumentation(property, memberExportAttr?.Description);
                 var propertyDescription = memberExportAttr?.Description ?? propertyDocumentation?.Summary ?? $"Gets the {property.Name} property";
                 var isExperimental = AttributeDataReader.HasExperimentalData(property);
+                var isPropertyMutable = CanWriteAfterInitialization(property);
 
                 // Generate getter capability if property is readable
                 // Naming: {TypeName}.{propertyName} (camelCase, no "get" prefix)
@@ -1791,6 +1792,7 @@ public static class AtsCapabilityScanner
                         TargetParameterName = "context",
                         ReturnsBuilder = false,
                         CapabilityKind = AtsCapabilityKind.PropertyGetter,
+                        IsPropertyMutable = isPropertyMutable,
                         SourceLocation = $"{fullName}.{property.Name}",
                         RunSyncOnBackgroundThread = false
                     });
@@ -1799,9 +1801,11 @@ public static class AtsCapabilityScanner
                     properties[getCapabilityId] = property;
                 }
 
-                // Generate setter capability if property is writable
+                // Automatic exports only expose public setters. An explicit export can expose an internal setter.
                 // Naming: {TypeName}.set{PropertyName} (keep "set" prefix, PascalCase property name)
-                if (CanWriteAfterInitialization(property))
+                if (property.SetMethod is { } setter &&
+                    (setter.IsPublic || (setter.IsAssembly && memberExportAttr is not null)) &&
+                    isPropertyMutable)
                 {
                     var setterMethodNameSuffix = methodNameOverride is { Length: > 0 }
                         ? char.ToUpperInvariant(methodNameOverride[0]) + methodNameOverride[1..]

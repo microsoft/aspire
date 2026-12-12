@@ -31,6 +31,7 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var target = Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.dll");
+        File.WriteAllBytes(target, []);
         WriteHostingAssembly(Path.Combine(workspace.WorkspaceRoot.FullName, AppHostSliceCapability.HostingFileName), "3");
         string[]? forwarded = null;
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
@@ -114,6 +115,8 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
     public async Task ScopedDeployNeverLaunchesAnAppHostWithoutTheRuntimeProtocol(string version)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var target = Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.dll");
+        File.WriteAllBytes(target, []);
         var assemblyPath = Path.Combine(workspace.WorkspaceRoot.FullName, AppHostSliceCapability.HostingFileName);
         WriteHostingAssembly(assemblyPath, version);
         Assert.True(AppHostSliceCapability.IsSupported(assemblyPath, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, AppHostSliceCapability.RunVersion));
@@ -123,7 +126,7 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
             options.ProjectLocatorFactory = _ => new TestProjectLocator();
             options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
             {
-                GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => CreateAppHostInformation(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.dll")),
+                GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => CreateAppHostInformation(target),
                 BuildAsyncCallback = (_, _, _, _) => 0,
                 RunAsyncCallback = (_, _, _, _, _, _, _, _, _) =>
                 {

@@ -1824,7 +1824,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             _sliceFilterInformation = information;
             _sliceFilterApplicationName = applicationName;
 
-            var hiddenGroups = await GetStoredSliceFiltersAsync(location, useQuery: restoreFromLocation);
+            var hiddenGroups = await LoadSliceFiltersAsync(applicationName, location, useQuery: restoreFromLocation);
             if (ReferenceEquals(information, _sliceFilterInformation) &&
                 string.Equals(applicationName, _sliceFilterApplicationName, StringComparison.Ordinal))
             {
@@ -1846,21 +1846,26 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
         SliceInformationViewModel.SetHiddenGroups(
             _filter.ResourceSlicesToVisibility,
-            await GetStoredSliceFiltersAsync(location, useQuery: true));
+            await LoadSliceFiltersAsync(DashboardClient.ApplicationName, location, useQuery: true));
     }
 
-    private async Task<IReadOnlyList<string>> GetStoredSliceFiltersAsync(string location, bool useQuery)
+    private async Task<IReadOnlyList<string>> LoadSliceFiltersAsync(string applicationName, string location, bool useQuery)
     {
-        var uri = NavigationManager.ToAbsoluteUri(location);
-        var query = HttpUtility.ParseQueryString(uri.Query);
-
-        if (useQuery && query.AllKeys.Contains(HiddenSlicesQueryParameter, StringComparer.OrdinalIgnoreCase))
+        var storageKey = BrowserStorageKeys.ResourcePaneSlicesKey(applicationName);
+        if (useQuery && !_filter.ResourceSlicesToVisibility.IsEmpty)
         {
-            return DeserializeSliceFilters(query.GetValues(HiddenSlicesQueryParameter));
+            var uri = NavigationManager.ToAbsoluteUri(location);
+            var query = HttpUtility.ParseQueryString(uri.Query);
+            if (query.AllKeys.Contains(HiddenSlicesQueryParameter, StringComparer.OrdinalIgnoreCase))
+            {
+                var hiddenGroups = DeserializeSliceFilters(query.GetValues(HiddenSlicesQueryParameter));
+                // Row selection URLs don't carry the filter query, so keep deep-linked filters in session storage.
+                await SessionStorage.SetAsync(storageKey, hiddenGroups);
+                return hiddenGroups;
+            }
         }
 
-        var storedGroups = await SessionStorage.GetAsync<List<string>>(
-            BrowserStorageKeys.ResourcePaneSlicesKey(DashboardClient.ApplicationName));
+        var storedGroups = await SessionStorage.GetAsync<List<string>>(storageKey);
         return storedGroups is { Success: true, Value: { } groups } ? groups : [];
     }
 
@@ -1901,7 +1906,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
     }
 
-    private static IReadOnlyList<string> DeserializeSliceFilters(string[]? values)
+    private static List<string> DeserializeSliceFilters(string[]? values)
     {
         return values?
             .SelectMany(value => value.Split(' '))

@@ -1551,23 +1551,6 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         var env = new Dictionary<string, string>(context.EnvironmentVariables);
         AppHostServerEnvironment.ApplyExplicitSlice(env, context);
 
-        // Handle isolated mode - randomize ports and isolate user secrets
-        string? isolatedUserSecretsId = null;
-        if (context.Isolated)
-        {
-            using var isolatedModeActivity = _profilingTelemetry.StartAppHostConfigureIsolatedMode();
-            try
-            {
-                isolatedUserSecretsId = await ConfigureIsolatedModeAsync(effectiveAppHostFile, env, cancellationToken);
-                _logger.LogInformation("Aspire run isolated. Isolated UserSecretsId: {IsolatedUserSecretsId}", isolatedUserSecretsId);
-            }
-            catch (Exception ex)
-            {
-                isolatedModeActivity.SetError(ex.Message);
-                throw;
-            }
-        }
-
         // Enable debug logging in the app host so that debug-level output is
         // captured in the CLI log file for diagnostics. Defaults to Debug but
         // can be overridden via --log-level.
@@ -1587,6 +1570,27 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         // resolving the built AppHost's Hosting assembly and version.
         ConfigureCliBundleBuildEnvironment(env, cliBundleLease);
 
+        Dictionary<string, string> GetLaunchEnvironment()
+        {
+            if (!isSingleFileAppHost)
+            {
+                return env;
+            }
+
+            var fileEnvironment = new Dictionary<string, string>(env);
+            ConfigureSingleFileRunEnvironment(effectiveAppHostFile, fileEnvironment, args: context.UnmatchedTokens);
+            AppHostServerEnvironment.ApplyExplicitSlice(fileEnvironment, context);
+            return fileEnvironment;
+        }
+
+        var launchEnvironment = GetLaunchEnvironment();
+        var (launchProfile, launchProfileEnvironment, selectorOption, profileUnverified) =
+            GetSliceLaunchSettings(context, effectiveAppHostFile, launchEnvironment);
+        if (selectorOption is not null && profileUnverified)
+        {
+            return RejectSliceLaunch(context, selectorOption);
+        }
+
         // The dotnet run hook passes --no-build after building the AppHost. Starting dotnet watch
         // would build it again, so an explicit --no-build takes precedence over the watch default.
         var watch = !context.NoBuild && !context.IsTestRun && !isSingleFileAppHost && _features.IsFeatureEnabled(KnownFeatures.DefaultWatchEnabled, defaultValue: false);
@@ -1594,7 +1598,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             context,
             effectiveAppHostFile,
             isSingleFileAppHost,
-            isExtensionHost,
+            isExtensionHost && selectorOption is null,
             extensionBackchannel,
             buildOutputCollector,
             env,
@@ -1614,38 +1618,20 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         // File-based AppHosts also complete a safety build for --no-build, so their
         // Hosting version is available before selecting the terminal launch contract.
         var appHostInfo = await _appHostInfoResolver.GetAppHostInfoAsync(effectiveAppHostFile, cancellationToken);
-        if (isSingleFileAppHost)
+        if (builtByCli)
         {
-            ConfigureSingleFileRunEnvironment(effectiveAppHostFile, env, args: context.UnmatchedTokens);
-            AppHostServerEnvironment.ApplyExplicitSlice(env, context);
+            // MSBuild can generate launch settings. Check the profile the launcher will see,
+            // not just the profile used to decide who owns the build.
+            launchEnvironment = GetLaunchEnvironment();
+            (launchProfile, launchProfileEnvironment, selectorOption, profileUnverified) =
+                GetSliceLaunchSettings(context, effectiveAppHostFile, launchEnvironment);
         }
 
-        var launchProfile = context.LaunchProfile ?? GetEffectiveEnvironmentValue(env, "DOTNET_LAUNCH_PROFILE");
-        var launchProfileEnvironment = ReadLaunchProfileEnvironment(effectiveAppHostFile, launchProfile);
-        var selectorEnvironment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (launchProfileEnvironment is not null)
-        {
-            foreach (var (name, value) in launchProfileEnvironment)
-            {
-                if (value is not null && AppHostServerEnvironment.IsSliceSelectionVariable(name))
-                {
-                    selectorEnvironment[name] = Environment.ExpandEnvironmentVariables(value);
-                }
-            }
-        }
+        env = launchEnvironment;
 
-        foreach (var (name, value) in env)
+        if (selectorOption is not null && (profileUnverified || !SupportsSliceLaunch(effectiveAppHostFile, appHostInfo, isSingleFileAppHost)))
         {
-            selectorEnvironment[name] = value;
-        }
-
-        var selectorOption = AppHostServerEnvironment.GetSliceOption(selectorEnvironment, _environment);
-        if (selectorOption is not null && !AppHostInfoResolver.SupportsSlices(appHostInfo, _logger, AppHostSliceCapability.RunVersion))
-        {
-            _interactionService.DisplayError(string.Format(System.Globalization.CultureInfo.CurrentCulture,
-                ErrorStrings.AppHostIncompatibleWithCli, selectorOption));
-            context.BuildCompletionSource?.TrySetResult(false);
-            return CliExitCodes.FailedToDotnetRunAppHost;
+            return RejectSliceLaunch(context, selectorOption);
         }
 
         var injectDcpAndDashboard = appHostInfo.IsUsingCliBundle;
@@ -1663,17 +1649,14 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             activity.AddAppHostBuildReadyEvent();
         }
 
-        if (!deferBuildCompletion)
-        {
-            SignalBuildCompletion();
-        }
-
         var runOptions = new ProcessInvocationOptions
         {
             StandardOutputCallback = runOutputCollector.AppendOutput,
             StandardErrorCallback = runOutputCollector.AppendError,
             StartDebugSession = context.StartDebugSession,
-            DisableExtensionLaunch = context.IsTestRun,
+            // An extension can reevaluate the project or override its launch profile.
+            // Keep sliced runs on the CLI launch path so they use the verified target.
+            DisableExtensionLaunch = context.IsTestRun || selectorOption is not null,
             Debug = context.Debug,
             KillEntireProcessTreeOnCancel = ShouldKillEntireProcessTreeOnCancel(_environment.IsWindows()),
             // Run path opts into the shared shutdown ladder so pure .NET AppHosts get the
@@ -1717,13 +1700,36 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
         env[KnownConfigNames.DcpWorkloadId] = AppHostWorkloadId.Create(effectiveAppHostFile);
 
-        var directRun = !isSingleFileAppHost && !watch && !isExtensionHost
-            ? await TryCreateDirectRunSpecAsync(effectiveAppHostFile, appHostInfo, env, context.UnmatchedTokens, runOptions.NoLaunchProfile, runOptions.LaunchProfile, cancellationToken)
-            : null;
-
-        // Start the apphost - the runner will signal the backchannel when ready
+        // Don't copy user secrets until preparation and capability checks have succeeded.
+        string? isolatedUserSecretsId = null;
         try
         {
+            if (context.Isolated)
+            {
+                using var isolatedModeActivity = _profilingTelemetry.StartAppHostConfigureIsolatedMode();
+                try
+                {
+                    isolatedUserSecretsId = await ConfigureIsolatedModeAsync(effectiveAppHostFile, env, cancellationToken);
+                    _logger.LogInformation("Aspire run isolated. Isolated UserSecretsId: {IsolatedUserSecretsId}", isolatedUserSecretsId);
+                }
+                catch (Exception ex)
+                {
+                    isolatedModeActivity.SetError(ex.Message);
+                    context.BuildCompletionSource?.TrySetResult(false);
+                    throw;
+                }
+            }
+
+            if (!deferBuildCompletion)
+            {
+                SignalBuildCompletion();
+            }
+
+            var directRun = !isSingleFileAppHost && !watch && !isExtensionHost
+                ? await TryCreateDirectRunSpecAsync(effectiveAppHostFile, appHostInfo, env, context.UnmatchedTokens, runOptions.NoLaunchProfile, runOptions.LaunchProfile, cancellationToken)
+                : null;
+
+            // Start the apphost - the runner will signal the backchannel when ready
             // The AppHost may already have been built above, but watch mode intentionally still
             // runs with builds enabled. Passing --no-build through to dotnet watch breaks hot reload
             // because watch owns the incremental build loop and its environment setup.
@@ -1794,6 +1800,95 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                 IsolatedUserSecretsHelper.CleanupIsolatedUserSecrets(isolatedUserSecretsId);
             }
         }
+    }
+
+    private int RejectSliceLaunch(AppHostProjectContext context, string selectorOption)
+    {
+        _interactionService.DisplayError(string.Format(System.Globalization.CultureInfo.CurrentCulture,
+            ErrorStrings.AppHostSliceLaunchNotVerified, selectorOption));
+        context.BuildCompletionSource?.TrySetResult(false);
+        return CliExitCodes.FailedToDotnetRunAppHost;
+    }
+
+    private (string? Name, IReadOnlyDictionary<string, string>? Environment, string? SelectorOption, bool Unverified) GetSliceLaunchSettings(
+        AppHostProjectContext context, FileInfo appHostFile, Dictionary<string, string> env)
+    {
+        var name = context.LaunchProfile ?? GetEffectiveEnvironmentValue(env, "DOTNET_LAUNCH_PROFILE");
+        var (profile, unverified) = ReadSelectedLaunchProfile(appHostFile, name);
+        var selectorEnvironment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (profile?.EnvironmentVariables is { } profileEnvironment)
+        {
+            foreach (var (key, value) in profileEnvironment)
+            {
+                if (value is not null && AppHostServerEnvironment.IsSliceSelectionVariable(key))
+                {
+                    selectorEnvironment[key] = Environment.ExpandEnvironmentVariables(value);
+                }
+            }
+        }
+
+        foreach (var (key, value) in env)
+        {
+            selectorEnvironment[key] = value;
+        }
+
+        return (name, profile?.EnvironmentVariables, AppHostServerEnvironment.GetSliceOption(selectorEnvironment, _environment),
+            unverified || profile is not null && !IsProjectLaunchProfile(profile));
+    }
+
+    private bool SupportsSliceLaunch(FileInfo project, AppHostProjectInfo info, bool isSingleFileAppHost)
+    {
+        try
+        {
+            return TryGetVerifiedRunTarget(project, info, isSingleFileAppHost, out var targetPath) &&
+                AppHostInfoResolver.SupportsSlices(targetPath, _logger, AppHostSliceCapability.RunVersion);
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or UnauthorizedAccessException)
+        {
+            _logger.LogDebug(ex, "Couldn't verify the launch target for {AppHost}.", project.FullName);
+            return false;
+        }
+    }
+
+    private static bool TryGetVerifiedRunTarget(FileInfo project, AppHostProjectInfo info, bool isSingleFileAppHost, out string targetPath)
+    {
+        targetPath = null!;
+        if (info.TargetPath is not { Length: > 0 } target || HasMultipleTargetFrameworks(info))
+        {
+            return false;
+        }
+
+        var projectDirectory = project.Directory!;
+        targetPath = Path.GetFullPath(target, projectDirectory.FullName);
+
+        if (string.IsNullOrWhiteSpace(info.RunCommand))
+        {
+            // A file-based app uses the SDK's generated project output.
+            return isSingleFileAppHost && string.IsNullOrWhiteSpace(info.RunArguments);
+        }
+
+        var runCommand = CommandPathResolver.NormalizeRunCommand(info.RunCommand);
+        if (IsDotNetMuxerCommand(runCommand))
+        {
+            var args = ParseArguments(info.RunArguments);
+            var workingDirectory = GetRunWorkingDirectory(info, projectDirectory);
+            // SDK shape: exec "<TargetPath>" [application args]. Don't accept a custom
+            // runnable or runtime configuration in place of the output inspected below.
+            return (runCommand == "dotnet" || OperatingSystem.IsWindows() && runCommand.Equals("dotnet.exe", StringComparison.OrdinalIgnoreCase)) &&
+                args.Count >= 2 && args[0] == "exec" &&
+                StringComparers.FileSystemPath.Equals(Path.GetFullPath(args[1], workingDirectory.FullName), targetPath);
+        }
+
+        // The SDK's native apphost is next to TargetPath and has the same base name.
+        // A custom RunCommand elsewhere cannot be checked using the project's output.
+        if (!Path.IsPathFullyQualified(runCommand))
+        {
+            return false;
+        }
+
+        var launcher = new FileInfo(runCommand);
+        return launcher.Exists && launcher.LinkTarget is null && StringComparers.FileSystemPath.Equals(launcher.FullName,
+            Path.ChangeExtension(targetPath, OperatingSystem.IsWindows() ? ".exe" : null));
     }
 
     internal static bool ShouldKillEntireProcessTreeOnCancel(bool isWindows) => !isWindows;
@@ -2047,6 +2142,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         }
 
         var projectDirectory = effectiveAppHostFile.Directory!;
+        var runWorkingDirectory = GetRunWorkingDirectory(info, projectDirectory);
         var runCommand = CommandPathResolver.NormalizeRunCommand(info.RunCommand);
 
         // The SDK emits RunCommand="dotnet" for executable .NETCoreApp projects without an apphost,
@@ -2066,7 +2162,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
                 return false;
             }
 
-            var resolvedTargetPath = ResolvePath(runArguments[1], projectDirectory);
+            var resolvedTargetPath = ResolvePath(runArguments[1], runWorkingDirectory);
             if (!File.Exists(resolvedTargetPath))
             {
                 _logger.LogDebug(
@@ -2103,13 +2199,14 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             command = resolvedRunCommand;
         }
 
-        if (!string.IsNullOrWhiteSpace(info.RunWorkingDirectory))
-        {
-            workingDirectory = new DirectoryInfo(ResolvePath(info.RunWorkingDirectory, projectDirectory));
-        }
-
+        workingDirectory = runWorkingDirectory;
         return true;
     }
+
+    private static DirectoryInfo GetRunWorkingDirectory(AppHostProjectInfo info, DirectoryInfo projectDirectory)
+        => string.IsNullOrWhiteSpace(info.RunWorkingDirectory)
+            ? projectDirectory
+            : new DirectoryInfo(ResolvePath(info.RunWorkingDirectory, projectDirectory));
 
     private static bool HasMultipleTargetFrameworks(AppHostProjectInfo info)
         => info.TargetFrameworks?.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length > 1;
@@ -2235,19 +2332,23 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         }
     }
 
-    private IReadOnlyDictionary<string, string>? ReadLaunchProfileEnvironment(FileInfo appHostFile, string? launchProfile)
+    private (AppHostLaunchProfile? Profile, bool Unverified) ReadSelectedLaunchProfile(FileInfo appHostFile, string? launchProfile)
     {
         try
         {
-            return TryGetLaunchSettingsPath(appHostFile, out var launchSettingsPath) &&
-                TryGetLaunchProfile(launchSettingsPath, launchProfile, out _, out var profile)
-                ? profile.EnvironmentVariables
-                : null;
+            if (!TryGetLaunchSettingsPath(appHostFile, out var launchSettingsPath))
+            {
+                return (null, !string.IsNullOrEmpty(launchProfile));
+            }
+
+            return TryGetLaunchProfile(launchSettingsPath, launchProfile, out _, out var profile)
+                ? (profile, false)
+                : (null, true);
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            _logger.LogDebug(ex, "Couldn't read the launch profile environment for {AppHost}; the SDK will report launch profile errors.", appHostFile.FullName);
-            return null;
+            _logger.LogDebug(ex, "Couldn't read the selected launch profile for {AppHost}.", appHostFile.FullName);
+            return (null, true);
         }
     }
 
@@ -2630,9 +2731,8 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         if (context.RequiresSliceDeployment)
         {
             var appHostInfo = await _appHostInfoResolver.GetAppHostInfoAsync(effectiveAppHostFile, cancellationToken);
-            if (appHostInfo.TargetPath is not { } targetPath || !Path.IsPathFullyQualified(targetPath) ||
-                !Path.GetExtension(targetPath).Equals(".dll", StringComparison.OrdinalIgnoreCase) ||
-                !AppHostInfoResolver.SupportsSlices(appHostInfo, _logger, AppHostSliceCapability.DeployVersion))
+            if (appHostInfo.TargetPath is not { Length: > 0 } targetPath ||
+                !AppHostInfoResolver.SupportsSlices(targetPath, _logger, AppHostSliceCapability.DeployVersion))
             {
                 throw AppHostSliceCapability.CreateDeploymentNotSupportedException();
             }

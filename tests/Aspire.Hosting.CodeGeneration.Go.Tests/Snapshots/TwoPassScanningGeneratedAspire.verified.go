@@ -45332,30 +45332,6 @@ type SliceHandle interface {
 	// release.
 	Name() (string, error)
 
-	// SetDescription sets the description.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
-	SetDescription(value *string) SliceHandle
-
-	// SetDisplayName sets the display name.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
-	SetDisplayName(value *string) SliceHandle
-
-	// SetTags sets the tags associated with the slice.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
-	SetTags(value []string) SliceHandle
-
 	// Tags gets the tags associated with the slice.
 	//
 	// # Experimental
@@ -45473,58 +45449,6 @@ func (s *sliceHandle) Name() (string, error) {
 		return zero, err
 	}
 	return decodeAs[string](result)
-}
-
-// SetDescription sets the description.
-func (s *sliceHandle) SetDescription(value *string) SliceHandle {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"context": s.handle.ToJSON(),
-	}
-	reqArgs["value"] = serializeValue(value)
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/SliceHandle.setDescription", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
-// SetDisplayName sets the display name.
-func (s *sliceHandle) SetDisplayName(value *string) SliceHandle {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"context": s.handle.ToJSON(),
-	}
-	reqArgs["value"] = serializeValue(value)
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/SliceHandle.setDisplayName", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
-// SetTags sets the tags associated with the slice.
-func (s *sliceHandle) SetTags(value []string) SliceHandle {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"context": s.handle.ToJSON(),
-	}
-	if value != nil {
-		reqArgs["value"] = serializeValue(value)
-	} else {
-		reqArgs["value"] = []any{}
-	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/SliceHandle.setTags", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
 }
 
 // Tags gets the tags associated with the slice.

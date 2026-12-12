@@ -9160,26 +9160,17 @@ export interface SliceHandle {
      * Gets the display name.
      * @experimental
      */
-    displayName: {
-        get: () => Promise<string | null>;
-        set: (value: string | null) => Promise<void>;
-    };
+    displayName(): Promise<string | null>;
     /**
      * Gets the description.
      * @experimental
      */
-    description: {
-        get: () => Promise<string | null>;
-        set: (value: string | null) => Promise<void>;
-    };
+    description(): Promise<string | null>;
     /**
      * Gets the tags associated with the slice.
      * @experimental
      */
-    tags: {
-        get: () => Promise<string[]>;
-        set: (value: string[]) => Promise<void>;
-    };
+    tags(): Promise<string[]>;
     /**
      * Sets the display name.
      * @experimental
@@ -9208,6 +9199,21 @@ export interface SliceHandlePromise extends PromiseLike<SliceHandle> {
      * @experimental
      */
     id(): Promise<string>;
+    /**
+     * Gets the display name.
+     * @experimental
+     */
+    displayName(): Promise<string | null>;
+    /**
+     * Gets the description.
+     * @experimental
+     */
+    description(): Promise<string | null>;
+    /**
+     * Gets the tags associated with the slice.
+     * @experimental
+     */
+    tags(): Promise<string[]>;
     /**
      * Sets the display name.
      * @experimental
@@ -9250,50 +9256,26 @@ class SliceHandleImpl implements SliceHandle {
         );
     }
 
-    displayName = {
-        get: async (): Promise<string | null> => {
-            return await this._client.invokeCapability<string | null>(
-                'Aspire.Hosting.ApplicationModel/SliceHandle.displayName',
-                { context: this._handle }
-            );
-        },
-        set: async (value: string | null): Promise<void> => {
-            await this._client.invokeCapability<void>(
-                'Aspire.Hosting.ApplicationModel/SliceHandle.setDisplayName',
-                { context: this._handle, value }
-            );
-        }
-    };
+    async displayName(): Promise<string | null> {
+        return await this._client.invokeCapability<string | null>(
+            'Aspire.Hosting.ApplicationModel/SliceHandle.displayName',
+            { context: this._handle }
+        );
+    }
 
-    description = {
-        get: async (): Promise<string | null> => {
-            return await this._client.invokeCapability<string | null>(
-                'Aspire.Hosting.ApplicationModel/SliceHandle.description',
-                { context: this._handle }
-            );
-        },
-        set: async (value: string | null): Promise<void> => {
-            await this._client.invokeCapability<void>(
-                'Aspire.Hosting.ApplicationModel/SliceHandle.setDescription',
-                { context: this._handle, value }
-            );
-        }
-    };
+    async description(): Promise<string | null> {
+        return await this._client.invokeCapability<string | null>(
+            'Aspire.Hosting.ApplicationModel/SliceHandle.description',
+            { context: this._handle }
+        );
+    }
 
-    tags = {
-        get: async (): Promise<string[]> => {
-            return await this._client.invokeCapability<string[]>(
-                'Aspire.Hosting.ApplicationModel/SliceHandle.tags',
-                { context: this._handle }
-            );
-        },
-        set: async (value: string[]): Promise<void> => {
-            await this._client.invokeCapability<void>(
-                'Aspire.Hosting.ApplicationModel/SliceHandle.setTags',
-                { context: this._handle, value }
-            );
-        }
-    };
+    async tags(): Promise<string[]> {
+        return await this._client.invokeCapability<string[]>(
+            'Aspire.Hosting.ApplicationModel/SliceHandle.tags',
+            { context: this._handle }
+        );
+    }
 
     /** @internal */
     async _withDisplayNameInternal(displayName: string): Promise<SliceHandle> {
@@ -9355,6 +9337,9 @@ class SliceHandleImpl implements SliceHandle {
 const SliceHandlePromiseImpl = $aspireCreateFluentPromiseClass<SliceHandle, SliceHandlePromise>((): $aspireFluentPromiseTransitions => ({
     ["name"]: null,
     ["id"]: null,
+    ["displayName"]: null,
+    ["description"]: null,
+    ["tags"]: null,
     ["withDisplayName"]: () => SliceHandlePromiseImpl,
     ["withDescription"]: () => SliceHandlePromiseImpl,
     ["withTags"]: () => SliceHandlePromiseImpl,

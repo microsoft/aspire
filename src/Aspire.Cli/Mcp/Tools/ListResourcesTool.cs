@@ -229,11 +229,11 @@ internal sealed class ListResourcesTool(IAuxiliaryBackchannelMonitor auxiliaryBa
             // argument values, environment values, and health details never enter serialization.
             var boundedResources = pageSnapshots.Select(snapshot =>
             {
-                var blockers = ResourceSnapshotMapper.GetSliceBlockers(snapshot)
-                    .Where(blocker => !excludedBlockerNames.Contains(blocker.Resource))
+                var blockers = ResourceSnapshotMapper.GetSliceBlockerDetails(snapshot)
+                    .Where(blocker => !excludedBlockerNames.Contains(blocker.Output.Resource))
                     .Take(MaxWaitingForPerResource)
-                    .Select(blocker => new ResourceBlockerJson(GetBoundedText(blocker.Resource)!, GetBoundedText(blocker.Reason)!,
-                        GetBoundedText(RedactExcludedBlockerPath(blocker.Path, excludedBlockerNames))!))
+                    .Select(blocker => new ResourceBlockerJson(GetBoundedText(blocker.Output.Resource)!, GetBoundedText(blocker.Output.Reason)!,
+                        GetBoundedText(FormatBlockerPath(blocker.Output.Path, blocker.Hops, excludedBlockerNames))!))
                     .ToArray();
                 return new McpResourceJson
                 {
@@ -396,28 +396,19 @@ internal sealed class ListResourcesTool(IAuxiliaryBackchannelMonitor auxiliaryBa
                 });
     }
 
-    private static string RedactExcludedBlockerPath(string path, HashSet<string> excludedNames)
+    private static string FormatBlockerPath(string path, (string Resource, string Edge)[]? hops, HashSet<string> excludedNames)
     {
         if (excludedNames.Count == 0)
         {
             return path;
         }
 
-        // Paths look like "api --wait--> bridge --lifetime owner--> server".
-        const string targetSeparator = "--> ";
-        var hops = path.Split(targetSeparator, StringSplitOptions.None);
-        for (var index = 0; index < hops.Length; index++)
+        // An older AppHost's display path is ambiguous when a resource name contains a delimiter.
+        return hops is null ? "<redacted>" : string.Concat(hops.Select((hop, index) =>
         {
-            var hop = hops[index];
-            var edgeStart = hop.IndexOf(" --", StringComparison.Ordinal);
-            var name = edgeStart < 0 ? hop : hop[..edgeStart];
-            if (excludedNames.Contains(name))
-            {
-                hops[index] = edgeStart < 0 ? "<excluded>" : "<excluded>" + hop[edgeStart..];
-            }
-        }
-
-        return string.Join(targetSeparator, hops);
+            var resource = excludedNames.Contains(hop.Resource) ? "<excluded>" : hop.Resource;
+            return index == 0 ? resource : $" --{hop.Edge}--> {resource}";
+        }));
     }
 
     private static Dictionary<string, (string WaitingForName, string RelationshipName)> CreateResourceIdentityMap(
