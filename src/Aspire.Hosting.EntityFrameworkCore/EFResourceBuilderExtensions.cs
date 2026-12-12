@@ -949,19 +949,120 @@ public static class EFResourceBuilderExtensions
                 return CommandResults.Failure(result.ErrorMessage);
             });
 
+    internal static Task<ExecuteCommandResult> ExecuteStartupDatabaseUpdateAsync(
+        IServiceProvider services,
+        EFMigrationResource migrationResource,
+        EFDatabaseUpdateOptions options,
+        CancellationToken cancellationToken) =>
+        ExecuteWithStateManagementCoreAsync(
+            services,
+            cancellationToken,
+            "Update Database",
+            migrationResource,
+            waitForDependencies: true,
+            logCommandStart: false,
+            async (executor, logger, _) =>
+            {
+                await executor.WaitForParticipatingProjectBuildsAsync().ConfigureAwait(false);
+
+                if (options.SkipIfNoPendingMigrations && !migrationResource.RequiresRebuild)
+                {
+                    logger.LogInformation("Checking for pending EF Core migrations...");
+
+                    var checkResult = await EFMigrationPendingChecker.CheckAsync(
+                        migrationResource,
+                        executor,
+                        options,
+                        services,
+                        logger,
+                        cancellationToken).ConfigureAwait(false);
+
+                    switch (checkResult.Status)
+                    {
+                        case EFMigrationPendingStatus.UpToDate:
+                            if (options.HasPendingMigrationsAsync is not null)
+                            {
+                                logger.LogInformation(
+                                    "No pending EF Core migrations reported for resource '{ResourceName}'. Skipping database update.",
+                                    migrationResource.Name);
+                            }
+                            else
+                            {
+                                logger.LogInformation(
+                                    "No pending EF Core migrations found for resource '{ResourceName}' ({CompiledCount} migration(s) already applied). Skipping database update.",
+                                    migrationResource.Name,
+                                    checkResult.CompiledCount);
+                            }
+
+                            return CommandResults.Success();
+
+                        case EFMigrationPendingStatus.Pending:
+                            if (options.HasPendingMigrationsAsync is not null)
+                            {
+                                logger.LogInformation(
+                                    "Pending EF Core migrations reported for resource '{ResourceName}'. Running database update...",
+                                    migrationResource.Name);
+                            }
+                            else
+                            {
+                                logger.LogInformation(
+                                    "Found {PendingCount} pending EF Core migration(s) for resource '{ResourceName}'. Running database update...",
+                                    checkResult.PendingCount,
+                                    migrationResource.Name);
+                            }
+                            break;
+
+                        case EFMigrationPendingStatus.Inconclusive:
+                            logger.LogInformation(
+                                "Could not verify pending EF Core migrations for resource '{ResourceName}' ({Reason}). Falling back to dotnet-ef database update.",
+                                migrationResource.Name,
+                                checkResult.Reason);
+                            break;
+                    }
+                }
+
+                var result = await executor.UpdateDatabaseAsync(skipBuildWait: true).ConfigureAwait(false);
+
+                if (result.Success)
+                {
+                    logger.LogInformation("EF Core Update Database command completed successfully.");
+                    return CommandResults.Success();
+                }
+
+                logger.LogError("EF Core Update Database command failed: {Error}", result.ErrorMessage);
+                return CommandResults.Failure(result.ErrorMessage);
+            });
+
     /// <summary>
     /// Common wrapper that handles state management and exception handling for EF commands.
     /// </summary>
-    private static async Task<ExecuteCommandResult> ExecuteWithStateManagementAsync(
+    private static Task<ExecuteCommandResult> ExecuteWithStateManagementAsync(
         ExecuteCommandContext context,
         string operationDisplayName,
         EFMigrationResource migrationResource,
         bool waitForDependencies,
+        Func<EFCoreOperationExecutor, ILogger, IInteractionService?, Task<ExecuteCommandResult>> executeOperation) =>
+        ExecuteWithStateManagementCoreAsync(
+            context.Services,
+            context.CancellationToken,
+            operationDisplayName,
+            migrationResource,
+            waitForDependencies,
+            logCommandStart: true,
+            executeOperation);
+
+    private static async Task<ExecuteCommandResult> ExecuteWithStateManagementCoreAsync(
+        IServiceProvider services,
+        CancellationToken cancellationToken,
+        string operationDisplayName,
+        EFMigrationResource migrationResource,
+        bool waitForDependencies,
+        bool logCommandStart,
         Func<EFCoreOperationExecutor, ILogger, IInteractionService?, Task<ExecuteCommandResult>> executeOperation)
     {
-        var resourceLoggerService = context.Services.GetRequiredService<ResourceLoggerService>();
-        var resourceNotificationService = context.Services.GetRequiredService<ResourceNotificationService>();
-        var interactionService = context.Services.GetService<IInteractionService>();
+        var resourceLoggerService = services.GetRequiredService<ResourceLoggerService>();
+        var resourceNotificationService = services.GetRequiredService<ResourceNotificationService>();
+        var interactionService = services.GetService<IInteractionService>();
         var logger = resourceLoggerService.GetLogger(migrationResource);
 
         if (migrationResource.IsExecutingCommand)
@@ -976,18 +1077,21 @@ public static class EFResourceBuilderExtensions
             if (waitForDependencies)
             {
                 await UpdateStateAsync(resourceNotificationService, migrationResource, KnownResourceStates.Waiting, KnownResourceStateStyles.Info).ConfigureAwait(false);
-                await resourceNotificationService.WaitForDependenciesAsync(migrationResource, context.CancellationToken).ConfigureAwait(false);
+                await resourceNotificationService.WaitForDependenciesAsync(migrationResource, cancellationToken).ConfigureAwait(false);
             }
 
             await UpdateStateAsync(resourceNotificationService, migrationResource, KnownResourceStates.Running, KnownResourceStateStyles.Info).ConfigureAwait(false);
 
-            logger.LogInformation("Executing EF Core {Operation} command...", operationDisplayName);
+            if (logCommandStart)
+            {
+                logger.LogInformation("Executing EF Core {Operation} command...", operationDisplayName);
+            }
 
             using var executor = new EFCoreOperationExecutor(
                 migrationResource,
                 logger,
-                context.CancellationToken,
-                context.Services,
+                cancellationToken,
+                services,
                 migrationResource.ToolResource);
 
             var result = await executeOperation(executor, logger, interactionService).ConfigureAwait(false);
