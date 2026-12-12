@@ -202,35 +202,30 @@ internal sealed class TrayWatchStream(
 
                     candidates = [];
 
-                    // The tray rejects a snapshot that repeats a PID as a protocol violation and then
-                    // stops watching. One process can expose several AppHosts, each with its own
-                    // backchannel socket (for example, tests that build multiple DistributedApplications
-                    // in parallel), so omit every AppHost whose PID is shared rather than publishing a
-                    // snapshot the tray must reject. When they also share a path, the tray could not
-                    // stop them anyway: `aspire stop --protocol-version` reports them as ambiguous.
-                    var sharedProcessIds = connections.Current
+                    // The tray rejects a snapshot that repeats a path and PID pair. One process can
+                    // expose several AppHosts for the same path, each with its own backchannel socket
+                    // (for example, tests that build multiple DistributedApplications in parallel).
+                    // Publish such instances as a single row so the tray still sees the path as
+                    // running; omitting it would make the tray offer Start, and `aspire start` stops
+                    // existing instances of that path. The row has no process lifetime because
+                    // `aspire stop --protocol-version` reports the pair as ambiguous, and the tray
+                    // disables Stop for rows without a lifetime. Health and dashboard URL come from
+                    // one of the instances.
+                    var pathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+                    var instances = connections.Current
                         .Where(connection => connection.AppHostInfo is not null)
                         .GroupBy(connection => connection.AppHostInfo!.ProcessId)
-                        .Where(group => group.Count() > 1)
-                        .Select(group => group.Key)
-                        .ToHashSet();
-                    foreach (var connection in connections.Current)
+                        .SelectMany(process => process.GroupBy(connection => connection.AppHostInfo!.AppHostPath, pathComparer));
+                    foreach (var instance in instances)
                     {
-                        if (connection.AppHostInfo is not { } info)
-                        {
-                            continue;
-                        }
-                        if (sharedProcessIds.Contains(info.ProcessId))
-                        {
-                            logger.LogDebug("Omitting AppHost {AppHostPath} from the tray snapshot because PID {Pid} hosts multiple AppHost connections.", info.AppHostPath, info.ProcessId);
-                            continue;
-                        }
                         if (candidates.Count == TrayCliProtocol.MaximumAppHosts)
                         {
                             return Error("limit_exceeded");
                         }
 
-                        var startedAt = processIdentityProvider.GetStartTimeUnixMilliseconds(info.ProcessId);
+                        var connection = instance.First();
+                        var info = connection.AppHostInfo!;
+                        var startedAt = instance.Skip(1).Any() ? null : processIdentityProvider.GetStartTimeUnixMilliseconds(info.ProcessId);
                         candidates.Add((connection, new TrayAppHost
                         {
                             AppHostPath = info.AppHostPath,
