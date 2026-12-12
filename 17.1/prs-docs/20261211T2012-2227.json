@@ -1,0 +1,9 @@
+{
+  "author": "IEvangelist",
+  "comment": "Docs site infrastructure; no matching changelog entry",
+  "mergedAt": "2026-12-11T20:12:00Z",
+  "number": 2227,
+  "runDate": "2026-12-12T00:10:00Z",
+  "status": "excluded",
+  "title": "Cache versioned JSON as immutable"
+}

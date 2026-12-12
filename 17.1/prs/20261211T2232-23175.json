@@ -1,0 +1,9 @@
+{
+  "author": "eerhardt",
+  "comment": "Repository workflow maintenance",
+  "mergedAt": "2026-12-11T22:32:00Z",
+  "number": 23175,
+  "runDate": "2026-12-12T00:10:00Z",
+  "status": "excluded",
+  "title": "Unpin SDK version in pr-docs-check global.json"
+}

@@ -1,0 +1,9 @@
+{
+  "author": "eerhardt",
+  "comment": "Dependency version bump",
+  "mergedAt": "2026-12-11T18:49:00Z",
+  "number": 23170,
+  "runDate": "2026-12-12T00:10:00Z",
+  "status": "excluded",
+  "title": "Update .NET servicing dependencies to 10.0.16 and 11.0.1"
+}

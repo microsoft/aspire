@@ -6,7 +6,9 @@
   "changeType": "Bug fixes",
   "communityContributors": [],
   "description": "The text visualizer keeps the word wrap toggle visible when viewing masked values.",
-  "docsPrs": [],
+  "docsPrs": [
+    2322
+  ],
   "docsRequired": false,
   "emoji": "🔤",
   "firstMergedAt": "2026-12-03T17:15:02Z",

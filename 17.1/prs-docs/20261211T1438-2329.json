@@ -1,0 +1,9 @@
+{
+  "author": "app/aspire-repo-bot",
+  "comment": "Documents #22832 severity validation",
+  "mergedAt": "2026-12-11T14:38:00Z",
+  "number": 2329,
+  "runDate": "2026-12-12T00:10:00Z",
+  "status": "included",
+  "title": "[docs] Document severity validation for aspire otel logs and telemetry API"
+}
