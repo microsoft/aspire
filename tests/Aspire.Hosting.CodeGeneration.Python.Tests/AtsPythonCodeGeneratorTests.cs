@@ -585,6 +585,7 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("optional_iterable")]
     [InlineData("constructor_options")]
     [InlineData("defaultdict_options")]
+    [InlineData("iterable_union")]
     [RequiresTools(["python3"])]
     [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
     public Task GeneratedCollectionParameters_PreserveJsonShapeOnUnix(string scenario)
@@ -600,6 +601,7 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("optional_iterable")]
     [InlineData("constructor_options")]
     [InlineData("defaultdict_options")]
+    [InlineData("iterable_union")]
     [RequiresTools(["python"])]
     [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
     public Task GeneratedCollectionParameters_PreserveJsonShapeOnWindows(string scenario)
@@ -631,7 +633,8 @@ public class AtsPythonCodeGeneratorTests
 
     private Task GeneratedCollectionParameters_PreserveJsonShape(string pythonExecutable, string scenario)
     {
-        var files = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies());
+        var context = scenario == "iterable_union" ? CreateContextWithIterableUnion() : CreateContextFromBothAssemblies();
+        var files = _generator.GenerateDistributedApplication(context);
         return ExecuteGeneratedPythonAsync(pythonExecutable, files["aspire_app.py"],
             $"scenario = '{scenario}'{Environment.NewLine}" +
             """
@@ -674,6 +677,12 @@ public class AtsPythonCodeGeneratorTests
                     "exitCodes": None,
                 })], calls
                 assert not hidden_options, hidden_options
+            elif scenario == "iterable_union":
+                assert resource.with_iterable_union((item for item in items)) is resource
+                assert calls == [("Tests/withIterableUnion", {
+                    "builder": handle.to_json(),
+                    "items": items,
+                })], calls
             elif scenario == "readonly_mapping":
                 command_service = aspire_app.ResourceCommandService(handle, client)
                 command_service.execute_command("app", "restart", arguments=MappingProxyType(options))
@@ -1167,6 +1176,62 @@ public class AtsPythonCodeGeneratorTests
             ],
             DtoTypes = [],
             EnumTypes = []
+        };
+    }
+
+    private static AtsContext CreateContextWithIterableUnion()
+    {
+        var context = CreateContextFromBothAssemblies();
+        var resource = new AtsTypeRef
+        {
+            TypeId = "Aspire.Hosting/Aspire.Hosting.ApplicationModel.ExecutableResource",
+            ClrType = typeof(ExecutableResource),
+            Category = AtsTypeCategory.Handle
+        };
+
+        return new AtsContext
+        {
+            Capabilities =
+            [
+                .. context.Capabilities,
+                new AtsCapabilityInfo
+                {
+                    CapabilityId = "Tests/withIterableUnion",
+                    MethodName = "withIterableUnion",
+                    Parameters =
+                    [
+                        new AtsParameterInfo { Name = "builder", Type = resource },
+                        new AtsParameterInfo
+                        {
+                            Name = "items",
+                            Type = new AtsTypeRef
+                            {
+                                TypeId = "Tests/IterableUnion",
+                                Category = AtsTypeCategory.Union,
+                                UnionTypes = [IterableOf(AtsConstants.Number), IterableOf(AtsConstants.String)]
+                            }
+                        }
+                    ],
+                    ReturnType = resource,
+                    TargetTypeId = resource.TypeId,
+                    TargetType = resource,
+                    TargetParameterName = "builder",
+                    ExpandedTargetTypes = [resource],
+                    ReturnsBuilder = true,
+                    CapabilityKind = AtsCapabilityKind.Method
+                }
+            ],
+            HandleTypes = context.HandleTypes,
+            DtoTypes = context.DtoTypes,
+            EnumTypes = context.EnumTypes,
+            ExportedValues = context.ExportedValues
+        };
+
+        static AtsTypeRef IterableOf(string typeId) => new()
+        {
+            TypeId = $"Tests/IterableOf{typeId}",
+            Category = AtsTypeCategory.Array,
+            ElementType = new AtsTypeRef { TypeId = typeId, Category = AtsTypeCategory.Primitive }
         };
     }
 
