@@ -3,6 +3,7 @@
 
 #pragma warning disable ASPIRESLICES001 // Internal use of slice membership annotations.
 
+using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -52,6 +53,7 @@ internal sealed class SliceService(
         }
 
         AddSliceBlockAnnotations(model.Resources, selection.Members);
+        WarnAboutExcludedReferences(model.Resources, selection.Members);
     }
 
     private void ClearSelectionAnnotations()
@@ -85,7 +87,6 @@ internal sealed class SliceService(
     {
         var modelResources = resources.ToHashSet<IResource>(ReferenceEqualityComparer.Instance);
         var blockedResources = resources
-            .Where(resource => members.Contains(resource) || resource.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>())
             .Where(IsLocalExecutionResource)
             .Where(resource => resource is not IResourceWithParent || ApplicationOrchestrator.ResourceHasOwnLifetime(resource))
             .Select(resource => (Resource: resource, Blockers: FindSliceBlockers(resource, members, modelResources)))
@@ -94,13 +95,35 @@ internal sealed class SliceService(
 
         foreach (var (resource, blockers) in blockedResources)
         {
-            // A setup job owns its waits. Once it completes, starting its consumer
-            // again waits for that completion, not for the job's dependencies.
-            var annotation = new SliceBlockAnnotation(blockers);
+            var annotation = new SliceBlockAnnotation(blockers, (isPending, isBlockerEndpoint) =>
+                FindSliceBlockers(resource, members, modelResources, isPending, isBlockerEndpoint));
             resource.Annotations.Add(annotation);
             _blockAnnotations.Add(resource, annotation);
         }
     }
+
+    private void WarnAboutExcludedReferences(IEnumerable<IResource> resources, IReadOnlySet<IResource> members)
+    {
+        var localResources = resources.Where(IsLocalExecutionResource).ToHashSet<IResource>(ReferenceEqualityComparer.Instance);
+        foreach (var resource in localResources.Where(resource => !resource.HasAnnotationOfType<ExplicitStartupAnnotation>() &&
+            (resource is not IResourceWithParent || ApplicationOrchestrator.ResourceHasOwnLifetime(resource))))
+        {
+            var warnedOwners = new HashSet<IResource>(ReferenceEqualityComparer.Instance);
+            foreach (var reference in resource.Annotations.OfType<ResourceRelationshipAnnotation>().Where(r => r.Type == KnownRelationshipTypes.Reference))
+            {
+                var owner = GetLifetimeChain(reference.Resource)[^1];
+                if (localResources.Contains(owner) && IsExcluded(owner, members) &&
+                    !DependsOnByWait(resource, owner) && !DependsOnByWait(resource, reference.Resource) && warnedOwners.Add(owner))
+                {
+                    logger.LogWarning("Resource '{Resource}' references '{ReferencedResource}', but '{ExcludedResource}' is outside the selected slice. Add it to the slice or run 'aspire resource {ExcludedResource} start' before connecting.",
+                        resource.Name, reference.Resource.Name, owner.Name, owner.Name);
+                }
+            }
+        }
+    }
+
+    private static bool IsExcluded(IResource resource, IReadOnlySet<IResource> members) =>
+        !members.Contains(resource) && !resource.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>();
 
     private static bool DependsOnByWait(IResource resource, IResource dependency)
     {
@@ -129,19 +152,26 @@ internal sealed class SliceService(
     private List<SliceBlocker> FindSliceBlockers(
         IResource root,
         IReadOnlySet<IResource> members,
-        IReadOnlySet<IResource> modelResources)
+        IReadOnlySet<IResource> modelResources,
+        Func<IResource, IResource, bool>? isPending = null,
+        Func<IResource, bool>? isBlockerEndpoint = null)
     {
         var blockers = new List<SliceBlocker>();
-        var pending = new Queue<(IResource Resource, string Path, IResource? FirstHop)>();
+        var pending = new Queue<(IResource Resource, IReadOnlyList<SliceBlockerHop> Hops, IResource? FirstHop)>();
         var visitedByFirstHop = new Dictionary<IResource, HashSet<IResource>>(ReferenceEqualityComparer.Instance);
-        var explicitlyStarted = HasUserExplicitStart(root);
-        pending.Enqueue((root, root.Name, null));
+        pending.Enqueue((root, [new SliceBlockerHop(root, null)], null));
 
         while (pending.TryDequeue(out var item))
         {
             foreach (var edge in GetDependencies(item.Resource))
             {
-                if (item.FirstHop is null && (edge.Kind & (DependencyKind.Wait | DependencyKind.HealthWait | DependencyKind.CompletionWait)) == 0)
+                const DependencyKind waitKinds = DependencyKind.Wait | DependencyKind.HealthWait | DependencyKind.CompletionWait;
+                var kind = edge.Kind;
+                if (isPending is not null && (kind & waitKinds) != 0 && !isPending(item.Resource, edge.Target))
+                {
+                    kind &= ~waitKinds;
+                }
+                if (kind == 0 || (item.FirstHop is null && (kind & waitKinds) == 0))
                 {
                     continue;
                 }
@@ -155,50 +185,46 @@ internal sealed class SliceService(
 
                 var lifetimeChain = GetLifetimeChain(edge.Target);
                 var lifetimeOwner = lifetimeChain[^1];
-                var path = $"{item.Path} --{DescribeDependencyKind(edge.Kind)}--> {edge.Target.Name}";
-                var excluded = !members.Contains(lifetimeOwner) &&
-                    !lifetimeOwner.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>();
+                IReadOnlyList<SliceBlockerHop> hops = [.. item.Hops, new SliceBlockerHop(edge.Target, DescribeDependencyKind(kind))];
+                var excluded = IsExcluded(lifetimeOwner, members);
                 if (!ReferenceEquals(lifetimeOwner, root) && IsLocalExecutionResource(lifetimeOwner) &&
-                    (excluded || HasUserExplicitStart(lifetimeOwner)))
+                    (excluded || HasUserExplicitStart(lifetimeOwner)) && (isBlockerEndpoint?.Invoke(lifetimeOwner) ?? true))
                 {
-                    for (var index = 1; index < lifetimeChain.Count; index++)
-                    {
-                        path += $" --lifetime owner--> {lifetimeChain[index].Name}";
-                    }
+                    var blocker = new SliceBlocker(lifetimeOwner, excluded,
+                        [.. hops, .. lifetimeChain.Skip(1).Select(owner => new SliceBlockerHop(owner, "lifetime owner"))], firstHop);
 
                     if (!modelResources.Contains(lifetimeOwner))
                     {
                         throw new DistributedApplicationException(
-                            $"The slice dependency path '{path}' requires '{lifetimeOwner.Name}', which is not registered in the application model.");
+                            $"The slice dependency path '{blocker.Path}' requires '{lifetimeOwner.Name}', which is not registered in the application model.");
                     }
 
                     if (!ReferenceEquals(firstHop, lifetimeOwner))
                     {
-                        if (explicitlyStarted)
-                        {
-                            continue;
-                        }
-
                         if (DependsOnByWait(lifetimeOwner, root))
                         {
-                            logger.LogWarning("Skipping a transitive slice blocker that already waits for '{Resource}': {Path}.",
-                                root.Name, path);
+                            if (isPending is null)
+                            {
+                                logger.LogWarning("Skipping a transitive slice blocker that already waits for '{Resource}': {Path}.",
+                                    root.Name, blocker.Path);
+                            }
                             continue;
                         }
                     }
 
                     // Keep the shortest path for each first hop so another authored wait
                     // can still report this blocker after the first path is no longer waiting.
-                    if (!blockers.Any(blocker => ReferenceEquals(blocker.Resource, lifetimeOwner) && ReferenceEquals(blocker.FirstHop, firstHop)))
+                    if (!blockers.Any(existing => ReferenceEquals(existing.Resource, lifetimeOwner) && ReferenceEquals(existing.FirstHop, firstHop)))
                     {
-                        blockers.Add(new SliceBlocker(lifetimeOwner, excluded, path, firstHop));
+                        blockers.Add(blocker);
                     }
+
                     continue;
                 }
 
                 if (visited.Add(edge.Target))
                 {
-                    pending.Enqueue((edge.Target, path, firstHop));
+                    pending.Enqueue((edge.Target, hops, firstHop));
                 }
             }
         }

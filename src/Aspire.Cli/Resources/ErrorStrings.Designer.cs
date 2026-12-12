@@ -77,6 +77,15 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("AppHostIncompatibleWithCli", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Could not verify that the AppHost launch target supports {0}. Use a Project launch profile with the default .NET run command, update Aspire.Hosting to a version that supports slices, and rebuild..
+        /// </summary>
+        internal static string AppHostSliceLaunchNotVerified {
+            get {
+                return ResourceManager.GetString("AppHostSliceLaunchNotVerified", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to No buildable AppHosts were found, but there may have been unbuildable AppHosts..
