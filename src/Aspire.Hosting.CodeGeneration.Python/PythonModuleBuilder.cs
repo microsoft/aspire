@@ -1920,12 +1920,15 @@ internal sealed class PythonModuleBuilder
             return deferred
 
 
-        def _normalize_constructor_argument(value: typing.Any, expected_type: typing.Any) -> typing.Any:
+        def _normalize_constructor_argument(value: typing.Any, expected_type: typing.Any, invalid_option_message: str) -> typing.Any:
             if value is None:
                 return None
-            normalized = _normalize_argument(value, expected_type)
+            try:
+                normalized = _normalize_argument(value, expected_type)
+            except TypeError as error:
+                raise TypeError(invalid_option_message) from error
             if _validate_type(normalized, expected_type, probe=True) is False:
-                raise TypeError(f"Invalid constructor argument. Expected: {expected_type}")
+                raise TypeError(invalid_option_message)
             return normalized
 
 
