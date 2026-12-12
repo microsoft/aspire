@@ -144,6 +144,11 @@ public static class SliceExtensions
     /// <see cref="ResourceBuilderExtensions.WithExplicitStart{T}(IResourceBuilder{T})"/>; a resource that is
     /// explicitly started still waits for a manual start.
     /// </remarks>
+    /// <ats-remarks>
+    /// Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+    /// does not defer the resource even when it is not a member. This does not override explicit start; a
+    /// resource that is explicitly started still waits for a manual start.
+    /// </ats-remarks>
     /// <example>
     /// <code lang="csharp">
     /// builder.AddContainer("otel-collector", "otel/opentelemetry-collector").ExcludeFromSlices();
@@ -151,6 +156,7 @@ public static class SliceExtensions
     /// </example>
     /// <exception cref="ArgumentNullException">The builder is null.</exception>
     [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExport]
     public static IResourceBuilder<T> ExcludeFromSlices<T>(this IResourceBuilder<T> builder) where T : IResource
     {
         ArgumentNullException.ThrowIfNull(builder);

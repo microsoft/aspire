@@ -32,53 +32,10 @@ public class AtsPythonCodeGeneratorTests
 
         Assert.Contains("Aspire.Hosting/addSlice", source);
         Assert.Contains("Aspire.Hosting/withSlices", source);
-        Assert.Contains("def with_slices(self, slices: typing.Iterable[SliceHandle])", source);
+        Assert.Contains("def with_slices(self, slices: typing.Sequence[SliceHandle])", source);
         Assert.Contains("Aspire.Hosting.ApplicationModel/SliceHandle.withDisplayName", source);
         Assert.Contains("Aspire.Hosting.ApplicationModel/SliceHandle.withDescription", source);
-        Assert.Contains("Aspire.Hosting.ApplicationModel/SliceHandle.withTags", source);
-    }
-
-    [Fact]
-    [RequiresTools(["python3"])]
-    [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
-    public Task GeneratedSliceHandle_ReflectsMetadataChangesOnUnix()
-        => GeneratedSliceHandle_ReflectsMetadataChanges("python3");
-
-    [Fact]
-    [RequiresTools(["python"])]
-    [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
-    public Task GeneratedSliceHandle_ReflectsMetadataChangesOnWindows()
-        => GeneratedSliceHandle_ReflectsMetadataChanges("python");
-
-    private Task GeneratedSliceHandle_ReflectsMetadataChanges(string pythonExecutable)
-    {
-        var files = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies());
-        return ExecuteGeneratedPythonAsync(pythonExecutable, files["aspire_app.py"],
-            """
-            import aspire_app
-
-            client = aspire_app.AspireClient("unused")
-            state = {"tags": []}
-
-            def invoke_capability(capability_id, args):
-                if capability_id == "Aspire.Hosting.ApplicationModel/SliceHandle.tags":
-                    return state["tags"]
-                assert capability_id == "Aspire.Hosting.ApplicationModel/SliceHandle.withTags"
-                state["tags"] = args["tags"]
-                return slice_handle
-
-            client.invoke_capability = invoke_capability
-            slice_handle = aspire_app.SliceHandle(
-                aspire_app.Handle({
-                    "$handle": "slice",
-                    "$type": "Aspire.Hosting/Aspire.Hosting.ApplicationModel.SliceHandle"
-                }),
-                client
-            )
-            assert slice_handle.tags == []
-            slice_handle.with_tags(["backend"])
-            assert slice_handle.tags == ["backend"]
-            """);
+        Assert.Contains("Aspire.Hosting/excludeFromSlices", source);
     }
 
     [Fact]
@@ -414,38 +371,26 @@ public class AtsPythonCodeGeneratorTests
     [Theory]
     [InlineData("list")]
     [InlineData("tuple")]
-    [InlineData("set")]
-    [InlineData("dictionary")]
-    [InlineData("keys_only_mapping")]
-    [InlineData("generator")]
-    [InlineData("empty_generator")]
     [RequiresTools(["python3"])]
     [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
-    public Task GeneratedSlicesKeyword_AcceptsIterablesOnUnix(string iterableKind)
-        => GeneratedSlicesKeyword_AcceptsIterables("python3", iterableKind);
+    public Task GeneratedSliceApi_SendsSliceHandlesOnUnix(string sequenceKind)
+        => GeneratedSliceApi_SendsSliceHandles("python3", sequenceKind);
 
     [Theory]
     [InlineData("list")]
     [InlineData("tuple")]
-    [InlineData("set")]
-    [InlineData("dictionary")]
-    [InlineData("keys_only_mapping")]
-    [InlineData("generator")]
-    [InlineData("empty_generator")]
     [RequiresTools(["python"])]
     [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
-    public Task GeneratedSlicesKeyword_AcceptsIterablesOnWindows(string iterableKind)
-        => GeneratedSlicesKeyword_AcceptsIterables("python", iterableKind);
+    public Task GeneratedSliceApi_SendsSliceHandlesOnWindows(string sequenceKind)
+        => GeneratedSliceApi_SendsSliceHandles("python", sequenceKind);
 
-    private Task GeneratedSlicesKeyword_AcceptsIterables(string pythonExecutable, string iterableKind)
+    private Task GeneratedSliceApi_SendsSliceHandles(string pythonExecutable, string sequenceKind)
     {
         var files = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies());
         return ExecuteGeneratedPythonAsync(pythonExecutable, files["aspire_app.py"],
-            $"iterable_kind = '{iterableKind}'{Environment.NewLine}" +
+            $"sequence_kind = '{sequenceKind}'{Environment.NewLine}" +
             """
             import json
-            import typing
-            from collections.abc import Mapping
             import aspire_app
 
             client = aspire_app.AspireClient("unused")
@@ -475,156 +420,63 @@ public class AtsPythonCodeGeneratorTests
             client._socket = Socket()
             client._connected = True
 
-            def ignored_value():
-                raise AssertionError("A mapping value was accessed for an iterable argument")
-                yield
-
-            class KeysOnlyMapping(Mapping):
-                def __init__(self, keys):
-                    self._keys = keys
-
-                def __iter__(self):
-                    return iter(self._keys)
-
-                def __len__(self):
-                    return len(self._keys)
-
-                def __getitem__(self, key):
-                    raise AssertionError(f"Unexpected access to mapping value for {key}")
-
-            create_groups = {
+            create_slices = {
                 "list": lambda: [catalog_slice, basket_slice],
                 "tuple": lambda: (catalog_slice, basket_slice),
-                "set": lambda: {catalog_slice, basket_slice},
-                "dictionary": lambda: {catalog_slice: ignored_value(), basket_slice: ignored_value()},
-                "keys_only_mapping": lambda: KeysOnlyMapping([catalog_slice, basket_slice]),
-                "generator": lambda: (slice_handle for slice_handle in [catalog_slice, basket_slice]),
-                "empty_generator": lambda: (slice_handle for slice_handle in []),
-            }[iterable_kind]
-            for use_fluent in (False, True):
-                groups = create_groups()
-                if use_fluent:
-                    resource = aspire_app.ExecutableResource(handle, client)
-                    assert resource.with_slices(groups) is resource
-                else:
-                    resource = aspire_app.ExecutableResource(handle, client, slices=groups)
-                assert resource.handle.to_json() == handle.to_json()
-                capability_id, args = calls.pop()
-                assert capability_id == "Aspire.Hosting/withSlices"
-                assert args["builder"] == handle.to_json()
-                expected = [] if iterable_kind == "empty_generator" else [
-                    catalog_slice.handle.to_json(),
-                    basket_slice.handle.to_json(),
-                ]
-                actual = args["slices"]
-                assert isinstance(actual, list), actual
-                assert (sorted(actual, key=lambda item: item["$handle"]) if iterable_kind == "set" else actual) == (
-                    sorted(expected, key=lambda item: item["$handle"]) if iterable_kind == "set" else expected
-                )
+            }[sequence_kind]
+            expected = [catalog_slice.handle.to_json(), basket_slice.handle.to_json()]
 
-            for groups in (
+            resource = aspire_app.ExecutableResource(handle, client)
+            assert resource.with_slices(create_slices()) is resource
+            capability_id, args = calls.pop()
+            assert capability_id == "Aspire.Hosting/withSlices"
+            assert args["builder"] == handle.to_json()
+            assert args["slices"] == expected
+
+            aspire_app.ExecutableResource(handle, client, slices=create_slices())
+            capability_id, args = calls.pop()
+            assert capability_id == "Aspire.Hosting/withSlices"
+            assert args["slices"] == expected
+
+            assert resource.exclude_from_slices() is resource
+            capability_id, args = calls.pop()
+            assert capability_id == "Aspire.Hosting/excludeFromSlices"
+            assert args == {"builder": handle.to_json()}
+
+            aspire_app.ExecutableResource(handle, client, exclude_from_slices=True)
+            capability_id, args = calls.pop()
+            assert capability_id == "Aspire.Hosting/excludeFromSlices"
+            assert calls == []
+
+            # Collection parameters accept only Sequence values, so one-shot iterators, sets, strings, and
+            # scalars fail before any capability call is sent.
+            for slices in (
+                (slice_handle for slice_handle in [catalog_slice, basket_slice]),
+                {catalog_slice, basket_slice},
                 "catalog",
-                [catalog_slice, 42],
                 42,
-                (slice_handle for slice_handle in [catalog_slice, 42]),
-                {catalog_slice: 1, 42: 2},
+                [catalog_slice, 42],
             ):
                 try:
-                    aspire_app.ExecutableResource(handle, client, slices=groups)
-                    raise AssertionError("Invalid slices was accepted")
+                    aspire_app.ExecutableResource(handle, client, slices=slices)
+                    raise AssertionError(f"Invalid slices were accepted: {slices!r}")
                 except TypeError as error:
                     message = str(error)
                     assert "Invalid type for option 'slices'" in message, message
                 assert calls == []
 
-            callback = lambda context: None
-            aspire_app.ExecutableResource(handle, client, pipeline_step_factory=("build", callback))
-            capability_id, args = calls.pop()
-            assert capability_id == "Aspire.Hosting/withPipelineStepFactory"
-            assert args["stepName"] == "build" and "callback" in args
-
-            aspire_app.ExecutableResource(handle, client, pipeline_step_factory={
-                "step_name": "deploy",
-                "callback": callback,
-                "depends_on": (name for name in ["build"]),
-                "tags": {"release"},
-            })
-            capability_id, args = calls.pop()
-            assert capability_id == "Aspire.Hosting/withPipelineStepFactory"
-            assert args["stepName"] == "deploy" and "callback" in args
-            assert args["dependsOn"] == ["build"]
-            assert args["tags"] == ["release"]
-
-            aspire_app.ExecutableResource(handle, client, pipeline_step_factory={
-                "step_name": "publish",
-                "callback": callback,
-                "depends_on": {"build": ignored_value(), "deploy": ignored_value()},
-                "tags": {"release": ignored_value()},
-                "unused": ignored_value(),
-            })
-            capability_id, args = calls.pop()
-            assert capability_id == "Aspire.Hosting/withPipelineStepFactory"
-            assert args["stepName"] == "publish" and "callback" in args
-            assert args["dependsOn"] == ["build", "deploy"]
-            assert args["tags"] == ["release"]
-
-            aspire_app.ExecutableResource(handle, client, env_vars={"MODE": "production", "REGION": "west"})
-            capability_id, args = calls.pop()
-            assert capability_id == "Aspire.Hosting.CodeGeneration.Python.Tests/withEnvironmentVariables"
-            assert args["variables"] == {"MODE": "production", "REGION": "west"}
-            assert calls == []
-
-            resource.with_env_vars({"MODE": "production", "REGION": "west"})
-            capability_id, args = calls.pop()
-            assert capability_id == "Aspire.Hosting.CodeGeneration.Python.Tests/withEnvironmentVariables"
-            assert args["variables"] == {"MODE": "production", "REGION": "west"}
-
-            resource.with_pipeline_step_factory(
-                "deploy", callback, depends_on=(name for name in ["build"]), tags={"release"}
-            )
-            capability_id, args = calls.pop()
-            assert capability_id == "Aspire.Hosting/withPipelineStepFactory"
-            assert args["stepName"] == "deploy" and args["callback"] in client._callback_registry
-            assert args["dependsOn"] == ["build"] and args["tags"] == ["release"]
-            assert set(args) == {"builder", "stepName", "callback", "dependsOn", "tags"}
-
-            resource.with_pipeline_step_factory("deploy", callback, depends_on=None, tags=None)
-            capability_id, args = calls.pop()
-            assert capability_id == "Aspire.Hosting/withPipelineStepFactory"
-            assert set(args) == {"builder", "stepName", "callback"}
-
-            resource.with_parent_relationship(resource)
-            capability_id, args = calls.pop()
-            assert capability_id == "Aspire.Hosting/withBuilderParentRelationship"
-            assert args["parent"] == handle.to_json()
-
-            resource.with_slices([catalog_slice])
-            capability_id, args = calls.pop()
-            assert capability_id == "Aspire.Hosting/withSlices"
-            assert args["slices"] == [catalog_slice.handle.to_json()]
-            try:
-                resource.with_slices(42)
-                raise AssertionError("A scalar was converted to a collection")
-            except TypeError:
-                pass
-            assert calls == []
-
-            assert aspire_app._normalize_argument(
-                (name for name in ["catalog", "basket"]), typing.Iterable[str] | None
-            ) == ["catalog", "basket"]
-            assert aspire_app._normalize_argument(
-                KeysOnlyMapping(["catalog", "basket"]), typing.Iterable[str] | None
-            ) == ["catalog", "basket"]
-            assert aspire_app._normalize_argument(
-                {"catalog": (name for name in ["api", "cache"])}, typing.Mapping[str, typing.Iterable[str]] | None
-            ) == {"catalog": ["api", "cache"]}
-            assert aspire_app._normalize_argument(None, typing.Iterable[str] | None) is None
-            assert aspire_app._validate_type({"catalog": ["api", "cache"]}, typing.Mapping[str, typing.Iterable[str]])
-            assert aspire_app._validate_type({"catalog": ["api"]}, typing.Mapping[str, typing.Iterable[str]] | None)
-            assert not aspire_app._validate_type({"catalog": ["api", 42]}, typing.Mapping[str, typing.Iterable[str]])
-            assert client._marshal_transport_value(
-                aspire_app._normalize_constructor_value({"mode": "production"})
-            ) == {"mode": "production"}
+            # Fluent methods check only the collection shape before sending the request.
+            for slices in (
+                (slice_handle for slice_handle in [catalog_slice, basket_slice]),
+                {catalog_slice, basket_slice},
+                42,
+            ):
+                try:
+                    resource.with_slices(slices)
+                    raise AssertionError(f"Invalid slices were accepted: {slices!r}")
+                except TypeError:
+                    pass
+                assert calls == []
             """);
     }
 

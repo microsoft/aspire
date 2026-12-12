@@ -7358,42 +7358,6 @@ class SliceHandle:
         )
         return typing.cast(str, result)
 
-    @_cached_property
-    def id(self) -> str:
-        """Gets the stable identifier for the slice."""
-        result = self._client.invoke_capability(
-            'Aspire.Hosting.ApplicationModel/SliceHandle.id',
-            {'context': self._handle}
-        )
-        return typing.cast(str, result)
-
-    @_uncached_property
-    def display_name(self) -> str | None:
-        """Gets the display name."""
-        result = self._client.invoke_capability(
-            'Aspire.Hosting.ApplicationModel/SliceHandle.displayName',
-            {'context': self._handle}
-        )
-        return typing.cast(str | None, result)
-
-    @_uncached_property
-    def description(self) -> str | None:
-        """Gets the description."""
-        result = self._client.invoke_capability(
-            'Aspire.Hosting.ApplicationModel/SliceHandle.description',
-            {'context': self._handle}
-        )
-        return typing.cast(str | None, result)
-
-    @_uncached_property
-    def tags(self) -> typing.Iterable[str]:
-        """Gets the tags associated with the slice."""
-        result = self._client.invoke_capability(
-            'Aspire.Hosting.ApplicationModel/SliceHandle.tags',
-            {'context': self._handle}
-        )
-        return typing.cast(typing.Iterable[str], result)
-
     def with_display_name(self, display_name: str) -> SliceHandle:
         """Sets the display name."""
         rpc_args: dict[str, typing.Any] = {'context': self._handle}
@@ -7410,16 +7374,6 @@ class SliceHandle:
         rpc_args['description'] = description
         result = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/SliceHandle.withDescription',
-            rpc_args,
-        )
-        return typing.cast(SliceHandle, result)
-
-    def with_tags(self, tags: typing.Iterable[str]) -> SliceHandle:
-        """Sets the tags associated with the slice."""
-        rpc_args: dict[str, typing.Any] = {'context': self._handle}
-        rpc_args['tags'] = _normalize_argument(tags, typing.Iterable[str])
-        result = self._client.invoke_capability(
-            'Aspire.Hosting.ApplicationModel/SliceHandle.withTags',
             rpc_args,
         )
         return typing.cast(SliceHandle, result)
@@ -8030,8 +7984,12 @@ class AbstractResource(abc.ABC):
         """Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order."""
 
     @abc.abstractmethod
-    def with_slices(self, slices: typing.Iterable[SliceHandle]) -> typing.Self:
+    def with_slices(self, slices: typing.Sequence[SliceHandle]) -> typing.Self:
         """Adds a resource to one or more declared slices."""
+
+    @abc.abstractmethod
+    def exclude_from_slices(self) -> typing.Self:
+        """Keeps a resource's normal startup behavior when a slice is selected."""
 
     @abc.abstractmethod
     def with_terminal(self, *, configure: typing.Callable[[TerminalOptions], None] | None = None) -> typing.Self:
@@ -8454,7 +8412,8 @@ class _BaseResourceKwargs(typing.TypedDict, total=False):
     trait: tuple[str, str]
     tags: typing.Sequence[str]
     display_order: int
-    slices: typing.Iterable[SliceHandle]
+    slices: typing.Sequence[SliceHandle]
+    exclude_from_slices: typing.Literal[True]
     terminal: typing.Callable[[TerminalOptions], None] | typing.Literal[True]
     testing: typing.Callable[[ResourceTestingContext], None] | typing.Literal[True]
     testing_timeout: float
@@ -8869,12 +8828,22 @@ class _BaseResource(AbstractResource):
         self._handle = self._wrap_builder(result)
         return self
 
-    def with_slices(self, slices: typing.Iterable[SliceHandle]) -> typing.Self:
+    def with_slices(self, slices: typing.Sequence[SliceHandle]) -> typing.Self:
         """Adds a resource to one or more declared slices."""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['slices'] = _normalize_argument(slices, typing.Iterable[SliceHandle])
+        rpc_args['slices'] = _normalize_argument(slices, typing.Sequence[SliceHandle], 'slices')
         result = self._client.invoke_capability(
             'Aspire.Hosting/withSlices',
+            rpc_args,
+        )
+        self._handle = self._wrap_builder(result)
+        return self
+
+    def exclude_from_slices(self) -> typing.Self:
+        """Keeps a resource's normal startup behavior when a slice is selected."""
+        rpc_args: dict[str, typing.Any] = {'builder': self._handle}
+        result = self._client.invoke_capability(
+            'Aspire.Hosting/excludeFromSlices',
             rpc_args,
         )
         self._handle = self._wrap_builder(result)
@@ -9493,13 +9462,18 @@ class _BaseResource(AbstractResource):
             else:
                 raise TypeError("Invalid type for option 'display_order'. Expected: int")
         if (_slices := kwargs.pop("slices", None)) is not None:
-            _slices_variation = _select_constructor_option(_slices, (typing.Iterable[SliceHandle],))
-            if _slices_variation == 0:
+            if _validate_type(_slices, typing.Sequence[SliceHandle]):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["slices"] = _normalize_constructor_argument(typing.cast(typing.Iterable[SliceHandle], _slices), typing.Iterable[SliceHandle], "Invalid type for option 'slices'. Expected: Iterable[SliceHandle]")
+                rpc_args["slices"] = _normalize_argument(typing.cast(typing.Sequence[SliceHandle], _slices), typing.Sequence[SliceHandle], 'slices')
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withSlices', rpc_args))
             else:
-                raise TypeError("Invalid type for option 'slices'. Expected: Iterable[SliceHandle]")
+                raise TypeError("Invalid type for option 'slices'. Expected: Sequence[SliceHandle]")
+        if _exclude_from_slices := kwargs.pop("exclude_from_slices", None):
+            if _exclude_from_slices is True:
+                rpc_args: dict[str, typing.Any] = {"builder": handle}
+                handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/excludeFromSlices', rpc_args))
+            else:
+                raise TypeError("Invalid type for option 'exclude_from_slices'. Expected: Literal[True]")
         if (_terminal := kwargs.pop("terminal", None)) is not None and _terminal is not False:
             if _validate_type(_terminal, typing.Callable[[TerminalOptions], None]):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}

@@ -3287,6 +3287,15 @@ impl CSharpAppResource {
         Ok(CSharpAppResource::new(handle, self.client.clone()))
     }
 
+    /// Keeps a resource's normal startup behavior when a slice is selected.
+    pub fn exclude_from_slices(&self) -> Result<CSharpAppResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/excludeFromSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(CSharpAppResource::new(handle, self.client.clone()))
+    }
+
     /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
     pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<CSharpAppResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -4875,6 +4884,15 @@ impl ContainerRegistryResource {
         Ok(ContainerRegistryResource::new(handle, self.client.clone()))
     }
 
+    /// Keeps a resource's normal startup behavior when a slice is selected.
+    pub fn exclude_from_slices(&self) -> Result<ContainerRegistryResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/excludeFromSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ContainerRegistryResource::new(handle, self.client.clone()))
+    }
+
     /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
     pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<ContainerRegistryResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -6392,6 +6410,15 @@ impl ContainerResource {
         let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
         args.insert("slices".to_string(), Value::Array(handles));
         let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ContainerResource::new(handle, self.client.clone()))
+    }
+
+    /// Keeps a resource's normal startup behavior when a slice is selected.
+    pub fn exclude_from_slices(&self) -> Result<ContainerResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/excludeFromSlices", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(ContainerResource::new(handle, self.client.clone()))
     }
@@ -8430,6 +8457,15 @@ impl DotnetToolResource {
         Ok(DotnetToolResource::new(handle, self.client.clone()))
     }
 
+    /// Keeps a resource's normal startup behavior when a slice is selected.
+    pub fn exclude_from_slices(&self) -> Result<DotnetToolResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/excludeFromSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(DotnetToolResource::new(handle, self.client.clone()))
+    }
+
     /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
     pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<DotnetToolResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -10450,6 +10486,15 @@ impl ExecutableResource {
         Ok(ExecutableResource::new(handle, self.client.clone()))
     }
 
+    /// Keeps a resource's normal startup behavior when a slice is selected.
+    pub fn exclude_from_slices(&self) -> Result<ExecutableResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/excludeFromSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ExecutableResource::new(handle, self.client.clone()))
+    }
+
     /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
     pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<ExecutableResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -11368,6 +11413,15 @@ impl ExternalServiceResource {
         let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
         args.insert("slices".to_string(), Value::Array(handles));
         let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ExternalServiceResource::new(handle, self.client.clone()))
+    }
+
+    /// Keeps a resource's normal startup behavior when a slice is selected.
+    pub fn exclude_from_slices(&self) -> Result<ExternalServiceResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/excludeFromSlices", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(ExternalServiceResource::new(handle, self.client.clone()))
     }
@@ -15112,6 +15166,15 @@ impl ParameterResource {
         Ok(ParameterResource::new(handle, self.client.clone()))
     }
 
+    /// Keeps a resource's normal startup behavior when a slice is selected.
+    pub fn exclude_from_slices(&self) -> Result<ParameterResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/excludeFromSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ParameterResource::new(handle, self.client.clone()))
+    }
+
     /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
     pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<ParameterResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -16954,6 +17017,15 @@ impl ProjectResource {
         Ok(ProjectResource::new(handle, self.client.clone()))
     }
 
+    /// Keeps a resource's normal startup behavior when a slice is selected.
+    pub fn exclude_from_slices(&self) -> Result<ProjectResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/excludeFromSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(ProjectResource::new(handle, self.client.clone()))
+    }
+
     /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
     pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<ProjectResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -18240,38 +18312,6 @@ impl SliceHandle {
         Ok(serde_json::from_value(result)?)
     }
 
-    /// Gets the stable identifier for the slice.
-    pub fn id(&self) -> Result<String, Box<dyn std::error::Error>> {
-        let mut args: HashMap<String, Value> = HashMap::new();
-        args.insert("context".to_string(), self.handle.to_json());
-        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/SliceHandle.id", args)?;
-        Ok(serde_json::from_value(result)?)
-    }
-
-    /// Gets the display name.
-    pub fn display_name(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
-        let mut args: HashMap<String, Value> = HashMap::new();
-        args.insert("context".to_string(), self.handle.to_json());
-        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/SliceHandle.displayName", args)?;
-        Ok(serde_json::from_value(result)?)
-    }
-
-    /// Gets the description.
-    pub fn description(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
-        let mut args: HashMap<String, Value> = HashMap::new();
-        args.insert("context".to_string(), self.handle.to_json());
-        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/SliceHandle.description", args)?;
-        Ok(serde_json::from_value(result)?)
-    }
-
-    /// Gets the tags associated with the slice.
-    pub fn tags(&self) -> Result<Vec<String>, Box<dyn std::error::Error>> {
-        let mut args: HashMap<String, Value> = HashMap::new();
-        args.insert("context".to_string(), self.handle.to_json());
-        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/SliceHandle.tags", args)?;
-        Ok(serde_json::from_value(result)?)
-    }
-
     /// Sets the display name.
     pub fn with_display_name(&self, display_name: &str) -> Result<SliceHandle, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -18288,16 +18328,6 @@ impl SliceHandle {
         args.insert("context".to_string(), self.handle.to_json());
         args.insert("description".to_string(), serde_json::to_value(&description).unwrap_or(Value::Null));
         let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/SliceHandle.withDescription", args)?;
-        let handle: Handle = serde_json::from_value(result)?;
-        Ok(SliceHandle::new(handle, self.client.clone()))
-    }
-
-    /// Sets the tags associated with the slice.
-    pub fn with_tags(&self, tags: Vec<String>) -> Result<SliceHandle, Box<dyn std::error::Error>> {
-        let mut args: HashMap<String, Value> = HashMap::new();
-        args.insert("context".to_string(), self.handle.to_json());
-        args.insert("tags".to_string(), serde_json::to_value(&tags).unwrap_or(Value::Null));
-        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/SliceHandle.withTags", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(SliceHandle::new(handle, self.client.clone()))
     }
@@ -19550,6 +19580,15 @@ impl TestDatabaseResource {
         let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
         args.insert("slices".to_string(), Value::Array(handles));
         let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(TestDatabaseResource::new(handle, self.client.clone()))
+    }
+
+    /// Keeps a resource's normal startup behavior when a slice is selected.
+    pub fn exclude_from_slices(&self) -> Result<TestDatabaseResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/excludeFromSlices", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(TestDatabaseResource::new(handle, self.client.clone()))
     }
@@ -21277,6 +21316,15 @@ impl TestRedisResource {
         let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
         args.insert("slices".to_string(), Value::Array(handles));
         let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(TestRedisResource::new(handle, self.client.clone()))
+    }
+
+    /// Keeps a resource's normal startup behavior when a slice is selected.
+    pub fn exclude_from_slices(&self) -> Result<TestRedisResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/excludeFromSlices", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(TestRedisResource::new(handle, self.client.clone()))
     }
@@ -23224,6 +23272,15 @@ impl TestVaultResource {
         let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
         args.insert("slices".to_string(), Value::Array(handles));
         let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(TestVaultResource::new(handle, self.client.clone()))
+    }
+
+    /// Keeps a resource's normal startup behavior when a slice is selected.
+    pub fn exclude_from_slices(&self) -> Result<TestVaultResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/excludeFromSlices", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(TestVaultResource::new(handle, self.client.clone()))
     }

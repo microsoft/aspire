@@ -507,17 +507,16 @@ public class AtsCapabilityScannerTests
     }
 
     [Fact]
-    public void ScanAssembly_SliceHandle_ExportsReadOnlyProperties()
+    public void ScanAssembly_SliceHandle_ExportsNameAndMetadataMethods()
     {
         var result = AtsCapabilityScanner.ScanAssembly(typeof(DistributedApplication).Assembly);
         const string sliceHandleTypeId = "Aspire.Hosting/Aspire.Hosting.ApplicationModel.SliceHandle";
-        var properties = result.Capabilities
-            .Where(c => c.TargetTypeId == sliceHandleTypeId &&
-                c.CapabilityKind is AtsCapabilityKind.PropertyGetter or AtsCapabilityKind.PropertySetter)
-            .Select(c => c.MethodName)
+        var members = result.Capabilities
+            .Where(c => c.TargetTypeId == sliceHandleTypeId)
+            .Select(c => $"{c.CapabilityKind}:{c.MethodName}")
             .Order(StringComparer.Ordinal);
 
-        Assert.Equal(["description", "displayName", "id", "name", "tags"], properties);
+        Assert.Equal(["InstanceMethod:withDescription", "InstanceMethod:withDisplayName", "PropertyGetter:name"], members);
     }
 
     [Fact]
