@@ -343,7 +343,7 @@ public class AtsPythonCodeGeneratorTests
             """,
             aspirePy);
         Assert.Contains(
-            "def with_nullable_unions(client: AspireClient, optional_union: int | None | str = None, nullable_union: int | None | str = typing.cast(int | None | str, _ASPIRE_UNSET), nullable_items: typing.Iterable[int | None] | None = None)",
+            "def with_nullable_unions(client: AspireClient, optional_union: int | None | str = None, nullable_union: int | None | str = typing.cast(int | None | str, _ASPIRE_UNSET), nullable_items: typing.Sequence[int | None] | None = None)",
             aspirePy);
         Assert.Contains(
             """
@@ -578,27 +578,24 @@ public class AtsPythonCodeGeneratorTests
     [Theory]
     [InlineData("list")]
     [InlineData("tuple")]
-    [InlineData("generator")]
-    [InlineData("set")]
-    [InlineData("mapping_as_iterable")]
+    [InlineData("range")]
+    [InlineData("rejects_non_sequences")]
     [InlineData("readonly_mapping")]
-    [InlineData("optional_iterable")]
+    [InlineData("optional_sequence")]
     [InlineData("constructor_options")]
     [InlineData("defaultdict_options")]
-    [InlineData("iterable_union")]
+    [InlineData("sequence_union")]
     [InlineData("mapping_union")]
-    [InlineData("mapping_union_preserves_iterator")]
     [InlineData("typed_dict_union")]
     [InlineData("typed_dict_union_validates_fields")]
     [InlineData("any_union")]
-    [InlineData("callable_iterable")]
-    [InlineData("constructor_callable_iterable")]
+    [InlineData("callable_iterator")]
+    [InlineData("constructor_callable_iterator")]
     [InlineData("callback_union_preserves_iterator")]
     [InlineData("standalone_export")]
     [InlineData("property_setter")]
     [InlineData("binary_values")]
-    [InlineData("iterator_valued_mapping_union")]
-    [InlineData("nested_iterator_union")]
+    [InlineData("nested_sequence_union")]
     [InlineData("mutable_collection_round_trip")]
     [RequiresTools(["python3"])]
     [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
@@ -608,27 +605,24 @@ public class AtsPythonCodeGeneratorTests
     [Theory]
     [InlineData("list")]
     [InlineData("tuple")]
-    [InlineData("generator")]
-    [InlineData("set")]
-    [InlineData("mapping_as_iterable")]
+    [InlineData("range")]
+    [InlineData("rejects_non_sequences")]
     [InlineData("readonly_mapping")]
-    [InlineData("optional_iterable")]
+    [InlineData("optional_sequence")]
     [InlineData("constructor_options")]
     [InlineData("defaultdict_options")]
-    [InlineData("iterable_union")]
+    [InlineData("sequence_union")]
     [InlineData("mapping_union")]
-    [InlineData("mapping_union_preserves_iterator")]
     [InlineData("typed_dict_union")]
     [InlineData("typed_dict_union_validates_fields")]
     [InlineData("any_union")]
-    [InlineData("callable_iterable")]
-    [InlineData("constructor_callable_iterable")]
+    [InlineData("callable_iterator")]
+    [InlineData("constructor_callable_iterator")]
     [InlineData("callback_union_preserves_iterator")]
     [InlineData("standalone_export")]
     [InlineData("property_setter")]
     [InlineData("binary_values")]
-    [InlineData("iterator_valued_mapping_union")]
-    [InlineData("nested_iterator_union")]
+    [InlineData("nested_sequence_union")]
     [InlineData("mutable_collection_round_trip")]
     [RequiresTools(["python"])]
     [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
@@ -710,7 +704,31 @@ public class AtsPythonCodeGeneratorTests
                 def __call__(self, context):
                     return list(self)
 
-            if scenario == "defaultdict_options":
+            def assert_type_error(action, message):
+                try:
+                    action()
+                except TypeError as error:
+                    assert str(error) == message, str(error)
+                else:
+                    raise AssertionError(f"Expected TypeError: {message}")
+
+            def sequence_error(name, kind):
+                return f"'{name}' expects a sequence such as a list or tuple, not {kind}"
+
+            if scenario == "rejects_non_sequences":
+                generator = (item for item in items)
+                for value, kind in (
+                    (generator, "a generator"),
+                    (iter(items), "a list_iterator"),
+                    (set(items), "a set"),
+                    (options, "a dict"),
+                    ("build", "a str"),
+                    (CallableIterator(), "a CallableIterator"),
+                ):
+                    assert_type_error(lambda: resource.with_args(value), sequence_error("args", kind))
+                assert next(generator) == items[0]
+                assert calls == [], calls
+            elif scenario == "defaultdict_options":
                 hidden_options = defaultdict(int)
                 aspire_app.ExecutableResource(handle, client, hidden_on_completion=hidden_options)
                 assert calls == [("Aspire.Hosting/withHiddenOnCompletion", {
@@ -719,8 +737,10 @@ public class AtsPythonCodeGeneratorTests
                     "exitCodes": None,
                 })], calls
                 assert not hidden_options, hidden_options
-            elif scenario == "iterable_union":
-                assert resource.with_iterable_union((item for item in items)) is resource
+            elif scenario == "sequence_union":
+                assert resource.with_iterable_union(tuple(items)) is resource
+                assert_type_error(
+                    lambda: resource.with_iterable_union(item for item in items), sequence_error("items", "a generator"))
                 assert calls == [("Tests/withIterableUnion", {
                     "builder": handle.to_json(),
                     "items": items,
@@ -729,30 +749,23 @@ public class AtsPythonCodeGeneratorTests
                 resource.with_mapping_union(options)
                 resource.with_reversed_mapping_union(MappingProxyType(options))
                 resource.with_mapping_union({"build": 1})
+                resource.with_mapping_union(tuple(items))
+                assert_type_error(
+                    lambda: resource.with_mapping_union(iter(items)),
+                    "'items' expects a sequence such as a list or tuple or a mapping such as a dict, not a list_iterator")
                 assert calls == [
                     ("Tests/withMappingUnion", {"builder": handle.to_json(), "items": options}),
                     ("Tests/withReversedMappingUnion", {"builder": handle.to_json(), "items": options}),
-                    ("Tests/withMappingUnion", {"builder": handle.to_json(), "items": ["build"]}),
+                    ("Tests/withMappingUnion", {"builder": handle.to_json(), "items": {"build": 1}}),
+                    ("Tests/withMappingUnion", {"builder": handle.to_json(), "items": items}),
                 ], calls
-            elif scenario == "mapping_union_preserves_iterator":
-                iterator = iter(items)
-                resource.with_mapping_union({"catalog": iterator})
-                resource.with_args(iterator)
-                constructor_iterator = iter(items)
-                aspire_app.ExecutableResource(handle, client, mapping_union={"catalog": constructor_iterator})
-                resource.with_args(constructor_iterator)
-                assert calls == [
-                    ("Tests/withMappingUnion", {"builder": handle.to_json(), "items": ["catalog"]}),
-                    ("Aspire.Hosting/withArgs", {"builder": handle.to_json(), "args": items}),
-                    ("Tests/withMappingUnion", {"builder": handle.to_json(), "items": ["catalog"]}),
-                    ("Aspire.Hosting/withArgs", {"builder": handle.to_json(), "args": items}),
-                ], calls
-                union = typing.Iterable[int] | typing.Mapping[str, typing.Iterable[str]]
-                assert aspire_app._normalize_argument({"catalog": iter(items)}, union) == {"catalog": items}
             elif scenario == "typed_dict_union":
                 config = {"name": "build"}
-                resource.with_typed_dict_union(config)
-                resource.with_typed_dict_union((item for item in items))
+                resource.with_typed_dict_union(MappingProxyType(config))
+                resource.with_typed_dict_union(tuple(items))
+                assert_type_error(
+                    lambda: resource.with_typed_dict_union(item for item in items),
+                    "'items' expects a sequence such as a list or tuple or a mapping matching TestConfigDto, not a generator")
                 assert calls == [
                     ("Tests/withTypedDictUnion", {"builder": handle.to_json(), "items": config}),
                     ("Tests/withTypedDictUnion", {"builder": handle.to_json(), "items": items}),
@@ -760,42 +773,46 @@ public class AtsPythonCodeGeneratorTests
             elif scenario == "typed_dict_union_validates_fields":
                 class Config(typing.TypedDict):
                     name: str
-                    aliases: typing.NotRequired[typing.Iterable[str]]
+                    aliases: typing.NotRequired[typing.Sequence[str]]
 
-                union = typing.Iterable[str] | Config
-                assert aspire_app._normalize_argument({"name": "build"}, union) == {"name": "build"}
-                assert aspire_app._normalize_argument({"aliases": ["build"]}, union) == ["aliases"]
-                assert aspire_app._normalize_argument({"name": "build", "aliases": [1]}, union) == ["name", "aliases"]
-                resource.with_typed_dict_union({"name": 7})
-                assert calls == [("Tests/withTypedDictUnion", {
-                    "builder": handle.to_json(), "items": ["name"],
-                })], calls
+                union = typing.Sequence[str] | Config
+                error = "'items' expects a sequence such as a list or tuple or a mapping matching Config, not a dict"
+                assert aspire_app._normalize_argument({"name": "build"}, union, "items") == {"name": "build"}
+                assert aspire_app._normalize_argument({"name": "build", "aliases": ("a",)}, union, "items") == {
+                    "name": "build", "aliases": ["a"],
+                }
+                assert_type_error(lambda: aspire_app._normalize_argument({"aliases": ["build"]}, union, "items"), error)
+                assert_type_error(
+                    lambda: aspire_app._normalize_argument({"name": "build", "aliases": [1]}, union, "items"), error)
+                assert_type_error(
+                    lambda: resource.with_typed_dict_union({"name": 7}),
+                    "'items' expects a sequence such as a list or tuple or a mapping matching TestConfigDto, not a dict")
+                assert calls == [], calls
             elif scenario == "any_union":
-                mixed_items = ["build", 1, {"restore": None}]
-                resource.with_any_union((item for item in mixed_items))
-                assert calls == [("Tests/withAnyUnion", {
-                    "builder": handle.to_json(),
-                    "items": mixed_items,
-                })], calls
-            elif scenario == "callable_iterable":
-                resource.with_args(CallableIterator())
-                resource.with_iterable_union(CallableIterator())
+                mixed_items = ["build", 1, {"restore": (None,)}]
+                resource.with_any_union(tuple(mixed_items))
+                resource.with_any_union(1)
+                assert_type_error(
+                    lambda: resource.with_any_union(item for item in mixed_items), sequence_error("items", "a generator"))
+                assert_type_error(lambda: resource.with_any_union([{1, 2}]), sequence_error("items", "a set"))
                 assert calls == [
-                    ("Aspire.Hosting/withArgs", {"builder": handle.to_json(), "args": items}),
-                    ("Tests/withIterableUnion", {"builder": handle.to_json(), "items": items}),
+                    ("Tests/withAnyUnion", {"builder": handle.to_json(), "items": ["build", 1, {"restore": [None]}]}),
+                    ("Tests/withAnyUnion", {"builder": handle.to_json(), "items": 1}),
                 ], calls
+            elif scenario == "callable_iterator":
+                assert_type_error(lambda: resource.with_args(CallableIterator()), sequence_error("args", "a CallableIterator"))
+                assert_type_error(
+                    lambda: resource.with_iterable_union(CallableIterator()), sequence_error("items", "a CallableIterator"))
                 callback = CallableIterator()
                 resource.with_callable_union(callback)
-                capability, args = calls[-1]
+                [(capability, args)] = calls
                 assert capability == "Tests/withCallableUnion", calls
                 assert args["items"].startswith("callback_"), args
                 assert next(callback) == items[0]
-            elif scenario == "constructor_callable_iterable":
+            elif scenario == "constructor_callable_iterator":
                 aspire_app.ExecutableResource(
-                    handle, client, args=CallableIterator(), args_callback=CallableIterator(),
-                    pipeline_step_factory={
-                        "step_name": "deploy", "callback": CallableIterator(), "depends_on": CallableIterator(),
-                    },
+                    handle, client, args=tuple(items), args_callback=CallableIterator(),
+                    pipeline_step_factory={"step_name": "deploy", "callback": CallableIterator(), "depends_on": items},
                 )
                 [(capability, args), (callback_capability, callback_args), (step_capability, step_args)] = calls
                 assert (capability, args) == ("Aspire.Hosting/withArgs", {
@@ -807,22 +824,17 @@ public class AtsPythonCodeGeneratorTests
                 for callback_id in (callback_args["callback"], step_args["callback"]):
                     assert client._callback_registry[callback_id]({"p0": None}, client) == items
                 rejected = CallableIterator()
-                try:
-                    aspire_app.ExecutableResource(handle, client, pipeline_step_factory={
-                        "step_name": "deploy", "callback": CallableIterator(), "depends_on": rejected, "tags": 1,
-                    })
-                except TypeError:
-                    pass
-                else:
-                    raise AssertionError("Expected an invalid constructor option to be rejected")
+                assert_type_error(
+                    lambda: aspire_app.ExecutableResource(handle, client, pipeline_step_factory={
+                        "step_name": "deploy", "callback": CallableIterator(), "depends_on": rejected,
+                    }),
+                    "Invalid type for option 'pipeline_step_factory'. "
+                    "Expected: (str, Callable[[PipelineStepContext], None]) or PipelineStepFactoryParameters")
                 assert list(rejected) == items
-                for invalid_args in (["build", 42], (item for item in ["build", 42])):
-                    try:
-                        aspire_app.ExecutableResource(handle, client, args=invalid_args)
-                    except TypeError as error:
-                        assert str(error) == "Invalid type for option 'args'. Expected: Iterable[str]", str(error)
-                    else:
-                        raise AssertionError("Expected invalid args to be rejected")
+                for invalid_args in (["build", 42], (item for item in items), CallableIterator()):
+                    assert_type_error(
+                        lambda: aspire_app.ExecutableResource(handle, client, args=invalid_args),
+                        "Invalid type for option 'args'. Expected: Sequence[str]")
                 assert len(calls) == 3, calls
             elif scenario == "callback_union_preserves_iterator":
                 callback = CallableIterator()
@@ -835,13 +847,20 @@ public class AtsPythonCodeGeneratorTests
                     assert client._callback_registry[args["items"]]({"p0": None}, client) == items
             elif scenario == "standalone_export":
                 aspire_app.send_collection(client)
-                aspire_app.send_collection(client, (item for item in items))
+                aspire_app.send_collection(client, tuple(items))
+                assert_type_error(
+                    lambda: aspire_app.send_collection(client, (item for item in items)), sequence_error("items", "a generator"))
                 assert calls == [
                     ("Tests/sendCollection", {}),
                     ("Tests/sendCollection", {"items": items}),
                 ], calls
             elif scenario == "property_setter":
-                resource.collection = (item for item in items)
+                resource.collection = tuple(items)
+
+                def assign_generator():
+                    resource.collection = (item for item in items)
+
+                assert_type_error(assign_generator, sequence_error("value", "a generator"))
                 assert calls == [("Tests/setCollection", {
                     "context": handle.to_json(),
                     "value": items,
@@ -851,24 +870,26 @@ public class AtsPythonCodeGeneratorTests
                 resource.with_collection_or_callback(b"ab")
                 assert calls == [
                     ("Tests/withAnyUnion", {"builder": handle.to_json(), "items": ["YQ==", "Yg=="]}),
-                    ("Tests/withCollectionOrCallback", {"builder": handle.to_json(), "items": [97, 98]}),
+                    ("Tests/withCollectionOrCallback", {"builder": handle.to_json(), "items": "YWI="}),
                 ], calls
-                normalized = aspire_app._normalize_argument({"key": b"a"}, typing.Mapping[str, typing.Any])
+                normalized = aspire_app._normalize_argument({"key": b"a"}, typing.Mapping[str, typing.Any], "items")
                 assert json.dumps(normalized, cls=aspire_app._AspireJSONEncoder) == '{"key": "YQ=="}', normalized
-            elif scenario == "iterator_valued_mapping_union":
+            elif scenario == "nested_sequence_union":
                 for union in (
-                    typing.Iterable[str] | typing.Mapping[str, typing.Iterable[str]],
-                    typing.Mapping[str, typing.Iterable[str]] | typing.Iterable[str],
+                    typing.Sequence[str] | typing.Mapping[str, typing.Sequence[str]],
+                    typing.Mapping[str, typing.Sequence[str]] | typing.Sequence[str],
                 ):
-                    expected = {"catalog": items}
-                    assert aspire_app._normalize_argument({"catalog": items}, union) == expected
-                    assert aspire_app._normalize_argument({"catalog": iter(items)}, union) == expected
-                    assert aspire_app._normalize_argument({"catalog": iter([1])}, union) == ["catalog"]
-            elif scenario == "nested_iterator_union":
-                union = typing.Iterable[typing.Iterable[typing.Iterable[int]]] | typing.Iterable[typing.Iterable[int]]
-                assert aspire_app._normalize_argument([iter([1, 2])], union) == [[1, 2]]
-                assert aspire_app._normalize_argument(iter([iter([1, 2])]), union) == [[1, 2]]
-                assert aspire_app._normalize_argument([iter([iter([1, 2])])], union) == [[[1, 2]]]
+                    assert aspire_app._normalize_argument({"catalog": tuple(items)}, union, "items") == {"catalog": items}
+                    assert aspire_app._normalize_argument(tuple(items), union, "items") == items
+                    assert_type_error(
+                        lambda: aspire_app._normalize_argument({"catalog": iter(items)}, union, "items"),
+                        sequence_error("items", "a list_iterator"))
+                union = typing.Sequence[typing.Sequence[typing.Sequence[int]]] | typing.Sequence[typing.Sequence[int]]
+                assert aspire_app._normalize_argument([(1, 2)], union, "items") == [[1, 2]]
+                assert aspire_app._normalize_argument(([(1, 2)],), union, "items") == [[[1, 2]]]
+                assert_type_error(
+                    lambda: aspire_app._normalize_argument([iter([1, 2])], union, "items"),
+                    sequence_error("items", "a list_iterator"))
             elif scenario == "mutable_collection_round_trip":
                 context = aspire_app.TestMutableCollectionContext(handle, client)
                 counts_handle = aspire_app.Handle({"$handle": "counts", "$type": "Aspire.Hosting/Dict<String,Int32>"})
@@ -883,24 +904,27 @@ public class AtsPythonCodeGeneratorTests
             elif scenario == "readonly_mapping":
                 command_service = aspire_app.ResourceCommandService(handle, client)
                 command_service.execute_command("app", "restart", arguments=MappingProxyType(options))
+                assert_type_error(
+                    lambda: command_service.execute_command("app", "restart", arguments=list(options.items())),
+                    "'arguments' expects a mapping such as a dict, not a list")
                 assert calls == [("Aspire.Hosting/executeResourceCommand", {
                     "resourceCommandService": handle.to_json(),
                     "resource": "app",
                     "commandName": "restart",
                     "arguments": options,
                 })], calls
-            elif scenario in ("optional_iterable", "constructor_options"):
+            elif scenario in ("optional_sequence", "constructor_options"):
                 callback = CallableIterator()
-                if scenario == "optional_iterable":
+                if scenario == "optional_sequence":
                     assert resource.with_pipeline_step_factory(
-                        "deploy", callback, depends_on=(item for item in items), tags={"release"},
+                        "deploy", callback, depends_on=tuple(items), tags=("release",),
                     ) is resource
                 else:
                     resource = aspire_app.ExecutableResource(handle, client, pipeline_step_factory=MappingProxyType({
                         "step_name": "deploy",
                         "callback": callback,
-                        "depends_on": (item for item in items),
-                        "tags": MappingProxyType({"release": object()}),
+                        "depends_on": tuple(items),
+                        "tags": ("release",),
                     }))
                 [(capability, args)] = calls
                 assert capability == "Aspire.Hosting/withPipelineStepFactory", calls
@@ -913,17 +937,13 @@ public class AtsPythonCodeGeneratorTests
                 args = {
                     "list": lambda: items,
                     "tuple": lambda: tuple(items),
-                    "generator": lambda: (item for item in items),
-                    "set": lambda: set(items),
-                    "mapping_as_iterable": lambda: options,
+                    "range": lambda: range(2),
                 }[scenario]()
                 assert resource.with_args(args) is resource
                 [(capability, payload)] = calls
                 assert capability == "Aspire.Hosting/withArgs", calls
                 assert payload["builder"] == handle.to_json(), payload
-                actual = payload["args"]
-                assert isinstance(actual, list), payload
-                assert (sorted(actual) if scenario == "set" else actual) == items, payload
+                assert payload["args"] == ([0, 1] if scenario == "range" else items), payload
             """);
     }
 
@@ -1386,7 +1406,7 @@ public class AtsPythonCodeGeneratorTests
             Category = AtsTypeCategory.Handle
         };
 
-        var strings = IterableOf(AtsConstants.String);
+        var strings = SequenceOf(AtsConstants.String);
         var mapping = new AtsTypeRef
         {
             TypeId = "Tests/StringMapping",
@@ -1404,13 +1424,13 @@ public class AtsPythonCodeGeneratorTests
             Capabilities =
             [
                 .. context.Capabilities,
-                CollectionMethod("withIterableUnion", UnionOf(IterableOf(AtsConstants.Number), strings)),
+                CollectionMethod("withIterableUnion", UnionOf(SequenceOf(AtsConstants.Number), strings)),
                 CollectionMethod("withMappingUnion", UnionOf(strings, mapping)),
                 CollectionMethod("withReversedMappingUnion", UnionOf(mapping, strings)),
                 CollectionMethod("withTypedDictUnion", UnionOf(strings, dto)),
-                CollectionMethod("withAnyUnion", UnionOf(IterableOf(AtsConstants.Any), Primitive(AtsConstants.Number))),
+                CollectionMethod("withAnyUnion", UnionOf(SequenceOf(AtsConstants.Any), Primitive(AtsConstants.Number))),
                 CollectionMethod("withCallableUnion", UnionOf(callback, strings)),
-                CollectionMethod("withCollectionOrCallback", UnionOf(IterableOf(AtsConstants.Number), callback)),
+                CollectionMethod("withCollectionOrCallback", UnionOf(SequenceOf(AtsConstants.Number), callback)),
                 new AtsCapabilityInfo
                 {
                     CapabilityId = "Tests/sendCollection",
@@ -1487,9 +1507,9 @@ public class AtsPythonCodeGeneratorTests
             UnionTypes = types
         };
 
-        static AtsTypeRef IterableOf(string typeId) => new()
+        static AtsTypeRef SequenceOf(string typeId) => new()
         {
-            TypeId = $"Tests/IterableOf{typeId}",
+            TypeId = $"Tests/SequenceOf{typeId}",
             Category = AtsTypeCategory.Array,
             ElementType = Primitive(typeId)
         };
