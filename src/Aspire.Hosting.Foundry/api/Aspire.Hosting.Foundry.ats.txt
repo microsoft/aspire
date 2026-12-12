@@ -67,6 +67,7 @@ FoundryModels.Anthropic.ClaudeFable51: Aspire.Hosting.Foundry/Aspire.Hosting.Fou
 FoundryModels.Anthropic.ClaudeFable52: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"claude-fable-5-2","Version":"1","Format":"Anthropic"}
 FoundryModels.Anthropic.ClaudeFable52Fast: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"claude-fable-5-2-fast","Version":"1","Format":"Anthropic"}
 FoundryModels.Anthropic.ClaudeHaiku45: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"claude-haiku-4-5","Version":"2","Format":"Anthropic"}
+FoundryModels.Anthropic.ClaudeHaiku55: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"claude-haiku-5-5","Version":"2","Format":"Anthropic"}
 FoundryModels.Anthropic.ClaudeMythos5: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"claude-mythos-5","Version":"1","Format":"Anthropic"}
 FoundryModels.Anthropic.ClaudeMythos51: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"claude-mythos-5-1","Version":"1","Format":"Anthropic"}
 FoundryModels.Anthropic.ClaudeMythos52: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"claude-mythos-5-2","Version":"1","Format":"Anthropic"}
@@ -186,6 +187,7 @@ FoundryModels.Microsoft.AzureTranslatorTextTranslation: Aspire.Hosting.Foundry/A
 FoundryModels.Microsoft.MaiTranscribe1: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"MAI-Transcribe-1","Version":"2026-01-23","Format":"Microsoft"}
 FoundryModels.Microsoft.MaiTranscribe15: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"MAI-Transcribe-1.5","Version":"2026-06-02","Format":"Microsoft"}
 FoundryModels.Microsoft.MaiTranscribe2: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"MAI-Transcribe-2","Version":"2026-09-03","Format":"Microsoft"}
+FoundryModels.Microsoft.MaiTranscribe25: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"MAI-Transcribe-2.5","Version":"2026-12-03","Format":"Microsoft"}
 FoundryModels.Microsoft.MaiVoice1: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"MAI-Voice-1","Version":"2025-12-18","Format":"Microsoft"}
 FoundryModels.Microsoft.MaiVoice2: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"MAI-Voice-2","Version":"2026-06-02","Format":"Microsoft"}
 FoundryModels.Microsoft.MaiVoice21: Aspire.Hosting.Foundry/Aspire.Hosting.Foundry.FoundryModel = {"Name":"MAI-Voice-2.1","Version":"2026-09-19","Format":"Microsoft"}
