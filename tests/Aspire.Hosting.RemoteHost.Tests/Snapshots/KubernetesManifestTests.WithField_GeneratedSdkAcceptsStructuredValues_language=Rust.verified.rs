@@ -21,6 +21,7 @@ use crate::base::{
 // ============================================================================
 
 /// Wrapper for Aspire.Hosting.Kubernetes/Aspire.Hosting.Kubernetes.KubernetesManifestResource
+#[derive(Clone)]
 pub struct KubernetesManifestResource {
     handle: Handle,
     client: Arc<AspireClient>,
