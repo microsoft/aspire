@@ -97,9 +97,8 @@ for explicit start, including resources in other slices and resources with no sl
 membership. Slice membership does not override an existing `WithExplicitStart`.
 Integrations that initialize independently and do not honor `WithExplicitStart`,
 such as cloud provisioning, can still run when their resources are outside the
-selected slice. Projects can still build and named container volumes can still
-be created at startup for resources outside the selected slice. Discovery reports the
-selection decision, not whether an integration actually initialized.
+selected slice. Discovery reports the selection decision, not whether an
+integration actually initialized.
 
 ### Membership, inheritance, and overrides
 
@@ -186,21 +185,29 @@ bypass unresolved parameters.
 For a valid selection, the AppHost logs the finalized startup plan before resources
 start. The summary separates visible local execution resources eligible for automatic
 startup, excluded by the selected slice, or already configured for explicit start.
+A second summary lists coordinated .NET builds planned initially and builds deferred
+until a later cold Start.
 
-For example, with three executable resources:
+For example, with three executable resources and no coordinated .NET builds:
 
 ```text
 Slice 'frontend' (visible resources): eligible for automatic startup: frontend; excluded by slice: backend, manual; explicit start: manual.
+Coordinated builds: initial: (none); eager for persistent resources: (none); shared with initial builds: (none); deferred: (none). AppHost project-reference builds may also run eagerly.
 ```
 
 The summary reports decisions, not dependency activation. A required dependency that
 is missing from the slice stays excluded; the selected resource waits for it.
+Effective-persistent projects and compatible registrations that share one
+physical project identity can appear in the initial build list even when one resource
+is excluded. Legacy AppHost project references can also build eagerly outside the
+coordinated plan.
 
 Resources marked with `ExcludeFromSliceSelectionAnnotation` keep their
 existing startup configuration regardless of slice membership. The annotation
 does not remove an existing `WithExplicitStart` setting. It is currently applied
-to the internal .NET build resources, the framework dashboard, and
-per-replica terminal support hosts. Terminal hosts remain
+to the internal .NET coordinated build resources, the framework dashboard, and
+per-replica terminal support hosts. Initial builds and the dashboard retain their
+automatic startup; deferred builds start on demand. Terminal hosts remain
 available even for unselected workloads, so those workloads can still be started
 manually later without starting hidden dependencies separately. Other hidden
 resources do not automatically opt out.
@@ -225,8 +232,8 @@ aspire describe --slices --format json
 
 The table shows the selected slice, every known slice (including declared empty
 slices), and each resource's effective memberships, inheritance source, startup
-decision. Explicit startup and exclusion are independent: a resource can require
-an explicit Start and also be outside the selected slice.
+decision, and build type. Explicit startup and exclusion are independent: a
+resource can require an explicit Start and also be outside the selected slice.
 **Default startup** means the resource keeps its ordinary startup behavior, not
 that a passive child resource starts a process of its own.
 
@@ -258,11 +265,11 @@ Resource details show **Slices** (the resource's effective memberships)
 in both Status and Properties, without repeating the AppHost's active slice.
 Hover over or focus a slice to see its effective members, including
 resources that inherit membership. Hidden members appear when **Show hidden resources**
-is enabled. Details also show the inheritance source and explicit-start setting
-when relevant. For a resource excluded from initial startup, **State details**
-explains **Not in active slice 'catalog'**. Hover over or focus the active slice's
-name in the explanation to see its members.
-
+is enabled. Details also show the inheritance source,
+and explicit-start setting when relevant. For a resource excluded from initial
+startup, **State details** explains **Not in active slice 'catalog'**.
+If its build is deferred, the explanation adds **, deferred build**.
+Hover over or focus the active slice's name in the explanation to see its members.
 When a selected resource is waiting, the overview shows **Blocked by** with the
 reason and dependency path. Use the blocker's **Start** action (for example,
 **Start messaging**) to start just that resource. For a replicated blocker, Start
@@ -290,6 +297,176 @@ aspire wait orderprocessor --status up --timeout 120 --apphost "$app"
 aspire stop --apphost "$app"
 ```
 
+## Project builds
+
+When a slice is selected, the AppHost's .NET build coordinator initially builds
+automatically starting coordinator-owned project roots and their MSBuild
+`ProjectReference` dependencies. An unrelated, excluded coordinator-owned project
+root is not built initially. Compatible registrations of the same physical project
+share one coordinated build, including when that build is deferred until cold Start.
+A shared project identity is built initially when any compatible registration needs
+it initially, even if another registration is excluded from automatic startup.
+A compile-time reference can still build a project whose resource is excluded from
+runtime startup; building it does not start that resource.
+
+For sliced runs, named container volumes are provisioned when a container that
+uses them starts. An excluded container's volumes aren't created just because it
+is present in the model. Shared volumes are provisioned once.
+
+An ordinary Start of an excluded, never-built non-persistent .NET project builds
+it before launch. A separate Rebuild is not required. Build-completion consumers,
+such as EF migration commands, trigger or join the needed build without waiting
+for the application to be ready. While a deferred build runs, the application
+remains Starting; progress and compiler output belong to the build resource.
+A resource waiting on a dependency remains Waiting until that dependency is ready.
+
+Internal deferred build resources are hidden from default resource lists before
+they start and after a successful build. They remain visible while building or
+after a failure. The excluded application resources remain visible and startable.
+
+### Finding failed-build logs
+
+In the Dashboard, open **Console logs** and select the build resource,
+`__dotnet-project-build` or a numbered variant, rather than the application.
+Enable **Show hidden resources** if needed. The AppHost's build-failure message
+names the exact resource to inspect.
+
+From the AppHost directory, find that resource and read its output:
+
+```bash
+aspire describe --include-hidden
+aspire logs <build-resource-name>
+```
+
+The full compiler output belongs to the build resource's console. The AppHost
+console contains the failure summary and bounded MSBuild diagnostics; compiler
+output is not copied into the application's console.
+
+### Build ownership
+
+Coordinator-owned output-writing builds are conservatively serialized. This includes
+initial builds, deferred cold-Start builds, and Rebuild commands, so separate build
+processes do not race while writing shared `bin` and `obj` directories.
+
+There are eager cases that do not imply automatic runtime startup:
+
+- Legacy AppHost `ProjectReference` projects build as part of the AppHost build.
+- .NET resources with an effective persistent lifetime, including an inherited
+  lifetime, build eagerly because DCP registration needs their build-produced run
+  properties. They do not automatically start just because they were built.
+- Compatible registrations that resolve to one physical project share its build.
+  An initially required registration can therefore make that shared build eager for
+  an excluded registration too.
+
+Build ownership remains capability-based. An extension host that owns project builds
+does not also use AppHost-owned coordinated builds. Without a selected slice, normal
+full-run build behavior applies. Publishing is unchanged. Fully lazy persistent and
+legacy builds are not included.
+
+### Try selective builds and cold Start
+
+In an AppHost with `Aspire.Hosting.Dotnet`, use two independent .NET projects and
+no AppHost `ProjectReference` to either project. Replace the paths with your
+projects. Run the commands from the AppHost directory.
+
+```csharp
+#pragma warning disable ASPIRESLICES001
+
+var builder = DistributedApplication.CreateBuilder(args);
+var alpha = builder.AddSlice("alpha");
+var beta = builder.AddSlice("beta");
+builder.AddDotnetProject("alpha", "../Alpha/Alpha.csproj").WithSlices(alpha);
+builder.AddDotnetProject("beta", "../Beta/Beta.csproj").WithSlices(beta);
+builder.Build().Run();
+```
+
+```bash
+aspire run --slice alpha
+```
+
+With AppHost-owned builds, the initial coordinated build includes `alpha`, not
+the unrelated `beta` root. Check the build output; previously existing artifacts
+are not evidence that a project built in this run. Start `beta` from the dashboard,
+or in another terminal:
+
+```bash
+aspire resource beta start
+```
+
+The cold Start builds `beta` before launching it. To try the failure path, introduce
+a compile error in `Beta`, start it, fix the error, and select Start again. The
+new attempt retries the build before launching.
+
+### Compile references and runtime dependencies
+
+If `Alpha.csproj` has a `ProjectReference` to `Shared.csproj`, MSBuild builds
+`Shared` with `alpha`, even if a separate resource for `Shared` is outside the
+selected slice. That compile-time reference does not start the resource or create
+a runtime readiness wait.
+
+For a runtime dependency, declare membership and readiness separately. In these
+snippets, `Backend` is a web project with an `http` launch-profile endpoint.
+Use either snippet in place of the resources in the earlier AppHost:
+
+```csharp
+var frontend = builder.AddSlice("frontend");
+var backend = builder.AddDotnetProject("backend", "../Backend/Backend.csproj")
+    .WithSlices(frontend);
+builder.AddDotnetProject("frontend", "../Frontend/Frontend.csproj")
+    .WithSlices(frontend)
+    .WithReference(backend)
+    .WaitFor(backend);
+```
+
+```bash
+aspire run --slice frontend
+```
+
+If the frontend only uses the backend inside a callback, use this alternative and
+declare the relationship explicitly so the Dashboard and `describe` show it:
+
+```csharp
+var frontend = builder.AddSlice("frontend");
+var backend = builder.AddDotnetProject("backend", "../Backend/Backend.csproj")
+    .WithSlices(frontend);
+builder.AddDotnetProject("frontend", "../Frontend/Frontend.csproj")
+    .WithSlices(frontend)
+    .WithReferenceRelationship(backend.Resource)
+    .WithEnvironment(context => context.EnvironmentVariables["BACKEND_URL"] = backend.GetEndpoint("http"));
+```
+
+This relationship does not wait for readiness, and if `backend` is instead assigned
+only to another slice, `frontend` starts without it. Add `.WaitFor(backend)` if the
+frontend must wait; it then stays in **Waiting** until you start `backend`.
+
+### Try the eager exceptions
+
+With the independent `alpha` and `beta` example above, a legacy AppHost project
+reference to `Beta.csproj` makes Beta part of the AppHost build even when `alpha`
+is selected. Add this to an `ItemGroup` in the AppHost project:
+
+```xml
+<ProjectReference Include="../Beta/Beta.csproj" />
+```
+
+Alternatively, remove that AppHost reference and replace the earlier `beta`
+registration with:
+
+```csharp
+#pragma warning disable ASPIREPERSISTENCE001
+
+builder.AddDotnetProject("beta", "../Beta/Beta.csproj")
+    .WithSlices(beta)
+    .WithPersistentLifetime();
+```
+
+```bash
+aspire run --slice alpha
+```
+
+Beta builds eagerly in either case, but remains explicitly started when it is
+outside the selected slice.
+
 ## TestShop
 
 TestShop uses its PostgreSQL resources to show the difference between structural
@@ -313,8 +490,14 @@ The `orders` slice contains messaging and the order processor.
 also declare `basket` directly; their management relationships do not inherit the
 Redis server's `frontend` membership.
 
+TestShop's AppHost has legacy `ProjectReference` entries for its projects, so it
+is not a clean demonstration of deferred initial builds. Its `catalogservice`
+and `basketservice` both reference `TestShop.ServiceDefaults` at compile time;
+that does not make either service a runtime dependency of the other.
+
 In the Dashboard, filter the Resources page by `catalog`, `basket`, `frontend`, or
-`orders`. The filter doesn't switch the running slice or start filtered resources.
+`orders`. The filter is useful for reviewing the current plan, but it does not switch
+the running slice or start filtered resources.
 
 To start `basketservice` after a catalog-only run, manually start its dependencies
 (`basketcache` and `messaging`) as well. Start does not automatically start them:

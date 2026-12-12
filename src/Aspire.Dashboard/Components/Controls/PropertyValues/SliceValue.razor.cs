@@ -56,7 +56,7 @@ public partial class SliceValue
         _textPrefix = _textSuffix = string.Empty;
         if (TextFormat is { } format)
         {
-            // Split localized text such as "Not in active slice '{0}'"
+            // Split localized text such as "Not in active slice '{0}', deferred build"
             // around the placeholder so only the group name receives the member tooltip.
             var parts = format.Split("{0}", 2);
             if (parts.Length != 2)

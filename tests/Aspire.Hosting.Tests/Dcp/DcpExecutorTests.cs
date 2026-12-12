@@ -6,6 +6,7 @@
 #pragma warning disable ASPIRECOMMAND001 // Required-command annotations are removed to keep these launch-policy tests hermetic.
 #pragma warning disable ASPIREEXTENSION001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIRECERTIFICATES001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+#pragma warning disable ASPIRESLICES001 // Exercise named-volume provisioning in a sliced run.
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
@@ -24,9 +25,11 @@ using Aspire.Hosting.Dcp;
 using Aspire.Hosting.Dcp.Model;
 using Aspire.Hosting.DevTunnels;
 using Aspire.Hosting.Diagnostics;
+using Aspire.Hosting.Orchestrator;
 using Aspire.Hosting.Publishing;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
+using k8s.Autorest;
 using k8s.Models;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.DotNet.RemoteExecutor;
@@ -11717,6 +11720,129 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task DeferredStartFailsWhenEndpointSetupFails()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TestConstants.DefaultTimeoutTimeSpan);
+        var cancellationToken = timeout.Token;
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var worker = builder.AddExecutable("worker", "command", "")
+            .WithExplicitStart()
+            .WithHttpEndpoint();
+        var serviceCreateEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var failServiceCreate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var failure = new InvalidOperationException("Endpoint setup failed.");
+        builder.Services.AddSingleton<IKubernetesService>(new TestKubernetesService(beforeCreateAsync: async (resource, token) =>
+        {
+            if (resource is Service)
+            {
+                serviceCreateEntered.TrySetResult();
+                await failServiceCreate.Task.WaitAsync(token);
+                throw failure;
+            }
+        }));
+        builder.Services.AddSingleton<IDcpDependencyCheckService, TestDcpDependencyCheckService>();
+        await using var app = builder.Build();
+        await app.ExecuteBeforeStartHooksAsync(cancellationToken);
+
+        var orchestrator = app.Services.GetRequiredService<ApplicationOrchestrator>();
+        var startup = orchestrator.RunApplicationAsync(cancellationToken);
+        await serviceCreateEntered.Task.WaitAsync(cancellationToken);
+
+        var commandService = app.Services.GetRequiredService<ResourceCommandService>();
+        var start = commandService.ExecuteCommandAsync(worker.Resource, KnownResourceCommands.StartCommand, cancellationToken);
+        try
+        {
+            Assert.False(start.IsCompleted);
+        }
+        finally
+        {
+            failServiceCreate.TrySetResult();
+        }
+
+        Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(() => startup.WaitAsync(cancellationToken)));
+        var result = await start.WaitAsync(cancellationToken);
+        Assert.False(result.Success);
+        Assert.Equal(failure.Message, result.Message);
+        var instanceName = DcpExecutor.GetDcpInstance(worker.Resource, instanceIndex: 0).Name;
+        Assert.True(app.ResourceNotifications.TryGetCurrentState(instanceName, out var state));
+        Assert.Equal(KnownResourceStates.FailedToStart, state.Snapshot.State?.Text);
+    }
+
+    [Fact]
+    public async Task CanceledRebuilderCreateReleasesOutputWriterGate()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var projectPath = Path.Combine(workspace.WorkspaceRoot.FullName, "Worker.csproj");
+        File.WriteAllText(projectPath, """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+              </PropertyGroup>
+            </Project>
+            """);
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var slice = builder.AddSlice("selected");
+        builder.Configuration["Aspire:Slice"] = "selected";
+        builder.AddParameter("selected", "value").WithSlices(slice);
+        var worker = builder.AddDotnetProject("worker", projectPath, options => options.ExcludeLaunchProfile = true);
+        var firstCreateEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirstCreate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        ProjectRebuilderResource? rebuilder = null;
+        var attempts = 0;
+        var kubernetesService = new TestKubernetesService(beforeCreateAsync: async (resource, token) =>
+        {
+            if (resource is Executable { AppModelResourceName: { } name } &&
+                name == rebuilder?.Name &&
+                Interlocked.Increment(ref attempts) == 1)
+            {
+                firstCreateEntered.TrySetResult();
+                await releaseFirstCreate.Task.WaitAsync(token);
+            }
+        });
+        builder.Services.AddSingleton<IKubernetesService>(kubernetesService);
+        builder.Services.AddSingleton<IDcpDependencyCheckService, TestDcpDependencyCheckService>();
+        await using var app = builder.Build();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TestConstants.DefaultTimeoutTimeSpan);
+        await app.ExecuteBeforeStartHooksAsync(timeout.Token);
+        rebuilder = Assert.Single(builder.Resources.OfType<ProjectRebuilderResource>());
+        var orchestrator = app.Services.GetRequiredService<ApplicationOrchestrator>();
+        await orchestrator.RunApplicationAsync(timeout.Token);
+
+        // A project waiting to start does not need to be stopped before rebuilding.
+        await app.ResourceNotifications.PublishUpdateAsync(worker.Resource, snapshot => snapshot with { State = KnownResourceStates.Waiting });
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        var rebuild = app.Services.GetRequiredService<ResourceCommandService>()
+            .ExecuteCommandAsync(worker.Resource, KnownResourceCommands.RebuildCommand, cancellation.Token);
+        await firstCreateEntered.Task.WaitAsync(timeout.Token);
+        var rebuilderName = DcpExecutor.GetDcpInstance(rebuilder, instanceIndex: 0).Name;
+        using var queuedCancellation = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        var queuedStart = orchestrator.StartResourceAsync(rebuilderName, queuedCancellation.Token);
+        Assert.False(queuedStart.IsCompleted);
+        queuedCancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => queuedStart);
+        Assert.True(app.ResourceNotifications.TryGetCurrentState(rebuilderName, out var startingState));
+        Assert.Equal(KnownResourceStates.Starting, startingState.Snapshot.State?.Text);
+
+        cancellation.Cancel();
+        var result = await rebuild.WaitAsync(timeout.Token);
+        Assert.False(result.Success);
+        Assert.True(app.ResourceNotifications.TryGetCurrentState(rebuilderName, out var failedState));
+        Assert.Equal(KnownResourceStates.FailedToStart, failedState.Snapshot.State?.Text);
+
+        await orchestrator.StartResourceAsync(rebuilderName, timeout.Token);
+        Assert.Equal(2, Volatile.Read(ref attempts));
+        Assert.Single(GetCreatedExecutablesForResource(kubernetesService, rebuilder.Name));
+        await app.ResourceNotifications.PublishUpdateAsync(rebuilder, snapshot => snapshot with
+        {
+            State = KnownResourceStates.Finished,
+            ExitCode = 0
+        });
+        await orchestrator.StopAsync(timeout.Token);
+    }
+
+    [Fact]
     public async Task ExecutionConfigurationCallbacksDeferredForExplicitStartExecutableUntilManualStart()
     {
         var builder = DistributedApplication.CreateBuilder();
@@ -13261,6 +13387,127 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         DcpExecutor.EnsureContainerVolumesReady([volume]);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NamedVolumesAreProvisionedOnlyForContainersThatStartInASlicedRun(bool selectSlice)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
+        if (selectSlice)
+        {
+            builder.Configuration["Aspire:Slice"] = "frontend";
+        }
+
+        var web = builder.AddContainer("web", "test").WithVolume("web-data", "/data").WithSlices(frontendSlice);
+        var firstWorker = builder.AddContainer("first-worker", "test").WithVolume("worker-data", "/data");
+        var secondWorker = builder.AddContainer("second-worker", "test").WithVolume("worker-data", "/data");
+        var unused = builder.AddContainer("unused", "test").WithVolume("unused-data", "/data");
+        await using var app = builder.Build();
+        await app.ExecuteBeforeStartHooksAsync(cancellationToken);
+
+        var kubernetesService = new TestKubernetesService(beforeCreate: resource =>
+        {
+            if (resource is ContainerVolume volume)
+            {
+                volume.Status = new ContainerVolumeStatus { State = ContainerVolumeState.Ready };
+            }
+        });
+        await using var executor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            kubernetesService: kubernetesService,
+            sliceMetadata: app.Services.GetRequiredService<SliceMetadataService>());
+        await executor.RunApplicationAsync(cancellationToken);
+
+        if (selectSlice)
+        {
+            Assert.Equal(["web-data"], CreatedVolumeNames());
+            Assert.Equal([web.Resource.Name], CreatedContainerNames());
+
+            await Task.WhenAll(
+                executor.StartResourceAsync(executor.GetResource(DcpExecutor.GetDcpInstance(firstWorker.Resource, instanceIndex: 0).Name), cancellationToken),
+                executor.StartResourceAsync(executor.GetResource(DcpExecutor.GetDcpInstance(secondWorker.Resource, instanceIndex: 0).Name), cancellationToken));
+
+            Assert.Equal(["web-data", "worker-data"], CreatedVolumeNames());
+            Assert.Equal([firstWorker.Resource.Name, secondWorker.Resource.Name, web.Resource.Name], CreatedContainerNames());
+        }
+        else
+        {
+            Assert.Equal(["unused-data", "web-data", "worker-data"], CreatedVolumeNames());
+            Assert.Equal([firstWorker.Resource.Name, secondWorker.Resource.Name, unused.Resource.Name, web.Resource.Name], CreatedContainerNames());
+        }
+
+        string?[] CreatedVolumeNames() => kubernetesService.CreatedResources
+            .OfType<ContainerVolume>().Select(volume => volume.Spec.Name).Order(StringComparer.Ordinal).ToArray();
+
+        string?[] CreatedContainerNames() => kubernetesService.CreatedResources
+            .OfType<Container>().Select(container => container.AppModelResourceName).Order(StringComparer.Ordinal).ToArray();
+    }
+
+    [Fact]
+    public async Task SlicedStartReusesVolumeCommittedBeforeCancellation()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TestConstants.DefaultTimeoutTimeSpan);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var slice = builder.AddSlice("selected");
+        builder.Configuration["Aspire:Slice"] = "selected";
+        builder.AddParameter("selected", "value").WithSlices(slice);
+        var worker = builder.AddContainer("worker", "test").WithVolume("worker-data", "/data");
+        await using var app = builder.Build();
+        await app.ExecuteBeforeStartHooksAsync(timeout.Token);
+
+        var volumeCommitted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var volumeResponse = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var volumeAttempts = 0;
+        var kubernetesService = new TestKubernetesService(
+            beforeCreate: resource =>
+            {
+                if (resource is not ContainerVolume)
+                {
+                    return;
+                }
+
+                if (Interlocked.Increment(ref volumeAttempts) > 1)
+                {
+                    throw new HttpOperationException("Volume already exists.")
+                    {
+                        Response = new HttpResponseMessageWrapper(
+                            new HttpResponseMessage { StatusCode = System.Net.HttpStatusCode.Conflict },
+                            """{"kind":"Status","reason":"AlreadyExists","code":409}""")
+                    };
+                }
+            },
+            afterCreateAsync: async (resource, token) =>
+            {
+                if (resource is ContainerVolume volume)
+                {
+                    // Set status only on the committed copy, not the request retained by the executor.
+                    volume.Status = new ContainerVolumeStatus { State = ContainerVolumeState.Ready };
+                    volumeCommitted.TrySetResult();
+                    await volumeResponse.Task.WaitAsync(token);
+                }
+            });
+        await using var executor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            kubernetesService: kubernetesService,
+            sliceMetadata: app.Services.GetRequiredService<SliceMetadataService>());
+        await executor.RunApplicationAsync(timeout.Token);
+
+        var reference = executor.GetResource(DcpExecutor.GetDcpInstance(worker.Resource, instanceIndex: 0).Name);
+        var firstStart = executor.StartResourceAsync(reference, cancellation.Token);
+        await volumeCommitted.Task.WaitAsync(timeout.Token);
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => firstStart);
+
+        await executor.StartResourceAsync(reference, timeout.Token);
+        Assert.Equal(2, Volatile.Read(ref volumeAttempts));
+        Assert.Equal("worker-data", Assert.Single(kubernetesService.CreatedResources.OfType<ContainerVolume>()).Spec.Name);
+        Assert.Equal(worker.Resource.Name, Assert.Single(kubernetesService.CreatedResources.OfType<Container>()).AppModelResourceName);
+    }
+
     private static PersistentPortAllocationStore CreatePersistentPortAllocationStore(IConfiguration configuration)
     {
         var stateStore = new AppHostLocalStateStore(configuration, NullLogger<AppHostLocalStateStore>.Instance);
@@ -13323,7 +13570,8 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         DistributedApplicationOptions? distributedApplicationOptions = null,
         ProxylessEndpointPortAllocator? proxylessEndpointPortAllocator = null,
         IDcpDependencyCheckService? dcpDependencyCheckService = null,
-        DistributedApplicationExecutionContext? executionContext = null)
+        DistributedApplicationExecutionContext? executionContext = null,
+        SliceMetadataService? sliceMetadata = null)
     {
         if (configuration == null)
         {
@@ -13442,7 +13690,8 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
             containerCreator,
             containerNetworkEndpointProvisioner,
             new ProfilingTelemetry(configuration),
-            persistentPortAllocator);
+            persistentPortAllocator,
+            sliceMetadata ?? new SliceMetadataService(NullLogger<SliceMetadataService>.Instance));
     }
 
     private static async Task<string?> GetPlainExecutableSslCertDirAsync(Action<IResourceBuilder<TestExecutableResource>>? configure = null)

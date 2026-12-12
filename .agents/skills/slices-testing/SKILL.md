@@ -1,6 +1,6 @@
 ---
 name: slices-testing
-description: Validate Aspire slice selection and manual dependency startup in a local AppHost. Use when testing named or tagged slices, slice diagnostics, or the Dashboard's blocker controls.
+description: Validate Aspire slice selection, deferred startup, and manual dependency startup in a local AppHost. Use when testing named or tagged slices, slice diagnostics, or the Dashboard's blocker controls.
 ---
 
 # Test Aspire slices

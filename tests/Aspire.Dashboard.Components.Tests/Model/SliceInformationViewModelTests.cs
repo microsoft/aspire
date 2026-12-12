@@ -33,7 +33,8 @@ public class SliceInformationViewModelTests
             groups: ["Web", "Shared", "shared"],
             inheritedFrom: "parent",
             explicitStart: true,
-            exclusionReason: SliceExclusionReason.ExemptFromSelection));
+            exclusionReason: SliceExclusionReason.ExemptFromSelection,
+            buildType: SliceBuildType.InitialShared));
 
         var model = SliceInformationViewModel.Create(information);
 
@@ -48,6 +49,7 @@ public class SliceInformationViewModelTests
         Assert.Equal("parent", resource.InheritedFrom);
         Assert.True(resource.ExplicitStart);
         Assert.Equal(SliceExclusionReason.ExemptFromSelection, resource.ExclusionReason);
+        Assert.Equal(SliceBuildType.InitialShared, resource.BuildType);
     }
 
     [Fact]
@@ -124,7 +126,7 @@ public class SliceInformationViewModelTests
     {
         var resource = ModelTestHelpers.CreateResource("api");
         resource.Slice = new ResourceSliceViewModel(
-            "Web", ["Data"], null, false, SliceExclusionReason.NotInSelectedSlice);
+            "Web", ["Data"], null, false, SliceExclusionReason.NotInSelectedSlice, SliceBuildType.Deferred);
 
         Assert.True(SliceInformationViewModel.IsExcludedFromSelection(resource));
 
@@ -171,13 +173,15 @@ public class SliceInformationViewModelTests
         IReadOnlyList<string> groups,
         string? inheritedFrom = null,
         bool explicitStart = false,
-        SliceExclusionReason exclusionReason = SliceExclusionReason.None)
+        SliceExclusionReason exclusionReason = SliceExclusionReason.None,
+        SliceBuildType buildType = SliceBuildType.NotCoordinated)
     {
         var information = new SliceResourceInfo
         {
             Name = name,
             ExplicitStart = explicitStart,
-            ExclusionReason = exclusionReason
+            ExclusionReason = exclusionReason,
+            BuildType = buildType
         };
         information.Slices.AddRange(groups);
         if (inheritedFrom is not null)

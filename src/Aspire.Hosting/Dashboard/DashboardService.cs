@@ -115,7 +115,8 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
             {
                 Name = resource.Name,
                 ExplicitStart = resource.ExplicitStart,
-                ExclusionReason = (SliceExclusionReason)resource.ExclusionReason
+                ExclusionReason = (SliceExclusionReason)resource.ExclusionReason,
+                BuildType = (SliceBuildType)resource.BuildType
             };
             if (resource.InheritedFrom is not null)
             {

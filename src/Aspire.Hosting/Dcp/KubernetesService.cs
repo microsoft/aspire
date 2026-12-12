@@ -643,7 +643,7 @@ internal sealed class KubernetesService(ILogger<KubernetesService> logger, IOpti
         ex is TimeoutRejectedException ||
         ex is HttpOperationException { Response.StatusCode: HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout or HttpStatusCode.TooManyRequests };
 
-    private static bool IsAlreadyExists(HttpOperationException exception)
+    internal static bool IsAlreadyExists(HttpOperationException exception)
     {
         if (exception.Response.StatusCode != HttpStatusCode.Conflict)
         {

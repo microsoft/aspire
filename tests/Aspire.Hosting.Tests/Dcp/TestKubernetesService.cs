@@ -42,6 +42,7 @@ internal sealed class TestKubernetesService : IKubernetesService
     private int _cleanupResourcesCallCount;
     private readonly Action<CustomResource>? _beforeCreate;
     private readonly Func<CustomResource, CancellationToken, Task>? _beforeCreateAsync;
+    private readonly Func<CustomResource, CancellationToken, Task>? _afterCreateAsync;
     private readonly bool _allocateServiceAddresses;
     private readonly Action<Type, int>? _watchStarted;
     private readonly Func<WatchEventContext, CancellationToken, Task>? _beforeWatchEventAsync;
@@ -60,7 +61,8 @@ internal sealed class TestKubernetesService : IKubernetesService
         bool allocateServiceAddresses = true,
         Action<Type, int>? watchStarted = null,
         Func<WatchEventContext, CancellationToken, Task>? beforeWatchEventAsync = null,
-        Func<WatchEventContext, CancellationToken, Task>? afterWatchEventAsync = null)
+        Func<WatchEventContext, CancellationToken, Task>? afterWatchEventAsync = null,
+        Func<CustomResource, CancellationToken, Task>? afterCreateAsync = null)
     {
         _startStream = startStreamWithFollow ??
             (startStream is not null
@@ -69,6 +71,7 @@ internal sealed class TestKubernetesService : IKubernetesService
         _ignoreDeletes = ignoreDeletes;
         _beforeCreate = beforeCreate;
         _beforeCreateAsync = beforeCreateAsync;
+        _afterCreateAsync = afterCreateAsync;
         _allocateServiceAddresses = allocateServiceAddresses;
         _watchStarted = watchStarted;
         _beforeWatchEventAsync = beforeWatchEventAsync;
@@ -154,6 +157,11 @@ internal sealed class TestKubernetesService : IKubernetesService
                     c.Writer.TryWrite((WatchEventType.Modified, Copy(modifiedResource)));
                 }
             }
+        }
+
+        if (_afterCreateAsync is not null)
+        {
+            await _afterCreateAsync(res, cancellationToken).ConfigureAwait(false);
         }
 
         return res;

@@ -168,9 +168,17 @@ For more information, see https://aka.ms/aspire/container-runtime-unhealthy.</va
     <value>Not in active slice '{0}'</value>
     <comment>{0} is the AppHost's selected slice name.</comment>
   </data>
+  <data name="StateColumnResourceNotInSliceDeferred" xml:space="preserve">
+    <value>Not in active slice '{0}', deferred build</value>
+    <comment>{0} is the AppHost's selected slice name. The resource's project will be built when manually started.</comment>
+  </data>
   <data name="StateColumnResourceNotInSliceTag" xml:space="preserve">
     <value>Not in any slice tagged '{0}'</value>
     <comment>{0} is the AppHost's selected slice tag.</comment>
+  </data>
+  <data name="StateColumnResourceNotInSliceTagDeferred" xml:space="preserve">
+    <value>Not in any slice tagged '{0}', deferred build</value>
+    <comment>{0} is the AppHost's selected slice tag. The resource's project will be built when manually started.</comment>
   </data>
   <data name="StateColumnResourceWaiting" xml:space="preserve">
     <value>Resource is waiting for dependencies.</value>

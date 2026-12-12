@@ -75,6 +75,7 @@ internal sealed partial class ResourcesCommandJsonContext : JsonSerializerContex
 [JsonSerializable(typeof(GetSlicesResponse))]
 [JsonSerializable(typeof(SliceResourceInfo))]
 [JsonSerializable(typeof(SliceResourceInfo[]))]
+[JsonSerializable(typeof(SliceBuildType))]
 [JsonSerializable(typeof(SliceExclusionReason))]
 [JsonSourceGenerationOptions(
     WriteIndented = true,
@@ -342,6 +343,7 @@ internal sealed class DescribeCommand : BaseCommand
         table.AddBoldColumn(DescribeCommandStrings.HeaderSlices);
         table.AddBoldColumn(DescribeCommandStrings.HeaderInheritedFrom);
         table.AddBoldColumn(DescribeCommandStrings.HeaderStartup);
+        table.AddBoldColumn(DescribeCommandStrings.HeaderBuild);
 
         foreach (var resource in response.Resources)
         {
@@ -354,7 +356,8 @@ internal sealed class DescribeCommand : BaseCommand
                 resource.Name.EscapeMarkup(),
                 resourceGroups,
                 inheritedFrom,
-                GetStartupDescription(resource));
+                GetStartupDescription(resource),
+                GetBuildDescription(resource.BuildType));
         }
 
         InteractionService.DisplayRenderable(table);
@@ -381,6 +384,17 @@ internal sealed class DescribeCommand : BaseCommand
             : string.Join("; ", reasons);
     }
 
+    private static string GetBuildDescription(SliceBuildType disposition) => disposition switch
+    {
+        SliceBuildType.NotCoordinated => DescribeCommandStrings.BuildNotCoordinated,
+        SliceBuildType.Pending => DescribeCommandStrings.BuildPending,
+        SliceBuildType.Initial => DescribeCommandStrings.BuildInitial,
+        SliceBuildType.InitialPersistent => DescribeCommandStrings.BuildInitialPersistent,
+        SliceBuildType.InitialShared => DescribeCommandStrings.BuildInitialShared,
+        SliceBuildType.Deferred => DescribeCommandStrings.BuildDeferred,
+        _ => disposition.ToString()
+    };
+
     private static GetSlicesResponse NormalizeSlicesResponse(GetSlicesResponse response)
     {
         return new GetSlicesResponse
@@ -398,7 +412,8 @@ internal sealed class DescribeCommand : BaseCommand
                     Slices = OrderNames(resource.Slices).ToArray(),
                     InheritedFrom = resource.InheritedFrom,
                     ExplicitStart = resource.ExplicitStart,
-                    ExclusionReason = resource.ExclusionReason
+                    ExclusionReason = resource.ExclusionReason,
+                    BuildType = resource.BuildType
                 })
                 .ToArray()
         };

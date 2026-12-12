@@ -68,6 +68,8 @@ namespace Aspire.Hosting;
 /// </remarks>
 public class DistributedApplicationBuilder : IDistributedApplicationBuilder
 {
+    internal const string ResourceStarterServiceKey = "Aspire.Hosting.ResourceStarter";
+
     private const string HostingDiagnosticListenerName = "Aspire.Hosting";
     private const string ApplicationBuildingEventName = "DistributedApplicationBuilding";
     private const string ApplicationBuiltEventName = "DistributedApplicationBuilt";
@@ -416,6 +418,9 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
         _innerBuilder.Services.AddSingleton(sp => new DistributedApplicationModel(Resources));
         _innerBuilder.Services.AddSingleton<SliceService>();
         _innerBuilder.Services.AddSingleton<SliceMetadataService>();
+        _innerBuilder.Services.AddKeyedSingleton<Action<IResource, bool?, bool, bool>>(
+            SliceMetadataService.BuildPlanReporterKey,
+            (services, _) => services.GetRequiredService<SliceMetadataService>().RecordBuild);
         _innerBuilder.Services.AddSingleton<PipelineExecutor>();
         _innerBuilder.Services.AddHostedService<PipelineExecutor>(sp => sp.GetRequiredService<PipelineExecutor>());
         _innerBuilder.Services.AddSingleton<DistributedApplicationLifecycle>();
@@ -611,6 +616,9 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
         {
             // Orchestrator
             _innerBuilder.Services.AddSingleton<ApplicationOrchestrator>();
+            _innerBuilder.Services.AddKeyedSingleton<Func<IResource, CancellationToken, Task>>(
+                ResourceStarterServiceKey,
+                (sp, _) => sp.GetRequiredService<ApplicationOrchestrator>().StartResourceAsync);
             _innerBuilder.Services.AddHostedService<OrchestratorHostService>();
 
             // DCP stuff

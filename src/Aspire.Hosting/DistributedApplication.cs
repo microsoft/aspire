@@ -621,9 +621,12 @@ public class DistributedApplication : IHost, IAsyncDisposable
     {
         var configuration = _host.Services.GetRequiredService<IConfiguration>();
         using var beforeStartActivity = ProfilingTelemetry.StartAppHostBeforeStart(configuration);
+        Action<Exception?>? completeBuildStartup = null;
 
         try
         {
+            completeBuildStartup = _host.Services.GetKeyedService<Func<Action<Exception?>>>(
+                SliceMetadataService.BuildPlanStartupKey)?.Invoke();
             var eventSubscribers = _host.Services.GetServices<IDistributedApplicationEventingSubscriber>().ToArray();
             var eventing = _host.Services.GetRequiredService<IDistributedApplicationEventing>();
             var execContext = _host.Services.GetRequiredService<DistributedApplicationExecutionContext>();
@@ -737,8 +740,16 @@ public class DistributedApplication : IHost, IAsyncDisposable
 
             if (execContext.IsRunMode)
             {
-                // Final actions can still add resources and relationships, so select only after the complete pipeline.
+                // Final actions can still add resources and relationships, so select only after the
+                // complete pipeline and materialize group-aware builds from that same model.
                 _host.Services.GetRequiredService<SliceService>().Configure(appModel);
+                var finalizeBuildPlan = _host.Services.GetKeyedService<Func<DistributedApplicationModel, Task>>(
+                    SliceMetadataService.BuildPlanFinalizerKey);
+                if (finalizeBuildPlan is not null)
+                {
+                    await finalizeBuildPlan(appModel).ConfigureAwait(false);
+                }
+
                 _host.Services.GetRequiredService<SliceMetadataService>().FinalizeModel(appModel);
             }
 
@@ -751,9 +762,12 @@ public class DistributedApplication : IHost, IAsyncDisposable
                 _host.Services.GetRequiredService<TestRunCoordinator>().Start(
                     _host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
             }
+
+            completeBuildStartup?.Invoke(null);
         }
         catch (Exception ex)
         {
+            completeBuildStartup?.Invoke(ex);
             beforeStartActivity.SetError(ex);
             throw;
         }

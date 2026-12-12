@@ -44,8 +44,10 @@ public class ResourceOverviewSliceTests : DashboardTestContext
         Assert.Equal("Running", values["State"]);
     }
 
-    [Fact]
-    public void Overview_ExclusionExplainedInStateDetails()
+    [Theory]
+    [InlineData(SliceBuildType.InitialShared, "Not in active slice 'Web'")]
+    [InlineData(SliceBuildType.Deferred, "Not in active slice 'Web', deferred build")]
+    public void Overview_ExclusionExplainedInStateDetails(SliceBuildType buildType, string expectedStateDetails)
     {
         var cut = RenderOverview(
             withSlices: true,
@@ -53,13 +55,14 @@ public class ResourceOverviewSliceTests : DashboardTestContext
             slice: SliceTestHelpers.CreateResource(
                 "api",
                 groups: ["Shared"],
-                exclusionReason: SliceExclusionReason.NotInSelectedSlice),
+                exclusionReason: SliceExclusionReason.NotInSelectedSlice,
+                buildType: buildType),
             state: KnownResourceState.NotStarted);
 
         cut.WaitForAssertion(() =>
         {
             var status = GetStatusValues(cut);
-            Assert.Equal("Not in active slice 'Web'", status["State details"]);
+            Assert.Equal(expectedStateDetails, status["State details"]);
             Assert.Equal(
                 ["Display name", "State", "State details", "Type", "Start time", "Stop time", "Slices"],
                 status.Keys);
@@ -85,7 +88,7 @@ public class ResourceOverviewSliceTests : DashboardTestContext
             resourceChannel: channel);
 
         cut.WaitForAssertion(() =>
-            Assert.Equal("Not in active slice 'Web'", GetStatusValues(cut)["State details"]));
+            Assert.Equal("Not in active slice 'Web', deferred build", GetStatusValues(cut)["State details"]));
         var slice = cut.Instance.ResourceByName["api"].Slice;
 
         foreach (var state in new[] { KnownResourceState.Running, KnownResourceState.FailedToStart, KnownResourceState.Exited })
@@ -241,8 +244,14 @@ public class ResourceOverviewSliceTests : DashboardTestContext
         cut.WaitForAssertion(() => Assert.Equal(s_expectedProperties, GetPropertyValues(cut)));
     }
 
-    [Fact]
-    public void Overview_DefaultMetadataDoesNotShowExtraRows()
+    [Theory]
+    [InlineData(SliceBuildType.Initial)]
+    [InlineData(SliceBuildType.InitialPersistent)]
+    [InlineData(SliceBuildType.InitialShared)]
+    [InlineData(SliceBuildType.Pending)]
+    [InlineData(SliceBuildType.NotCoordinated)]
+    [InlineData(SliceBuildType.Deferred)]
+    public void Overview_DefaultMetadataDoesNotShowExtraRows(SliceBuildType buildType)
     {
         var cut = RenderOverview(
             withSlices: true,
@@ -250,7 +259,8 @@ public class ResourceOverviewSliceTests : DashboardTestContext
             slice: SliceTestHelpers.CreateResource(
                 "api",
                 groups: ["Web"],
-                exclusionReason: SliceExclusionReason.ExemptFromSelection));
+                exclusionReason: SliceExclusionReason.ExemptFromSelection,
+                buildType: buildType));
 
         cut.WaitForAssertion(() =>
         {
@@ -359,7 +369,8 @@ public class ResourceOverviewSliceTests : DashboardTestContext
                             groups: ["Web", "Shared"],
                             inheritedFrom: "parent",
                             explicitStart: true,
-                            exclusionReason: SliceExclusionReason.NotInSelectedSlice),
+                            exclusionReason: SliceExclusionReason.NotInSelectedSlice,
+                            buildType: SliceBuildType.Deferred),
                         SliceTestHelpers.CreateResource("worker", groups: ["Web"], inheritedFrom: "api"),
                         SliceTestHelpers.CreateResource("api-rebuilder", groups: ["Web"], inheritedFrom: "api"),
                         SliceTestHelpers.CreateResource("cache", groups: ["Shared"])

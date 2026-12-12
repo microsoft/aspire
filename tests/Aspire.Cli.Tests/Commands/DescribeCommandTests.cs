@@ -1287,6 +1287,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, exitCode);
         var jsonOutput = string.Join("", outputWriter.Logs);
         using var document = JsonDocument.Parse(jsonOutput);
+        Assert.Equal(JsonValueKind.String, document.RootElement.GetProperty("resources")[0].GetProperty("buildType").ValueKind);
 
         await Verify(jsonOutput, "json");
     }
@@ -2594,7 +2595,8 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
                     Name = "worker",
                     Slices = ["shared"],
                     ExplicitStart = false,
-                    ExclusionReason = SliceExclusionReason.None
+                    ExclusionReason = SliceExclusionReason.None,
+                    BuildType = SliceBuildType.Deferred
                 },
                 new SliceResourceInfo
                 {
@@ -2602,35 +2604,40 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
                     Slices = ["shared", "catalog"],
                     InheritedFrom = "frontend",
                     ExplicitStart = false,
-                    ExclusionReason = SliceExclusionReason.None
+                    ExclusionReason = SliceExclusionReason.None,
+                    BuildType = SliceBuildType.Initial
                 },
                 new SliceResourceInfo
                 {
                     Name = "cache",
                     Slices = ["catalog"],
                     ExplicitStart = true,
-                    ExclusionReason = SliceExclusionReason.NotInSelectedSlice
+                    ExclusionReason = SliceExclusionReason.NotInSelectedSlice,
+                    BuildType = SliceBuildType.InitialPersistent
                 },
                 new SliceResourceInfo
                 {
                     Name = "helper",
                     Slices = [],
                     ExplicitStart = false,
-                    ExclusionReason = SliceExclusionReason.ExemptFromSelection
+                    ExclusionReason = SliceExclusionReason.ExemptFromSelection,
+                    BuildType = SliceBuildType.NotCoordinated
                 },
                 new SliceResourceInfo
                 {
                     Name = "database",
                     Slices = ["shared"],
                     ExplicitStart = false,
-                    ExclusionReason = SliceExclusionReason.NotInSelectedSlice
+                    ExclusionReason = SliceExclusionReason.NotInSelectedSlice,
+                    BuildType = SliceBuildType.InitialShared
                 },
                 new SliceResourceInfo
                 {
                     Name = "migration",
                     Slices = ["catalog"],
                     ExplicitStart = true,
-                    ExclusionReason = SliceExclusionReason.ExemptFromSelection
+                    ExclusionReason = SliceExclusionReason.ExemptFromSelection,
+                    BuildType = SliceBuildType.Pending
                 }
             ]
         };

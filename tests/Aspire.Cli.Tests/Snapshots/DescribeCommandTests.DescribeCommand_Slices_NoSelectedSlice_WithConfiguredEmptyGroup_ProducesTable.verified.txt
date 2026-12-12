@@ -1,6 +1,6 @@
 ﻿Selected slice: -
 Selected slice tag: backend
 Slices: empty
-┌──────────┬────────┬────────────────┬─────────┐
-│ Resource │ Slices │ Inherited from │ Startup │
-└──────────┴────────┴────────────────┴─────────┘
+┌──────────┬────────┬────────────────┬─────────┬───────┐
+│ Resource │ Slices │ Inherited from │ Startup │ Build │
+└──────────┴────────┴────────────────┴─────────┴───────┘
