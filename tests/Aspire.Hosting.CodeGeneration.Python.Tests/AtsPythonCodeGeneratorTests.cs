@@ -533,7 +533,8 @@ public class AtsPythonCodeGeneratorTests
                     aspire_app.ExecutableResource(handle, client, slices=groups)
                     raise AssertionError("Invalid slices was accepted")
                 except TypeError as error:
-                    assert "slices" in str(error)
+                    message = str(error)
+                    assert "Invalid type for option 'slices'" in message, message
                 assert calls == []
 
             callback = lambda context: None
@@ -1080,6 +1081,13 @@ public class AtsPythonCodeGeneratorTests
                 else:
                     raise AssertionError("Expected an invalid constructor option to be rejected")
                 assert list(rejected) == items
+                for invalid_args in (["build", 42], (item for item in ["build", 42])):
+                    try:
+                        aspire_app.ExecutableResource(handle, client, args=invalid_args)
+                    except TypeError as error:
+                        assert str(error) == "Invalid type for option 'args'. Expected: Iterable[str]", str(error)
+                    else:
+                        raise AssertionError("Expected invalid args to be rejected")
                 assert len(calls) == 3, calls
             elif scenario == "callback_union_preserves_iterator":
                 callback = CallableIterator()
