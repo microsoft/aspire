@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIRESLICES001 // Tests the experimental slice APIs.
+#pragma warning disable ASPIREPIPELINES003 // Tests deploy image tagging.
 
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Testing;
@@ -20,7 +21,7 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
     public async Task DeploymentRequiresAnExplicitPipelineSelection(string? runDefault)
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper, step: "inspect");
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        builder.Services.AddSingleton<IPipelineActivityReporter>(new TestPipelineActivityReporter(outputHelper));
         builder.Configuration["Aspire:Slice"] = runDefault;
         builder.AddSlice("catalog");
         using var app = builder.Build();
@@ -199,11 +200,64 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         Assert.Equal("Compute environment 'unsupported' does not support scoped deployment.", exception.Message);
     }
 
+    [Fact]
+    public async Task PushPrerequisiteIgnoresUnselectedBuildableResourcesWithoutARegistry()
+    {
+        using var builder = CreateScopedBuilder();
+        builder.AddResource(CreateBuildableContainer("outside"));
+        var selected = builder.AddContainer("selected", "image").WithSlices(builder.AddSlice("catalog")).Resource;
+        using var app = builder.Build();
+        var pipeline = new DistributedApplicationPipeline();
+        pipeline.AddStep(new PipelineStep
+        {
+            Name = "selected-step",
+            Resource = selected,
+            DependsOnSteps = [WellKnownPipelineSteps.PushPrereq],
+            Action = _ => Task.CompletedTask
+        });
+
+        var context = CreateContext(app);
+        await pipeline.ExecuteAsync(context);
+
+        Assert.Equal([WellKnownPipelineSteps.PushPrereq, "selected-step"], context.SelectedSteps.Select(step => step.Name));
+    }
+
+    [Fact]
+    public async Task DeployPrerequisiteTagsTheSelectedTargetOwnerAndIgnoresUnselectedBuildOnlyContainers()
+    {
+        using var builder = CreateScopedBuilder();
+        var selected = builder.AddResource(CreateBuildableContainer("selected")).WithSlices(builder.AddSlice("catalog")).Resource;
+        var outside = builder.AddResource(CreateBuildableContainer("outside", hasEntrypoint: false)).Resource;
+        var target = new ContainerResource("target");
+        selected.Annotations.Add(new DeploymentTargetAnnotation(target));
+        using var app = builder.Build();
+        var pipeline = new DistributedApplicationPipeline();
+        pipeline.AddStep(new PipelineStep
+        {
+            Name = "target-step",
+            Resource = target,
+            DependsOnSteps = [WellKnownPipelineSteps.DeployPrereq],
+            Action = _ => Task.CompletedTask
+        });
+
+        await pipeline.ExecuteAsync(CreateContext(app));
+
+        Assert.Single(selected.Annotations.OfType<ContainerImagePushOptionsCallbackAnnotation>());
+        Assert.Empty(outside.Annotations.OfType<ContainerImagePushOptionsCallbackAnnotation>());
+    }
+
+    private static ContainerResource CreateBuildableContainer(string name, bool hasEntrypoint = true)
+    {
+        var resource = new ContainerResource(name);
+        resource.Annotations.Add(new DockerfileBuildAnnotation(".", "Dockerfile", stage: null) { HasEntrypoint = hasEntrypoint });
+        return resource;
+    }
+
     private IDistributedApplicationTestingBuilder CreateScopedBuilder(string step = "deploy")
     {
         var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper, step: step);
         builder.Configuration["Pipeline:Slice"] = "catalog";
-        builder.Services.AddSingleton<IPipelineActivityReporter, TestPipelineActivityReporter>();
+        builder.Services.AddSingleton<IPipelineActivityReporter>(new TestPipelineActivityReporter(outputHelper));
         return builder;
     }
 

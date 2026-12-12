@@ -112,16 +112,12 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
                     await deploymentStateManager.ClearAllStateAsync(context.CancellationToken).ConfigureAwait(false);
                 }
 
-                var computeResources = context.Model.Resources
-                        .Where(r => r.RequiresImageBuild())
-                        .ToList();
-
                 var uniqueDeployTag = $"aspire-deploy-{DateTime.UtcNow:yyyyMMddHHmmss}";
 
                 context.Logger.LogInformation("Setting default deploy tag '{Tag}' for compute resource(s).", uniqueDeployTag);
 
                 // Resources that were built, will get this tag unless they have a custom ContainerImagePushOptionsCallbackAnnotation
-                foreach (var resource in context.Model.GetBuildResources())
+                foreach (var resource in GetResourcesForExecution(context.PipelineContext).Where(resource => resource.RequiresImageBuild()))
                 {
                     if (resource.Annotations.OfType<ContainerImagePushOptionsCallbackAnnotation>().Any())
                     {
@@ -184,7 +180,7 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
             Description = "Prerequisite step that runs before any push operations.",
             Action = async context =>
             {
-                foreach (var resource in context.Model.Resources)
+                foreach (var resource in GetResourcesForExecution(context.PipelineContext))
                 {
                     if (!resource.RequiresImageBuildAndPush())
                     {
@@ -270,7 +266,7 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
             Description = "Validates that build-only containers are consumed by another resource before publish or deploy.",
             Action = static context =>
             {
-                ValidateBuildOnlyContainerReferences(context.Model);
+                ValidateBuildOnlyContainerReferences(context.PipelineContext);
                 return Task.CompletedTask;
             },
             RequiredBySteps = [WellKnownPipelineSteps.PublishPrereq, WellKnownPipelineSteps.DeployPrereq],
@@ -364,10 +360,27 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
             $"Specify which environment each resource should target by calling 'WithComputeEnvironment' on the resource builder.");
     }
 
-    private static void ValidateBuildOnlyContainerReferences(DistributedApplicationModel model)
+    private static IEnumerable<IResource> GetResourcesForExecution(PipelineContext context)
     {
-        var buildOnlyContainers = model.GetBuildResources()
-            .Where(resource => resource.IsBuildOnlyContainer() && !resource.IsExcludedFromPublish())
+        if (context.SliceSelection is null)
+        {
+            return context.Model.Resources;
+        }
+
+        var resourcesWithSteps = context.SelectedSteps.Select(step => step.Resource).OfType<IResource>()
+            .ToHashSet<IResource>(ReferenceEqualityComparer.Instance);
+
+        // Compute deployment steps can belong to a target that isn't in the application model.
+        // Prerequisites such as assigning the deploy tag still act on the original resource.
+        return context.Model.Resources.Where(resource => resourcesWithSteps.Contains(resource) ||
+            resource.Annotations.OfType<DeploymentTargetAnnotation>().Any(annotation => resourcesWithSteps.Contains(annotation.DeploymentTarget)));
+    }
+
+    private static void ValidateBuildOnlyContainerReferences(PipelineContext context)
+    {
+        var resources = GetResourcesForExecution(context).Where(resource => !resource.IsExcludedFromPublish()).ToList();
+        var buildOnlyContainers = resources
+            .Where(resource => resource.IsBuildOnlyContainer() && resource.RequiresImageBuild())
             .ToList();
 
         if (buildOnlyContainers.Count == 0)
@@ -377,13 +390,8 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
 
         var consumedBuildOnlyContainerNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var resource in model.Resources)
+        foreach (var resource in resources)
         {
-            if (resource.IsExcludedFromPublish())
-            {
-                continue;
-            }
-
             foreach (var annotation in resource.Annotations.OfType<ContainerFilesDestinationAnnotation>())
             {
                 if (!string.Equals(resource.Name, annotation.Source.Name, StringComparison.OrdinalIgnoreCase))
