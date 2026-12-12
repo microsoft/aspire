@@ -49,7 +49,7 @@ public class AtsJavaCodeGeneratorTests
     }
 
     [Fact]
-    public async Task GeneratedJava_CompilesWhenDerivedTargetFollowsItsBaseTargetExport()
+    public async Task GeneratedJava_CompilesWhenAmbiguousLoserIsRemovedFromTheCollidingChain()
     {
         var context = AtsCapabilityScanner.ScanAssembly(CreateInheritedMethodCollisionAssembly()).ToAtsContext();
         using var workspace = await CreateJavaProbeWorkspaceAsync(
@@ -68,8 +68,37 @@ public class AtsJavaCodeGeneratorTests
             }
             """);
 
-        // The derived target follows its base target's export, so the wrappers form a legal override chain,
-        // while the independent receiver keeps the generic export.
+        // The loser is removed from the colliding target and its base type, so the wrappers form a legal
+        // override chain, while the independent receiver keeps the generic export.
+        await workspace.CompileAsync();
+    }
+
+    [Fact]
+    public async Task GeneratedJava_CompilesWhenSiblingCollisionAndExactTargetChildShareAnInheritedMethod()
+    {
+        var context = AtsCapabilityScanner.ScanAssembly(CreateSiblingCollisionAssembly()).ToAtsContext();
+        using var workspace = await CreateJavaProbeWorkspaceAsync(
+            context, "aspire/ChainBaseValue.java", "aspire/ChainChildValue.java", "aspire/ChainSiblingValue.java");
+        workspace.WriteSource(
+            "external/ChainProbe.java",
+            """
+            package external;
+
+            import aspire.ChainChildValue;
+            import aspire.ChainSiblingValue;
+
+            class ChainProbe {
+                double readChild(ChainChildValue value) {
+                    return value.getValue();
+                }
+
+                double readSibling(ChainSiblingValue value) {
+                    return value.getValue();
+                }
+            }
+            """);
+
+        // The base export lost on the sibling, so the exact-target child must not override an inherited method.
         await workspace.CompileAsync();
     }
 
@@ -4017,6 +4046,48 @@ public class AtsJavaCodeGeneratorTests
         // Sort the interface export first so it wins on the derived type, but not on the exact base target.
         DefineExport("aNumericValue", numericValue, typeof(int), OpCodes.Ldc_I4_0);
         DefineExport("zBaseTextValue", baseValue, typeof(string), OpCodes.Ldnull);
+        _ = exports.CreateType();
+
+        return assembly;
+
+        Type DefineHandle(string name, TypeAttributes attributes, Type? parent = null, Type[]? interfaces = null)
+        {
+            var type = module.DefineType(name, attributes, parent, interfaces);
+            type.SetCustomAttribute(exportType);
+            return type.CreateType()!;
+        }
+
+        void DefineExport(string id, Type receiver, Type returnType, OpCode loadValue)
+        {
+            var method = exports.DefineMethod(id, MethodAttributes.Public | MethodAttributes.Static, returnType, [receiver]);
+            method.DefineParameter(1, ParameterAttributes.None, "value");
+            method.SetCustomAttribute(new CustomAttributeBuilder(
+                typeof(AspireExportAttribute).GetConstructor([typeof(string)])!,
+                [id],
+                [typeof(AspireExportAttribute).GetProperty(nameof(AspireExportAttribute.MethodName))!],
+                ["getValue"]));
+            var il = method.GetILGenerator();
+            il.Emit(loadValue);
+            il.Emit(OpCodes.Ret);
+        }
+    }
+
+    private static Assembly CreateSiblingCollisionAssembly()
+    {
+        var assembly = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("SiblingMethodCollision"), AssemblyBuilderAccess.RunAndCollect);
+        var module = assembly.DefineDynamicModule("Exports");
+        var exportType = new CustomAttributeBuilder(typeof(AspireExportAttribute).GetConstructor(Type.EmptyTypes)!, []);
+
+        var siblingNumber = DefineHandle("IChainSiblingNumber", TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract);
+        var baseValue = DefineHandle("ChainBaseValue", TypeAttributes.Public);
+        var childValue = DefineHandle("ChainChildValue", TypeAttributes.Public, baseValue);
+        _ = DefineHandle("ChainSiblingValue", TypeAttributes.Public, baseValue, [siblingNumber]);
+
+        var exports = module.DefineType("ChainExports", TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed);
+        // The sibling's interface export sorts first and wins there, the base export loses, and the child has its own exact-target export.
+        DefineExport("aChainSiblingNumber", siblingNumber, typeof(int), OpCodes.Ldc_I4_0);
+        DefineExport("chainChildNumber", childValue, typeof(int), OpCodes.Ldc_I4_0);
+        DefineExport("zChainBaseText", baseValue, typeof(string), OpCodes.Ldnull);
         _ = exports.CreateType();
 
         return assembly;

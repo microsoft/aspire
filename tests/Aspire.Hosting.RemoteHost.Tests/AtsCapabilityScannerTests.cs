@@ -701,7 +701,7 @@ public class AtsCapabilityScannerTests
     }
 
     [Fact]
-    public void ScanAssembly_AmbiguousCollisionOnDerivedTarget_FollowsNearestBaseTargetWinner()
+    public void ScanAssembly_AmbiguousCollisionOnDerivedTarget_RemovesTheLoserFromTheWholeChain()
     {
         var result = AtsCapabilityScanner.ScanAssembly(typeof(AtsCapabilityScannerTests).Assembly);
         var baseTypeId = AtsTypeMapping.DeriveTypeId(typeof(InheritedCollisionBaseResource));
@@ -710,19 +710,40 @@ public class AtsCapabilityScannerTests
 
         var genericCapability = Assert.Single(result.Capabilities,
             c => c.CapabilityId.EndsWith("/aInheritedCollisionGeneric", StringComparison.Ordinal));
-        var concreteCapability = Assert.Single(result.Capabilities,
+
+        // The concrete export lost on the derived target, so it is removed from that target and from its
+        // base type. Otherwise a generator with class inheritance would emit a derived wrapper that
+        // overrides an inherited method with an incompatible signature.
+        Assert.DoesNotContain(result.Capabilities,
             c => c.CapabilityId.EndsWith("/zInheritedCollisionConcrete", StringComparison.Ordinal));
-
-        // The derived target keeps the export its base target uses, so inheriting generators never see
-        // two different signatures for the same inherited method.
-        Assert.Contains(concreteCapability.ExpandedTargetTypes, t => t.TypeId == baseTypeId);
-        Assert.Contains(concreteCapability.ExpandedTargetTypes, t => t.TypeId == derivedTypeId);
         Assert.DoesNotContain(genericCapability.ExpandedTargetTypes, t => t.TypeId == baseTypeId);
-        Assert.DoesNotContain(genericCapability.ExpandedTargetTypes, t => t.TypeId == derivedTypeId);
+        Assert.Contains(genericCapability.ExpandedTargetTypes, t => t.TypeId == derivedTypeId);
 
-        // The generic export is still available on the receiver that has no collision.
+        // A receiver outside that inheritance chain keeps the generic export.
         Assert.Contains(genericCapability.ExpandedTargetTypes, t => t.TypeId == independentTypeId);
-        Assert.DoesNotContain(concreteCapability.ExpandedTargetTypes, t => t.TypeId == independentTypeId);
+    }
+
+    [Fact]
+    public void ScanAssembly_AmbiguousCollisionOnSiblingTarget_DoesNotLeaveTheBaseExportForExactTargetChildren()
+    {
+        var result = AtsCapabilityScanner.ScanAssembly(typeof(AtsCapabilityScannerTests).Assembly);
+        var baseTypeId = AtsTypeMapping.DeriveTypeId(typeof(ChainBaseResource));
+        var childTypeId = AtsTypeMapping.DeriveTypeId(typeof(ChainChildResource));
+        var siblingTypeId = AtsTypeMapping.DeriveTypeId(typeof(ChainSiblingResource));
+
+        var siblingCapability = Assert.Single(result.Capabilities,
+            c => c.CapabilityId.EndsWith("/aChainSibling", StringComparison.Ordinal));
+        var childCapability = Assert.Single(result.Capabilities,
+            c => c.CapabilityId.EndsWith("/chainChild", StringComparison.Ordinal));
+
+        // The base export lost on the sibling, so no base wrapper exposes it for the exact-target child to override.
+        Assert.DoesNotContain(result.Capabilities,
+            c => c.CapabilityId.EndsWith("/zChainBase", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Capabilities,
+            c => c.MethodName == "chainCollision" && c.ExpandedTargetTypes.Any(t => t.TypeId == baseTypeId));
+
+        Assert.Equal([siblingTypeId], siblingCapability.ExpandedTargetTypes.Select(t => t.TypeId).ToArray());
+        Assert.Equal([childTypeId], childCapability.ExpandedTargetTypes.Select(t => t.TypeId).ToArray());
     }
 
     #endregion
@@ -1020,6 +1041,16 @@ public class AtsCapabilityScannerTests
 
     private sealed class InheritedCollisionIndependentResource(string name) : Resource(name), IInheritedCollisionContract;
 
+    public interface IChainSiblingContract : IResource
+    {
+    }
+
+    private class ChainBaseResource(string name) : Resource(name);
+
+    private sealed class ChainChildResource(string name) : ChainBaseResource(name);
+
+    private sealed class ChainSiblingResource(string name) : ChainBaseResource(name), IChainSiblingContract;
+
     private enum TestUnionEnum
     {
         First,
@@ -1211,6 +1242,36 @@ public class AtsCapabilityScannerTests
 
         [AspireExport("inheritedCollisionIndependentProbe")]
         public static IResourceBuilder<InheritedCollisionIndependentResource> InheritedCollisionIndependentProbe(IResourceBuilder<InheritedCollisionIndependentResource> builder)
+        {
+            return builder;
+        }
+
+        // The sibling's interface export wins on the sibling, the base export loses there, and the child
+        // has its own exact-target export.
+        [AspireExport("aChainSibling", MethodName = "chainCollision")]
+        public static IResourceBuilder<T> AChainSibling<T>(IResourceBuilder<T> builder, string value)
+            where T : IChainSiblingContract
+        {
+            _ = value;
+            return builder;
+        }
+
+        [AspireExport("chainChild", MethodName = "chainCollision")]
+        public static IResourceBuilder<ChainChildResource> ChainChild(IResourceBuilder<ChainChildResource> builder, string value)
+        {
+            _ = value;
+            return builder;
+        }
+
+        [AspireExport("zChainBase", MethodName = "chainCollision")]
+        public static IResourceBuilder<ChainBaseResource> ZChainBase(IResourceBuilder<ChainBaseResource> builder, string value)
+        {
+            _ = value;
+            return builder;
+        }
+
+        [AspireExport("chainSiblingProbe")]
+        public static IResourceBuilder<ChainSiblingResource> ChainSiblingProbe(IResourceBuilder<ChainSiblingResource> builder)
         {
             return builder;
         }
