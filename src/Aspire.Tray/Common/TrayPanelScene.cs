@@ -147,6 +147,7 @@ internal sealed record PopClipCommand : PanelCommand;
 
 internal enum PanelTargetKind
 {
+    ToggleApplication,
     Row,
     Dashboard,
     Stop,
@@ -207,7 +208,10 @@ internal enum PanelSection
 /// <see cref="Item"/> tells apart targets of the same kind for one row, such as the
 /// "Open in" items of its action list.
 /// </summary>
-internal readonly record struct PanelTargetKey(PanelTargetKind Kind, PanelSection Section, AppHostId? Host, int Item = 0);
+internal readonly record struct PanelTargetKey(PanelTargetKind Kind, PanelSection Section, AppHostId? Host, int Item = 0)
+{
+    public TrayApplicationKey? Application { get; init; }
+}
 
 /// <summary>
 /// How a screen reader presents an element. Hosts map it to the platform role: an AXButton or
@@ -226,8 +230,10 @@ internal enum PanelAccessibleRole
 /// <summary>
 /// An interactive region. <see cref="Bounds"/> is where it is drawn and <see cref="HitBounds"/>
 /// is the part that is visible through the list clip, which is what pointer input tests.
-/// Icon-only buttons carry a <see cref="Tooltip"/>, which hosts show as a native tooltip over
-/// <see cref="HitBounds"/>; buttons with a visible label have none.
+/// Icon-only buttons carry a <see cref="Tooltip"/>, which hosts show as a native tooltip; buttons
+/// with a visible label have none. A row nested under an application also carries one, for its
+/// checkout directory. Hosts with native tooltip rectangles take them from
+/// <see cref="TrayPanelScene.GetTooltipRegions"/>, since that row lies under its own buttons.
 /// </summary>
 internal sealed record PanelHitTarget(
     PanelTargetKey Key,
@@ -290,6 +296,29 @@ internal sealed record TrayPanelScene(
     /// ignore it.
     /// </summary>
     public IReadOnlyList<PanelGuide> Guides { get; init; } = [];
+
+    /// <summary>
+    /// The rectangle and text of each visible tooltip, in target order, for hosts that register
+    /// native tooltip rectangles. Those don't stack the way <see cref="TrayPanel.HitTest"/> does:
+    /// Win32 answers with the first registered rectangle under the pointer and AppKit leaves
+    /// overlapping ones undefined. So a rectangle is cut short where a later target with a tooltip
+    /// lies over it, which leaves a row's tooltip on its text and each button's on the button.
+    /// </summary>
+    public IReadOnlyList<(PanelRect Bounds, string Text)> GetTooltipRegions()
+    {
+        var targets = Targets.Where(target => target.Tooltip is not null && !target.HitBounds.IsEmpty).ToList();
+        var regions = new List<(PanelRect Bounds, string Text)>(targets.Count);
+        for (var i = 0; i < targets.Count; i++)
+        {
+            var bounds = targets[i].HitBounds;
+            // The targets drawn over another are its trailing buttons, so trimming the right edge
+            // is enough to keep the rectangles apart.
+            var right = targets.Skip(i + 1).Where(later => later.HitBounds.IntersectsWith(bounds))
+                .Select(later => later.HitBounds.X).DefaultIfEmpty(bounds.Right).Min();
+            regions.Add((bounds with { Width = Math.Max(0, right - bounds.X) }, targets[i].Tooltip!));
+        }
+        return regions;
+    }
 }
 
 internal enum PanelGuideKind
