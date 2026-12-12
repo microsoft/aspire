@@ -352,6 +352,66 @@ public class SliceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ForceStartingIntermediateResourceReleasesSliceDependent()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        builder.Configuration["Aspire:Slice"] = "selected";
+        var excluded = AddExecutable("excluded");
+        var intermediate = AddExecutable("intermediate").WaitForStart(excluded, WaitBehavior.WaitOnResourceUnavailable);
+        var dependent = AddExecutable("dependent").WaitForStart(intermediate, WaitBehavior.WaitOnResourceUnavailable);
+        builder.AddSlice("selected", intermediate, dependent);
+        await using var app = builder.Build();
+        using var timeout = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
+        var startTask = app.StartAsync(timeout.Token);
+
+        var waiting = await app.ResourceNotifications.WaitForResourceAsync(dependent.Resource.Name,
+            resourceEvent => resourceEvent.Snapshot.State?.Text == KnownResourceStates.Waiting &&
+                resourceEvent.Snapshot.Properties.Any(property =>
+                    property.Name == KnownProperties.Resource.SliceBlockedByPath &&
+                    property.Value is string[] paths && paths.SequenceEqual(["dependent --wait--> intermediate --wait--> excluded"])),
+            timeout.Token);
+        Assert.Equal(KnownResourceStates.Waiting, waiting.Snapshot.State?.Text);
+        await app.ResourceNotifications.WaitForResourceAsync(intermediate.Resource.Name, KnownResourceStates.Waiting, timeout.Token);
+
+        var result = await app.ResourceCommands.ExecuteCommandAsync(intermediate.Resource, KnownResourceCommands.StartCommand, timeout.Token);
+        Assert.True(result.Success, result.Message);
+        await app.ResourceNotifications.WaitForResourceAsync(intermediate.Resource.Name, KnownResourceStates.Running, timeout.Token);
+        Assert.Same(intermediate.Resource, Assert.Single(dependent.Resource.Annotations.OfType<WaitAnnotation>()).Resource);
+        await app.ResourceNotifications.WaitForResourceAsync(dependent.Resource.Name, KnownResourceStates.Running, timeout.Token);
+        await startTask;
+        Assert.True(app.ResourceNotifications.TryGetCurrentState(excluded.Resource.Name, out var state));
+        Assert.Equal(KnownResourceStates.NotStarted, state.Snapshot.State?.Text);
+
+        IResourceBuilder<ExecutableResource> AddExecutable(string name) =>
+            OperatingSystem.IsWindows()
+                ? builder.AddExecutable(name, "ping.exe", ".", "-n", "120", "127.0.0.1")
+                : builder.AddExecutable(name, "/bin/sleep", ".", "120");
+    }
+
+    [Fact]
+    public async Task ConsumerRestartOnlyWaitsForTheCompletedSetupJob()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        builder.Configuration["Aspire:Slice"] = "selected";
+        var database = builder.AddExecutable("database", "unused", ".");
+        var setup = builder.AddExecutable("setup", "unused", ".").WaitForStart(database);
+        var consumer = builder.AddExecutable("consumer", "unused", ".").WaitForCompletion(setup);
+        builder.AddSlice("selected", setup, consumer);
+        await using var app = builder.Build();
+        using var timeout = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
+        await app.ExecuteBeforeStartHooksAsync(timeout.Token);
+        var notifications = app.ResourceNotifications;
+
+        await notifications.PublishUpdateAsync(setup.Resource, s => s with { State = KnownResourceStates.Exited, ExitCode = 0 });
+        await notifications.PublishUpdateAsync(database.Resource, s => s with { State = KnownResourceStates.NotStarted });
+        await notifications.PublishUpdateAsync(consumer.Resource, s => s with { State = KnownResourceStates.Starting });
+
+        // The restart uses the same dependency evaluation as startup.
+        Assert.Same(setup.Resource, Assert.Single(consumer.Resource.Annotations.OfType<WaitAnnotation>()).Resource);
+        await notifications.WaitForDependenciesAsync(consumer.Resource, timeout.Token);
+    }
+
+    [Fact]
     public async Task SliceTagStartsOnlyResourcesInTaggedSlices()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
