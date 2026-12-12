@@ -46,9 +46,9 @@ public class DockerComposeEnvironmentResource : Resource, IComputeEnvironmentRes
     internal Action<IDictionary<string, CapturedEnvironmentVariable>>? ConfigureEnvFile { get; set; }
 
     /// <summary>
-    /// Gets or sets the Compose model written by the most recent publish, after all customizations.
+    /// Gets or sets the dashboard login settings captured by the most recent publish.
     /// </summary>
-    internal ComposeFile? PublishedComposeFile { get; set; }
+    internal DockerComposeServiceResource.DashboardLoginSettings? PublishedDashboardLoginSettings { get; set; }
 
     internal IResourceBuilder<DockerComposeAspireDashboardResource>? Dashboard { get; set; }
 

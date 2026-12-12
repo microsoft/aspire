@@ -1,0 +1,12 @@
+﻿[
+  {
+    Key: env-dashboard,
+    Value: http://localhost:51324,
+    EnableMarkdown: false
+  },
+  {
+    Key: env-dashboard login,
+    Value: The dashboard allows anonymous access. Open [http://localhost:51324](http://localhost:51324); no login token is needed.,
+    EnableMarkdown: true
+  }
+]

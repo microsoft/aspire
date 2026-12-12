@@ -29,6 +29,11 @@ public sealed class ComposeServiceInfo
 public sealed class ComposeServicePort
 {
     /// <summary>
+    /// Gets the host address on which the port is published, or <see langword="null"/> if unavailable.
+    /// </summary>
+    public string? HostAddress { get; init; }
+
+    /// <summary>
     /// Gets the port published on the host.
     /// </summary>
     public int? PublishedPort { get; init; }

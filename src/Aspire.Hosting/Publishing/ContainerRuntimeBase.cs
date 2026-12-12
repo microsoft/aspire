@@ -920,6 +920,7 @@ internal abstract class ContainerRuntimeBase<TLogger> : IContainerRuntime where 
             Service = entry.Service,
             Publishers = entry.Publishers?.Select(p => new ComposeServicePort
             {
+                HostAddress = p.URL,
                 PublishedPort = p.PublishedPort,
                 TargetPort = p.TargetPort
             }).ToList()
@@ -996,6 +997,7 @@ internal sealed class DockerComposePsEntry
 /// </summary>
 internal sealed class DockerComposePsPublisher
 {
+    public string? URL { get; set; }
     public int? PublishedPort { get; set; }
     public int? TargetPort { get; set; }
 }
