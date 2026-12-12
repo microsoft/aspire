@@ -1654,9 +1654,10 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             StandardOutputCallback = runOutputCollector.AppendOutput,
             StandardErrorCallback = runOutputCollector.AppendError,
             StartDebugSession = context.StartDebugSession,
-            // An extension can reevaluate the project or override its launch profile.
-            // Keep sliced runs on the CLI launch path so they use the verified target.
-            DisableExtensionLaunch = context.IsTestRun || selectorOption is not null,
+            // Sliced runs still hand off to the extension so the AppHost can be debugged.
+            // The gate above rejects executable profiles and redirected run targets, so
+            // the extension launches the same project output that was checked.
+            DisableExtensionLaunch = context.IsTestRun,
             Debug = context.Debug,
             KillEntireProcessTreeOnCancel = ShouldKillEntireProcessTreeOnCancel(_environment.IsWindows()),
             // Run path opts into the shared shutdown ladder so pure .NET AppHosts get the
