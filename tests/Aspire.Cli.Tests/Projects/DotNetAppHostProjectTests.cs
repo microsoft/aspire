@@ -3057,7 +3057,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     [InlineData(true, false, false)]
     [InlineData(true, true, false)]
     [InlineData(false, true, true)]
-    public async Task RunAsync_SliceBuildsAndLaunchesLocallyWithExtension(bool singleFile, bool supportsSlices, bool extensionSupportsCliBuild)
+    public async Task RunAsync_SliceBuildsInCliAndKeepsExtensionLaunch(bool singleFile, bool supportsSlices, bool extensionSupportsCliBuild)
     {
         var appHostFile = singleFile ? CreateSingleFileAppHost() : CreateProjectAppHost();
         var output = Path.Combine(_workspace.WorkspaceRoot.FullName, "slice-capable-output", "AppHost.dll");
@@ -3083,7 +3083,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             RunAsyncCallback = (_, _, noBuild, _, _, _, _, options, _) =>
             {
                 Assert.True(noBuild);
-                Assert.True(options.DisableExtensionLaunch);
+                Assert.False(options.DisableExtensionLaunch);
                 launches++;
                 return Task.FromResult(0);
             }
