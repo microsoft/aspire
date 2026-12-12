@@ -174,8 +174,9 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
     }
 
     private IDistributedApplicationTestingBuilder CreateScopedBuilder(bool allowChanges = false) =>
-        TestDistributedApplicationBuilder.Create(testOutputHelper, "--operation", "publish", "--step", "deploy-slice",
-            "--slice", "catalog", "--allow-dependency-changes", allowChanges.ToString());
+        TestDistributedApplicationBuilder.Create(testOutputHelper,
+            ["--operation", "publish", "--step", "deploy-slice", "--slice", "catalog",
+             .. (allowChanges ? new[] { "--allow-dependency-changes", "true" } : [])]);
 
     [Theory]
     [InlineData(true, true, false)]

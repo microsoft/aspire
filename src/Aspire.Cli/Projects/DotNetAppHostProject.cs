@@ -2626,13 +2626,18 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             builtByCli = true;
         }
 
+        string? scopedTargetPath = null;
         if (context.RequiresSliceDeployment)
         {
             var appHostInfo = await _appHostInfoResolver.GetAppHostInfoAsync(effectiveAppHostFile, cancellationToken);
-            if (!AppHostInfoResolver.SupportsSlices(appHostInfo, _logger, AppHostSliceCapability.DeployVersion))
+            if (appHostInfo.TargetPath is not { } targetPath || !Path.IsPathFullyQualified(targetPath) ||
+                !Path.GetExtension(targetPath).Equals(".dll", StringComparison.OrdinalIgnoreCase) ||
+                !AppHostInfoResolver.SupportsSlices(appHostInfo, _logger, AppHostSliceCapability.DeployVersion))
             {
                 throw AppHostSliceCapability.CreateDeploymentNotSupportedException();
             }
+
+            scopedTargetPath = targetPath;
         }
 
         // Create collector and store in context for exception handling
@@ -2650,6 +2655,17 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         if (isSingleFileAppHost)
         {
             ConfigureSingleFilePublishEnvironment(effectiveAppHostFile, env, args: context.Arguments);
+        }
+
+        if (scopedTargetPath is not null)
+        {
+            // Launch the checked artifact, not MSBuild's RunCommand/RunArguments, which can
+            // redirect to another AppHost or discard the required scoped step arguments.
+            runOptions.AppHostArgumentStartIndex = 2;
+            runOptions.KillOnParentExit = true;
+            return await _runner.RunAppHostCommandAsync(
+                effectiveAppHostFile, "dotnet", effectiveAppHostFile.Directory!, ["exec", scopedTargetPath, .. context.Arguments],
+                env, context.BackchannelCompletionSource, runOptions, cancellationToken);
         }
 
         // Single-file RunCommand metadata is safe to reuse because the CLI-owned build above

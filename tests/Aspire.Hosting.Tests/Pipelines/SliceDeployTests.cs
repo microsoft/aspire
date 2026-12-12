@@ -399,8 +399,9 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
 
     private IDistributedApplicationTestingBuilder CreateScopedBuilder(string step = "deploy-slice", bool allowChanges = false)
     {
-        var builder = TestDistributedApplicationBuilder.Create(outputHelper, "--operation", "publish", "--step", step,
-            "--slice", "catalog", "--allow-dependency-changes", allowChanges.ToString());
+        var builder = TestDistributedApplicationBuilder.Create(outputHelper,
+            ["--operation", "publish", "--step", step, "--slice", "catalog",
+             .. (allowChanges ? new[] { "--allow-dependency-changes", "true" } : [])]);
         builder.Services.AddSingleton<IPipelineActivityReporter>(new TestPipelineActivityReporter(outputHelper));
         return builder;
     }

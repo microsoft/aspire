@@ -40,8 +40,9 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
             {
                 GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => CreateAppHostInformation(target),
                 BuildAsyncCallback = (_, _, _, _) => 0,
-                RunAsyncCallback = async (_, _, _, _, args, _, backchannelCompletionSource, _, _) =>
+                RunAppHostCommandAsyncCallback = async (_, command, _, args, _, backchannelCompletionSource, _, _) =>
                 {
+                    Assert.Equal("dotnet", command);
                     forwarded = args;
                     var completed = new TaskCompletionSource();
                     backchannelCompletionSource?.SetResult(new TestAppHostBackchannel { RequestStopAsyncCalled = completed });
@@ -56,8 +57,8 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.Equal(allowChanges
-            ? ["--operation", "publish", "--step", "deploy-slice", selector, value, "--allow-dependency-changes", "true"]
-            : ["--operation", "publish", "--step", "deploy-slice", selector, value], forwarded);
+            ? ["exec", target, "--operation", "publish", "--step", "deploy-slice", selector, value, "--allow-dependency-changes", "true"]
+            : ["exec", target, "--operation", "publish", "--step", "deploy-slice", selector, value], forwarded);
     }
 
     [Theory]
@@ -92,6 +93,20 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("--step deploy")]
+    [InlineData("Pipeline:Step=deploy")]
+    public async Task ScopedDeployRejectsAnAppHostStepOverride(string stepOverride)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper).BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse($"deploy --slice catalog -- {stepOverride}").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+    }
+
+    [Theory]
     [InlineData("1")]
     [InlineData("2")]
     public async Task ScopedDeployNeverLaunchesAnAppHostWithoutTheRuntimeProtocol(string version)
@@ -112,6 +127,11 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
                 {
                     launched = true;
                     return Task.FromResult(0);
+                },
+                RunAppHostCommandAsyncCallback = (_, _, _, _, _, _, _, _) =>
+                {
+                    launched = true;
+                    return Task.FromResult(0);
                 }
             };
         });
@@ -125,7 +145,14 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
 
     private static (int, JsonDocument) CreateAppHostInformation(string targetPath) => (0, JsonDocument.Parse(JsonSerializer.Serialize(new
     {
-        Properties = new { IsAspireHost = "true", AspireHostingSDKVersion = VersionHelper.GetDefaultTemplateVersion(), TargetPath = targetPath },
+        Properties = new
+        {
+            IsAspireHost = "true",
+            AspireHostingSDKVersion = VersionHelper.GetDefaultTemplateVersion(),
+            TargetPath = targetPath,
+            RunCommand = "old-apphost",
+            RunArguments = "--step deploy"
+        },
         Items = new { }
     })));
 
