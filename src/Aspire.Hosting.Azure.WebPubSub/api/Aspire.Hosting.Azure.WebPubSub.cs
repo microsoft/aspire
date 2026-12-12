@@ -37,11 +37,11 @@ namespace Aspire.Hosting
 namespace Aspire.Hosting.ApplicationModel
 {
     [System.Diagnostics.DebuggerDisplay("Type = {GetType().Name,nq}, Name = {Name}, Hub = {HubName}")]
-    public partial class AzureWebPubSubHubResource : Resource, IResourceWithParent<AzureWebPubSubResource>, IResourceWithParent, IResource, IResourceWithConnectionString, IExpressionValue, IValueProvider, IManifestExpressionProvider, IValueWithReferences
+    public partial class AzureWebPubSubHubResource : Azure.AzureProvisioningResource, IResourceWithParent<AzureWebPubSubResource>, IResourceWithParent, IResource, IResourceWithConnectionString, IExpressionValue, IValueProvider, IManifestExpressionProvider, IValueWithReferences
     {
-        public AzureWebPubSubHubResource(string name, AzureWebPubSubResource webpubsub) : base(default!) { }
+        public AzureWebPubSubHubResource(string name, AzureWebPubSubResource webpubsub) : base(default!, default!) { }
 
-        public AzureWebPubSubHubResource(string name, string hubName, AzureWebPubSubResource webpubsub) : base(default!) { }
+        public AzureWebPubSubHubResource(string name, string hubName, AzureWebPubSubResource webpubsub) : base(default!, default!) { }
 
         public ReferenceExpression ConnectionStringExpression { get { throw null; } }
 

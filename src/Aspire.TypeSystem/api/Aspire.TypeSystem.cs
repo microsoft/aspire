@@ -455,6 +455,8 @@ namespace Aspire.TypeSystem
 
         public required string Command { get { throw null; } init { } }
 
+        public string? DisplayName { get { throw null; } init { } }
+
         public System.Collections.Generic.Dictionary<string, string>? EnvironmentVariables { get { throw null; } init { } }
 
         public CommandUpToDateCheck? UpToDateCheck { get { throw null; } init { } }

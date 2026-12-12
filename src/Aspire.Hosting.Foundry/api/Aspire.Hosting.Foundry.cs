@@ -518,6 +518,8 @@ namespace Aspire.Hosting.Foundry
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel ClaudeHaiku45;
             [AspireValue("FoundryModels")]
+            public static readonly FoundryModel ClaudeHaiku55;
+            [AspireValue("FoundryModels")]
             public static readonly FoundryModel ClaudeMythos5;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel ClaudeMythos51;
@@ -779,6 +781,8 @@ namespace Aspire.Hosting.Foundry
             public static readonly FoundryModel MaiTranscribe15;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel MaiTranscribe2;
+            [AspireValue("FoundryModels")]
+            public static readonly FoundryModel MaiTranscribe25;
             [AspireValue("FoundryModels")]
             public static readonly FoundryModel MaiVoice1;
             [AspireValue("FoundryModels")]
