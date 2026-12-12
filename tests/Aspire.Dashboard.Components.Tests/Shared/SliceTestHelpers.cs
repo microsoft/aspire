@@ -1,10 +1,12 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using System.Threading.Channels;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.ServiceClient;
 using Aspire.Dashboard.Tests.Shared;
+using Aspire.Tests.Shared.DashboardModel;
 using Aspire.DashboardService.Proto.V1;
 
 namespace Aspire.Dashboard.Components.Tests.Shared;
@@ -12,18 +14,11 @@ namespace Aspire.Dashboard.Components.Tests.Shared;
 internal static class SliceTestHelpers
 {
     public static SliceInformation CreateInformation(
-        string? selectedSlice = null,
-        IReadOnlyList<string>? groups = null,
-        IReadOnlyList<SliceResourceInfo>? resources = null,
+        IReadOnlyList<string>? selectedSlices = null,
         IReadOnlyList<SliceMetadata>? metadata = null)
     {
         var information = new SliceInformation();
-        if (selectedSlice is not null)
-        {
-            information.SelectedSlice = selectedSlice;
-        }
-        information.Slices.AddRange(groups ?? []);
-        information.Resources.AddRange(resources ?? []);
+        information.SelectedSlices.AddRange(selectedSlices ?? []);
         information.SliceMetadata.AddRange(metadata ?? []);
 
         return information;
@@ -32,8 +27,7 @@ internal static class SliceTestHelpers
     public static SliceMetadata CreateMetadata(
         string name,
         string? displayName = null,
-        string? description = null,
-        IReadOnlyList<string>? tags = null)
+        string? description = null)
     {
         var metadata = new SliceMetadata
         {
@@ -48,31 +42,37 @@ internal static class SliceTestHelpers
         {
             metadata.Description = description;
         }
-        metadata.Tags.AddRange(tags ?? []);
 
         return metadata;
     }
 
-    public static SliceResourceInfo CreateResource(
+    public static ResourceViewModel CreateResource(
         string name,
-        IReadOnlyList<string>? groups = null,
+        IReadOnlyList<string>? slices = null,
         string? inheritedFrom = null,
         bool explicitStart = false,
-        SliceExclusionReason exclusionReason = SliceExclusionReason.None)
+        string? exclusion = null,
+        KnownResourceState? state = KnownResourceState.Running,
+        string? displayName = null,
+        ImmutableArray<CommandViewModel>? commands = null,
+        ImmutableArray<RelationshipViewModel>? relationships = null,
+        bool hidden = false,
+        Dictionary<string, ResourcePropertyViewModel>? properties = null)
     {
-        var resource = new SliceResourceInfo
+        var allProperties = ModelTestHelpers.CreateSliceProperties(slices, inheritedFrom, explicitStart, exclusion);
+        foreach (var (key, value) in properties ?? [])
         {
-            Name = name,
-            ExplicitStart = explicitStart,
-            ExclusionReason = exclusionReason
-        };
-        resource.Slices.AddRange(groups ?? []);
-        if (inheritedFrom is not null)
-        {
-            resource.InheritedFrom = inheritedFrom;
+            allProperties[key] = value;
         }
 
-        return resource;
+        return ModelTestHelpers.CreateResource(
+            name,
+            state: state,
+            displayName: displayName,
+            properties: allProperties,
+            commands: commands,
+            relationships: relationships,
+            hidden: hidden);
     }
 }
 
@@ -99,18 +99,5 @@ internal sealed class SliceTestDashboardClient : TestDashboardClient, IDashboard
             initialResources: initialResources)
     {
         Slices = SliceInformationViewModel.Create(information);
-        foreach (var resource in initialResources)
-        {
-            Slices.ApplyToResource(resource);
-        }
-    }
-
-    public void SetSlices(SliceInformation information, IEnumerable<ResourceViewModel> resources)
-    {
-        Slices = SliceInformationViewModel.Create(information);
-        foreach (var resource in resources)
-        {
-            Slices.ApplyToResource(resource);
-        }
     }
 }

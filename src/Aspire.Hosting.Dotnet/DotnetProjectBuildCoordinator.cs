@@ -114,10 +114,9 @@ internal static partial class DotnetProjectBuildCoordinator
         buildResource.Annotations.Add(NameValidationPolicyAnnotation.None);
         // Selected projects still need their shared startup build to run and complete.
 #pragma warning disable ASPIRESLICES001
-        buildResource.Annotations.Add(new ExcludeFromSliceSelectionAnnotation());
-#pragma warning restore ASPIRESLICES001
-
         builder.AddResource(buildResource)
+            .ExcludeFromSlices()
+#pragma warning restore ASPIRESLICES001
             .WithArgs(async context =>
             {
                 var buildTargetPath = await buildResource.GetBuildTargetPathAsync(

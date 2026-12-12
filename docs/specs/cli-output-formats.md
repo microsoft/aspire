@@ -439,7 +439,9 @@ machine-readable snapshot:
 
 ```json
 {
-  "selectedSlice": "catalog",
+  "selectedSlices": [
+    "catalog"
+  ],
   "slices": [
     "catalog",
     "empty",
@@ -468,7 +470,8 @@ machine-readable snapshot:
 }
 ```
 
-The top-level `slices` array contains every known slice, including slices without
+`selectedSlices` lists the selected slice names and is empty when no slice is
+selected. The top-level `slices` array contains every known slice, including slices without
 resources. Resource `slices` are the effective memberships after inheritance.
 Slices, resource memberships, and resources are sorted case-insensitively with an
 ordinal tie-breaker.

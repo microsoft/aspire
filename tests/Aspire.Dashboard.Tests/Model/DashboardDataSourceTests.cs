@@ -281,7 +281,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    public async Task SelectedClient_LiveResourcesProjectSlicesForInitialAndSubsequentReplicaUpdates()
+    public async Task SelectedClient_LiveReplicasReadSliceFactsFromResourceProperties()
     {
         using var workspace = TemporaryWorkspace.Create(testOutputHelper);
         var options = CreateOptions(workspace);
@@ -299,18 +299,8 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
             (IResourceRepositoryWriter)dataSource.ResourceRepository);
         currentClient.SetSlicesForTesting(new SliceInformation
         {
-            SelectedSlice = "frontend",
-            Slices = { "frontend" },
-            Resources =
-            {
-                new SliceResourceInfo
-                {
-                    Name = "FRONTEND-REPLICA",
-                    Slices = { "frontend" },
-                    InheritedFrom = "frontend-parent",
-                    ExplicitStart = true
-                }
-            }
+            SelectedSlices = { "frontend" },
+            SliceMetadata = { new SliceMetadata { Name = "frontend", Id = "slice:frontend" } }
         });
         IDashboardClient selectedClient = new SelectedDashboardClient(currentClient, dataSource);
         var repositoryWriter = (IResourceRepositoryWriter)dataSource.ResourceRepository;
@@ -321,7 +311,8 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
                 Name = "frontend-replica-0",
                 DisplayName = "frontend-replica",
                 ResourceType = "Project",
-                CreatedAt = Timestamp.FromDateTime(DateTime.UnixEpoch)
+                CreatedAt = Timestamp.FromDateTime(DateTime.UnixEpoch),
+                Properties = { CreateSliceProperties() }
             }
         ]);
 
@@ -343,7 +334,8 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
                     Name = "frontend-replica-1",
                     DisplayName = "frontend-replica",
                     ResourceType = "Project",
-                    CreatedAt = Timestamp.FromDateTime(DateTime.UnixEpoch)
+                    CreatedAt = Timestamp.FromDateTime(DateTime.UnixEpoch),
+                    Properties = { CreateSliceProperties() }
                 }
             }
         ]);
@@ -370,15 +362,21 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
         static void AssertSlice(ResourceViewModel resource)
         {
             var slice = Assert.IsType<ResourceSliceViewModel>(resource.Slice);
-            Assert.Equal("frontend", slice.SelectedSlice);
             Assert.Equal(["frontend"], slice.Slices);
             Assert.Equal("frontend-parent", slice.InheritedFrom);
             Assert.True(slice.ExplicitStart);
         }
+
+        static IEnumerable<ResourceProperty> CreateSliceProperties() =>
+        [
+            new ResourceProperty { Name = KnownProperties.Resource.TraitPrefix + KnownResourceTraits.Slice, Value = Value.ForList(Value.ForString("frontend")) },
+            new ResourceProperty { Name = KnownProperties.Resource.SliceInheritedFrom, Value = Value.ForString("frontend-parent") },
+            new ResourceProperty { Name = KnownProperties.Resource.SliceExplicitStart, Value = Value.ForString("True") }
+        ];
     }
 
     [Fact]
-    public async Task SelectedClient_HistoricalResourcesDoNotProjectCurrentSlices()
+    public async Task SelectedClient_HistoricalRunDoesNotUseCurrentSliceSelection()
     {
         using var workspace = TemporaryWorkspace.Create(testOutputHelper);
         var options = CreateOptions(workspace);
@@ -413,54 +411,18 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
             new MockKnownPropertyLookup(),
             new TestStringLocalizer<Resources.Resources>(),
             (IResourceRepositoryWriter)dataSource.ResourceRepository);
-        currentClient.SetSlicesForTesting(new SliceInformation
-        {
-            SelectedSlice = "frontend",
-            Slices = { "frontend" },
-            Resources =
-            {
-                new SliceResourceInfo
-                {
-                    Name = "frontend-replica",
-                    Slices = { "frontend" }
-                }
-            }
-        });
+        currentClient.SetSlicesForTesting(new SliceInformation { SelectedSlices = { "frontend" } });
         IDashboardClient selectedClient = new SelectedDashboardClient(currentClient, dataSource);
         using var liveDataSource = CreateDataSource(currentRunStore, dataSourcePool);
         IDashboardClient liveClient = new SelectedDashboardClient(currentClient, liveDataSource);
-        var liveRepositoryWriter = (IResourceRepositoryWriter)liveDataSource.ResourceRepository;
-        var (_, liveUpdates) = await selectedClient.SubscribeResourcesAsync(CancellationToken.None);
-        await using var liveUpdatesEnumerator = liveUpdates.GetAsyncEnumerator();
 
         dataSource.SelectRun(historicalRunId);
         var (snapshot, _) = await selectedClient.SubscribeResourcesAsync(CancellationToken.None);
 
+        Assert.Equal("frontend-replica-0", Assert.Single(snapshot).Name);
         Assert.True(selectedClient.IsReadOnly);
         Assert.Null(selectedClient.Slices);
-        Assert.Null(Assert.Single(snapshot).Slice);
-        Assert.Null(Assert.Single(selectedClient.GetResources()).Slice);
-        Assert.Null(selectedClient.GetResource("frontend-replica-0")!.Slice);
-
-        await liveRepositoryWriter.ApplyChangesAsync(
-        [
-            new WatchResourcesChange
-            {
-                Upsert = new Resource
-                {
-                    Name = "frontend-replica-0",
-                    DisplayName = "frontend-replica",
-                    ResourceType = "Project",
-                    CreatedAt = Timestamp.FromDateTime(DateTime.UnixEpoch)
-                }
-            }
-        ]);
-        var liveResource = Assert.IsType<ResourceViewModel>(liveClient.GetResource("frontend-replica-0"));
-        Assert.Equal("frontend", liveResource.Slice?.SelectedSlice);
-
-        // A live update can arrive while a different circuit switches to a recording.
-        Assert.True(await liveUpdatesEnumerator.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
-        Assert.Equal("frontend", liveResource.Slice?.SelectedSlice);
+        Assert.Equal(["frontend"], liveClient.Slices?.SelectedSlices);
     }
 
     [Fact]

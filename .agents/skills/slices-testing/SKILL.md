@@ -1,6 +1,6 @@
 ---
 name: slices-testing
-description: Validate Aspire slice selection and manual dependency startup in a local AppHost. Use when testing named or tagged slices, slice diagnostics, or the Dashboard's blocker controls.
+description: Validate Aspire slice selection and manual dependency startup in a local AppHost. Use when testing named or multiple selected slices, slice diagnostics, or the Dashboard's blocker controls.
 ---
 
 # Test Aspire slices
@@ -24,7 +24,8 @@ app=playground/TestShop/TestShop.AppHost/TestShop.AppHost.csproj
 
 Wait for `orderprocessor` to report `Waiting` and `messaging` as its
 `not-in-slice` blocker. Unrelated workloads should remain `NotStarted`. In the
-Dashboard, confirm that **Show hidden resources** reveals `messaging`, then open
+Dashboard, confirm that the slice banner reports resources not running in the
+selected slices and that its **Show** toggle reveals `messaging`, then open
 `orderprocessor` and start `messaging` from **Blocked by**. To test the CLI
 instead, run `./run-aspire.sh resource messaging start --apphost "$app" --non-interactive`.
 
@@ -35,9 +36,9 @@ instead, run `./run-aspire.sh resource messaging start --apphost "$app" --non-in
 ```
 
 Confirm the blocker is gone from the live resource, while `describe --slices`
-still reports the initial startup decision. For tag coverage, start a separate
-run with `--slice-tag backend` and check that `catalog`, `basket`, and `orders`
-are all selected. For the control run, omit the selector and use the unfiltered
+still reports the initial startup decision. For multi-slice coverage, start a separate
+run with `--slice catalog basket orders` and check that all three slices are
+selected. For the control run, omit the selector and use the unfiltered
 `https` launch profile.
 
 See [Slices](../../../docs/slices.md) for the selection and dependency rules.

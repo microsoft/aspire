@@ -54,7 +54,7 @@ public class SliceTests(ITestOutputHelper output)
         AssertSlices(postgres, "catalog", "frontend");
 
         var database = Assert.Single(builder.Resources, resource => resource.Name == "catalogdb");
-        Assert.Empty(database.Annotations.OfType<SliceHandle>());
+        Assert.Empty(GetSliceNames(database));
         Assert.Same(postgres, Assert.IsAssignableFrom<IResourceWithParent>(database).Parent);
 
         var pgAdmin = Assert.Single(builder.Resources, resource => resource.Name == "pgadmin");
@@ -216,14 +216,19 @@ public class SliceTests(ITestOutputHelper output)
 
     private static void AssertSlices(IResource resource, params string[] expected)
     {
-        var actual = resource.Annotations
-            .OfType<SliceHandle>()
-            .Select(slice => slice.Name)
+        var actual = GetSliceNames(resource)
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
         Assert.Equal(expected.Order(StringComparer.OrdinalIgnoreCase).ToArray(), actual);
     }
+
+    // Membership is stored in an internal annotation that wraps the public SliceHandle. This
+    // project has no access to Aspire.Hosting internals, so read the handle by reflection.
+    private static IEnumerable<string> GetSliceNames(IResource resource) =>
+        resource.Annotations
+            .Where(annotation => annotation.GetType().Name == "SliceMembershipAnnotation")
+            .Select(annotation => Assert.IsType<SliceHandle>(annotation.GetType().GetProperty("Slice")!.GetValue(annotation)).Name);
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ExecuteBeforeStartHooksAsync")]
     private static extern Task ExecuteBeforeStartHooksAsync(DistributedApplication app, CancellationToken cancellationToken);

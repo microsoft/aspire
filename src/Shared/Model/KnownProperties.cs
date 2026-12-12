@@ -41,6 +41,9 @@ internal static class KnownProperties
         public const string SliceBlockedByReason = "resource.sliceBlockedByReason";
         public const string SliceBlockedByPath = "resource.sliceBlockedByPath";
         public const string SliceBlockedByHops = "resource.sliceBlockedByHops";
+        public const string SliceInheritedFrom = "resource.sliceInheritedFrom";
+        public const string SliceExplicitStart = "resource.sliceExplicitStart";
+        public const string SliceExclusion = "resource.sliceExclusion";
         public const string UnresolvedParameters = "resource.unresolvedParameters";
         public const string TraitPrefix = "resource.trait.";
         public const string DisplayOrder = "resource.displayOrder";

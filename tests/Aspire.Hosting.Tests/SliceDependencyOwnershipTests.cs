@@ -21,7 +21,7 @@ public class SliceDependencyOwnershipTests
         var server = builder.AddPostgres("server").WithSlices(frontendSlice).WithExplicitStart();
         if (excludedFromSelection)
         {
-            server.WithAnnotation(new ExcludeFromSliceSelectionAnnotation());
+            server.ExcludeFromSlices();
         }
         var database = server.AddDatabase("database");
         var frontend = builder.AddExecutable("frontend", "unused", ".")

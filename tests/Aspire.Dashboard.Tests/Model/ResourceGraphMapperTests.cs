@@ -196,18 +196,18 @@ public class ResourceGraphMapperTests
     }
 
     [Fact]
-    public void MapResource_UsesStableSliceIdsSeparatelyFromTags()
+    public void MapResource_UsesSliceMetadataIdsSeparatelyFromTags()
     {
         var traitName = KnownProperties.Resource.TraitPrefix + KnownResourceTraits.Slice;
         var resource = ModelTestHelpers.CreateResource("app", properties: new()
         {
-            [traitName] = new(traitName, Value.ForList(Value.ForString("slice:backend"), Value.ForString("slice:shared")), false, null, 0, null, false)
+            [traitName] = new(traitName, Value.ForList(Value.ForString("backend"), Value.ForString("shared")), false, null, 0, null, false)
         });
         var slices = SliceInformationViewModel.Create(new SliceInformation
         {
             SliceMetadata =
             {
-                new SliceMetadata { Name = "backend", Id = "slice:backend", DisplayName = "Backend", Tags = { "development" } },
+                new SliceMetadata { Name = "backend", Id = "slice:backend", DisplayName = "Backend" },
                 new SliceMetadata { Name = "shared", Id = "slice:shared" },
                 new SliceMetadata { Name = "other", Id = "slice:other" }
             }

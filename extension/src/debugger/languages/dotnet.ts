@@ -1174,30 +1174,26 @@ function createProjectEnvironment(
 
 function applyExplicitSliceEnvironment(environment: NodeJS.ProcessEnv, runSessionEnvironment: EnvVar[]): void {
     const sliceKey = 'Aspire__CliSlice';
-    const tagKey = 'Aspire__CliSliceTag';
     const slice = runSessionEnvironment.find(entry => entry.name === sliceKey)?.value;
-    const tag = runSessionEnvironment.find(entry => entry.name === tagKey)?.value;
 
-    // An explicit CLI selection supplies both keys, with an empty value for the unused selector.
-    // Without that pair, keep the usual launch-profile precedence.
-    if (slice == null || tag == null || (slice === '') === (tag === '')) {
+    // An explicit CLI selection arrives as one space-separated value, for example
+    // Aspire__CliSlice=catalog basket. Without it, keep the usual launch-profile precedence.
+    if (slice == null || slice.trim() === '') {
         return;
     }
 
     // .NET configuration folds case on all platforms and treats ':' and '__' as aliases.
-    // Overwrite those aliases too so a profile cannot restore the unused selector.
+    // Overwrite scalar aliases with the selection and blank array entries such as
+    // Aspire:CliSlice:0, which would otherwise add profile slices to the CLI selection.
     for (const name of Object.keys(environment)) {
-        switch (name.toLowerCase().replace('__', ':')) {
-            case 'aspire:clislice':
-                environment[name] = slice;
-                break;
-            case 'aspire:clislicetag':
-                environment[name] = tag;
-                break;
+        const normalized = name.toLowerCase().replace(/__/g, ':');
+        if (normalized === 'aspire:clislice') {
+            environment[name] = slice;
+        } else if (normalized.startsWith('aspire:clislice:')) {
+            environment[name] = '';
         }
     }
     setEnvironmentVariable(environment, sliceKey, slice);
-    setEnvironmentVariable(environment, tagKey, tag);
 }
 
 function createAppHostBaseEnvironment(

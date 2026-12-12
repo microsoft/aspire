@@ -454,20 +454,19 @@ public class ApplicationSummaryTests : DashboardTestContext
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
-        var resources = new[]
-        {
-            ModelTestHelpers.CreateResource("api", relationships: [new("worker", "Reference")]),
-            ModelTestHelpers.CreateResource("worker", hidden: !excludedBySlice)
-        };
-        var client = excludedBySlice
-            ? new SliceTestDashboardClient(
-                SliceTestHelpers.CreateInformation(selectedSlice: "Web", groups: ["Web"], resources:
-                [
-                    SliceTestHelpers.CreateResource("api", groups: ["Web"]),
-                    SliceTestHelpers.CreateResource("worker", exclusionReason: SliceExclusionReason.NotInSelectedSlice)
-                ]),
-                resources,
-                () => channel)
+        var resources = excludedBySlice
+            ? new[]
+            {
+                SliceTestHelpers.CreateResource("api", slices: ["Web"], relationships: [new("worker", "Reference")]),
+                SliceTestHelpers.CreateResource("worker", slices: [], exclusion: ResourceSliceViewModel.NotInSelectedSlices)
+            }
+            : new[]
+            {
+                ModelTestHelpers.CreateResource("api", relationships: [new("worker", "Reference")]),
+                ModelTestHelpers.CreateResource("worker", hidden: true)
+            };
+        IDashboardClient client = excludedBySlice
+            ? new SliceTestDashboardClient(SliceTestHelpers.CreateInformation(selectedSlices: ["Web"]), resources, () => channel)
             : new TestDashboardClient(isEnabled: true, initialResources: resources, resourceChannelProvider: () => channel);
         ResourceSetupHelpers.SetupResourceOverview(this, viewport, client);
         var module = JSInterop.SetupModule("/js/app-resourcegraph.js");
@@ -481,11 +480,24 @@ public class ApplicationSummaryTests : DashboardTestContext
         await cut.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetGroupOverviewAsync(GroupOverview.Graph));
 
         cut.WaitForAssertion(() => AssertGraph(showHidden: false));
-        await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: true);
+        await ToggleAsync(show: true);
         cut.WaitForAssertion(() => AssertGraph(showHidden: true));
-        await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: false);
+        await ToggleAsync(show: false);
         cut.WaitForAssertion(() => AssertGraph(showHidden: false));
         channel.Writer.Complete();
+
+        // Resources outside the selected slices have their own banner toggle; Show hidden doesn't reveal them.
+        async Task ToggleAsync(bool show)
+        {
+            if (excludedBySlice)
+            {
+                await cut.Find(".resource-slice-toggle").ClickAsync(new MouseEventArgs());
+            }
+            else
+            {
+                await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show);
+            }
+        }
 
         void AssertGraph(bool showHidden)
         {
@@ -519,11 +531,9 @@ public class ApplicationSummaryTests : DashboardTestContext
             services.AddScoped<IDashboardClient, SelectedDashboardClient>();
         });
         await Services.GetRequiredService<DashboardDataSourcePool>().InitializeAsync(Xunit.TestContext.Current.CancellationToken);
-        Services.GetRequiredService<DashboardClient>().SetSlicesForTesting(SliceTestHelpers.CreateInformation(
-            selectedSlice: "Web",
-            resources: [SliceTestHelpers.CreateResource("worker", exclusionReason: SliceExclusionReason.NotInSelectedSlice)]));
+        Services.GetRequiredService<DashboardClient>().SetSlicesForTesting(SliceTestHelpers.CreateInformation(selectedSlices: ["Web"]));
         var writer = Services.GetRequiredService<IResourceRepositoryWriter>();
-        await writer.ReplaceResourcesAsync([CreateResource("api"), CreateResource("worker")]);
+        await writer.ReplaceResourcesAsync([CreateResource("api"), CreateResource("worker", excluded: true)]);
         var client = Services.GetRequiredService<IDashboardClient>();
         Assert.True(client.IsEnabled);
         // The layout normally projects the initial shared models. Leave it unrendered so it cannot project the replacement.
@@ -544,7 +554,7 @@ public class ApplicationSummaryTests : DashboardTestContext
         await cut.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetGroupOverviewAsync(GroupOverview.Graph));
         cut.WaitForAssertion(() => Assert.Equal(["api"], GetGraphResourceNames()));
 
-        var worker = CreateResource("worker");
+        var worker = CreateResource("worker", excluded: true);
         worker.State = nameof(KnownResourceState.Exited);
         await writer.ApplyChangesAsync(
         [
@@ -558,15 +568,27 @@ public class ApplicationSummaryTests : DashboardTestContext
             Assert.IsType<List<ResourceDto>>(module.Invocations.Last(invocation => invocation.Identifier == "updateResourcesGraph").Arguments[0])
                 .Select(resource => resource.Name);
 
-        static Resource CreateResource(string name) => new()
+        static Resource CreateResource(string name, bool excluded = false)
         {
-            Name = name,
-            DisplayName = name,
-            Uid = name,
-            ResourceType = KnownResourceTypes.Project,
-            State = nameof(KnownResourceState.Running),
-            CreatedAt = Timestamp.FromDateTime(DateTime.UnixEpoch)
-        };
+            var resource = new Resource
+            {
+                Name = name,
+                DisplayName = name,
+                Uid = name,
+                ResourceType = KnownResourceTypes.Project,
+                State = nameof(KnownResourceState.Running),
+                CreatedAt = Timestamp.FromDateTime(DateTime.UnixEpoch)
+            };
+            if (excluded)
+            {
+                resource.Properties.Add(new ResourceProperty
+                {
+                    Name = KnownProperties.Resource.SliceExclusion,
+                    Value = Value.ForString(ResourceSliceViewModel.NotInSelectedSlices)
+                });
+            }
+            return resource;
+        }
     }
 
     [Fact]
@@ -574,11 +596,7 @@ public class ApplicationSummaryTests : DashboardTestContext
     {
         var module = JSInterop.SetupModule("/js/app-resourcegraph.js");
         module.Mode = JSRuntimeMode.Loose;
-        var worker = ModelTestHelpers.CreateResource("worker", state: KnownResourceState.NotStarted);
-        SliceInformationViewModel.Create(SliceTestHelpers.CreateInformation(selectedSlice: "Web", resources:
-        [
-            SliceTestHelpers.CreateResource("worker", exclusionReason: SliceExclusionReason.NotInSelectedSlice)
-        ])).ApplyToResource(worker);
+        var worker = SliceTestHelpers.CreateResource("worker", slices: [], exclusion: ResourceSliceViewModel.NotInSelectedSlices, state: KnownResourceState.NotStarted);
         var cut = RenderSummary(resources: [ModelTestHelpers.CreateResource("api"), worker]);
         await cut.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetGroupOverviewAsync(GroupOverview.Graph));
         cut.WaitForAssertion(() => Assert.Contains(module.Invocations, invocation => invocation.Identifier == "updateResourcesGraph"));

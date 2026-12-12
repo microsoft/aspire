@@ -11,22 +11,14 @@ else
         {
             <text>, </text>
         }
-        @if (_textPrefix.Length > 0)
+        @if (DashboardClient.Slices is not null)
         {
-            <FluentHighlighter HighlightedText="@HighlightText" Text="@_textPrefix" />
-        }
-        @if (DashboardClient.Slices is { } information)
-        {
-            var members = GetMembersText(information, group);
+            var members = GetMembersText(group);
             <span class="slice-value" tabindex="0" data-tooltip="@members" aria-description="@members"><FluentHighlighter HighlightedText="@HighlightText" Text="@group" /></span>
         }
         else
         {
             <FluentHighlighter HighlightedText="@HighlightText" Text="@group" />
-        }
-        @if (_textSuffix.Length > 0)
-        {
-            <FluentHighlighter HighlightedText="@HighlightText" Text="@_textSuffix" />
         }
     }
 }

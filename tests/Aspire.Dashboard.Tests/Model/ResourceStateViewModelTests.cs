@@ -9,7 +9,6 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Xunit;
 using Enum = System.Enum;
-using SliceExclusionReason = Aspire.DashboardService.Proto.V1.SliceExclusionReason;
 
 namespace Aspire.Dashboard.Tests.Model;
 
@@ -110,32 +109,26 @@ public class ResourceStateViewModelTests
         Assert.Equal(expectedText, vm.Text);
     }
 
-    [Theory]
-    [InlineData(false, "Localized:StateColumnResourceNotInSlice:catalog")]
-    [InlineData(true, "Localized:StateColumnResourceNotInSliceTag:catalog")]
-    public void NotStartedResourceTooltipExplainsSliceExclusion(bool selectByTag, string expectedTooltip)
+    [Fact]
+    public void NotStartedResourceTooltipExplainsSliceExclusion()
     {
-        var resource = ModelTestHelpers.CreateResource(state: KnownResourceState.NotStarted);
-        resource.Slice = new ResourceSliceViewModel(
-            selectByTag ? null : "catalog", ["orders"], null, false, SliceExclusionReason.NotInSelectedSlice)
-        {
-            SelectedTag = selectByTag ? "catalog" : null
-        };
+        var resource = ModelTestHelpers.CreateResource(
+            state: KnownResourceState.NotStarted,
+            properties: ModelTestHelpers.CreateSliceProperties(slices: ["orders"], exclusion: ResourceSliceViewModel.NotInSelectedSlices));
 
         var tooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, new TestStringLocalizer<Columns>());
 
-        Assert.Equal(expectedTooltip, tooltip);
+        Assert.Equal($"Localized:{nameof(Columns.StateColumnResourceNotInSelectedSlices)}", tooltip);
     }
 
     [Theory]
-    [InlineData(SliceExclusionReason.None, "catalog")]
-    [InlineData(SliceExclusionReason.ExemptFromSelection, "catalog")]
-    [InlineData(SliceExclusionReason.NotInSelectedSlice, null)]
-    public void NotStartedResourceTooltipWithoutActiveExclusionUsesDefaultDescription(SliceExclusionReason exclusionReason, string? selectedSlice)
+    [InlineData(null)]
+    [InlineData(ResourceSliceViewModel.ExcludedFromSlices)]
+    public void NotStartedResourceTooltipWithoutActiveExclusionUsesDefaultDescription(string? exclusion)
     {
-        var resource = ModelTestHelpers.CreateResource(state: KnownResourceState.NotStarted);
-        resource.Slice = new ResourceSliceViewModel(
-            selectedSlice, ["orders"], null, true, exclusionReason);
+        var resource = ModelTestHelpers.CreateResource(
+            state: KnownResourceState.NotStarted,
+            properties: ModelTestHelpers.CreateSliceProperties(slices: ["orders"], explicitStart: true, exclusion: exclusion));
 
         var tooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, new TestStringLocalizer<Columns>());
 
@@ -152,11 +145,11 @@ public class ResourceStateViewModelTests
     [InlineData(KnownResourceState.RuntimeUnhealthy)]
     public void ResourceTooltipAfterManualStartPreservesCurrentStateDescription(KnownResourceState state)
     {
-        var resource = ModelTestHelpers.CreateResource(state: state);
         var localizer = new TestStringLocalizer<Columns>();
-        var expectedTooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, localizer);
-        resource.Slice = new ResourceSliceViewModel(
-            "catalog", ["orders"], null, false, SliceExclusionReason.NotInSelectedSlice);
+        var expectedTooltip = ResourceStateViewModel.GetResourceStateTooltip(ModelTestHelpers.CreateResource(state: state), localizer);
+        var resource = ModelTestHelpers.CreateResource(
+            state: state,
+            properties: ModelTestHelpers.CreateSliceProperties(slices: ["orders"], exclusion: ResourceSliceViewModel.NotInSelectedSlices));
 
         var tooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, localizer);
 
@@ -190,19 +183,16 @@ public class ResourceStateViewModelTests
     [InlineData(
         "not-in-slice",
         "web --health wait--> redis",
-        "Localized:StateColumnResourceWaitingForSliceBlockerNotInSlice:redis",
-        "Localized:StateColumnResourceWaitingSliceBlockerNotInSlice:redis")]
+        "Localized:StateColumnResourceWaitingForBlockerWithReason:redis+Localized:StateColumnSliceBlockerNotInSelectedSlices")]
     [InlineData(
         "explicit-start",
         "web --wait--> api --wait-for-completion--> setup",
-        "Localized:StateColumnResourceWaitingForSliceBlockerExplicitStartVia:setup+api",
-        "Localized:StateColumnResourceWaitingSliceBlockerExplicitStartVia:setup+api")]
+        "Localized:StateColumnResourceWaitingForBlockerWithReason:setup+Localized:StateColumnSliceBlockerMustStartExplicitly")]
     [InlineData(
         "future-reason",
         "web --wait--> api --wait-for-completion--> setup",
-        "Localized:StateColumnResourceWaitingForSliceBlockerVia:setup+api",
-        "Localized:StateColumnResourceWaitingSliceBlockerVia:setup+api")]
-    public void WaitingResourceTooltipExplainsSliceBlocker(string reason, string path, string expectedTooltip, string expectedState)
+        "Localized:StateColumnResourceWaitingForBlocker:setup")]
+    public void WaitingResourceTooltipExplainsSliceBlocker(string reason, string path, string expectedText)
     {
         var blockerName = path.Split("-->", StringSplitOptions.None)[^1].Trim();
         var properties = new Dictionary<string, ResourcePropertyViewModel>
@@ -217,8 +207,9 @@ public class ResourceStateViewModelTests
         var tooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, localizer);
         var state = ResourceStateViewModel.GetStateViewModel(resource, localizer, showSliceBlockerReason: true);
 
-        Assert.Equal(expectedTooltip, tooltip);
-        Assert.Equal(expectedState, state.Text);
+        // The state and its details share one sentence; the dependency path is shown separately next to the blocker.
+        Assert.Equal(expectedText, tooltip);
+        Assert.Equal(expectedText, state.Text);
     }
 
     private static ResourcePropertyViewModel CreateStringArrayProperty(string name, params string[] values) =>

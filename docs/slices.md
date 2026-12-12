@@ -1,6 +1,6 @@
 # Slices
 
-Slices select a named subset of an application's resources for a local run.
+Slices select named subsets of an application's resources for a local run.
 They work with containers, executables, .NET projects, and resources that honor
 `WithExplicitStart`. Selection controls automatic startup; it does not pull required
 dependencies into the slice. Slices do not change publishing or deployment.
@@ -13,9 +13,8 @@ Suppress `ASPIRESLICES001` to opt in when calling them from C#.
 
 var catalogSlice = builder.AddSlice("catalog")
     .WithDisplayName("Catalog")
-    .WithDescription("Catalog API and database.")
-    .WithTags("backend");
-var basketSlice = builder.AddSlice("basket").WithTags("backend");
+    .WithDescription("Catalog API and database.");
+var basketSlice = builder.AddSlice("basket");
 
 var database = builder.AddPostgres("database").WithSlices(catalogSlice);
 var cache = builder.AddRedis("cache").WithSlices(basketSlice);
@@ -27,13 +26,15 @@ var catalog = builder.AddDotnetProject("catalog", "../Catalog/Catalog.csproj")
 
 Declare slices in the AppHost. `AddSlice` returns a handle you can reuse on multiple
 resources, and can declare a slice that has no members yet. `WithSlices` adds
-membership without replacing existing memberships. Names and tags are case-insensitive.
+membership without replacing existing memberships. Slice names are case-insensitive
+and can't contain whitespace, `,`, or `;`.
 TypeScript, Python, Go, Java, and Rust AppHosts can also declare slices, set their
-metadata, and attach handles to resources using their generated bindings.
-In Rust, pass `slice.clone()` in the vector to `with_slices` if you need to reuse
-the handle on another resource.
+display name and description, attach handles to resources, and call
+`excludeFromSlices` using their generated bindings. A slice handle exposes its
+read-only name. In Rust, pass `slice.clone()` in the vector to `with_slices` if
+you need to reuse the handle on another resource.
 
-Configuration selects a slice; it doesn't define one. For example, put this
+Configuration selects slices; it doesn't define them. For example, put this
 default in the AppHost's `appsettings.json`:
 
 ```json
@@ -44,14 +45,17 @@ default in the AppHost's `appsettings.json`:
 }
 ```
 
-Use a single name or tag, not a list. A selection that doesn't match a declared
-slice or tag fails before resources start, rather than running the full application.
+To select more than one slice, separate the names with spaces or commas
+(`"catalog basket"`) or use a configuration array (`"Slice": ["catalog", "basket"]`).
+The selection is the combined membership of every named slice. A selection that
+names an undeclared slice fails before resources start, rather than running the
+full application.
 Configuration defaults such as `Aspire:Slice` in `appsettings.json` require a
 version of Aspire.Hosting that supports slices. Older versions ignore these defaults
-and start everything. Use `--slice` or `--slice-tag` to have the CLI check for slice
-support before launch.
+and start everything. Use `--slice` to have the CLI check for slice support before
+launch.
 
-## Selecting a slice
+## Selecting slices
 
 Use `--slice` with `aspire run` or `aspire start`. Named slices work with C# and
 polyglot AppHosts, including detached runs and AppHost watch mode.
@@ -67,14 +71,14 @@ debugger's own `debuggers.apphost.launchProfile` setting.
 ```powershell
 aspire start --apphost playground\TestShop\TestShop.AppHost\TestShop.AppHost.csproj --slice catalog --isolated
 aspire run --apphost .\apphost.mts --slice basket
+aspire run --slice catalog basket -- --my-apphost-arg
 ```
 
-`aspire run --slice-tag backend` selects the combined membership of all slices
-with that tag. Use one selector, not both.
+`--slice` accepts several names, separated by spaces or commas or by repeating the
+option. Put AppHost arguments after `--` so they aren't read as slice names.
 
-An explicit CLI selector takes precedence over `Aspire:Slice` and `Aspire:SliceTag`
-defaults from environment variables, JSON, and launch profiles. Without a CLI
-selector, standard AppHost configuration still applies:
+An explicit CLI selection takes precedence over `Aspire:Slice` defaults from environment variables, JSON, and launch profiles. Without a CLI
+selection, standard AppHost configuration still applies:
 
 ```powershell
 $env:Aspire__Slice = "catalog"
@@ -90,7 +94,7 @@ Omit the selection to preserve the existing full-application run.
 
 ## Startup behavior
 
-Selected members remain eligible for automatic startup unless they are already
+Members of a selected slice remain eligible for automatic startup unless they are already
 marked for explicit start. Resources excluded from slice selection keep their
 existing startup configuration. Other resources stay in the model and are marked
 for explicit start, including resources in other slices and resources with no slice
@@ -190,15 +194,21 @@ startup, excluded by the selected slice, or already configured for explicit star
 For example, with three executable resources:
 
 ```text
-Slice 'frontend' (visible resources): eligible for automatic startup: frontend; excluded by slice: backend, manual; explicit start: manual.
+Selected slices 'frontend' (visible resources): eligible for automatic startup: frontend; excluded by slice: backend, manual; explicit start: manual.
 ```
 
 The summary reports decisions, not dependency activation. A required dependency that
 is missing from the slice stays excluded; the selected resource waits for it.
 
-Resources marked with `ExcludeFromSliceSelectionAnnotation` keep their
-existing startup configuration regardless of slice membership. The annotation
-does not remove an existing `WithExplicitStart` setting. It is currently applied
+Resources marked with `ExcludeFromSlices()` keep their existing startup
+configuration regardless of slice membership. Use it for shared support resources
+that every slice needs:
+
+```csharp
+builder.AddContainer("otel-collector", "otel/opentelemetry-collector").ExcludeFromSlices();
+```
+
+It does not remove an existing `WithExplicitStart` setting. Aspire also applies it
 to the internal .NET build resources, the framework dashboard, and
 per-replica terminal support hosts. Terminal hosts remain
 available even for unselected workloads, so those workloads can still be started
@@ -223,7 +233,7 @@ aspire describe --slices
 aspire describe --slices --format json
 ```
 
-The table shows the selected slice, every known slice (including declared empty
+The table shows the selected slices, every known slice (including declared empty
 slices), and each resource's effective memberships, inheritance source, startup
 decision. Explicit startup and exclusion are independent: a resource can require
 an explicit Start and also be outside the selected slice.
@@ -245,29 +255,37 @@ falling back to the ordinary resource list.
 
 ## Inspecting slices in the Dashboard
 
-The Dashboard Resources page shows the active slice and its description, if set.
-Resources excluded at startup are hidden by default. Turn on **Show hidden
-resources**, or open a direct link to an excluded resource, to see it marked
-**Not in slice**. Slice filters work alongside resource tag filters and don't
-change which resources started. The all-resources graph also hides excluded
-resources until **Show hidden resources** is enabled. The graph draws separate
-boundaries for slices and resource tags, with one node per resource. Tags on
-a slice organize selection; they aren't applied to its resources.
+The Dashboard Resources page shows a banner with the selected slices, the number
+of resources that aren't running because they're outside those slices, and a
+**Show** toggle. The slice description appears when one slice is selected.
+Resources outside the selected slices are hidden until you select **Show**; then
+they're marked **Not in slice**. **Show hidden resources** doesn't reveal them.
+A resource you open or link to directly stays visible either way. The
+all-resources graph follows the same toggle and draws separate boundaries for
+slices and resource tags, with one node per resource. Showing or hiding
+resources doesn't change which resources started.
 
-Resource details show **Slices** (the resource's effective memberships)
-in both Status and Properties, without repeating the AppHost's active slice.
-Hover over or focus a slice to see its effective members, including
-resources that inherit membership. Hidden members appear when **Show hidden resources**
-is enabled. Details also show the inheritance source and explicit-start setting
-when relevant. For a resource excluded from initial startup, **State details**
-explains **Not in active slice 'catalog'**. Hover over or focus the active slice's
-name in the explanation to see its members.
+Resource details show **Slices** in the Status card (the resource's effective
+memberships, or **None**). Hover over or focus a slice to see its members,
+including resources that inherit membership. Hidden members appear when
+**Show hidden resources** is enabled. Status also shows **Inherited from** and
+**Explicit start** when they apply. For a resource that didn't start because
+it's outside the selected slices, **State details** says **Not in the selected
+slices**. Resources that use `ExcludeFromSlices()` show only their membership.
 
-When a selected resource is waiting, the overview shows **Blocked by** with the
-reason and dependency path. Use the blocker's **Start** action (for example,
-**Start messaging**) to start just that resource. For a replicated blocker, Start
-targets one replica at a time. If Start isn't available, **View** opens the
-blocker's details. The dependent resumes when its wait is satisfied.
+The Dashboard reads these facts from each resource's properties, so a resource
+added after startup isn't treated as outside the selected slices. A read-only
+Dashboard and historical runs don't have the current selection, so they show
+every resource without the banner.
+
+When a selected resource is waiting on a blocker, its state reads
+**Waiting for messaging (not in the selected slices)** or
+**Waiting for messaging (must be started explicitly)**. The overview shows
+**Blocked by** with the reason and dependency path. Use the blocker's **Start**
+action (for example, **Start messaging**) to start just that resource. For a
+replicated blocker, Start targets one replica at a time. If Start isn't
+available, **View** opens the blocker's details. The dependent resumes when its
+wait is satisfied.
 
 ### Try it in TestShop
 
@@ -280,7 +298,7 @@ aspire describe orderprocessor --apphost "$app"
 ```
 
 In the Dashboard, `orderprocessor` waits for `messaging`, which isn't in
-`order-worker`. Turn on **Show hidden resources** to see it, or open
+`order-worker`. Select **Show** in the slice banner to see it, or open
 `orderprocessor` and start `messaging` from **Blocked by**. To do the same from
 the terminal:
 
@@ -313,8 +331,8 @@ The `orders` slice contains messaging and the order processor.
 also declare `basket` directly; their management relationships do not inherit the
 Redis server's `frontend` membership.
 
-In the Dashboard, filter the Resources page by `catalog`, `basket`, `frontend`, or
-`orders`. The filter doesn't switch the running slice or start filtered resources.
+In the Dashboard, the slice banner lists the selected slices. Select **Show** to
+see the resources outside them. Showing them doesn't start them.
 
 To start `basketservice` after a catalog-only run, manually start its dependencies
 (`basketcache` and `messaging`) as well. Start does not automatically start them:

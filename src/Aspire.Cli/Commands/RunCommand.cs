@@ -376,8 +376,7 @@ internal sealed class RunCommand : BaseCommand
                 Isolated = isolated,
                 StartDebugSession = startDebugSession,
                 LaunchProfile = launchProfile,
-                Slice = parseResult.GetValue(AppHostLauncher.s_sliceOption),
-                SliceTag = parseResult.GetValue(AppHostLauncher.s_sliceTagOption),
+                Slices = AppHostLauncher.GetSlices(parseResult),
                 EnvironmentVariables = new Dictionary<string, string>(),
                 UnmatchedTokens = parseResult.UnmatchedTokens.ToArray(),
                 WorkingDirectory = ExecutionContext.WorkingDirectory,
@@ -1518,8 +1517,7 @@ internal sealed class RunCommand : BaseCommand
         var isolated = AppHostLauncher.GetExplicitIsolated(parseResult);
         var noBuild = parseResult.GetValue(s_noBuildOption);
         var launchProfile = parseResult.GetValue(AppHostLauncher.s_launchProfileOption);
-        var slice = parseResult.GetValue(AppHostLauncher.s_sliceOption);
-        var sliceTag = parseResult.GetValue(AppHostLauncher.s_sliceTagOption);
+        var slices = AppHostLauncher.GetSlices(parseResult);
         var waitForDebugger = parseResult.GetValue(RootCommand.WaitForDebuggerOption);
         var globalArgs = RootCommand.GetChildProcessArgs(parseResult);
         var appHostArgs = parseResult.UnmatchedTokens;
@@ -1539,13 +1537,9 @@ internal sealed class RunCommand : BaseCommand
             additionalArgs.Add($"{AppHostLauncher.s_launchProfileOption.Name}={launchProfile}");
         }
 
-        if (slice is not null)
+        foreach (var slice in slices)
         {
             additionalArgs.Add($"{AppHostLauncher.s_sliceOption.Name}={slice}");
-        }
-        if (sliceTag is not null)
-        {
-            additionalArgs.Add($"{AppHostLauncher.s_sliceTagOption.Name}={sliceTag}");
         }
 
         if (appHostArgs.Count > 0)

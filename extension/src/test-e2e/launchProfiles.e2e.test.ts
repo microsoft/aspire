@@ -207,6 +207,81 @@ builder.Build().Run();`);
         ]);
     });
 
+    test('starts the union of CLI slices over conflicting launch profile and debugger slice settings', async function () {
+        this.timeout(600000);
+        originalLaunchSettings = captureFile(launchSettingsPath);
+        originalLaunchJson = captureFile(launchJsonPath);
+        originalAppHostSource = captureFile(appHostSourcePath);
+        assert.ok(originalAppHostSource.exists, 'Expected generated AppHost source.');
+        launchSettingsDirectoryExisted = fs.existsSync(launchSettingsDirectory);
+
+        await openAspireView();
+        await waitForWorkspaceAppHost();
+        await waitForRepositoryIdle();
+        // Every spelling below names a slice the CLI did not select. The scalar keys must be
+        // replaced and the array entries blanked, or 'other' would join the selection.
+        fs.mkdirSync(launchSettingsDirectory, { recursive: true });
+        writeFileWithRetry(launchSettingsPath, JSON.stringify({
+            profiles: {
+                slices: {
+                    commandName: 'Project',
+                    environmentVariables: {
+                        Aspire__Slice: 'other',
+                        Aspire__CliSlice: 'other',
+                        Aspire__CliSlice__0: 'other',
+                        'aspire:clislice:1': 'other',
+                    },
+                },
+            },
+        }, undefined, 2));
+        const appHostSource = originalAppHostSource.content.replace(
+            'builder.Build().Run();',
+            `#pragma warning disable ASPIRESLICES001
+var catalogSlice = builder.AddSlice("catalog");
+var basketSlice = builder.AddSlice("basket");
+var otherSlice = builder.AddSlice("other");
+builder.AddExecutable("e2e-slice-catalog", "node", ".", "-e", "setInterval(() => {}, 1000)").WithSlices(catalogSlice);
+builder.AddExecutable("e2e-slice-basket", "node", ".", "-e", "setInterval(() => {}, 1000)").WithSlices(basketSlice);
+builder.AddExecutable("e2e-slice-other", "node", ".", "-e", "setInterval(() => {}, 1000)").WithSlices(otherSlice);
+#pragma warning restore ASPIRESLICES001
+
+builder.Build().Run();`);
+        assert.notStrictEqual(appHostSource, originalAppHostSource.content, 'Expected generated AppHost source to contain builder.Build().Run().');
+        writeFileWithRetry(appHostSourcePath, appHostSource);
+        const launchConfigurationName = 'Aspire CLI slices E2E';
+        fs.mkdirSync(path.dirname(launchJsonPath), { recursive: true });
+        writeFileWithRetry(launchJsonPath, JSON.stringify({
+            version: '0.2.0',
+            configurations: [{
+                type: 'aspire',
+                request: 'launch',
+                name: launchConfigurationName,
+                program: appHostProjectPath,
+                command: 'run',
+                launchProfile: 'slices',
+                args: ['--slice', 'catalog', '--slice', 'basket'],
+                dashboardBrowser: 'none',
+                debuggers: { apphost: { env: { 'Aspire:CliSlice': 'other' } } },
+            }],
+        }, undefined, 2));
+
+        const status = await executeE2eControlCommand({
+            name: 'startDebugging',
+            configurationName: launchConfigurationName,
+        }, { timeoutMs: 600000 });
+        assert.strictEqual(status.result, true);
+        await waitForDebugSessionStartup(appHostProjectPath, 600000);
+        await Promise.all([
+            waitForResourceState('e2e-slice-catalog', ['Running'], 180000),
+            waitForResourceState('e2e-slice-basket', ['Running'], 180000),
+            waitForResourceState('e2e-slice-other', ['NotStarted'], 180000),
+            waitForResourceState('e2e-worker', ['NotStarted'], 180000),
+        ]);
+        assert.deepStrictEqual(
+            await getAspireCliArguments(appHostProjectPath, argument => argument === '--slice' || argument === 'catalog' || argument === 'basket'),
+            ['--slice', 'catalog', '--slice', 'basket']);
+    });
+
     test('forwards launch profiles from launch.json and the AppHost start tool to the selected CLI', async () => {
         originalLaunchSettings = captureFile(launchSettingsPath);
         originalLaunchJson = captureFile(launchJsonPath);
@@ -310,13 +385,17 @@ async function invokeLanguageModelTool(input: Record<string, unknown>): Promise<
 }
 
 async function getAspireCliLaunchProfileArgument(appHostPath: string): Promise<string | undefined> {
+    return (await getAspireCliArguments(appHostPath, argument => argument.startsWith('--launch-profile=')))[0];
+}
+
+async function getAspireCliArguments(appHostPath: string, predicate: (argument: string) => boolean): Promise<string[]> {
     const status = await executeE2eControlCommand({ name: 'getDebugSessionProcessInfo', appHostPath });
     const processInfo = status.result as { cliPid?: number };
     assert.ok(processInfo.cliPid, `Expected the E2E state bridge to report the Aspire CLI process: ${JSON.stringify(status)}`);
 
     const processEntry = await getProcessEntry(processInfo.cliPid);
     assert.ok(processEntry, `Expected Aspire CLI process ${processInfo.cliPid} to still be running.`);
-    return processEntry.arguments.find(argument => argument.startsWith('--launch-profile='));
+    return processEntry.arguments.filter(predicate);
 }
 
 function captureFile(filePath: string): FileSnapshot {

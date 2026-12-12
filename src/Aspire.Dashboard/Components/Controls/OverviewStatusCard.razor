@@ -55,7 +55,7 @@
                             <span class="overview-status-source">@property.Text</span>
                             break;
                         case StatusPropertyKind.Slices:
-                            <SliceValue Value="@property.Text" Slices="@(property.Slices ?? [])" TextFormat="@property.SliceTextFormat" />
+                            <SliceValue Value="@property.Text" Slices="@(property.Slices ?? [])" />
                             break;
                     }
                 }

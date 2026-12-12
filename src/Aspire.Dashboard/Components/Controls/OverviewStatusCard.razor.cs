@@ -92,16 +92,7 @@ public partial class OverviewStatusCard
             var description = ResourceStateViewModel.GetResourceStateTooltip(resource, ColumnsLoc, Resources);
             if (!string.IsNullOrWhiteSpace(description) && !string.Equals(description, stateText, StringComparison.Ordinal))
             {
-                if (ResourceStateViewModel.GetSliceStateDescription(resource) is { } sliceDescription)
-                {
-                    // Render the selected slice name with its member tooltip, like the slice membership row.
-                    _properties.Add(new(StateDescriptionPropertyKey, ControlsLoc[nameof(ControlsStrings.ResourceDetailsStateDescriptionHeader)], description, StatusPropertyKind.Slices,
-                        Slices: [sliceDescription.Group], SliceTextFormat: ColumnsLoc[sliceDescription.ResourceName]));
-                }
-                else
-                {
-                    _properties.Add(new(StateDescriptionPropertyKey, ControlsLoc[nameof(ControlsStrings.ResourceDetailsStateDescriptionHeader)], description));
-                }
+                _properties.Add(new(StateDescriptionPropertyKey, ControlsLoc[nameof(ControlsStrings.ResourceDetailsStateDescriptionHeader)], description));
             }
         }
         if (!resource.IsParameter && resource.HealthStatus is { } health)
@@ -147,7 +138,7 @@ public partial class OverviewStatusCard
         {
             foreach (var property in SliceDisplayHelpers.GetProperties(slice, Loc))
             {
-                var isMembership = property.Name == SliceDisplayHelpers.EffectiveMembershipPropertyKey;
+                var isMembership = property.Name == SliceDisplayHelpers.MembershipPropertyKey;
                 _properties.Add(new(property.Name, property.KnownProperty!.GetDisplayName(Loc), property.Value.StringValue,
                     isMembership ? StatusPropertyKind.Slices : StatusPropertyKind.Text,
                     Slices: isMembership ? slice.Slices : null));
@@ -212,7 +203,7 @@ public partial class OverviewStatusCard
 
     private sealed record StatusProperty(string PropertyKey, string Name, string Text, StatusPropertyKind Kind = StatusPropertyKind.Text,
         string? Tooltip = null, string? RawValue = null, ResourcePropertyViewModel? SourceProperty = null,
-        IReadOnlyList<string>? Slices = null, string? SliceTextFormat = null) : IPropertyGridItem
+        IReadOnlyList<string>? Slices = null) : IPropertyGridItem
     {
         object IPropertyGridItem.Key => PropertyKey;
         string? IPropertyGridItem.Value => Kind == StatusPropertyKind.Text ? Text : null;

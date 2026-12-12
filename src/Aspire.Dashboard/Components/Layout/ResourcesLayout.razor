@@ -49,7 +49,7 @@
                                         ShowHiddenResourcesChanged="@SetShowHiddenResourcesFromFilterAsync"
                                         GetHiddenResourceCount="@GetHiddenResourceCount"
                                         @* The popover stays open when a value changes. Handling the callback re-renders the pane. *@
-                                        OnChanged="@OnPaneFiltersChangedAsync" />
+                                        OnChanged="@(() => Task.CompletedTask)" />
                     <AspireMenuButton MenuButtonId="@GroupingButtonId"
                                       ButtonClass="resource-pane-button"
                                       ButtonAppearance="@(_grouping == ResourcePaneGrouping.None ? ButtonAppearance.Default : ButtonAppearance.Primary)"
@@ -75,17 +75,7 @@
                 }
             </div>
 
-            @if (DashboardClient.Slices is { } slices && (slices.SelectedSliceDisplayName ?? slices.SelectedTag) is { } selectionName)
-            {
-                <div class="resource-slice-banner">
-                    <span class="resource-slice-label">@ResourcesLoc[slices.SelectedSliceDisplayName is not null ? nameof(Dashboard.Resources.Resources.ResourceSlicesSelected) : nameof(Dashboard.Resources.Resources.ResourceSlicesSelectedTag)]</span>
-                    <span class="resource-slice-name">@selectionName</span>
-                    @if (slices.SelectedSliceDescription is { Length: > 0 } description)
-                    {
-                        <span class="resource-slice-description">@description</span>
-                    }
-                </div>
-            }
+            @{ RenderSliceBanner(__builder); }
 
             <nav class="resource-pane-list @(IsCompact ? "density-compact" : null)"
                  data-reorder-enabled="@CanReorderResources.ToString().ToLowerInvariant()"
@@ -246,7 +236,9 @@
             <div class="resource-tab-body" data-resource-tab="@CurrentTab">
                 <CascadingValue Value="this" IsFixed="true">
                     <CascadingValue Name="@nameof(ShowHiddenResources)" Value="@ShowHiddenResources">
-                        @Body
+                        <CascadingValue Name="@nameof(ShowResourcesNotInSlices)" Value="@ShowResourcesNotInSlices">
+                            @Body
+                        </CascadingValue>
                     </CascadingValue>
                 </CascadingValue>
             </div>
@@ -1175,6 +1167,46 @@
                         Color="Color.Custom" CustomColor="var(--colorNeutralForeground3)" />
         }
     }
+
+    private void RenderSliceBanner(RenderTreeBuilder __builder)
+    {
+        var selectedSlices = DashboardClient.Slices is { } slices ? slices.SelectedSliceDisplayNames.ToList() : [];
+        var notInSlicesCount = GetResourcesNotInSlicesCount();
+        if (selectedSlices.Count == 0 && notInSlicesCount == 0)
+        {
+            return;
+        }
+
+        <div class="resource-slice-banner">
+            @if (selectedSlices.Count > 0)
+            {
+                <span class="resource-slice-label">@ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourceSlicesSelected)]</span>
+                <span class="resource-slice-name">@string.Join(", ", selectedSlices)</span>
+            }
+            @if (notInSlicesCount > 0)
+            {
+                @if (selectedSlices.Count > 0)
+                {
+                    <span class="resource-slice-separator" aria-hidden="true">·</span>
+                }
+                <span class="resource-slice-count">@GetResourcesNotInSlicesText(notInSlicesCount)</span>
+                <button type="button"
+                        class="resource-slice-toggle"
+                        aria-pressed="@(_showResourcesNotInSlices ? "true" : "false")"
+                        @onclick="ToggleShowResourcesNotInSlices">
+                    @ResourcesLoc[_showResourcesNotInSlices ? nameof(Dashboard.Resources.Resources.ResourceSlicesHideNotRunning) : nameof(Dashboard.Resources.Resources.ResourceSlicesShowNotRunning)]
+                </button>
+            }
+            @if (DashboardClient.Slices?.SelectedSliceDescription is { Length: > 0 } description)
+            {
+                <span class="resource-slice-description">@description</span>
+            }
+        </div>
+    }
+
+    private string GetResourcesNotInSlicesText(int count) => count == 1
+        ? ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourceSlicesNotRunningOne)]
+        : ResourcesLoc.GetString(nameof(Dashboard.Resources.Resources.ResourceSlicesNotRunningMany), count);
 
     private void RenderRowSliceStatus(RenderTreeBuilder __builder, ResourceRowContext item)
     {

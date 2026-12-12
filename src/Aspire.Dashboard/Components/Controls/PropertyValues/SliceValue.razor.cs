@@ -10,17 +10,11 @@ namespace Aspire.Dashboard.Components.Controls.PropertyValues;
 
 public partial class SliceValue
 {
-    private string _textPrefix = string.Empty;
-    private string _textSuffix = string.Empty;
-
     [Parameter]
     public string Value { get; set; } = string.Empty;
 
     [Parameter]
     public string HighlightText { get; set; } = string.Empty;
-
-    [Parameter]
-    public string? TextFormat { get; set; }
 
     [Parameter]
     public IReadOnlyList<string> Slices { get; set; } = [];
@@ -39,7 +33,7 @@ public partial class SliceValue
 
     internal static void AddValueComponents(Dictionary<string, ComponentMetadata> components, ResourceSliceViewModel slice, bool showHiddenResources)
     {
-        components[SliceDisplayHelpers.EffectiveMembershipPropertyKey] = CreateMetadata(slice.Slices, showHiddenResources);
+        components[SliceDisplayHelpers.MembershipPropertyKey] = CreateMetadata(slice.Slices, showHiddenResources);
     }
 
     private static ComponentMetadata CreateMetadata(IReadOnlyList<string> groups, bool showHiddenResources)
@@ -51,30 +45,12 @@ public partial class SliceValue
         };
     }
 
-    protected override void OnParametersSet()
-    {
-        _textPrefix = _textSuffix = string.Empty;
-        if (TextFormat is { } format)
-        {
-            // Split localized text such as "Not in active slice '{0}'"
-            // around the placeholder so only the group name receives the member tooltip.
-            var parts = format.Split("{0}", 2);
-            if (parts.Length != 2)
-            {
-                throw new FormatException("The slice text format must contain a '{0}' placeholder.");
-            }
-
-            _textPrefix = parts[0];
-            _textSuffix = parts[1];
-        }
-    }
-
-    private string GetMembersText(SliceInformationViewModel information, string group)
+    private string GetMembersText(string group)
     {
         IEnumerable<ResourceViewModel> resources = ResourcesLayout is { } layout
             ? layout.ResourceByName.Values
             : DashboardClient.GetResources();
-        var members = information.GetMembers(group, resources, ResourcesLayout?.ShowHiddenResources ?? ShowHiddenResources).ToArray();
+        var members = SliceInformationViewModel.GetMembers(group, resources, ResourcesLayout?.ShowHiddenResources ?? ShowHiddenResources).ToArray();
         return members.Length == 0 ? Loc[nameof(Resources.Resources.ResourceSlicesNone)] : string.Join(", ", members);
     }
 }

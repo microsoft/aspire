@@ -94,62 +94,103 @@ public class AppHostServerEnvironmentTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("catalog", "backend", false)]
-    [InlineData("catalog", "backend", true)]
-    [InlineData("catalog", "", false)]
-    [InlineData("catalog", "", true)]
-    [InlineData("", "backend", false)]
-    [InlineData("", "backend", true)]
-    public void Apply_PreservesBothSelectorsFromOneProfile(string slice, string tag, bool tagFirst)
+    [InlineData("Aspire__Slice__0")]
+    [InlineData("ASPIRE:SLICE:1")]
+    [InlineData("aspire__slice__2")]
+    public void Apply_RemovesInheritedSliceArrayEntries(string inheritedName)
     {
         var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
-            ["ASPIRE:SLICE"] = "inherited-slice",
-            ["ASPIRE:SLICETAG"] = "inherited-tag",
+            [inheritedName] = "basket",
+            ["Aspire__SliceOther"] = "preserved"
         };
 
-        var overrides = tagFirst
-            ? new Dictionary<string, string> { ["Aspire__SliceTag"] = tag, ["Aspire__Slice"] = slice }
-            : new Dictionary<string, string> { ["Aspire__Slice"] = slice, ["Aspire__SliceTag"] = tag };
-        AppHostServerEnvironment.Apply(environment, overrides);
+        AppHostServerEnvironment.Apply(environment, new Dictionary<string, string> { ["Aspire__Slice"] = "catalog orders" });
 
-        Assert.Equal(2, environment.Count);
-        Assert.Equal(slice, environment["Aspire__Slice"]);
-        Assert.Equal(tag, environment["Aspire__SliceTag"]);
+        Assert.Equal(new Dictionary<string, string?>
+        {
+            ["Aspire__SliceOther"] = "preserved",
+            ["Aspire__Slice"] = "catalog orders"
+        }, environment);
     }
 
-    [Theory]
-    [InlineData("catalog", "")]
-    [InlineData("", "backend")]
-    public void Apply_ReplacesInheritedCliSelectionAsAPair(string slice, string tag)
+    [Fact]
+    public void Apply_ReplacesInheritedCliSelection()
     {
         var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
             ["ASPIRE__CLISLICE"] = "inherited-slice",
             ["Aspire:CliSlice"] = "inherited-slice",
-            ["ASPIRE__CLISLICETAG"] = "inherited-tag",
-            ["Aspire:CliSliceTag"] = "inherited-tag",
+            ["Aspire:CliSlice:0"] = "inherited-slice",
             ["Aspire__CliSliceOther"] = "preserved"
         };
 
         AppHostServerEnvironment.Apply(environment, new Dictionary<string, string>
         {
-            ["Aspire__CliSlice"] = slice,
-            ["Aspire__CliSliceTag"] = tag
+            ["Aspire__CliSlice"] = "catalog basket"
         });
 
         Assert.Equal(new Dictionary<string, string?>
         {
             ["Aspire__CliSliceOther"] = "preserved",
-            ["Aspire__CliSlice"] = slice,
-            ["Aspire__CliSliceTag"] = tag
+            ["Aspire__CliSlice"] = "catalog basket"
         }, environment);
     }
 
+    [Fact]
+    public void ApplyExplicitSlice_ReplacesEverySelectionSpellingWithOneSpaceSeparatedValue()
+    {
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["ASPIRE:SLICE"] = "profile",
+            ["Aspire__Slice__0"] = "profile",
+            ["aspire:clislice:1"] = "profile",
+            ["Aspire__SliceOther"] = "preserved"
+        };
+
+        AppHostServerEnvironment.ApplyExplicitSlice(environment, CreateContext("catalog", "basket"));
+
+        Assert.Equal(new Dictionary<string, string>
+        {
+            ["Aspire__SliceOther"] = "preserved",
+            ["Aspire__Slice"] = "catalog basket",
+            ["Aspire__CliSlice"] = "catalog basket"
+        }, environment);
+    }
+
+    [Fact]
+    public void GetSdkRunSliceOverrides_OverridesProfileScalarsAndBlanksProfileArrayEntries()
+    {
+        var overrides = AppHostServerEnvironment.GetSdkRunSliceOverrides(CreateContext("catalog", "basket"), new Dictionary<string, string>
+        {
+            ["ASPIRE:CLISLICE"] = "profile",
+            ["Aspire__Slice__0"] = "profile",
+            ["aspire:clislice:1"] = "profile",
+            ["Aspire__SliceOther"] = "preserved"
+        });
+
+        Assert.Equal(new Dictionary<string, string>
+        {
+            ["Aspire__Slice"] = "catalog basket",
+            ["Aspire__CliSlice"] = "catalog basket",
+            ["ASPIRE:CLISLICE"] = "catalog basket",
+            ["Aspire__Slice__0"] = "",
+            ["aspire:clislice:1"] = ""
+        }, overrides);
+    }
+
+    private static AppHostProjectContext CreateContext(params string[] slices) => new()
+    {
+        AppHostFile = new FileInfo("apphost.cs"),
+        WorkingDirectory = new DirectoryInfo("."),
+        Slices = slices
+    };
+
     [Theory]
     [InlineData("", null)]
-    [InlineData(" ", "--slice")]
-    public void GetSliceOption_OnlyAnEmptyValueClearsTheSelector(string value, string? expected)
+    [InlineData(" ", null)]
+    [InlineData("catalog basket", "--slice")]
+    public void GetSliceOption_OnlyAValueWithNamesSetsTheSelector(string value, string? expected)
     {
         var actual = AppHostServerEnvironment.GetSliceOption(new Dictionary<string, string>
         {

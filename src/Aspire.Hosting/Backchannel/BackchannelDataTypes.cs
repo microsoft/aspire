@@ -385,9 +385,10 @@ internal sealed class GetSlicesRequest : BackchannelRequest
 /// </summary>
 internal sealed class GetSlicesResponse
 {
-    public string? SelectedSlice { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? SelectedTag { get; init; }
+    /// <summary>
+    /// Gets the selected slice names in selection order. Empty when no slice is selected.
+    /// </summary>
+    public string[] SelectedSlices { get; init; } = [];
     public required string[] Slices { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SliceMetadataInfo[]? SliceMetadata { get; init; }
@@ -400,7 +401,6 @@ internal sealed class SliceMetadataInfo
     public required string Id { get; init; }
     public string? DisplayName { get; init; }
     public string? Description { get; init; }
-    public required string[] Tags { get; init; }
 }
 
 /// <summary>

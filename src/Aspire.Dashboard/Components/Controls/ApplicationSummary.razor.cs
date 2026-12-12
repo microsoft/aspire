@@ -60,6 +60,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     private bool _isLoaded;
     private IReadOnlyList<string>? _scopedResourceNames;
     private bool _showHiddenGraphResources;
+    private bool _showGraphResourcesNotInSlices;
     private List<ResourceKey>? _scopedTelemetryKeys;
     private DotNetObjectReference<ApplicationSummaryInterop>? _resourcesInteropReference;
     private IJSObjectReference? _jsModule;
@@ -84,6 +85,9 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
 
     [CascadingParameter(Name = nameof(ResourcesLayout.ShowHiddenResources))]
     public bool ShowHiddenResources { get; set; }
+
+    [CascadingParameter(Name = nameof(ResourcesLayout.ShowResourcesNotInSlices))]
+    public bool ShowResourcesNotInSlices { get; set; }
 
     /// <summary>
     /// Gets or sets whether the summarized resources are telemetry sources rather than resources of the app model,
@@ -214,8 +218,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
             return;
         }
 
-        // The selected client projects slice membership onto replacement models before we filter the graph.
-        var (snapshot, subscription) = await DashboardClient.SubscribeResourcesAsync(_cts.Token);
+        var (snapshot, subscription) = await DataSource.ResourceRepository.SubscribeResourcesAsync(_cts.Token);
         foreach (var resource in snapshot)
         {
             _resourceByName[resource.Name] = resource;
@@ -312,9 +315,10 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         }
 
         UpdateTelemetryRefresh(resourceNamesChanged || telemetryKeysChanged);
-        if (resourceNamesChanged || _showHiddenGraphResources != ShowHiddenResources)
+        if (resourceNamesChanged || _showHiddenGraphResources != ShowHiddenResources || _showGraphResourcesNotInSlices != ShowResourcesNotInSlices)
         {
             _showHiddenGraphResources = ShowHiddenResources;
+            _showGraphResourcesNotInSlices = ShowResourcesNotInSlices;
             await UpdateResourceGraphResourcesAsync();
         }
     }
@@ -769,7 +773,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
 
     private IEnumerable<ResourceViewModel> GetGraphResourcesInScope() =>
         GetResourcesInScope(ShowHiddenResources).Where(resource =>
-            ShowHiddenResources || _scopedResourceNames is not null || !SliceInformationViewModel.IsExcludedFromSelection(resource));
+            ShowResourcesNotInSlices || _scopedResourceNames is not null || !SliceInformationViewModel.IsExcludedFromSelection(resource));
 
     private List<ResourceViewModel> GetResources()
     {
