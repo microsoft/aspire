@@ -2,7 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIRESLICES001 // Internal use of slice annotations.
+#pragma warning disable ASPIRERESOURCETRAITS001 // Slice membership is exposed as a built-in trait.
 
+using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Backchannel;
 using Microsoft.Extensions.Logging;
@@ -47,6 +49,20 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
         var definitions = model.Resources.OfType<SliceDefinitionResource>()
             .Select(resource => resource.Definition)
             .ToArray();
+        foreach (var resource in model.Resources)
+        {
+            var oldTraits = resource.Annotations.OfType<TraitAnnotation>()
+                .Where(trait => trait.Name == KnownResourceTraits.Slice).ToArray();
+            foreach (var trait in oldTraits)
+            {
+                resource.Annotations.Remove(trait);
+            }
+            foreach (var slice in _selection[resource].Slices)
+            {
+                resource.Annotations.Add(new TraitAnnotation(KnownResourceTraits.Slice, slice.Id));
+            }
+        }
+
         var slices = SortSlices(definitions.Select(slice => slice.Name));
         var resources = model.Resources
             .Where(resource => resource is not SliceDefinitionResource)

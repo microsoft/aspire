@@ -21,6 +21,39 @@ message ApplicationInformationResponse {
     // support this AppHost's features. If the dashboard's current version is lower than
     // this value, it should display a warning to the user indicating that an update is needed.
     string min_dashboard_version = 2;
+    // Absent when the AppHost predates slice metadata.
+    SliceInformation slices = 3;
+}
+
+message SliceInformation {
+    optional string selected_slice = 1;
+    repeated string slices = 2;
+    repeated SliceResourceInfo resources = 3;
+    optional string selected_tag = 4;
+    repeated SliceMetadata slice_metadata = 5;
+}
+
+message SliceMetadata {
+    string name = 1;
+    string id = 2;
+    optional string display_name = 3;
+    optional string description = 4;
+    repeated string tags = 5;
+}
+
+message SliceResourceInfo {
+    string name = 1;
+    repeated string slices = 2;
+    optional string inherited_from = 3;
+    bool explicit_start = 4;
+    SliceExclusionReason exclusion_reason = 5;
+    reserved 6;
+}
+
+enum SliceExclusionReason {
+    SLICE_EXCLUSION_REASON_NONE = 0;
+    SLICE_EXCLUSION_REASON_NOT_IN_SELECTED_SLICE = 1;
+    SLICE_EXCLUSION_REASON_EXEMPT_FROM_SELECTION = 2;
 }
 
 ////////////////////////////////////////////

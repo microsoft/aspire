@@ -287,6 +287,8 @@ internal sealed class DashboardClient : IDashboardClient
 
     public DashboardConnectionState ConnectionState => _connectionState;
 
+    public SliceInformationViewModel? Slices { get; private set; }
+
     public event Action<DashboardConnectionState>? ConnectionStateChanged;
 
     public Task ReconnectAsync()
@@ -457,8 +459,7 @@ internal sealed class DashboardClient : IDashboardClient
                 var request = new ApplicationInformationRequest();
                 var response = await _client!.GetApplicationInformationAsync(request, headers: _headers, cancellationToken: cancellationToken);
 
-                _applicationName = response.ApplicationName;
-                _minRequiredVersion = string.IsNullOrEmpty(response.MinDashboardVersion) ? null : response.MinDashboardVersion;
+                UpdateApplicationInformation(response);
 
                 // MinDashboardVersion is empty when the server predates this field or hasn't set it,
                 // which means the dashboard is always considered supported.
@@ -611,6 +612,18 @@ internal sealed class DashboardClient : IDashboardClient
             using var activity = _activitySource.StartActivity("Process resource update", ActivityKind.Consumer);
             activity?.SetTag("aspire.dashboard.resource_update.type", response.KindCase.ToString());
 
+            if (response.KindCase == WatchResourcesUpdate.KindOneofCase.InitialData)
+            {
+                // The dashboard endpoint can accept connections before the AppHost's before-start pipeline has
+                // finalized launch metadata. Initial snapshots follow that pipeline and also arrive after stream
+                // recovery, when a restarted AppHost can have different slices or no groups at all.
+                var applicationInformation = await _client!.GetApplicationInformationAsync(
+                    new ApplicationInformationRequest(),
+                    headers: _headers,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                UpdateApplicationInformation(applicationInformation);
+            }
+
             List<ResourceViewModelChange>? changes = null;
             ImmutableHashSet<Channel<IReadOnlyList<ResourceViewModelChange>>> resourceChannels = [];
             var shouldUpdateConnectionState = false;
@@ -640,7 +653,7 @@ internal sealed class DashboardClient : IDashboardClient
                     foreach (var resource in response.InitialData.Resources)
                     {
                         // Add to map.
-                        var viewModel = resource.ToViewModel(CalculateReplicaIndex(resource.DisplayName), _knownPropertyLookup, _logger);
+                        var viewModel = CreateResourceViewModel(resource);
                         viewModel.ConsoleLogsLoaded = resourcesWithLoadedConsoleLogs.Contains(resource.Name);
                         _resourceByName[resource.Name] = viewModel;
 
@@ -660,7 +673,7 @@ internal sealed class DashboardClient : IDashboardClient
                         if (change.KindCase == WatchResourcesChange.KindOneofCase.Upsert)
                         {
                             // Upsert (i.e. add or replace)
-                            var viewModel = change.Upsert.ToViewModel(CalculateReplicaIndex(change.Upsert.DisplayName), _knownPropertyLookup, _logger);
+                            var viewModel = CreateResourceViewModel(change.Upsert);
                             if (_resourceByName.TryGetValue(change.Upsert.Name, out var existingResource))
                             {
                                 viewModel.ConsoleLogsLoaded = existingResource.ConsoleLogsLoaded;
@@ -1352,6 +1365,12 @@ internal sealed class DashboardClient : IDashboardClient
     internal void SetConnectionStateForTesting(DashboardConnectionState state) => SetConnectionState(state);
 
     // Internal for testing.
+    internal void SetSlicesForTesting(SliceInformation? slices)
+    {
+        Slices = slices is null ? null : SliceInformationViewModel.Create(slices);
+    }
+
+    // Internal for testing.
     // TODO: Improve this in the future by making the client injected with DI and have it return data.
     internal void SetInitialDataReceived(IList<Resource>? initialData = null)
     {
@@ -1361,12 +1380,26 @@ internal sealed class DashboardClient : IDashboardClient
             {
                 foreach (var data in initialData)
                 {
-                    _resourceByName[data.Name] = data.ToViewModel(CalculateReplicaIndex(data.DisplayName), _knownPropertyLookup, _logger);
+                    _resourceByName[data.Name] = CreateResourceViewModel(data);
                 }
             }
         }
 
         _initialDataReceivedTcs.TrySetResult();
+    }
+
+    private ResourceViewModel CreateResourceViewModel(Resource resource)
+    {
+        var viewModel = resource.ToViewModel(CalculateReplicaIndex(resource.DisplayName), _knownPropertyLookup, _logger);
+        Slices?.ApplyToResource(viewModel);
+        return viewModel;
+    }
+
+    private void UpdateApplicationInformation(ApplicationInformationResponse response)
+    {
+        _applicationName = response.ApplicationName;
+        _minRequiredVersion = string.IsNullOrEmpty(response.MinDashboardVersion) ? null : response.MinDashboardVersion;
+        Slices = response.Slices is null ? null : SliceInformationViewModel.Create(response.Slices);
     }
 
     private class InteractionCollection : KeyedCollection<int, WatchInteractionsResponseUpdate>

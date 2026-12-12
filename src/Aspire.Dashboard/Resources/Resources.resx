@@ -139,6 +139,36 @@
   <data name="ResourceFilterOptionEmpty" xml:space="preserve">
     <value>(Unset)</value>
   </data>
+  <data name="ResourceSlicesHeader" xml:space="preserve">
+    <value>Slices</value>
+  </data>
+  <data name="ResourceSlicesSelected" xml:space="preserve">
+    <value>Selected slice:</value>
+  </data>
+  <data name="ResourceSlicesSelectedTag" xml:space="preserve">
+    <value>Selected slice tag:</value>
+  </data>
+  <data name="ResourceSlicesNotInSelected" xml:space="preserve">
+    <value>Not in slice</value>
+  </data>
+  <data name="ResourceSlicesEffectiveMembership" xml:space="preserve">
+    <value>Slices</value>
+  </data>
+  <data name="ResourceSlicesInheritedFrom" xml:space="preserve">
+    <value>Inherited from</value>
+  </data>
+  <data name="ResourceSlicesExplicitStart" xml:space="preserve">
+    <value>Explicit start</value>
+  </data>
+  <data name="ResourceSlicesNone" xml:space="preserve">
+    <value>None</value>
+  </data>
+  <data name="ResourceSlicesUngrouped" xml:space="preserve">
+    <value>Ungrouped</value>
+  </data>
+  <data name="ResourceSlicesYes" xml:space="preserve">
+    <value>Yes</value>
+  </data>
   <data name="ResourcesStateColumnHeader" xml:space="preserve">
     <value>State</value>
   </data>
@@ -456,6 +486,28 @@
   </data>
   <data name="ResourceOverviewViewAll" xml:space="preserve">
     <value>View all</value>
+  </data>
+  <data name="ResourceOverviewSliceBlockerTitle" xml:space="preserve">
+    <value>Blocked by</value>
+  </data>
+  <data name="ResourceOverviewSliceBlockerNotInSlice" xml:space="preserve">
+    <value>{0} isn't in the selected slice.</value>
+    <comment>{0} is the name of the resource blocking startup.</comment>
+  </data>
+  <data name="ResourceOverviewSliceBlockerExplicitStart" xml:space="preserve">
+    <value>{0} must be started explicitly.</value>
+    <comment>{0} is the name of the resource blocking startup.</comment>
+  </data>
+  <data name="ResourceOverviewSliceBlockerUnknown" xml:space="preserve">
+    <value>{0} is preventing this resource from starting.</value>
+    <comment>{0} is the name of the resource blocking startup.</comment>
+  </data>
+  <data name="ResourceOverviewSliceBlockerPath" xml:space="preserve">
+    <value>Dependency path</value>
+  </data>
+  <data name="ResourceOverviewSliceBlockerStartAction" xml:space="preserve">
+    <value>Start {0}</value>
+    <comment>{0} is the name of the resource blocking startup.</comment>
   </data>
   <data name="ResourceOverviewNoTelemetry" xml:space="preserve">
     <value>This resource hasn't sent telemetry</value>

@@ -25,6 +25,9 @@ public sealed partial class ResourceOverview
         KnownProperties.Resource.StopTime,
         KnownProperties.Resource.ExitCode,
         KnownProperties.Resource.Source,
+        KnownProperties.Resource.SliceBlockedBy,
+        KnownProperties.Resource.SliceBlockedByReason,
+        KnownProperties.Resource.SliceBlockedByPath,
     };
 
     // The status card shows the friendly type label. The technical type is only redundant when no custom label
@@ -101,6 +104,15 @@ public sealed partial class ResourceOverview
             }
 
             _properties.Add(new DisplayedResourcePropertyViewModel(displayedProperty, Loc, TimeProvider));
+        }
+
+        _properties.AddRange(SliceDisplayHelpers.GetProperties(resource.Slice, Loc)
+            .Select(property => new DisplayedResourcePropertyViewModel(property, Loc, TimeProvider)));
+
+        if (resource.Slice is { } slice)
+        {
+            _propertyValueComponents ??= [];
+            SliceValue.AddValueComponents(_propertyValueComponents, slice, showHiddenResources: false);
         }
 
         _propertiesMask.Apply(_properties);

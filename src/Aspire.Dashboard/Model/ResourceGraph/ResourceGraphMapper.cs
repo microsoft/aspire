@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Xml.Linq;
 using Aspire.Dashboard.Resources;
 using Microsoft.Extensions.Localization;
@@ -34,7 +35,7 @@ public static class ResourceGraphMapper
         HardCoreWarning: loc[nameof(Aspire.Dashboard.Resources.Resources.ResourceGraphGameHardCoreWarning)].Value,
         HardCoreStopped: loc[nameof(Aspire.Dashboard.Resources.Resources.ResourceGraphGameHardCoreStopped)].Value);
 
-    public static ResourceDto MapResource(ResourceViewModel r, IEnumerable<ResourceViewModel> graphResources, IDictionary<string, ResourceViewModel> resourcesByName, IStringLocalizer<Columns> columnsLoc, bool showHiddenResources, IconResolver iconResolver, IReadOnlyList<string> tags)
+    public static ResourceDto MapResource(ResourceViewModel r, IEnumerable<ResourceViewModel> graphResources, IDictionary<string, ResourceViewModel> resourcesByName, IStringLocalizer<Columns> columnsLoc, bool showHiddenResources, IconResolver iconResolver, IReadOnlyList<string> tags, SliceInformationViewModel? slices = null)
     {
         var resolvedNames = new List<string>();
 
@@ -84,14 +85,31 @@ public static class ResourceGraphMapper
             },
             ReferencedNames = resolvedNames.Distinct().OrderBy(n => n).ToImmutableArray(),
             Tags = [.. tags.Select(tag => new ResourceTagDto(tag, ColorGenerator.TagInstance.GetColorVariableByKey(tag)))],
+            Slices = GetSliceGroups(r, slices),
             EndpointUrl = r.IsParameter ? null : endpoint?.Url,
             EndpointText = resolvedEndpointText,
             // Resources marked hidden are included only while "Show hidden resources" is enabled.
             // Preserve that distinction for graph rendering, where there is no row treatment.
-            IsHidden = r.IsResourceHidden(showHiddenResources: false)
+            IsHidden = r.IsResourceHidden(showHiddenResources: false) || SliceInformationViewModel.IsExcludedFromSelection(r)
         };
 
         return dto;
+    }
+
+    private static ImmutableArray<ResourceSliceDto> GetSliceGroups(ResourceViewModel resource, SliceInformationViewModel? slices)
+    {
+        var ids = resource.GetTraitValues(KnownResourceTraits.Slice);
+        if (slices is null || ids.Count == 0)
+        {
+            return [];
+        }
+
+        return [.. slices.Metadata.Values
+            .Where(slice => ids.Contains(slice.Id, StringComparer.Ordinal))
+            .OrderBy(slice => slice.Id, StringComparer.Ordinal)
+            .Select(slice => new ResourceSliceDto(slice.Id,
+                string.Format(CultureInfo.CurrentCulture, ControlsStrings.ResourceGraphSliceLabel, slice.DisplayName ?? slice.Name),
+                ColorGenerator.TagInstance.GetColorVariableByKey(slice.Id)))];
     }
 
     private static string ResolvedEndpointText(DisplayedUrl? endpoint)

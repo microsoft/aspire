@@ -239,6 +239,53 @@ output, and `--include-disabled-commands` are also unsupported in this mode.
 An older AppHost reports that slice inspection is unsupported rather than
 falling back to the ordinary resource list.
 
+## Inspecting slices in the Dashboard
+
+The Dashboard Resources page shows the active slice and its description, if set.
+Resources excluded at startup are hidden by default. Turn on **Show hidden
+resources**, or open a direct link to an excluded resource, to see it marked
+**Not in slice**. Slice filters work alongside resource tag filters and don't
+change which resources started. The all-resources graph also hides excluded
+resources until **Show hidden resources** is enabled. The graph draws separate
+boundaries for slices and resource tags, with one node per resource. Tags on
+a slice organize selection; they aren't applied to its resources.
+
+Resource details show **Slices** (the resource's effective memberships)
+in both Status and Properties, without repeating the AppHost's active slice.
+Hover over or focus a slice to see its effective members, including
+resources that inherit membership. Hidden members appear when **Show hidden resources**
+is enabled. Details also show the inheritance source and explicit-start setting
+when relevant. For a resource excluded from initial startup, **State details**
+explains **Not in active slice 'catalog'**. Hover over or focus the active slice's
+name in the explanation to see its members.
+
+When a selected resource is waiting, the overview shows **Blocked by** with the
+reason and dependency path. Use the blocker's **Start** action (for example,
+**Start messaging**) to start just that resource. For a replicated blocker, Start
+targets one replica at a time. If Start isn't available, **View** opens the
+blocker's details. The dependent resumes when its wait is satisfied.
+
+### Try it in TestShop
+
+From the repository root, with a container runtime running:
+
+```bash
+app=playground/TestShop/TestShop.AppHost/TestShop.AppHost.csproj
+aspire start --apphost "$app" --slice order-worker --isolated
+aspire describe orderprocessor --apphost "$app"
+```
+
+In the Dashboard, `orderprocessor` waits for `messaging`, which isn't in
+`order-worker`. Turn on **Show hidden resources** to see it, or open
+`orderprocessor` and start `messaging` from **Blocked by**. To do the same from
+the terminal:
+
+```bash
+aspire resource messaging start --apphost "$app"
+aspire wait orderprocessor --status up --timeout 120 --apphost "$app"
+aspire stop --apphost "$app"
+```
+
 ## TestShop
 
 TestShop uses its PostgreSQL resources to show the difference between structural
@@ -261,6 +308,9 @@ The `orders` slice contains messaging and the order processor.
 `WithExplicitStart`, so it remains user-started. Redis Commander and Redis Insight
 also declare `basket` directly; their management relationships do not inherit the
 Redis server's `frontend` membership.
+
+In the Dashboard, filter the Resources page by `catalog`, `basket`, `frontend`, or
+`orders`. The filter doesn't switch the running slice or start filtered resources.
 
 To start `basketservice` after a catalog-only run, manually start its dependencies
 (`basketcache` and `messaging`) as well. Start does not automatically start them:

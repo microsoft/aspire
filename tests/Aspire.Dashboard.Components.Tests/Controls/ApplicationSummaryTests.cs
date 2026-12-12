@@ -19,15 +19,19 @@ using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Tests;
 using Aspire.Dashboard.Tests.Shared;
 using Aspire.Dashboard.Utils;
+using Aspire.DashboardService.Proto.V1;
 using Aspire.Tests.Shared.DashboardModel;
 using Aspire.Tests.Shared.Telemetry;
 using Bunit;
 using Google.Protobuf.Collections;
+using Google.Protobuf.WellKnownTypes;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Sections;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
@@ -443,17 +447,29 @@ public class ApplicationSummaryTests : DashboardTestContext
         });
     }
 
-    [Fact]
-    public async Task Render_GraphVisibilityChanges_UpdateHiddenNodesAndEdges()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Render_GraphVisibilityChanges_UpdateHiddenNodesAndEdges(bool excludedBySlice)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
-        ResourceSetupHelpers.SetupResourceOverview(this, viewport, new TestDashboardClient(isEnabled: true,
-            initialResources:
-            [
-                ModelTestHelpers.CreateResource("api", relationships: [new("worker", "Reference")]),
-                ModelTestHelpers.CreateResource("worker", hidden: true)
-            ],
-            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+        var resources = new[]
+        {
+            ModelTestHelpers.CreateResource("api", relationships: [new("worker", "Reference")]),
+            ModelTestHelpers.CreateResource("worker", hidden: !excludedBySlice)
+        };
+        var client = excludedBySlice
+            ? new SliceTestDashboardClient(
+                SliceTestHelpers.CreateInformation(selectedSlice: "Web", groups: ["Web"], resources:
+                [
+                    SliceTestHelpers.CreateResource("api", groups: ["Web"]),
+                    SliceTestHelpers.CreateResource("worker", exclusionReason: SliceExclusionReason.NotInSelectedSlice)
+                ]),
+                resources,
+                () => channel)
+            : new TestDashboardClient(isEnabled: true, initialResources: resources, resourceChannelProvider: () => channel);
+        ResourceSetupHelpers.SetupResourceOverview(this, viewport, client);
         var module = JSInterop.SetupModule("/js/app-resourcegraph.js");
         module.Mode = JSRuntimeMode.Loose;
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
@@ -469,6 +485,7 @@ public class ApplicationSummaryTests : DashboardTestContext
         cut.WaitForAssertion(() => AssertGraph(showHidden: true));
         await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: false);
         cut.WaitForAssertion(() => AssertGraph(showHidden: false));
+        channel.Writer.Complete();
 
         void AssertGraph(bool showHidden)
         {
@@ -484,22 +501,101 @@ public class ApplicationSummaryTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task Render_GraphProjectsSliceExclusionOnSqliteResourceUpdates()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(), services =>
+        {
+            var options = new DashboardOptions();
+            options.ResourceServiceClient.Url = "http://localhost";
+            Assert.True(options.ResourceServiceClient.TryParseOptions(out _));
+            services.AddSingleton(Options.Create(options));
+            services.AddSingleton<IConfiguration>(new ConfigurationManager());
+            services.AddSingleton<IKnownPropertyLookup, KnownPropertyLookup>();
+            services.AddSingleton<IRepositoryFactory, RepositoryFactory>();
+            services.AddSingleton<IResourceRepositoryWriter>(services =>
+                (IResourceRepositoryWriter)services.GetRequiredService<DashboardDataSourcePool>().Current.ResourceRepository);
+            services.AddSingleton<DashboardClient>();
+            services.AddScoped<IDashboardClient, SelectedDashboardClient>();
+        });
+        await Services.GetRequiredService<DashboardDataSourcePool>().InitializeAsync(Xunit.TestContext.Current.CancellationToken);
+        Services.GetRequiredService<DashboardClient>().SetSlicesForTesting(SliceTestHelpers.CreateInformation(
+            selectedSlice: "Web",
+            resources: [SliceTestHelpers.CreateResource("worker", exclusionReason: SliceExclusionReason.NotInSelectedSlice)]));
+        var writer = Services.GetRequiredService<IResourceRepositoryWriter>();
+        await writer.ReplaceResourcesAsync([CreateResource("api"), CreateResource("worker")]);
+        var client = Services.GetRequiredService<IDashboardClient>();
+        Assert.True(client.IsEnabled);
+        // The layout normally projects the initial shared models. Leave it unrendered so it cannot project the replacement.
+        Assert.NotNull(client.GetResource("worker")?.Slice);
+        var module = JSInterop.SetupModule("/js/app-resourcegraph.js");
+        module.Mode = JSRuntimeMode.Loose;
+        var updatedNodes = new TaskCompletionSource<string[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        module.SetupVoid("updateResourcesGraph", invocation =>
+        {
+            var nodes = Assert.IsType<List<ResourceDto>>(invocation.Arguments[0]);
+            if (nodes.Any(node => node.Name == "cache"))
+            {
+                updatedNodes.TrySetResult(nodes.Select(node => node.Name).ToArray());
+            }
+            return true;
+        }).SetVoidResult();
+        var cut = Render<ApplicationSummary>(builder => builder.AddCascadingValue(viewport));
+        await cut.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetGroupOverviewAsync(GroupOverview.Graph));
+        cut.WaitForAssertion(() => Assert.Equal(["api"], GetGraphResourceNames()));
+
+        var worker = CreateResource("worker");
+        worker.State = nameof(KnownResourceState.Exited);
+        await writer.ApplyChangesAsync(
+        [
+            new WatchResourcesChange { Upsert = worker },
+            new WatchResourcesChange { Upsert = CreateResource("cache") }
+        ]);
+
+        Assert.Equal(["api", "cache"], await updatedNodes.Task.WaitAsync(DefaultWaitTimeout, Xunit.TestContext.Current.CancellationToken));
+
+        IEnumerable<string> GetGraphResourceNames() =>
+            Assert.IsType<List<ResourceDto>>(module.Invocations.Last(invocation => invocation.Identifier == "updateResourcesGraph").Arguments[0])
+                .Select(resource => resource.Name);
+
+        static Resource CreateResource(string name) => new()
+        {
+            Name = name,
+            DisplayName = name,
+            Uid = name,
+            ResourceType = KnownResourceTypes.Project,
+            State = nameof(KnownResourceState.Running),
+            CreatedAt = Timestamp.FromDateTime(DateTime.UnixEpoch)
+        };
+    }
+
+    [Fact]
     public async Task Render_GraphSelectionChanges_UpdateResourcesImmediately()
     {
         var module = JSInterop.SetupModule("/js/app-resourcegraph.js");
         module.Mode = JSRuntimeMode.Loose;
-        var cut = RenderSummary();
+        var worker = ModelTestHelpers.CreateResource("worker", state: KnownResourceState.NotStarted);
+        SliceInformationViewModel.Create(SliceTestHelpers.CreateInformation(selectedSlice: "Web", resources:
+        [
+            SliceTestHelpers.CreateResource("worker", exclusionReason: SliceExclusionReason.NotInSelectedSlice)
+        ])).ApplyToResource(worker);
+        var cut = RenderSummary(resources: [ModelTestHelpers.CreateResource("api"), worker]);
         await cut.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetGroupOverviewAsync(GroupOverview.Graph));
         cut.WaitForAssertion(() => Assert.Contains(module.Invocations, invocation => invocation.Identifier == "updateResourcesGraph"));
 
         List<ResourceDto> GetGraphResources() =>
             Assert.IsType<List<ResourceDto>>(module.Invocations.Last(invocation => invocation.Identifier == "updateResourcesGraph").Arguments[0]);
 
-        await cut.InvokeAsync(() => cut.Render(builder => builder.Add(p => p.ResourceNames, ["api"])));
-        cut.WaitForAssertion(() => Assert.Equal(["api"], GetGraphResources().Select(resource => resource.Name)));
+        await cut.InvokeAsync(() => cut.Render(builder => builder.Add(p => p.ResourceNames, ["worker"])));
+        cut.WaitForAssertion(() =>
+        {
+            var node = Assert.Single(GetGraphResources());
+            Assert.Equal("worker", node.Name);
+            Assert.True(node.IsHidden);
+        });
 
         await cut.InvokeAsync(() => cut.Render(builder => builder.Add(p => p.ResourceNames, null)));
-        cut.WaitForAssertion(() => Assert.Equal(["api", "broken"], GetGraphResources().Select(resource => resource.Name).Order(StringComparer.Ordinal)));
+        cut.WaitForAssertion(() => Assert.Equal("api", Assert.Single(GetGraphResources()).Name));
     }
 
     [Theory]

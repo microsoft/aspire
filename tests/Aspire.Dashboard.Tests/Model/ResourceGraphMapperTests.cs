@@ -2,11 +2,14 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Xml.Linq;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Model.ResourceGraph;
 using Aspire.Dashboard.Resources;
+using Aspire.DashboardService.Proto.V1;
 using Aspire.Tests.Shared.DashboardModel;
+using Google.Protobuf.WellKnownTypes;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
@@ -190,6 +193,38 @@ public class ResourceGraphMapperTests
             tag => Assert.Equal(new ResourceTagDto("backend", backendColor), tag),
             tag => Assert.Equal(new ResourceTagDto("Frontend", frontendColor), tag));
         Assert.Equal(ColorGenerator.Instance.GetColorVariableByKey(resource.Name), dto.ResourceIcon.Color);
+    }
+
+    [Fact]
+    public void MapResource_UsesStableSliceIdsSeparatelyFromTags()
+    {
+        var traitName = KnownProperties.Resource.TraitPrefix + KnownResourceTraits.Slice;
+        var resource = ModelTestHelpers.CreateResource("app", properties: new()
+        {
+            [traitName] = new(traitName, Value.ForList(Value.ForString("slice:backend"), Value.ForString("slice:shared")), false, null, 0, null, false)
+        });
+        var slices = SliceInformationViewModel.Create(new SliceInformation
+        {
+            SliceMetadata =
+            {
+                new SliceMetadata { Name = "backend", Id = "slice:backend", DisplayName = "Backend", Tags = { "development" } },
+                new SliceMetadata { Name = "shared", Id = "slice:shared" },
+                new SliceMetadata { Name = "other", Id = "slice:other" }
+            }
+        });
+        var resources = new Dictionary<string, ResourceViewModel> { [resource.Name] = resource };
+
+        var dto = ResourceGraphMapper.MapResource(resource, resources.Values, resources, new TestStringLocalizer<Columns>(),
+            showHiddenResources: false, _iconResolver, ["backend"], slices);
+
+        Assert.Equal("backend", Assert.Single(dto.Tags).Name);
+        Assert.Collection(dto.Slices,
+            slice =>
+            {
+                Assert.Equal("slice:backend", slice.Id);
+                Assert.Equal(string.Format(CultureInfo.CurrentCulture, ControlsStrings.ResourceGraphSliceLabel, "Backend"), slice.Label);
+            },
+            slice => Assert.Equal("slice:shared", slice.Id));
     }
 
     [Fact]

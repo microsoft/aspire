@@ -146,6 +146,11 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
             _displayedResourcePropertyViewModels.Clear();
             foreach (var property in _resource.Properties.Values)
             {
+                if (property.Name is KnownProperties.Resource.SliceBlockedBy or KnownProperties.Resource.SliceBlockedByReason or KnownProperties.Resource.SliceBlockedByPath)
+                {
+                    continue;
+                }
+
                 var displayedProperty = property;
 
                 // An unresolved secret parameter has no value to hide, so keep the placeholder visible
@@ -168,6 +173,8 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
                 _displayedResourcePropertyViewModels.Add(new DisplayedResourcePropertyViewModel(displayedProperty, Loc, TimeProvider));
             }
             AddStateDescriptionProperty(_resource);
+            _displayedResourcePropertyViewModels.AddRange(SliceDisplayHelpers.GetProperties(_resource.Slice, Loc)
+                .Select(property => new DisplayedResourcePropertyViewModel(property, Loc, TimeProvider)));
 
             // Collapse details sections when they have no data.
             _isUrlsExpanded = GetUrls().Count > 0;
@@ -194,7 +201,11 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
                 [KnownProperties.Resource.State] = new ComponentMetadata
                 {
                     Type = typeof(ResourceStateValue),
-                    Parameters = { ["Resource"] = _resource }
+                    Parameters =
+                    {
+                        ["Resource"] = _resource,
+                        ["ShowSliceBlockerReason"] = true
+                    }
                 },
                 [KnownProperties.Resource.DisplayName] = new ComponentMetadata
                 {
@@ -231,6 +242,25 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
             }
 
             UpdateResourceActionsMenu();
+        }
+
+        if (_valueComponents is not null && Resource.Slice is { } slice)
+        {
+            SliceValue.AddValueComponents(_valueComponents, slice, ShowHiddenResources);
+        }
+
+        if (_valueComponents is not null && ResourceStateViewModel.GetSliceStateDescription(Resource) is { } description)
+        {
+            _valueComponents[StateDescriptionPropertyKey] = new ComponentMetadata
+            {
+                Type = typeof(SliceValue),
+                Parameters =
+                {
+                    ["Slices"] = new[] { description.Group },
+                    ["TextFormat"] = ColumnsLoc[description.ResourceName].Value,
+                    ["ShowHiddenResources"] = ShowHiddenResources
+                }
+            };
         }
 
         UpdateTelemetryProperties();

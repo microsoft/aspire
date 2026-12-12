@@ -660,6 +660,72 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WatchResources_ReconnectRefreshesSlices(bool clearMetadata)
+    {
+        var first = Channel.CreateUnbounded<WatchResourcesUpdate>();
+        var second = Channel.CreateUnbounded<WatchResourcesUpdate>();
+        var subscriptionsStarted = Channel.CreateUnbounded<int>();
+        var subscriptionCount = 0;
+        string? selectedSlice = "frontend";
+        var applicationName = "FrontendApp";
+        await using var client = CreateResourceServiceClient();
+        client.SetDashboardServiceClient(new MockDashboardServiceClient
+        {
+            ApplicationNameProvider = () => Volatile.Read(ref applicationName),
+            SlicesProvider = () => Volatile.Read(ref selectedSlice) is { } group
+                ? new SliceInformation
+                {
+                    SelectedSlice = group,
+                    Slices = { group },
+                    Resources = { new SliceResourceInfo { Name = "shell", Slices = { group } } }
+                }
+                : null,
+            ResourceUpdatesProvider = () =>
+            {
+                var attempt = Interlocked.Increment(ref subscriptionCount);
+                subscriptionsStarted.Writer.TryWrite(attempt);
+                return attempt == 1 ? first.Reader : second.Reader;
+            }
+        });
+        var ready = client.WhenResourcesReady;
+        Assert.Equal(1, await subscriptionsStarted.Reader.ReadAsync().AsTask().DefaultTimeout());
+        var initialData = new InitialResourceData
+        {
+            Resources = { new Resource { Name = "shell", DisplayName = "shell", CreatedAt = Timestamp.FromDateTime(DateTime.UtcNow) } }
+        };
+        await first.Writer.WriteAsync(new WatchResourcesUpdate { InitialData = initialData });
+        await ready.DefaultTimeout();
+        Assert.Equal("FrontendApp", client.ApplicationName);
+        Assert.Equal("frontend", client.Slices?.SelectedSlice);
+        Assert.Equal("frontend", Assert.Single(client.GetResources()).Slice?.SelectedSlice);
+
+        Volatile.Write(ref selectedSlice, clearMetadata ? null : "backend");
+        Volatile.Write(ref applicationName, "BackendApp");
+        first.Writer.Complete(new RpcException(new Status(StatusCode.Unavailable, "Resource stream disconnected")));
+        Assert.Equal(2, await subscriptionsStarted.Reader.ReadAsync().AsTask().DefaultTimeout());
+        await second.Writer.WriteAsync(new WatchResourcesUpdate { InitialData = initialData });
+        await client.WhenResourcesReady.DefaultTimeout();
+
+        Assert.Equal("BackendApp", client.ApplicationName);
+        var resource = Assert.Single(client.GetResources());
+        if (clearMetadata)
+        {
+            Assert.Null(client.Slices);
+            Assert.Null(resource.Slice);
+        }
+        else
+        {
+            Assert.Equal("backend", client.Slices?.SelectedSlice);
+            Assert.Equal(["backend"], client.Slices!.Slices);
+            var slice = Assert.IsType<ResourceSliceViewModel>(resource.Slice);
+            Assert.Equal("backend", slice.SelectedSlice);
+            Assert.Equal(["backend"], slice.Slices);
+        }
+    }
+
     [Fact]
     public async Task SubscribeInteractions_OnCancel_ChannelRemoved()
     {
@@ -1233,7 +1299,9 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
         public bool FailOnExecuteResourceCommand { get; init; }
         public bool CancelExecuteResourceCommandOnCallCancellation { get; init; }
         public string ApplicationName { get; init; } = "TestApplication";
+        public Func<string>? ApplicationNameProvider { get; init; }
         public string MinDashboardVersion { get; init; } = "";
+        public Func<SliceInformation?>? SlicesProvider { get; init; }
         public IReadOnlyList<WatchResourceConsoleLogsUpdate> ConsoleLogUpdates { get; init; } = [];
         public IReadOnlyList<WatchResourcesUpdate> ResourceUpdates { get; init; } = [];
         public ChannelReader<WatchResourcesUpdate>? ResourceUpdatesChannel { get; init; }
@@ -1291,8 +1359,9 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
             return new AsyncUnaryCall<ApplicationInformationResponse>(
                 Task.FromResult(new ApplicationInformationResponse
                 {
-                    ApplicationName = ApplicationName,
-                    MinDashboardVersion = MinDashboardVersion
+                    ApplicationName = ApplicationNameProvider?.Invoke() ?? ApplicationName,
+                    MinDashboardVersion = MinDashboardVersion,
+                    Slices = SlicesProvider?.Invoke()
                 }),
                 Task.FromResult(new Metadata()),
                 () => Status.DefaultSuccess,
