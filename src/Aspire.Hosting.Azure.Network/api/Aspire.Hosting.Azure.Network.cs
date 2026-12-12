@@ -151,6 +151,10 @@ namespace Aspire.Hosting.Azure
 
         public required string Name { get { throw null; } set { } }
 
+        public System.Collections.Generic.List<ApplicationModel.ReferenceExpression> ServiceTagReferences { get { throw null; } init { } }
+
+        public System.Collections.Generic.List<string> ServiceTags { get { throw null; } init { } }
+
         public System.Collections.Generic.List<ApplicationModel.ReferenceExpression> SubscriptionReferences { get { throw null; } init { } }
 
         public System.Collections.Generic.List<string> Subscriptions { get { throw null; } init { } }
@@ -228,6 +232,8 @@ namespace Aspire.Hosting.Azure
         public const string AzureLoadBalancer = "AzureLoadBalancer";
         [AspireValue("AzureServiceTags")]
         public const string AzureMonitor = "AzureMonitor";
+        [AspireValue("AzureServiceTags")]
+        public const string AzureResourceManager = "AzureResourceManager";
         [AspireValue("AzureServiceTags")]
         public const string AzureTrafficManager = "AzureTrafficManager";
         [AspireValue("AzureServiceTags")]

@@ -19,11 +19,28 @@ namespace Aspire.Hosting
         [AspireExport]
         public static ApplicationModel.IResourceBuilder<KafkaServerResource> WithDataVolume(this ApplicationModel.IResourceBuilder<KafkaServerResource> builder, string? name = null, bool isReadOnly = false) { throw null; }
 
+        [AspireExport("withKafkaSchemaRegistryHostPort", MethodName = "withHostPort")]
+        public static ApplicationModel.IResourceBuilder<KafkaSchemaRegistryResource> WithHostPort(this ApplicationModel.IResourceBuilder<KafkaSchemaRegistryResource> builder, int? port) { throw null; }
+
         [AspireExport]
         public static ApplicationModel.IResourceBuilder<KafkaUIContainerResource> WithHostPort(this ApplicationModel.IResourceBuilder<KafkaUIContainerResource> builder, int? port) { throw null; }
 
         [AspireExport(RunSyncOnBackgroundThread = true)]
+        public static ApplicationModel.IResourceBuilder<KafkaSchemaRegistryResource> WithKafkaSchemaRegistry(this ApplicationModel.IResourceBuilder<KafkaServerResource> builder, System.Action<ApplicationModel.IResourceBuilder<KafkaSchemaRegistryResource>>? configureContainer = null, string? name = null) { throw null; }
+
+        [AspireExport(RunSyncOnBackgroundThread = true)]
         public static ApplicationModel.IResourceBuilder<KafkaServerResource> WithKafkaUI(this ApplicationModel.IResourceBuilder<KafkaServerResource> builder, System.Action<ApplicationModel.IResourceBuilder<KafkaUIContainerResource>>? configureContainer = null, string? containerName = null) { throw null; }
+    }
+
+    public sealed partial class KafkaSchemaRegistryResource : ApplicationModel.ContainerResource, ApplicationModel.IResourceWithConnectionString, ApplicationModel.IResource, ApplicationModel.IExpressionValue, ApplicationModel.IValueProvider, ApplicationModel.IManifestExpressionProvider, ApplicationModel.IValueWithReferences
+    {
+        public KafkaSchemaRegistryResource(string name, KafkaServerResource kafkaServer) : base(default!, default) { }
+
+        public ApplicationModel.ReferenceExpression ConnectionStringExpression { get { throw null; } }
+
+        public KafkaServerResource KafkaServer { get { throw null; } }
+
+        public ApplicationModel.EndpointReference PrimaryEndpoint { get { throw null; } }
     }
 
     [AspireExport(ExposeProperties = true)]

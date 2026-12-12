@@ -3898,6 +3898,10 @@ namespace Aspire.Hosting.Azure.Kubernetes
             [AspireValue("AksNodeVmSizes")]
             public const string StandardNC288ldsXlRTXPRO6000BSEV6 = "Standard_NC288lds_xl_RTXPRO6000BSE_v6";
             [AspireValue("AksNodeVmSizes")]
+            public const string StandardNC336dsXlRTXPRO6000BSEV6 = "Standard_NC336ds_xl_RTXPRO6000BSE_v6";
+            [AspireValue("AksNodeVmSizes")]
+            public const string StandardNC336ldsXlRTXPRO6000BSEV6 = "Standard_NC336lds_xl_RTXPRO6000BSE_v6";
+            [AspireValue("AksNodeVmSizes")]
             public const string StandardNC36dsXlRTXPRO6000BSEV6 = "Standard_NC36ds_xl_RTXPRO6000BSE_v6";
             [AspireValue("AksNodeVmSizes")]
             public const string StandardNC36ldsXlRTXPRO6000BSEV6 = "Standard_NC36lds_xl_RTXPRO6000BSE_v6";

@@ -318,6 +318,18 @@ namespace Aspire.Hosting.Azure
         public static AzureBicepResourceScope CreateForTenant() { throw null; }
     }
 
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREAZURE003", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class AzureDeployedEndpointUrlAnnotation : ApplicationModel.IResourceAnnotation
+    {
+        public AzureDeployedEndpointUrlAnnotation(string endpointName) { }
+
+        public string EndpointName { get { throw null; } }
+
+        public BicepOutputReference? Url { get { throw null; } set { } }
+
+        public static string GetOutputName(string endpointName) { throw null; }
+    }
+
     public sealed partial class AzureEnvironmentResource : ApplicationModel.Resource
     {
         public const string PrepareResourcesStepName = "azure-prepare-resources";
@@ -671,6 +683,14 @@ namespace Aspire.Hosting.Azure
     [System.Diagnostics.CodeAnalysis.Experimental("ASPIREAZURE006", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public sealed partial class ManagedIdentityRequiredAnnotation : ApplicationModel.IResourceAnnotation
     {
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREAZURE003", UrlFormat = "https://aka.ms/aspire/diagnostics#{0}")]
+    public sealed partial class NetworkSecurityPerimeterEnforcedAnnotation : ApplicationModel.IResourceAnnotation
+    {
+        public NetworkSecurityPerimeterEnforcedAnnotation(AzureProvisioningResource networkSecurityPerimeterResource) { }
+
+        public AzureProvisioningResource NetworkSecurityPerimeterResource { get { throw null; } }
     }
 
     [System.Diagnostics.CodeAnalysis.Experimental("ASPIREAZURE003", UrlFormat = "https://aka.ms/aspire/diagnostics#{0}")]
