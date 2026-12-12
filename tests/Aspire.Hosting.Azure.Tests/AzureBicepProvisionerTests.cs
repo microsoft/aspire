@@ -93,6 +93,43 @@ public class AzureBicepProvisionerTests(ITestOutputHelper testOutputHelper)
     }
 
     [Theory]
+    [InlineData(true, "westus2", true)]
+    [InlineData(false, "westus2", false)]
+    [InlineData(true, "eastus2", false)]
+    public async Task ConfigureScopedResourceAsync_ReusesOnlyTheCurrentParameterPayload(bool keepOverride, string location, bool expectedReuse)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        var deploymentState = ProvisioningTestHelpers.CreateUserSecretsManager();
+        builder.Services.AddSingleton<IDeploymentStateManager>(deploymentState);
+        var dependency = builder.AddBicepTemplateString("dependency", """
+            param location string
+            param flavor string = 'default'
+            output value string = flavor
+            """)
+            .WithParameter("flavor", "custom");
+        using var app = builder.Build();
+        var resource = dependency.Resource;
+        var cached = await deploymentState.AcquireSectionAsync("Azure:Deployments:dependency");
+        var parameters = JsonNode.Parse("""{"location":{"value":"westus2"},"flavor":{"value":"custom"}}""")!.AsObject();
+        cached.Data[BicepUtilities.DeploymentStateParametersKey] = parameters.ToJsonString();
+        cached.Data[BicepUtilities.DeploymentStateChecksumKey] = BicepUtilities.GetChecksum(resource, parameters, scope: null);
+        cached.Data[BicepUtilities.DeploymentStateOutputsKey] = """{"value":{"value":"custom"}}""";
+        await deploymentState.SaveSectionAsync(cached);
+
+        if (!keepOverride)
+        {
+            resource.Parameters.Remove("flavor");
+        }
+
+        var context = ProvisioningTestHelpers.CreateTestProvisioningContext(location: new AzureLocation(location));
+        var provisioner = app.Services.GetRequiredService<IBicepProvisioner>();
+        var reused = await provisioner.ConfigureScopedResourceAsync(resource, context, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expectedReuse, reused);
+        Assert.Equal(expectedReuse ? "custom" : null, resource.Outputs.GetValueOrDefault("value"));
+    }
+
+    [Theory]
     [InlineData("1alpha")]
     [InlineData("-alpha")]
     [InlineData("")]

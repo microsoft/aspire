@@ -46,7 +46,13 @@ internal sealed class BicepProvisioner(
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     /// <inheritdoc />
-    public async Task<bool> ConfigureResourceAsync(AzureBicepResource resource, CancellationToken cancellationToken)
+    public Task<bool> ConfigureResourceAsync(AzureBicepResource resource, CancellationToken cancellationToken) =>
+        ConfigureResourceCoreAsync(resource, context: null, cancellationToken);
+
+    public Task<bool> ConfigureScopedResourceAsync(AzureBicepResource resource, ProvisioningContext context, CancellationToken cancellationToken) =>
+        ConfigureResourceCoreAsync(resource, context, cancellationToken);
+
+    private async Task<bool> ConfigureResourceCoreAsync(AzureBicepResource resource, ProvisioningContext? context, CancellationToken cancellationToken)
     {
         var stateSection = await deploymentStateManager.AcquireSectionAsync($"Azure:Deployments:{resource.Name}", cancellationToken).ConfigureAwait(false);
         if (stateSection.Data.Count == 0)
@@ -61,7 +67,9 @@ internal sealed class BicepProvisioner(
             return false;
         }
 
-        var currentCheckSum = await BicepUtilities.GetCurrentChecksumAsync(resource, stateSection, executionContext, logger, cancellationToken).ConfigureAwait(false);
+        var currentCheckSum = await BicepUtilities.GetCurrentChecksumAsync(resource, stateSection, executionContext, logger,
+            context is null ? null : parameters => PopulateWellKnownParameters(parameters, resource.HasLocationParameter, context),
+            cancellationToken).ConfigureAwait(false);
         var configCheckSum = stateSection.Data[BicepUtilities.DeploymentStateChecksumKey]?.GetValue<string>();
 
         if (string.IsNullOrEmpty(configCheckSum))
@@ -552,7 +560,7 @@ internal sealed class BicepProvisioner(
 
         // GetBicepTemplateFile may have added new well-known parameters, so we need
         // to populate them only after calling GetBicepTemplateFile.
-        PopulateWellKnownParameters(resource, context);
+        PopulateWellKnownParameters(resource.Parameters, resource.HasLocationParameter, context);
 
         await notificationService.PublishUpdateAsync(resource, state =>
         {
@@ -1378,7 +1386,7 @@ internal sealed class BicepProvisioner(
         };
     }
 
-    private static void PopulateWellKnownParameters(AzureBicepResource resource, ProvisioningContext context)
+    private static void PopulateWellKnownParameters(Dictionary<string, object?> parameters, bool hasLocationParameter, ProvisioningContext context)
     {
         static void ValidateUnknownPrincipalParameter(ProvisioningContext context)
         {
@@ -1397,32 +1405,32 @@ internal sealed class BicepProvisioner(
             }
         }
 
-        if (resource.Parameters.TryGetValue(AzureBicepResource.KnownParameters.PrincipalId, out var principalId) && principalId is null)
+        if (parameters.TryGetValue(AzureBicepResource.KnownParameters.PrincipalId, out var principalId) && principalId is null)
         {
             ValidateUnknownPrincipalParameter(context);
 
-            resource.Parameters[AzureBicepResource.KnownParameters.PrincipalId] = context.Principal.Id;
+            parameters[AzureBicepResource.KnownParameters.PrincipalId] = context.Principal.Id;
         }
 
-        var hasUserPrincipalId = resource.Parameters.TryGetValue(AzureBicepResource.KnownParameters.UserPrincipalId, out var userPrincipalId);
+        var hasUserPrincipalId = parameters.TryGetValue(AzureBicepResource.KnownParameters.UserPrincipalId, out var userPrincipalId);
         var populatedUserPrincipalId = false;
         if (hasUserPrincipalId && userPrincipalId is null)
         {
             // Published artifacts bind this deployment-principal parameter from the outer
             // main.bicep template. Direct `aspire deploy` has no outer template, so use the
             // authenticated principal that performs the data-plane deployment.
-            resource.Parameters[AzureBicepResource.KnownParameters.UserPrincipalId] = context.Principal.Id;
+            parameters[AzureBicepResource.KnownParameters.UserPrincipalId] = context.Principal.Id;
             populatedUserPrincipalId = true;
         }
 
-        if (resource.Parameters.TryGetValue(AzureBicepResource.KnownParameters.PrincipalName, out var principalName) && principalName is null)
+        if (parameters.TryGetValue(AzureBicepResource.KnownParameters.PrincipalName, out var principalName) && principalName is null)
         {
             ValidateUnknownPrincipalParameter(context);
 
-            resource.Parameters[AzureBicepResource.KnownParameters.PrincipalName] = context.Principal.Name;
+            parameters[AzureBicepResource.KnownParameters.PrincipalName] = context.Principal.Name;
         }
 
-        if (resource.Parameters.TryGetValue(AzureBicepResource.KnownParameters.PrincipalType, out var principalType) && principalType is null)
+        if (parameters.TryGetValue(AzureBicepResource.KnownParameters.PrincipalType, out var principalType) && principalType is null)
         {
             if (hasUserPrincipalId && !populatedUserPrincipalId)
             {
@@ -1442,13 +1450,13 @@ internal sealed class BicepProvisioner(
             // `UnmatchedPrincipalType` / `PrincipalNotFound` whenever the AppHost ran under a
             // service-principal / federated-workload-identity credential (CI, CD, deploy bots).
             // See https://github.com/microsoft/aspire/issues/13933.
-            resource.Parameters[AzureBicepResource.KnownParameters.PrincipalType] = context.Principal.Type;
+            parameters[AzureBicepResource.KnownParameters.PrincipalType] = context.Principal.Type;
         }
 
-        if (resource.HasLocationParameter &&
-            (!resource.Parameters.TryGetValue(AzureBicepResource.KnownParameters.Location, out var location) || location is null))
+        if (hasLocationParameter &&
+            (!parameters.TryGetValue(AzureBicepResource.KnownParameters.Location, out var location) || location is null))
         {
-            resource.Parameters[AzureBicepResource.KnownParameters.Location] = context.Location.Name;
+            parameters[AzureBicepResource.KnownParameters.Location] = context.Location.Name;
         }
     }
 

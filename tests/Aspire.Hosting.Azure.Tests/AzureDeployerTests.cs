@@ -1988,6 +1988,9 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             return Task.FromResult(CanReuse(resource));
         }
 
+        public Task<bool> ConfigureScopedResourceAsync(AzureBicepResource resource, ProvisioningContext context, CancellationToken cancellationToken)
+            => ConfigureResourceAsync(resource, cancellationToken);
+
         public Task GetOrCreateResourceAsync(AzureBicepResource resource, ProvisioningContext context, CancellationToken cancellationToken)
         {
             ProvisionedResources.Enqueue(resource.Name);
