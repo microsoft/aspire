@@ -89,13 +89,19 @@ aspire deploy --slice-tag backend
 ```
 
 Only an explicit `--slice` or `--slice-tag` scopes a deployment. The `Aspire:Slice`
-and `Aspire:SliceTag` run defaults do not apply. If the AppHost does not support
-scoped deployment, the CLI stops rather than deploying the full application.
+and `Aspire:SliceTag` run defaults do not apply. App settings, user secrets, and
+environment variables cannot select a deployment slice or grant permission to
+change its dependencies. If the AppHost does not support scoped deployment, the
+CLI stops rather than deploying the full application. For .NET AppHosts, a
+scoped deploy launches the verified AppHost assembly directly instead of using
+MSBuild `RunCommand` or `RunArguments` overrides.
 
 A scoped deployment runs the pipeline steps for the selected resources and the
-steps they depend on. Infrastructure outside the slice is reused when its saved
-deployment matches. If it needs changes, or the Azure environment has not been
-deployed yet, run a full `aspire deploy` or opt in to infrastructure changes:
+steps they depend on. It checks the current Bicep inputs against saved
+deployment state before reusing infrastructure outside the slice. This is not a
+live Azure drift check. If infrastructure needs changes, or the Azure
+environment has not been deployed yet, run a full `aspire deploy` or opt in to
+infrastructure changes:
 
 ```shell
 aspire deploy --slice catalog --allow-dependency-changes
@@ -106,9 +112,18 @@ another app, the other app is assumed to be deployed already. If the pipeline
 requires deploying it, add it to the slice or run a full deployment.
 Changes to shared infrastructure can still affect apps that use it.
 
+If an Azure Container Apps or App Service environment needs to be redeployed
+and its template includes the Aspire dashboard, the scoped deployment stops
+even with `--allow-dependency-changes`. Run a full deployment, or disable the
+dashboard with `WithDashboard(false)` and remove any other embedded compute
+from the environment template. To change the Azure target when the configured
+resource group, subscription, or location differs from the saved deployment,
+run a full deployment.
+
 Docker Compose and Kubernetes do not support scoped deployment. Slice selectors
 cannot be used with `aspire publish`, `aspire destroy`, `--clear-cache`, or
-`--list-steps`.
+`--list-steps`. A scoped deployment also rejects environment-owned pipeline
+steps that the environment has not explicitly allowed for startup or deployment.
 
 ## Startup behavior
 
