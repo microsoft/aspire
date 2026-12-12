@@ -579,6 +579,7 @@ internal static partial class LlmsTxtParser
     /// <remarks>
     /// Backtick fences are matched anywhere in a line because the minified corpus collapses
     /// whole fenced blocks onto one line (for example <c>Trust it ```bash aspire certs trust ``` ## Next</c>).
+    /// A backtick fence closes at the next run of at least as many backticks as its opener.
     /// Tilde fences follow CommonMark (https://spec.commonmark.org/0.31.2/#fenced-code-blocks):
     /// the opener is a line starting with up to three spaces and at least three <c>~</c>, the
     /// closer is a line with at least as many <c>~</c> and nothing else, and an unterminated
@@ -626,16 +627,10 @@ internal static partial class LlmsTxtParser
             }
 
             var absoluteOpen = backtickOpen;
+            var openCount = CountBackticks(content, absoluteOpen);
 
-            // Find closing ``` (must be after opening)
-            var searchStart = absoluteOpen + 3;
-            if (searchStart >= content.Length)
-            {
-                break;
-            }
-
-            var closeIndex = content[searchStart..].IndexOf("```");
-            if (closeIndex < 0)
+            var absoluteClose = FindBacktickFenceEnd(content, absoluteOpen + openCount, openCount);
+            if (absoluteClose < 0)
             {
                 // Unclosed fence — extend the region to end-of-content. If the
                 // corpus is ever truncated mid-fence (download interrupted,
@@ -646,7 +641,6 @@ internal static partial class LlmsTxtParser
                 break;
             }
 
-            var absoluteClose = searchStart + closeIndex + 3;
             regions.Add((absoluteOpen, absoluteClose));
             position = absoluteClose;
         }
@@ -654,6 +648,51 @@ internal static partial class LlmsTxtParser
         // Convert the build-time List<T> into a fixed-size array so the result is
         // not silently mutable; downstream call sites only read via indexer.
         return regions.Count is 0 ? s_emptyRegions : regions.ToArray();
+    }
+
+    // Returns the exclusive end of the first run of at least `openCount` backticks at or after
+    // `from`, or -1 when there is none. Shorter runs are fence content, so a ```text line inside a
+    // ````markdown example does not close the outer fence:
+    //   ````markdown
+    //   ```text
+    //   Source: <https://example.com/fixture/>
+    //   ````
+    // A longer run closes the fence and is consumed whole so its extra backticks cannot open
+    // another one (https://spec.commonmark.org/0.31.2/#fenced-code-blocks).
+    private static int FindBacktickFenceEnd(ReadOnlySpan<char> content, int from, int openCount)
+    {
+        var search = from;
+
+        while (search < content.Length)
+        {
+            var index = content[search..].IndexOf("```");
+            if (index < 0)
+            {
+                return -1;
+            }
+
+            var runStart = search + index;
+            var runEnd = runStart + CountBackticks(content, runStart);
+            if (runEnd - runStart >= openCount)
+            {
+                return runEnd;
+            }
+
+            search = runEnd;
+        }
+
+        return -1;
+    }
+
+    private static int CountBackticks(ReadOnlySpan<char> content, int start)
+    {
+        var count = 0;
+        while (start + count < content.Length && content[start + count] is '`')
+        {
+            count++;
+        }
+
+        return count;
     }
 
     // Returns the index of the next line at or after `from` that opens a tilde fence, or -1.
