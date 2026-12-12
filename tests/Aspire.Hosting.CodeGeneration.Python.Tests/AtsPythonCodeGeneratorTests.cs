@@ -575,6 +575,34 @@ public class AtsPythonCodeGeneratorTests
     public Task GeneratedConstructor_PreservesFalsyOptionsOnWindows()
         => GeneratedConstructor_PreservesFalsyOptions("python");
 
+    [Theory]
+    [InlineData("list")]
+    [InlineData("tuple")]
+    [InlineData("generator")]
+    [InlineData("set")]
+    [InlineData("mapping_as_iterable")]
+    [InlineData("readonly_mapping")]
+    [InlineData("optional_iterable")]
+    [InlineData("constructor_options")]
+    [RequiresTools(["python3"])]
+    [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
+    public Task GeneratedCollectionParameters_PreserveJsonShapeOnUnix(string scenario)
+        => GeneratedCollectionParameters_PreserveJsonShape("python3", scenario);
+
+    [Theory]
+    [InlineData("list")]
+    [InlineData("tuple")]
+    [InlineData("generator")]
+    [InlineData("set")]
+    [InlineData("mapping_as_iterable")]
+    [InlineData("readonly_mapping")]
+    [InlineData("optional_iterable")]
+    [InlineData("constructor_options")]
+    [RequiresTools(["python"])]
+    [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
+    public Task GeneratedCollectionParameters_PreserveJsonShapeOnWindows(string scenario)
+        => GeneratedCollectionParameters_PreserveJsonShape("python", scenario);
+
     [Fact]
     [RequiresTools(["python3"])]
     [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
@@ -598,6 +626,88 @@ public class AtsPythonCodeGeneratorTests
     [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
     public Task GeneratedCode_PreservesUnicodeWithLegacyStdinEncodingOnWindows()
         => GeneratedCode_PreservesUnicodeWithLegacyStdinEncoding("python");
+
+    private Task GeneratedCollectionParameters_PreserveJsonShape(string pythonExecutable, string scenario)
+    {
+        var files = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies());
+        return ExecuteGeneratedPythonAsync(pythonExecutable, files["aspire_app.py"],
+            $"scenario = '{scenario}'{Environment.NewLine}" +
+            """
+            import json
+            from types import MappingProxyType
+            import aspire_app
+
+            client = aspire_app.AspireClient("unused")
+            handle = aspire_app.Handle({
+                "$handle": "resource",
+                "$type": "Aspire.Hosting/Aspire.Hosting.ApplicationModel.ExecutableResource",
+            })
+            calls = []
+
+            class Socket:
+                def sendall(self, message):
+                    # Stub the reply at the socket so the real client still encodes the request.
+                    header, payload = message.split(b"\r\n\r\n", 1)
+                    assert header == f"Content-Length: {len(payload)}".encode()
+                    request = json.loads(payload)
+                    assert request["method"] == "invokeCapability"
+                    capability, args = request["params"]
+                    calls.append((capability, args))
+                    client._pending_results[request["id"]] = (args.get("builder"), None)
+                    client._pending_requests[request["id"]].set()
+
+            client._socket = Socket()
+            client._connected = True
+            resource = aspire_app.ExecutableResource(handle, client)
+            items = ["build", "restore"]
+            options = {"build": "debug", "restore": "cached"}
+
+            if scenario == "readonly_mapping":
+                command_service = aspire_app.ResourceCommandService(handle, client)
+                command_service.execute_command("app", "restart", arguments=MappingProxyType(options))
+                assert calls == [("Aspire.Hosting/executeResourceCommand", {
+                    "resourceCommandService": handle.to_json(),
+                    "resource": "app",
+                    "commandName": "restart",
+                    "arguments": options,
+                })], calls
+            elif scenario in ("optional_iterable", "constructor_options"):
+                callback = lambda context: None
+                if scenario == "optional_iterable":
+                    assert resource.with_pipeline_step_factory(
+                        "deploy", callback, depends_on=(item for item in items), tags={"release"},
+                    ) is resource
+                else:
+                    resource = aspire_app.ExecutableResource(handle, client, pipeline_step_factory=MappingProxyType({
+                        "step_name": "deploy",
+                        "callback": callback,
+                        "depends_on": (item for item in items),
+                        "tags": MappingProxyType({"release": object()}),
+                    }))
+                [(capability, args)] = calls
+                assert capability == "Aspire.Hosting/withPipelineStepFactory", calls
+                assert args["builder"] == resource.handle.to_json() == handle.to_json(), args
+                assert args["stepName"] == "deploy", args
+                assert args["callback"].startswith("callback_"), args
+                assert args["dependsOn"] == items, args
+                assert args["tags"] == ["release"], args
+            else:
+                args = {
+                    "list": lambda: items,
+                    "tuple": lambda: tuple(items),
+                    "generator": lambda: (item for item in items),
+                    "set": lambda: set(items),
+                    "mapping_as_iterable": lambda: options,
+                }[scenario]()
+                assert resource.with_args(args) is resource
+                [(capability, payload)] = calls
+                assert capability == "Aspire.Hosting/withArgs", calls
+                assert payload["builder"] == handle.to_json(), payload
+                actual = payload["args"]
+                assert isinstance(actual, list), payload
+                assert (sorted(actual) if scenario == "set" else actual) == items, payload
+            """);
+    }
 
     private Task GeneratedCode_PreservesUnicodeWithLegacyStdinEncoding(string pythonExecutable)
     {
