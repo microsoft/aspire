@@ -77,7 +77,24 @@ public class SliceDependencyOwnershipTests
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        AssertBlockedBy(frontend.Resource, server.Resource, "frontend --wait--> server", excluded: false);
+        var blockers = Assert.Single(frontend.Resource.Annotations.OfType<SliceBlockAnnotation>()).Blockers;
+        // WaitForStart(database) also adds a wait on the server. Keep both paths so
+        // the blocker can be reported while either authored wait is still pending.
+        Assert.Collection(blockers,
+            blocker =>
+            {
+                Assert.Same(server.Resource, blocker.Resource);
+                Assert.Same(server.Resource, blocker.FirstHop);
+                Assert.False(blocker.Excluded);
+                Assert.Equal("frontend --wait--> server", blocker.Path);
+            },
+            blocker =>
+            {
+                Assert.Same(server.Resource, blocker.Resource);
+                Assert.Same(database.Resource, blocker.FirstHop);
+                Assert.False(blocker.Excluded);
+                Assert.Equal("frontend --wait--> database --lifetime owner--> server", blocker.Path);
+            });
     }
 
     [Fact]
