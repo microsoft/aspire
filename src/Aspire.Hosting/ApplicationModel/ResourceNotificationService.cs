@@ -25,6 +25,7 @@ public class ResourceNotificationService : IDisposable
 {
     // Resource state is keyed by the unique name of the resource. This could be the name of the resource, or a replica ID.
     private readonly ConcurrentDictionary<string, ResourceNotificationState> _resourceNotificationStates = new();
+    private readonly ConcurrentDictionary<string, IResource> _waitingSliceResources = new();
     private readonly ILogger<ResourceNotificationService> _logger;
     private readonly IServiceProvider _serviceProvider;
     private readonly CancellationTokenSource _disposing = new();
@@ -672,23 +673,12 @@ public class ResourceNotificationService : IDisposable
         // Resources with no instances managed by Aspire do not "start" from Aspire's perspective, 
         // so they are always allowed to transition to Waiting if they are waiting on dependencies.
         var allowNotStarted = !resource.HasAnnotationOfType<ExplicitStartupAnnotation>() || !resource.TryGetInstances(out _);
-        var blockers = resource.TryGetLastAnnotation<SliceBlockAnnotation>(out var annotation)
-            ? annotation.Blockers.Where(blocker => blocker.FirstHop.GetResolvedResourceNames().Any(name =>
-                waitingFor.Contains(name, StringComparers.ResourceName)))
-                .DistinctBy(blocker => blocker.Resource, ReferenceEqualityComparer.Instance).ToArray()
-            : [];
-
         return PublishUpdateAsync(resource, s =>
             CanTransitionToWaiting(s.State?.Text, allowNotStarted)
                 ? s with
                 {
                     State = KnownResourceStates.Waiting,
-                    Properties = blockers.Length > 0
-                        ? s.Properties.SetResourceProperty(KnownProperties.Resource.WaitingFor, waitingFor)
-                            .SetResourceProperty(KnownProperties.Resource.SliceBlockedBy, blockers.Select(blocker => blocker.Resource.Name).ToArray())
-                            .SetResourceProperty(KnownProperties.Resource.SliceBlockedByReason, blockers.Select(blocker => blocker.Excluded ? "not-in-slice" : "explicit-start").ToArray())
-                            .SetResourceProperty(KnownProperties.Resource.SliceBlockedByPath, blockers.Select(blocker => blocker.Path).ToArray())
-                        : ClearSliceBlockerProperties(s.Properties).SetResourceProperty(KnownProperties.Resource.WaitingFor, waitingFor)
+                    Properties = s.Properties.SetResourceProperty(KnownProperties.Resource.WaitingFor, waitingFor)
                 }
                 : s);
     }
@@ -711,7 +701,46 @@ public class ResourceNotificationService : IDisposable
     private static ImmutableArray<ResourcePropertySnapshot> ClearSliceBlockerProperties(ImmutableArray<ResourcePropertySnapshot> properties) =>
         properties.RemoveResourceProperty(KnownProperties.Resource.SliceBlockedBy)
             .RemoveResourceProperty(KnownProperties.Resource.SliceBlockedByReason)
-            .RemoveResourceProperty(KnownProperties.Resource.SliceBlockedByPath);
+            .RemoveResourceProperty(KnownProperties.Resource.SliceBlockedByPath)
+            .RemoveResourceProperty(KnownProperties.Resource.SliceBlockedByHops);
+
+    private ImmutableArray<ResourcePropertySnapshot> UpdateSliceBlockerProperties(
+        IResource resource, SliceBlockAnnotation annotation, ImmutableArray<ResourcePropertySnapshot> properties)
+    {
+        properties = ClearSliceBlockerProperties(properties);
+        if (!TryGetWaitingForDependencies(properties, out var waitingFor))
+        {
+            return properties;
+        }
+
+        var blockers = annotation.ResolvePending(IsPendingWait, IsBlockerEndpoint)
+            .DistinctBy(blocker => blocker.Resource, ReferenceEqualityComparer.Instance).ToArray();
+        return blockers.Length == 0 ? properties : properties
+            .SetResourceProperty(KnownProperties.Resource.SliceBlockedBy, blockers.Select(blocker => blocker.Resource.Name).ToArray())
+            .SetResourceProperty(KnownProperties.Resource.SliceBlockedByReason, blockers.Select(blocker => blocker.Excluded ? "not-in-slice" : "explicit-start").ToArray())
+            .SetResourceProperty(KnownProperties.Resource.SliceBlockedByPath, blockers.Select(blocker => blocker.Path).ToArray())
+            .SetResourceProperty(KnownProperties.Resource.SliceBlockedByHops, blockers.Select(blocker =>
+                blocker.Hops.Select(hop => new[] { hop.Resource.Name, hop.Edge ?? "" }).ToArray()).ToArray());
+
+        bool IsPendingWait(IResource source, IResource target)
+        {
+            var targetNames = target.GetResolvedResourceNames();
+            return ReferenceEquals(source, resource)
+                ? targetNames.Any(name => waitingFor.Contains(name, StringComparers.ResourceName))
+                : source.GetResolvedResourceNames().Any(sourceName =>
+                    TryGetCurrentState(sourceName, out var sourceEvent) &&
+                    TryGetWaitingForDependencies(sourceEvent.Snapshot.Properties, out var pending) &&
+                    targetNames.Any(name => pending.Contains(name, StringComparers.ResourceName)));
+        }
+
+        // A manually started resource that is itself waiting can point to its own
+        // blockers. Otherwise it remains the endpoint of the pending path (for
+        // example, a manually started setup job that hasn't completed).
+        bool IsBlockerEndpoint(IResource target) =>
+            target.GetResolvedResourceNames().Any(name =>
+                !TryGetCurrentState(name, out var targetEvent) ||
+                !TryGetWaitingForDependencies(targetEvent.Snapshot.Properties, out _));
+    }
 
     /// <summary>
     /// Waits until a resource satisfies the specified predicate.
@@ -957,6 +986,7 @@ public class ResourceNotificationService : IDisposable
     public Task PublishUpdateAsync(IResource resource, string resourceId, Func<CustomResourceSnapshot, CustomResourceSnapshot> stateFactory)
     {
         var notificationState = GetResourceNotificationState(resourceId, resource);
+        bool refreshBlockers;
 
         lock (notificationState)
         {
@@ -965,14 +995,14 @@ public class ResourceNotificationService : IDisposable
             var (newState, stateBeforeParameterWait, isParameterWaitStateActive) =
                 UpdateParameterWaitState(notificationState, stateFactory(previousState));
 
-            if (!string.Equals(newState.State?.Text, KnownResourceStates.Waiting, StringComparisons.ResourceState))
+            var isWaiting = string.Equals(newState.State?.Text, KnownResourceStates.Waiting, StringComparisons.ResourceState);
+            if (!isWaiting)
             {
                 newState = newState with
                 {
                     Properties = ClearSliceBlockerProperties(newState.Properties).RemoveResourceProperty(KnownProperties.Resource.WaitingFor)
                 };
             }
-
             newState = UpdateCommands(resource, newState);
 
             newState = UpdateIcons(resource, newState);
@@ -996,6 +1026,20 @@ public class ResourceNotificationService : IDisposable
                 {
                     Properties = newState.Properties.SetResourceProperty(KnownProperties.Resource.ExcludeFromMcp, true)
                 };
+            }
+
+            var hasSliceWaits = false;
+            if (isWaiting && resource.TryGetLastAnnotation<SliceBlockAnnotation>(out var sliceBlocks))
+            {
+                hasSliceWaits = TryGetWaitingForDependencies(newState.Properties, out _);
+                if (hasSliceWaits)
+                {
+                    // Track the waiter before reading dependencies so a concurrent dependency
+                    // update cannot miss refreshing it after this snapshot is published.
+                    _waitingSliceResources.TryAdd(resourceId, resource);
+                }
+
+                newState = newState with { Properties = UpdateSliceBlockerProperties(resource, sliceBlocks, newState.Properties) };
             }
 
             // Command-state callbacks can throw. Commit restoration metadata and discard empty wait
@@ -1030,6 +1074,18 @@ public class ResourceNotificationService : IDisposable
 
             var previousPublishedState = notificationState.LastSnapshot?.State?.Text;
             notificationState.LastSnapshot = newState;
+            if (!hasSliceWaits && previousPublishedState == KnownResourceStates.Waiting)
+            {
+                _waitingSliceResources.TryRemove(resourceId, out _);
+            }
+
+            refreshBlockers = false;
+            if (!_waitingSliceResources.IsEmpty)
+            {
+                TryGetWaitingForDependencies(previousState.Properties, out var previousWaits);
+                TryGetWaitingForDependencies(newState.Properties, out var currentWaits);
+                refreshBlockers = !(previousWaits ?? []).SequenceEqual(currentWaits ?? [], StringComparers.ResourceName);
+            }
 
             RecordResourceLifecycleMilestones(resource, resourceId, notificationState, previousState, newState);
 
@@ -1096,7 +1152,16 @@ public class ResourceNotificationService : IDisposable
             }
         }
 
-        return Task.CompletedTask;
+        return refreshBlockers ? RefreshWaitingSliceBlockersAsync(resourceId) : Task.CompletedTask;
+    }
+
+    private Task RefreshWaitingSliceBlockersAsync(string updatedResourceId)
+    {
+        // Read dependency snapshots without taking their locks. Republish only after releasing
+        // the updated resource's lock so concurrent dependency changes don't invert lock order.
+        return Task.WhenAll(_waitingSliceResources
+            .Where(item => !StringComparers.ResourceName.Equals(item.Key, updatedResourceId))
+            .Select(item => PublishUpdateAsync(item.Value, item.Key, static snapshot => snapshot)));
     }
 
     /// <summary>
