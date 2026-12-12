@@ -160,7 +160,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Run &apos;aspire agent init&apos; interactively, select this agent, and enable MCP configuration.
+        ///   Looks up a localized string similar to Run &apos;aspire agent init&apos; interactively, select the affected agent (GitHub Copilot for VS Code or Copilot CLI), and enable MCP configuration.
         /// </summary>
         internal static string DeprecatedConfigFix {
             get {

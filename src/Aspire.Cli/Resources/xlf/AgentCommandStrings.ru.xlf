@@ -53,7 +53,7 @@
         <note />
       </trans-unit>
       <trans-unit id="DeprecatedConfigFix">
-        <source>Run 'aspire agent init' interactively, select this agent, and enable MCP configuration</source>
+        <source>Run 'aspire agent init' interactively, select the affected agent (GitHub Copilot for VS Code or Copilot CLI), and enable MCP configuration</source>
         <target state="needs-review-translation">Выполните команду "aspire agent init" для обновления конфигурации</target>
         <note />
       </trans-unit>
