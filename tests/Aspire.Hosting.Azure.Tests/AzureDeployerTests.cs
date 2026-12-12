@@ -189,7 +189,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
     {
         using var builder = CreateScopedBuilder(allowChanges: true);
         var reporter = new TestPipelineActivityReporter(testOutputHelper);
-        var provisioner = new NoOpBicepProvisioner { CanReuse = resource => cacheHit && resource.Name == "env" };
+        var provisioner = new NoOpBicepProvisioner { CanReuse = resource => resource.Name != "env" || cacheHit };
         ConfigureTestServices(builder, activityReporter: reporter, bicepProvisioner: provisioner, deploymentStateManager: CreateSavedAzureDeployment());
         var slice = builder.AddSlice("catalog");
         if (appService)
