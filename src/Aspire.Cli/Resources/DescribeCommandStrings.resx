@@ -123,6 +123,24 @@
   <data name="FollowOptionDescription" xml:space="preserve">
     <value>Continuously stream resource state changes</value>
   </data>
+  <data name="SlicesOptionDescription" xml:space="preserve">
+    <value>Describe slices and resource startup decisions</value>
+  </data>
+  <data name="SlicesOptionsNotSupported" xml:space="preserve">
+    <value>--slices cannot be combined with a resource name, --follow, Mermaid output, --include-hidden, or --include-disabled-commands.</value>
+  </data>
+  <data name="SlicesNotSupported" xml:space="preserve">
+    <value>The running AppHost does not support slice inspection. Update the AppHost's Aspire.Hosting.AppHost package and restart it.</value>
+  </data>
+  <data name="SelectedSliceLabel" xml:space="preserve">
+    <value>Selected slice:</value>
+  </data>
+  <data name="SelectedSliceTagLabel" xml:space="preserve">
+    <value>Selected slice tag:</value>
+  </data>
+  <data name="SlicesLabel" xml:space="preserve">
+    <value>Slices:</value>
+  </data>
   <data name="JsonOptionDescription" xml:space="preserve">
     <value>Output format (Table, Json, or Mermaid)</value>
   </data>
@@ -162,6 +180,30 @@
   </data>
   <data name="HeaderURLs" xml:space="preserve">
     <value>URLs</value>
+  </data>
+  <data name="HeaderSliceResource" xml:space="preserve">
+    <value>Resource</value>
+  </data>
+  <data name="HeaderSlices" xml:space="preserve">
+    <value>Slices</value>
+  </data>
+  <data name="HeaderInheritedFrom" xml:space="preserve">
+    <value>Inherited from</value>
+  </data>
+  <data name="HeaderStartup" xml:space="preserve">
+    <value>Startup</value>
+  </data>
+  <data name="StartupAutomatic" xml:space="preserve">
+    <value>Default startup</value>
+  </data>
+  <data name="StartupExplicitStart" xml:space="preserve">
+    <value>Explicit start</value>
+  </data>
+  <data name="StartupExcludedBySelectedSlice" xml:space="preserve">
+    <value>Excluded by selected slice</value>
+  </data>
+  <data name="StartupExemptFromSelection" xml:space="preserve">
+    <value>Exempt from selection</value>
   </data>
   <data name="NoTelemetryReceived" xml:space="preserve">
     <value>OpenTelemetry export is configured, but no telemetry has been received from: {0}</value>

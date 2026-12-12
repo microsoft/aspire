@@ -50,6 +50,16 @@ internal sealed class ResourceJson
     public string[]? WaitingFor { get; set; }
 
     /// <summary>
+    /// The first startup blocker reported by slice selection.
+    /// </summary>
+    public ResourceBlockerJson? BlockedBy { get; set; }
+
+    /// <summary>
+    /// All startup blockers when there is more than one, including <see cref="BlockedBy"/>.
+    /// </summary>
+    public ResourceBlockerJson[]? Blockers { get; set; }
+
+    /// <summary>
     /// The state style hint (e.g., "success", "error", "warning").
     /// </summary>
     public string? StateStyle { get; set; }
@@ -135,6 +145,11 @@ internal sealed class ResourceJson
     /// </summary>
     public Dictionary<string, ResourceCommandJson>? Commands { get; set; }
 }
+
+/// <summary>
+/// A startup blocker, including its reason code and dependency path.
+/// </summary>
+internal sealed record ResourceBlockerJson(string Resource, string Reason, string Path);
 
 /// <summary>
 /// Represents a URL/endpoint in JSON format.

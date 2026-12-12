@@ -1,0 +1,249 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using System.Diagnostics;
+using Aspire.Cli.DotNet;
+using Aspire.Cli.Layout;
+using Aspire.Cli.NuGet;
+using Aspire.Cli.Projects;
+using Aspire.Cli.Tests.Mcp;
+using Aspire.Cli.Tests.TestServices;
+using Aspire.Cli.Tests.Utils;
+using Aspire.Cli.Utils;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Aspire.Cli.Tests.Projects;
+
+public class AppHostServerEnvironmentTests(ITestOutputHelper outputHelper)
+{
+    [Theory]
+    [InlineData("Aspire__Slice")]
+    [InlineData("ASPIRE__SLICE")]
+    [InlineData("aspire__slice")]
+    [InlineData("Aspire:Slice")]
+    [InlineData("ASPIRE:SLICE")]
+    [InlineData("aspire:slice")]
+    public void Apply_RemovesInheritedSliceSpellings(string inheritedName)
+    {
+        // Model Unix's case-sensitive environment even when this test runs on Windows.
+        var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            [inheritedName] = "basket",
+            ["Aspire__Slice"] = "another-group",
+            ["UNRELATED"] = "upper",
+            ["unrelated"] = "lower",
+            ["Aspire__SliceOther"] = "preserved",
+            ["Aspire:SliceOther"] = "also-preserved"
+        };
+
+        AppHostServerEnvironment.Apply(environment, new Dictionary<string, string>
+        {
+            ["Aspire__Slice"] = "catalog"
+        });
+
+        Assert.Equal(
+            new Dictionary<string, string?>
+            {
+                ["UNRELATED"] = "upper",
+                ["unrelated"] = "lower",
+                ["Aspire__SliceOther"] = "preserved",
+                ["Aspire:SliceOther"] = "also-preserved",
+                ["Aspire__Slice"] = "catalog"
+            },
+            environment);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Apply_WithoutSliceOverride_PreservesInheritedSelection(bool hasOtherOverrides)
+    {
+        var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["ASPIRE__SLICE"] = "basket"
+        };
+
+        AppHostServerEnvironment.Apply(environment, hasOtherOverrides
+            ? new Dictionary<string, string> { ["OTHER"] = "value" }
+            : null);
+
+        var expected = new Dictionary<string, string?> { ["ASPIRE__SLICE"] = "basket" };
+        if (hasOtherOverrides)
+        {
+            expected["OTHER"] = "value";
+        }
+        Assert.Equal(expected, environment);
+    }
+
+    [Theory]
+    [InlineData("Aspire__Slice", "ASPIRE__SLICE")]
+    [InlineData("ASPIRE__SLICE", "Aspire__Slice")]
+    [InlineData("Aspire__Slice", "ASPIRE:SLICE")]
+    [InlineData("Aspire:Slice", "ASPIRE__SLICE")]
+    [InlineData("ASPIRE:SLICE", "Aspire:Slice")]
+    public void Apply_ProfileSelectionOverridesInheritedSelection(string profileName, string inheritedName)
+    {
+        var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            [inheritedName] = "inherited"
+        };
+
+        AppHostServerEnvironment.Apply(environment, new Dictionary<string, string> { [profileName] = "basket" });
+
+        Assert.Equal(new KeyValuePair<string, string?>(profileName, "basket"), Assert.Single(environment));
+    }
+
+    [Theory]
+    [InlineData("catalog", "backend", false)]
+    [InlineData("catalog", "backend", true)]
+    [InlineData("catalog", "", false)]
+    [InlineData("catalog", "", true)]
+    [InlineData("", "backend", false)]
+    [InlineData("", "backend", true)]
+    public void Apply_PreservesBothSelectorsFromOneProfile(string slice, string tag, bool tagFirst)
+    {
+        var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["ASPIRE:SLICE"] = "inherited-slice",
+            ["ASPIRE:SLICETAG"] = "inherited-tag",
+        };
+
+        var overrides = tagFirst
+            ? new Dictionary<string, string> { ["Aspire__SliceTag"] = tag, ["Aspire__Slice"] = slice }
+            : new Dictionary<string, string> { ["Aspire__Slice"] = slice, ["Aspire__SliceTag"] = tag };
+        AppHostServerEnvironment.Apply(environment, overrides);
+
+        Assert.Equal(2, environment.Count);
+        Assert.Equal(slice, environment["Aspire__Slice"]);
+        Assert.Equal(tag, environment["Aspire__SliceTag"]);
+    }
+
+    [Theory]
+    [InlineData("catalog", "")]
+    [InlineData("", "backend")]
+    public void Apply_ReplacesInheritedCliSelectionAsAPair(string slice, string tag)
+    {
+        var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["ASPIRE__CLISLICE"] = "inherited-slice",
+            ["Aspire:CliSlice"] = "inherited-slice",
+            ["ASPIRE__CLISLICETAG"] = "inherited-tag",
+            ["Aspire:CliSliceTag"] = "inherited-tag",
+            ["Aspire__CliSliceOther"] = "preserved"
+        };
+
+        AppHostServerEnvironment.Apply(environment, new Dictionary<string, string>
+        {
+            ["Aspire__CliSlice"] = slice,
+            ["Aspire__CliSliceTag"] = tag
+        });
+
+        Assert.Equal(new Dictionary<string, string?>
+        {
+            ["Aspire__CliSliceOther"] = "preserved",
+            ["Aspire__CliSlice"] = slice,
+            ["Aspire__CliSliceTag"] = tag
+        }, environment);
+    }
+
+    [Theory]
+    [InlineData("", null)]
+    [InlineData(" ", "--slice")]
+    public void GetSliceOption_OnlyAnEmptyValueClearsTheSelector(string value, string? expected)
+    {
+        var actual = AppHostServerEnvironment.GetSliceOption(new Dictionary<string, string>
+        {
+            ["Aspire__Slice"] = value,
+        }, new TestEnvironment());
+
+        Assert.Equal(expected, actual);
+    }
+
+    [Theory]
+    [InlineData("development", false, "ASPIRE__SLICE")]
+    [InlineData("development", true, "ASPIRE__SLICE")]
+    [InlineData("prebuilt", false, "ASPIRE__SLICE")]
+    [InlineData("prebuilt", true, "ASPIRE__SLICE")]
+    [InlineData("native", false, "ASPIRE__SLICE")]
+    [InlineData("native", true, "ASPIRE__SLICE")]
+    [InlineData("development", false, "ASPIRE:SLICE")]
+    [InlineData("development", true, "ASPIRE:SLICE")]
+    [InlineData("prebuilt", false, "ASPIRE:SLICE")]
+    [InlineData("prebuilt", true, "ASPIRE:SLICE")]
+    [InlineData("native", false, "ASPIRE:SLICE")]
+    [InlineData("native", true, "ASPIRE:SLICE")]
+    public async Task ServerSession_ChildProcessReceivesOnlyOneSliceSelection(string serverKind, bool isolateConsole, string inheritedName)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var layout = new LayoutConfiguration
+        {
+            LayoutPath = workspace.Path,
+            Components = new LayoutComponents { Managed = "." }
+        };
+        var executable = layout.GetManagedPath()!;
+        await File.WriteAllTextAsync(executable, string.Empty);
+        var environment = new TestEnvironment();
+        var realProcesses = new ProcessExecutionFactory(environment, new Aspire.Shared.TemporaryStorage(), NullLogger<ProcessExecutionFactory>.Instance);
+        var processes = new TestProcessExecutionFactory
+        {
+            CreateExecutionFromStartInfoCallback = (startInfo, options) =>
+            {
+                // Keep the production server's complete child environment and lifetime options;
+                // only substitute a short-lived executable that reports what the child received.
+                startInfo.Arguments = string.Empty;
+                startInfo.ArgumentList.Clear();
+                if (OperatingSystem.IsWindows())
+                {
+                    startInfo.FileName = Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe";
+                    foreach (var argument in new[] { "/D", "/C", "set Aspire__Slice & set Aspire:Slice 2>nul & exit /b 0" })
+                    {
+                        startInfo.ArgumentList.Add(argument);
+                    }
+                }
+                else
+                {
+                    startInfo.FileName = "/bin/sh";
+                    startInfo.ArgumentList.Add("-c");
+                    startInfo.ArgumentList.Add("env | grep -Ei '^Aspire(__|:)Slice='");
+                }
+
+                return realProcesses.CreateExecution(startInfo, options);
+            }
+        };
+        var runner = new TestDotNetCliRunner();
+        var packaging = MockPackagingServiceFactory.Create();
+        IAppHostServerProject project = serverKind switch
+        {
+            "development" => new DotNetBasedAppHostServerProject(
+                workspace.Path, "test.sock", workspace.Path, runner, packaging, processes, environment,
+                NullLogger<DotNetBasedAppHostServerProject>.Instance),
+            "prebuilt" => new PrebuiltAppHostServer(
+                workspace.Path, "test.sock", layout,
+                new BundleNuGetService(NullLogger<BundleNuGetService>.Instance, new FakeNuGetClient(), new TestConfigurationService(), new Aspire.Shared.TemporaryStorage()),
+                runner, new TestDotNetSdkInstaller(), packaging, TestExecutionContextFactory.CreateTestContext(),
+                processes, environment, NullLogger.Instance),
+            "native" => new NativeAppHostServerProject(workspace.Path, executable, processes, new Aspire.Shared.TemporaryStorage(), NullLogger.Instance),
+            _ => throw new UnreachableException()
+        };
+        await using var session = new AppHostServerSession(
+            project,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [inheritedName] = "basket",
+                ["Aspire__Slice"] = "catalog"
+            },
+            debug: false, environment, NullLogger.Instance, profilingTelemetry: null,
+            gracefulShutdownSignaler: null, shutdownService: null, isolateConsole,
+            ownsProject: true, TestContext.Current.CancellationToken);
+
+        await session.StartAsync();
+        Assert.Equal(0, await session.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)));
+        Assert.NotNull(session.Output);
+        var sliceLines = session.Output.GetLines()
+            .Where(line => line.Line.StartsWith("Aspire__Slice=", StringComparison.OrdinalIgnoreCase)
+                || line.Line.StartsWith("Aspire:Slice=", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(
+            [(OutputLineStream.StdOut, "Aspire__Slice=catalog")],
+            sliceLines);
+    }
+}

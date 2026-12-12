@@ -17,9 +17,29 @@
         <target state="translated">健康情況</target>
         <note />
       </trans-unit>
+      <trans-unit id="HeaderInheritedFrom">
+        <source>Inherited from</source>
+        <target state="new">Inherited from</target>
+        <note />
+      </trans-unit>
       <trans-unit id="HeaderName">
         <source>Name</source>
         <target state="translated">名稱</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HeaderSliceResource">
+        <source>Resource</source>
+        <target state="new">Resource</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HeaderSlices">
+        <source>Slices</source>
+        <target state="new">Slices</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HeaderStartup">
+        <source>Startup</source>
+        <target state="new">Startup</target>
         <note />
       </trans-unit>
       <trans-unit id="HeaderState">
@@ -80,6 +100,56 @@
       <trans-unit id="SelectAppHostAction">
         <source>describe</source>
         <target state="translated">描述</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SelectedSliceLabel">
+        <source>Selected slice:</source>
+        <target state="new">Selected slice:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SelectedSliceTagLabel">
+        <source>Selected slice tag:</source>
+        <target state="new">Selected slice tag:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SlicesLabel">
+        <source>Slices:</source>
+        <target state="new">Slices:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SlicesNotSupported">
+        <source>The running AppHost does not support slice inspection. Update the AppHost's Aspire.Hosting.AppHost package and restart it.</source>
+        <target state="new">The running AppHost does not support slice inspection. Update the AppHost's Aspire.Hosting.AppHost package and restart it.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SlicesOptionDescription">
+        <source>Describe slices and resource startup decisions</source>
+        <target state="new">Describe slices and resource startup decisions</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SlicesOptionsNotSupported">
+        <source>--slices cannot be combined with a resource name, --follow, Mermaid output, --include-hidden, or --include-disabled-commands.</source>
+        <target state="new">--slices cannot be combined with a resource name, --follow, Mermaid output, --include-hidden, or --include-disabled-commands.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="StartupAutomatic">
+        <source>Default startup</source>
+        <target state="new">Default startup</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="StartupExcludedBySelectedSlice">
+        <source>Excluded by selected slice</source>
+        <target state="new">Excluded by selected slice</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="StartupExemptFromSelection">
+        <source>Exempt from selection</source>
+        <target state="new">Exempt from selection</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="StartupExplicitStart">
+        <source>Explicit start</source>
+        <target state="new">Explicit start</target>
         <note />
       </trans-unit>
       <trans-unit id="StateWithExitCode">

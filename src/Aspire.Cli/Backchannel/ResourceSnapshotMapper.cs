@@ -4,6 +4,7 @@
 using System.Text.Json.Nodes;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Utils;
+using Aspire.Hosting.ApplicationModel;
 using Aspire.Shared;
 using Aspire.Shared.Model;
 using Aspire.Shared.Model.Serialization;
@@ -89,6 +90,7 @@ internal static class ResourceSnapshotMapper
             p => p.Value?.DeepClone());
 
         var waitingFor = GetResolvedWaitingForDependencies(snapshot, allSnapshots);
+        var blockers = GetSliceBlockers(snapshot).ToArray();
 
         // Build relationships by matching DisplayName
         var relationships = new List<ResourceRelationshipJson>();
@@ -152,6 +154,8 @@ internal static class ResourceSnapshotMapper
             ResourceTypeDisplayName = snapshot.ResourceTypeDisplayName,
             State = snapshot.State,
             WaitingFor = waitingFor,
+            BlockedBy = blockers.FirstOrDefault(),
+            Blockers = blockers.Length > 1 ? blockers : null,
             StateStyle = snapshot.StateStyle,
             HealthStatus = snapshot.HealthStatus,
             Source = sourceViewModel?.Value,
@@ -168,6 +172,58 @@ internal static class ResourceSnapshotMapper
             Relationships = relationships.ToArray(),
             Commands = commands
         };
+    }
+
+    internal static IEnumerable<ResourceBlockerJson> GetSliceBlockers(ResourceSnapshot snapshot) =>
+        GetSliceBlockerDetails(snapshot).Select(blocker => blocker.Output);
+
+    internal static IEnumerable<(ResourceBlockerJson Output, (string Resource, string Edge)[]? Hops)> GetSliceBlockerDetails(ResourceSnapshot snapshot)
+    {
+        if (snapshot.State != KnownResourceStates.Waiting ||
+            snapshot.Properties.GetValueOrDefault(KnownProperties.Resource.SliceBlockedBy) is not JsonArray names ||
+            snapshot.Properties.GetValueOrDefault(KnownProperties.Resource.SliceBlockedByReason) is not JsonArray reasons ||
+            snapshot.Properties.GetValueOrDefault(KnownProperties.Resource.SliceBlockedByPath) is not JsonArray paths ||
+            names.Count != reasons.Count || names.Count != paths.Count)
+        {
+            yield break;
+        }
+
+        // The arrays are aligned: ["inventory"], ["not-in-slice"], ["web --wait--> inventory"],
+        // [[["web", ""], ["inventory", "wait"]]]. Older AppHosts omit the structured hops.
+        var allHops = snapshot.Properties.GetValueOrDefault(KnownProperties.Resource.SliceBlockedByHops) as JsonArray;
+        for (var index = 0; index < names.Count; index++)
+        {
+            if (TryConvertJsonNodeToString(names[index], out var resource) && !string.IsNullOrWhiteSpace(resource) &&
+                TryConvertJsonNodeToString(reasons[index], out var reason) && !string.IsNullOrWhiteSpace(reason) &&
+                TryConvertJsonNodeToString(paths[index], out var path) && !string.IsNullOrWhiteSpace(path))
+            {
+                yield return (new ResourceBlockerJson(resource, reason, path),
+                    allHops?.Count == names.Count ? ReadHops(allHops[index]) : null);
+            }
+        }
+
+        static (string Resource, string Edge)[]? ReadHops(JsonNode? value)
+        {
+            if (value is not JsonArray { Count: > 0 } items)
+            {
+                return null;
+            }
+
+            var hops = new (string Resource, string Edge)[items.Count];
+            for (var index = 0; index < items.Count; index++)
+            {
+                if (items[index] is not JsonArray { Count: 2 } pair ||
+                    !TryConvertJsonNodeToString(pair[0], out var resource) ||
+                    !TryConvertJsonNodeToString(pair[1], out var edge))
+                {
+                    return null;
+                }
+
+                hops[index] = (resource, edge);
+            }
+
+            return hops;
+        }
     }
 
     private static string[]? GetResolvedWaitingForDependencies(ResourceSnapshot snapshot, IReadOnlyList<ResourceSnapshot> allSnapshots)

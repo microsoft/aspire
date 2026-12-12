@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#pragma warning disable ASPIRESLICES001 // Tests the experimental slice APIs.
+
 using System.Net.Sockets;
 using System.Reflection;
 using Aspire.Hosting.ApplicationModel;
@@ -14,6 +16,33 @@ namespace Aspire.Hosting.Azure.Tests;
 
 public class AzureStorageExtensionsTests(ITestOutputHelper output)
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SliceDoesNotWaitForReferencedStorage(bool useEmulator)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(output);
+        var frontendSlice = builder.AddSlice("frontend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var storage = builder.AddAzureStorage("storage");
+        if (useEmulator)
+        {
+            storage.RunAsEmulator();
+        }
+
+        var blobs = storage.AddBlobs("blobs");
+        var frontend = builder.AddExecutable("frontend", "unused", ".")
+            .WithSlices(frontendSlice)
+            .WithReference(blobs);
+        await using var app = builder.Build();
+
+        await ExecuteBeforeStartHooksAsync(app, TestContext.Current.CancellationToken);
+
+        Assert.Empty(frontend.Resource.Annotations.OfType<WaitAnnotation>());
+        Assert.True(storage.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+        Assert.False(frontend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData(true)]

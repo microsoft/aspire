@@ -4,6 +4,7 @@
 using Aspire.Cli.Commands;
 using Aspire.Cli.Layout;
 using Aspire.Cli.Projects;
+using Aspire.Cli.Resources;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
@@ -16,6 +17,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.ComponentModel;
+using System.Reflection;
+using System.Reflection.Emit;
 using System.Text.Json;
 
 namespace Aspire.Cli.Tests.Projects;
@@ -371,11 +374,18 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         Assert.False(env.ContainsKey(KnownAspNetCoreConfigNames.Environment));
     }
 
-    [Fact]
-    public async Task RunAsync_SingleFileAppHostWithoutRunJsonPassesDevelopmentEnvironmentToRunner()
+    [Theory]
+    [InlineData(null, null, "17.0.0", true)]
+    [InlineData("catalog", null, "17.0.0", false)]
+    [InlineData(null, "backend", "17.0.0", false)]
+    [InlineData("catalog", null, "17.1.0", true)]
+    [InlineData(null, "backend", "17.1.0", true)]
+    [InlineData(null, "backend", "17.1.0", false)]
+    public async Task RunAsync_SingleFileAppHostRequiresArtifactMarkerForSelectors(string? slice, string? sliceTag, string hostingVersion, bool shouldLaunch)
     {
-        var appHostFile = CreateSingleFileAppHost();
+        var appHostFile = CreateSingleFileAppHost(sdkVersion: hostingVersion);
         var expectedWorkloadId = AppHostWorkloadId.Create(appHostFile);
+        var targetPath = shouldLaunch && (slice is not null || sliceTag is not null) ? CreateSliceCapableHostingOutput() : null;
         var runner = new TestDotNetCliRunner
         {
             BuildAsyncCallback = (projectFile, noRestore, _, _) =>
@@ -383,12 +393,16 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
                 Assert.Equal(appHostFile.FullName, projectFile.FullName);
                 Assert.False(noRestore);
                 return 0;
-            }
+            },
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) =>
+                (0, CreateAppHostInfoJson(runCommand: null, targetPath: targetPath, hostingVersion: hostingVersion))
         };
         var project = CreateDotNetAppHostProject(runner);
+        var launched = false;
 
         runner.RunAsyncCallback = (projectFile, watch, noBuild, noRestore, args, env, _, options, _) =>
         {
+            launched = true;
             Assert.Equal(appHostFile.FullName, projectFile.FullName);
             Assert.False(watch);
             Assert.True(noBuild);
@@ -400,6 +414,9 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             Assert.False(env.ContainsKey(KnownAspNetCoreConfigNames.Environment));
             Assert.Equal("https://localhost:17193;http://localhost:15069", env[KnownAspNetCoreConfigNames.Urls]);
             Assert.Equal(expectedWorkloadId, env[KnownConfigNames.DcpWorkloadId]);
+            Assert.Empty(args);
+            Assert.Equal(slice, env.TryGetValue("Aspire__Slice", out var sliceValue) ? sliceValue : null);
+            Assert.Equal(sliceTag, env.TryGetValue("Aspire__SliceTag", out var tagValue) ? tagValue : null);
             return Task.FromResult(0);
         };
 
@@ -408,11 +425,14 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             AppHostFile = appHostFile,
             NoBuild = true,
             NoRestore = true,
+            Slice = slice,
+            SliceTag = sliceTag,
             WorkingDirectory = _workspace.WorkspaceRoot,
             EnvironmentVariables = new Dictionary<string, string>()
         }, CancellationToken.None);
 
-        Assert.Equal(0, exitCode);
+        Assert.Equal(shouldLaunch ? 0 : CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+        Assert.Equal(shouldLaunch, launched);
     }
 
     [Fact]
@@ -1260,11 +1280,13 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         Assert.Equal(123, exitCode);
     }
 
-    [Fact]
-    public async Task RunAsync_ProjectAppHostDirectLaunchAppliesSelectedLaunchProfile()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("catalog")]
+    public async Task RunAsync_ProjectAppHostDirectLaunchAppliesSelectedLaunchProfile(string? slice)
     {
         var appHostFile = CreateProjectAppHost();
-        var appHostCommand = CreateBuiltAppHostCommand("AppHost");
+        var appHostCommand = CreateBuiltAppHostCommand(OperatingSystem.IsWindows() ? "AppHost.exe" : "AppHost");
         Directory.CreateDirectory(Path.Combine(appHostFile.DirectoryName!, "Properties"));
         File.WriteAllText(Path.Combine(appHostFile.DirectoryName!, "Properties", "launchSettings.json"), """
             {
@@ -1285,17 +1307,20 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
                   "workingDirectory": true,
                   "environmentVariables": {
                     "SELECTED_PROFILE": "E2E",
-                    "PROFILE_ONLY": "E2E"
+                    "PROFILE_ONLY": "E2E",
+                    "Aspire__Slice": "basket",
+                    "ASPIRE:CLISLICETAG": "profile-tag"
                   }
                 }
               }
             }
             """);
 
+        var targetPath = CreateSliceCapableHostingOutput(appHostCommand);
         var runner = new TestDotNetCliRunner
         {
             BuildAsyncCallback = (_, _, _, _) => 0,
-            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => (0, CreateAppHostInfoJson(runCommand: appHostCommand.FullName)),
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => (0, CreateAppHostInfoJson(runCommand: appHostCommand.FullName, targetPath: targetPath)),
             RunAsyncCallback = (_, _, _, _, _, _, _, _, _) => throw new InvalidOperationException("dotnet run should not be used for a selected Project launch profile.")
         };
         var project = CreateDotNetAppHostProject(runner);
@@ -1320,10 +1345,23 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             Assert.Equal("e2e", options.LaunchProfile);
             Assert.Equal(["--from-profile", "E2E"], args);
             Assert.NotNull(env);
-            Assert.Equal("e2e", env["DOTNET_LAUNCH_PROFILE"]);
+            Assert.Equal("e2e", env!["DOTNET_LAUNCH_PROFILE"]);
             Assert.Equal("http://localhost:16000", env[KnownAspNetCoreConfigNames.Urls]);
             Assert.Equal("from-context", env["SELECTED_PROFILE"]);
             Assert.Equal("E2E", env["PROFILE_ONLY"]);
+            Assert.Equal(slice ?? "basket", env["Aspire__Slice"]);
+            Assert.Equal(slice, env.TryGetValue("Aspire__CliSlice", out var explicitSlice) ? explicitSlice : null);
+            Assert.Equal(slice is null ? "profile-tag" : null, env.TryGetValue("ASPIRE:CLISLICETAG", out var profileTag) ? profileTag : null);
+            if (slice is null)
+            {
+                Assert.Null(options.EnvironmentVariableFilter);
+            }
+            else
+            {
+                Assert.NotNull(options.EnvironmentVariableFilter);
+                Assert.True(options.EnvironmentVariableFilter("ASPIRE__CLISLICE"));
+                Assert.True(options.EnvironmentVariableFilter("Aspire:CliSliceTag"));
+            }
             return Task.FromResult(125);
         };
 
@@ -1331,6 +1369,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         {
             AppHostFile = appHostFile,
             LaunchProfile = parseResult.GetValue(AppHostLauncher.s_launchProfileOption),
+            Slice = slice,
             NoBuild = false,
             NoRestore = false,
             UnmatchedTokens = parseResult.UnmatchedTokens.ToArray(),
@@ -1792,6 +1831,439 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         }, CancellationToken.None);
 
         Assert.Equal(77, exitCode);
+    }
+
+    [Theory]
+    [InlineData("9.2.0", "catalog", null, false, false, false)]
+    [InlineData("13.6.0", "catalog", null, false, true, false)]
+    [InlineData("17.0.0", "catalog", null, true, false, false)]
+    [InlineData("17.0.0", "catalog", null, false, true, false)]
+    [InlineData("17.1.0", "catalog", null, false, true, false)]
+    [InlineData("17.1.0-preview.1", "catalog", null, false, false, true)]
+    [InlineData("17.1.0-preview.1", "catalog", null, true, false, true)]
+    [InlineData("17.1.0", "catalog", null, false, true, true)]
+    [InlineData("13.6.0", null, null, false, false, true)]
+    [InlineData("13.6.0", null, null, true, true, true)]
+    [InlineData("17.0.0", null, "backend", false, true, false)]
+    [InlineData("17.1.0", null, "backend", false, true, true)]
+    public async Task RunAsync_SliceRejectsUnsupportedHostingBeforeStartingAppHost(
+        string hostingVersion, string? slice, string? sliceTag, bool watch, bool noBuild, bool expectedSuccess)
+    {
+        var appHostFile = CreateProjectAppHost();
+        var appHostCommand = CreateBuiltAppHostCommand(OperatingSystem.IsWindows() ? "AppHost.exe" : "AppHost");
+        var targetPath = CreateSliceHostingOutput(expectedSuccess && (slice is not null || sliceTag is not null), appHostCommand);
+        if (noBuild)
+        {
+            WriteAspireConfigJson(appHostFile.DirectoryName!, """{ "dotnetAppHostDirectLaunchDisabled": "true" }""");
+        }
+
+        var launchCount = 0;
+        var runner = new TestDotNetCliRunner
+        {
+            BuildAsyncCallback = (_, _, _, _) => 0,
+            RunAppHostCommandAsyncCallback = (_, _, _, _, _, _, _, _) =>
+            {
+                launchCount++;
+                return Task.FromResult(0);
+            },
+            RunAsyncCallback = (_, _, _, _, _, _, _, _, _) =>
+            {
+                launchCount++;
+                return Task.FromResult(0);
+            }
+        };
+        var resolver = new TestAppHostInfoResolver
+        {
+            GetAppHostInfoAsyncCallback = (_, _) => Task.FromResult(new AppHostProjectInfo(
+                ExitCode: 0,
+                IsAspireHost: true,
+                AspireHostingVersion: hostingVersion,
+                IsUsingCliBundle: false,
+                UserSecretsId: null,
+                RunCommand: appHostCommand.FullName,
+                TargetPath: targetPath,
+                RunWorkingDirectory: null,
+                RunArguments: null,
+                TargetFramework: "net10.0",
+                TargetFrameworks: null))
+        };
+        var project = CreateDotNetAppHostProject(runner, appHostInfoResolver: resolver,
+            configureServices: options => options.EnabledFeatures = watch ? [KnownFeatures.DefaultWatchEnabled] : []);
+        var buildCompletion = new TaskCompletionSource<bool>();
+
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            Slice = slice,
+            SliceTag = sliceTag,
+            NoBuild = noBuild,
+            BuildCompletionSource = buildCompletion,
+            WorkingDirectory = _workspace.WorkspaceRoot
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expectedSuccess ? 0 : CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+        Assert.Equal(expectedSuccess ? 1 : 0, launchCount);
+        Assert.Equal(expectedSuccess, await buildCompletion.Task.DefaultTimeout());
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task RunAsync_SliceChecksTheDotnetExecTarget(bool sameTarget, bool relative)
+    {
+        var appHostFile = CreateProjectAppHost();
+        var targetPath = CreateSliceCapableHostingOutput();
+        var markerlessTarget = CreateBuiltAppHostAssembly("Other.dll");
+        WriteHostingAssembly(markerlessTarget.Directory!, supportsSlices: false);
+        var runTarget = sameTarget ? targetPath : markerlessTarget.FullName;
+        var workingDirectory = Path.GetDirectoryName(runTarget)!;
+        var runArgument = relative ? Path.GetFileName(runTarget) : runTarget;
+        var launches = 0;
+        var runner = new TestDotNetCliRunner
+        {
+            BuildAsyncCallback = (_, _, _, _) => 0,
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) =>
+                (0, CreateAppHostInfoJson("dotnet", targetPath, runWorkingDirectory: workingDirectory, runArguments: $"exec \"{runArgument}\"")),
+            RunAppHostCommandAsyncCallback = (_, _, directory, args, _, _, _, _) =>
+            {
+                launches++;
+                Assert.Equal(workingDirectory, directory.FullName);
+                Assert.Equal(["exec", runArgument], args);
+                return Task.FromResult(0);
+            },
+            RunAsyncCallback = (_, _, _, _, _, _, _, _, _) => throw new InvalidOperationException("Expected direct launch.")
+        };
+        var project = CreateDotNetAppHostProject(runner);
+        var completion = new TaskCompletionSource<bool>();
+
+        var result = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            Slice = "catalog",
+            BuildCompletionSource = completion,
+            WorkingDirectory = _workspace.WorkspaceRoot
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(sameTarget ? 0 : CliExitCodes.FailedToDotnetRunAppHost, result);
+        Assert.Equal(sameTarget ? 1 : 0, launches);
+        Assert.Equal(sameTarget, await completion.Task.DefaultTimeout());
+    }
+
+    [Fact]
+    public async Task RunAsync_SliceRejectsExecutableProfileGeneratedDuringBuild()
+    {
+        var appHostFile = CreateProjectAppHost();
+        var appHostCommand = CreateBuiltAppHostCommand(OperatingSystem.IsWindows() ? "AppHost.exe" : "AppHost");
+        var targetPath = CreateSliceCapableHostingOutput(appHostCommand);
+        var runner = new TestDotNetCliRunner
+        {
+            BuildAsyncCallback = (_, _, _, _) =>
+            {
+                File.WriteAllText(Path.ChangeExtension(appHostFile.FullName, ".run.json"),
+                    """{"profiles":{"external":{"commandName":"Executable","executablePath":"old-apphost"}}}""");
+                return 0;
+            },
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => (0, CreateAppHostInfoJson(appHostCommand.FullName, targetPath)),
+            RunAppHostCommandAsyncCallback = (_, _, _, _, _, _, _, _) => throw new InvalidOperationException("The generated executable profile must not launch."),
+            RunAsyncCallback = (_, _, _, _, _, _, _, _, _) => throw new InvalidOperationException("The generated executable profile must not launch.")
+        };
+        var project = CreateDotNetAppHostProject(runner);
+
+        var result = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            Slice = "catalog",
+            WorkingDirectory = _workspace.WorkspaceRoot
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, result);
+    }
+
+    [Fact]
+    public async Task RunAsync_RejectedIsolatedSliceDoesNotCopyUserSecrets()
+    {
+        var appHostFile = CreateProjectAppHost();
+        var interaction = new TestInteractionService();
+        var runner = new TestDotNetCliRunner
+        {
+            BuildAsyncCallback = (_, _, _, _) => 0,
+            RunAsyncCallback = (_, _, _, _, _, _, _, _, _) => throw new InvalidOperationException("The unverified target must not launch.")
+        };
+        var resolver = new TestAppHostInfoResolver
+        {
+            GetAppHostInfoAsyncCallback = (_, _) => Task.FromResult(new AppHostProjectInfo(
+                ExitCode: 0, IsAspireHost: true, AspireHostingVersion: "17.1.0", IsUsingCliBundle: false,
+                UserSecretsId: Guid.NewGuid().ToString("N"), RunCommand: null, TargetPath: null,
+                RunWorkingDirectory: null, RunArguments: null, TargetFramework: "net10.0", TargetFrameworks: null))
+        };
+        var project = CreateDotNetAppHostProject(runner, appHostInfoResolver: resolver,
+            configureServices: options => options.InteractionServiceFactory = _ => interaction);
+
+        var result = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            SliceTag = "backend",
+            Isolated = true,
+            WorkingDirectory = _workspace.WorkspaceRoot
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, result);
+        Assert.DoesNotContain(interaction.DisplayedMessages, message => message.Item2 == RunCommandStrings.CopyingUserSecrets);
+        Assert.Contains("--slice-tag", Assert.Single(interaction.DisplayedErrors), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("catalog", null)]
+    [InlineData(null, "frontend")]
+    public async Task RunAsync_SliceOverridesSingleFileAspireConfigProfile(string? slice, string? sliceTag)
+    {
+        var appHostFile = CreateSingleFileAppHost();
+        WriteAspireConfigJson(appHostFile.DirectoryName!, """
+            {
+              "profiles": {
+                "https": {
+                  "applicationUrl": "https://localhost:17193",
+                  "environmentVariables": {
+                    "Aspire__CliSlice": "profile-slice",
+                    "ASPIRE:CLISLICETAG": "profile-tag",
+                    "PROFILE_ONLY": "preserved"
+                  }
+                }
+              }
+            }
+            """);
+        var targetPath = CreateSliceCapableHostingOutput();
+        var runner = new TestDotNetCliRunner
+        {
+            BuildAsyncCallback = (_, _, _, _) => 0,
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => (0, CreateAppHostInfoJson(runCommand: null, targetPath: targetPath)),
+            RunAsyncCallback = (_, _, _, _, _, env, _, _, _) =>
+            {
+                Assert.NotNull(env);
+                Assert.Equal(slice ?? string.Empty, env["Aspire__CliSlice"]);
+                Assert.Equal(sliceTag ?? string.Empty, env["Aspire__CliSliceTag"]);
+                Assert.False(env.ContainsKey("ASPIRE:CLISLICETAG"));
+                Assert.Equal("preserved", env["PROFILE_ONLY"]);
+                return Task.FromResult(0);
+            }
+        };
+        var project = CreateDotNetAppHostProject(runner);
+
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            Slice = slice,
+            SliceTag = sliceTag,
+            WorkingDirectory = _workspace.WorkspaceRoot
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, exitCode);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task RunAsync_SlicePreservesProfileArgumentsOnSdkAndWatchPaths(bool watch, bool explicitAppHostArguments)
+    {
+        var appHostFile = CreateProjectAppHost();
+        var appHostCommand = CreateBuiltAppHostCommand(OperatingSystem.IsWindows() ? "AppHost.exe" : "AppHost");
+        Directory.CreateDirectory(Path.Combine(appHostFile.DirectoryName!, "Properties"));
+        File.WriteAllText(Path.Combine(appHostFile.DirectoryName!, "Properties", "launchSettings.json"), """
+            {
+              "profiles": {
+                "E2E": {
+                  "commandName": "Project",
+                  "commandLineArgs": "--FeatureX=\"two words\" --Aspire:Slice=basket",
+                  "environmentVariables": {
+                    "Aspire__Slice": "basket",
+                    "Aspire__CliSliceTag": "profile-tag",
+                    "ASPIRE:CLISLICETAG": "profile-alias",
+                    "PROFILE_ONLY": "preserved"
+                  }
+                }
+              }
+            }
+            """);
+        WriteAspireConfigJson(appHostFile.DirectoryName!, """{ "dotnetAppHostDirectLaunchDisabled": "true" }""");
+
+        var targetPath = CreateSliceCapableHostingOutput(appHostCommand);
+        var runner = new TestDotNetCliRunner
+        {
+            BuildAsyncCallback = (_, _, _, _) => 0,
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => (0, CreateAppHostInfoJson(runCommand: appHostCommand.FullName, targetPath: targetPath)),
+            RunAppHostCommandAsyncCallback = (_, _, _, _, _, _, _, _) => throw new InvalidOperationException("Expected SDK launch.")
+        };
+        var project = CreateDotNetAppHostProject(runner, configureServices: options =>
+            options.EnabledFeatures = watch ? [KnownFeatures.DefaultWatchEnabled] : []);
+        runner.RunAsyncCallback = (_, actualWatch, _, _, args, env, _, options, _) =>
+        {
+            Assert.Equal(watch, actualWatch);
+            Assert.Equal("E2E", options.LaunchProfile);
+            Assert.Equal(explicitAppHostArguments
+                ? ["--UserOption=true"]
+                : [], args);
+            Assert.Equal("catalog", env!["Aspire__Slice"]);
+            Assert.Equal("catalog", env["Aspire__CliSlice"]);
+            Assert.Empty(env["Aspire__CliSliceTag"]);
+            Assert.NotNull(options.EnvironmentVariableFilter);
+            Assert.True(options.EnvironmentVariableFilter("ASPIRE:SLICETAG"));
+            Assert.True(options.EnvironmentVariableFilter("ASPIRE:CLISLICE"));
+            Assert.True(options.EnvironmentVariableFilter("ASPIRE__CLISLICETAG"));
+            Assert.False(options.EnvironmentVariableFilter("Aspire__CliSliceOther"));
+            Assert.NotNull(options.SdkRunEnvironmentOverrides);
+            Assert.Equal(
+                new Dictionary<string, string>
+                {
+                    ["Aspire__Slice"] = "catalog",
+                    ["Aspire__SliceTag"] = "",
+                    ["Aspire__CliSlice"] = "catalog",
+                    ["Aspire__CliSliceTag"] = "",
+                    ["ASPIRE:CLISLICETAG"] = ""
+                },
+                options.SdkRunEnvironmentOverrides);
+            return Task.FromResult(0);
+        };
+
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            LaunchProfile = "E2E",
+            Slice = "catalog",
+            UnmatchedTokens = explicitAppHostArguments ? ["--UserOption=true"] : [],
+            WorkingDirectory = _workspace.WorkspaceRoot
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, exitCode);
+    }
+
+    [Theory]
+    [InlineData(false, null, null)]
+    [InlineData(false, "SECOND", "first")]
+    [InlineData(false, null, "second")]
+    [InlineData(true, null, null)]
+    [InlineData(true, "SECOND", "first")]
+    [InlineData(true, null, "second")]
+    public async Task RunAsync_SliceRejectsExecutableProfilesBeforeLaunch(
+        bool singleFile, string? explicitProfile, string? inheritedProfile)
+    {
+        var appHostFile = singleFile ? CreateSingleFileAppHost() : CreateProjectAppHost();
+        File.WriteAllText(Path.ChangeExtension(appHostFile.FullName, ".run.json"), """
+            {
+              "profiles": {
+                "first": {
+                  "commandName": "Executable",
+                  "executablePath": "custom-tool",
+                  "commandLineArgs": "--default"
+                },
+                "second": {
+                  "commandName": "Executable",
+                  "executablePath": "custom-tool",
+                  "commandLineArgs": "--selected",
+                  "environmentVariables": { "ASPIRE__CLISLICETAG": "profile-tag" }
+                }
+              }
+            }
+            """);
+        var targetPath = CreateSliceCapableHostingOutput();
+        var runner = new TestDotNetCliRunner
+        {
+            BuildAsyncCallback = (_, _, _, _) => 0,
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => (0, CreateAppHostInfoJson(runCommand: "dotnet", targetPath: targetPath)),
+            RunAppHostCommandAsyncCallback = (_, _, _, _, _, _, _, _) => throw new InvalidOperationException("Expected SDK launch."),
+            RunAsyncCallback = (_, _, _, _, _, _, _, _, _) => throw new InvalidOperationException("The selected executable must not launch.")
+        };
+        var project = CreateDotNetAppHostProject(runner, environment: new TestEnvironment(new Dictionary<string, string?>
+        {
+            ["DOTNET_LAUNCH_PROFILE"] = inheritedProfile
+        }));
+
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            LaunchProfile = explicitProfile,
+            Slice = "catalog",
+            WorkingDirectory = _workspace.WorkspaceRoot
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+    }
+
+    [Theory]
+    [InlineData("""{"profiles":{}}""", null, true, true)]
+    [InlineData("""{"profiles":{"IIS":{"commandName":"IISExpress"}}}""", null, true, true)]
+    [InlineData("""{"profiles":{}}""", "missing", true, false)]
+    [InlineData("""{"profiles":{}}""", null, false, false)]
+    [InlineData("""{"profiles":{"default":{"commandName":"Project","commandLineArgs":42}}}""", null, true, false)]
+    public async Task RunAsync_SliceVerifiesSdkOutputWhenNoDefaultProfileIsSelected(
+        string launchSettings, string? requestedProfile, bool supportsSlices, bool expectedLaunch)
+    {
+        var appHostFile = CreateProjectAppHost();
+        File.WriteAllText(Path.ChangeExtension(appHostFile.FullName, ".run.json"), launchSettings);
+        var targetPath = CreateSliceHostingOutput(supportsSlices);
+        var launched = false;
+        var runner = new TestDotNetCliRunner
+        {
+            BuildAsyncCallback = (_, _, _, _) => 0,
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) =>
+                (0, CreateAppHostInfoJson(runCommand: "dotnet", targetPath: targetPath, runArguments: $"exec \"{targetPath}\"")),
+            RunAppHostCommandAsyncCallback = (_, _, _, _, _, _, _, _) => throw new InvalidOperationException("Expected SDK launch."),
+            RunAsyncCallback = (_, _, _, _, _, _, _, options, _) =>
+            {
+                Assert.Null(options.LaunchProfile);
+                Assert.False(options.NoLaunchProfile);
+                launched = true;
+                return Task.FromResult(0);
+            }
+        };
+        var project = CreateDotNetAppHostProject(runner, environment: new TestEnvironment(new Dictionary<string, string?>
+        {
+            ["DOTNET_LAUNCH_PROFILE"] = null
+        }));
+
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            LaunchProfile = requestedProfile,
+            Slice = "catalog",
+            WorkingDirectory = _workspace.WorkspaceRoot
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expectedLaunch ? 0 : CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+        Assert.Equal(expectedLaunch, launched);
+    }
+
+    [Theory]
+    [InlineData("{")]
+    [InlineData("""{"profiles":{"E2E":{"commandName":"Executable","commandLineArgs":42}}}""")]
+    [InlineData("""{"profiles":{"E2E":{"commandName":"IISExpress","commandLineArgs":"--unsupported"}}}""")]
+    [InlineData("""{"profiles":{"E2E":{"commandName":"Executable","commandLineArgs":"--first"},"e2e":{"commandName":"Executable","commandLineArgs":"--second"}}}""")]
+    public async Task RunAsync_SliceRejectsUnverifiableProfiles(string launchSettings)
+    {
+        var appHostFile = CreateProjectAppHost();
+        File.WriteAllText(Path.ChangeExtension(appHostFile.FullName, ".run.json"), launchSettings);
+        var targetPath = CreateSliceCapableHostingOutput();
+        var runner = new TestDotNetCliRunner
+        {
+            BuildAsyncCallback = (_, _, _, _) => 0,
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => (0, CreateAppHostInfoJson(runCommand: "dotnet", targetPath: targetPath)),
+            RunAppHostCommandAsyncCallback = (_, _, _, _, _, _, _, _) => throw new InvalidOperationException("Expected SDK launch."),
+            RunAsyncCallback = (_, _, _, _, _, _, _, _, _) => throw new InvalidOperationException("The unverified profile must not launch.")
+        };
+        var project = CreateDotNetAppHostProject(runner);
+
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            LaunchProfile = "E2E",
+            Slice = "catalog",
+            WorkingDirectory = _workspace.WorkspaceRoot
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
     }
 
     [Fact]
@@ -2621,6 +3093,73 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         allowExtensionLaunchToComplete.TrySetResult();
         Assert.True(await buildCompletionSource.Task.DefaultTimeout());
         Assert.Equal(0, await runTask.DefaultTimeout());
+    }
+
+    [Theory]
+    [InlineData(false, false, false, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, true, true, false)]
+    [InlineData(false, true, true, true)]
+    [InlineData(false, true, true, false)]
+    [InlineData(true, true, true, true)]
+    public async Task RunAsync_SliceBuildsInCliAndDelegatesOnlyToCompatibleExtension(
+        bool singleFile, bool supportsSlices, bool extensionSupportsCliBuild, bool extensionSupportsSliceEnvironment)
+    {
+        var appHostFile = singleFile ? CreateSingleFileAppHost() : CreateProjectAppHost();
+        var output = Path.Combine(_workspace.WorkspaceRoot.FullName, "slice-capable-output", "AppHost.dll");
+        var extension = new TestExtensionBackchannel
+        {
+            HasCapabilityAsyncCallback = (capability, _) => Task.FromResult(
+                capability == KnownCapabilities.Project ||
+                extensionSupportsCliBuild && capability == KnownCapabilities.BuildDotnetUsingCli ||
+                extensionSupportsSliceEnvironment && capability == KnownCapabilities.AppHostSliceEnvironment)
+        };
+        var builds = 0;
+        var launches = 0;
+        var runner = new TestDotNetCliRunner
+        {
+            BuildAsyncCallback = (_, _, _, _) =>
+            {
+                Assert.False(File.Exists(output));
+                builds++;
+                Assert.Equal(output, CreateSliceHostingOutput(supportsSlices));
+                return 0;
+            },
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) =>
+                (0, CreateAppHostInfoJson(runCommand: singleFile ? null : "dotnet", targetPath: output,
+                    runArguments: singleFile ? null : $"exec \"{output}\"")),
+            RunAsyncCallback = (_, _, noBuild, _, _, env, _, options, _) =>
+            {
+                Assert.True(noBuild);
+                Assert.Equal(!extensionSupportsSliceEnvironment, options.DisableExtensionLaunch);
+                Assert.Equal("catalog", env!["Aspire__CliSlice"]);
+                Assert.Empty(env["Aspire__CliSliceTag"]);
+                Assert.Equal("catalog", options.SdkRunEnvironmentOverrides!["Aspire__CliSlice"]);
+                Assert.Empty(options.SdkRunEnvironmentOverrides["Aspire__CliSliceTag"]);
+                launches++;
+                return Task.FromResult(0);
+            }
+        };
+        var project = CreateDotNetAppHostProject(runner, configureServices: options =>
+        {
+            options.ExtensionBackchannelFactory = _ => extension;
+            options.InteractionServiceFactory = sp => new TestExtensionInteractionService(sp);
+        });
+        var completion = new TaskCompletionSource<bool>();
+
+        var result = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            Slice = "catalog",
+            BuildCompletionSource = completion,
+            WorkingDirectory = _workspace.WorkspaceRoot
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(supportsSlices ? 0 : CliExitCodes.FailedToDotnetRunAppHost, result);
+        Assert.Equal(1, builds);
+        Assert.Equal(supportsSlices ? 1 : 0, launches);
+        Assert.Equal(supportsSlices, await completion.Task.DefaultTimeout());
     }
 
     [Fact]
@@ -5010,18 +5549,43 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         return new FileInfo(path);
     }
 
+    private string CreateSliceCapableHostingOutput(FileInfo? appHostCommand = null) =>
+        CreateSliceHostingOutput(supportsSlices: true, appHostCommand);
+
+    private string CreateSliceHostingOutput(bool supportsSlices, FileInfo? appHostCommand = null)
+    {
+        var output = appHostCommand?.Directory ?? _workspace.WorkspaceRoot.CreateSubdirectory("slice-capable-output");
+        WriteHostingAssembly(output, supportsSlices);
+        var targetPath = Path.Combine(output.FullName, "AppHost.dll");
+        File.WriteAllText(targetPath, "");
+        File.WriteAllText(Path.ChangeExtension(targetPath, ".runtimeconfig.json"), "{}");
+        return targetPath;
+    }
+
+    private static void WriteHostingAssembly(DirectoryInfo output, bool supportsSlices)
+    {
+        var marker = new CustomAttributeBuilder(
+            typeof(AssemblyMetadataAttribute).GetConstructor([typeof(string), typeof(string)])!,
+            ["Aspire.Hosting.Slices", "1"]);
+        var assembly = new PersistedAssemblyBuilder(new AssemblyName("Aspire.Hosting"), typeof(object).Assembly,
+            supportsSlices ? [marker] : []);
+        assembly.DefineDynamicModule("Aspire.Hosting");
+        assembly.Save(Path.Combine(output.FullName, "Aspire.Hosting.dll"));
+    }
+
     private static JsonDocument CreateAppHostInfoJson(
         string? runCommand,
         string? targetPath = null,
         string? runWorkingDirectory = null,
         string? runArguments = null,
-        string? targetFrameworks = null)
+        string? targetFrameworks = null,
+        string? hostingVersion = null)
     {
         var properties = new Dictionary<string, string?>
         {
             ["MSBuildVersion"] = "17.0.0",
             ["IsAspireHost"] = "true",
-            ["AspireHostingSDKVersion"] = VersionHelper.GetDefaultTemplateVersion(),
+            ["AspireHostingSDKVersion"] = hostingVersion ?? VersionHelper.GetDefaultTemplateVersion(),
             ["RunCommand"] = runCommand,
             ["TargetPath"] = targetPath,
             ["RunWorkingDirectory"] = runWorkingDirectory,

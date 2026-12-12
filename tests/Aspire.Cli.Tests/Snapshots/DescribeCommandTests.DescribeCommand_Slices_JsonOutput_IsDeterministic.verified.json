@@ -1,0 +1,58 @@
+﻿{
+  "selectedSlice": "catalog",
+  "slices": [
+    "catalog",
+    "empty",
+    "shared"
+  ],
+  "resources": [
+    {
+      "name": "api",
+      "slices": [
+        "catalog",
+        "shared"
+      ],
+      "inheritedFrom": "frontend",
+      "explicitStart": false,
+      "exclusionReason": "None"
+    },
+    {
+      "name": "cache",
+      "slices": [
+        "catalog"
+      ],
+      "explicitStart": true,
+      "exclusionReason": "NotInSelectedSlice"
+    },
+    {
+      "name": "database",
+      "slices": [
+        "shared"
+      ],
+      "explicitStart": false,
+      "exclusionReason": "NotInSelectedSlice"
+    },
+    {
+      "name": "helper",
+      "slices": [],
+      "explicitStart": false,
+      "exclusionReason": "ExemptFromSelection"
+    },
+    {
+      "name": "migration",
+      "slices": [
+        "catalog"
+      ],
+      "explicitStart": true,
+      "exclusionReason": "ExemptFromSelection"
+    },
+    {
+      "name": "worker",
+      "slices": [
+        "shared"
+      ],
+      "explicitStart": false,
+      "exclusionReason": "None"
+    }
+  ]
+}

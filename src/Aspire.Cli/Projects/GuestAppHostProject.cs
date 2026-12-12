@@ -587,6 +587,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         try
         {
             var config = LoadConfiguration(directory);
+            var sdkVersion = GetPrepareSdkVersion(config);
             if (KnownFeatures.IsAppHostServerV2Enabled(config) && context.Debug)
             {
                 throw new NotSupportedException("AppHost Server v2 does not support server debugging.");
@@ -607,8 +608,6 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             }
 
             // Step 2: Build/prepare the AppHost server (dependency install happens after server starts)
-            // Load config - source of truth for SDK version and packages
-            var sdkVersion = GetPrepareSdkVersion(config);
             var appHostServerProject = await _appHostServerProjectFactory.CreateAsync(directory.FullName, appHostFile, cancellationToken);
             using var serverProjectLifetime = appHostServerProject as IDisposable;
 
@@ -650,6 +649,16 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 launchSettingsEnvVars["DcpPublisher__RandomizePorts"] = "true";
             }
             await _appHostConfigurationProjector.ApplyEnvironmentVariablesAsync(launchSettingsEnvVars, directory, cancellationToken);
+            AppHostServerEnvironment.ApplyExplicitSlice(launchSettingsEnvVars, context);
+            var selectorOption = AppHostServerEnvironment.GetSliceOption(launchSettingsEnvVars, _environment);
+            if (selectorOption is not null && !appHostServerProject.SupportsSlices)
+            {
+                _interactionService.DisplayError(string.Format(CultureInfo.CurrentCulture,
+                    ErrorStrings.AppHostIncompatibleWithCli, selectorOption));
+                context.BuildCompletionSource?.TrySetResult(false);
+                return CliExitCodes.FailedToDotnetRunAppHost;
+            }
+
             launchSettingsEnvVars[KnownConfigNames.DcpWorkloadId] = AppHostWorkloadId.Create(appHostFile);
             if (appHostServerProject is NativeAppHostServerProject)
             {

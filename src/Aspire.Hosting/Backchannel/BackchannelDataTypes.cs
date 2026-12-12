@@ -118,6 +118,11 @@ internal static class AuxiliaryBackchannelCapabilities
     public const string ResourceSnapshotVersions_V1 = "resource-snapshot-versions.v1";
 
     /// <summary>
+    /// The AppHost exposes its effective slice selection.
+    /// </summary>
+    public const string Slices_V1 = "slices.v1";
+
+    /// <summary>
     /// Resource inventory capability: the AppHost exposes <c>WaitForResourcesInitializedAsync</c>, which completes once
     /// every resource has published its initial snapshot, and resource snapshots report
     /// <see cref="ResourceSnapshot.IsExplicitStart"/>.
@@ -364,6 +369,60 @@ internal sealed class GetResourcesResponse
     /// Gets the resource snapshots.
     /// </summary>
     public required ResourceSnapshot[] Resources { get; init; }
+}
+
+/// <summary>
+/// Requests the running AppHost's slice metadata.
+/// </summary>
+internal sealed class GetSlicesRequest : BackchannelRequest
+{
+    /// <inheritdoc />
+    public override GetSlicesRequest WithTraceContext(BackchannelTraceContext traceContext) => new() { TraceContext = traceContext };
+}
+
+/// <summary>
+/// Describes the effective slices and startup decisions.
+/// </summary>
+internal sealed class GetSlicesResponse
+{
+    public string? SelectedSlice { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SelectedTag { get; init; }
+    public required string[] Slices { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SliceMetadataInfo[]? SliceMetadata { get; init; }
+    public required SliceResourceInfo[] Resources { get; init; }
+}
+
+internal sealed class SliceMetadataInfo
+{
+    public required string Name { get; init; }
+    public required string Id { get; init; }
+    public string? DisplayName { get; init; }
+    public string? Description { get; init; }
+    public required string[] Tags { get; init; }
+}
+
+/// <summary>
+/// Describes a resource's slice membership and startup decisions.
+/// </summary>
+internal sealed class SliceResourceInfo
+{
+    public required string Name { get; init; }
+    public required string[] Slices { get; init; }
+    public string? InheritedFrom { get; init; }
+    public bool ExplicitStart { get; init; }
+    public SliceExclusionReason ExclusionReason { get; init; }
+}
+
+/// <summary>
+/// Describes why a resource is excluded by or exempt from slice selection.
+/// </summary>
+internal enum SliceExclusionReason
+{
+    None,
+    NotInSelectedSlice,
+    ExemptFromSelection
 }
 
 /// <summary>

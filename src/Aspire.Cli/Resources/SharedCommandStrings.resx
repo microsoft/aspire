@@ -198,6 +198,21 @@
   <data name="LaunchProfileOptionDescription" xml:space="preserve">
     <value>The .NET launch profile to use when starting the AppHost</value>
   </data>
+  <data name="SliceOptionDescription" xml:space="preserve">
+    <value>The slice whose resources start automatically; all other resources require explicit start</value>
+  </data>
+  <data name="InvalidSliceName" xml:space="preserve">
+    <value>The --slice option requires a single non-empty name without surrounding whitespace, commas, or semicolons.</value>
+  </data>
+  <data name="InvalidSliceTag" xml:space="preserve">
+    <value>The --slice-tag option requires a non-empty tag.</value>
+  </data>
+  <data name="SliceTagOptionDescription" xml:space="preserve">
+    <value>Start resources in slices with the specified tag</value>
+  </data>
+  <data name="SliceAndSliceTagMutualExclusion" xml:space="preserve">
+    <value>Specify either --slice or --slice-tag, not both.</value>
+  </data>
   <data name="LaunchProfileNotSupported" xml:space="preserve">
     <value>The --launch-profile option is not supported for {0} AppHosts.</value>
     <comment>{0} is the AppHost project type display name.</comment>

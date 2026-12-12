@@ -1,0 +1,277 @@
+# Slices
+
+Slices select a named subset of an application's resources for a local run.
+They work with containers, executables, .NET projects, and resources that honor
+`WithExplicitStart`. Selection controls automatic startup; it does not pull required
+dependencies into the slice. Slices do not change publishing or deployment.
+
+The public slice APIs are experimental and may change or be removed.
+Suppress `ASPIRESLICES001` to opt in when calling them from C#.
+
+```csharp
+#pragma warning disable ASPIRESLICES001
+
+var catalogSlice = builder.AddSlice("catalog")
+    .WithDisplayName("Catalog")
+    .WithDescription("Catalog API and database.")
+    .WithTags("backend");
+var basketSlice = builder.AddSlice("basket").WithTags("backend");
+
+var database = builder.AddPostgres("database").WithSlices(catalogSlice);
+var cache = builder.AddRedis("cache").WithSlices(basketSlice);
+var catalog = builder.AddDotnetProject("catalog", "../Catalog/Catalog.csproj")
+    .WithSlices(catalogSlice)
+    .WithReference(database)
+    .WaitFor(database);
+```
+
+Declare slices in the AppHost. `AddSlice` returns a handle you can reuse on multiple
+resources, and can declare a slice that has no members yet. `WithSlices` adds
+membership without replacing existing memberships. Names and tags are case-insensitive.
+
+Configuration selects a slice; it doesn't define one. For example, put this
+default in the AppHost's `appsettings.json`:
+
+```json
+{
+  "Aspire": {
+    "Slice": "catalog"
+  }
+}
+```
+
+Use a single name or tag, not a list. A selection that doesn't match a declared
+slice or tag fails before resources start, rather than running the full application.
+Configuration defaults such as `Aspire:Slice` in `appsettings.json` require a
+version of Aspire.Hosting that supports slices. Older versions ignore these defaults
+and start everything. Use `--slice` or `--slice-tag` to have the CLI check for slice
+support before launch.
+
+## Selecting a slice
+
+Use `--slice` with `aspire run` or `aspire start`. Named slices work with C#
+AppHosts, including detached runs and AppHost watch mode.
+
+The CLI checks the built Hosting assembly for slice support before launching an
+AppHost with a CLI or environment selector. If the artifact doesn't declare support,
+update the AppHost SDK or bundle. A version number alone doesn't enable slices.
+For .NET AppHosts, use the default SDK run command and, if you use a launch
+profile, choose a `Project` profile. Executable profiles and custom run commands
+are rejected when a slice is selected. The CLI doesn't check the VS Code
+debugger's own `debuggers.apphost.launchProfile` setting.
+
+```powershell
+aspire start --apphost playground\TestShop\TestShop.AppHost\TestShop.AppHost.csproj --slice catalog --isolated
+aspire run --apphost .\apphost.cs --slice basket
+```
+
+`aspire run --slice-tag backend` selects the combined membership of all slices
+with that tag. Use one selector, not both.
+
+An explicit CLI selector takes precedence over `Aspire:Slice` and `Aspire:SliceTag`
+defaults from environment variables, JSON, and launch profiles. Without a CLI
+selector, standard AppHost configuration still applies:
+
+```powershell
+$env:Aspire__Slice = "catalog"
+aspire start --apphost playground\TestShop\TestShop.AppHost\TestShop.AppHost.csproj --isolated
+```
+
+For IDE run/debug, put `"Aspire__Slice": "catalog"` in the AppHost launch profile's
+`environmentVariables`. TestShop includes `https_catalog`, `https_basket`,
+`https_frontend`, and `https_order_worker` profiles. The CLI option is also
+preserved when an Aspire terminal delegates run/debug to VS Code.
+
+Omit the selection to preserve the existing full-application run.
+
+## Startup behavior
+
+Selected members remain eligible for automatic startup unless they are already
+marked for explicit start. Resources excluded from slice selection keep their
+existing startup configuration. Other resources stay in the model and are marked
+for explicit start, including resources in other slices and resources with no slice
+membership. Slice membership does not override an existing `WithExplicitStart`.
+Integrations that initialize independently and do not honor `WithExplicitStart`,
+such as cloud provisioning, can still run when their resources are outside the
+selected slice. Projects can still build and named container volumes can still
+be created at startup for resources outside the selected slice. Discovery reports the
+selection decision, not whether an integration actually initialized.
+
+### Membership, inheritance, and overrides
+
+Structural children (`IResourceWithParent`) and children linked with `WithParentRelationship`
+inherit their parents' slice memberships, including through multiple levels. A child's own
+slices add to that membership. References, waits, and connection-string redirects don't
+provide membership. Use `WithSlices` for resources shared by multiple slices.
+
+For example, `catalogdb` inherits both slices from its PostgreSQL server, while
+`operationsdb` also belongs to `operations`:
+
+```csharp
+var catalog = builder.AddSlice("catalog");
+var frontend = builder.AddSlice("frontend");
+var operations = builder.AddSlice("operations");
+var postgres = builder.AddPostgres("postgres").WithSlices(catalog, frontend);
+var catalogDb = postgres.AddDatabase("catalogdb");
+var operationsDb = postgres.AddDatabase("operationsdb").WithSlices(operations);
+```
+
+This does not select `postgres` when only `operations` is selected. A selected
+resource that requires `operationsdb` waits for `postgres` to start.
+
+Membership can describe more than one useful run without making a resource automatic:
+
+```csharp
+var basket = builder.AddSlice("basket");
+var orders = builder.AddSlice("orders");
+var frontend = builder.AddSlice("frontend");
+var catalog = builder.AddSlice("catalog");
+
+var messaging = builder.AddRabbitMQ("messaging")
+    .WithSlices(basket, orders, frontend);
+
+var diagnostics = builder.AddExecutable("diagnostics", "dotnet", ".")
+    .WithSlices(catalog, frontend)
+    .WithExplicitStart();
+```
+
+`messaging` is eligible in any of its three slices. `diagnostics` remains user-started
+in both slices. Its memberships are available to discovery tools, but selecting either
+slice does not start it or its dependencies.
+
+Aspire reports the local dependencies a starting resource is still waiting for,
+including transitive dependencies. Only authored waits count:
+`WaitFor`, `WaitForStart`, and `WaitForCompletion`. A reference such as `WithReference`
+wires configuration but never holds a resource in **Waiting**. If an automatically
+started resource only references a local dependency outside the slice, Aspire warns
+at startup but starts the resource normally. Add the dependency to the slice or run
+`aspire resource <name> start` before connecting. If a waited-for local
+dependency would not start automatically, the dependent resource stays in **Waiting**.
+Start the dependency manually and the dependent resumes automatically once its wait
+is satisfied. Aspire records the dependency path through waits, connection-string
+redirects, and passive-child lifetime owners. This includes dependencies marked with
+`WithExplicitStart`, even if they belong to the slice. These paths explain the current
+wait; they don't add startup conditions. A resource only waits for its own declared
+dependencies, even if an intermediate resource was force-started.
+Parameters, connection-string resources, external services, and standalone resources
+without a lifetime are not local execution dependencies. Cloud resources initialized
+independently of local processes are not local execution dependencies either, but an
+Azure resource running as a local emulator is. A wait on a passive child can
+require its local lifetime owner; select the owner, not the child, for automatic
+startup. A `WaitForCompletion` on a resource without a lifetime is ignored. `WaitFor`
+and `WaitForStart` can still add a separate wait for its parent.
+
+For example, if `frontend` waits for `database` and its server is excluded, the
+dependency path is:
+
+```text
+frontend --wait--> database --lifetime owner--> server
+```
+
+Add required dependencies to the slice if you want them to start automatically, and
+use `WaitFor` when a dependent must not start before its dependency is ready.
+
+After startup, manual Start and Restart use the ordinary resource lifecycle. They
+do not enforce the slice or automatically start dependencies. Start those
+dependencies yourself if the resource needs them. Starting the waiting resource
+itself forces it past its dependency waits; it doesn't start the blockers or
+bypass unresolved parameters.
+
+### Startup summary
+
+For a valid selection, the AppHost logs the finalized startup plan before resources
+start. The summary separates visible local execution resources eligible for automatic
+startup, excluded by the selected slice, or already configured for explicit start.
+
+For example, with three executable resources:
+
+```text
+Slice 'frontend' (visible resources): eligible for automatic startup: frontend; excluded by slice: backend, manual; explicit start: manual.
+```
+
+The summary reports decisions, not dependency activation. A required dependency that
+is missing from the slice stays excluded; the selected resource waits for it.
+
+Resources marked with `ExcludeFromSliceSelectionAnnotation` keep their
+existing startup configuration regardless of slice membership. The annotation
+does not remove an existing `WithExplicitStart` setting. It is currently applied
+to the internal .NET build resources, the framework dashboard, and
+per-replica terminal support hosts. Terminal hosts remain
+available even for unselected workloads, so those workloads can still be started
+manually later without starting hidden dependencies separately. Other hidden
+resources do not automatically opt out.
+
+The selection lasts for the AppHost session. Watching, rebuilding, or restarting a
+resource retains the selection. Restarting the AppHost process recomputes it;
+in-process hot reload does not rerun startup. Editing the configuration does not
+dynamically switch slices in an already running AppHost.
+
+## Inspecting slices from the CLI
+
+Start the AppHost with a slice, then inspect its startup plan from another terminal:
+
+```bash
+aspire run --slice catalog
+```
+
+```bash
+aspire describe --slices
+aspire describe --slices --format json
+```
+
+The table shows the selected slice, every known slice (including declared empty
+slices), and each resource's effective memberships, inheritance source, startup
+decision. Explicit startup and exclusion are independent: a resource can require
+an explicit Start and also be outside the selected slice.
+**Default startup** means the resource keeps its ordinary startup behavior, not
+that a passive child resource starts a process of its own.
+
+This is the finalized startup plan, not live resource state. Starting an excluded
+resource later does not rewrite the plan. Use ordinary `aspire describe` to see
+what is running now. Its **Blocked by** column appears when a resource is waiting
+on a slice blocker. JSON output and the MCP resource list include the blocker
+name, reason, and dependency path while the wait is pending. Inspection does not
+evaluate callbacks, start resources, or trigger builds.
+
+The inspection includes hidden helpers, so `--include-hidden` is unnecessary and
+cannot be combined with `--slices`. A resource name, `--follow`, Mermaid
+output, and `--include-disabled-commands` are also unsupported in this mode.
+An older AppHost reports that slice inspection is unsupported rather than
+falling back to the ordinary resource list.
+
+## TestShop
+
+TestShop uses its PostgreSQL resources to show the difference between structural
+inheritance and UI relationships. The `postgres` server declares `catalog` and
+`frontend`; its structural `catalogdb` child has no direct declaration and inherits
+both. pgAdmin has a management relationship to PostgreSQL rather than a structural
+parent, so it declares only `catalog` directly.
+
+The `catalog` slice contains PostgreSQL, pgAdmin, catalog initialization, and the
+replicated catalog service. Redis, messaging, basket, orders, frontend, and the
+gateway are marked for explicit start.
+
+The `basket` slice contains Redis and its admin resources, messaging, and the basket
+service. The `frontend` slice includes the frontend and gateway, both services,
+and their database/cache/messaging dependencies, but not the order processor.
+The `orders` slice contains messaging and the order processor.
+
+`messaging` demonstrates direct membership in `basket`, `orders`, and `frontend`.
+`activity-generator` declares `frontend` membership but also uses
+`WithExplicitStart`, so it remains user-started. Redis Commander and Redis Insight
+also declare `basket` directly; their management relationships do not inherit the
+Redis server's `frontend` membership.
+
+To start `basketservice` after a catalog-only run, manually start its dependencies
+(`basketcache` and `messaging`) as well. Start does not automatically start them:
+
+```bash
+aspire run --apphost playground/TestShop/TestShop.AppHost/TestShop.AppHost.csproj --slice catalog
+# In another terminal:
+aspire resource basketcache start --apphost playground/TestShop/TestShop.AppHost/TestShop.AppHost.csproj
+aspire resource messaging start --apphost playground/TestShop/TestShop.AppHost/TestShop.AppHost.csproj
+aspire resource basketservice start --apphost playground/TestShop/TestShop.AppHost/TestShop.AppHost.csproj
+```
+
+Stop and clear `Aspire:Slice` (or choose the ordinary `https` launch profile)
+for a full run.

@@ -88,11 +88,47 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Inherited from.
+        /// </summary>
+        internal static string HeaderInheritedFrom {
+            get {
+                return ResourceManager.GetString("HeaderInheritedFrom", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Resource.
+        /// </summary>
+        internal static string HeaderSliceResource {
+            get {
+                return ResourceManager.GetString("HeaderSliceResource", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Slices.
+        /// </summary>
+        internal static string HeaderSlices {
+            get {
+                return ResourceManager.GetString("HeaderSlices", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Name.
         /// </summary>
         internal static string HeaderName {
             get {
                 return ResourceManager.GetString("HeaderName", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Startup.
+        /// </summary>
+        internal static string HeaderStartup {
+            get {
+                return ResourceManager.GetString("HeaderStartup", resourceCulture);
             }
         }
 
@@ -160,6 +196,42 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Slices:.
+        /// </summary>
+        internal static string SlicesLabel {
+            get {
+                return ResourceManager.GetString("SlicesLabel", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The running AppHost does not support slice inspection. Update the AppHost&apos;s Aspire.Hosting.AppHost package and restart it..
+        /// </summary>
+        internal static string SlicesNotSupported {
+            get {
+                return ResourceManager.GetString("SlicesNotSupported", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Describe slices and resource startup decisions.
+        /// </summary>
+        internal static string SlicesOptionDescription {
+            get {
+                return ResourceManager.GetString("SlicesOptionDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to --slices cannot be combined with a resource name, --follow, Mermaid output, --include-hidden, or --include-disabled-commands..
+        /// </summary>
+        internal static string SlicesOptionsNotSupported {
+            get {
+                return ResourceManager.GetString("SlicesOptionsNotSupported", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The Mermaid output format does not support --follow. Omit --follow to export a resource graph snapshot..
         /// </summary>
         internal static string MermaidFollowNotSupported {
@@ -201,6 +273,60 @@ namespace Aspire.Cli.Resources {
         internal static string SelectAppHostAction {
             get {
                 return ResourceManager.GetString("SelectAppHostAction", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Selected slice:.
+        /// </summary>
+        internal static string SelectedSliceLabel {
+            get {
+                return ResourceManager.GetString("SelectedSliceLabel", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Selected slice tag:.
+        /// </summary>
+        internal static string SelectedSliceTagLabel {
+            get {
+                return ResourceManager.GetString("SelectedSliceTagLabel", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Default startup.
+        /// </summary>
+        internal static string StartupAutomatic {
+            get {
+                return ResourceManager.GetString("StartupAutomatic", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Excluded by selected slice.
+        /// </summary>
+        internal static string StartupExcludedBySelectedSlice {
+            get {
+                return ResourceManager.GetString("StartupExcludedBySelectedSlice", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Exempt from selection.
+        /// </summary>
+        internal static string StartupExemptFromSelection {
+            get {
+                return ResourceManager.GetString("StartupExemptFromSelection", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Explicit start.
+        /// </summary>
+        internal static string StartupExplicitStart {
+            get {
+                return ResourceManager.GetString("StartupExplicitStart", resourceCulture);
             }
         }
 

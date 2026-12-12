@@ -122,6 +122,17 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject, IDisposable
 
     internal string? IntegrationProbeManifestPath => _integrationProbeManifestPath;
 
+    public bool SupportsSlices
+    {
+        get
+        {
+            var assembly = IntegrationPackageProbeManifest.Load(_integrationProbeManifestPath).ManagedAssemblies
+                .FirstOrDefault(static assembly => assembly.Culture is null && string.Equals(assembly.Name, AppHostSliceCapability.HostingAssemblyName, StringComparison.OrdinalIgnoreCase));
+            var path = assembly?.Path ?? (_integrationLibsPath is not null ? Path.Combine(_integrationLibsPath, AppHostSliceCapability.HostingFileName) : null);
+            return AppHostSliceCapability.IsSupported(path, _logger);
+        }
+    }
+
     /// <summary>
     /// Gets the path to the aspire-managed executable (used as the server).
     /// </summary>
@@ -940,13 +951,7 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject, IDisposable
         }
 
         // Apply environment variables from apphost.run.json
-        if (environmentVariables is not null)
-        {
-            foreach (var (key, value) in environmentVariables)
-            {
-                startInfo.Environment[key] = value;
-            }
-        }
+        AppHostServerEnvironment.Apply(startInfo.Environment, environmentVariables);
 
         _layoutLease?.AddEnvironment(startInfo);
 

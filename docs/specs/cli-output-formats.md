@@ -315,6 +315,23 @@ is available, the cell shows only the state. This presentation applies only to
 the table without `--follow`; JSON and NDJSON retain the separate `state` and
 numeric `exitCode` fields.
 
+When a resource is waiting on a slice dependency, the snapshot table adds a **Blocked by**
+column with the reason and the edge-labelled dependency path. JSON includes `blockedBy`
+with `resource`, `reason`, and `path`. When multiple blockers apply, `blockers` contains
+all of them, including the first one. For example:
+
+```json
+{
+  "resource": "inventory",
+  "reason": "not-in-slice",
+  "path": "web --wait--> api --wait--> inventory"
+}
+```
+
+These fields are absent once the wait clears and when the AppHost does not report slice
+blockers. The existing `waitingFor` field is unchanged. The MCP `list_resources` tool
+includes the same details as `blocked_by` and `blockers`.
+
 Without `--follow`, when the dashboard reports no telemetry from a `Running` resource
 whose AppHost configured OTLP export for it, the table is followed by a note naming those
 resources and explaining that the `OTEL_*` settings only take effect when the app registers
@@ -413,6 +430,76 @@ authoritative MSBuild `TargetPath` produced with the coordinated build inputs, a
 `project.useAppHost` is `true` or `false` according to the corresponding MSBuild property.
 Debugger clients must verify that the reported process matches this authoritative project output
 before attaching.
+
+#### Slice snapshot
+
+`aspire describe --slices` inspects the finalized slice plan from a
+running AppHost. The default output is a table. Use `--format json` for the
+machine-readable snapshot:
+
+```json
+{
+  "selectedSlice": "catalog",
+  "slices": [
+    "catalog",
+    "empty",
+    "shared"
+  ],
+  "resources": [
+    {
+      "name": "api",
+      "slices": [
+        "catalog",
+        "shared"
+      ],
+      "inheritedFrom": "frontend",
+      "explicitStart": false,
+      "exclusionReason": "None"
+    },
+    {
+      "name": "worker",
+      "slices": [
+        "shared"
+      ],
+      "explicitStart": true,
+      "exclusionReason": "NotInSelectedSlice"
+    }
+  ]
+}
+```
+
+The top-level `slices` array contains every known slice, including slices without
+resources. Resource `slices` are the effective memberships after inheritance.
+Slices, resource memberships, and resources are sorted case-insensitively with an
+ordinal tie-breaker.
+
+| Field | Description |
+| ----- | ----------- |
+| `selectedSlice` | Selected slice. Omitted when no slice is selected. |
+| `slices` | All known slices, including empty slices. |
+| `resources` | Finalized slice information for each resource, including hidden helpers. |
+
+Each resource has the following fields:
+
+| Field | Description |
+| ----- | ----------- |
+| `name` | Stable resource name. |
+| `slices` | Effective slice memberships. Empty when the resource has no memberships. |
+| `inheritedFrom` | Resource that supplied inherited memberships. Omitted for direct memberships or no memberships. |
+| `explicitStart` | Whether the resource was configured for explicit startup. |
+| `exclusionReason` | `None`, `NotInSelectedSlice` (excluded from automatic startup by the selected slice), or `ExemptFromSelection` (keeps ordinary startup behavior instead of participating in slice filtering). |
+
+`explicitStart` is independent of `exclusionReason`: a resource can require explicit
+startup and also be outside the selected slice or exempt from slice filtering.
+Exemption and exclusion by the selected slice are mutually exclusive.
+
+This command reads metadata already captured by the running AppHost. It does not
+evaluate another application model, invoke environment or argument callbacks, or
+start resources. An older AppHost without the
+`slices.v1` capability fails as incompatible; JSON stdout remains empty.
+When no AppHost is running, the command keeps the existing successful empty-result
+behavior. A resource name, `--follow`, Mermaid output, `--include-hidden`, and
+`--include-disabled-commands` cannot be combined with `--slices`.
 
 ### `aspire wait`
 

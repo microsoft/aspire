@@ -107,6 +107,16 @@
         <target state="translated">출력에 숨겨진 리소스 포함</target>
         <note />
       </trans-unit>
+      <trans-unit id="InvalidSliceName">
+        <source>The --slice option requires a single non-empty name without surrounding whitespace, commas, or semicolons.</source>
+        <target state="new">The --slice option requires a single non-empty name without surrounding whitespace, commas, or semicolons.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="InvalidSliceTag">
+        <source>The --slice-tag option requires a non-empty tag.</source>
+        <target state="new">The --slice-tag option requires a non-empty tag.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="IsolatedOptionDescription">
         <source>Run in isolated mode with randomized ports and isolated user secrets, allowing multiple instances to run simultaneously</source>
         <target state="translated">임의 포트 및 격리된 사용자 암호를 사용하여 격리된 모드에서 실행하여 여러 인스턴스를 동시에 실행할 수 있습니다.</target>
@@ -245,6 +255,21 @@
       <trans-unit id="SelectAppHost">
         <source>Select an AppHost to {0}:</source>
         <target state="translated">{0}에 대한 AppHost 선택:</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SliceAndSliceTagMutualExclusion">
+        <source>Specify either --slice or --slice-tag, not both.</source>
+        <target state="new">Specify either --slice or --slice-tag, not both.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SliceOptionDescription">
+        <source>The slice whose resources start automatically; all other resources require explicit start</source>
+        <target state="new">The slice whose resources start automatically; all other resources require explicit start</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SliceTagOptionDescription">
+        <source>Start resources in slices with the specified tag</source>
+        <target state="new">Start resources in slices with the specified tag</target>
         <note />
       </trans-unit>
       <trans-unit id="SourceFeed">

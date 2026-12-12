@@ -15,6 +15,7 @@ using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
 using Aspire.Dashboard.Model;
+using Aspire.Hosting.ApplicationModel;
 using Aspire.Otlp.Serialization;
 using Aspire.Shared.Model.Serialization;
 using Microsoft.Extensions.DependencyInjection;
@@ -100,6 +101,46 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
             : Assert.Single(document.RootElement.GetProperty("resources").EnumerateArray());
         Assert.Equal("Finished", resource.GetProperty("state").GetString());
         Assert.Equal(-532462766, resource.GetProperty("exitCode").GetInt32());
+    }
+
+    [Fact]
+    public async Task DescribeCommand_IncludesSliceBlockerReasonAndPath()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var provider = CreateDescribeTestServices(workspace, outputWriter,
+        [
+            new()
+            {
+                Name = "web",
+                State = KnownResourceStates.Waiting,
+                WaitingFor = ["api", "cache"],
+                Properties = new()
+                {
+                    [KnownProperties.Resource.SliceBlockedBy] = new JsonArray("api", "cache"),
+                    [KnownProperties.Resource.SliceBlockedByReason] = new JsonArray("not-in-slice", "explicit-start"),
+                    [KnownProperties.Resource.SliceBlockedByPath] = new JsonArray("web --wait--> api", "web --health wait--> cache")
+                }
+            }
+        ], disableAnsi: true);
+
+        var root = provider.GetRequiredService<RootCommand>();
+        Assert.Equal(CliExitCodes.Success, await root.Parse("describe").InvokeAsync().DefaultTimeout());
+        var table = string.Join("", outputWriter.Logs);
+        Assert.Contains("Blocked by", table);
+        Assert.Contains("not-in-slice", table);
+        Assert.Contains("explicit-start", table);
+
+        outputWriter.Logs.Clear();
+        Assert.Equal(CliExitCodes.Success, await root.Parse("describe --format json").InvokeAsync().DefaultTimeout());
+        using var document = JsonDocument.Parse(string.Join("", outputWriter.Logs));
+        var resource = Assert.Single(document.RootElement.GetProperty("resources").EnumerateArray());
+        var blockers = resource.GetProperty("blockers");
+        Assert.Equal("api", resource.GetProperty("blockedBy").GetProperty("resource").GetString());
+        Assert.Equal("not-in-slice", blockers[0].GetProperty("reason").GetString());
+        Assert.Equal("web --wait--> api", blockers[0].GetProperty("path").GetString());
+        Assert.Equal("explicit-start", blockers[1].GetProperty("reason").GetString());
+        Assert.Equal("web --health wait--> cache", blockers[1].GetProperty("path").GetString());
     }
 
     [Fact]
@@ -1191,6 +1232,264 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
         Assert.Contains(jsonLines, l => l.Contains("aspire-dashboard"));
     }
 
+    [Fact]
+    public async Task DescribeCommand_Slices_TableOutput_IsDeterministic()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        TestAppHostAuxiliaryBackchannel? connection = null;
+        using var provider = CreateDescribeTestServices(
+            workspace,
+            outputWriter,
+            [],
+            disableAnsi: true,
+            configureConnection: c =>
+            {
+                connection = c;
+                c.SupportsSlicesV1 = true;
+                c.SlicesResponse = CreateSlicesResponse();
+            });
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("describe --slices --format table --non-interactive")
+            .InvokeAsync()
+            .DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.NotNull(connection);
+        Assert.Equal(1, connection.GetSlicesCallCount);
+        Assert.Equal(0, connection.GetDashboardUrlsCallCount);
+        Assert.Equal(0, connection.GetResourceSnapshotsCallCount);
+
+        await Verify(string.Join("\n", outputWriter.Logs.Skip(1)), "txt");
+    }
+
+    [Fact]
+    public async Task DescribeCommand_Slices_JsonOutput_IsDeterministic()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var provider = CreateDescribeTestServices(
+            workspace,
+            outputWriter,
+            [],
+            configureConnection: connection =>
+            {
+                connection.SupportsSlicesV1 = true;
+                connection.SlicesResponse = CreateSlicesResponse();
+            });
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("describe --slices --format json --non-interactive")
+            .InvokeAsync()
+            .DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var jsonOutput = string.Join("", outputWriter.Logs);
+        using var document = JsonDocument.Parse(jsonOutput);
+
+        await Verify(jsonOutput, "json");
+    }
+
+    [Fact]
+    public async Task DescribeCommand_Slices_SupportedEmptyResponse_ProducesEmptyJson()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        TestAppHostAuxiliaryBackchannel? connection = null;
+        using var provider = CreateDescribeTestServices(
+            workspace,
+            outputWriter,
+            [],
+            configureConnection: c =>
+            {
+                connection = c;
+                c.SupportsSlicesV1 = true;
+                c.SlicesResponse = new GetSlicesResponse
+                {
+                    Slices = [],
+                    Resources = []
+                };
+            });
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("describe --slices --format json --non-interactive")
+            .InvokeAsync()
+            .DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.NotNull(connection);
+        Assert.Equal(1, connection.GetSlicesCallCount);
+        Assert.Equal(0, connection.GetDashboardUrlsCallCount);
+        Assert.Equal(0, connection.GetResourceSnapshotsCallCount);
+
+        await Verify(string.Join("", outputWriter.Logs), "json");
+    }
+
+    [Fact]
+    public async Task DescribeCommand_Slices_NoSelectedSlice_WithConfiguredEmptyGroup_ProducesTable()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var provider = CreateDescribeTestServices(
+            workspace,
+            outputWriter,
+            [],
+            disableAnsi: true,
+            configureConnection: connection =>
+            {
+                connection.SupportsSlicesV1 = true;
+                connection.SlicesResponse = new GetSlicesResponse
+                {
+                    SelectedTag = "backend",
+                    Slices = ["empty"],
+                    Resources = []
+                };
+            });
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("describe --slices --format table --non-interactive")
+            .InvokeAsync()
+            .DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        await Verify(string.Join("\n", outputWriter.Logs.Skip(1)), "txt");
+    }
+
+    [Fact]
+    public async Task DescribeCommand_Slices_UnsupportedAppHost_DoesNotFallBackToResources()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var errorWriter = new StringWriter();
+        TestAppHostAuxiliaryBackchannel? connection = null;
+        using var provider = CreateDescribeTestServices(
+            workspace,
+            outputWriter,
+            [],
+            configureConnection: c =>
+            {
+                connection = c;
+                c.SupportsSlicesV1 = false;
+                c.SlicesResponse = CreateSlicesResponse();
+            },
+            errorTextWriter: errorWriter);
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("describe --slices --format json --non-interactive")
+            .InvokeAsync()
+            .DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.AppHostIncompatible, exitCode);
+        Assert.NotNull(connection);
+        Assert.Equal(0, connection.GetSlicesCallCount);
+        Assert.Equal(0, connection.GetDashboardUrlsCallCount);
+        Assert.Equal(0, connection.GetResourceSnapshotsCallCount);
+        Assert.Empty(outputWriter.Logs);
+        Assert.Contains("does not support slice inspection", errorWriter.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DescribeCommand_Slices_MissingResponse_ReturnsIncompatibleWithoutFallback()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var errorWriter = new StringWriter();
+        TestAppHostAuxiliaryBackchannel? connection = null;
+        using var provider = CreateDescribeTestServices(
+            workspace,
+            outputWriter,
+            [],
+            configureConnection: c =>
+            {
+                connection = c;
+                c.SupportsSlicesV1 = true;
+                c.SlicesResponse = null;
+            },
+            errorTextWriter: errorWriter);
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("describe --slices --format json --non-interactive")
+            .InvokeAsync()
+            .DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.AppHostIncompatible, exitCode);
+        Assert.NotNull(connection);
+        Assert.Equal(1, connection.GetSlicesCallCount);
+        Assert.Equal(0, connection.GetDashboardUrlsCallCount);
+        Assert.Equal(0, connection.GetResourceSnapshotsCallCount);
+        Assert.Empty(outputWriter.Logs);
+        Assert.Contains("does not support slice inspection", errorWriter.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DescribeCommand_Slices_NoRunningAppHost_ReturnsSuccess()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper);
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("describe --slices")
+            .InvokeAsync()
+            .DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+    }
+
+    [Fact]
+    public async Task DescribeCommand_Slices_NoRunningAppHost_KeepsJsonOutputEmpty()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.OutputTextWriter = outputWriter;
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("describe --slices --format json")
+            .InvokeAsync()
+            .DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Empty(outputWriter.Logs);
+    }
+
+    [Theory]
+    [InlineData("describe api --slices")]
+    [InlineData("describe --slices --follow")]
+    [InlineData("describe --slices --format mermaid")]
+    [InlineData("describe --slices --include-hidden")]
+    [InlineData("describe --slices --include-disabled-commands")]
+    public async Task DescribeCommand_Slices_RejectsIncompatibleOptions(string commandLine)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        TestAppHostAuxiliaryBackchannel? connection = null;
+        using var provider = CreateDescribeTestServices(
+            workspace,
+            outputWriter,
+            [],
+            configureConnection: c =>
+            {
+                connection = c;
+                c.SupportsSlicesV1 = true;
+                c.SlicesResponse = CreateSlicesResponse();
+            });
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse(commandLine)
+            .InvokeAsync()
+            .DefaultTimeout();
+
+        Assert.NotEqual(CliExitCodes.Success, exitCode);
+        Assert.NotNull(connection);
+        Assert.Equal(0, connection.GetSlicesCallCount);
+        Assert.Empty(outputWriter.Logs);
+    }
+
     [Theory]
     [InlineData("resources --format mermaid", false)]
     [InlineData("describe --format=Mermaid", false)]
@@ -2280,6 +2579,61 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
         }
 
         return services.BuildServiceProvider();
+    }
+
+    private static GetSlicesResponse CreateSlicesResponse()
+    {
+        return new GetSlicesResponse
+        {
+            SelectedSlice = "catalog",
+            Slices = ["shared", "empty", "catalog"],
+            Resources =
+            [
+                new SliceResourceInfo
+                {
+                    Name = "worker",
+                    Slices = ["shared"],
+                    ExplicitStart = false,
+                    ExclusionReason = SliceExclusionReason.None
+                },
+                new SliceResourceInfo
+                {
+                    Name = "api",
+                    Slices = ["shared", "catalog"],
+                    InheritedFrom = "frontend",
+                    ExplicitStart = false,
+                    ExclusionReason = SliceExclusionReason.None
+                },
+                new SliceResourceInfo
+                {
+                    Name = "cache",
+                    Slices = ["catalog"],
+                    ExplicitStart = true,
+                    ExclusionReason = SliceExclusionReason.NotInSelectedSlice
+                },
+                new SliceResourceInfo
+                {
+                    Name = "helper",
+                    Slices = [],
+                    ExplicitStart = false,
+                    ExclusionReason = SliceExclusionReason.ExemptFromSelection
+                },
+                new SliceResourceInfo
+                {
+                    Name = "database",
+                    Slices = ["shared"],
+                    ExplicitStart = false,
+                    ExclusionReason = SliceExclusionReason.NotInSelectedSlice
+                },
+                new SliceResourceInfo
+                {
+                    Name = "migration",
+                    Slices = ["catalog"],
+                    ExplicitStart = true,
+                    ExclusionReason = SliceExclusionReason.ExemptFromSelection
+                }
+            ]
+        };
     }
 
     private static AppHostInformation CreateAppHostInfo(TemporaryWorkspace workspace, int processId)

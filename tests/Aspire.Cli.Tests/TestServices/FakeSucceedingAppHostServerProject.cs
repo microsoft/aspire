@@ -16,6 +16,8 @@ internal sealed class FakeSucceedingAppHostServerProject(string appDirectoryPath
 {
     public string AppDirectoryPath { get; } = appDirectoryPath;
 
+    public bool SupportsSlices { get; init; }
+
     public string? RequestedChannel { get; private set; }
 
     public string? PackageSourceOverride { get; private set; }

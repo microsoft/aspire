@@ -83,6 +83,11 @@ internal interface IAppHostServerProject
     string AppDirectoryPath { get; }
 
     /// <summary>
+    /// Whether the prepared server declares slice support.
+    /// </summary>
+    bool SupportsSlices => false;
+
+    /// <summary>
     /// Prepares the AppHost server for running.
     /// For SDK mode: creates project files and builds the project.
     /// For bundle mode: restores integration packages from NuGet.

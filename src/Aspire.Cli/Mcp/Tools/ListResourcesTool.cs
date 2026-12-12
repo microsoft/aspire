@@ -62,6 +62,8 @@ internal sealed class McpResourceJson
     public string? ResourceTypeDisplayName { get; init; }
     public string? State { get; init; }
     public string[] WaitingFor { get; init; } = [];
+    public ResourceBlockerJson? BlockedBy { get; init; }
+    public ResourceBlockerJson[]? Blockers { get; init; }
     public string? StateStyle { get; init; }
     public string? Source { get; init; }
     public int? ExitCode { get; init; }
@@ -213,32 +215,52 @@ internal sealed class ListResourcesTool(IAuxiliaryBackchannelMonitor auxiliaryBa
             // dependency on another page must retain its identity and replica ambiguity.
             var resourceIdentities = CreateResourceIdentityMap(eligibleSnapshots);
             var relationshipTargets = CreateRelationshipTargetMap(visibleSnapshots);
+            var excludedBlockerNames = new HashSet<string>(StringComparers.ResourceName);
+            foreach (var snapshot in allSnapshots.Where(McpToolHelpers.IsExcludedFromMcp))
+            {
+                excludedBlockerNames.Add(snapshot.Name);
+                if (snapshot.DisplayName is { } displayName)
+                {
+                    excludedBlockerNames.Add(displayName);
+                }
+            }
 
             // Project directly from the snapshot so unrelated properties, volumes, command
             // argument values, environment values, and health details never enter serialization.
-            var boundedResources = pageSnapshots.Select(snapshot => new McpResourceJson
+            var boundedResources = pageSnapshots.Select(snapshot =>
             {
-                Name = GetBoundedText(snapshot.Name),
-                DisplayName = GetBoundedText(snapshot.DisplayName),
-                ResourceType = GetBoundedText(snapshot.ResourceType),
-                ResourceTypeDisplayName = GetBoundedText(snapshot.ResourceTypeDisplayName),
-                State = McpToolHelpers.MapResourceState(snapshot.State),
-                WaitingFor = GetBoundedWaitingFor(snapshot, resourceIdentities),
-                StateStyle = GetBoundedText(snapshot.StateStyle),
-                Source = GetBoundedSource(snapshot),
-                ExitCode = snapshot.ExitCode,
-                HealthStatus = GetBoundedText(snapshot.HealthStatus),
-                DashboardUrl = GetDashboardUrl(snapshot, dashboardBaseUrl),
-                TelemetryReceived = telemetryStatus?.GetTelemetryReceived(snapshot),
-                Urls = snapshot.Urls.Take(MaxUrlsPerResource).Select(url => new McpResourceUrlJson
+                var blockers = ResourceSnapshotMapper.GetSliceBlockerDetails(snapshot)
+                    .Where(blocker => !excludedBlockerNames.Contains(blocker.Output.Resource))
+                    .Take(MaxWaitingForPerResource)
+                    .Select(blocker => new ResourceBlockerJson(GetBoundedText(blocker.Output.Resource)!, GetBoundedText(blocker.Output.Reason)!,
+                        GetBoundedText(FormatBlockerPath(blocker.Output.Path, blocker.Hops, excludedBlockerNames))!))
+                    .ToArray();
+                return new McpResourceJson
                 {
-                    Name = GetBoundedText(url.Name),
-                    DisplayName = GetBoundedText(url.DisplayProperties?.DisplayName),
-                    Url = GetBoundedText(McpToolHelpers.SanitizeResourceUrl(url.Url)),
-                    IsInternal = url.IsInternal
-                }).ToArray(),
-                Relationships = GetBoundedRelationships(snapshot, relationshipTargets),
-                Commands = GetCommandMetadata(snapshot, includeCommandDetails)
+                    Name = GetBoundedText(snapshot.Name),
+                    DisplayName = GetBoundedText(snapshot.DisplayName),
+                    ResourceType = GetBoundedText(snapshot.ResourceType),
+                    ResourceTypeDisplayName = GetBoundedText(snapshot.ResourceTypeDisplayName),
+                    State = McpToolHelpers.MapResourceState(snapshot.State),
+                    WaitingFor = GetBoundedWaitingFor(snapshot, resourceIdentities),
+                    BlockedBy = blockers.FirstOrDefault(),
+                    Blockers = blockers.Length > 1 ? blockers : null,
+                    StateStyle = GetBoundedText(snapshot.StateStyle),
+                    Source = GetBoundedSource(snapshot),
+                    ExitCode = snapshot.ExitCode,
+                    HealthStatus = GetBoundedText(snapshot.HealthStatus),
+                    DashboardUrl = GetDashboardUrl(snapshot, dashboardBaseUrl),
+                    TelemetryReceived = telemetryStatus?.GetTelemetryReceived(snapshot),
+                    Urls = snapshot.Urls.Take(MaxUrlsPerResource).Select(url => new McpResourceUrlJson
+                    {
+                        Name = GetBoundedText(url.Name),
+                        DisplayName = GetBoundedText(url.DisplayProperties?.DisplayName),
+                        Url = GetBoundedText(McpToolHelpers.SanitizeResourceUrl(url.Url)),
+                        IsInternal = url.IsInternal
+                    }).ToArray(),
+                    Relationships = GetBoundedRelationships(snapshot, relationshipTargets),
+                    Commands = GetCommandMetadata(snapshot, includeCommandDetails)
+                };
             }).ToArray();
             var resourceGraphData = JsonSerializer.Serialize(boundedResources, ListResourcesToolJsonContext.RelaxedEscaping.McpResourceJsonArray);
             int? nextOffset = offset < visibleSnapshots.Count - boundedResources.Length
@@ -372,6 +394,21 @@ internal sealed class ListResourcesTool(IAuxiliaryBackchannelMonitor auxiliaryBa
                         DynamicLoading = ResourceSnapshotMapper.MapDynamicLoading(input.DynamicLoading)
                     }).ToArray()
                 });
+    }
+
+    private static string FormatBlockerPath(string path, (string Resource, string Edge)[]? hops, HashSet<string> excludedNames)
+    {
+        if (excludedNames.Count == 0)
+        {
+            return path;
+        }
+
+        // An older AppHost's display path is ambiguous when a resource name contains a delimiter.
+        return hops is null ? "<redacted>" : string.Concat(hops.Select((hop, index) =>
+        {
+            var resource = excludedNames.Contains(hop.Resource) ? "<excluded>" : hop.Resource;
+            return index == 0 ? resource : $" --{hop.Edge}--> {resource}";
+        }));
     }
 
     private static Dictionary<string, (string WaitingForName, string RelationshipName)> CreateResourceIdentityMap(

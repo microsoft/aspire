@@ -53,6 +53,8 @@ internal sealed class StartCommand : BaseCommand
         var format = parseResult.GetValue(AppHostLauncher.s_formatOption);
         var explicitIsolated = AppHostLauncher.GetExplicitIsolated(parseResult);
         var launchProfile = parseResult.GetValue(AppHostLauncher.s_launchProfileOption);
+        var slice = parseResult.GetValue(AppHostLauncher.s_sliceOption);
+        var sliceTag = parseResult.GetValue(AppHostLauncher.s_sliceTagOption);
 
         var noBuild = parseResult.GetValue(s_noBuildOption);
         // The detached start path is always user-initiated. When invoked from the
@@ -112,6 +114,15 @@ internal sealed class StartCommand : BaseCommand
         if (!string.IsNullOrEmpty(launchProfile))
         {
             additionalArgs.Add($"{AppHostLauncher.s_launchProfileOption.Name}={launchProfile}");
+        }
+
+        if (slice is not null)
+        {
+            additionalArgs.Add($"{AppHostLauncher.s_sliceOption.Name}={slice}");
+        }
+        if (sliceTag is not null)
+        {
+            additionalArgs.Add($"{AppHostLauncher.s_sliceTagOption.Name}={sliceTag}");
         }
 
         if (appHostArgs.Count > 0)

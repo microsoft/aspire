@@ -224,6 +224,45 @@ public class BackchannelJsonSerializerContextTests
         Assert.Equal(CompletionStates.InProgress, activity.Data.CompletionState);
     }
 
+    [Theory]
+    [InlineData(SliceExclusionReason.None)]
+    [InlineData(SliceExclusionReason.NotInSelectedSlice)]
+    [InlineData(SliceExclusionReason.ExemptFromSelection)]
+    public void SliceResponse_RoundTripsThroughSerializer(object exclusionReasonValue)
+    {
+        var exclusionReason = Assert.IsType<SliceExclusionReason>(exclusionReasonValue);
+        var options = BackchannelJsonSerializerContext.CreateJsonSerializerOptions();
+        var response = new GetSlicesResponse
+        {
+            SelectedSlice = "catalog",
+            Slices = ["catalog", "empty"],
+            Resources =
+            [
+                new SliceResourceInfo
+                {
+                    Name = "api",
+                    Slices = ["shared", "catalog"],
+                    InheritedFrom = "parent",
+                    ExplicitStart = true,
+                    ExclusionReason = exclusionReason
+                }
+            ]
+        };
+
+        var json = JsonSerializer.Serialize(response, options);
+        var roundTripped = JsonSerializer.Deserialize<GetSlicesResponse>(json, options);
+
+        Assert.NotNull(roundTripped);
+        Assert.Equal("catalog", roundTripped.SelectedSlice);
+        Assert.Equal(["catalog", "empty"], roundTripped.Slices);
+        var resource = Assert.Single(roundTripped.Resources);
+        Assert.Equal("api", resource.Name);
+        Assert.Equal(["shared", "catalog"], resource.Slices);
+        Assert.Equal("parent", resource.InheritedFrom);
+        Assert.True(resource.ExplicitStart);
+        Assert.Equal(exclusionReason, resource.ExclusionReason);
+    }
+
     [Fact]
     public void TerminalReplicaInfo_OldPayloadWithoutNewFields_DeserializesWithNulls()
     {

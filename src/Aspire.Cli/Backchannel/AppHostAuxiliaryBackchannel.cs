@@ -106,6 +106,9 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
     public bool SupportsResourceSnapshotVersionsV1 => _capabilities.Contains(AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1);
 
     /// <inheritdoc />
+    public bool SupportsSlicesV1 => _capabilities.Contains(AuxiliaryBackchannelCapabilities.Slices_V1);
+
+    /// <inheritdoc />
     public bool SupportsStopResourceCleanupV1 => _capabilities.Contains(AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1);
 
     /// <summary>
@@ -399,6 +402,26 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
             _logger.LogDebug(ex, "WaitForAppHostReadyAsync RPC method not available on the remote AppHost. The AppHost may be running an older version.");
             return null;
         }
+    }
+
+    /// <inheritdoc />
+    public async Task<GetSlicesResponse?> GetSlicesAsync(CancellationToken cancellationToken = default)
+    {
+        if (!SupportsSlicesV1)
+        {
+            return null;
+        }
+
+        var rpc = EnsureConnected();
+
+        _logger.LogDebug("Getting slice metadata");
+
+        return await rpc.InvokeWithProfilingAsync<GetSlicesResponse>(
+            _profilingTelemetry,
+            "auxiliary",
+            "GetSlicesAsync",
+            [new GetSlicesRequest()],
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
