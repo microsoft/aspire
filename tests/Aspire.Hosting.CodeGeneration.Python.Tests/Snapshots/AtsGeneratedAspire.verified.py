@@ -953,6 +953,10 @@ class AspireClient:
     def _marshal_transport_value(self, value: typing.Any) -> typing.Any:
         if callable(value):
             return self.register_callback(value)
+        if isinstance(value, (AspireDict, AspireList)):
+            # Handle-backed collections are references to server objects. Sending their
+            # contents would make the server build a detached copy.
+            return value._handle
         if isinstance(value, typing.Mapping):
             return {key: self._marshal_transport_value(nested_value) for key, nested_value in value.items()}
         if isinstance(value, (list, tuple)):
@@ -1534,7 +1538,8 @@ class _LazyNormalizedMapping(typing.Mapping[typing.Any, typing.Any]):
 def _normalize_constructor_value(value: typing.Any) -> typing.Any:
     # Cache values only when accessed: a mapping used as an Iterable yields
     # keys, while mapping and constructor-parameter overloads need values.
-    if isinstance(value, (str, _ReferenceHandle, _LazyNormalizedMapping)) or callable(value):
+    # Binary values stay scalars so _AspireJSONEncoder sends them as base64.
+    if isinstance(value, (str, bytes, bytearray, _ReferenceHandle, _LazyNormalizedMapping)) or callable(value):
         return value
     if isinstance(value, typing.Mapping):
         return _LazyNormalizedMapping(value)
@@ -1584,25 +1589,56 @@ def _normalize_union_argument(value: typing.Any, subtypes: tuple[typing.Any, ...
         candidates = tuple(sorted(subtypes, key=lambda subtype: not (
             typing.get_origin(subtype) is typing.get_origin(typing.Mapping) or typing.is_typeddict(subtype)
         )))
-    deferred = []
+    # Probe without consuming input. Accept the first viable alternative only when it is
+    # decidable; a later definite match must not win over an earlier undecidable one.
     for subtype in candidates:
         match = _validate_type(value, subtype, probe=True)
         if match is True:
             return _normalize_argument(value, subtype)
         if match is None:
-            deferred.append(subtype)
-    if deferred:
-        # With only iterable alternatives left, we can inspect the outer items once:
-        # every alternative (including the fallback) sends that same list.
-        if all(typing.get_origin(t) is typing.get_origin(typing.Iterable) for t in deferred) and not _can_probe_iterable(value):
-            return _normalize_union_argument(list(value), tuple(deferred))
-        return _normalize_argument(value, deferred[0])
-    return _normalize_constructor_value(value)
+            break
+    else:
+        return _normalize_constructor_value(value)
+    # An earlier alternative needs the contents of a one-shot iterator. Cache every nested
+    # iterator once, then retry all alternatives against the same cached value.
+    replayable = _replayable_value(value, keep_callables=any(_contains_callable_type(t) for t in candidates))
+    deferred = None
+    for subtype in candidates:
+        match = _validate_type(replayable, subtype, probe=True)
+        if match is True:
+            return _normalize_argument(replayable, subtype)
+        if match is None and deferred is None:
+            deferred = subtype
+    if deferred is not None:
+        return _normalize_argument(replayable, deferred)
+    return _normalize_constructor_value(replayable)
+
+
+def _replayable_value(value: typing.Any, *, keep_callables: bool) -> typing.Any:
+    # Callables stay uncached when an alternative can send them as callbacks: a callable
+    # iterator must not be advanced before it is invoked.
+    if isinstance(value, (str, bytes, bytearray, _ReferenceHandle)) or (keep_callables and callable(value)):
+        return value
+    if isinstance(value, typing.Mapping):
+        return {key: _replayable_value(_mapping_value(value, key), keep_callables=keep_callables) for key in value}
+    if isinstance(value, tuple):
+        return tuple(_replayable_value(item, keep_callables=keep_callables) for item in value)
+    if isinstance(value, typing.Iterable):
+        return [_replayable_value(item, keep_callables=keep_callables) for item in value]
+    return value
+
+
+def _contains_callable_type(expected_type: typing.Any) -> bool:
+    if expected_type is typing.Callable or typing.get_origin(expected_type) is typing.get_origin(typing.Callable):
+        return True
+    if typing.is_typeddict(expected_type):
+        return any(_contains_callable_type(field_type) for _, field_type, _ in _typed_dict_fields(expected_type))
+    return any(_contains_callable_type(arg) for arg in typing.get_args(expected_type))
 
 
 def _can_probe_iterable(arg: typing.Any) -> bool:
     # An iterable that is not itself an Iterator can still return a shared iterator.
-    return type(arg) in (list, tuple, set, frozenset, range) or (
+    return type(arg) in (list, tuple, set, frozenset, range, bytes, bytearray) or (
         isinstance(arg, typing.Mapping) and not isinstance(arg, typing.Iterator)
     )
 

@@ -596,6 +596,10 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("callback_union_preserves_iterator")]
     [InlineData("standalone_export")]
     [InlineData("property_setter")]
+    [InlineData("binary_values")]
+    [InlineData("iterator_valued_mapping_union")]
+    [InlineData("nested_iterator_union")]
+    [InlineData("mutable_collection_round_trip")]
     [RequiresTools(["python3"])]
     [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
     public Task GeneratedCollectionParameters_PreserveJsonShapeOnUnix(string scenario)
@@ -622,6 +626,10 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("callback_union_preserves_iterator")]
     [InlineData("standalone_export")]
     [InlineData("property_setter")]
+    [InlineData("binary_values")]
+    [InlineData("iterator_valued_mapping_union")]
+    [InlineData("nested_iterator_union")]
+    [InlineData("mutable_collection_round_trip")]
     [RequiresTools(["python"])]
     [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
     public Task GeneratedCollectionParameters_PreserveJsonShapeOnWindows(string scenario)
@@ -838,6 +846,40 @@ public class AtsPythonCodeGeneratorTests
                     "context": handle.to_json(),
                     "value": items,
                 })], calls
+            elif scenario == "binary_values":
+                resource.with_any_union([b"a", bytearray(b"b")])
+                resource.with_collection_or_callback(b"ab")
+                assert calls == [
+                    ("Tests/withAnyUnion", {"builder": handle.to_json(), "items": ["YQ==", "Yg=="]}),
+                    ("Tests/withCollectionOrCallback", {"builder": handle.to_json(), "items": [97, 98]}),
+                ], calls
+                normalized = aspire_app._normalize_argument({"key": b"a"}, typing.Mapping[str, typing.Any])
+                assert json.dumps(normalized, cls=aspire_app._AspireJSONEncoder) == '{"key": "YQ=="}', normalized
+            elif scenario == "iterator_valued_mapping_union":
+                for union in (
+                    typing.Iterable[str] | typing.Mapping[str, typing.Iterable[str]],
+                    typing.Mapping[str, typing.Iterable[str]] | typing.Iterable[str],
+                ):
+                    expected = {"catalog": items}
+                    assert aspire_app._normalize_argument({"catalog": items}, union) == expected
+                    assert aspire_app._normalize_argument({"catalog": iter(items)}, union) == expected
+                    assert aspire_app._normalize_argument({"catalog": iter([1])}, union) == ["catalog"]
+            elif scenario == "nested_iterator_union":
+                union = typing.Iterable[typing.Iterable[typing.Iterable[int]]] | typing.Iterable[typing.Iterable[int]]
+                assert aspire_app._normalize_argument([iter([1, 2])], union) == [[1, 2]]
+                assert aspire_app._normalize_argument(iter([iter([1, 2])]), union) == [[1, 2]]
+                assert aspire_app._normalize_argument([iter([iter([1, 2])])], union) == [[[1, 2]]]
+            elif scenario == "mutable_collection_round_trip":
+                context = aspire_app.TestMutableCollectionContext(handle, client)
+                counts_handle = aspire_app.Handle({"$handle": "counts", "$type": "Aspire.Hosting/Dict<String,Int32>"})
+                tags_handle = aspire_app.Handle({"$handle": "tags", "$type": "Aspire.Hosting/List<String>"})
+                context.counts = aspire_app.AspireDict(counts_handle, client)
+                context.tags = aspire_app.AspireList(tags_handle, client)
+                setter_prefix = "Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestMutableCollectionContext"
+                assert calls == [
+                    (f"{setter_prefix}.setCounts", {"context": handle.to_json(), "value": counts_handle.to_json()}),
+                    (f"{setter_prefix}.setTags", {"context": handle.to_json(), "value": tags_handle.to_json()}),
+                ], calls
             elif scenario == "readonly_mapping":
                 command_service = aspire_app.ResourceCommandService(handle, client)
                 command_service.execute_command("app", "restart", arguments=MappingProxyType(options))
