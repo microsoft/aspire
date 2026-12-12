@@ -2193,6 +2193,50 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     }
 
     [Theory]
+    [InlineData("""{"profiles":{}}""", null, true, true)]
+    [InlineData("""{"profiles":{"IIS":{"commandName":"IISExpress"}}}""", null, true, true)]
+    [InlineData("""{"profiles":{}}""", "missing", true, false)]
+    [InlineData("""{"profiles":{}}""", null, false, false)]
+    [InlineData("""{"profiles":{"default":{"commandName":"Project","commandLineArgs":42}}}""", null, true, false)]
+    public async Task RunAsync_SliceVerifiesSdkOutputWhenNoDefaultProfileIsSelected(
+        string launchSettings, string? requestedProfile, bool supportsSlices, bool expectedLaunch)
+    {
+        var appHostFile = CreateProjectAppHost();
+        File.WriteAllText(Path.ChangeExtension(appHostFile.FullName, ".run.json"), launchSettings);
+        var targetPath = CreateSliceHostingOutput(supportsSlices);
+        var launched = false;
+        var runner = new TestDotNetCliRunner
+        {
+            BuildAsyncCallback = (_, _, _, _) => 0,
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) =>
+                (0, CreateAppHostInfoJson(runCommand: "dotnet", targetPath: targetPath, runArguments: $"exec \"{targetPath}\"")),
+            RunAppHostCommandAsyncCallback = (_, _, _, _, _, _, _, _) => throw new InvalidOperationException("Expected SDK launch."),
+            RunAsyncCallback = (_, _, _, _, _, _, _, options, _) =>
+            {
+                Assert.Null(options.LaunchProfile);
+                Assert.False(options.NoLaunchProfile);
+                launched = true;
+                return Task.FromResult(0);
+            }
+        };
+        var project = CreateDotNetAppHostProject(runner, environment: new TestEnvironment(new Dictionary<string, string?>
+        {
+            ["DOTNET_LAUNCH_PROFILE"] = null
+        }));
+
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            LaunchProfile = requestedProfile,
+            Slice = "catalog",
+            WorkingDirectory = _workspace.WorkspaceRoot
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expectedLaunch ? 0 : CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+        Assert.Equal(expectedLaunch, launched);
+    }
+
+    [Theory]
     [InlineData("{")]
     [InlineData("""{"profiles":{"E2E":{"commandName":"Executable","commandLineArgs":42}}}""")]
     [InlineData("""{"profiles":{"E2E":{"commandName":"IISExpress","commandLineArgs":"--unsupported"}}}""")]

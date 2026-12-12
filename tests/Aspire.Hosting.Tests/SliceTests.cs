@@ -315,6 +315,97 @@ public class SliceTests(ITestOutputHelper outputHelper)
             Assert.IsType<string[]>(Assert.Single(snapshot.Properties, property => property.Name == name).Value);
     }
 
+    [Fact]
+    public async Task SliceBlockerRefreshDoesNotInvokeUnrelatedWaiterCommandCallbacks()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        builder.Configuration["Aspire:Slice"] = "selected";
+        var first = builder.AddExecutable("first", "unused", ".");
+        var second = builder.AddExecutable("second", "unused", ".");
+        var waiter = builder.AddExecutable("waiter", "unused", ".").WaitForStart(first, WaitBehavior.WaitOnResourceUnavailable);
+        var unrelated = builder.AddExecutable("unrelated", "unused", ".").WaitForStart(second, WaitBehavior.WaitOnResourceUnavailable);
+        builder.AddSlice("selected", waiter, unrelated);
+        var throwOnUpdate = false;
+        unrelated.WithCommand("test", "Test", _ => Task.FromResult(new ExecuteCommandResult { Success = true }), new CommandOptions
+        {
+            UpdateState = _ => Volatile.Read(ref throwOnUpdate) ? throw new InvalidOperationException("Unexpected command update.") : ResourceCommandState.Enabled
+        });
+
+        await using var app = builder.Build();
+        using var timeout = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        await app.ExecuteBeforeStartHooksAsync(timeout.Token);
+        var notifications = app.ResourceNotifications;
+        var unrelatedWait = notifications.WaitForDependenciesAsync(unrelated.Resource, timeout.Token);
+
+        Volatile.Write(ref throwOnUpdate, true);
+        try
+        {
+            var wait = notifications.WaitForDependenciesAsync(waiter.Resource, timeout.Token);
+            await notifications.PublishUpdateAsync(first.Resource, s => s with { State = KnownResourceStates.Running });
+            await wait;
+            Assert.False(unrelatedWait.IsCompleted);
+        }
+        finally
+        {
+            Volatile.Write(ref throwOnUpdate, false);
+            await notifications.PublishUpdateAsync(second.Resource, s => s with { State = KnownResourceStates.Running });
+            await unrelatedWait;
+        }
+    }
+
+    [Fact]
+    public async Task SliceBlockersShowOnlyPendingWaitKindsOnTheSameDependency()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        builder.Configuration["Aspire:Slice"] = "selected";
+        const WaitBehavior wait = WaitBehavior.WaitOnResourceUnavailable;
+        var setup = builder.AddExecutable("setup", "unused", ".");
+        var intermediate = builder.AddExecutable("intermediate", "unused", ".")
+            .WaitForStart(setup, wait).WaitForCompletion(setup);
+        var root = builder.AddExecutable("root", "unused", ".").WaitForStart(intermediate, wait);
+        builder.AddSlice("selected", root, intermediate);
+        var throwOnUpdate = false;
+        root.WithCommand("test", "Test", _ => Task.FromResult(new ExecuteCommandResult { Success = true }), new CommandOptions
+        {
+            UpdateState = _ => Volatile.Read(ref throwOnUpdate) ? throw new InvalidOperationException("Unexpected command update.") : ResourceCommandState.Enabled
+        });
+
+        await using var app = builder.Build();
+        using var timeout = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        await app.ExecuteBeforeStartHooksAsync(timeout.Token);
+        var notifications = app.ResourceNotifications;
+        var intermediateWait = notifications.WaitForDependenciesAsync(intermediate.Resource, timeout.Token);
+        var rootWait = notifications.WaitForDependenciesAsync(root.Resource, timeout.Token);
+
+        Volatile.Write(ref throwOnUpdate, true);
+        try
+        {
+            Assert.True(notifications.TryGetCurrentState(root.Resource.Name, out var initial));
+            Assert.Equal(["root --wait--> intermediate --wait/wait-for-completion--> setup"], GetPaths(initial));
+
+            await notifications.PublishUpdateAsync(setup.Resource, s => s with { State = KnownResourceStates.Running });
+            using var pathTimeout = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+            await Task.WhenAll(
+                notifications.WaitForResourceAsync(intermediate.Resource.Name,
+                    e => GetPaths(e).SequenceEqual(["intermediate --wait-for-completion--> setup"]), pathTimeout.Token),
+                notifications.WaitForResourceAsync(root.Resource.Name,
+                    e => GetPaths(e).SequenceEqual(["root --wait--> intermediate --wait-for-completion--> setup"]), pathTimeout.Token));
+            Assert.False(intermediateWait.IsCompleted);
+            Assert.False(rootWait.IsCompleted);
+        }
+        finally
+        {
+            Volatile.Write(ref throwOnUpdate, false);
+            await notifications.PublishUpdateAsync(setup.Resource, s => s with { State = KnownResourceStates.Finished, ExitCode = 0 });
+            await notifications.PublishUpdateAsync(intermediate.Resource, s => s with { State = KnownResourceStates.Running });
+        }
+
+        await Task.WhenAll(intermediateWait, rootWait);
+
+        static string[] GetPaths(ResourceEvent e) =>
+            e.Snapshot.Properties.FirstOrDefault(p => p.Name == KnownProperties.Resource.SliceBlockedByPath)?.Value as string[] ?? [];
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]

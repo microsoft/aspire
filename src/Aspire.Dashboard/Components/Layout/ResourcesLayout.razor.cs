@@ -595,7 +595,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             return;
         }
 
-        await RestoreSliceFiltersAsync(location);
+        await TryRestoreSliceFiltersFromLocationAsync(DashboardClient.ApplicationName, location);
         _lastLocation = location;
         // Only a row selection owns this reveal. Tab changes and unrelated navigation
         // cancel it rather than replaying a stale full-canvas transition.
@@ -1319,14 +1319,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             return;
         }
 
-        try
-        {
-            await SessionStorage.SetAsync(BrowserStorageKeys.LastSelectedResources, resourceNames.ToList());
-        }
-        catch (JSDisconnectedException)
-        {
-            // The circuit disconnected while navigating. There is nothing to persist to.
-        }
+        await TrySaveSessionStorageAsync(BrowserStorageKeys.LastSelectedResources, resourceNames.ToList());
     }
 
     private void UpdateTelemetryOnlyResources()
@@ -1824,9 +1817,15 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             _sliceFilterInformation = information;
             _sliceFilterApplicationName = applicationName;
 
-            var hiddenGroups = await LoadSliceFiltersAsync(applicationName, location, useQuery: restoreFromLocation);
+            if (restoreFromLocation && await TryRestoreSliceFiltersFromLocationAsync(applicationName, location))
+            {
+                return;
+            }
+
+            var storedGroups = await SessionStorage.GetAsync<List<string>>(BrowserStorageKeys.ResourcePaneSlicesKey(applicationName));
             if (ReferenceEquals(information, _sliceFilterInformation) &&
-                string.Equals(applicationName, _sliceFilterApplicationName, StringComparison.Ordinal))
+                string.Equals(applicationName, _sliceFilterApplicationName, StringComparison.Ordinal) &&
+                storedGroups is { Success: true, Value: { } hiddenGroups })
             {
                 SliceInformationViewModel.SetHiddenGroups(_filter.ResourceSlicesToVisibility, hiddenGroups);
             }
@@ -1837,36 +1836,37 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         _sliceFilterApplicationName = applicationName;
     }
 
-    private async Task RestoreSliceFiltersAsync(string location)
+    private async Task<bool> TryRestoreSliceFiltersFromLocationAsync(string applicationName, string location)
     {
         if (_filter.ResourceSlicesToVisibility.IsEmpty)
         {
-            return;
+            return false;
         }
 
-        SliceInformationViewModel.SetHiddenGroups(
-            _filter.ResourceSlicesToVisibility,
-            await LoadSliceFiltersAsync(DashboardClient.ApplicationName, location, useQuery: true));
+        var uri = NavigationManager.ToAbsoluteUri(location);
+        var query = HttpUtility.ParseQueryString(uri.Query);
+        if (!query.AllKeys.Contains(HiddenSlicesQueryParameter, StringComparer.OrdinalIgnoreCase))
+        {
+            // Row URLs omit the filter query. Keep the active filters even if session storage is unavailable.
+            return false;
+        }
+
+        var hiddenGroups = DeserializeSliceFilters(query.GetValues(HiddenSlicesQueryParameter));
+        SliceInformationViewModel.SetHiddenGroups(_filter.ResourceSlicesToVisibility, hiddenGroups);
+        await TrySaveSessionStorageAsync(BrowserStorageKeys.ResourcePaneSlicesKey(applicationName), hiddenGroups);
+        return true;
     }
 
-    private async Task<IReadOnlyList<string>> LoadSliceFiltersAsync(string applicationName, string location, bool useQuery)
+    private async Task TrySaveSessionStorageAsync<T>(string key, T value)
     {
-        var storageKey = BrowserStorageKeys.ResourcePaneSlicesKey(applicationName);
-        if (useQuery && !_filter.ResourceSlicesToVisibility.IsEmpty)
+        try
         {
-            var uri = NavigationManager.ToAbsoluteUri(location);
-            var query = HttpUtility.ParseQueryString(uri.Query);
-            if (query.AllKeys.Contains(HiddenSlicesQueryParameter, StringComparer.OrdinalIgnoreCase))
-            {
-                var hiddenGroups = DeserializeSliceFilters(query.GetValues(HiddenSlicesQueryParameter));
-                // Row selection URLs don't carry the filter query, so keep deep-linked filters in session storage.
-                await SessionStorage.SetAsync(storageKey, hiddenGroups);
-                return hiddenGroups;
-            }
+            await SessionStorage.SetAsync(key, value);
         }
-
-        var storedGroups = await SessionStorage.GetAsync<List<string>>(storageKey);
-        return storedGroups is { Success: true, Value: { } groups } ? groups : [];
+        catch (Exception ex) when (ex is JSDisconnectedException or JSException or OperationCanceledException)
+        {
+            Logger.LogWarning(ex, "Unable to save '{Key}' to browser session storage.", key);
+        }
     }
 
     private async Task OnPaneFiltersChangedAsync()
@@ -1882,7 +1882,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        await SessionStorage.SetAsync(
+        await TrySaveSessionStorageAsync(
             BrowserStorageKeys.ResourcePaneSlicesKey(DashboardClient.ApplicationName),
             hiddenGroups);
 
