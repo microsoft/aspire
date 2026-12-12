@@ -3,6 +3,7 @@
 
 #pragma warning disable ASPIRESLICES001 // Tests the experimental slice APIs.
 
+using Aspire.Dashboard.Model;
 using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Orchestrator;
 using Aspire.Hosting.Utils;
@@ -62,6 +63,47 @@ public class SliceMetadataTests
         Assert.Same(ManifestPublishingCallbackAnnotation.Ignore, Assert.Single(definition.Annotations.OfType<ManifestPublishingCallbackAnnotation>()));
         Assert.Equal(HiddenBehavior.Always, Assert.Single(definition.Annotations.OfType<HiddenAnnotation>()).Behavior);
         Assert.Equal(0, callbacks);
+    }
+
+    [Fact]
+    public async Task FinalizedModelPublishesSliceFactsAsResourceProperties()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
+        var backendSlice = builder.AddSlice("backend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var server = builder.AddPostgres("server").WithSlices(frontendSlice);
+        var database = server.AddDatabase("database").WithSlices(backendSlice);
+        var manual = builder.AddExecutable("manual", "unused", ".")
+            .WithSlices(backendSlice)
+            .WithExplicitStart();
+        var helper = builder.AddExecutable("helper", "unused", ".")
+            .ExcludeFromSlices();
+        await using var app = builder.Build();
+
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            [
+                new(KnownProperties.Resource.TraitPrefix + KnownResourceTraits.Slice, new[] { "backend", "frontend" }),
+                new(KnownProperties.Resource.SliceInheritedFrom, "server")
+            ],
+            GetSliceProperties(database.Resource));
+        Assert.Equal(
+            [
+                new(KnownProperties.Resource.TraitPrefix + KnownResourceTraits.Slice, new[] { "backend" }),
+                new(KnownProperties.Resource.SliceExplicitStart, true),
+                new(KnownProperties.Resource.SliceExclusion, "not-in-selected-slices")
+            ],
+            GetSliceProperties(manual.Resource));
+        Assert.Equal(
+            [new(KnownProperties.Resource.SliceExclusion, "excluded-from-slices")],
+            GetSliceProperties(helper.Resource));
+
+        static List<KeyValuePair<string, object?>> GetSliceProperties(IResource resource) =>
+            SliceSnapshotProperties.AddSliceProperties(resource, ResourceTraitSnapshotProperties.AddTraitProperties(resource, []))
+                .Select(property => new KeyValuePair<string, object?>(property.Name, property.Value))
+                .ToList();
     }
 
     [Fact]

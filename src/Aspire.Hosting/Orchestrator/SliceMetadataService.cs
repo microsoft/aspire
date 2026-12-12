@@ -49,15 +49,31 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
             .ToArray();
         foreach (var resource in model.Resources)
         {
-            var oldTraits = resource.Annotations.OfType<TraitAnnotation>()
-                .Where(trait => trait.Name == KnownResourceTraits.Slice).ToArray();
-            foreach (var trait in oldTraits)
+            // FinalizeModel can run again for the same model, so replace earlier snapshot annotations.
+            var oldAnnotations = resource.Annotations
+                .Where(annotation => annotation is SliceSnapshotAnnotation or TraitAnnotation { Name: KnownResourceTraits.Slice })
+                .ToArray();
+            foreach (var annotation in oldAnnotations)
             {
-                resource.Annotations.Remove(trait);
+                resource.Annotations.Remove(annotation);
             }
-            foreach (var slice in _selection[resource].Slices)
+
+            var selection = _selection[resource];
+            // Trait values are slice names, which are unique and match the selected slice names.
+            foreach (var slice in selection.Slices)
             {
-                resource.Annotations.Add(new TraitAnnotation(KnownResourceTraits.Slice, slice.Id));
+                resource.Annotations.Add(new TraitAnnotation(KnownResourceTraits.Slice, slice.Name));
+            }
+
+            var exclusion = selection.ExclusionReason switch
+            {
+                SliceExclusionReason.NotInSelectedSlice => SliceSnapshotAnnotation.NotInSelectedSlices,
+                SliceExclusionReason.ExemptFromSelection => SliceSnapshotAnnotation.ExcludedFromSlices,
+                _ => null
+            };
+            if (selection.InheritedFrom is not null || selection.ExplicitStart || exclusion is not null)
+            {
+                resource.Annotations.Add(new SliceSnapshotAnnotation(selection.InheritedFrom, selection.ExplicitStart, exclusion));
             }
         }
 

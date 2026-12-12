@@ -82,22 +82,13 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
         }
 
         var slices = new SliceInformation();
-        if (metadata.SelectedSlice is not null)
-        {
-            slices.SelectedSlice = metadata.SelectedSlice;
-        }
-        if (metadata.SelectedTag is not null)
-        {
-            slices.SelectedTag = metadata.SelectedTag;
-        }
-        slices.Slices.AddRange(metadata.Slices);
+        slices.SelectedSlices.AddRange(metadata.SelectedSlices);
         foreach (var metadataItem in metadata.SliceMetadata ?? [])
         {
             var item = new SliceMetadata
             {
                 Name = metadataItem.Name,
-                Id = metadataItem.Id,
-                Tags = { metadataItem.Tags }
+                Id = metadataItem.Id
             };
             if (metadataItem.DisplayName is not null)
             {
@@ -108,21 +99,6 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
                 item.Description = metadataItem.Description;
             }
             slices.SliceMetadata.Add(item);
-        }
-        foreach (var resource in metadata.Resources)
-        {
-            var item = new SliceResourceInfo
-            {
-                Name = resource.Name,
-                ExplicitStart = resource.ExplicitStart,
-                ExclusionReason = (SliceExclusionReason)resource.ExclusionReason
-            };
-            if (resource.InheritedFrom is not null)
-            {
-                item.InheritedFrom = resource.InheritedFrom;
-            }
-            item.Slices.AddRange(resource.Slices);
-            slices.Resources.Add(item);
         }
 
         response.Slices = slices;
