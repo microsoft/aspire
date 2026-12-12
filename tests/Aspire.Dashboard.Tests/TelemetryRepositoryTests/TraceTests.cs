@@ -3266,6 +3266,286 @@ public abstract class TraceTests : TelemetryRepositoryTestBase
     }
 
     [Fact]
+    public async Task GetResourceFlow_SummarizesCallsBetweenResources()
+    {
+        using var repositoryContext = await CreateRepositoryAsync();
+        var writer = repositoryContext.Repository.AsWriter();
+
+        // Succeeds. The call lasts until the response arrived, which is longer than the api's own span.
+        await writer.AddTracesAsync(new AddContext(), CreateFlowCall("1", s_testTime.AddMinutes(1), TimeSpan.FromMilliseconds(80), calleeDuration: TimeSpan.FromMilliseconds(60)));
+        // Fails.
+        await writer.AddTracesAsync(new AddContext(), CreateFlowCall("2", s_testTime.AddMinutes(2), TimeSpan.FromMilliseconds(500), status: new Status { Code = Status.Types.StatusCode.Error }));
+        await writer.AddTracesAsync(new AddContext(), CreateFlowCall("3", s_testTime.AddMinutes(3), TimeSpan.FromMilliseconds(200)));
+        // The window doesn't include this one.
+        await writer.AddTracesAsync(new AddContext(), CreateFlowCall("4", s_testTime.AddMinutes(30), TimeSpan.FromMilliseconds(1000)));
+        // Calls the other way round are a different edge.
+        await writer.AddTracesAsync(new AddContext(), CreateFlowCall("5", s_testTime.AddMinutes(4), TimeSpan.FromMilliseconds(10), caller: "api", callee: "frontend"));
+
+        var result = await repositoryContext.Repository.GetResourceFlowAsync(new GetResourceFlowRequest
+        {
+            StartTime = s_testTime,
+            EndTime = s_testTime.AddMinutes(10),
+            MaxCallCount = 100
+        }, CancellationToken.None);
+
+        Assert.False(result.IsTruncated);
+        Assert.Collection(result.Edges,
+            edge =>
+            {
+                Assert.Equal("frontend", edge.Source.ResourceName);
+                Assert.Equal("api", edge.Target.ResourceName);
+                Assert.Equal(3, edge.CallCount);
+                Assert.Equal(1, edge.ErrorCount);
+                Assert.False(edge.IsAsync);
+                Assert.Equal(TimeSpan.FromMilliseconds(260), edge.AverageDuration);
+                Assert.Equal(TimeSpan.FromMilliseconds(200), edge.MedianDuration);
+                Assert.Equal(TimeSpan.FromMilliseconds(500), edge.P95Duration);
+                Assert.Equal(TimeSpan.FromMilliseconds(500), edge.MaxDuration);
+                // A call starts when the callee's span does.
+                Assert.Equal(s_testTime.AddMinutes(3).AddMilliseconds(1), edge.LastCallTime);
+                AssertId("3", edge.LatestTraceId);
+                AssertId("2", edge.LatestFailedTraceId!);
+            },
+            edge =>
+            {
+                Assert.Equal("api", edge.Source.ResourceName);
+                Assert.Equal("frontend", edge.Target.ResourceName);
+                Assert.Equal(1, edge.CallCount);
+                Assert.Null(edge.LatestFailedTraceId);
+            });
+    }
+
+    [Fact]
+    public async Task GetResourceFlow_SpansInOneResource_AreNotCalls()
+    {
+        using var repositoryContext = await CreateRepositoryAsync();
+
+        await repositoryContext.Repository.AsWriter().AddTracesAsync(new AddContext(), new RepeatedField<ResourceSpans>
+        {
+            new ResourceSpans
+            {
+                Resource = CreateResource(name: "api"),
+                ScopeSpans =
+                {
+                    new ScopeSpans
+                    {
+                        Scope = CreateScope(),
+                        Spans =
+                        {
+                            CreateSpan(traceId: "1", spanId: "1-1", startTime: s_testTime.AddMinutes(1), endTime: s_testTime.AddMinutes(2), kind: Span.Types.SpanKind.Server),
+                            CreateSpan(traceId: "1", spanId: "1-2", startTime: s_testTime.AddMinutes(1), endTime: s_testTime.AddMinutes(2), parentSpanId: "1-1", kind: Span.Types.SpanKind.Client),
+                            CreateSpan(traceId: "1", spanId: "1-3", startTime: s_testTime.AddMinutes(1), endTime: s_testTime.AddMinutes(2), parentSpanId: "1-2", kind: Span.Types.SpanKind.Server)
+                        }
+                    }
+                }
+            }
+        });
+
+        var result = await repositoryContext.Repository.GetResourceFlowAsync(new GetResourceFlowRequest
+        {
+            StartTime = s_testTime,
+            EndTime = s_testTime.AddMinutes(10),
+            MaxCallCount = 100
+        }, CancellationToken.None);
+
+        Assert.Empty(result.Edges);
+        Assert.False(result.IsTruncated);
+    }
+
+    [Fact]
+    public async Task GetResourceFlow_UninstrumentedPeer_IsTheTarget()
+    {
+        using var repositoryContext = await CreateRepositoryAsync(outgoingPeerResolvers: [new TestOutgoingPeerResolver()]);
+        var writer = repositoryContext.Repository.AsWriter();
+
+        // The peer is recorded on spans that have no children, so these two calls end at the peer.
+        await writer.AddTracesAsync(new AddContext(), CreatePeerCall("1", s_testTime.AddMinutes(1), TimeSpan.FromMilliseconds(30)));
+        await writer.AddTracesAsync(new AddContext(), CreatePeerCall("2", s_testTime.AddMinutes(2), TimeSpan.FromMilliseconds(70), new Status { Code = Status.Types.StatusCode.Error }));
+        // A call the peer's name could also describe, but whose span has a child in another resource, is that hop only.
+        await writer.AddTracesAsync(new AddContext(), CreateFlowCall("3", s_testTime.AddMinutes(3), TimeSpan.FromMilliseconds(40), caller: "api", callee: "worker",
+            callerAttributes: [KeyValuePair.Create(OtlpSpan.PeerServiceAttributeKey, "worker-service")]));
+
+        var result = await repositoryContext.Repository.GetResourceFlowAsync(new GetResourceFlowRequest
+        {
+            StartTime = s_testTime,
+            EndTime = s_testTime.AddMinutes(10),
+            MaxCallCount = 100
+        }, CancellationToken.None);
+
+        Assert.Collection(result.Edges,
+            edge =>
+            {
+                Assert.Equal("api", edge.Source.ResourceName);
+                Assert.Equal("TestPeer", edge.Target.ResourceName);
+                Assert.True(edge.Target.UninstrumentedPeer);
+                Assert.Equal(2, edge.CallCount);
+                Assert.Equal(1, edge.ErrorCount);
+                Assert.Equal(TimeSpan.FromMilliseconds(70), edge.MaxDuration);
+                AssertId("2", edge.LatestTraceId);
+                AssertId("2", edge.LatestFailedTraceId!);
+            },
+            edge =>
+            {
+                Assert.Equal("api", edge.Source.ResourceName);
+                Assert.Equal("worker", edge.Target.ResourceName);
+                Assert.Equal(1, edge.CallCount);
+            });
+    }
+
+    [Fact]
+    public async Task GetResourceFlow_Messages_AreAsyncAndUseTheReceiversDuration()
+    {
+        using var repositoryContext = await CreateRepositoryAsync();
+
+        await repositoryContext.Repository.AsWriter().AddTracesAsync(new AddContext(), new RepeatedField<ResourceSpans>
+        {
+            new ResourceSpans
+            {
+                Resource = CreateResource(name: "orders"),
+                ScopeSpans =
+                {
+                    new ScopeSpans
+                    {
+                        Scope = CreateScope(),
+                        Spans =
+                        {
+                            // The producer is done as soon as the message is sent.
+                            CreateSpan(traceId: "1", spanId: "1-1", startTime: s_testTime.AddMinutes(1), endTime: s_testTime.AddMinutes(1).AddMilliseconds(5), kind: Span.Types.SpanKind.Producer)
+                        }
+                    }
+                }
+            },
+            new ResourceSpans
+            {
+                Resource = CreateResource(name: "worker"),
+                ScopeSpans =
+                {
+                    new ScopeSpans
+                    {
+                        Scope = CreateScope(),
+                        Spans =
+                        {
+                            CreateSpan(traceId: "1", spanId: "1-2", startTime: s_testTime.AddMinutes(1).AddSeconds(2), endTime: s_testTime.AddMinutes(1).AddSeconds(2).AddMilliseconds(300), parentSpanId: "1-1", kind: Span.Types.SpanKind.Consumer,
+                                status: new Status { Code = Status.Types.StatusCode.Error })
+                        }
+                    }
+                }
+            }
+        });
+
+        var result = await repositoryContext.Repository.GetResourceFlowAsync(new GetResourceFlowRequest
+        {
+            StartTime = s_testTime,
+            EndTime = s_testTime.AddMinutes(10),
+            MaxCallCount = 100
+        }, CancellationToken.None);
+
+        var edge = Assert.Single(result.Edges);
+        Assert.Equal("orders", edge.Source.ResourceName);
+        Assert.Equal("worker", edge.Target.ResourceName);
+        Assert.True(edge.IsAsync);
+        Assert.Equal(TimeSpan.FromMilliseconds(300), edge.MedianDuration);
+        Assert.Equal(1, edge.ErrorCount);
+    }
+
+    [Fact]
+    public async Task GetResourceFlow_TooManyCalls_KeepsTheNewestCalls()
+    {
+        using var repositoryContext = await CreateRepositoryAsync();
+        var writer = repositoryContext.Repository.AsWriter();
+        await writer.AddTracesAsync(new AddContext(), CreateFlowCall("1", s_testTime.AddMinutes(1), TimeSpan.FromMilliseconds(10)));
+        await writer.AddTracesAsync(new AddContext(), CreateFlowCall("2", s_testTime.AddMinutes(2), TimeSpan.FromMilliseconds(20)));
+        await writer.AddTracesAsync(new AddContext(), CreateFlowCall("3", s_testTime.AddMinutes(3), TimeSpan.FromMilliseconds(30)));
+
+        var capped = await repositoryContext.Repository.GetResourceFlowAsync(new GetResourceFlowRequest
+        {
+            StartTime = s_testTime,
+            EndTime = s_testTime.AddMinutes(10),
+            MaxCallCount = 2
+        }, CancellationToken.None);
+
+        Assert.True(capped.IsTruncated);
+        var edge = Assert.Single(capped.Edges);
+        Assert.Equal(2, edge.CallCount);
+        Assert.Equal(TimeSpan.FromMilliseconds(30), edge.MaxDuration);
+        Assert.Equal(TimeSpan.FromMilliseconds(20), edge.MedianDuration);
+
+        var exact = await repositoryContext.Repository.GetResourceFlowAsync(new GetResourceFlowRequest
+        {
+            StartTime = s_testTime,
+            EndTime = s_testTime.AddMinutes(10),
+            MaxCallCount = 3
+        }, CancellationToken.None);
+
+        Assert.False(exact.IsTruncated);
+        Assert.Equal(3, Assert.Single(exact.Edges).CallCount);
+    }
+
+    // A client span in the caller and the server span it started in the callee. The client span lasts until the response arrives,
+    // and both spans have the status when the call fails.
+    private static RepeatedField<ResourceSpans> CreateFlowCall(string traceId, DateTime startTime, TimeSpan callDuration, string caller = "frontend", string callee = "api",
+        TimeSpan? calleeDuration = null, Status? status = null, IEnumerable<KeyValuePair<string, string>>? callerAttributes = null)
+    {
+        return new RepeatedField<ResourceSpans>
+        {
+            new ResourceSpans
+            {
+                Resource = CreateResource(name: caller),
+                ScopeSpans =
+                {
+                    new ScopeSpans
+                    {
+                        Scope = CreateScope(),
+                        Spans =
+                        {
+                            CreateSpan(traceId, $"{traceId}-1", startTime, startTime.Add(callDuration), kind: Span.Types.SpanKind.Client, attributes: callerAttributes, status: status)
+                        }
+                    }
+                }
+            },
+            new ResourceSpans
+            {
+                Resource = CreateResource(name: callee),
+                ScopeSpans =
+                {
+                    new ScopeSpans
+                    {
+                        Scope = CreateScope(),
+                        Spans =
+                        {
+                            CreateSpan(traceId, $"{traceId}-2", startTime.AddMilliseconds(1), startTime.AddMilliseconds(1).Add(calleeDuration ?? callDuration), parentSpanId: $"{traceId}-1", kind: Span.Types.SpanKind.Server, status: status)
+                        }
+                    }
+                }
+            }
+        };
+    }
+
+    // A client span in the api to a resource that doesn't send telemetry.
+    private static RepeatedField<ResourceSpans> CreatePeerCall(string traceId, DateTime startTime, TimeSpan duration, Status? status = null)
+    {
+        return new RepeatedField<ResourceSpans>
+        {
+            new ResourceSpans
+            {
+                Resource = CreateResource(name: "api"),
+                ScopeSpans =
+                {
+                    new ScopeSpans
+                    {
+                        Scope = CreateScope(),
+                        Spans =
+                        {
+                            CreateSpan(traceId, $"{traceId}-1", startTime, startTime.Add(duration), kind: Span.Types.SpanKind.Client, status: status,
+                                attributes: [KeyValuePair.Create(OtlpSpan.PeerServiceAttributeKey, "database")])
+                        }
+                    }
+                }
+            }
+        };
+    }
+
+    [Fact]
     public async Task GetSpans_FilterByTraceId_ReturnsMatchingSpans()
     {
         // Arrange

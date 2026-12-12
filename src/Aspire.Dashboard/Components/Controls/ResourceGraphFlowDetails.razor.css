@@ -1,0 +1,105 @@
+.graph-flow-details {
+    box-sizing: border-box;
+    width: 320px;
+    max-width: calc(100% - 48px);
+    max-height: calc(100% - 96px);
+    overflow: auto;
+    padding: 14px 16px 12px;
+    border: 1px solid var(--colorNeutralStroke3);
+    border-radius: var(--aspire-radius-large);
+    background: var(--aspire-control-background);
+    box-shadow: var(--shadow16);
+    color: var(--colorNeutralForeground1);
+}
+
+.graph-flow-details-header {
+    display: flex;
+    align-items: center;
+    gap: var(--aspire-space-2);
+}
+
+.graph-flow-details-title {
+    display: flex;
+    flex: 1 1 auto;
+    /* Two long names wrap instead of both being cut short. */
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--aspire-space-1) var(--aspire-space-2);
+    min-width: 0;
+    margin: 0;
+    font-size: var(--aspire-font-size-body);
+    font-weight: var(--aspire-font-weight-semibold);
+}
+
+.graph-flow-details-name {
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.graph-flow-details-title ::deep svg {
+    flex: none;
+    color: var(--colorNeutralForeground3);
+}
+
+.graph-flow-details-close {
+    flex: none;
+}
+
+.graph-flow-details-summary {
+    display: flex;
+    align-items: center;
+    gap: var(--aspire-space-2);
+    margin-top: var(--aspire-space-2);
+    color: var(--colorNeutralForeground2);
+    font-size: var(--aspire-font-size-secondary);
+}
+
+.graph-flow-details-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px var(--aspire-space-4);
+    margin: var(--aspire-space-3) 0;
+}
+
+.graph-flow-details-stats div {
+    min-width: 0;
+}
+
+.graph-flow-details-stats dt {
+    color: var(--colorNeutralForeground3);
+    font-size: var(--aspire-font-size-caption);
+}
+
+.graph-flow-details-stats dd {
+    margin: 2px 0 0;
+    font-size: var(--aspire-font-size-body);
+    font-weight: var(--aspire-font-weight-semibold);
+    font-variant-numeric: tabular-nums;
+}
+
+.graph-flow-details-hint {
+    margin-inline-start: var(--aspire-space-1);
+    color: var(--colorNeutralForeground3);
+    font-size: var(--aspire-font-size-caption);
+    font-weight: normal;
+}
+
+.graph-flow-details-failed {
+    color: var(--error);
+}
+
+.graph-flow-details-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--aspire-space-1) var(--aspire-space-4);
+    padding-top: 10px;
+    border-top: 1px solid var(--colorNeutralStroke3);
+    font-size: var(--aspire-font-size-secondary);
+}
+
+.graph-flow-details-links a {
+    color: var(--colorBrandForeground1);
+}

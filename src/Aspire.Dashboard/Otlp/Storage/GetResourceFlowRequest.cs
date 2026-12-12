@@ -1,0 +1,25 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+namespace Aspire.Dashboard.Otlp.Storage;
+
+/// <summary>
+/// Selects the calls between resources that traces recorded in a time window.
+/// </summary>
+public sealed class GetResourceFlowRequest
+{
+    /// <summary>
+    /// Gets the inclusive UTC start of the window.
+    /// </summary>
+    public required DateTime StartTime { get; init; }
+
+    /// <summary>
+    /// Gets the exclusive UTC end of the window.
+    /// </summary>
+    public required DateTime EndTime { get; init; }
+
+    /// <summary>
+    /// Gets the most calls summarized. The newest calls are kept when the window has more.
+    /// </summary>
+    public required int MaxCallCount { get; init; }
+}

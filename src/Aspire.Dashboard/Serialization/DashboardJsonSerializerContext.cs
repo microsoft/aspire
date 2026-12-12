@@ -50,6 +50,7 @@ namespace Aspire.Dashboard.Serialization;
 [JsonSerializable(typeof(PlotlyTrace))]
 [JsonSerializable(typeof(PlotlyUserLocale))]
 [JsonSerializable(typeof(GraphIconsDto))]
+[JsonSerializable(typeof(GraphFlowDto))]
 [JsonSerializable(typeof(List<ResourceDto>))]
 [JsonSerializable(typeof(DashboardRunStore.DashboardRunMetadata))]
 internal sealed partial class DashboardJsonSerializerContext : JsonSerializerContext

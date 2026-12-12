@@ -1,5 +1,16 @@
 import './d3.v7.min.js'
 import { attachResourceGraphGame } from './app-resourcegraph-game.js'
+import { computeLayeredLayout, assignRoutePorts, buildRoutePath, getRouteMidpoint } from './app-resourcegraph-layout.js'
+import {
+    flowLaneOffset,
+    flowPillHeight,
+    getDirectFlowLine,
+    getFlowDotWidth,
+    getFlowKey,
+    getFlowLineWidth,
+    getFlowPillWidth,
+    getFlowRouteId
+} from './app-resourcegraph-flow.js'
 
 let resourceGraph = null;
 const resourceNodeRadius = 53;
@@ -14,8 +25,23 @@ const tagBoundaryBasePadding = 24;
 const tagBoundaryPaddingPerLevel = 28;
 const tagGroupGap = 24;
 
-export function initializeResourcesGraph(resourcesInterop, graphIcons, enableTagSelection) {
-    resourceGraph = new ResourceGraph(resourcesInterop, graphIcons, enableTagSelection);
+const flowSeverities = ['ok', 'warning', 'error'];
+const flowArrowSize = 11;
+// The tallest arrow marker and the gap in front of it. The last stretch of a route is straight for the radius of the
+// resource it ends at plus this much, so that the arrow sits on the line.
+const arrowRoom = 20;
+
+const forceLayout = 'force';
+const hierarchicalLayout = 'hierarchical';
+const layoutTransitionDuration = 650;
+// A layered layout is wider than a force-directed one, so it can be shrunk further before it stops being readable.
+const minimumFitScale = 0.55;
+const minimumHierarchicalFitScale = 0.45;
+
+// layout is the arrangement to start with: 'hierarchical' for layers that follow the references, anything else for the
+// force-directed arrangement.
+export function initializeResourcesGraph(resourcesInterop, graphIcons, enableTagSelection, layout) {
+    resourceGraph = new ResourceGraph(resourcesInterop, graphIcons, enableTagSelection, layout);
     resourceGraph.resize();
     // Pages that don't offer the Aspire Outage game (the previous dashboard experience) pass no game strings. Don't
     // attach it there: besides the Play button, it would also take the O key from the dashboard's global shortcuts.
@@ -42,6 +68,20 @@ export function updateResourcesGraph(resources) {
     }
 }
 
+export function setResourcesGraphLayout(layout) {
+    if (resourceGraph) {
+        resourceGraph.setLayout(layout);
+    }
+}
+
+// flow is the calls between the resources, summarized from traces: { edges, selectedSource, selectedTarget }. Without a
+// flow (null) the graph only shows how the resources reference each other.
+export function updateResourcesGraphFlow(flow) {
+    if (resourceGraph) {
+        resourceGraph.updateFlow(flow);
+    }
+}
+
 export function updateResourcesGraphSelected(resourceName) {
     if (resourceGraph) {
         resourceGraph.switchTo(resourceName);
@@ -55,10 +95,25 @@ export function updateResourcesGraphContextMenu(open) {
 }
 
 class ResourceGraph {
-    constructor(resourcesInterop, graphIcons, enableTagSelection) {
+    constructor(resourcesInterop, graphIcons, enableTagSelection, layout) {
         this.resources = [];
         this.resourcesInterop = resourcesInterop;
         this.enableTagSelection = enableTagSelection;
+        this.layoutMode = layout === hierarchicalLayout ? hierarchicalLayout : forceLayout;
+        // The points the hierarchical layout routes each link through, by link ID.
+        this.routes = new Map();
+        this.routeBounds = null;
+        this.layoutNeedsMeasurement = false;
+        this.layoutAnimation = null;
+        // The calls between the resources, and what is drawn for them.
+        this.flow = null;
+        this.flowEdges = [];
+        // The pairs of resources that have had calls since the flow was shown. The layered layout makes room for these
+        // as well as for the links, and keeps making room when the calls stop, so that it doesn't rearrange itself every
+        // time a quiet edge wakes up.
+        this.flowPairs = new Map();
+        this.flowedLinkKeys = new Set();
+        this.flowFocus = new Set();
 
         // Static icon (SVG path + tooltip) shared by every node's context-menu affordance (cog).
         this.menuIcon = graphIcons ? graphIcons.menu : null;
@@ -117,6 +172,12 @@ class ResourceGraph {
             event.subject.fx = event.subject.x;
             event.subject.fy = event.subject.y;
         }).on('drag', (event) => {
+            if (this.isHierarchical) {
+                // Nothing pushes the other resources away in a layered layout. The dragged resource just follows the pointer.
+                dragged = true;
+                this.moveNode(event.subject, event.x, event.y);
+                return;
+            }
             if (!dragActive) {
                 this.simulation.alphaTarget(0.1).restart();
                 dragActive = true;
@@ -126,7 +187,9 @@ class ResourceGraph {
             event.subject.fy = event.y;
         }).on('end', (event) => {
             if (dragged) {
-                this.simulation.alphaTarget(0);
+                if (!this.isHierarchical) {
+                    this.simulation.alphaTarget(0);
+                }
                 dragged = false;
             }
             event.subject.fx = null;
@@ -181,6 +244,10 @@ class ResourceGraph {
         this.createArrowMarker(defs, "arrow-normal", 10, resourceLinkMaskRadius, 0);
         this.createArrowMarker(defs, "arrow-highlight", highlightedArrowSize, resourceLinkMaskRadius, 1);
         this.createArrowMarker(defs, "arrow-highlight-expand", highlightedArrowSize, selectedResourceLinkMaskRadius, 1.8);
+        for (const severity of flowSeverities) {
+            this.createArrowMarker(defs, `arrow-flow-${severity}`, flowArrowSize, resourceLinkMaskRadius, 1);
+            this.createArrowMarker(defs, `arrow-flow-${severity}-expand`, flowArrowSize, selectedResourceLinkMaskRadius, 1.8);
+        }
 
         // Mask only links, including in the transparent gap just outside each node's border.
         this.linkMask = defs.append("mask")
@@ -228,14 +295,30 @@ class ResourceGraph {
         this.tagElementsG = this.baseGroup.append("g").attr("class", "resource-tag-groups").attr("pointer-events", "none");
         this.linkElementsG = this.baseGroup.append("g").attr("class", "links")
             .attr("mask", "url(#resource-links-mask)");
+        // The layered layout draws its links as routed curves rather than the straight lines of the force-directed layout.
+        this.routeElementsG = this.baseGroup.append("g").attr("class", "routes")
+            .attr("mask", "url(#resource-links-mask)");
+        // The calls paint over the links they follow. They are masked like the links, so they end at the resources.
+        this.flowEdgesG = this.baseGroup.append("g").attr("class", "flow-edges")
+            .attr("mask", "url(#resource-links-mask)");
         // Labels paint over links, but resource nodes still paint above both.
         this.tagControlsG = this.baseGroup.append("g").attr("class", "resource-tag-labels").attr("pointer-events", "none");
+        // The latency of a call is not masked, so it stays in view where a route runs behind a resource.
+        this.flowPillsG = this.baseGroup.append("g").attr("class", "flow-pills");
         this.nodeElementsG = this.baseGroup.append("g").attr("class", "nodes");
         // Selection updates can arrive before the first resource snapshot.
         this.linkElements = this.linkElementsG.selectAll(".resource-link");
+        this.routeElements = this.routeElementsG.selectAll(".resource-link");
+        this.flowEdgeElements = this.flowEdgesG.selectAll(".flow-edge");
+        this.flowPillElements = this.flowPillsG.selectAll(".flow-pill");
         this.nodeElements = this.nodeElementsG.selectAll(".resource-group");
 
+        this.applyLayoutModeVisuals();
         this.initializeButtons();
+    }
+
+    get isHierarchical() {
+        return this.layoutMode === hierarchicalLayout;
     }
 
     initializeButtons() {
@@ -248,12 +331,13 @@ class ResourceGraph {
         this.fitGraph(true);
     }
 
-    // Returns false when the graph couldn't be measured, e.g. because it is hidden behind another tab.
-    fitGraph(animate) {
-        const bounds = this.baseGroup.node()?.getBBox();
+    // Returns false when the graph couldn't be measured, e.g. because it is hidden behind another tab. A layout that is
+    // still being applied passes the bounds it is heading for, since the drawn graph isn't there yet.
+    fitGraph(animate, targetBounds = null, duration = 300) {
+        const bounds = targetBounds ?? this.baseGroup.node()?.getBBox();
         const viewport = this.getViewportSize();
         if (!bounds || !viewport || bounds.width <= 0 || bounds.height <= 0) {
-            const selection = animate ? this.svg.transition().duration(300) : this.svg;
+            const selection = animate ? this.svg.transition().duration(duration) : this.svg;
             selection.call(this.zoom.transform, d3.zoomIdentity);
             return false;
         }
@@ -264,14 +348,14 @@ class ResourceGraph {
         const fitScale = Math.min(availableWidth / bounds.width, availableHeight / bounds.height);
         // Avoid both extremes: don't enlarge a small graph, and don't reduce a large graph to an unreadable thumbnail.
         // Larger topologies can still be panned after reset.
-        const scale = Math.min(Math.max(fitScale, 0.55), 1);
+        const scale = Math.min(Math.max(fitScale, this.isHierarchical ? minimumHierarchicalFitScale : minimumFitScale), 1);
         const centerX = bounds.x + (bounds.width / 2);
         const centerY = bounds.y + (bounds.height / 2);
         const transform = d3.zoomIdentity
             .translate(-centerX * scale, -centerY * scale)
             .scale(scale);
 
-        const selection = animate ? this.svg.transition().duration(300) : this.svg;
+        const selection = animate ? this.svg.transition().duration(duration) : this.svg;
         selection.call(this.zoom.transform, transform);
         return true;
     }
@@ -333,6 +417,14 @@ class ResourceGraph {
             this.measureTagControls();
             this.measureNodeBounds();
             this.onTick();
+        }
+
+        if (this.isHierarchical && this.layoutNeedsMeasurement && this.nodes.length > 0) {
+            // The layers were arranged with estimated node sizes because the graph was hidden. Arrange them again with
+            // the measured sizes.
+            this.measureNodeBounds();
+            this.hasFitGraph = false;
+            this.applyHierarchicalLayout(false);
         }
 
         // Resources can arrive while the graph is hidden. Fit the new layout once it has a size.
@@ -1010,7 +1102,7 @@ class ResourceGraph {
         this.measureNodeBounds();
 
         if (hasStructureChanged) {
-            if (hasAddedNodes && !this.nodes.some(node => node.fx != null || node.fy != null)) {
+            if (!this.isHierarchical && hasAddedNodes && !this.nodes.some(node => node.fx != null || node.fy != null)) {
                 // Use D3's fresh starting positions instead of mixing the previous layout with newly placed nodes.
                 for (const node of this.nodes) {
                     node.x = node.y = NaN;
@@ -1023,15 +1115,24 @@ class ResourceGraph {
             this.simulation.stop().nodes(this.nodes).on('tick', this.onTick);
             this.linkForce.links(this.links);
 
-            // Set alpha (give energy) and simulate the graph before rendering.
-            // This prevents the graph from jumping around when loaded or changed.
-            this.simulation.alpha(1);
-            for (let i = 0; i < 300; i++) {
-                this.simulation.tick();
+            if (this.isHierarchical) {
+                this.applyHierarchicalLayout(true);
+            } else {
+                // Set alpha (give energy) and simulate the graph before rendering.
+                // This prevents the graph from jumping around when loaded or changed.
+                this.simulation.alpha(1);
+                for (let i = 0; i < 300; i++) {
+                    this.simulation.tick();
+                }
+                this.simulation.restart();
+                for (const node of this.nodes) {
+                    node.isPlaced = true;
+                }
             }
-            this.simulation.restart();
         }
 
+        // Resources that came or went change which calls can be drawn.
+        this.updateFlowElements();
         // Redraw measured outlines after a display update without advancing the simulation.
         this.onTick();
         if (hasStructureChanged && !this.hasFitGraph) {
@@ -1047,6 +1148,280 @@ class ResourceGraph {
             }
             return text;
         }
+    }
+
+    // Switches between the force-directed arrangement and the layered one, moving the resources from one to the other.
+    setLayout(layout) {
+        const mode = layout === hierarchicalLayout ? hierarchicalLayout : forceLayout;
+        if (mode === this.layoutMode) {
+            return;
+        }
+
+        this.cancelLayoutAnimation();
+        this.layoutMode = mode;
+        this.applyLayoutModeVisuals();
+        if (this.nodes.length === 0) {
+            // The resources aren't here yet. They are arranged the way the graph is set up when they arrive.
+            return;
+        }
+
+        if (this.isHierarchical) {
+            this.simulation.stop();
+            this.applyHierarchicalLayout(true, true);
+        } else {
+            this.applyForceLayout(true);
+        }
+    }
+
+    // Shows what belongs to the current layout and hides the rest.
+    applyLayoutModeVisuals() {
+        const hierarchical = this.isHierarchical;
+        this.svg.classed("resource-graph-hierarchical", hierarchical);
+        this.linkElementsG.attr("display", hierarchical ? "none" : null);
+        this.routeElementsG.attr("display", hierarchical ? null : "none");
+        // Layers spread the members of a tag over the whole graph, so their outlines would only cover other resources.
+        this.tagElementsG.attr("display", hierarchical ? "none" : null);
+        this.tagControlsG.attr("display", hierarchical ? "none" : null);
+        this.nodeBackgroundFills.attr("display", hierarchical ? "none" : null);
+    }
+
+    hasMeasuredBounds(node) {
+        return !!node.bounds && node.bounds.width > 0 && node.bounds.height > 0;
+    }
+
+    // The area a resource occupies around its center, label included, as the layered layout needs it.
+    getNodeFootprint(node) {
+        const measured = this.hasMeasuredBounds(node);
+        // A selected resource is drawn larger. Leave room for it in every resource so selecting one doesn't overlap another.
+        const padding = resourceNodeRadius * (selectedNodeScale - 1);
+        return {
+            id: node.id,
+            left: (measured ? -node.bounds.x : resourceNodeRadius) + padding,
+            right: (measured ? node.bounds.x + node.bounds.width : resourceNodeRadius) + padding,
+            top: (measured ? -node.bounds.y : resourceNodeRadius) + padding,
+            bottom: (measured ? node.bounds.y + node.bounds.height : resourceNodeRadius + 30) + padding
+        };
+    }
+
+    getLinkEndId(end) {
+        return typeof end === "object" ? end.id : end;
+    }
+
+    // The ends of a link are resource IDs until the force layout resolves them to nodes.
+    getLinkNode(end) {
+        if (typeof end === "object") {
+            return end;
+        }
+        if (this.nodeByIdSource !== this.nodes) {
+            this.nodeByIdSource = this.nodes;
+            this.nodeById = new Map(this.nodes.map(node => [node.id, node]));
+        }
+        return this.nodeById.get(end);
+    }
+
+    // Arranges the resources in layers that follow the references: resources that reference others on the left, the
+    // resources they depend on to the right.
+    applyHierarchicalLayout(animate, fit = false) {
+        this.cancelLayoutAnimation();
+
+        const edges = this.links.map(link => ({
+            id: link.id,
+            source: this.getLinkEndId(link.source),
+            target: this.getLinkEndId(link.target)
+        }));
+        // Resources that call each other without referencing each other are arranged like resources that do.
+        for (const { source, target } of this.flowPairs.values()) {
+            edges.push({ id: getFlowRouteId(source, target), source, target });
+        }
+        const layout = computeLayeredLayout(this.nodes.map(node => this.getNodeFootprint(node)), edges, { pairOffset: flowLaneOffset });
+        // Every edge gets its own course into and out of a resource.
+        const layoutRoutes = assignRoutePorts(layout.nodes, edges, layout.edges);
+        this.layoutNeedsMeasurement = this.nodes.some(node => !this.hasMeasuredBounds(node));
+
+        // Like the force-directed layout, center the graph on the origin.
+        const offsetX = (layout.bounds.minX + layout.bounds.maxX) / 2;
+        const offsetY = (layout.bounds.minY + layout.bounds.maxY) / 2;
+        const targets = new Map();
+        for (const node of this.nodes) {
+            const position = layout.nodes.get(node.id);
+            targets.set(node.id, { x: position.x - offsetX, y: position.y - offsetY });
+        }
+
+        this.routes = new Map();
+        let routeBounds = null;
+        for (const [id, route] of layoutRoutes) {
+            const points = route.points.map(point => ({ x: point.x - offsetX, y: point.y - offsetY }));
+            this.routes.set(id, { points, reversed: route.reversed });
+            for (const point of points) {
+                routeBounds = routeBounds ?? { minX: point.x, maxX: point.x, minY: point.y, maxY: point.y };
+                routeBounds.minX = Math.min(routeBounds.minX, point.x);
+                routeBounds.maxX = Math.max(routeBounds.maxX, point.x);
+                routeBounds.minY = Math.min(routeBounds.minY, point.y);
+                routeBounds.maxY = Math.max(routeBounds.maxY, point.y);
+            }
+        }
+        this.routeBounds = routeBounds;
+        for (const link of this.links) {
+            // The layout moves the ends of the links that meet at a resource apart. Remember how far, so that they stay
+            // apart when a dragged resource gives them a direct course.
+            const route = this.routes.get(link.id);
+            const source = targets.get(this.getLinkEndId(link.source));
+            const target = targets.get(this.getLinkEndId(link.target));
+            link.startOffset = route && source ? route.points[0].y - source.y : 0;
+            link.endOffset = route && target ? route.points[route.points.length - 1].y - target.y : 0;
+        }
+
+        // Resources that were already placed move from where they are. New ones appear in their place.
+        const hadLayout = this.nodes.some(node => node.isPlaced);
+        for (const node of this.nodes) {
+            const target = targets.get(node.id);
+            if (!node.isPlaced) {
+                node.x = target.x;
+                node.y = target.y;
+            }
+            node.layoutX = target.x;
+            node.layoutY = target.y;
+            node.isPlaced = true;
+        }
+
+        const shouldAnimate = animate && hadLayout;
+        if (fit || !this.hasFitGraph) {
+            this.hasFitGraph = this.fitGraph(shouldAnimate, {
+                x: layout.bounds.minX - offsetX,
+                y: layout.bounds.minY - offsetY,
+                width: layout.bounds.maxX - layout.bounds.minX,
+                height: layout.bounds.maxY - layout.bounds.minY
+            }, layoutTransitionDuration);
+        }
+        this.animateNodes(targets, shouldAnimate);
+    }
+
+    // Settles the force-directed layout from scratch, the way it is when first displayed, and moves the resources there.
+    applyForceLayout(animate) {
+        this.cancelLayoutAnimation();
+
+        const starts = new Map(this.nodes.map(node => [node.id, { x: node.x, y: node.y }]));
+        for (const node of this.nodes) {
+            node.x = node.y = NaN;
+            node.vx = node.vy = 0;
+            node.fx = node.fy = null;
+        }
+        this.simulation.stop().nodes(this.nodes).on('tick', this.onTick);
+        this.linkForce.links(this.links);
+        this.simulation.alpha(1);
+        for (let i = 0; i < 300; i++) {
+            this.simulation.tick();
+        }
+        const targets = new Map(this.nodes.map(node => [node.id, { x: node.x, y: node.y }]));
+        for (const node of this.nodes) {
+            const start = starts.get(node.id);
+            node.x = start.x;
+            node.y = start.y;
+        }
+
+        this.animateNodes(targets, animate, () => {
+            this.simulation.restart();
+            this.hasFitGraph = this.fitGraph(true);
+        });
+    }
+
+    // Moves the resources to their targets. Edges follow in the force-directed layout. The routes of the layered layout
+    // are only valid between resources that are in place, so they wait for the move to finish.
+    animateNodes(targets, animate, completed) {
+        const moves = this.nodes.map(node => {
+            const target = targets.get(node.id);
+            return { node, fromX: node.x, fromY: node.y, toX: target.x, toY: target.y };
+        });
+        const canAnimate = animate && !prefersReducedMotion() && typeof requestAnimationFrame === "function" &&
+            moves.some(move => Number.isFinite(move.fromX) && Number.isFinite(move.fromY) &&
+                (move.fromX !== move.toX || move.fromY !== move.toY));
+
+        const finish = () => {
+            for (const move of moves) {
+                move.node.x = move.toX;
+                move.node.y = move.toY;
+            }
+            this.layoutAnimation = null;
+            this.setRoutesMoving(false);
+            this.onTick();
+            completed?.();
+        };
+
+        if (!canAnimate) {
+            finish();
+            return;
+        }
+
+        this.setRoutesMoving(true);
+        const startTime = performance.now();
+        const step = timestamp => {
+            const progress = Math.min(1, (timestamp - startTime) / layoutTransitionDuration);
+            if (progress >= 1) {
+                finish();
+                return;
+            }
+
+            const eased = easeInOut(progress);
+            for (const move of moves) {
+                // Resources that had no position yet appear at their target.
+                move.node.x = Number.isFinite(move.fromX) ? move.fromX + (move.toX - move.fromX) * eased : move.toX;
+                move.node.y = Number.isFinite(move.fromY) ? move.fromY + (move.toY - move.fromY) * eased : move.toY;
+            }
+            this.onTick();
+            this.layoutAnimation = requestAnimationFrame(step);
+        };
+        this.layoutAnimation = requestAnimationFrame(step);
+    }
+
+    cancelLayoutAnimation() {
+        if (this.layoutAnimation !== null) {
+            cancelAnimationFrame(this.layoutAnimation);
+            this.layoutAnimation = null;
+            this.setRoutesMoving(false);
+        }
+    }
+
+    // Everything that follows the routes of the layered layout waits for the resources to be in place.
+    setRoutesMoving(moving) {
+        for (const layer of [this.routeElementsG, this.flowEdgesG, this.flowPillsG]) {
+            layer.classed("routes-moving", moving);
+        }
+    }
+
+    moveNode(node, x, y) {
+        node.x = x;
+        node.y = y;
+        this.onTick();
+    }
+
+    isNodeDisplaced(node) {
+        return node.x !== node.layoutX || node.y !== node.layoutY;
+    }
+
+    getRoutePath(link) {
+        const source = this.getLinkNode(link.source);
+        const target = this.getLinkNode(link.target);
+        const route = this.routes.get(link.id);
+        const arrival = this.getRouteArrival(target);
+        if (route && !this.isNodeDisplaced(source) && !this.isNodeDisplaced(target)) {
+            return buildRoutePath(route.points, arrival);
+        }
+
+        // A resource that was dragged away from the layout has no route to follow. Link it directly.
+        return buildRoutePath([
+            { x: source.x, y: source.y + (link.startOffset ?? 0) },
+            { x: target.x, y: target.y + (link.endOffset ?? 0) }
+        ], arrival);
+    }
+
+    // How a route ends at a resource. The arrow markers are placed relative to the radius that the resource covers.
+    getRouteArrival(node) {
+        const radius = this.getLinkMaskRadius(node);
+        return { center: node, radius, run: radius + arrowRoom };
+    }
+
+    updateRoutes() {
+        this.routeElements.attr("d", link => this.getRoutePath(link));
     }
 
     measureNodeBounds() {
@@ -1078,11 +1453,208 @@ class ResourceGraph {
         newLinks.transition().attr("opacity", 1);
 
         this.linkElements = newLinks.merge(linkElements);
+
+        const routeElements = this.routeElementsG.selectAll("path").data(this.links, link => link.id);
+        routeElements.exit().remove();
+        const newRoutes = routeElements.enter().append("path")
+            .attr("class", "resource-link");
+        this.routeElements = newRoutes.merge(routeElements);
     }
 
+    // Shows the calls between the resources, or stops showing them when there is no flow.
+    updateFlow(flow) {
+        this.flow = flow ?? null;
+
+        let layoutChanged = false;
+        if (this.flow) {
+            for (const edge of this.flow.edges ?? []) {
+                const key = getFlowKey(edge.source, edge.target);
+                if (edge.source === edge.target || this.flowPairs.has(key)) {
+                    continue;
+                }
+                this.flowPairs.set(key, { source: edge.source, target: edge.target });
+                // Calls between resources that aren't in the graph (yet) don't change how it is arranged.
+                if (this.getLinkNode(edge.source) && this.getLinkNode(edge.target)) {
+                    layoutChanged = true;
+                }
+            }
+        } else if (this.flowPairs.size > 0) {
+            this.flowPairs.clear();
+            layoutChanged = true;
+        }
+
+        this.updateFlowElements();
+        if (layoutChanged && this.isHierarchical && this.nodes.length > 0) {
+            // Make room for the calls, or take it back.
+            this.applyHierarchicalLayout(true);
+        }
+        this.onTick();
+    }
+
+    // The calls whose resources are both in the graph, with what it takes to draw them.
+    getVisibleFlowEdges() {
+        const edges = this.flow?.edges ?? [];
+        const keys = new Set(edges.map(edge => getFlowKey(edge.source, edge.target)));
+        const visible = [];
+        for (const edge of edges) {
+            if (edge.source === edge.target || !this.getLinkNode(edge.source) || !this.getLinkNode(edge.target)) {
+                continue;
+            }
+            visible.push({
+                ...edge,
+                key: getFlowKey(edge.source, edge.target),
+                hasOpposite: keys.has(getFlowKey(edge.target, edge.source))
+            });
+        }
+        return visible;
+    }
+
+    // Creates and removes what is drawn for the calls to match the flow. Where it goes is up to updateFlowGeometry.
+    updateFlowElements() {
+        const edges = this.getVisibleFlowEdges();
+        this.flowEdges = edges;
+        this.flowedLinkKeys = new Set(edges.map(edge => edge.key));
+
+        const edgeElements = this.flowEdgesG.selectAll(".flow-edge").data(edges, edge => edge.key);
+        edgeElements.exit().remove();
+        const newEdges = edgeElements.enter().append("g").attr("class", "flow-edge");
+        newEdges.append("path").attr("class", "flow-edge-line");
+        // Traffic that is moving right now is shown by dots that run along the line.
+        newEdges.append("path").attr("class", "flow-edge-dots");
+        // A thin line is hard to point at. This one is wider and invisible.
+        newEdges.append("path").attr("class", "flow-edge-hit")
+            .on("click", this.selectFlowEdge);
+        this.flowEdgeElements = newEdges.merge(edgeElements);
+        this.flowEdgeElements.select(".flow-edge-line").attr("stroke-width", edge => getFlowLineWidth(edge.callsPerMinute));
+        this.flowEdgeElements.select(".flow-edge-dots").attr("stroke-width", edge => getFlowDotWidth(edge.callsPerMinute));
+        this.flowEdgeElements.select(".flow-edge-hit").attr("data-tooltip", edge => edge.tooltip);
+
+        const pillElements = this.flowPillsG.selectAll(".flow-pill").data(edges, edge => edge.key);
+        pillElements.exit().remove();
+        const newPills = pillElements.enter().append("g")
+            .attr("class", "flow-pill")
+            .attr("role", "button")
+            .attr("tabindex", 0)
+            .on("click", this.selectFlowEdge)
+            .on("keydown", this.selectFlowEdgeWithKeyboard);
+        newPills.append("rect")
+            .attr("y", -flowPillHeight / 2)
+            .attr("height", flowPillHeight)
+            .attr("rx", flowPillHeight / 2);
+        newPills.append("text").attr("dy", "0.32em");
+        this.flowPillElements = newPills.merge(pillElements);
+        this.flowPillElements
+            .attr("data-tooltip", edge => edge.tooltip)
+            .attr("aria-label", edge => edge.tooltip.split("\n").join(". "));
+        this.flowPillElements.select("rect")
+            .attr("x", edge => -getFlowPillWidth(edge.label) / 2)
+            .attr("width", edge => getFlowPillWidth(edge.label));
+        this.flowPillElements.select("text").text(edge => edge.label);
+
+        this.updateFlowStates();
+        this.applyFlowedLinks();
+    }
+
+    // The classes that tell the calls apart: how healthy they are, whether they are moving and what is in focus.
+    updateFlowStates() {
+        const selectedKey = this.flow?.selectedSource != null && this.flow?.selectedTarget != null
+            ? getFlowKey(this.flow.selectedSource, this.flow.selectedTarget)
+            : null;
+        const getClass = (edge, prefix) => {
+            const classNames = [prefix, `${prefix}-${edge.severity}`];
+            if (edge.isAsync) {
+                classNames.push(`${prefix}-async`);
+            }
+            if (edge.isActive) {
+                classNames.push(`${prefix}-active`);
+            }
+            if (edge.key === selectedKey) {
+                classNames.push(`${prefix}-selected`);
+            }
+            if (this.flowFocus.size > 0 && !this.flowFocus.has(edge.source) && !this.flowFocus.has(edge.target)) {
+                classNames.push(`${prefix}-dim`);
+            }
+            // The arrow has to stop short of a resource that is drawn larger because it is selected.
+            if (prefix === "flow-edge" && this.nodeEquals(this.getLinkNode(edge.target), this.selectedNode)) {
+                classNames.push(`${prefix}-expand`);
+            }
+            return classNames.join(" ");
+        };
+        this.flowEdgeElements.attr("class", edge => getClass(edge, "flow-edge"));
+        this.flowPillElements.attr("class", edge => getClass(edge, "flow-pill"));
+    }
+
+    // A link that has calls is drawn as the calls instead.
+    applyFlowedLinks() {
+        const isFlowed = link => this.flowedLinkKeys.has(getFlowKey(this.getLinkEndId(link.source), this.getLinkEndId(link.target)));
+        this.linkElements.classed("resource-link-flowed", isFlowed);
+        this.routeElements.classed("resource-link-flowed", isFlowed);
+    }
+
+    // How far a resource covers the links that end at it.
+    getLinkMaskRadius(node) {
+        return this.nodeEquals(node, this.selectedNode) ? selectedResourceLinkMaskRadius : resourceLinkMaskRadius;
+    }
+
+    // Where a call is drawn: along the route of the layered layout when there is one, between the resources otherwise.
+    getFlowGeometry(edge) {
+        const source = this.getLinkNode(edge.source);
+        const target = this.getLinkNode(edge.target);
+        const route = this.isHierarchical ? this.routes.get(getFlowRouteId(edge.source, edge.target)) : null;
+        if (route && !this.isNodeDisplaced(source) && !this.isNodeDisplaced(target)) {
+            const arrival = this.getRouteArrival(target);
+            return {
+                path: buildRoutePath(route.points, arrival),
+                // The layers are far enough apart to hold a label between them.
+                middle: getRouteMidpoint(route.points, arrival),
+                canLabel: true
+            };
+        }
+
+        return getDirectFlowLine(source, target, this.getLinkMaskRadius(source), this.getLinkMaskRadius(target),
+            edge.hasOpposite ? flowLaneOffset : 0, getFlowPillWidth(edge.label));
+    }
+
+    updateFlowGeometry() {
+        if (this.flowEdges.length === 0) {
+            return;
+        }
+
+        for (const edge of this.flowEdges) {
+            edge.geometry = this.getFlowGeometry(edge);
+        }
+        for (const selector of [".flow-edge-line", ".flow-edge-dots", ".flow-edge-hit"]) {
+            this.flowEdgeElements.select(selector).attr("d", edge => edge.geometry.path);
+        }
+        this.flowPillElements
+            .attr("transform", edge => `translate(${edge.geometry.middle.x},${edge.geometry.middle.y})`)
+            .attr("display", edge => edge.geometry.canLabel ? null : "none");
+    }
+
+    selectFlowEdge = (event, edge) => {
+        event.preventDefault();
+        event.stopPropagation();
+        // The server shows the details of the call. It clears the selection if the same call is clicked again.
+        return this.resourcesInterop.invokeMethodAsync('SelectFlowEdge', edge.source, edge.target);
+    };
+
+    selectFlowEdgeWithKeyboard = (event, edge) => {
+        if (event.repeat || (event.key !== "Enter" && event.key !== " ")) {
+            return;
+        }
+        return this.selectFlowEdge(event, edge);
+    };
+
     updateLinkMask() {
-        const [minX = 0, maxX = 0] = d3.extent(this.nodes, node => node.x);
-        const [minY = 0, maxY = 0] = d3.extent(this.nodes, node => node.y);
+        let [minX = 0, maxX = 0] = d3.extent(this.nodes, node => node.x);
+        let [minY = 0, maxY = 0] = d3.extent(this.nodes, node => node.y);
+        if (this.isHierarchical && this.routeBounds) {
+            // Routes bend around resources, so they can leave the area the resources themselves cover.
+            minX = Math.min(minX, this.routeBounds.minX);
+            maxX = Math.max(maxX, this.routeBounds.maxX);
+            minY = Math.min(minY, this.routeBounds.minY);
+            maxY = Math.max(maxY, this.routeBounds.maxY);
+        }
         const padding = selectedResourceLinkMaskRadius + 4;
         const x = minX - padding;
         const y = minY - padding;
@@ -1107,6 +1679,13 @@ class ResourceGraph {
 
     onTick = () => {
         this.updateLinkMask();
+        if (this.isHierarchical) {
+            // The tag outlines belong to the force-directed layout and are hidden in this one.
+            this.nodeElements.attr("transform", function (d) { return "translate(" + d.x + "," + d.y + ")"; });
+            this.updateRoutes();
+            this.updateFlowGeometry();
+            return;
+        }
         const outline = d3.line().curve(d3.curveCatmullRomClosed.alpha(0.5));
         this.tagElements?.attr("d", group => {
             const hull = this.getTagHull(group);
@@ -1127,6 +1706,7 @@ class ResourceGraph {
             .attr('y1', function (link) { return link.source.y })
             .attr('x2', function (link) { return link.target.x })
             .attr('y2', function (link) { return link.target.y });
+        this.updateFlowGeometry();
     }
 
     getNeighbors(node) {
@@ -1337,6 +1917,26 @@ class ResourceGraph {
         });
         var highlightedNodes = this.selectedNode ? [...mouseoverNodes, this.selectedNode] : mouseoverNodes;
         this.linkElements.attr('class', link => this.getLinkClass(highlightedNodes, this.selectedNode, link));
+        this.routeElements.attr('class', link => this.getLinkClass(highlightedNodes, this.selectedNode, link));
+        this.applyFlowedLinks();
+        // The calls of the resources that aren't in focus step back.
+        this.flowFocus = new Set(highlightedNodes.map(node => node.id));
+        this.updateFlowStates();
         this.updateLinkMask();
+        if (this.isHierarchical) {
+            // A selected resource covers more of the routes that end at it, and their arrows move with it.
+            this.updateRoutes();
+            this.updateFlowGeometry();
+        }
     };
 };
+
+function prefersReducedMotion() {
+    return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+}
+
+function easeInOut(progress) {
+    return progress < 0.5
+        ? 4 * progress * progress * progress
+        : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+}

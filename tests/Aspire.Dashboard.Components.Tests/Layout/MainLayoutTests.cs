@@ -235,6 +235,9 @@ public partial class MainLayoutTests : DashboardTestContext
                 // The view preferences are read with the layout. None are stored here.
                 case BrowserStorageKeys.ResourceListDensity:
                 case BrowserStorageKeys.GroupOverview:
+                case BrowserStorageKeys.GraphLayout:
+                case BrowserStorageKeys.GraphFlow:
+                case BrowserStorageKeys.GraphFlowWindow:
                 case BrowserStorageKeys.HideEmptyPanels:
                     return (false, null);
                 default:
@@ -289,6 +292,9 @@ public partial class MainLayoutTests : DashboardTestContext
                 // The view preferences are read with the layout. None are stored here.
                 case BrowserStorageKeys.ResourceListDensity:
                 case BrowserStorageKeys.GroupOverview:
+                case BrowserStorageKeys.GraphLayout:
+                case BrowserStorageKeys.GraphFlow:
+                case BrowserStorageKeys.GraphFlowWindow:
                 case BrowserStorageKeys.HideEmptyPanels:
                     return (false, null);
                 default:
@@ -328,6 +334,9 @@ public partial class MainLayoutTests : DashboardTestContext
                 // The view preferences are read with the layout. None are stored here.
                 case BrowserStorageKeys.ResourceListDensity:
                 case BrowserStorageKeys.GroupOverview:
+                case BrowserStorageKeys.GraphLayout:
+                case BrowserStorageKeys.GraphFlow:
+                case BrowserStorageKeys.GraphFlowWindow:
                 case BrowserStorageKeys.HideEmptyPanels:
                     return (false, null);
                 default:
@@ -368,7 +377,8 @@ public partial class MainLayoutTests : DashboardTestContext
             OnGetUnprotectedAsync = key =>
             {
                 // The view preferences are read with the layout too, and aren't what this test is about.
-                if (key is BrowserStorageKeys.ResourceListDensity or BrowserStorageKeys.GroupOverview or BrowserStorageKeys.HideEmptyPanels)
+                if (key is BrowserStorageKeys.ResourceListDensity or BrowserStorageKeys.GroupOverview or BrowserStorageKeys.GraphLayout
+                    or BrowserStorageKeys.GraphFlow or BrowserStorageKeys.GraphFlowWindow or BrowserStorageKeys.HideEmptyPanels)
                 {
                     return (false, null);
                 }
@@ -398,6 +408,9 @@ public partial class MainLayoutTests : DashboardTestContext
         {
             BrowserStorageKeys.ResourceListDensity,
             BrowserStorageKeys.GroupOverview,
+            BrowserStorageKeys.GraphLayout,
+            BrowserStorageKeys.GraphFlow,
+            BrowserStorageKeys.GraphFlowWindow,
             BrowserStorageKeys.HideEmptyPanels,
             BrowserStorageKeys.TimeFormat,
             BrowserStorageKeys.SelectedDashboardRunId,

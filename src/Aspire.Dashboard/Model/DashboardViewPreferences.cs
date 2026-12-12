@@ -43,6 +43,35 @@ public enum GroupOverview
 }
 
 /// <summary>
+/// How the resource graph arranges its resources.
+/// </summary>
+public enum GraphLayout
+{
+    // Keep the values stable for numeric preferences accepted by Enum.TryParse.
+    /// <summary>
+    /// Resources settle freely, drawing related resources close together. Tags outline their groups.
+    /// </summary>
+    Force = 1,
+
+    /// <summary>
+    /// Resources are arranged in layers that follow the references between them.
+    /// </summary>
+    Hierarchical
+}
+
+/// <summary>
+/// How far back the resource graph looks for the calls between resources that it draws from traces.
+/// </summary>
+public enum GraphFlowWindow
+{
+    // Keep the values stable for numeric preferences accepted by Enum.TryParse.
+    OneMinute = 1,
+    FiveMinutes,
+    FifteenMinutes,
+    OneHour
+}
+
+/// <summary>
 /// The view preferences chosen in the settings. They're kept in the browser's local storage, and shared by the
 /// settings panel and the views that apply them, which update as soon as a preference changes.
 /// </summary>
@@ -52,6 +81,8 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
     private GroupOverview _groupOverview = GroupOverview.Summary;
 
     private const ResourceListDensity DefaultDensity = ResourceListDensity.Comfortable;
+    private const GraphLayout DefaultGraphLayout = GraphLayout.Force;
+    private const GraphFlowWindow DefaultGraphFlowWindow = GraphFlowWindow.FiveMinutes;
 
     /// <summary>
     /// Gets the resource list's density.
@@ -70,6 +101,21 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
         get => _groupOverview == GroupOverview.Graph && !IsGraphEnabled ? GroupOverview.Summary : _groupOverview;
         private set => _groupOverview = value;
     }
+
+    /// <summary>
+    /// Gets how the resource graph arranges its resources.
+    /// </summary>
+    public GraphLayout GraphLayout { get; private set; } = DefaultGraphLayout;
+
+    /// <summary>
+    /// Gets a value indicating whether the resource graph draws the calls between resources that traces recorded.
+    /// </summary>
+    public bool ShowGraphFlow { get; private set; } = true;
+
+    /// <summary>
+    /// Gets how far back the resource graph looks for the calls it draws from traces.
+    /// </summary>
+    public GraphFlowWindow GraphFlowWindow { get; private set; } = DefaultGraphFlowWindow;
 
     /// <summary>
     /// Gets a value indicating whether a resource's overview hides panels that have nothing to show.
@@ -116,6 +162,42 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
         await localStorage.SetUnprotectedAsync(BrowserStorageKeys.GroupOverview, groupOverview.ToString()).ConfigureAwait(false);
     }
 
+    public async Task SetGraphLayoutAsync(GraphLayout graphLayout)
+    {
+        if (GraphLayout == graphLayout || !Enum.IsDefined(graphLayout))
+        {
+            return;
+        }
+
+        GraphLayout = graphLayout;
+        Changed?.Invoke();
+        await localStorage.SetUnprotectedAsync(BrowserStorageKeys.GraphLayout, graphLayout.ToString()).ConfigureAwait(false);
+    }
+
+    public async Task SetShowGraphFlowAsync(bool showGraphFlow)
+    {
+        if (ShowGraphFlow == showGraphFlow)
+        {
+            return;
+        }
+
+        ShowGraphFlow = showGraphFlow;
+        Changed?.Invoke();
+        await localStorage.SetUnprotectedAsync(BrowserStorageKeys.GraphFlow, showGraphFlow).ConfigureAwait(false);
+    }
+
+    public async Task SetGraphFlowWindowAsync(GraphFlowWindow graphFlowWindow)
+    {
+        if (GraphFlowWindow == graphFlowWindow || !Enum.IsDefined(graphFlowWindow))
+        {
+            return;
+        }
+
+        GraphFlowWindow = graphFlowWindow;
+        Changed?.Invoke();
+        await localStorage.SetUnprotectedAsync(BrowserStorageKeys.GraphFlowWindow, graphFlowWindow.ToString()).ConfigureAwait(false);
+    }
+
     public async Task SetHideEmptyPanelsAsync(bool hideEmptyPanels)
     {
         if (HideEmptyPanels == hideEmptyPanels)
@@ -135,6 +217,9 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
             var snapshot = await localStorage.ReadSnapshotAsync([
                 BrowserStorageKeys.ResourceListDensity,
                 BrowserStorageKeys.GroupOverview,
+                BrowserStorageKeys.GraphLayout,
+                BrowserStorageKeys.GraphFlow,
+                BrowserStorageKeys.GraphFlowWindow,
                 BrowserStorageKeys.HideEmptyPanels
             ]).ConfigureAwait(false);
 
@@ -146,10 +231,24 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
             var groupOverview = await groupOverviewTask.ConfigureAwait(false);
             var hideEmptyPanelsResult = snapshot.GetUnprotected<bool>(BrowserStorageKeys.HideEmptyPanels);
             var hideEmptyPanels = !hideEmptyPanelsResult.Success || hideEmptyPanelsResult.Value;
-            if (density != Density || groupOverview != GroupOverview || hideEmptyPanels != HideEmptyPanels)
+            var graphLayoutResult = snapshot.GetUnprotected<string>(BrowserStorageKeys.GraphLayout);
+            var graphLayout = graphLayoutResult.Success && Enum.TryParse<GraphLayout>(graphLayoutResult.Value, out var layout) && Enum.IsDefined(layout)
+                ? layout
+                : DefaultGraphLayout;
+            var showGraphFlowResult = snapshot.GetUnprotected<bool>(BrowserStorageKeys.GraphFlow);
+            var showGraphFlow = !showGraphFlowResult.Success || showGraphFlowResult.Value;
+            var graphFlowWindowResult = snapshot.GetUnprotected<string>(BrowserStorageKeys.GraphFlowWindow);
+            var graphFlowWindow = graphFlowWindowResult.Success && Enum.TryParse<GraphFlowWindow>(graphFlowWindowResult.Value, out var window) && Enum.IsDefined(window)
+                ? window
+                : DefaultGraphFlowWindow;
+            if (density != Density || groupOverview != GroupOverview || graphLayout != GraphLayout || showGraphFlow != ShowGraphFlow ||
+                graphFlowWindow != GraphFlowWindow || hideEmptyPanels != HideEmptyPanels)
             {
                 Density = density;
                 GroupOverview = groupOverview;
+                GraphLayout = graphLayout;
+                ShowGraphFlow = showGraphFlow;
+                GraphFlowWindow = graphFlowWindow;
                 HideEmptyPanels = hideEmptyPanels;
                 Changed?.Invoke();
             }

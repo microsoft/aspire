@@ -1,0 +1,67 @@
+@using Aspire.Dashboard.Model.ResourceGraph
+@* The calls from one resource of the resource graph to another, summarized from traces, with links to the traces. *@
+<section class="resource-graph-controls graph-flow-details" aria-labelledby="@_titleId">
+    <div class="graph-flow-details-header">
+        <h2 id="@_titleId" class="graph-flow-details-title">
+            <span class="graph-flow-details-name" data-tooltip="@Edge.SourceName">@Edge.SourceName</span>
+            <FluentIcon Value="@(new Icons.Regular.Size16.ArrowRight())" Width="16px" Color="Color.Custom" CustomColor="currentColor" aria-hidden="true" />
+            <span class="graph-flow-details-name" data-tooltip="@Edge.TargetName">@Edge.TargetName</span>
+        </h2>
+        <FluentButton Appearance="ButtonAppearance.Transparent"
+                      Class="aspire-icon-button graph-flow-details-close"
+                      data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.GraphFlowDetailsClose)]"
+                      aria-label="@Loc[nameof(Dashboard.Resources.Resources.GraphFlowDetailsClose)]"
+                      OnClick="@OnClose">
+            <FluentIcon Value="@(new Icons.Regular.Size16.Dismiss())" Color="Color.Primary" />
+        </FluentButton>
+    </div>
+    <div class="graph-flow-details-summary">
+        <span class="graph-flow-swatch @SeverityClass" aria-hidden="true"></span>
+        <span>@SeverityText</span>
+        <span aria-hidden="true">·</span>
+        <span>@Loc[nameof(Dashboard.Resources.Resources.GraphFlowDetailsWindow), WindowText]</span>
+    </div>
+    <dl class="graph-flow-details-stats">
+        <div>
+            <dt>@Loc[nameof(Dashboard.Resources.Resources.GraphFlowDetailsCalls)]</dt>
+            <dd>
+                @Edge.CallCount.ToString("N0", CultureInfo.CurrentCulture)
+                <span class="graph-flow-details-hint">@Loc[nameof(Dashboard.Resources.Resources.GraphFlowDetailsRate), ResourceGraphFlowMapper.FormatRate(Edge.CallsPerMinute)]</span>
+            </dd>
+        </div>
+        <div>
+            <dt>@Loc[nameof(Dashboard.Resources.Resources.GraphFlowDetailsFailed)]</dt>
+            <dd class="@(Edge.ErrorCount > 0 ? "graph-flow-details-failed" : null)">
+                @Edge.ErrorCount.ToString("N0", CultureInfo.CurrentCulture)
+                @if (Edge.ErrorCount > 0)
+                {
+                    <span class="graph-flow-details-hint">@Edge.ErrorRate.ToString("0.#%", CultureInfo.CurrentCulture)</span>
+                }
+            </dd>
+        </div>
+        <div>
+            <dt>@Loc[nameof(Dashboard.Resources.Resources.GraphFlowDetailsMedianLatency)]</dt>
+            <dd>@ResourceGraphFlowMapper.FormatDuration(Edge.MedianDuration)</dd>
+        </div>
+        <div>
+            <dt>@Loc[nameof(Dashboard.Resources.Resources.GraphFlowDetailsP95Latency)]</dt>
+            <dd>@ResourceGraphFlowMapper.FormatDuration(Edge.P95Duration)</dd>
+        </div>
+        <div>
+            <dt>@Loc[nameof(Dashboard.Resources.Resources.GraphFlowDetailsSlowest)]</dt>
+            <dd>@ResourceGraphFlowMapper.FormatDuration(Edge.MaxDuration)</dd>
+        </div>
+        <div>
+            <dt>@Loc[nameof(Dashboard.Resources.Resources.GraphFlowDetailsLastCall)]</dt>
+            <dd>@FormatHelpers.FormatTimeWithOptionalDate(TimeProvider, Edge.LastCallTime)</dd>
+        </div>
+    </dl>
+    <div class="graph-flow-details-links">
+        <a href="@DashboardUrls.TraceDetailUrl(Edge.LatestTraceId)">@Loc[nameof(Dashboard.Resources.Resources.GraphFlowDetailsViewLatestTrace)]</a>
+        @if (Edge.LatestFailedTraceId is { } failedTraceId)
+        {
+            <a href="@DashboardUrls.TraceDetailUrl(failedTraceId)">@Loc[nameof(Dashboard.Resources.Resources.GraphFlowDetailsViewFailedTrace)]</a>
+        }
+        <a href="@DashboardUrls.TracesUrl(resource: Edge.Source)">@Loc[nameof(Dashboard.Resources.Resources.GraphFlowDetailsViewTraces)]</a>
+    </div>
+</section>
