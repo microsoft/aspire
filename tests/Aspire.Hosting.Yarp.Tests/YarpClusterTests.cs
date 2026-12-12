@@ -31,9 +31,11 @@ public class YarpClusterTests(ITestOutputHelper testOutputHelper)
         var httpsEndpoint = resource.GetEndpoint("anotherendpoint");
 
         var httpCluster = new YarpCluster(httpEndpoint);
+        Assert.Equal("cluster_ServiceA_testendpoint", httpCluster.ClusterConfig.ClusterId);
         Assert.Equal("http://_testendpoint.ServiceA", httpCluster.Targets[0]);
 
         var httpsCluster = new YarpCluster(httpsEndpoint);
+        Assert.Equal("cluster_ServiceA_anotherendpoint", httpsCluster.ClusterConfig.ClusterId);
         Assert.Equal("https://_anotherendpoint.ServiceA", httpsCluster.Targets[0]);
     }
 
