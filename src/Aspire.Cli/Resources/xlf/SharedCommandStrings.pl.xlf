@@ -110,7 +110,7 @@
       <trans-unit id="InvalidSliceName">
         <source>The --slice option requires one or more non-empty slice names without semicolons.</source>
         <target state="new">The --slice option requires one or more non-empty slice names without semicolons.</target>
-        <note />
+        <note>Validation error for the '--slice' option. '--slice' is a command-line option and must not be translated.</note>
       </trans-unit>
       <trans-unit id="IsolatedOptionDescription">
         <source>Run in isolated mode with randomized ports and isolated user secrets, allowing multiple instances to run simultaneously</source>
@@ -255,7 +255,7 @@
       <trans-unit id="SliceOptionDescription">
         <source>One or more slices whose resources start automatically; all other resources require explicit start. Separate names with spaces or commas, or repeat the option.</source>
         <target state="new">One or more slices whose resources start automatically; all other resources require explicit start. Separate names with spaces or commas, or repeat the option.</target>
-        <note />
+        <note>Help text for the '--slice' option. A slice is a named group of AppHost resources. 'Explicit start' means the user must start the resource manually.</note>
       </trans-unit>
       <trans-unit id="SourceFeed">
         <source>Package feed</source>

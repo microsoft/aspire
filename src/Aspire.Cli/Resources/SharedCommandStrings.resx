@@ -200,9 +200,11 @@
   </data>
   <data name="SliceOptionDescription" xml:space="preserve">
     <value>One or more slices whose resources start automatically; all other resources require explicit start. Separate names with spaces or commas, or repeat the option.</value>
+    <comment>Help text for the '--slice' option. A slice is a named group of AppHost resources. 'Explicit start' means the user must start the resource manually.</comment>
   </data>
   <data name="InvalidSliceName" xml:space="preserve">
     <value>The --slice option requires one or more non-empty slice names without semicolons.</value>
+    <comment>Validation error for the '--slice' option. '--slice' is a command-line option and must not be translated.</comment>
   </data>
   <data name="LaunchProfileNotSupported" xml:space="preserve">
     <value>The --launch-profile option is not supported for {0} AppHosts.</value>
