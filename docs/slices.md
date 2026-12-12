@@ -94,10 +94,18 @@ environment variables cannot select a deployment slice or grant permission to
 change its dependencies. If the AppHost does not support scoped deployment, the
 CLI stops rather than deploying the full application. For .NET AppHosts, a
 scoped deploy launches the verified AppHost assembly directly instead of using
-MSBuild `RunCommand` or `RunArguments` overrides.
+MSBuild `RunCommand` or `RunArguments` overrides. The CLI owns this launch even
+when you run the command from VS Code.
 
 A scoped deployment runs the pipeline steps for the selected resources and the
-steps they depend on. It checks the current Bicep inputs against saved
+steps they depend on. It prompts only for parameters used by those resources
+and their dependencies, or for parameters explicitly included in the slice.
+
+The initial .NET AppHost build still follows MSBuild `ProjectReference` entries,
+including references to projects outside the slice. A compile error in one of
+those projects can stop deployment before the scoped pipeline starts.
+
+Scoped deployment checks the current Bicep inputs against saved
 deployment state before reusing infrastructure outside the slice. This is not a
 live Azure drift check. If infrastructure needs changes, or the Azure
 environment has not been deployed yet, run a full `aspire deploy` or opt in to
@@ -112,11 +120,14 @@ another app, the other app is assumed to be deployed already. If the pipeline
 requires deploying it, add it to the slice or run a full deployment.
 Changes to shared infrastructure can still affect apps that use it.
 
-If an Azure Container Apps or App Service environment needs to be redeployed
-and its template includes the Aspire dashboard, the scoped deployment stops
-even with `--allow-dependency-changes`. Run a full deployment, or disable the
-dashboard with `WithDashboard(false)` and remove any other embedded compute
-from the environment template. To change the Azure target when the configured
+Standard Azure Container Apps environments include an embedded Aspire dashboard by
+default. A scoped deploy can't create or update an environment with an
+embedded dashboard, even with `--allow-dependency-changes`. Run a full
+`aspire deploy` first to create or update the environment, then deploy the
+slice. To create or update the environment from a scoped deploy instead, use
+`WithDashboard(false)` and remove any other embedded compute from the
+environment template. The same restriction applies to App Service environments
+with an embedded dashboard. To change the Azure target when the configured
 resource group, subscription, or location differs from the saved deployment,
 run a full deployment.
 

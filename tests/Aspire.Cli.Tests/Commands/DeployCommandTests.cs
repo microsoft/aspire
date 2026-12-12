@@ -27,7 +27,7 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
     [Theory]
     [InlineData("--slice catalog", "--slice", "catalog", false)]
     [InlineData("--slice-tag smoke --allow-dependency-changes", "--slice-tag", "smoke", true)]
-    public async Task DeployForwardsExplicitSliceSelection(string arguments, string selector, string value, bool allowChanges)
+    public async Task ScopedDeployLaunchesVerifiedAssemblyWithoutExtensionHandoff(string arguments, string selector, string value, bool allowChanges)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var target = Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.dll");
@@ -40,12 +40,14 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
             {
                 GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => CreateAppHostInformation(target),
                 BuildAsyncCallback = (_, _, _, _) => 0,
-                RunAppHostCommandAsyncCallback = async (_, command, _, args, _, backchannelCompletionSource, _, _) =>
+                RunAppHostCommandAsyncCallback = async (_, command, _, args, _, backchannelCompletionSource, options, _) =>
                 {
                     Assert.Equal("dotnet", command);
+                    Assert.True(options.DisableExtensionLaunch);
+                    Assert.NotNull(backchannelCompletionSource);
                     forwarded = args;
                     var completed = new TaskCompletionSource();
-                    backchannelCompletionSource?.SetResult(new TestAppHostBackchannel { RequestStopAsyncCalled = completed });
+                    backchannelCompletionSource.SetResult(new TestAppHostBackchannel { RequestStopAsyncCalled = completed });
                     await completed.Task.DefaultTimeout();
                     return 0;
                 }

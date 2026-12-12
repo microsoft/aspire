@@ -1704,6 +1704,24 @@ public static class ResourceExtensions
         // Collect direct dependencies from annotations
         CollectAnnotationDependencies(resource, dependencies, newDependencies);
 
+        if (options.IncludeDeploymentReferences)
+        {
+            foreach (var relationship in resource.Annotations.OfType<ResourceRelationshipAnnotation>())
+            {
+                if (relationship.Type == KnownRelationshipTypes.Reference && dependencies.Add(relationship.Resource))
+                {
+                    newDependencies.Add(relationship.Resource);
+                }
+            }
+
+            if (resource is IResourceWithParameters parameterizedResource)
+            {
+                // Deferred inputs belong to the provisioning step. Inspect declared references
+                // here without invoking callbacks before their pipeline prerequisites run.
+                CollectDependenciesFromValues(parameterizedResource.Parameters.Values, dependencies, newDependencies, visited, executionContext);
+            }
+        }
+
         // Collect raw (unresolved) environment variable and argument values
         var rawValues = await GatherRawEnvironmentAndArgumentValuesAsync(resource, executionContext, options, cancellationToken).ConfigureAwait(false);
 
@@ -1860,7 +1878,7 @@ public static class ResourceExtensions
     /// Recursively collects resource dependencies from values using <see cref="IValueWithReferences"/>.
     /// </summary>
     private static void CollectDependenciesFromValues(
-        List<object> values,
+        IEnumerable<object?> values,
         HashSet<IResource> dependencies,
         HashSet<IResource> newDependencies,
         HashSet<object> visitedValues,

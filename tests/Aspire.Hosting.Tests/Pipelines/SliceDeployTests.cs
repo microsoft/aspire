@@ -184,6 +184,73 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DeployInitializesParametersForTheExecutionScope(bool scoped)
+    {
+        using var builder = scoped
+            ? CreateScopedBuilder()
+            : TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper, step: "selected-step");
+        if (!scoped)
+        {
+            builder.Services.AddSingleton<IPipelineActivityReporter>(new TestPipelineActivityReporter(outputHelper));
+            builder.Configuration["Parameters:unrelated-secret"] = "configured";
+        }
+
+        var slice = builder.AddSlice("catalog");
+        var direct = builder.AddParameter("direct", () => "direct-value");
+        var transitive = builder.AddParameter("transitive", () => "transitive-value");
+        var explicitMember = builder.AddParameter("explicit-member", () => "explicit-value").WithSlices(slice);
+        var prerequisiteParameter = builder.AddParameter("prerequisite-parameter", () => "prerequisite-value");
+        var unrelated = builder.AddParameter("unrelated-secret", secret: true);
+        var prerequisite = builder.AddConnectionString("prerequisite", ReferenceExpression.Create($"connection-string"))
+            .WithReferenceRelationship(prerequisiteParameter.Resource);
+        var dependency = builder.AddContainer("dependency", "image").WithEnvironment("TRANSITIVE", transitive);
+        var selected = builder.AddContainer("selected", "image").WithSlices(slice)
+            .WithEnvironment("DIRECT", direct)
+            .WaitFor(dependency);
+        builder.AddContainer("other", "image").WithEnvironment("SECRET", unrelated);
+
+        using var app = builder.Build();
+        var pipeline = new DistributedApplicationPipeline();
+        pipeline.AddStep(new PipelineStep
+        {
+            Name = "prerequisite-step",
+            Resource = prerequisite.Resource,
+            DependsOnSteps = [WellKnownPipelineSteps.ProcessParameters],
+            Action = _ => Task.CompletedTask,
+        });
+        pipeline.AddStep(new PipelineStep
+        {
+            Name = "selected-step",
+            Resource = selected.Resource,
+            DependsOnSteps = ["prerequisite-step"],
+            Action = _ => Task.CompletedTask,
+        });
+
+        await pipeline.ExecuteAsync(CreateContext(app));
+
+        Assert.Equal("direct-value", await GetInitializedValueAsync(direct.Resource));
+        Assert.Equal("transitive-value", await GetInitializedValueAsync(transitive.Resource));
+        Assert.Equal("explicit-value", await GetInitializedValueAsync(explicitMember.Resource));
+        Assert.Equal("prerequisite-value", await GetInitializedValueAsync(prerequisiteParameter.Resource));
+        if (scoped)
+        {
+            Assert.Null(unrelated.Resource.WaitForValueTcs);
+        }
+        else
+        {
+            Assert.Equal("configured", await GetInitializedValueAsync(unrelated.Resource));
+        }
+
+        static async Task<string?> GetInitializedValueAsync(ParameterResource parameter)
+        {
+            Assert.NotNull(parameter.WaitForValueTcs);
+            return await parameter.WaitForValueTcs.Task.WaitAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Theory]
     [InlineData("destroy", false, "A slice can only be selected for the 'deploy-slice' pipeline step.")]
     [InlineData("publish", false, "A slice can only be selected for the 'deploy-slice' pipeline step.")]
     [InlineData("deploy-slice", true, "A scoped deployment cannot use --clear-cache.")]

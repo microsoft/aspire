@@ -50,9 +50,20 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
             Description = "Prompts for parameter values before build, publish, or deployment operations.",
             Action = async context =>
             {
-                // Parameter processing - ensure all parameters are initialized and resolved
                 var parameterProcessor = context.Services.GetRequiredService<ParameterProcessor>();
-                await parameterProcessor.InitializeParametersAsync(context.Model, waitForResolution: true, context.CancellationToken).ConfigureAwait(false);
+                var pipeline = context.PipelineContext;
+                if (pipeline.SliceSelection is not { } slice)
+                {
+                    await parameterProcessor.InitializeParametersAsync(context.Model, waitForResolution: true, context.CancellationToken).ConfigureAwait(false);
+                    return;
+                }
+
+                // A selected step can own a deployment target that isn't in the model.
+                var resources = GetResourcesForExecution(pipeline)
+                    .Concat(pipeline.SelectedSteps.Select(step => step.Resource).OfType<IResource>())
+                    .Concat(slice.Resources.OfType<ParameterResource>())
+                    .Distinct<IResource>(ReferenceEqualityComparer.Instance);
+                await parameterProcessor.InitializeParametersForResourcesAsync(resources, includeDeploymentReferences: true, waitForResolution: true, context.CancellationToken).ConfigureAwait(false);
             }
         };
         parameterPromptingStep.RequiredBy(WellKnownPipelineSteps.DeployPrereq);
