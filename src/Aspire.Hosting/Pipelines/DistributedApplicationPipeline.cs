@@ -4,6 +4,7 @@
 #pragma warning disable ASPIRECOMPUTE003
 #pragma warning disable ASPIRECONTAINERRUNTIME001
 #pragma warning disable ASPIREPIPELINES003
+#pragma warning disable ASPIRESLICES001 // The pipeline implements scoped deployment.
 
 using System.Diagnostics;
 using System.Globalization;
@@ -525,6 +526,11 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
     public async Task ExecuteAsync(PipelineContext context)
     {
         var allSteps = await ResolveStepsAsync(context).ConfigureAwait(false);
+        context.SliceSelection = ResolveSliceSelection(context.Model, context.Services.GetService<IOptions<PipelineOptions>>()?.Value);
+        if (context.SliceSelection is not null)
+        {
+            throw new DistributedApplicationException("The pipeline does not support scoped deployment.");
+        }
 
         if (allSteps.Count == 0)
         {
@@ -536,6 +542,27 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
 
         // Build dependency graph and execute with readiness-based scheduler
         await ExecuteStepsAsTaskDag(stepsToExecute, stepsByName, context).ConfigureAwait(false);
+    }
+
+    internal static PipelineSliceSelection? ResolveSliceSelection(DistributedApplicationModel model, PipelineOptions? options)
+    {
+        if (options is null || (options.Slice is null && options.SliceTag is null))
+        {
+            return null;
+        }
+
+        var selection = SliceMembership.ResolveMembership(model, options.Slice, options.SliceTag);
+        var resources = new HashSet<IResource>(selection.Members, ReferenceEqualityComparer.Instance);
+        foreach (var member in selection.Members)
+        {
+            if (member.GetDeploymentTargetAnnotation() is { } deploymentTarget)
+            {
+                resources.Add(deploymentTarget.DeploymentTarget);
+            }
+        }
+
+        var description = selection.Name is not null ? $"slice '{selection.Name}'" : $"slice tag '{selection.Tag}'";
+        return new PipelineSliceSelection(description, resources, options.AllowDependencyChanges);
     }
 
     /// <summary>

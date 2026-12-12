@@ -26,6 +26,21 @@ public class PipelineOptions
     public string? Step { get; set; }
 
     /// <summary>
+    /// Gets or sets the explicit slice name for a scoped deployment.
+    /// </summary>
+    public string? Slice { get; set; }
+
+    /// <summary>
+    /// Gets or sets the explicit slice tag for a scoped deployment.
+    /// </summary>
+    public string? SliceTag { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether a scoped deployment can change infrastructure outside the slice.
+    /// </summary>
+    public bool AllowDependencyChanges { get; set; }
+
+    /// <summary>
     /// Gets or sets the minimum log level for pipeline execution.
     /// </summary>
     public string? LogLevel { get; set; }

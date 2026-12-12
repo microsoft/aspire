@@ -868,6 +868,9 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
 
             // Pipeline options (valid for aspire do based commands)
             { "--step", "Pipeline:Step" },
+            { "--slice", "Pipeline:Slice" },
+            { "--slice-tag", "Pipeline:SliceTag" },
+            { "--allow-dependency-changes", "Pipeline:AllowDependencyChanges" },
             { "--list-steps", "Pipeline:ListSteps" },
             { "--output-path", "Pipeline:OutputPath" },
             { "--log-level", "Pipeline:LogLevel" },
