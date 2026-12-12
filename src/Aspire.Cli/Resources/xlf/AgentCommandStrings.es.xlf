@@ -53,8 +53,8 @@
         <note />
       </trans-unit>
       <trans-unit id="DeprecatedConfigFix">
-        <source>Run 'aspire agent init' to update configuration</source>
-        <target state="translated">Ejecución de "agent init" para actualizar la configuración</target>
+        <source>Run 'aspire agent init' interactively, select this agent, and enable MCP configuration</source>
+        <target state="needs-review-translation">Ejecución de "agent init" para actualizar la configuración</target>
         <note />
       </trans-unit>
       <trans-unit id="DeprecatedConfigManualFix">

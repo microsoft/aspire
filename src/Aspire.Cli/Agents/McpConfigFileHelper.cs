@@ -118,31 +118,27 @@ internal static class McpConfigFileHelper
 
     public static bool CanUpdateDeprecatedCommand(JsonObject config, string serverContainerKey)
     {
-        return TryGetDeprecatedAspireServer(config, serverContainerKey, out _);
+        return TryGetDeprecatedCommandArguments(config, serverContainerKey, out _);
     }
 
     public static bool UpdateDeprecatedCommand(JsonObject config, string serverContainerKey)
     {
-        if (!TryGetDeprecatedAspireServer(config, serverContainerKey, out var aspire))
+        if (!TryGetDeprecatedCommandArguments(config, serverContainerKey, out var arguments))
         {
             return false;
         }
 
-        if (aspire["command"] is JsonArray)
-        {
-            aspire["command"] = new JsonArray("aspire", "agent", "mcp");
-        }
-        else
-        {
-            aspire["args"] = new JsonArray("agent", "mcp");
-        }
+        // Both legacy forms end with ["mcp", "start"]; the matcher returns the array
+        // it validated so repair cannot overwrite a different command property.
+        arguments[arguments.Count - 2] = "agent";
+        arguments[arguments.Count - 1] = "mcp";
 
         return true;
     }
 
-    private static bool TryGetDeprecatedAspireServer(JsonObject config, string serverContainerKey, [NotNullWhen(true)] out JsonObject? aspire)
+    private static bool TryGetDeprecatedCommandArguments(JsonObject config, string serverContainerKey, [NotNullWhen(true)] out JsonArray? arguments)
     {
-        aspire = null;
+        arguments = null;
         if (config[serverContainerKey] is not JsonObject servers || servers["aspire"] is not JsonObject server)
         {
             return false;
@@ -151,19 +147,23 @@ internal static class McpConfigFileHelper
         // Legacy MCP entries use command: "aspire", args: ["mcp", "start"], or OpenCode's
         // command: ["aspire", "mcp", "start"]. Only these exact deprecated forms are repaired;
         // custom commands and version-pinned server definitions are left intact.
-        var isDeprecated = (MatchesArgument(server["command"], "aspire") &&
+        if (MatchesArgument(server["command"], "aspire") &&
             server["args"] is JsonArray { Count: 2 } args &&
-            MatchesArgument(args[0], "mcp") && MatchesArgument(args[1], "start")) ||
-            (server["command"] is JsonArray { Count: 3 } command &&
-            MatchesArgument(command[0], "aspire") &&
-            MatchesArgument(command[1], "mcp") && MatchesArgument(command[2], "start"));
-
-        if (isDeprecated)
+            MatchesArgument(args[0], "mcp") && MatchesArgument(args[1], "start"))
         {
-            aspire = server;
+            arguments = args;
+            return true;
         }
 
-        return isDeprecated;
+        if (server["command"] is JsonArray { Count: 3 } command &&
+            MatchesArgument(command[0], "aspire") &&
+            MatchesArgument(command[1], "mcp") && MatchesArgument(command[2], "start"))
+        {
+            arguments = command;
+            return true;
+        }
+
+        return false;
     }
 
     internal static bool MatchesArgument(JsonNode? argument, string expected)

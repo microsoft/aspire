@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Cli.Agents;
@@ -55,7 +56,8 @@ internal sealed class DeprecatedAgentConfigCheck(
             try
             {
                 var content = await File.ReadAllTextAsync(configPath, cancellationToken);
-                var options = location.Format is ConfigFormat.McpWithCommandArray ? ConfigurationHelper.ParseOptions : default;
+                var options = location.Format is ConfigFormat.McpWithCommandArray || location.AgentName is "VS Code"
+                    ? ConfigurationHelper.ParseOptions : default;
                 // Reject duplicates during parsing so they don't throw when JsonObject materializes its properties.
                 options.AllowDuplicateProperties = false;
                 if (JsonNode.Parse(content, documentOptions: options) is not JsonObject config)
@@ -66,7 +68,9 @@ internal sealed class DeprecatedAgentConfigCheck(
 
                 if (HasDeprecatedMcpCommand(config, location))
                 {
-                    var canRepair = McpConfigFileHelper.CanUpdateDeprecatedCommand(config, location.ServersKey);
+                    // agent init serializes the parsed object, which would discard JSONC comments.
+                    var canRepair = McpConfigFileHelper.CanUpdateDeprecatedCommand(config, location.ServersKey) &&
+                        !HasComments(content, options);
                     if (canRepair)
                     {
                         // agent init defaults to the repository root, which may differ from the directory doctor scans.
@@ -91,13 +95,33 @@ internal sealed class DeprecatedAgentConfigCheck(
                     });
                 }
             }
-            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or IOException or UnauthorizedAccessException)
             {
+                // Lazy decoding of values such as "\uD800" throws InvalidOperationException.
+                // One malformed file must not suppress warnings from the remaining clients.
                 logger.LogDebug(ex, "Could not inspect MCP configuration {ConfigPath}.", configPath);
             }
         }
 
         return results;
+    }
+
+    private static bool HasComments(string content, JsonDocumentOptions options)
+    {
+        var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(content), new JsonReaderOptions
+        {
+            AllowTrailingCommas = options.AllowTrailingCommas,
+            CommentHandling = JsonCommentHandling.Allow
+        });
+        while (reader.Read())
+        {
+            if (reader.TokenType is JsonTokenType.Comment)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private async Task<bool> CanRepairOpenCodeCommandAsync(

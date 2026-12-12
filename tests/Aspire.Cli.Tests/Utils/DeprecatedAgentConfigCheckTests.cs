@@ -58,6 +58,20 @@ public class DeprecatedAgentConfigCheckTests(ITestOutputHelper outputHelper)
         Assert.Equal(AgentCommandStrings.DeprecatedConfigFix, result.Fix);
         var config = JsonNode.Parse(original)!.AsObject();
         Assert.True(McpConfigFileHelper.UpdateDeprecatedCommand(config, serversKey));
+        var updated = config[serversKey]!["aspire"]!;
+        if (relativePath is "opencode.jsonc")
+        {
+            Assert.Equal(new[] { "aspire", "agent", "mcp" },
+                updated["command"]!.AsArray().Select(argument => argument!.GetValue<string>()));
+            Assert.False(updated["enabled"]!.GetValue<bool>());
+        }
+        else
+        {
+            Assert.Equal("aspire", updated["command"]!.GetValue<string>());
+            Assert.Equal(new[] { "agent", "mcp" },
+                updated["args"]!.AsArray().Select(argument => argument!.GetValue<string>()));
+            Assert.Equal("keep", updated["env"]!["CUSTOM"]!.GetValue<string>());
+        }
         await File.WriteAllTextAsync(path, config.ToJsonString());
         Assert.Empty(await check.CheckAsync(TestContext.Current.CancellationToken));
     }
@@ -82,29 +96,34 @@ public class DeprecatedAgentConfigCheckTests(ITestOutputHelper outputHelper)
             result.Fix);
     }
 
-    [Fact]
-    public async Task CheckAsync_CustomizedJsonc_ReportsManualMigrationWithoutWriting()
+    [Theory]
+    [InlineData("opencode.jsonc", "mcp", """["aspire","mcp","start"]""")]
+    [InlineData("opencode.jsonc", "mcp", """["aspire","mcp","start","--verbose"]""")]
+    [InlineData(".vscode/mcp.json", "servers", "\"aspire\",\"args\":[\"mcp\",\"start\"]")]
+    [InlineData(".vscode/mcp.json", "servers", "\"custom-aspire\",\"args\":[\"mcp\",\"start\",\"--verbose\"]")]
+    public async Task CheckAsync_CommentedJsonc_ReportsManualMigrationWithoutWriting(
+        string relativePath, string serversKey, string command)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var path = Path.Combine(workspace.WorkspaceRoot.FullName, "opencode.jsonc");
-        const string original =
-            """
+        var path = Path.Combine(workspace.WorkspaceRoot.FullName, relativePath);
+        var original =
+            $$"""
             {
-                // Keep this custom flag and the surrounding JSONC.
-                "mcp": {
-                    "aspire": { "command": ["aspire", "mcp", "start", "--verbose"], },
+                // Keep this comment and the surrounding JSONC.
+                "{{serversKey}}": {
+                    "aspire": { "command": {{command}}, },
                     "other": { "url": "https://example.test/a//b" },
                 },
                 "preference": true,
             }
             """;
-        await File.WriteAllTextAsync(path, original);
+        await AgentConfigurationTestContext.WriteAsync(path, original);
         var check = CreateCheck(workspace.WorkspaceRoot);
 
         var result = Assert.Single(await check.CheckAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(
-            string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, "opencode.jsonc"),
+            string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, relativePath),
             result.Fix);
         Assert.Equal(original, await File.ReadAllTextAsync(path));
     }
@@ -132,6 +151,39 @@ public class DeprecatedAgentConfigCheckTests(ITestOutputHelper outputHelper)
             result.Fix);
         Assert.Equal(original, await File.ReadAllTextAsync(path));
         Assert.Equal(higherConfig, await File.ReadAllTextAsync(higherPath));
+    }
+
+    [Theory]
+    [InlineData("""{"mcp":{"aspire":{"command":["aspire","mcp","start"]}}}""", true)]
+    [InlineData("""{"mcp":""", false)]
+    public async Task CheckAsync_OpenCodeHigherPrecedenceOwner_RequiresManualMigration(
+        string higherConfig, bool repairable)
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        var path = Path.Combine(context.Project.FullName, "opencode.jsonc");
+        var higherPath = Path.Combine(context.Project.FullName, ".opencode", "opencode.jsonc");
+        const string original = """{"mcp":{"aspire":{"command":["aspire","mcp","start"]}}}""";
+        await AgentConfigurationTestContext.WriteAsync(path, original);
+        await AgentConfigurationTestContext.WriteAsync(higherPath, higherConfig);
+        var check = CreateCheck(context.Project);
+
+        var result = Assert.Single(await check.CheckAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.DeprecatedConfigManualFix, "opencode.jsonc"),
+            result.Fix);
+        if (repairable)
+        {
+            var repair = await context.ConfigureMcpAsync(context.OpenCode, AgentConfigurationScope.Project);
+            Assert.True(repair.Repaired);
+            Assert.Equal(higherPath, repair.Path);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(
+                () => context.ConfigureMcpAsync(context.OpenCode, AgentConfigurationScope.Project));
+        }
+        Assert.Equal(original, await File.ReadAllTextAsync(path));
     }
 
     [Theory]
@@ -211,6 +263,8 @@ public class DeprecatedAgentConfigCheckTests(ITestOutputHelper outputHelper)
     [InlineData(".mcp.json", """{"mcpServers":{"aspire":{"args":["mcp",true]}}}""")]
     [InlineData(".mcp.json", """[]""")]
     [InlineData(".mcp.json", """{"mcpServers":{},"mcpServers":{}}""")]
+    [InlineData(".mcp.json", """{"mcpServers":{"aspire":{"args":["\uD800","start"]}}}""")]
+    [InlineData(".mcp.json", """{"mcpServers":{"aspire":{"command":"\uD800","args":["mcp","start"]}}}""")]
     [InlineData("opencode.jsonc", """{"mcp":{"aspire":{"command":["aspire",{},"start",],},},}""")]
     [InlineData("opencode.jsonc", """{"mcp":{"aspire":{"command":["aspire","mcp",[]]}}}""")]
     public async Task CheckAsync_MalformedConfig_DoesNotSuppressOtherWarnings(string invalidPath, string invalidConfig)
