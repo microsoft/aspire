@@ -49,6 +49,8 @@ public sealed class CustomTemplateTests(ITestOutputHelper output)
         Assert.Contains("LineNumber: 0 | BytePositionInLine: 2.", standardError);
         Assert.Contains("template.json", log);
         Assert.Contains("LineNumber: 0 | BytePositionInLine: 2.", log);
+        Assert.Contains("at System.Text.Json.", log);
+        Assert.All(standardError.Split('\n'), line => Assert.False(line.TrimStart().StartsWith("at ", StringComparison.Ordinal)));
     }
 
     [Fact]
