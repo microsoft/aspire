@@ -283,6 +283,7 @@
     }
   ],
   ReturnsBuilder: true,
+  IsPropertyMutable: false,
   SourceLocation: Aspire.Hosting.ContainerResourceBuilderExtensions.AddContainerForPolyglot,
   RunSyncOnBackgroundThread: false
 }

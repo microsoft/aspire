@@ -23,9 +23,31 @@ public class AtsTypeScriptCodeGeneratorTests
     private readonly AtsTypeScriptCodeGenerator _generator = new();
 
     [Fact]
+    public void Scanner_WithSlicesCapability_IsExperimental()
+    {
+        var capability = Assert.Single(ScanCapabilitiesFromHostingAssembly(),
+            capability => capability.CapabilityId == "Aspire.Hosting/withSlices");
+
+        Assert.True(capability.IsExperimental);
+    }
+
+    [Fact]
     public void Language_ReturnsTypeScript()
     {
         Assert.Equal("TypeScript", _generator.Language);
+    }
+
+    [Fact]
+    public void GeneratedCode_IncludesSliceHandleApi()
+    {
+        var source = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies())["aspire.mts"];
+
+        Assert.Contains("Aspire.Hosting/addSlice", source);
+        Assert.Contains("Aspire.Hosting/withSlices", source);
+        Assert.Contains("withSlices(slices: SliceHandle[]):", source);
+        Assert.Contains("Aspire.Hosting.ApplicationModel/SliceHandle.withDisplayName", source);
+        Assert.Contains("Aspire.Hosting.ApplicationModel/SliceHandle.withDescription", source);
+        Assert.Contains("Aspire.Hosting.ApplicationModel/SliceHandle.withTags", source);
     }
 
     [Fact]

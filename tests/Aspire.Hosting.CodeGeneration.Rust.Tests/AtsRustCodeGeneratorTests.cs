@@ -27,6 +27,19 @@ public class AtsRustCodeGeneratorTests
     }
 
     [Fact]
+    public void GeneratedCode_IncludesSliceHandleApi()
+    {
+        var source = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies())["aspire.rs"];
+
+        Assert.Contains("Aspire.Hosting/addSlice", source);
+        Assert.Contains("Aspire.Hosting/withSlices", source);
+        Assert.Contains("with_slices(&self, slices: Vec<SliceHandle>)", source);
+        Assert.Contains("Aspire.Hosting.ApplicationModel/SliceHandle.withDisplayName", source);
+        Assert.Contains("Aspire.Hosting.ApplicationModel/SliceHandle.withDescription", source);
+        Assert.Contains("Aspire.Hosting.ApplicationModel/SliceHandle.withTags", source);
+    }
+
+    [Fact]
     public async Task GenerateDistributedApplication_WithTestTypes_GeneratesCorrectOutput()
     {
         // Arrange
@@ -97,8 +110,8 @@ public class AtsRustCodeGeneratorTests
                 """, timeout.Token);
             await File.WriteAllTextAsync(Path.Combine(directory.FullName, "terminal.rs"), """
                 use terminal_callback_probe::{
-                    ref_expr, CertificateTrustExecutionConfigurationContext, ExecutableResource,
-                    ReferenceExpression, TerminalOptions,
+                    ref_expr, CertificateTrustExecutionConfigurationContext, ContainerResource,
+                    ExecutableResource, ReferenceExpression, SliceHandle, TerminalOptions,
                 };
                 use serde_json::json;
 
@@ -110,6 +123,24 @@ public class AtsRustCodeGeneratorTests
                         options.columns = 200.0;
                         json!({"p0": options.to_map()})
                     });
+                }
+
+                #[test]
+                fn slice_configuration_compiles() {
+                    fn configure(
+                        slice: SliceHandle,
+                        container: &ContainerResource,
+                        executable: &ExecutableResource,
+                    ) -> Result<(), Box<dyn std::error::Error>> {
+                        container.with_slices(vec![slice.clone()])?
+                            .with_environment("REGION", json!("west"))?
+                            .with_entrypoint("server")?;
+                        executable.with_slices(vec![slice])?
+                            .with_working_directory("/app")?;
+                        Ok(())
+                    }
+
+                    let _ = configure;
                 }
 
                 #[test]

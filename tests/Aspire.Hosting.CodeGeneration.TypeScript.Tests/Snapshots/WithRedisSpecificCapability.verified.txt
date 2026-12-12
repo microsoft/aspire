@@ -1458,6 +1458,7 @@
     }
   ],
   ReturnsBuilder: true,
+  IsPropertyMutable: false,
   SourceLocation: Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestExtensions.WithRedisSpecific,
   RunSyncOnBackgroundThread: false
 }

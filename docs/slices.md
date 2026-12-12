@@ -28,6 +28,10 @@ var catalog = builder.AddDotnetProject("catalog", "../Catalog/Catalog.csproj")
 Declare slices in the AppHost. `AddSlice` returns a handle you can reuse on multiple
 resources, and can declare a slice that has no members yet. `WithSlices` adds
 membership without replacing existing memberships. Names and tags are case-insensitive.
+TypeScript, Python, Go, Java, and Rust AppHosts can also declare slices, set their
+metadata, and attach handles to resources using their generated bindings.
+In Rust, pass `slice.clone()` in the vector to `with_slices` if you need to reuse
+the handle on another resource.
 
 Configuration selects a slice; it doesn't define one. For example, put this
 default in the AppHost's `appsettings.json`:
@@ -49,8 +53,8 @@ support before launch.
 
 ## Selecting a slice
 
-Use `--slice` with `aspire run` or `aspire start`. Named slices work with C#
-AppHosts, including detached runs and AppHost watch mode.
+Use `--slice` with `aspire run` or `aspire start`. Named slices work with C# and
+polyglot AppHosts, including detached runs and AppHost watch mode.
 
 The CLI checks the built Hosting assembly for slice support before launching an
 AppHost with a CLI or environment selector. If the artifact doesn't declare support,
@@ -62,7 +66,7 @@ debugger's own `debuggers.apphost.launchProfile` setting.
 
 ```powershell
 aspire start --apphost playground\TestShop\TestShop.AppHost\TestShop.AppHost.csproj --slice catalog --isolated
-aspire run --apphost .\apphost.cs --slice basket
+aspire run --apphost .\apphost.mts --slice basket
 ```
 
 `aspire run --slice-tag backend` selects the combined membership of all slices

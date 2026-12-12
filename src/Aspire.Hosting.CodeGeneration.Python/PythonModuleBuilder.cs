@@ -1188,7 +1188,7 @@ internal sealed class PythonModuleBuilder
             def _marshal_transport_value(self, value: typing.Any) -> typing.Any:
                 if callable(value):
                     return self.register_callback(value)
-                if isinstance(value, dict):
+                if isinstance(value, typing.Mapping):
                     return {key: self._marshal_transport_value(nested_value) for key, nested_value in value.items()}
                 if isinstance(value, (list, tuple)):
                     return [self._marshal_transport_value(item) for item in value]
@@ -1741,69 +1741,235 @@ internal sealed class PythonModuleBuilder
                 )
 
 
-        def _validate_type(arg: typing.Any, expected_type: typing.Any) -> bool:
-            if typing.get_origin(expected_type) is typing.Iterable:
-                if isinstance(arg, str):
-                    return False
+        class _LazyNormalizedMapping(typing.Mapping[typing.Any, typing.Any]):
+            def __init__(self, value: typing.Mapping[typing.Any, typing.Any]) -> None:
+                self._value = value
+                self._normalized: dict[typing.Any, typing.Any] = {}
+
+            def __getitem__(self, key: typing.Any) -> typing.Any:
+                if key not in self._value:
+                    raise KeyError(key)
+                if key not in self._normalized:
+                    self._normalized[key] = _normalize_constructor_value(self._value[key])
+                return self._normalized[key]
+
+            def _get_unconsumed_value(self, key: typing.Any) -> typing.Any:
+                return self._normalized[key] if key in self._normalized else self._value[key]
+
+            def __iter__(self) -> typing.Iterator[typing.Any]:
+                return iter(self._value)
+
+            def __len__(self) -> int:
+                return len(self._value)
+
+            def __contains__(self, key: object) -> bool:
+                return key in self._value
+
+
+        def _normalize_constructor_value(value: typing.Any) -> typing.Any:
+            # Cache values only when accessed: a mapping used as an Iterable yields
+            # keys, while mapping and constructor-parameter overloads need values.
+            if isinstance(value, (str, _ReferenceHandle, _LazyNormalizedMapping)) or callable(value):
+                return value
+            if isinstance(value, typing.Mapping):
+                return _LazyNormalizedMapping(value)
+            if isinstance(value, tuple):
+                return tuple(_normalize_constructor_value(item) for item in value)
+            if isinstance(value, typing.Iterable):
+                return [_normalize_constructor_value(item) for item in value]
+            return value
+
+
+        def _mapping_value(value: typing.Mapping, key: typing.Any) -> typing.Any:
+            return value._get_unconsumed_value(key) if isinstance(value, _LazyNormalizedMapping) else value[key]
+
+
+        def _normalize_argument(value: typing.Any, expected_type: typing.Any) -> typing.Any:
+            # The declared parameter type determines the JSON shape:
+            # {"catalog": 1} is ["catalog"] for Iterable[str], but stays an object for Mapping[str, int].
+            if value is None or isinstance(value, (str, _ReferenceHandle)):
+                return value
+            origin = typing.get_origin(expected_type)
+            if origin is typing.get_origin(typing.Iterable):
                 item_type = typing.get_args(expected_type)[0]
-                if not isinstance(arg, typing.Iterable):
+                return [_normalize_argument(item, item_type) for item in value]
+            if origin is typing.get_origin(typing.Mapping):
+                key_type, value_type = typing.get_args(expected_type)
+                return {
+                    _normalize_argument(key, key_type): _normalize_argument(_mapping_value(value, key), value_type)
+                    for key in value
+                }
+            if typing.is_typeddict(expected_type) and isinstance(value, typing.Mapping):
+                fields = {key: field_type for key, field_type, _ in _typed_dict_fields(expected_type)}
+                return {
+                    key: _normalize_argument(_mapping_value(value, key), fields.get(key, typing.Any))
+                    for key in value
+                }
+            if origin in (typing.Union, types.UnionType):
+                return _normalize_union_argument(value, typing.get_args(expected_type))
+            if expected_type is typing.Any:
+                return _normalize_constructor_value(value)
+            return value
+
+
+        def _normalize_union_argument(value: typing.Any, subtypes: tuple[typing.Any, ...]) -> typing.Any:
+            candidates = subtypes
+            if isinstance(value, typing.Mapping):
+                # A mapping can match Iterable through its keys. Prefer a matching object shape.
+                candidates = tuple(sorted(subtypes, key=lambda subtype: not (
+                    typing.get_origin(subtype) is typing.get_origin(typing.Mapping) or typing.is_typeddict(subtype)
+                )))
+            deferred = []
+            for subtype in candidates:
+                match = _validate_type(value, subtype, probe=True)
+                if match is True:
+                    return _normalize_argument(value, subtype)
+                if match is None:
+                    deferred.append(subtype)
+            if deferred:
+                # With only iterable alternatives left, we can inspect the outer items once:
+                # every alternative (including the fallback) sends that same list.
+                if all(typing.get_origin(t) is typing.get_origin(typing.Iterable) for t in deferred) and not _can_probe_iterable(value):
+                    return _normalize_union_argument(list(value), tuple(deferred))
+                return _normalize_argument(value, deferred[0])
+            return _normalize_constructor_value(value)
+
+
+        def _can_probe_iterable(arg: typing.Any) -> bool:
+            # An iterable that is not itself an Iterator can still return a shared iterator.
+            return type(arg) in (list, tuple, set, frozenset, range) or (
+                isinstance(arg, typing.Mapping) and not isinstance(arg, typing.Iterator)
+            )
+
+
+        def _combine_type_matches(matches: typing.Iterable[bool | None], *, require_all: bool) -> bool | None:
+            result: bool | None = require_all
+            for match in matches:
+                if match is not None and match != require_all:
+                    return match
+                if match is None:
+                    result = None
+            return result
+
+
+        def _validate_type(arg: typing.Any, expected_type: typing.Any, *, probe: bool = False) -> bool | None:
+            # During a union probe, None means the type cannot be checked without consuming input.
+            if expected_type is typing.Any:
+                return True
+            if typing.is_typeddict(expected_type):
+                return _validate_dict_types(arg, expected_type, probe=probe)
+            origin = typing.get_origin(expected_type)
+            if origin is typing.get_origin(typing.Iterable):
+                item_type = typing.get_args(expected_type)[0]
+                if isinstance(arg, str) or not isinstance(arg, typing.Iterable):
                     return False
-                for item in arg:
-                    if not _validate_type(item, item_type):
-                        return False
-            elif typing.get_origin(expected_type) is typing.Mapping:
+                if probe and not _can_probe_iterable(arg):
+                    return None
+                return _combine_type_matches(
+                    (_validate_type(item, item_type, probe=probe) for item in arg), require_all=True
+                )
+            if origin is typing.get_origin(typing.Mapping):
                 key_type, value_type = typing.get_args(expected_type)
                 if not isinstance(arg, typing.Mapping):
                     return False
-                for key, value in arg.items():
-                    if not _validate_type(key, key_type):
-                        return False
-                    if not _validate_type(value, value_type):
-                        return False
-            elif typing.get_origin(expected_type) is typing.get_origin(typing.Callable):
+                if probe and not _can_probe_iterable(arg):
+                    return None
+
+                def item_matches() -> typing.Iterator[bool | None]:
+                    for key in arg:
+                        yield _validate_type(key, key_type, probe=probe)
+                        value = _mapping_value(arg, key) if probe else arg[key]
+                        yield _validate_type(value, value_type, probe=probe)
+
+                return _combine_type_matches(item_matches(), require_all=True)
+            if expected_type is typing.Callable or origin is typing.get_origin(typing.Callable):
                 return callable(arg)
-            elif isinstance(arg, (tuple, typing.Mapping)):
+            if origin not in (typing.Union, types.UnionType) and isinstance(arg, (tuple, typing.Mapping)):
                 return False
-            elif typing.get_origin(expected_type) is typing.Literal:
-                if arg not in typing.get_args(expected_type):
-                    return False
-            elif expected_type is None:
-                if arg is not None:
-                    return False
-            elif subtypes := typing.get_args(expected_type):
+            if origin is typing.Literal:
+                return arg in typing.get_args(expected_type)
+            if expected_type is None:
+                return arg is None
+            if origin in (typing.Union, types.UnionType):
+                match = _combine_type_matches(
+                    (_validate_type(arg, subtype, probe=True) for subtype in typing.get_args(expected_type)),
+                    require_all=False
+                )
+                # Constructor overload checks leave undecidable unions to _normalize_argument.
+                return match if probe else match is not False
+            if subtypes := typing.get_args(expected_type):
                 # This is probably a Union type
-                return any([_validate_type(arg, subtype) for subtype in subtypes])
-            elif not isinstance(arg, expected_type):
+                return _combine_type_matches(
+                    (_validate_type(arg, subtype, probe=probe) for subtype in subtypes), require_all=False
+                )
+            return isinstance(arg, expected_type)
+
+
+        def _select_constructor_option(value: typing.Any, option_types: tuple[typing.Any, ...]) -> int | None:
+            # Prefer a definite match over one that would require advancing an iterator.
+            deferred = None
+            for index, expected_type in enumerate(option_types):
+                match = (
+                    _validate_tuple_types(value, expected_type, probe=True) if isinstance(expected_type, tuple)
+                    else _validate_type(value, expected_type, probe=True)
+                )
+                if match is True:
+                    return index
+                if match is None and deferred is None:
+                    deferred = index
+            return deferred
+
+
+        def _normalize_constructor_argument(value: typing.Any, expected_type: typing.Any, invalid_option_message: str) -> typing.Any:
+            if value is None:
+                return None
+            try:
+                normalized = _normalize_argument(value, expected_type)
+            except TypeError as error:
+                raise TypeError(invalid_option_message) from error
+            if _validate_type(normalized, expected_type, probe=True) is False:
+                raise TypeError(invalid_option_message)
+            return normalized
+
+
+        def _validate_tuple_types(args: typing.Any, arg_types: tuple[typing.Any, ...], *, probe: bool = False) -> bool | None:
+            if not isinstance(args, tuple) or len(args) != len(arg_types):
                 return False
-            return True
+            return _combine_type_matches(
+                (_validate_type(arg, expected_type, probe=probe) for arg, expected_type in zip(args, arg_types)),
+                require_all=True
+            )
 
 
-        def _validate_tuple_types(args: typing.Any, arg_types: tuple[typing.Any, ...]) -> bool:
-            if not isinstance(args, tuple):
-                return False
-            if len(args) != len(arg_types):
-                return False
-            for arg, expected_type in zip(args, arg_types):
-                if not _validate_type(arg, expected_type):
-                    return False
-            return True
+        def _typed_dict_fields(arg_types: typing.Any) -> typing.Iterator[tuple[str, typing.Any, bool]]:
+            # Resolve the annotations before checking Required/NotRequired because deferred
+            # annotations can leave __required_keys__ and __optional_keys__ inaccurate.
+            hints = typing.get_type_hints(arg_types, include_extras=True)
+            for key in arg_types.__annotations__:
+                expected_type = hints[key]
+                origin = typing.get_origin(expected_type)
+                if origin in (typing.Required, typing.NotRequired):
+                    yield key, typing.get_args(expected_type)[0], origin is typing.Required
+                else:
+                    yield key, expected_type, key in arg_types.__required_keys__ and key not in arg_types.__optional_keys__
 
 
-        def _validate_dict_types(args: typing.Any, arg_types: typing.Any) -> bool:
+        def _validate_dict_types(args: typing.Any, arg_types: typing.Any, *, probe: bool = False) -> bool | None:
+            # TypedDict itself does not support isinstance: https://peps.python.org/pep-0589/
             if not isinstance(args, typing.Mapping):
                 return False
-            type_hints = typing.get_type_hints(arg_types, include_extras=True)
-            for key, expected_type in type_hints.items():
-                if typing.get_origin(expected_type) is typing.Required:
-                    expected_type = typing.get_args(expected_type)[0]
-                    if key not in args:
-                        return False
-                if key not in args:
-                    continue
-                value = args[key]
-                if not _validate_type(value, expected_type):
-                    return False
-            return True
+            if probe and not _can_probe_iterable(args):
+                return None
+
+            def field_matches() -> typing.Iterator[bool | None]:
+                for key, expected_type, required in _typed_dict_fields(arg_types):
+                    if key in args:
+                        value = _mapping_value(args, key) if probe else args[key]
+                        yield _validate_type(value, expected_type, probe=probe)
+                    elif required:
+                        yield False
+
+            return _combine_type_matches(field_matches(), require_all=True)
 
         """;
 
