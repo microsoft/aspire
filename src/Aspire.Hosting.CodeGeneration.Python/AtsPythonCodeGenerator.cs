@@ -302,10 +302,12 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
             : expression;
 
     // Handle-backed collections (AspireList and AspireDict) are sent by reference, so they need no conversion.
+    // DTOs are normalized because their fields can be declared as sequences or mappings.
     private static bool RequiresCollectionNormalization(AtsTypeRef? type) => type?.Category switch
     {
         AtsTypeCategory.Array => true,
         AtsTypeCategory.Dict => type.IsReadOnly,
+        AtsTypeCategory.Dto => type.TypeId != AtsConstants.CancellationToken,
         AtsTypeCategory.Union => type.UnionTypes?.Any(RequiresCollectionNormalization) is true,
         _ => false
     };

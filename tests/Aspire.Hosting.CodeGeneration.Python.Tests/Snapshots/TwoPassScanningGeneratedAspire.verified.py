@@ -1563,15 +1563,27 @@ def _normalize_argument(value: typing.Any, expected_type: typing.Any, name: str)
 
 
 def _normalize_union_argument(value: typing.Any, subtypes: tuple[typing.Any, ...], name: str) -> typing.Any:
-    # Alternatives are chosen by shape. Sequences and mappings can be read more than once, so when
-    # nested items do not fit one alternative, the next alternative sees the same value.
+    # Alternatives are tried in declaration order, and the first whose normalized value validates
+    # against it wins. Only sequences and mappings are accepted, so trying an alternative never
+    # consumes the value. A value with more than one shape, such as a callable list, follows the
+    # same rule: [1] fits Sequence[int] | Callable as a list, while ["a"] is sent as a callback.
+    fallback: list[typing.Any] = []
     error: TypeError | None = None
     for subtype in subtypes:
-        if _matches_shape(value, subtype):
-            try:
-                return _normalize_argument(value, subtype, name)
-            except TypeError as subtype_error:
-                error = error or subtype_error
+        if not _matches_shape(value, subtype):
+            continue
+        try:
+            normalized = _normalize_argument(value, subtype, name)
+        except TypeError as subtype_error:
+            error = error or subtype_error
+            continue
+        if _validate_type(normalized, subtype):
+            return normalized
+        fallback = fallback or [normalized]
+    if fallback:
+        # No alternative validates locally, so send the first shape that fits and let the server
+        # report the item type mismatch.
+        return fallback[0]
     if error is not None:
         raise error
     expected = [description for subtype in subtypes if (description := _describe_collection_type(subtype))]
@@ -2563,7 +2575,7 @@ class DistributedApplicationBuilder:
         """Adds a container resource to the application."""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['name'] = name
-        rpc_args['image'] = image
+        rpc_args['image'] = _normalize_argument(image, str | AddContainerOptions, 'image')
         result = self._client.invoke_capability(
             'Aspire.Hosting/addContainer',
             rpc_args,
@@ -2690,7 +2702,7 @@ class DistributedApplicationBuilder:
         """Adds a parameter with a generated default value"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['name'] = name
-        rpc_args['value'] = value
+        rpc_args['value'] = _normalize_argument(value, GenerateParameterDefault, 'value')
         if secret is not None:
             rpc_args['secret'] = secret
         if persist is not None:
@@ -3188,7 +3200,7 @@ class AbstractInteractionService:
         rpc_args['title'] = title
         rpc_args['message'] = message
         if options is not None:
-            rpc_args['options'] = options
+            rpc_args['options'] = _normalize_argument(options, InteractionMessageBoxOptions, 'options')
         if timeout is not None:
             rpc_args['cancellationToken'] = self._client.register_cancellation_token(timeout)
         result = self._client.invoke_capability(
@@ -3203,7 +3215,7 @@ class AbstractInteractionService:
         rpc_args['title'] = title
         rpc_args['message'] = message
         if options is not None:
-            rpc_args['options'] = options
+            rpc_args['options'] = _normalize_argument(options, InteractionMessageBoxOptions, 'options')
         if timeout is not None:
             rpc_args['cancellationToken'] = self._client.register_cancellation_token(timeout)
         result = self._client.invoke_capability(
@@ -3218,7 +3230,7 @@ class AbstractInteractionService:
         rpc_args['title'] = title
         rpc_args['message'] = message
         if options is not None:
-            rpc_args['options'] = options
+            rpc_args['options'] = _normalize_argument(options, InteractionNotificationOptions, 'options')
         if timeout is not None:
             rpc_args['cancellationToken'] = self._client.register_cancellation_token(timeout)
         result = self._client.invoke_capability(
@@ -3232,7 +3244,7 @@ class AbstractInteractionService:
         rpc_args: dict[str, typing.Any] = {'interactionService': self._handle}
         rpc_args['message'] = message
         if options is not None:
-            rpc_args['options'] = options
+            rpc_args['options'] = _normalize_argument(options, InteractionProgressOptions, 'options')
         if timeout is not None:
             rpc_args['cancellationToken'] = self._client.register_cancellation_token(timeout)
         result = self._client.invoke_capability(
@@ -3248,7 +3260,7 @@ class AbstractInteractionService:
         rpc_args['message'] = message
         rpc_args['input'] = input
         if options is not None:
-            rpc_args['options'] = options
+            rpc_args['options'] = _normalize_argument(options, InteractionInputsDialogOptions, 'options')
         if timeout is not None:
             rpc_args['cancellationToken'] = self._client.register_cancellation_token(timeout)
         result = self._client.invoke_capability(
@@ -3264,7 +3276,7 @@ class AbstractInteractionService:
         rpc_args['message'] = message
         rpc_args['inputs'] = _normalize_argument(inputs, typing.Sequence[InteractionInputBuilder], 'inputs')
         if options is not None:
-            rpc_args['options'] = options
+            rpc_args['options'] = _normalize_argument(options, InteractionInputsDialogOptions, 'options')
         if timeout is not None:
             rpc_args['cancellationToken'] = self._client.register_cancellation_token(timeout)
         result = self._client.invoke_capability(
@@ -3278,7 +3290,7 @@ class AbstractInteractionService:
         rpc_args: dict[str, typing.Any] = {'interactionService': self._handle}
         rpc_args['name'] = name
         if options is not None:
-            rpc_args['options'] = options
+            rpc_args['options'] = _normalize_argument(options, CreateInteractionInputOptions, 'options')
         result = self._client.invoke_capability(
             'Aspire.Hosting/createTextInput',
             rpc_args,
@@ -3290,7 +3302,7 @@ class AbstractInteractionService:
         rpc_args: dict[str, typing.Any] = {'interactionService': self._handle}
         rpc_args['name'] = name
         if options is not None:
-            rpc_args['options'] = options
+            rpc_args['options'] = _normalize_argument(options, CreateInteractionInputOptions, 'options')
         result = self._client.invoke_capability(
             'Aspire.Hosting/createSecretInput',
             rpc_args,
@@ -3302,7 +3314,7 @@ class AbstractInteractionService:
         rpc_args: dict[str, typing.Any] = {'interactionService': self._handle}
         rpc_args['name'] = name
         if options is not None:
-            rpc_args['options'] = options
+            rpc_args['options'] = _normalize_argument(options, CreateInteractionInputOptions, 'options')
         result = self._client.invoke_capability(
             'Aspire.Hosting/createBooleanInput',
             rpc_args,
@@ -3314,7 +3326,7 @@ class AbstractInteractionService:
         rpc_args: dict[str, typing.Any] = {'interactionService': self._handle}
         rpc_args['name'] = name
         if options is not None:
-            rpc_args['options'] = options
+            rpc_args['options'] = _normalize_argument(options, CreateInteractionInputOptions, 'options')
         result = self._client.invoke_capability(
             'Aspire.Hosting/createNumberInput',
             rpc_args,
@@ -3326,7 +3338,7 @@ class AbstractInteractionService:
         rpc_args: dict[str, typing.Any] = {'interactionService': self._handle}
         rpc_args['name'] = name
         if options is not None:
-            rpc_args['options'] = options
+            rpc_args['options'] = _normalize_argument(options, CreateInteractionInputOptions, 'options')
         result = self._client.invoke_capability(
             'Aspire.Hosting/createFileInput',
             rpc_args,
@@ -3340,7 +3352,7 @@ class AbstractInteractionService:
         if choices is not None:
             rpc_args['choices'] = _normalize_argument(choices, typing.Sequence[InteractionChoiceOption], 'choices')
         if options is not None:
-            rpc_args['options'] = options
+            rpc_args['options'] = _normalize_argument(options, CreateInteractionInputOptions, 'options')
         result = self._client.invoke_capability(
             'Aspire.Hosting/createChoiceInput',
             rpc_args,
@@ -6051,7 +6063,7 @@ class InteractionInputBuilder:
         rpc_args: dict[str, typing.Any] = {'context': self._handle}
         rpc_args['callback'] = self._client.register_callback(callback, ("Aspire.Hosting/Aspire.Hosting.Ats.InteractionInputLoadContext",))
         if options is not None:
-            rpc_args['options'] = options
+            rpc_args['options'] = _normalize_argument(options, DynamicLoadingOptions, 'options')
         result = self._client.invoke_capability(
             'Aspire.Hosting.Ats/withDynamicLoading',
             rpc_args,
@@ -7195,7 +7207,7 @@ class ResourceTestingContext:
     def publish_result(self, result: TestResult) -> None:
         """Publishes an observed test result for this resource."""
         rpc_args: dict[str, typing.Any] = {'context': self._handle}
-        rpc_args['result'] = result
+        rpc_args['result'] = _normalize_argument(result, TestResult, 'result')
         self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/publishResult',
             rpc_args
@@ -8578,7 +8590,7 @@ class _BaseResource(AbstractResource):
         rpc_args['displayName'] = display_name
         rpc_args['executeCommand'] = self._client.register_callback(execute_command, ("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ExecuteCommandContext",))
         if command_options is not None:
-            rpc_args['commandOptions'] = command_options
+            rpc_args['commandOptions'] = _normalize_argument(command_options, CommandOptions, 'command_options')
         result = self._client.invoke_capability(
             'Aspire.Hosting/withCommand',
             rpc_args,
@@ -8591,7 +8603,7 @@ class _BaseResource(AbstractResource):
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['commandName'] = command_name
         rpc_args['displayName'] = display_name
-        rpc_args['options'] = options
+        rpc_args['options'] = _normalize_argument(options, ProcessCommandExportOptions, 'options')
         result = self._client.invoke_capability(
             'Aspire.Hosting/withProcessCommand',
             rpc_args,
@@ -8606,7 +8618,7 @@ class _BaseResource(AbstractResource):
         rpc_args['displayName'] = display_name
         rpc_args['createProcessSpec'] = self._client.register_callback(create_process_spec, ("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ExecuteCommandContext",))
         if options is not None:
-            rpc_args['options'] = options
+            rpc_args['options'] = _normalize_argument(options, ProcessCommandResultExportOptions, 'options')
         result = self._client.invoke_capability(
             'Aspire.Hosting/withProcessCommandFactory',
             rpc_args,
@@ -8907,7 +8919,7 @@ class _BaseResource(AbstractResource):
     def with_config(self, config: TestConfigDto) -> typing.Self:
         """Configures the resource with a DTO"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['config'] = config
+        rpc_args['config'] = _normalize_argument(config, TestConfigDto, 'config')
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/withConfig',
             rpc_args,
@@ -8974,7 +8986,7 @@ class _BaseResource(AbstractResource):
     def with_nested_config(self, config: TestNestedDto) -> typing.Self:
         """Configures with nested DTO"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['config'] = config
+        rpc_args['config'] = _normalize_argument(config, TestNestedDto, 'config')
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/withNestedConfig',
             rpc_args,
@@ -9241,7 +9253,7 @@ class _BaseResource(AbstractResource):
                 rpc_args["name"] = typing.cast(CommandParameters, _command)["name"]
                 rpc_args["displayName"] = typing.cast(CommandParameters, _command)["display_name"]
                 rpc_args["executeCommand"] = client.register_callback(typing.cast(CommandParameters, _command)["execute_command"], ("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ExecuteCommandContext",))
-                rpc_args["commandOptions"] = typing.cast(CommandParameters, _command).get("command_options")
+                rpc_args["commandOptions"] = _normalize_argument(typing.cast(CommandParameters, _command).get("command_options"), CommandOptions, 'command')
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withCommand', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'command'. Expected: (str, str, Callable[[ExecuteCommandContext], ExecuteCommandResult]) or CommandParameters")
@@ -9250,7 +9262,7 @@ class _BaseResource(AbstractResource):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["commandName"] = typing.cast(tuple[str, str, ProcessCommandExportOptions], _process_command)[0]
                 rpc_args["displayName"] = typing.cast(tuple[str, str, ProcessCommandExportOptions], _process_command)[1]
-                rpc_args["options"] = typing.cast(tuple[str, str, ProcessCommandExportOptions], _process_command)[2]
+                rpc_args["options"] = _normalize_argument(typing.cast(tuple[str, str, ProcessCommandExportOptions], _process_command)[2], ProcessCommandExportOptions, 'process_command')
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withProcessCommand', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'process_command'. Expected: (str, str, ProcessCommandExportOptions)")
@@ -9266,7 +9278,7 @@ class _BaseResource(AbstractResource):
                 rpc_args["commandName"] = typing.cast(ProcessCommandFactoryParameters, _process_command_factory)["command_name"]
                 rpc_args["displayName"] = typing.cast(ProcessCommandFactoryParameters, _process_command_factory)["display_name"]
                 rpc_args["createProcessSpec"] = client.register_callback(typing.cast(ProcessCommandFactoryParameters, _process_command_factory)["create_process_spec"], ("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ExecuteCommandContext",))
-                rpc_args["options"] = typing.cast(ProcessCommandFactoryParameters, _process_command_factory).get("options")
+                rpc_args["options"] = _normalize_argument(typing.cast(ProcessCommandFactoryParameters, _process_command_factory).get("options"), ProcessCommandResultExportOptions, 'process_command_factory')
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withProcessCommandFactory', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'process_command_factory'. Expected: (str, str, Callable[[ExecuteCommandContext], ProcessCommandSpecExportData]) or ProcessCommandFactoryParameters")
@@ -9463,7 +9475,7 @@ class _BaseResource(AbstractResource):
         if (_config := kwargs.pop("config", None)) is not None:
             if _validate_type(_config, TestConfigDto):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["config"] = typing.cast(TestConfigDto, _config)
+                rpc_args["config"] = _normalize_argument(typing.cast(TestConfigDto, _config), TestConfigDto, 'config')
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withConfig', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'config'. Expected: TestConfigDto")
@@ -9508,7 +9520,7 @@ class _BaseResource(AbstractResource):
         if (_nested_config := kwargs.pop("nested_config", None)) is not None:
             if _validate_type(_nested_config, TestNestedDto):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["config"] = typing.cast(TestNestedDto, _nested_config)
+                rpc_args["config"] = _normalize_argument(typing.cast(TestNestedDto, _nested_config), TestNestedDto, 'nested_config')
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withNestedConfig', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'nested_config'. Expected: TestNestedDto")
@@ -9897,7 +9909,7 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
         rpc_args['destinationPath'] = destination_path
         rpc_args['sourcePath'] = source_path
         if options is not None:
-            rpc_args['options'] = options
+            rpc_args['options'] = _normalize_argument(options, ContainerFilesOptions, 'options')
         result = self._client.invoke_capability(
             'Aspire.Hosting/withContainerFiles',
             rpc_args,
@@ -9911,7 +9923,7 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
         rpc_args['destinationPath'] = destination_path
         rpc_args['callback'] = self._client.register_callback(callback, ("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerFileSystemCallbackContext", None))
         if options is not None:
-            rpc_args['options'] = options
+            rpc_args['options'] = _normalize_argument(options, ContainerFilesOptions, 'options')
         result = self._client.invoke_capability(
             'Aspire.Hosting/withContainerFilesCallback',
             rpc_args,
@@ -10039,7 +10051,7 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
     def with_reference_env(self, options: ReferenceEnvironmentInjectionOptions) -> typing.Self:
         """Configures how information is injected into environment variables when the resource references other resources."""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['options'] = options
+        rpc_args['options'] = _normalize_argument(options, ReferenceEnvironmentInjectionOptions, 'options')
         result = self._client.invoke_capability(
             'Aspire.Hosting/withReferenceEnvironment',
             rpc_args,
@@ -10276,7 +10288,7 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
         rpc_args['path'] = path
         rpc_args['displayName'] = display_name
         if options is not None:
-            rpc_args['options'] = options
+            rpc_args['options'] = _normalize_argument(options, HttpCommandExportOptions, 'options')
         result = self._client.invoke_capability(
             'Aspire.Hosting/withHttpCommand',
             rpc_args,
@@ -10623,7 +10635,7 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["destinationPath"] = typing.cast(ContainerFilesParameters, _container_files)["destination_path"]
                 rpc_args["sourcePath"] = typing.cast(ContainerFilesParameters, _container_files)["source_path"]
-                rpc_args["options"] = typing.cast(ContainerFilesParameters, _container_files).get("options")
+                rpc_args["options"] = _normalize_argument(typing.cast(ContainerFilesParameters, _container_files).get("options"), ContainerFilesOptions, 'container_files')
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withContainerFiles', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'container_files'. Expected: (str, str) or ContainerFilesParameters")
@@ -10637,7 +10649,7 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["destinationPath"] = typing.cast(ContainerFilesCallbackParameters, _container_files_callback)["destination_path"]
                 rpc_args["callback"] = client.register_callback(typing.cast(ContainerFilesCallbackParameters, _container_files_callback)["callback"], ("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerFileSystemCallbackContext", None))
-                rpc_args["options"] = typing.cast(ContainerFilesCallbackParameters, _container_files_callback).get("options")
+                rpc_args["options"] = _normalize_argument(typing.cast(ContainerFilesCallbackParameters, _container_files_callback).get("options"), ContainerFilesOptions, 'container_files_callback')
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withContainerFilesCallback', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'container_files_callback'. Expected: (str, Callable[[ContainerFileSystemCallbackContext, CancellationToken], Sequence[ContainerFileSystemItem]]) or ContainerFilesCallbackParameters")
@@ -10728,7 +10740,7 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
         if (_reference_env := kwargs.pop("reference_env", None)) is not None:
             if _validate_type(_reference_env, ReferenceEnvironmentInjectionOptions):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["options"] = typing.cast(ReferenceEnvironmentInjectionOptions, _reference_env)
+                rpc_args["options"] = _normalize_argument(typing.cast(ReferenceEnvironmentInjectionOptions, _reference_env), ReferenceEnvironmentInjectionOptions, 'reference_env')
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withReferenceEnvironment', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'reference_env'. Expected: ReferenceEnvironmentInjectionOptions")
@@ -10908,7 +10920,7 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["path"] = typing.cast(HttpCommandParameters, _http_command)["path"]
                 rpc_args["displayName"] = typing.cast(HttpCommandParameters, _http_command)["display_name"]
-                rpc_args["options"] = typing.cast(HttpCommandParameters, _http_command).get("options")
+                rpc_args["options"] = _normalize_argument(typing.cast(HttpCommandParameters, _http_command).get("options"), HttpCommandExportOptions, 'http_command')
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withHttpCommand', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'http_command'. Expected: (str, str) or HttpCommandParameters")
@@ -11215,7 +11227,7 @@ class ProjectResource(_BaseResource, AbstractResourceWithEnvironment, AbstractRe
     def with_reference_env(self, options: ReferenceEnvironmentInjectionOptions) -> typing.Self:
         """Configures how information is injected into environment variables when the resource references other resources."""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['options'] = options
+        rpc_args['options'] = _normalize_argument(options, ReferenceEnvironmentInjectionOptions, 'options')
         result = self._client.invoke_capability(
             'Aspire.Hosting/withReferenceEnvironment',
             rpc_args,
@@ -11464,7 +11476,7 @@ class ProjectResource(_BaseResource, AbstractResourceWithEnvironment, AbstractRe
         rpc_args['path'] = path
         rpc_args['displayName'] = display_name
         if options is not None:
-            rpc_args['options'] = options
+            rpc_args['options'] = _normalize_argument(options, HttpCommandExportOptions, 'options')
         result = self._client.invoke_capability(
             'Aspire.Hosting/withHttpCommand',
             rpc_args,
@@ -11752,7 +11764,7 @@ class ProjectResource(_BaseResource, AbstractResourceWithEnvironment, AbstractRe
         if (_reference_env := kwargs.pop("reference_env", None)) is not None:
             if _validate_type(_reference_env, ReferenceEnvironmentInjectionOptions):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["options"] = typing.cast(ReferenceEnvironmentInjectionOptions, _reference_env)
+                rpc_args["options"] = _normalize_argument(typing.cast(ReferenceEnvironmentInjectionOptions, _reference_env), ReferenceEnvironmentInjectionOptions, 'reference_env')
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withReferenceEnvironment', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'reference_env'. Expected: ReferenceEnvironmentInjectionOptions")
@@ -11940,7 +11952,7 @@ class ProjectResource(_BaseResource, AbstractResourceWithEnvironment, AbstractRe
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["path"] = typing.cast(HttpCommandParameters, _http_command)["path"]
                 rpc_args["displayName"] = typing.cast(HttpCommandParameters, _http_command)["display_name"]
-                rpc_args["options"] = typing.cast(HttpCommandParameters, _http_command).get("options")
+                rpc_args["options"] = _normalize_argument(typing.cast(HttpCommandParameters, _http_command).get("options"), HttpCommandExportOptions, 'http_command')
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withHttpCommand', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'http_command'. Expected: (str, str) or HttpCommandParameters")
@@ -12270,7 +12282,7 @@ class ExecutableResource(_BaseResource, AbstractResourceWithEnvironment, Abstrac
     def with_reference_env(self, options: ReferenceEnvironmentInjectionOptions) -> typing.Self:
         """Configures how information is injected into environment variables when the resource references other resources."""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['options'] = options
+        rpc_args['options'] = _normalize_argument(options, ReferenceEnvironmentInjectionOptions, 'options')
         result = self._client.invoke_capability(
             'Aspire.Hosting/withReferenceEnvironment',
             rpc_args,
@@ -12507,7 +12519,7 @@ class ExecutableResource(_BaseResource, AbstractResourceWithEnvironment, Abstrac
         rpc_args['path'] = path
         rpc_args['displayName'] = display_name
         if options is not None:
-            rpc_args['options'] = options
+            rpc_args['options'] = _normalize_argument(options, HttpCommandExportOptions, 'options')
         result = self._client.invoke_capability(
             'Aspire.Hosting/withHttpCommand',
             rpc_args,
@@ -12798,7 +12810,7 @@ class ExecutableResource(_BaseResource, AbstractResourceWithEnvironment, Abstrac
         if (_reference_env := kwargs.pop("reference_env", None)) is not None:
             if _validate_type(_reference_env, ReferenceEnvironmentInjectionOptions):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["options"] = typing.cast(ReferenceEnvironmentInjectionOptions, _reference_env)
+                rpc_args["options"] = _normalize_argument(typing.cast(ReferenceEnvironmentInjectionOptions, _reference_env), ReferenceEnvironmentInjectionOptions, 'reference_env')
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withReferenceEnvironment', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'reference_env'. Expected: ReferenceEnvironmentInjectionOptions")
@@ -12978,7 +12990,7 @@ class ExecutableResource(_BaseResource, AbstractResourceWithEnvironment, Abstrac
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["path"] = typing.cast(HttpCommandParameters, _http_command)["path"]
                 rpc_args["displayName"] = typing.cast(HttpCommandParameters, _http_command)["display_name"]
-                rpc_args["options"] = typing.cast(HttpCommandParameters, _http_command).get("options")
+                rpc_args["options"] = _normalize_argument(typing.cast(HttpCommandParameters, _http_command).get("options"), HttpCommandExportOptions, 'http_command')
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withHttpCommand', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'http_command'. Expected: (str, str) or HttpCommandParameters")
@@ -13347,7 +13359,7 @@ class ParameterResource(_BaseResource, AbstractExpressionValue):
     def with_custom_input(self, options: ParameterCustomInputOptions) -> typing.Self:
         """Sets a custom input for the parameter resource from a polyglot app host."""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['options'] = options
+        rpc_args['options'] = _normalize_argument(options, ParameterCustomInputOptions, 'options')
         result = self._client.invoke_capability(
             'Aspire.Hosting/withCustomInput',
             rpc_args,
@@ -13404,7 +13416,7 @@ class ParameterResource(_BaseResource, AbstractExpressionValue):
         if (_custom_input := kwargs.pop("custom_input", None)) is not None:
             if _validate_type(_custom_input, ParameterCustomInputOptions):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["options"] = typing.cast(ParameterCustomInputOptions, _custom_input)
+                rpc_args["options"] = _normalize_argument(typing.cast(ParameterCustomInputOptions, _custom_input), ParameterCustomInputOptions, 'custom_input')
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withCustomInput', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'custom_input'. Expected: ParameterCustomInputOptions")

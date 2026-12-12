@@ -1798,15 +1798,27 @@ internal sealed class PythonModuleBuilder
 
 
         def _normalize_union_argument(value: typing.Any, subtypes: tuple[typing.Any, ...], name: str) -> typing.Any:
-            # Alternatives are chosen by shape. Sequences and mappings can be read more than once, so when
-            # nested items do not fit one alternative, the next alternative sees the same value.
+            # Alternatives are tried in declaration order, and the first whose normalized value validates
+            # against it wins. Only sequences and mappings are accepted, so trying an alternative never
+            # consumes the value. A value with more than one shape, such as a callable list, follows the
+            # same rule: [1] fits Sequence[int] | Callable as a list, while ["a"] is sent as a callback.
+            fallback: list[typing.Any] = []
             error: TypeError | None = None
             for subtype in subtypes:
-                if _matches_shape(value, subtype):
-                    try:
-                        return _normalize_argument(value, subtype, name)
-                    except TypeError as subtype_error:
-                        error = error or subtype_error
+                if not _matches_shape(value, subtype):
+                    continue
+                try:
+                    normalized = _normalize_argument(value, subtype, name)
+                except TypeError as subtype_error:
+                    error = error or subtype_error
+                    continue
+                if _validate_type(normalized, subtype):
+                    return normalized
+                fallback = fallback or [normalized]
+            if fallback:
+                # No alternative validates locally, so send the first shape that fits and let the server
+                # report the item type mismatch.
+                return fallback[0]
             if error is not None:
                 raise error
             expected = [description for subtype in subtypes if (description := _describe_collection_type(subtype))]

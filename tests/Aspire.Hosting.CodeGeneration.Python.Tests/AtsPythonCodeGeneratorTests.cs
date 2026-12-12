@@ -597,6 +597,8 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("binary_values")]
     [InlineData("nested_sequence_union")]
     [InlineData("mutable_collection_round_trip")]
+    [InlineData("dto_nested_collections")]
+    [InlineData("union_validates_alternatives")]
     [RequiresTools(["python3"])]
     [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
     public Task GeneratedCollectionParameters_PreserveJsonShapeOnUnix(string scenario)
@@ -624,6 +626,8 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("binary_values")]
     [InlineData("nested_sequence_union")]
     [InlineData("mutable_collection_round_trip")]
+    [InlineData("dto_nested_collections")]
+    [InlineData("union_validates_alternatives")]
     [RequiresTools(["python"])]
     [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
     public Task GeneratedCollectionParameters_PreserveJsonShapeOnWindows(string scenario)
@@ -890,6 +894,39 @@ public class AtsPythonCodeGeneratorTests
                 assert_type_error(
                     lambda: aspire_app._normalize_argument([iter([1, 2])], union, "items"),
                     sequence_error("items", "a list_iterator"))
+            elif scenario == "dto_nested_collections":
+                resource.with_process_command("test", "Test", {
+                    "successExitCodes": range(2),
+                    "environmentVariables": MappingProxyType(options),
+                    "createProcessSpec": CallableIterator(),
+                })
+                aspire_app.ExecutableResource(
+                    handle, client, process_command=("test", "Test", {"successExitCodes": (0, 1)}))
+                assert_type_error(
+                    lambda: resource.with_process_command("test", "Test", {"arguments": (item for item in items)}),
+                    sequence_error("options", "a generator"))
+                [(capability, args), (constructor_capability, constructor_args)] = calls
+                assert capability == constructor_capability == "Aspire.Hosting/withProcessCommand", calls
+                spec_callback = args["options"].pop("createProcessSpec")
+                assert spec_callback.startswith("callback_"), args
+                assert args["options"] == {"successExitCodes": [0, 1], "environmentVariables": options}, args
+                assert constructor_args["options"] == {"successExitCodes": [0, 1]}, constructor_args
+            elif scenario == "union_validates_alternatives":
+                union = typing.Sequence[str] | typing.Sequence[typing.Sequence[int]]
+                assert aspire_app._normalize_argument([range(2)], union, "items") == [[0, 1]]
+                assert aspire_app._normalize_argument(("a",), union, "items") == ["a"]
+                # No alternative validates, so the first shape that fits is sent for the server to reject.
+                assert aspire_app._normalize_argument([1.5], union, "items") == [1.5]
+
+                class CallableList(list):
+                    def __call__(self, context):
+                        return list(self)
+
+                resource.with_collection_or_callback(CallableList(items))
+                resource.with_collection_or_callback(CallableList([1, 2]))
+                [(_, callback_args), (_, list_args)] = calls
+                assert client._callback_registry[callback_args["items"]]({"p0": None}, client) == items
+                assert list_args["items"] == [1, 2], list_args
             elif scenario == "mutable_collection_round_trip":
                 context = aspire_app.TestMutableCollectionContext(handle, client)
                 counts_handle = aspire_app.Handle({"$handle": "counts", "$type": "Aspire.Hosting/Dict<String,Int32>"})

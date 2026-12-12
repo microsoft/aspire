@@ -1563,15 +1563,27 @@ def _normalize_argument(value: typing.Any, expected_type: typing.Any, name: str)
 
 
 def _normalize_union_argument(value: typing.Any, subtypes: tuple[typing.Any, ...], name: str) -> typing.Any:
-    # Alternatives are chosen by shape. Sequences and mappings can be read more than once, so when
-    # nested items do not fit one alternative, the next alternative sees the same value.
+    # Alternatives are tried in declaration order, and the first whose normalized value validates
+    # against it wins. Only sequences and mappings are accepted, so trying an alternative never
+    # consumes the value. A value with more than one shape, such as a callable list, follows the
+    # same rule: [1] fits Sequence[int] | Callable as a list, while ["a"] is sent as a callback.
+    fallback: list[typing.Any] = []
     error: TypeError | None = None
     for subtype in subtypes:
-        if _matches_shape(value, subtype):
-            try:
-                return _normalize_argument(value, subtype, name)
-            except TypeError as subtype_error:
-                error = error or subtype_error
+        if not _matches_shape(value, subtype):
+            continue
+        try:
+            normalized = _normalize_argument(value, subtype, name)
+        except TypeError as subtype_error:
+            error = error or subtype_error
+            continue
+        if _validate_type(normalized, subtype):
+            return normalized
+        fallback = fallback or [normalized]
+    if fallback:
+        # No alternative validates locally, so send the first shape that fits and let the server
+        # report the item type mismatch.
+        return fallback[0]
     if error is not None:
         raise error
     expected = [description for subtype in subtypes if (description := _describe_collection_type(subtype))]
@@ -2432,7 +2444,7 @@ class _BaseResource(AbstractResource):
     def with_config(self, config: TestConfigDto) -> typing.Self:
         """Configures the resource with a DTO"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['config'] = config
+        rpc_args['config'] = _normalize_argument(config, TestConfigDto, 'config')
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/withConfig',
             rpc_args,
@@ -2499,7 +2511,7 @@ class _BaseResource(AbstractResource):
     def with_nested_config(self, config: TestNestedDto) -> typing.Self:
         """Configures with nested DTO"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['config'] = config
+        rpc_args['config'] = _normalize_argument(config, TestNestedDto, 'config')
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/withNestedConfig',
             rpc_args,
@@ -2652,7 +2664,7 @@ class _BaseResource(AbstractResource):
         if (_config := kwargs.pop("config", None)) is not None:
             if _validate_type(_config, TestConfigDto):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["config"] = typing.cast(TestConfigDto, _config)
+                rpc_args["config"] = _normalize_argument(typing.cast(TestConfigDto, _config), TestConfigDto, 'config')
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withConfig', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'config'. Expected: TestConfigDto")
@@ -2697,7 +2709,7 @@ class _BaseResource(AbstractResource):
         if (_nested_config := kwargs.pop("nested_config", None)) is not None:
             if _validate_type(_nested_config, TestNestedDto):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["config"] = typing.cast(TestNestedDto, _nested_config)
+                rpc_args["config"] = _normalize_argument(typing.cast(TestNestedDto, _nested_config), TestNestedDto, 'nested_config')
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withNestedConfig', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'nested_config'. Expected: TestNestedDto")
