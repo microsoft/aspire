@@ -61,6 +61,24 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Allow a scoped deployment to change infrastructure dependencies outside the slice.
+        /// </summary>
+        internal static string AllowDependencyChangesOptionDescription {
+            get {
+                return ResourceManager.GetString("AllowDependencyChangesOptionDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to --allow-dependency-changes requires --slice or --slice-tag..
+        /// </summary>
+        internal static string AllowDependencyChangesRequiresSlice {
+            get {
+                return ResourceManager.GetString("AllowDependencyChangesRequiresSlice", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Clear the deployment cache associated with the current environment and do not save deployment state.
         /// </summary>
         internal static string ClearCacheOptionDescription {
@@ -111,6 +129,60 @@ namespace Aspire.Cli.Resources {
         internal static string OutputPathArgumentDescription {
             get {
                 return ResourceManager.GetString("OutputPathArgumentDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to A scoped deployment cannot use --clear-cache..
+        /// </summary>
+        internal static string SliceCannotClearCache {
+            get {
+                return ResourceManager.GetString("SliceCannotClearCache", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to A scoped deployment cannot use --list-steps..
+        /// </summary>
+        internal static string SliceCannotListSteps {
+            get {
+                return ResourceManager.GetString("SliceCannotListSteps", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to This AppHost does not support scoped deployment. Update the AppHost's Aspire Hosting packages before using --slice or --slice-tag..
+        /// </summary>
+        internal static string SliceDeploymentRequiresSupportedAppHost {
+            get {
+                return ResourceManager.GetString("SliceDeploymentRequiresSupportedAppHost", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Deploy resources in the specified slice.
+        /// </summary>
+        internal static string SliceOptionDescription {
+            get {
+                return ResourceManager.GetString("SliceOptionDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Slice deployment options must be passed directly to 'aspire deploy'..
+        /// </summary>
+        internal static string SliceOptionsRequireDeploy {
+            get {
+                return ResourceManager.GetString("SliceOptionsRequireDeploy", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Deploy resources in slices with the specified tag.
+        /// </summary>
+        internal static string SliceTagOptionDescription {
+            get {
+                return ResourceManager.GetString("SliceTagOptionDescription", resourceCulture);
             }
         }
     }

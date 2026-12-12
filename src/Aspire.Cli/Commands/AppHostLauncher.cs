@@ -103,22 +103,27 @@ internal sealed class AppHostLauncher(
         command.Options.Add(s_formatOption);
         command.Options.Add(s_isolatedOption);
         command.Options.Add(s_launchProfileOption);
-        command.Options.Add(s_sliceOption);
-        command.Options.Add(s_sliceTagOption);
+        AddSliceOptions(command, s_sliceOption, s_sliceTagOption);
+    }
+
+    internal static void AddSliceOptions(Command command, Option<string?> sliceOption, Option<string?> sliceTagOption)
+    {
+        command.Options.Add(sliceOption);
+        command.Options.Add(sliceTagOption);
         command.Validators.Add(result =>
         {
-            if (result.GetResult(s_sliceOption) is { Tokens.Count: > 0 } &&
-                result.GetResult(s_sliceTagOption) is { Tokens.Count: > 0 })
+            if (result.GetResult(sliceOption) is { Tokens.Count: > 0 } &&
+                result.GetResult(sliceTagOption) is { Tokens.Count: > 0 })
             {
                 result.AddError(SharedCommandStrings.SliceAndSliceTagMutualExclusion);
             }
-            if (result.GetResult(s_sliceOption) is { Tokens.Count: > 0 } optionResult &&
+            if (result.GetResult(sliceOption) is { Tokens.Count: > 0 } optionResult &&
                 optionResult.GetValueOrDefault<string?>() is { } group &&
                 (string.IsNullOrWhiteSpace(group) || group != group.Trim() || group.Contains(',') || group.Contains(';')))
             {
                 result.AddError(SharedCommandStrings.InvalidSliceName);
             }
-            if (result.GetResult(s_sliceTagOption) is { Tokens.Count: > 0 } tagResult &&
+            if (result.GetResult(sliceTagOption) is { Tokens.Count: > 0 } tagResult &&
                 tagResult.GetValueOrDefault<string?>() is { } tag && string.IsNullOrWhiteSpace(tag))
             {
                 result.AddError(SharedCommandStrings.InvalidSliceTag);

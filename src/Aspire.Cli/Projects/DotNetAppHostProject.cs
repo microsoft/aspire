@@ -1640,7 +1640,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         }
 
         var selectorOption = AppHostServerEnvironment.GetSliceOption(selectorEnvironment, _environment);
-        if (selectorOption is not null && !AppHostInfoResolver.SupportsSlices(appHostInfo, _logger))
+        if (selectorOption is not null && !AppHostInfoResolver.SupportsSlices(appHostInfo, _logger, AppHostSliceCapability.RunVersion))
         {
             _interactionService.DisplayError(string.Format(System.Globalization.CultureInfo.CurrentCulture,
                 ErrorStrings.AppHostIncompatibleWithCli, selectorOption));
@@ -2624,6 +2624,15 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             }
 
             builtByCli = true;
+        }
+
+        if (context.RequiresSliceDeployment)
+        {
+            var appHostInfo = await _appHostInfoResolver.GetAppHostInfoAsync(effectiveAppHostFile, cancellationToken);
+            if (!AppHostInfoResolver.SupportsSlices(appHostInfo, _logger, AppHostSliceCapability.DeployVersion))
+            {
+                throw AppHostSliceCapability.CreateDeploymentNotSupportedException();
+            }
         }
 
         // Create collector and store in context for exception handling

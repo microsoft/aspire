@@ -2,6 +2,16 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
   <file datatype="xml" source-language="en" target-language="it" original="../DeployCommandStrings.resx">
     <body>
+      <trans-unit id="AllowDependencyChangesOptionDescription">
+        <source>Allow a scoped deployment to change infrastructure dependencies outside the slice</source>
+        <target state="new">Allow a scoped deployment to change infrastructure dependencies outside the slice</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="AllowDependencyChangesRequiresSlice">
+        <source>--allow-dependency-changes requires --slice or --slice-tag.</source>
+        <target state="new">--allow-dependency-changes requires --slice or --slice-tag.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="ClearCacheOptionDescription">
         <source>Clear the deployment cache associated with the current environment and do not save deployment state</source>
         <target state="translated">Svuota la cache di distribuzione associata all'ambiente corrente senza salvare lo stato della distribuzione</target>
@@ -30,6 +40,36 @@
       <trans-unit id="OutputPathArgumentDescription">
         <source>The optional output path for deployment artifacts</source>
         <target state="translated">Percorso di output facoltativo per gli artefatti di distribuzione</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SliceCannotClearCache">
+        <source>A scoped deployment cannot use --clear-cache.</source>
+        <target state="new">A scoped deployment cannot use --clear-cache.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SliceCannotListSteps">
+        <source>A scoped deployment cannot use --list-steps.</source>
+        <target state="new">A scoped deployment cannot use --list-steps.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SliceDeploymentRequiresSupportedAppHost">
+        <source>This AppHost does not support scoped deployment. Update the AppHost's Aspire Hosting packages before using --slice or --slice-tag.</source>
+        <target state="new">This AppHost does not support scoped deployment. Update the AppHost's Aspire Hosting packages before using --slice or --slice-tag.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SliceOptionDescription">
+        <source>Deploy resources in the specified slice</source>
+        <target state="new">Deploy resources in the specified slice</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SliceOptionsRequireDeploy">
+        <source>Slice deployment options must be passed directly to 'aspire deploy'.</source>
+        <target state="new">Slice deployment options must be passed directly to 'aspire deploy'.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SliceTagOptionDescription">
+        <source>Deploy resources in slices with the specified tag</source>
+        <target state="new">Deploy resources in slices with the specified tag</target>
         <note />
       </trans-unit>
     </body>
