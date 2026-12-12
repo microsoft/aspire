@@ -454,7 +454,8 @@ machine-readable snapshot:
       ],
       "inheritedFrom": "frontend",
       "explicitStart": false,
-      "exclusionReason": "None"
+      "exclusionReason": "None",
+      "buildType": "Initial"
     },
     {
       "name": "worker",
@@ -462,7 +463,8 @@ machine-readable snapshot:
         "shared"
       ],
       "explicitStart": true,
-      "exclusionReason": "NotInSelectedSlice"
+      "exclusionReason": "NotInSelectedSlice",
+      "buildType": "Deferred"
     }
   ]
 }
@@ -488,6 +490,7 @@ Each resource has the following fields:
 | `inheritedFrom` | Resource that supplied inherited memberships. Omitted for direct memberships or no memberships. |
 | `explicitStart` | Whether the resource was configured for explicit startup. |
 | `exclusionReason` | `None`, `NotInSelectedSlice` (excluded from automatic startup by the selected slice), or `ExemptFromSelection` (keeps ordinary startup behavior instead of participating in slice filtering). |
+| `buildType` | Coordinated build type: `NotCoordinated`, `Pending`, `Initial`, `InitialPersistent`, `InitialShared`, or `Deferred`. |
 
 `explicitStart` is independent of `exclusionReason`: a resource can require explicit
 startup and also be outside the selected slice or exempt from slice filtering.

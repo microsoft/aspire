@@ -2,6 +2,36 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
   <file datatype="xml" source-language="en" target-language="pt-BR" original="../DescribeCommandStrings.resx">
     <body>
+      <trans-unit id="BuildDeferred">
+        <source>Deferred</source>
+        <target state="new">Deferred</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="BuildInitial">
+        <source>Initial</source>
+        <target state="new">Initial</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="BuildInitialPersistent">
+        <source>Initial persistent</source>
+        <target state="new">Initial persistent</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="BuildInitialShared">
+        <source>Initial shared</source>
+        <target state="new">Initial shared</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="BuildNotCoordinated">
+        <source>Not coordinated</source>
+        <target state="new">Not coordinated</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="BuildPending">
+        <source>Pending</source>
+        <target state="new">Pending</target>
+        <note />
+      </trans-unit>
       <trans-unit id="Description">
         <source>Describe resources in a running AppHost</source>
         <target state="translated">Descrever recursos em um AppHost em execução</target>
@@ -10,6 +40,11 @@
       <trans-unit id="FollowOptionDescription">
         <source>Continuously stream resource state changes</source>
         <target state="translated">Transmita continuamente as alterações de estado do recurso</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HeaderBuild">
+        <source>Build</source>
+        <target state="new">Build</target>
         <note />
       </trans-unit>
       <trans-unit id="HeaderHealth">

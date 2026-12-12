@@ -28,6 +28,7 @@ internal sealed class SliceService(
         }
 
         var selection = SliceMembership.Resolve(model, configuration);
+        metadata.ValidateBuildSelection(selection, HasUserExplicitStart);
         ClearSelectionAnnotations();
         ClearDependencyAnnotations();
         // Keep user-requested explicit start distinct from the annotation applied by selection.

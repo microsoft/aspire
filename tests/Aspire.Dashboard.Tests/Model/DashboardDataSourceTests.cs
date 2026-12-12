@@ -308,7 +308,8 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
                     Name = "FRONTEND-REPLICA",
                     Slices = { "frontend" },
                     InheritedFrom = "frontend-parent",
-                    ExplicitStart = true
+                    ExplicitStart = true,
+                    BuildType = SliceBuildType.Initial
                 }
             }
         });
@@ -374,6 +375,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
             Assert.Equal(["frontend"], slice.Slices);
             Assert.Equal("frontend-parent", slice.InheritedFrom);
             Assert.True(slice.ExplicitStart);
+            Assert.Equal(SliceBuildType.Initial, slice.BuildType);
         }
     }
 

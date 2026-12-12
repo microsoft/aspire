@@ -48,12 +48,22 @@ message SliceResourceInfo {
     bool explicit_start = 4;
     SliceExclusionReason exclusion_reason = 5;
     reserved 6;
+    SliceBuildType build_type = 7;
 }
 
 enum SliceExclusionReason {
     SLICE_EXCLUSION_REASON_NONE = 0;
     SLICE_EXCLUSION_REASON_NOT_IN_SELECTED_SLICE = 1;
     SLICE_EXCLUSION_REASON_EXEMPT_FROM_SELECTION = 2;
+}
+
+enum SliceBuildType {
+    SLICE_BUILD_TYPE_NOT_COORDINATED = 0;
+    SLICE_BUILD_TYPE_PENDING = 1;
+    SLICE_BUILD_TYPE_INITIAL = 2;
+    SLICE_BUILD_TYPE_INITIAL_PERSISTENT = 3;
+    SLICE_BUILD_TYPE_INITIAL_SHARED = 4;
+    SLICE_BUILD_TYPE_DEFERRED = 5;
 }
 
 ////////////////////////////////////////////

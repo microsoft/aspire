@@ -19,6 +19,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Xunit;
+using SliceBuildType = Aspire.DashboardService.Proto.V1.SliceBuildType;
 using SliceExclusionReason = Aspire.DashboardService.Proto.V1.SliceExclusionReason;
 
 namespace Aspire.Dashboard.Components.Tests.Controls;
@@ -452,8 +453,10 @@ public class ResourceDetailsTests : DashboardTestContext
         Assert.Contains(Columns.StateColumnResourceNotStarted, resourcePropertyGrid.TextContent);
     }
 
-    [Fact]
-    public void Render_SliceMetadataShowsMembershipAndStateDetails()
+    [Theory]
+    [InlineData(SliceBuildType.InitialShared, "Not in active slice 'Web'")]
+    [InlineData(SliceBuildType.Deferred, "Not in active slice 'Web', deferred build")]
+    public void Render_SliceMetadataShowsMembershipAndStateDetails(SliceBuildType buildType, string stateDetails)
     {
         ResourceSetupHelpers.SetupResourceDetails(this);
         var resource = ModelTestHelpers.CreateResource("app1", state: KnownResourceState.NotStarted);
@@ -467,7 +470,8 @@ public class ResourceDetailsTests : DashboardTestContext
                     groups: ["Web", "Shared"],
                     inheritedFrom: "parent",
                     explicitStart: true,
-                    exclusionReason: SliceExclusionReason.NotInSelectedSlice),
+                    exclusionReason: SliceExclusionReason.NotInSelectedSlice,
+                    buildType: buildType),
                 SliceTestHelpers.CreateResource("worker", groups: ["Web"], inheritedFrom: "app1"),
                 SliceTestHelpers.CreateResource("app1-rebuilder", groups: ["Web"], inheritedFrom: "app1"),
                 SliceTestHelpers.CreateResource("cache", groups: ["Shared"])
@@ -494,7 +498,7 @@ public class ResourceDetailsTests : DashboardTestContext
         Assert.Equal("Web, Shared", properties["Slices"]);
         Assert.Equal("parent", properties["Inherited from"]);
         Assert.Equal("Yes", properties["Explicit start"]);
-        Assert.Equal("Not in active slice 'Web'", properties["State details"]);
+        Assert.Equal(stateDetails, properties["State details"]);
 
         cut.WaitForAssertion(() =>
         {

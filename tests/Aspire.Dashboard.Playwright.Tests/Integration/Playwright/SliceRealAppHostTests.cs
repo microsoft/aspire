@@ -28,6 +28,7 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
     private const string ChildResourceName = "frontend-child";
     private const string ReferencedResourceName = "referenced-only";
     private const string BackendResourceName = "backend-service";
+    private const string DeferredResourceName = "deferred-project";
     private const string CallbackResourceName = "callback-resource";
     private const string BlockedResourceName = "orderprocessor";
     private const string BlockerResourceName = "messaging";
@@ -41,6 +42,8 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
             CopyFixtureToWorkspace(workspace.Path);
             var workspacePath = workspace.Path;
             var replicaSourcePath = Path.Combine(workspacePath, "ReplicaResource.cs");
+            var deferredProjectPath = Path.Combine(workspacePath, "DeferredProject", "DeferredProject.csproj");
+            var buildMarkerPath = Path.Combine(workspacePath, "DeferredProject", "build.marker");
             var argumentCallbackCount = 0;
             var environmentCallbackCount = 0;
 
@@ -83,6 +86,12 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
             builder.AddExecutable(BackendResourceName, "dotnet", workspacePath, "--info")
                 .WithSlices(backendSlice);
 
+            builder.AddDotnetProject(
+                    DeferredResourceName,
+                    deferredProjectPath,
+                    options => options.ExcludeLaunchProfile = true)
+                .WithExplicitStart();
+
             builder.AddExecutable(CallbackResourceName, "dotnet", workspacePath)
                 .WithExplicitStart()
                 .WithArgs(_ => Interlocked.Increment(ref argumentCallbackCount))
@@ -91,6 +100,7 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
             await using var app = await builder.BuildAsync();
             await app.StartAsync().WaitAsync(TestConstants.LongTimeoutTimeSpan);
 
+            Assert.False(File.Exists(buildMarkerPath), "The deferred project was built while the AppHost started.");
             Assert.Equal(0, Volatile.Read(ref argumentCallbackCount));
             Assert.Equal(0, Volatile.Read(ref environmentCallbackCount));
 
@@ -121,6 +131,7 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
             [
                 ReferencedResourceName,
                 BackendResourceName,
+                DeferredResourceName,
                 CallbackResourceName,
                 BlockerResourceName
             ];
@@ -260,6 +271,13 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
             await AssertOverviewPropertyAbsentAsync(page, Resources.Resources.ResourceSlicesExplicitStart);
             await AssertOverviewPropertyAsync(page, Resources.ControlsStrings.ResourceDetailsStateDescriptionHeader, exclusionDescription);
 
+            await OpenResourceAsync(page, DeferredResourceName);
+            await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceSlicesEffectiveMembership, Resources.Resources.ResourceSlicesUngrouped);
+            await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceSlicesExplicitStart, Resources.Resources.ResourceSlicesYes);
+            await AssertOverviewPropertyAsync(
+                page,
+                Resources.ControlsStrings.ResourceDetailsStateDescriptionHeader,
+                string.Format(CultureInfo.CurrentCulture, Resources.Columns.StateColumnResourceNotInSliceDeferred, FrontendGroup));
             var stateDetails = page.Locator("[aria-labelledby='overview-status-title'] .slice-value").First;
             await Assertions.Expect(stateDetails).ToHaveTextAsync(FrontendGroup);
             await Assertions.Expect(stateDetails).ToHaveAttributeAsync("data-tooltip", allMembers);
@@ -319,6 +337,7 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
             Assert.Equal(
                 initialStates.OrderBy(pair => pair.Key, StringComparer.Ordinal),
                 finalStates.OrderBy(pair => pair.Key, StringComparer.Ordinal));
+            Assert.False(File.Exists(buildMarkerPath), "Filtering the Dashboard built the deferred project.");
             Assert.Equal(0, Volatile.Read(ref argumentCallbackCount));
             Assert.Equal(0, Volatile.Read(ref environmentCallbackCount));
 
@@ -372,6 +391,7 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
                 initialStates.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair =>
                     (pair.Key, State: startedResourceNames.Contains(pair.Key) ? "Running" : pair.Value)),
                 resumedStates.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => (pair.Key, State: pair.Value)));
+            Assert.False(File.Exists(buildMarkerPath), "Starting the blocker built the unrelated deferred project.");
             Assert.Equal(0, Volatile.Read(ref argumentCallbackCount));
             Assert.Equal(0, Volatile.Read(ref environmentCallbackCount));
             await page.ScreenshotAsync(new() { Path = Path.Combine(AppContext.BaseDirectory, "slices-blocker-running.png"), FullPage = true });

@@ -2,7 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIRESLICES001 // Tests the experimental slice APIs.
+#pragma warning disable ASPIRERESOURCETRAITS001 // Tests the slice trait alongside user tags.
 
+using Aspire.Dashboard.Model;
 using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Orchestrator;
 using Aspire.Hosting.Utils;
@@ -31,7 +33,9 @@ public class SliceMetadataTests
             .WithSlices(frontendSlice)
             .WithEnvironment(_ => callbacks++);
         var server = builder.AddPostgres("server").WithSlices(frontendSlice);
-        server.AddDatabase("database").WithSlices(backendSlice);
+        var databaseResource = server.AddDatabase("database")
+            .WithSlices(backendSlice)
+            .WithTags("storage");
         builder.AddExecutable("explicit", "unused", ".")
             .WithSlices(backendSlice)
             .WithExplicitStart();
@@ -55,6 +59,7 @@ public class SliceMetadataTests
         Assert.Equal(SliceExclusionReason.NotInSelectedSlice, explicitResource.ExclusionReason);
         var helper = Assert.Single(info.Resources, r => r.Name == "helper");
         Assert.Equal(SliceExclusionReason.ExemptFromSelection, helper.ExclusionReason);
+        Assert.Equal(SliceBuildType.NotCoordinated, helper.BuildType);
         var frontendMetadata = Assert.Single(info.SliceMetadata!, slice => slice.Name == "frontend");
         Assert.Equal("slice:frontend", frontendMetadata.Id);
         Assert.Equal("Frontend services", frontendMetadata.DisplayName);
@@ -63,6 +68,18 @@ public class SliceMetadataTests
         var definition = Assert.Single(builder.Resources.OfType<SliceDefinitionResource>(), definition => definition.Definition == frontendSlice);
         Assert.Same(ManifestPublishingCallbackAnnotation.Ignore, Assert.Single(definition.Annotations.OfType<ManifestPublishingCallbackAnnotation>()));
         Assert.Equal(HiddenBehavior.Always, Assert.Single(definition.Annotations.OfType<HiddenAnnotation>()).Behavior);
+        var properties = ResourceTraitSnapshotProperties.AddTraitProperties(databaseResource.Resource, []);
+        Assert.Collection(properties,
+            property =>
+            {
+                Assert.Equal(KnownProperties.Resource.TraitPrefix + KnownResourceTraits.Tag, property.Name);
+                Assert.Equal(["storage"], Assert.IsType<string[]>(property.Value));
+            },
+            property =>
+            {
+                Assert.Equal(KnownProperties.Resource.TraitPrefix + KnownResourceTraits.Slice, property.Name);
+                Assert.Equal(["slice:backend", "slice:frontend"], Assert.IsType<string[]>(property.Value));
+            });
         Assert.Equal(0, callbacks);
     }
 
@@ -109,7 +126,8 @@ public class SliceMetadataTests
 
         Assert.Equal(
             [
-                "Slice 'frontend' (visible resources): eligible for automatic startup: frontend; excluded by slice: backend, manual; explicit start: manual."
+                "Slice 'frontend' (visible resources): eligible for automatic startup: frontend; excluded by slice: backend, manual; explicit start: manual.",
+                "Coordinated builds: initial: (none); eager for persistent resources: (none); shared with initial builds: (none); deferred: (none). AppHost project-reference builds may also run eagerly."
             ],
             sink.Writes.Select(write => write.Message));
     }

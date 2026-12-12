@@ -8,6 +8,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Localization;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
+using SliceBuildType = Aspire.DashboardService.Proto.V1.SliceBuildType;
 using SliceExclusionReason = Aspire.DashboardService.Proto.V1.SliceExclusionReason;
 
 namespace Aspire.Dashboard.Model;
@@ -183,9 +184,11 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
                 return loc.GetString(description.ResourceName, description.Group);
             }
 
-            if (resource.Slice is { ExclusionReason: SliceExclusionReason.NotInSelectedSlice, SelectedTag: { } tag })
+            if (resource.Slice is { ExclusionReason: SliceExclusionReason.NotInSelectedSlice, SelectedTag: { } tag } slice)
             {
-                return loc.GetString(nameof(Columns.StateColumnResourceNotInSliceTag), tag);
+                return loc.GetString(slice.BuildType == SliceBuildType.Deferred
+                    ? nameof(Columns.StateColumnResourceNotInSliceTagDeferred)
+                    : nameof(Columns.StateColumnResourceNotInSliceTag), tag);
             }
 
             return loc[nameof(Columns.StateColumnResourceNotStarted)];
@@ -199,9 +202,13 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
     {
         // Slice metadata describes initial selection, not the current state after a manual Start.
         if (resource.IsNotStarted() &&
-            resource.Slice is { ExclusionReason: SliceExclusionReason.NotInSelectedSlice, SelectedSlice: { } selectedSlice })
+            resource.Slice is { ExclusionReason: SliceExclusionReason.NotInSelectedSlice, SelectedSlice: { } selectedSlice } slice)
         {
-            return (nameof(Columns.StateColumnResourceNotInSlice), selectedSlice);
+            var resourceName = slice.BuildType == SliceBuildType.Deferred
+                ? nameof(Columns.StateColumnResourceNotInSliceDeferred)
+                : nameof(Columns.StateColumnResourceNotInSlice);
+
+            return (resourceName, selectedSlice);
         }
 
         return null;

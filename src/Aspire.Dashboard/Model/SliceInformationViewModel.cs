@@ -52,7 +52,8 @@ public sealed class SliceInformationViewModel
                 DistinctNames(resource.Slices),
                 resource.HasInheritedFrom ? resource.InheritedFrom : null,
                 resource.ExplicitStart,
-                resource.ExclusionReason)
+                resource.ExclusionReason,
+                resource.BuildType)
             {
                 SelectedTag = selectedTag
             };
@@ -222,7 +223,8 @@ internal sealed record ResourceSliceViewModel(
     ImmutableArray<string> Slices,
     string? InheritedFrom,
     bool ExplicitStart,
-    SliceExclusionReason ExclusionReason)
+    SliceExclusionReason ExclusionReason,
+    SliceBuildType BuildType)
 {
     internal string? SelectedTag { get; init; }
 }

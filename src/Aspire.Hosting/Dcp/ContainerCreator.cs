@@ -54,20 +54,19 @@ internal sealed class ContainerCreator : IObjectCreator<Container, ContainerNetw
         _containerNetworkEndpointProvisioner = containerNetworkEndpointProvisioner;
     }
 
-    internal IReadOnlyList<ContainerVolume> PrepareContainerVolumes()
-    {
-        var volumeNames = _model.GetContainerResources()
+    internal static IEnumerable<string> GetNamedVolumes(IEnumerable<IResource> resources) =>
+        resources
             .SelectMany(resource => resource.Annotations.OfType<ContainerMountAnnotation>())
             .Where(mount => mount.Type == ContainerMountType.Volume && !string.IsNullOrEmpty(mount.Source))
             .Select(mount => mount.Source!)
             .Distinct(StringComparer.Ordinal);
 
-        var volumes = volumeNames
-            .Select(volumeName => ContainerVolume.Create(DcpNameGenerator.GetContainerVolumeName(volumeName), volumeName))
+    internal IReadOnlyList<ContainerVolume> PrepareContainerVolumes()
+    {
+        var volumes = GetNamedVolumes(_model.GetContainerResources())
+            .Select(name => ContainerVolume.Create(DcpNameGenerator.GetContainerVolumeName(name), name))
             .ToArray();
-
         _appResources.AddRange(volumes.Select(volume => new AppResource<ContainerVolume>(volume)));
-
         return volumes;
     }
 

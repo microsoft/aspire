@@ -9,6 +9,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Xunit;
 using Enum = System.Enum;
+using SliceBuildType = Aspire.DashboardService.Proto.V1.SliceBuildType;
 using SliceExclusionReason = Aspire.DashboardService.Proto.V1.SliceExclusionReason;
 
 namespace Aspire.Dashboard.Tests.Model;
@@ -111,13 +112,15 @@ public class ResourceStateViewModelTests
     }
 
     [Theory]
-    [InlineData(false, "Localized:StateColumnResourceNotInSlice:catalog")]
-    [InlineData(true, "Localized:StateColumnResourceNotInSliceTag:catalog")]
-    public void NotStartedResourceTooltipExplainsSliceExclusion(bool selectByTag, string expectedTooltip)
+    [InlineData(false, SliceBuildType.InitialShared, "Localized:StateColumnResourceNotInSlice:catalog")]
+    [InlineData(false, SliceBuildType.Deferred, "Localized:StateColumnResourceNotInSliceDeferred:catalog")]
+    [InlineData(true, SliceBuildType.InitialShared, "Localized:StateColumnResourceNotInSliceTag:catalog")]
+    [InlineData(true, SliceBuildType.Deferred, "Localized:StateColumnResourceNotInSliceTagDeferred:catalog")]
+    public void NotStartedResourceTooltipExplainsSliceExclusion(bool selectByTag, SliceBuildType buildType, string expectedTooltip)
     {
         var resource = ModelTestHelpers.CreateResource(state: KnownResourceState.NotStarted);
         resource.Slice = new ResourceSliceViewModel(
-            selectByTag ? null : "catalog", ["orders"], null, false, SliceExclusionReason.NotInSelectedSlice)
+            selectByTag ? null : "catalog", ["orders"], null, false, SliceExclusionReason.NotInSelectedSlice, buildType)
         {
             SelectedTag = selectByTag ? "catalog" : null
         };
@@ -135,7 +138,7 @@ public class ResourceStateViewModelTests
     {
         var resource = ModelTestHelpers.CreateResource(state: KnownResourceState.NotStarted);
         resource.Slice = new ResourceSliceViewModel(
-            selectedSlice, ["orders"], null, true, exclusionReason);
+            selectedSlice, ["orders"], null, true, exclusionReason, SliceBuildType.Deferred);
 
         var tooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, new TestStringLocalizer<Columns>());
 
@@ -156,7 +159,7 @@ public class ResourceStateViewModelTests
         var localizer = new TestStringLocalizer<Columns>();
         var expectedTooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, localizer);
         resource.Slice = new ResourceSliceViewModel(
-            "catalog", ["orders"], null, false, SliceExclusionReason.NotInSelectedSlice);
+            "catalog", ["orders"], null, false, SliceExclusionReason.NotInSelectedSlice, SliceBuildType.Deferred);
 
         var tooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, localizer);
 

@@ -84,6 +84,7 @@ namespace Aspire.Cli.Backchannel;
 [JsonSerializable(typeof(GetSlicesResponse))]
 [JsonSerializable(typeof(SliceResourceInfo))]
 [JsonSerializable(typeof(SliceResourceInfo[]))]
+[JsonSerializable(typeof(SliceBuildType))]
 [JsonSerializable(typeof(WaitForResourcesInitializedRequest))]
 [JsonSerializable(typeof(WaitForResourcesInitializedResponse))]
 [JsonSerializable(typeof(GetResourcesRequest))]

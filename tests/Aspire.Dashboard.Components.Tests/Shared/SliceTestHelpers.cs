@@ -58,13 +58,15 @@ internal static class SliceTestHelpers
         IReadOnlyList<string>? groups = null,
         string? inheritedFrom = null,
         bool explicitStart = false,
-        SliceExclusionReason exclusionReason = SliceExclusionReason.None)
+        SliceExclusionReason exclusionReason = SliceExclusionReason.None,
+        SliceBuildType buildType = SliceBuildType.NotCoordinated)
     {
         var resource = new SliceResourceInfo
         {
             Name = name,
             ExplicitStart = explicitStart,
-            ExclusionReason = exclusionReason
+            ExclusionReason = exclusionReason,
+            BuildType = buildType
         };
         resource.Slices.AddRange(groups ?? []);
         if (inheritedFrom is not null)
