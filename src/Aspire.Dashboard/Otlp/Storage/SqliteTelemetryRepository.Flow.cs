@@ -1,0 +1,133 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using Aspire.Dashboard.Otlp.Model;
+using Dapper;
+
+namespace Aspire.Dashboard.Otlp.Storage;
+
+public sealed partial class SqliteTelemetryRepository
+{
+    private GetResourceFlowResponse GetResourceFlowFromDatabase(GetResourceFlowRequest request, CancellationToken cancellationToken)
+    {
+        using var connection = _database.OpenConnection();
+        using var interrupt = connection.RegisterInterrupt(cancellationToken);
+
+        var parameters = new DynamicParameters();
+        parameters.Add("FlowStartTicks", request.StartTime.Ticks);
+        parameters.Add("FlowEndTicks", request.EndTime.Ticks);
+        // One more than requested tells whether the window had more calls.
+        parameters.Add("FlowMaxCount", (long)Math.Max(request.MaxCallCount, 0) + 1);
+        parameters.Add("ClientKind", (int)OtlpSpanKind.Client);
+        parameters.Add("ProducerKind", (int)OtlpSpanKind.Producer);
+        parameters.Add("ConsumerKind", (int)OtlpSpanKind.Consumer);
+        parameters.Add("ErrorStatus", (int)OtlpSpanStatusCode.Error);
+
+        // A call is a span whose parent is in another resource, or a client or producer span that names an
+        // uninstrumented peer (the peer is only recorded on spans without children, so no call is counted twice).
+        // Both halves start from the resources so that the span window is read through the index of a resource's
+        // spans in time order instead of scanning every span.
+        // The duration is the caller's view of the call: the client span lasts until the response arrived. A message's
+        // producer span ends when the message is sent, which says nothing about the receiver, so the receiver's span is used.
+        var records = connection.Query<ResourceFlowCallRecord>("""
+            SELECT
+                p.resource_id AS SourceResourceId,
+                c.resource_id AS TargetResourceId,
+                c.trace_id AS TraceId,
+                c.start_time_ticks AS StartTimeTicks,
+                CASE WHEN p.kind = @ClientKind AND c.kind <> @ConsumerKind
+                    THEN p.end_time_ticks - p.start_time_ticks
+                    ELSE c.end_time_ticks - c.start_time_ticks
+                END AS DurationTicks,
+                CASE WHEN c.status = @ErrorStatus OR (p.kind IN (@ClientKind, @ProducerKind) AND p.status = @ErrorStatus)
+                    THEN 1 ELSE 0
+                END AS IsError,
+                CASE WHEN c.kind = @ConsumerKind OR p.kind = @ProducerKind THEN 1 ELSE 0 END AS IsAsync
+            FROM telemetry_resources r
+            CROSS JOIN telemetry_spans c
+                ON c.resource_id = r.resource_id
+                AND c.start_time_ticks >= @FlowStartTicks
+                AND c.start_time_ticks < @FlowEndTicks
+            JOIN telemetry_spans p
+                ON p.trace_id = c.trace_id
+                AND p.span_id = c.parent_span_id
+            WHERE p.resource_id <> c.resource_id
+            UNION ALL
+            SELECT
+                s.resource_id,
+                s.uninstrumented_peer_resource_id,
+                s.trace_id,
+                s.start_time_ticks,
+                s.end_time_ticks - s.start_time_ticks,
+                CASE WHEN s.status = @ErrorStatus THEN 1 ELSE 0 END,
+                CASE WHEN s.kind = @ProducerKind THEN 1 ELSE 0 END
+            FROM telemetry_resources r
+            CROSS JOIN telemetry_spans s
+                ON s.resource_id = r.resource_id
+                AND s.start_time_ticks >= @FlowStartTicks
+                AND s.start_time_ticks < @FlowEndTicks
+            WHERE s.uninstrumented_peer_resource_id IS NOT NULL
+                AND s.uninstrumented_peer_resource_id <> s.resource_id
+            ORDER BY StartTimeTicks DESC
+            LIMIT @FlowMaxCount;
+            """, parameters).AsList();
+
+        var isTruncated = records.Count > request.MaxCallCount;
+        var calls = new List<ResourceFlowCall>(Math.Min(records.Count, Math.Max(request.MaxCallCount, 0)));
+        foreach (var record in records.Take(Math.Max(request.MaxCallCount, 0)))
+        {
+            calls.Add(new ResourceFlowCall(
+                record.SourceResourceId,
+                record.TargetResourceId,
+                record.TraceId,
+                new DateTime(record.StartTimeTicks, DateTimeKind.Utc),
+                TimeSpan.FromTicks(Math.Max(record.DurationTicks, 0)),
+                record.IsError != 0,
+                record.IsAsync != 0));
+        }
+
+        var edges = new List<ResourceFlowEdge>();
+        foreach (var summary in ResourceFlowAggregator.Summarize(calls, request.StartTime, request.EndTime))
+        {
+            // A resource can be deleted after the rows are read, invalidating its cached metadata.
+            if (GetCachedResource(summary.SourceResourceId) is not { } source || GetCachedResource(summary.TargetResourceId) is not { } target)
+            {
+                continue;
+            }
+
+            edges.Add(new ResourceFlowEdge
+            {
+                Source = source,
+                Target = target,
+                CallCount = summary.CallCount,
+                ErrorCount = summary.ErrorCount,
+                IsAsync = summary.IsAsync,
+                CallsPerMinute = summary.CallsPerMinute,
+                AverageDuration = summary.AverageDuration,
+                MedianDuration = summary.MedianDuration,
+                P95Duration = summary.P95Duration,
+                MaxDuration = summary.MaxDuration,
+                LastCallTime = summary.LastCallTime,
+                LatestTraceId = summary.LatestTraceId,
+                LatestFailedTraceId = summary.LatestFailedTraceId
+            });
+        }
+
+        return new GetResourceFlowResponse
+        {
+            Edges = edges,
+            IsTruncated = isTruncated
+        };
+    }
+
+    internal sealed class ResourceFlowCallRecord
+    {
+        public long SourceResourceId { get; init; }
+        public long TargetResourceId { get; init; }
+        public required string TraceId { get; init; }
+        public long StartTimeTicks { get; init; }
+        public long DurationTicks { get; init; }
+        public long IsError { get; init; }
+        public long IsAsync { get; init; }
+    }
+}

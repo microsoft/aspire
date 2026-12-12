@@ -1,5 +1,6 @@
 ﻿@using Aspire.Dashboard.Components.Layout
 @using Aspire.Dashboard.Components.CustomIcons
+@using Aspire.Dashboard.Model.ResourceGraph
 @using Aspire.Dashboard.Resources
 @using Aspire.Shared
 
@@ -77,6 +78,54 @@
                  role="region"
                  aria-label="@ControlsStringsLoc[nameof(ControlsStrings.OverviewGraphAccessibleLabel)]">
                 <svg class="resource-graph"></svg>
+                <div class="resource-graph-controls resource-graph-toolbar">
+                    <IconToggleGroup TValue="GraphLayout"
+                                     Label="@Loc[nameof(Dashboard.Resources.Resources.GraphLayoutLabel)]"
+                                     Options="@GraphLayoutOptions"
+                                     Value="@ViewPreferences.GraphLayout"
+                                     ValueChanged="@ViewPreferences.SetGraphLayoutAsync"
+                                     ShowLabel="false"
+                                     ShowCurrentLabel="false" />
+                    @{
+                        var showFlow = ViewPreferences.ShowGraphFlow;
+                        var flowToggleText = Loc[showFlow ? nameof(Dashboard.Resources.Resources.GraphFlowHide) : nameof(Dashboard.Resources.Resources.GraphFlowShow)].Value;
+                    }
+                    <div class="graph-flow-controls">
+                        <button type="button"
+                                class="graph-flow-toggle @(showFlow ? "selected" : null)"
+                                aria-pressed="@(showFlow ? "true" : "false")"
+                                aria-label="@flowToggleText"
+                                data-tooltip="@flowToggleText"
+                                @onclick="ToggleGraphFlowAsync">
+                            <FluentIcon Value="@(new Icons.Regular.Size20.ArrowFlowUpRight())" Width="20px" Color="Color.Custom" CustomColor="currentColor" />
+                        </button>
+                        @if (showFlow)
+                        {
+                            <div class="graph-flow-windows" role="group" aria-label="@Loc[nameof(Dashboard.Resources.Resources.GraphFlowWindowLabel)]">
+                                @foreach (var option in GraphFlowWindowOptions)
+                                {
+                                    var isSelected = option.Window == ViewPreferences.GraphFlowWindow;
+                                    <button type="button"
+                                            class="graph-flow-window @(isSelected ? "selected" : null)"
+                                            aria-pressed="@(isSelected ? "true" : "false")"
+                                            aria-label="@option.Tooltip"
+                                            data-tooltip="@option.Tooltip"
+                                            @onclick="@(() => SelectGraphFlowWindowAsync(option.Window))">@option.Text</button>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+                @if (ShowsGraphFlow)
+                {
+                    @FlowStatusSection()
+                }
+                @if (SelectedFlowEdge is { } selectedFlowEdge)
+                {
+                    <ResourceGraphFlowDetails Edge="@selectedFlowEdge"
+                                              WindowText="@ResourceGraphFlowMapper.FormatWindow(ViewPreferences.GraphFlowWindow)"
+                                              OnClose="@CloseFlowDetailsAsync" />
+                }
                 <div class="resource-graph-controls">
                     <FluentButton Appearance="ButtonAppearance.Transparent"
                                   Class="aspire-icon-button graph-export"
@@ -124,6 +173,34 @@
 </div>
 
 @code {
+    // Says what the colors of the calls on the graph mean, or that there are none to draw.
+    private RenderFragment FlowStatusSection() => __builder =>
+    {
+        var hasFlow = _flow.Edges.Count > 0;
+        <div class="resource-graph-controls graph-flow-status">
+            @if (hasFlow)
+            {
+                <ul class="graph-flow-legend" aria-label="@Loc[nameof(Dashboard.Resources.Resources.GraphFlowLegendLabel)]">
+                    <li><span class="graph-flow-swatch ok" aria-hidden="true"></span>@Loc[nameof(Dashboard.Resources.Resources.GraphFlowLegendHealthy)]</li>
+                    <li><span class="graph-flow-swatch warning" aria-hidden="true"></span>@Loc[nameof(Dashboard.Resources.Resources.GraphFlowLegendDegraded)]</li>
+                    <li><span class="graph-flow-swatch error" aria-hidden="true"></span>@Loc[nameof(Dashboard.Resources.Resources.GraphFlowLegendFailing)]</li>
+                    @if (_flow.Edges.Any(edge => edge.IsAsync))
+                    {
+                        <li><span class="graph-flow-swatch async" aria-hidden="true"></span>@Loc[nameof(Dashboard.Resources.Resources.GraphFlowLegendMessages)]</li>
+                    }
+                </ul>
+            }
+            else if (_isFlowLoaded)
+            {
+                <span class="graph-flow-empty">@Loc[nameof(Dashboard.Resources.Resources.GraphFlowEmpty), ResourceGraphFlowMapper.FormatWindow(ViewPreferences.GraphFlowWindow)]</span>
+            }
+            @if (_flow.IsTruncated)
+            {
+                <span class="graph-flow-truncated">@Loc[nameof(Dashboard.Resources.Resources.GraphFlowTruncated)]</span>
+            }
+        </div>
+    };
+
     private RenderFragment HeroSection(HealthSummary summary) => __builder =>
     {
         var heroState = GetHeroStateClass(summary);

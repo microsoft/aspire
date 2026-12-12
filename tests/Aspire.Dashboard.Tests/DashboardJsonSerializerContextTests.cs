@@ -6,6 +6,7 @@ using Aspire.Dashboard.Components.Controls;
 using Aspire.Dashboard.Components.Pages;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Model.Otlp;
+using Aspire.Dashboard.Model.ResourceGraph;
 using Aspire.Dashboard.Serialization;
 using Xunit;
 
@@ -34,6 +35,21 @@ public class DashboardJsonSerializerContextTests
 
         Assert.Equal(
             """[{"name":"requests","x":["2026-08-23T01:02:03+00:00"],"y":[1.5,null],"tooltips":["request",null],"traceData":[{"traceId":"trace-id","spanId":"span-id"}]}]""",
+            json);
+    }
+
+    [Fact]
+    public void GraphFlow_UsesGeneratedMetadata()
+    {
+        var value = new GraphFlowDto(
+            [new GraphFlowEdgeDto("frontend", "api", "warning", IsAsync: true, IsActive: false, CallsPerMinute: 12.5, "42ms", "frontend to api\n2 calls")],
+            SelectedSource: "frontend",
+            SelectedTarget: "api");
+
+        var json = JsonSerializer.Serialize(value, DashboardJsonSerializerContext.Default.GraphFlowDto);
+
+        Assert.Equal(
+            """{"edges":[{"source":"frontend","target":"api","severity":"warning","isAsync":true,"isActive":false,"callsPerMinute":12.5,"label":"42ms","tooltip":"frontend to api\n2 calls"}],"selectedSource":"frontend","selectedTarget":"api"}""",
             json);
     }
 

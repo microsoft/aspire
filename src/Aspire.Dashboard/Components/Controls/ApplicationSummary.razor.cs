@@ -39,6 +39,10 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     // Metrics arrive every few seconds from each resource, so coalesce telemetry notifications to bound the
     // number of repository queries the page runs.
     private static readonly TimeSpan s_telemetryRefreshDelay = TimeSpan.FromSeconds(1);
+    // Traffic on the graph is drawn as moving only for a few seconds after the last call, and the window slides with time.
+    // Neither needs a notification, so the flow also refreshes on its own.
+    private static readonly TimeSpan s_flowRefreshInterval = TimeSpan.FromSeconds(5);
+    private static readonly GraphFlowWindow[] s_graphFlowWindows = [GraphFlowWindow.OneMinute, GraphFlowWindow.FiveMinutes, GraphFlowWindow.FifteenMinutes, GraphFlowWindow.OneHour];
     private static readonly List<TelemetryFilter> s_errorLogFilters =
     [
         new FieldTelemetryFilter { Field = nameof(OtlpLogEntry.Severity), Condition = FilterCondition.GreaterThanOrEqual, Value = nameof(LogLevel.Error) },
@@ -57,6 +61,12 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     private Dictionary<ResourceKey, int>? _unviewedErrorCounts;
     private HomeTelemetry? _telemetry;
     private TelemetryRefreshGeneration? _telemetryRefresh;
+    // The graph's trace flow refreshes apart from the summary: only the graph shows it, and it needs a different query.
+    private TelemetryRefreshGeneration? _flowRefresh;
+    private GraphFlowWindow _flowWindow;
+    private ResourceGraphFlow _flow = ResourceGraphFlow.Empty;
+    private bool _isFlowLoaded;
+    private (string Source, string Target)? _selectedFlowEdge;
     private bool _isLoaded;
     private IReadOnlyList<string>? _scopedResourceNames;
     private bool _showHiddenGraphResources;
@@ -65,6 +75,8 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     private IJSObjectReference? _jsModule;
     private bool _graphInitializing;
     private bool _graphInitialized;
+    // The layout the graph was last set up with, so that a change of the preference is passed on once.
+    private GraphLayout _graphLayout;
     private bool _isDisposing;
     private AspireMenu? _contextMenu;
     private bool _contextMenuOpen;
@@ -160,6 +172,27 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         .Where(option => option.Value != GroupOverview.Graph || ViewPreferences.IsGraphEnabled)
         .ToList();
 
+    private IReadOnlyList<IconToggleOption<GraphLayout>> GraphLayoutOptions =>
+        new IconToggleOption<GraphLayout>[]
+        {
+            new(GraphLayout.Force, new Icons.Regular.Size20.Diagram(), Loc[nameof(Dashboard.Resources.Resources.GraphLayoutForce)]),
+            new(GraphLayout.Hierarchical, new Icons.Regular.Size20.OrganizationHorizontal(), Loc[nameof(Dashboard.Resources.Resources.GraphLayoutHierarchical)])
+        };
+
+    private IEnumerable<(GraphFlowWindow Window, string Text, string Tooltip)> GraphFlowWindowOptions =>
+        s_graphFlowWindows.Select(window =>
+        {
+            var text = ResourceGraphFlowMapper.FormatWindow(window);
+            return (window, text, Loc[nameof(Dashboard.Resources.Resources.GraphFlowWindowOption), text].Value);
+        });
+
+    // The calls that traces recorded are drawn on the graph, and only while it is shown.
+    private bool ShowsGraphFlow => CurrentGroupOverview == GroupOverview.Graph && ViewPreferences.ShowGraphFlow;
+
+    private ResourceGraphFlowEdge? SelectedFlowEdge => _selectedFlowEdge is { } selected
+        ? _flow.Edges.FirstOrDefault(edge => edge.Source == selected.Source && edge.Target == selected.Target)
+        : null;
+
     private int GetMissingParameterCount() =>
         _resourceByName.Values.Count(resource => resource.HasMissingParameterValueState() && IsInScope(resource));
 
@@ -203,7 +236,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
 
         _unviewedErrorCounts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
         _logsSubscription = TelemetryRepository.OnNewLogs(null, SubscriptionType.Other, OnTelemetryChanged);
-        _tracesSubscription = TelemetryRepository.OnNewTraces(null, SubscriptionType.Other, OnTelemetryChanged);
+        _tracesSubscription = TelemetryRepository.OnNewTraces(null, SubscriptionType.Other, OnTracesChanged);
         _metricsSubscription = TelemetryRepository.OnNewMetrics(null, SubscriptionType.Other, OnTelemetryChanged);
         _activityRefreshTask = RefreshActivityPeriodicallyAsync(_cts.Token);
 
@@ -241,6 +274,8 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
                 {
                     StateHasChanged();
                     await UpdateResourceGraphResourcesAsync();
+                    // Resources that came or went change which of the calls in traces can be drawn.
+                    QueueFlowRefresh();
                 }).ConfigureAwait(false);
             }
         });
@@ -269,9 +304,11 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
                     Tooltip: ColumnsLoc[nameof(Dashboard.Resources.Columns.HiddenResourceIconTooltip)].Value),
                 ResourceGraphMapper.GetGameStrings(Loc));
 
-            await _jsModule.InvokeVoidAsync("initializeResourcesGraph", _resourcesInteropReference, graphIcons, ResourceLayout is not null);
+            _graphLayout = ViewPreferences.GraphLayout;
+            await _jsModule.InvokeVoidAsync("initializeResourcesGraph", _resourcesInteropReference, graphIcons, ResourceLayout is not null, GetGraphLayoutName(_graphLayout));
             _graphInitialized = true;
             await UpdateResourceGraphResourcesAsync();
+            UpdateFlowRefresh();
         }
         catch (JSDisconnectedException ex)
         {
@@ -315,6 +352,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         {
             _showHiddenGraphResources = ShowHiddenResources;
             await UpdateResourceGraphResourcesAsync();
+            QueueFlowRefresh();
         }
     }
 
@@ -345,6 +383,13 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     private Task OnTelemetryChanged()
     {
         QueueTelemetryRefresh();
+        return Task.CompletedTask;
+    }
+
+    private Task OnTracesChanged()
+    {
+        QueueTelemetryRefresh();
+        QueueFlowRefresh();
         return Task.CompletedTask;
     }
 
@@ -775,6 +820,30 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
             .ToList();
     }
 
+    private static string GetGraphLayoutName(GraphLayout layout) => layout == GraphLayout.Hierarchical ? "hierarchical" : "force";
+
+    private async Task UpdateResourceGraphLayoutAsync()
+    {
+        if (!_graphInitialized || _jsModule is null || _graphLayout == ViewPreferences.GraphLayout)
+        {
+            return;
+        }
+
+        _graphLayout = ViewPreferences.GraphLayout;
+        try
+        {
+            await _jsModule.InvokeVoidAsync("setResourcesGraphLayout", GetGraphLayoutName(_graphLayout));
+        }
+        catch (JSDisconnectedException ex)
+        {
+            Logger.LogDebug(ex, "Application overview graph layout change stopped because the circuit disconnected.");
+        }
+        catch (ObjectDisposedException ex) when (_isDisposing)
+        {
+            Logger.LogDebug(ex, "Application overview graph layout change stopped because the component was disposed.");
+        }
+    }
+
     private async Task UpdateResourceGraphResourcesAsync()
     {
         if (CurrentGroupOverview != GroupOverview.Graph || !_graphInitialized || _jsModule is null)
@@ -805,6 +874,193 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
                 tagsByResource.GetValueOrDefault(resource.DisplayName) ?? []))
             .ToList();
     }
+
+    private void UpdateFlowRefresh()
+    {
+        if (_isDisposing)
+        {
+            return;
+        }
+
+        var window = ViewPreferences.GraphFlowWindow;
+        var shouldRefresh = _graphInitialized && ShowsGraphFlow;
+        if (shouldRefresh == (_flowRefresh is not null) && (!shouldRefresh || _flowWindow == window))
+        {
+            return;
+        }
+
+        var previousRefresh = _flowRefresh;
+        var refresh = shouldRefresh ? new TelemetryRefreshGeneration(resourceKeys: null) : null;
+        Volatile.Write(ref _flowRefresh, refresh);
+        previousRefresh?.Dispose();
+        _flowWindow = window;
+        _isFlowLoaded = false;
+        if (refresh is null)
+        {
+            _flow = ResourceGraphFlow.Empty;
+            _selectedFlowEdge = null;
+            return;
+        }
+
+        StartFlowRefresh(refresh, immediate: true);
+        _ = RefreshFlowPeriodicallyAsync(refresh.CancellationToken);
+    }
+
+    private void QueueFlowRefresh()
+    {
+        var refresh = Volatile.Read(ref _flowRefresh);
+        if (refresh is null)
+        {
+            return;
+        }
+
+        // Single-flight, like the summary's refresh: notifications that arrive while one runs ask for one trailing refresh.
+        if (Interlocked.CompareExchange(ref refresh.Pending, 1, 0) != 0)
+        {
+            Interlocked.CompareExchange(ref refresh.Pending, 2, 1);
+            return;
+        }
+
+        StartFlowRefresh(refresh, immediate: false);
+    }
+
+    private void StartFlowRefresh(TelemetryRefreshGeneration refresh, bool immediate)
+    {
+        var cancellationToken = refresh.CancellationToken;
+        var window = _flowWindow;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                do
+                {
+                    if (!immediate)
+                    {
+                        await TelemetryRefreshDelayAsync(s_telemetryRefreshDelay, cancellationToken).ConfigureAwait(false);
+                    }
+                    immediate = false;
+                    Interlocked.Exchange(ref refresh.Pending, 1);
+
+                    cancellationToken.ThrowIfCancellationRequested();
+                    // The resources of the graph belong to the component, so they are read where it renders.
+                    Dictionary<ResourceKey, ResourceGraphFlowNode> nodes = [];
+                    await InvokeAsync(() => nodes = GetFlowNodes()).ConfigureAwait(false);
+                    var flow = await ResourceGraphFlowMapper.LoadAsync(TelemetryRepository, TimeProvider, window, nodes, cancellationToken).ConfigureAwait(false);
+                    await InvokeAsync(async () =>
+                    {
+                        if (!ReferenceEquals(_flowRefresh, refresh))
+                        {
+                            return;
+                        }
+
+                        _flow = flow;
+                        _isFlowLoaded = true;
+                        if (_selectedFlowEdge is not null && SelectedFlowEdge is null)
+                        {
+                            _selectedFlowEdge = null;
+                        }
+
+                        StateHasChanged();
+                        await UpdateResourceGraphFlowAsync();
+                    }).ConfigureAwait(false);
+                }
+                while (Interlocked.CompareExchange(ref refresh.Pending, 0, 1) == 2);
+            }
+            catch (OperationCanceledException)
+            {
+                Interlocked.Exchange(ref refresh.Pending, 0);
+            }
+            catch (ObjectDisposedException) when (_isDisposing)
+            {
+                Interlocked.Exchange(ref refresh.Pending, 0);
+            }
+            catch (Exception ex)
+            {
+                Interlocked.Exchange(ref refresh.Pending, 0);
+                Logger.LogWarning(ex, "Error loading the trace flow of the resource graph.");
+            }
+        }, CancellationToken.None);
+    }
+
+    private async Task RefreshFlowPeriodicallyAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(s_flowRefreshInterval, TimeProvider);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+            {
+                QueueFlowRefresh();
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    // Traces name the resources that made calls by their telemetry identity. The graph names its resources like the
+    // resource list does. A resource sends its telemetry under its composite name.
+    private Dictionary<ResourceKey, ResourceGraphFlowNode> GetFlowNodes()
+    {
+        // Composite names aren't unique: ("api-a", "1") and ("api", "a-1") both map to "api-a-1". Leave ambiguous
+        // names unmapped rather than drawing the calls of another source on a resource.
+        var keysByName = TelemetryRepository.GetResources(includeUninstrumentedPeers: true)
+            .GroupBy(resource => resource.ResourceKey.GetCompositeName(), StringComparers.ResourceName)
+            .Where(group => group.Count() == 1)
+            .ToDictionary(group => group.Key, group => group.Single().ResourceKey, StringComparers.ResourceName);
+
+        var nodes = new Dictionary<ResourceKey, ResourceGraphFlowNode>();
+        foreach (var resource in GetResourcesInScope(ShowHiddenResources))
+        {
+            if (keysByName.TryGetValue(resource.Name, out var key))
+            {
+                nodes[key] = new ResourceGraphFlowNode(resource.Name, GetResourceName(resource));
+            }
+        }
+
+        return nodes;
+    }
+
+    private async Task UpdateResourceGraphFlowAsync()
+    {
+        if (CurrentGroupOverview != GroupOverview.Graph || !_graphInitialized || _jsModule is null)
+        {
+            return;
+        }
+
+        try
+        {
+            // Without a refresh there's no flow to draw, and the graph removes what it drew.
+            var flow = _flowRefresh is null ? null : ResourceGraphFlowMapper.ToDto(_flow, _selectedFlowEdge, Loc);
+            await _jsModule.InvokeVoidAsync("updateResourcesGraphFlow", flow);
+        }
+        catch (JSDisconnectedException ex)
+        {
+            Logger.LogDebug(ex, "Application overview graph flow update stopped because the circuit disconnected.");
+        }
+        catch (ObjectDisposedException ex) when (_isDisposing)
+        {
+            Logger.LogDebug(ex, "Application overview graph flow update stopped because the component was disposed.");
+        }
+    }
+
+    private Task ToggleGraphFlowAsync() => ViewPreferences.SetShowGraphFlowAsync(!ViewPreferences.ShowGraphFlow);
+
+    private Task SelectGraphFlowWindowAsync(GraphFlowWindow window) => ViewPreferences.SetGraphFlowWindowAsync(window);
+
+    private Task SelectFlowEdgeAsync(string source, string target) => InvokeAsync(async () =>
+    {
+        // Choosing the calls that are shown again closes their details.
+        _selectedFlowEdge = _selectedFlowEdge == (source, target) ? null : (source, target);
+        StateHasChanged();
+        await UpdateResourceGraphFlowAsync();
+    });
+
+    private Task CloseFlowDetailsAsync() => InvokeAsync(async () =>
+    {
+        _selectedFlowEdge = null;
+        StateHasChanged();
+        await UpdateResourceGraphFlowAsync();
+    });
 
     private Task ExportResourceGraphAsync()
     {
@@ -955,8 +1211,11 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     private void OnViewPreferencesChanged() => _ = InvokeAsync(async () =>
     {
         UpdateTelemetryRefresh(scopeChanged: false);
+        UpdateFlowRefresh();
         StateHasChanged();
+        await UpdateResourceGraphLayoutAsync();
         await UpdateResourceGraphResourcesAsync();
+        await UpdateResourceGraphFlowAsync();
     });
 
     // The activity window moves with time: once telemetry stops nothing else queues a refresh, and old requests would stay
@@ -984,6 +1243,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     {
         _isDisposing = true;
         Interlocked.Exchange(ref _telemetryRefresh, null)?.Dispose();
+        Interlocked.Exchange(ref _flowRefresh, null)?.Dispose();
         ViewPreferences.Changed -= OnViewPreferencesChanged;
         TagStore.Changed -= OnTagsChanged;
         _cts.Cancel();
@@ -1039,6 +1299,9 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         [JSInvokable]
         public Task<bool> TagGroupContextMenu(string tagName, int clientX, int clientY) =>
             summary.ShowTagGroupContextMenuAsync(tagName, clientX, clientY);
+
+        [JSInvokable]
+        public Task SelectFlowEdge(string source, string target) => summary.SelectFlowEdgeAsync(source, target);
 
         [JSInvokable]
         public Task<bool?> ExecuteGraphGameCommand(string id, string commandName) =>

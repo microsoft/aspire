@@ -1,0 +1,248 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using System.Globalization;
+using Aspire.Dashboard.Otlp.Storage;
+using Aspire.Shared;
+using Microsoft.Extensions.Localization;
+using ResourceStrings = Aspire.Dashboard.Resources.Resources;
+
+namespace Aspire.Dashboard.Model.ResourceGraph;
+
+/// <summary>
+/// How a resource graph draws the calls from one resource to another, as the health of the calls.
+/// </summary>
+public enum FlowSeverity
+{
+    Ok,
+    Warning,
+    Error
+}
+
+/// <summary>
+/// A resource that the graph shows, to match with the resource that traces name.
+/// </summary>
+/// <param name="Id">The ID of the resource's node in the graph.</param>
+/// <param name="DisplayName">The name shown for the resource.</param>
+internal readonly record struct ResourceGraphFlowNode(string Id, string DisplayName);
+
+/// <summary>
+/// The calls from one resource of the graph to another, summarized from traces.
+/// </summary>
+public sealed class ResourceGraphFlowEdge
+{
+    public required string Source { get; init; }
+    public required string SourceName { get; init; }
+    public required string Target { get; init; }
+    public required string TargetName { get; init; }
+    public required int CallCount { get; init; }
+    public required int ErrorCount { get; init; }
+    public required double CallsPerMinute { get; init; }
+    public required TimeSpan MedianDuration { get; init; }
+    public required TimeSpan P95Duration { get; init; }
+    public required TimeSpan MaxDuration { get; init; }
+    public required bool IsAsync { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether a call was made just now, which the graph shows as traffic moving along the edge.
+    /// </summary>
+    public required bool IsActive { get; init; }
+    public required FlowSeverity Severity { get; init; }
+    public required DateTime LastCallTime { get; init; }
+    public required string LatestTraceId { get; init; }
+    public string? LatestFailedTraceId { get; init; }
+
+    public double ErrorRate => CallCount == 0 ? 0 : (double)ErrorCount / CallCount;
+}
+
+/// <summary>
+/// The calls between the resources of the graph in a time window.
+/// </summary>
+internal sealed class ResourceGraphFlow
+{
+    public static ResourceGraphFlow Empty { get; } = new() { Edges = [], IsTruncated = false };
+
+    public required IReadOnlyList<ResourceGraphFlowEdge> Edges { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the window had more calls than were summarized.
+    /// </summary>
+    public required bool IsTruncated { get; init; }
+}
+
+// What the graph script needs to draw the flow. The edge's severity is a CSS class suffix there.
+internal sealed record GraphFlowDto(IReadOnlyList<GraphFlowEdgeDto> Edges, string? SelectedSource, string? SelectedTarget);
+
+internal sealed record GraphFlowEdgeDto(string Source, string Target, string Severity, bool IsAsync, bool IsActive, double CallsPerMinute, string Label, string Tooltip);
+
+internal static class ResourceGraphFlowMapper
+{
+    // Most of the interest in a graph is in what is happening now. Traffic that stopped longer ago is drawn at rest.
+    internal static TimeSpan ActiveInterval { get; } = TimeSpan.FromSeconds(10);
+
+    // The calls to a resource this slow (at the 95th percentile) are worth a look.
+    internal static TimeSpan SlowLatency { get; } = TimeSpan.FromSeconds(1);
+
+    // Some failures in a window are noteworthy. When this share of the calls failed the edge is drawn as failing.
+    internal const double FailingErrorRate = 0.1;
+
+    // Bounds the work of a refresh. The window summarizes the newest calls when it holds more.
+    internal const int MaxCallCount = 50_000;
+
+    public static TimeSpan GetWindowDuration(GraphFlowWindow window) => window switch
+    {
+        GraphFlowWindow.OneMinute => TimeSpan.FromMinutes(1),
+        GraphFlowWindow.FifteenMinutes => TimeSpan.FromMinutes(15),
+        GraphFlowWindow.OneHour => TimeSpan.FromHours(1),
+        _ => TimeSpan.FromMinutes(5)
+    };
+
+    public static string FormatWindow(GraphFlowWindow window) =>
+        DurationFormatter.FormatDuration(GetWindowDuration(window), CultureInfo.CurrentCulture);
+
+    public static FlowSeverity GetSeverity(int callCount, int errorCount, TimeSpan p95Duration)
+    {
+        if (callCount > 0 && (double)errorCount / callCount >= FailingErrorRate)
+        {
+            return FlowSeverity.Error;
+        }
+
+        return errorCount > 0 || p95Duration >= SlowLatency ? FlowSeverity.Warning : FlowSeverity.Ok;
+    }
+
+    /// <summary>
+    /// Matches the calls that traces recorded with the resources of the graph. Calls to or from anything else, such as
+    /// a resource the graph doesn't show, are left out.
+    /// </summary>
+    /// <param name="response">The calls that traces recorded.</param>
+    /// <param name="nodes">The resources of the graph, by the resource that traces name.</param>
+    /// <param name="now">The current time, or <see langword="null"/> for traces that aren't live, which have nothing active.</param>
+    public static ResourceGraphFlow Map(GetResourceFlowResponse response, IReadOnlyDictionary<ResourceKey, ResourceGraphFlowNode> nodes, DateTime? now)
+    {
+        var edges = new List<ResourceGraphFlowEdge>(response.Edges.Count);
+        foreach (var edge in response.Edges)
+        {
+            if (!nodes.TryGetValue(edge.Source.ResourceKey, out var source) ||
+                !nodes.TryGetValue(edge.Target.ResourceKey, out var target) ||
+                source.Id == target.Id)
+            {
+                continue;
+            }
+
+            edges.Add(new ResourceGraphFlowEdge
+            {
+                Source = source.Id,
+                SourceName = source.DisplayName,
+                Target = target.Id,
+                TargetName = target.DisplayName,
+                CallCount = edge.CallCount,
+                ErrorCount = edge.ErrorCount,
+                CallsPerMinute = edge.CallsPerMinute,
+                MedianDuration = edge.MedianDuration,
+                P95Duration = edge.P95Duration,
+                MaxDuration = edge.MaxDuration,
+                IsAsync = edge.IsAsync,
+                IsActive = now is { } time && time - edge.LastCallTime <= ActiveInterval,
+                Severity = GetSeverity(edge.CallCount, edge.ErrorCount, edge.P95Duration),
+                LastCallTime = edge.LastCallTime,
+                LatestTraceId = edge.LatestTraceId,
+                LatestFailedTraceId = edge.LatestFailedTraceId
+            });
+        }
+
+        return new ResourceGraphFlow { Edges = edges, IsTruncated = response.IsTruncated };
+    }
+
+    /// <summary>
+    /// Reads the calls between resources in a time window and matches them with the resources of the graph.
+    /// </summary>
+    public static async Task<ResourceGraphFlow> LoadAsync(
+        ITelemetryRepository repository,
+        TimeProvider timeProvider,
+        GraphFlowWindow window,
+        IReadOnlyDictionary<ResourceKey, ResourceGraphFlowNode> nodes,
+        CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var end = now;
+        DateTime? activeTime = now;
+        if (repository.IsReadOnly)
+        {
+            // A recording ended some time ago, so a window ending now would be empty. It ends at the recording's last
+            // request, and nothing in a recording is happening now.
+            var latest = await repository.GetRequestSpansAsync(new GetRequestSpansRequest
+            {
+                ResourceKeys = [],
+                StartTime = DateTime.MinValue,
+                EndTime = DateTime.MaxValue,
+                MaxCount = 1
+            }, cancellationToken).ConfigureAwait(false);
+            end = latest.Items is [var span, ..] ? span.StartTime : now;
+            activeTime = null;
+        }
+
+        // The end of the request is exclusive. Calls that started at the end of the window belong to it.
+        var endTime = end.AddTicks(1);
+        var response = await repository.GetResourceFlowAsync(new GetResourceFlowRequest
+        {
+            StartTime = endTime - GetWindowDuration(window),
+            EndTime = endTime,
+            MaxCallCount = MaxCallCount
+        }, cancellationToken).ConfigureAwait(false);
+
+        return Map(response, nodes, activeTime);
+    }
+
+    public static GraphFlowDto ToDto(ResourceGraphFlow flow, (string Source, string Target)? selected, IStringLocalizer<ResourceStrings> loc)
+    {
+        var edges = new List<GraphFlowEdgeDto>(flow.Edges.Count);
+        foreach (var edge in flow.Edges)
+        {
+            edges.Add(new GraphFlowEdgeDto(
+                edge.Source,
+                edge.Target,
+                edge.Severity switch
+                {
+                    FlowSeverity.Error => "error",
+                    FlowSeverity.Warning => "warning",
+                    _ => "ok"
+                },
+                edge.IsAsync,
+                edge.IsActive,
+                edge.CallsPerMinute,
+                FormatDuration(edge.MedianDuration),
+                GetTooltip(edge, loc)));
+        }
+
+        return new GraphFlowDto(edges, selected?.Source, selected?.Target);
+    }
+
+    public static string GetTooltip(ResourceGraphFlowEdge edge, IStringLocalizer<ResourceStrings> loc)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        var lines = new List<string>
+        {
+            loc[nameof(ResourceStrings.GraphFlowTooltipTitle), edge.SourceName, edge.TargetName],
+            loc[nameof(ResourceStrings.GraphFlowTooltipCalls), edge.CallCount.ToString("N0", culture), FormatRate(edge.CallsPerMinute)]
+        };
+        if (edge.ErrorCount > 0)
+        {
+            lines.Add(loc[nameof(ResourceStrings.GraphFlowTooltipFailed), edge.ErrorCount.ToString("N0", culture), edge.ErrorRate.ToString("0.#%", culture)]);
+        }
+
+        lines.Add(loc[nameof(ResourceStrings.GraphFlowTooltipLatency), FormatDuration(edge.MedianDuration), FormatDuration(edge.P95Duration), FormatDuration(edge.MaxDuration)]);
+        if (edge.IsAsync)
+        {
+            lines.Add(loc[nameof(ResourceStrings.GraphFlowTooltipMessages)]);
+        }
+
+        lines.Add(loc[nameof(ResourceStrings.GraphFlowTooltipHint)]);
+        return string.Join('\n', lines);
+    }
+
+    public static string FormatDuration(TimeSpan duration) => DurationFormatter.FormatDuration(duration, CultureInfo.CurrentCulture);
+
+    // A few calls per minute are told apart from one, a busy edge doesn't need the decimals.
+    public static string FormatRate(double callsPerMinute) =>
+        callsPerMinute.ToString(callsPerMinute < 10 ? "0.#" : "0", CultureInfo.CurrentCulture);
+}

@@ -2,6 +2,166 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
   <file datatype="xml" source-language="en" target-language="ja" original="../Resources.resx">
     <body>
+      <trans-unit id="GraphFlowDetailsCalls">
+        <source>Calls</source>
+        <target state="new">Calls</target>
+        <note>Label of the number of calls in the details of the calls between two resources in the resource graph.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowDetailsClose">
+        <source>Close the details of the calls</source>
+        <target state="new">Close the details of the calls</target>
+        <note>Tooltip and accessible name of the button that closes the details of the calls between two resources in the resource graph.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowDetailsFailed">
+        <source>Failed</source>
+        <target state="new">Failed</target>
+        <note>Label of the number of failed calls in the details of the calls between two resources in the resource graph.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowDetailsLastCall">
+        <source>Last call</source>
+        <target state="new">Last call</target>
+        <note>Label of the time of the latest call in the details of the calls between two resources in the resource graph.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowDetailsMedianLatency">
+        <source>Median latency</source>
+        <target state="new">Median latency</target>
+        <note>Label of the median duration of the calls in the details of the calls between two resources in the resource graph.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowDetailsP95Latency">
+        <source>p95 latency</source>
+        <target state="new">p95 latency</target>
+        <note>Label of the 95th percentile duration of the calls in the details of the calls between two resources in the resource graph.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowDetailsRate">
+        <source>{0} per minute</source>
+        <target state="new">{0} per minute</target>
+        <note>Value in the details of the calls between two resources in the resource graph. {0} is how many calls were made per minute.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowDetailsSlowest">
+        <source>Slowest call</source>
+        <target state="new">Slowest call</target>
+        <note>Label of the duration of the slowest call in the details of the calls between two resources in the resource graph.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowDetailsViewFailedTrace">
+        <source>View latest failed trace</source>
+        <target state="new">View latest failed trace</target>
+        <note>Link in the details of the calls between two resources in the resource graph that opens the trace of the latest call that failed.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowDetailsViewLatestTrace">
+        <source>View latest trace</source>
+        <target state="new">View latest trace</target>
+        <note>Link in the details of the calls between two resources in the resource graph that opens the trace of the latest call.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowDetailsViewTraces">
+        <source>View traces</source>
+        <target state="new">View traces</target>
+        <note>Link in the details of the calls between two resources in the resource graph that opens the list of the traces of the calling resource.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowDetailsWindow">
+        <source>Last {0}</source>
+        <target state="new">Last {0}</target>
+        <note>Subtitle of the details of the calls between two resources in the resource graph. {0} is a short duration, for example '5m' for five minutes or '1h' for an hour.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowEmpty">
+        <source>No calls between resources in the last {0}</source>
+        <target state="new">No calls between resources in the last {0}</target>
+        <note>Message shown on the resource graph when traces recorded no calls between its resources. {0} is a short duration, for example '5m' for five minutes or '1h' for an hour.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowHide">
+        <source>Hide trace flow</source>
+        <target state="new">Hide trace flow</target>
+        <note>Tooltip and accessible name of the button that stops the resource graph from drawing the calls between resources that traces recorded.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowLegendDegraded">
+        <source>Slow or some failures</source>
+        <target state="new">Slow or some failures</target>
+        <note>Legend entry of the calls between resources in the resource graph that were slow or of which some failed.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowLegendFailing">
+        <source>Many failures</source>
+        <target state="new">Many failures</target>
+        <note>Legend entry of the calls between resources in the resource graph of which many failed.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowLegendHealthy">
+        <source>Healthy</source>
+        <target state="new">Healthy</target>
+        <note>Legend entry of the calls between resources in the resource graph that were quick and didn't fail.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowLegendLabel">
+        <source>Trace flow legend</source>
+        <target state="new">Trace flow legend</target>
+        <note>Accessible name of the legend that explains the colors of the calls between resources in the resource graph.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowLegendMessages">
+        <source>Messages</source>
+        <target state="new">Messages</target>
+        <note>Legend entry of the dashed lines in the resource graph. They are messages that a resource sends without waiting for the receiver to process them.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowShow">
+        <source>Show trace flow</source>
+        <target state="new">Show trace flow</target>
+        <note>Tooltip and accessible name of the button that makes the resource graph draw the calls between resources that traces recorded.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowTooltipCalls">
+        <source>Calls: {0} ({1} per minute)</source>
+        <target state="new">Calls: {0} ({1} per minute)</target>
+        <note>Line of the tooltip of the calls from one resource to another in the resource graph. {0} is the number of calls and {1} is how many calls were made per minute.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowTooltipFailed">
+        <source>Failed: {0} ({1})</source>
+        <target state="new">Failed: {0} ({1})</target>
+        <note>Line of the tooltip of the calls from one resource to another in the resource graph. {0} is the number of calls that failed and {1} is their share of all the calls as a percentage.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowTooltipHint">
+        <source>Click for details</source>
+        <target state="new">Click for details</target>
+        <note>Last line of the tooltip of the calls from one resource to another in the resource graph. Clicking the calls shows their details.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowTooltipLatency">
+        <source>Latency: median {0}, p95 {1}, slowest {2}</source>
+        <target state="new">Latency: median {0}, p95 {1}, slowest {2}</target>
+        <note>Line of the tooltip of the calls from one resource to another in the resource graph. {0}, {1} and {2} are durations, for example '12ms'. The p95 latency is the 95th percentile: 95% of the calls were faster.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowTooltipMessages">
+        <source>Messages: the caller doesn't wait for the receiver</source>
+        <target state="new">Messages: the caller doesn't wait for the receiver</target>
+        <note>Line of the tooltip of the calls from one resource to another in the resource graph when the calls are messages that the caller sends without waiting for the receiver to process them.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowTooltipTitle">
+        <source>{0} → {1}</source>
+        <target state="new">{0} → {1}</target>
+        <note>First line of the tooltip of the calls from one resource to another in the resource graph. {0} is the name of the calling resource and {1} the name of the resource it calls.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowTruncated">
+        <source>Showing the newest calls only</source>
+        <target state="new">Showing the newest calls only</target>
+        <note>Message shown on the resource graph when the traces of the time window hold more calls than it can summarize, so that the oldest calls are left out.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowWindowLabel">
+        <source>Trace flow time window</source>
+        <target state="new">Trace flow time window</target>
+        <note>Accessible name of the choice of how far back the resource graph looks for the calls it draws from traces.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowWindowOption">
+        <source>Show the calls of the last {0}</source>
+        <target state="new">Show the calls of the last {0}</target>
+        <note>Tooltip and accessible name of a button that chooses how far back the resource graph looks for the calls it draws from traces. {0} is a short duration, for example '5m' for five minutes or '1h' for an hour.</note>
+      </trans-unit>
+      <trans-unit id="GraphLayoutForce">
+        <source>Force-directed layout</source>
+        <target state="new">Force-directed layout</target>
+        <note>Tooltip and accessible name of the button that arranges the resource graph by simulated forces, drawing related resources close together.</note>
+      </trans-unit>
+      <trans-unit id="GraphLayoutHierarchical">
+        <source>Hierarchical layout</source>
+        <target state="new">Hierarchical layout</target>
+        <note>Tooltip and accessible name of the button that arranges the resource graph in layers that follow the references between resources, from left to right.</note>
+      </trans-unit>
+      <trans-unit id="GraphLayoutLabel">
+        <source>Graph layout</source>
+        <target state="new">Graph layout</target>
+        <note>Accessible name of the choice between the layouts of the resource graph.</note>
+      </trans-unit>
       <trans-unit id="GraphPageTitle">
         <source>Graph</source>
         <target state="translated">グラフ</target>

@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Concurrent;
 using System.Threading.Channels;
 using System.Web;
 using Aspire.Dashboard.Components.Controls;
@@ -810,6 +811,150 @@ public class ApplicationSummaryTests : DashboardTestContext
         Assert.Equal(queries, Volatile.Read(ref context.RequestQueries.Count));
     }
 
+    [Fact]
+    public async Task GraphFlow_SendsTheCallsBetweenResourcesToTheGraph()
+    {
+        var context = await RenderGraphFlowAsync();
+
+        await WaitForGraphFlowAsync(context.Summary, () =>
+        {
+            var edge = Assert.Single(Assert.IsType<GraphFlowDto>(context.GetLastFlow()).Edges);
+            Assert.Equal(("frontend-TestId", "api-TestId", "error", false, true), (edge.Source, edge.Target, edge.Severity, edge.IsAsync, edge.IsActive));
+            Assert.Contains("frontend → api", edge.Tooltip);
+        });
+        Assert.Equal(["Healthy", "Slow or some failures", "Many failures"], context.Summary.FindAll(".graph-flow-legend li").Select(item => item.TextContent.Trim()));
+        Assert.Equal("true", context.Summary.Find(".graph-flow-toggle").GetAttribute("aria-pressed"));
+        Assert.Equal(["1m", "5m", "15m", "1h"], context.Summary.FindAll(".graph-flow-window").Select(button => button.TextContent));
+        Assert.Equal(["5m"], context.Summary.FindAll(".graph-flow-window.selected").Select(button => button.TextContent));
+        var request = context.Requests.First();
+        Assert.Equal(TimeSpan.FromMinutes(5), request.EndTime - request.StartTime);
+    }
+
+    [Fact]
+    public async Task GraphFlow_ToggleStopsAndResumesTheFlow()
+    {
+        var context = await RenderGraphFlowAsync();
+        await WaitForGraphFlowAsync(context.Summary, () => Assert.NotNull(context.GetLastFlow()));
+
+        await ClickAsync(context.Summary, ".graph-flow-toggle");
+
+        await WaitForGraphFlowAsync(context.Summary, () =>
+        {
+            // The graph removes the flow it drew when it is sent nothing.
+            Assert.Null(context.GetFlowUpdates().Last());
+            Assert.Empty(context.Summary.FindAll(".graph-flow-status, .graph-flow-windows"));
+            Assert.Equal("false", context.Summary.Find(".graph-flow-toggle").GetAttribute("aria-pressed"));
+        });
+        Assert.False(Services.GetRequiredService<DashboardViewPreferences>().ShowGraphFlow);
+
+        var requestCount = context.Requests.Count;
+        await ClickAsync(context.Summary, ".graph-flow-toggle");
+
+        await WaitForGraphFlowAsync(context.Summary, () =>
+        {
+            Assert.NotNull(context.GetLastFlow());
+            Assert.True(context.Requests.Count > requestCount);
+            Assert.Equal("true", context.Summary.Find(".graph-flow-toggle").GetAttribute("aria-pressed"));
+        });
+    }
+
+    [Fact]
+    public async Task GraphFlow_WindowChoice_LoadsTheCallsOfThatWindow()
+    {
+        var context = await RenderGraphFlowAsync();
+        await WaitForGraphFlowAsync(context.Summary, () => Assert.NotNull(context.GetLastFlow()));
+
+        await ClickAsync(context.Summary, ".graph-flow-window", text: "15m");
+
+        await WaitForGraphFlowAsync(context.Summary, () =>
+        {
+            Assert.Contains(context.Requests, request => request.EndTime - request.StartTime == TimeSpan.FromMinutes(15));
+            Assert.Equal(["15m"], context.Summary.FindAll(".graph-flow-window.selected").Select(button => button.TextContent));
+            Assert.NotNull(context.GetLastFlow());
+        });
+        Assert.Equal(GraphFlowWindow.FifteenMinutes, Services.GetRequiredService<DashboardViewPreferences>().GraphFlowWindow);
+    }
+
+    [Fact]
+    public async Task GraphFlow_SelectingCalls_ShowsTheirDetailsUntilClosed()
+    {
+        var context = await RenderGraphFlowAsync();
+        await WaitForGraphFlowAsync(context.Summary, () => Assert.NotNull(context.GetLastFlow()));
+        var interop = context.GetInterop();
+
+        await context.Summary.InvokeAsync(() => interop.SelectFlowEdge("frontend-TestId", "api-TestId"));
+
+        await WaitForGraphFlowAsync(context.Summary, () =>
+        {
+            Assert.Equal(["frontend", "api"], context.Summary.FindAll(".graph-flow-details-name").Select(name => name.TextContent));
+            Assert.Equal(["View latest trace", "View latest failed trace", "View traces"], context.Summary.FindAll(".graph-flow-details-links a").Select(link => link.TextContent));
+            var flow = Assert.IsType<GraphFlowDto>(context.GetLastFlow());
+            Assert.Equal(("frontend-TestId", "api-TestId"), (flow.SelectedSource, flow.SelectedTarget));
+        });
+
+        // Choosing the same calls again closes their details, as does the close button.
+        await context.Summary.InvokeAsync(() => interop.SelectFlowEdge("frontend-TestId", "api-TestId"));
+        await WaitForGraphFlowAsync(context.Summary, () =>
+        {
+            Assert.Empty(context.Summary.FindAll(".graph-flow-details"));
+            Assert.Null(Assert.IsType<GraphFlowDto>(context.GetLastFlow()).SelectedSource);
+        });
+
+        await context.Summary.InvokeAsync(() => interop.SelectFlowEdge("frontend-TestId", "api-TestId"));
+        await WaitForGraphFlowAsync(context.Summary, () => Assert.Single(context.Summary.FindAll(".graph-flow-details")));
+        await ClickAsync(context.Summary, ".graph-flow-details-close");
+        await WaitForGraphFlowAsync(context.Summary, () =>
+        {
+            Assert.Empty(context.Summary.FindAll(".graph-flow-details"));
+            Assert.Null(Assert.IsType<GraphFlowDto>(context.GetLastFlow()).SelectedSource);
+        });
+    }
+
+    [Fact]
+    public async Task GraphFlow_Live_RefreshesAndCallsAgeIntoRest()
+    {
+        var context = await RenderGraphFlowAsync();
+        await WaitForGraphFlowAsync(context.Summary, () => Assert.True(Assert.Single(Assert.IsType<GraphFlowDto>(context.GetLastFlow()).Edges).IsActive));
+        var requestCount = context.Requests.Count;
+
+        context.Clock.UtcNow += TimeSpan.FromSeconds(30);
+        context.Timers.Advance(TimeSpan.FromSeconds(30));
+
+        // No new telemetry arrived, but traffic that stopped is no longer drawn as moving.
+        await WaitForGraphFlowAsync(context.Summary, () =>
+        {
+            Assert.True(context.Requests.Count > requestCount);
+            Assert.False(Assert.Single(Assert.IsType<GraphFlowDto>(context.GetLastFlow()).Edges).IsActive);
+        });
+    }
+
+    [Fact]
+    public async Task GraphFlow_SummaryLayoutDoesNotLoadTheFlow()
+    {
+        var context = await RenderGraphFlowAsync(GroupOverview.Summary);
+        context.Summary.WaitForAssertion(() => Assert.Single(context.Summary.FindAll(".home-hero")), DefaultWaitTimeout);
+
+        context.Timers.Advance(TimeSpan.FromSeconds(30));
+
+        Assert.Empty(context.Requests);
+        Assert.Empty(context.GetFlowUpdates());
+    }
+
+    [Fact]
+    public async Task GraphFlow_DisposalStopsPeriodicRefresh()
+    {
+        var context = await RenderGraphFlowAsync();
+        await WaitForGraphFlowAsync(context.Summary, () => Assert.NotNull(context.GetLastFlow()));
+
+        await DisposeOnRendererDispatcherAsync(DisposeComponentsAsync);
+        var requestCount = context.Requests.Count;
+        context.Timers.Advance(TimeSpan.FromSeconds(30));
+
+        // The refresh doesn't wait before it runs in these tests, so a short wait shows it was stopped.
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        Assert.Equal(requestCount, context.Requests.Count);
+    }
+
     private async Task<LiveSummaryContext> RenderLiveSummaryAsync(GroupOverview overview, IReadOnlyList<string>? resourceNames = null, IReadOnlyList<ResourceKey>? resourceKeys = null)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -866,6 +1011,114 @@ public class ApplicationSummaryTests : DashboardTestContext
         return new LiveSummaryContext(cut, clock, timers, requestQueries);
     }
 
+    // The flow reaches the graph after the render that shows it, and no later render wakes WaitForAssertion.
+    private static async Task WaitForGraphFlowAsync(IRenderedComponent<ApplicationSummary> cut, Action assertion)
+    {
+        using var timeout = new CancellationTokenSource(DefaultWaitTimeout);
+        while (true)
+        {
+            try
+            {
+                await cut.InvokeAsync(assertion);
+                return;
+            }
+            catch (Exception) when (!timeout.IsCancellationRequested)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(20), CancellationToken.None);
+            }
+        }
+    }
+
+    // The component re-renders while the clicked element is looked up, so both happen on the renderer.
+    private static Task ClickAsync(IRenderedComponent<ApplicationSummary> cut, string selector, string? text = null) =>
+        cut.InvokeAsync(() => cut.FindAll(selector).Single(element => text is null || element.TextContent == text).Click());
+
+    private async Task<GraphFlowContext> RenderGraphFlowAsync(GroupOverview overview = GroupOverview.Graph)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var timers = new FakeTimeProvider();
+        var clock = new TestTimeProvider { Timers = timers };
+        var requests = new ConcurrentQueue<GetResourceFlowRequest>();
+        var module = JSInterop.SetupModule("/js/app-resourcegraph.js");
+        module.Mode = JSRuntimeMode.Loose;
+        ComponentFactories.Add(() =>
+        {
+            var summary = Activator.CreateInstance<ApplicationSummary>();
+            summary.TelemetryRefreshDelayAsync = (_, _) => Task.CompletedTask;
+            return summary;
+        });
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("frontend-TestId", displayName: "frontend", state: KnownResourceState.Running, resourceType: "Project"),
+                ModelTestHelpers.CreateResource("api-TestId", displayName: "api", state: KnownResourceState.Running, resourceType: "Project")
+            ],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>),
+            configureServices: services =>
+            {
+                services.AddSingleton<BrowserTimeProvider>(clock);
+                services.AddSingleton<ITelemetryRepository>(provider =>
+                {
+                    var inner = provider.GetRequiredService<SqliteTelemetryRepository>();
+                    return new TestTelemetryRepository(inner)
+                    {
+                        GetResourceFlowAsyncHandler = (request, token) =>
+                        {
+                            requests.Enqueue(request);
+                            return inner.GetResourceFlowAsync(request, token);
+                        }
+                    };
+                });
+            });
+
+        // Calls from the frontend to the api a few seconds ago. One of the four fails.
+        var callTime = clock.GetUtcNow().UtcDateTime.AddSeconds(-5);
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        for (var i = 1; i <= 4; i++)
+        {
+            await repository.AddTracesAsync(new AddContext(), CreateFlowCall($"{i}", callTime.AddMilliseconds(i * 10), failed: i == 4));
+        }
+
+        var preferences = Services.GetRequiredService<DashboardViewPreferences>();
+        await preferences.EnsureLoadedAsync();
+        await preferences.SetGroupOverviewAsync(overview);
+        var cut = Render<ApplicationSummary>(builder => builder.AddCascadingValue(viewport));
+        return new GraphFlowContext(cut, clock, timers, requests, module);
+    }
+
+    // A client span in the frontend and the server span it started in the api.
+    private static RepeatedField<ResourceSpans> CreateFlowCall(string traceId, DateTime startTime, bool failed)
+    {
+        var status = failed ? new Status { Code = Status.Types.StatusCode.Error } : null;
+        return new RepeatedField<ResourceSpans>
+        {
+            new ResourceSpans
+            {
+                Resource = TelemetryTestHelpers.CreateResource(name: "frontend"),
+                ScopeSpans =
+                {
+                    new ScopeSpans
+                    {
+                        Scope = TelemetryTestHelpers.CreateScope(),
+                        Spans = { TelemetryTestHelpers.CreateSpan(traceId, $"{traceId}-1", startTime, startTime.AddMilliseconds(50), kind: Span.Types.SpanKind.Client, status: status) }
+                    }
+                }
+            },
+            new ResourceSpans
+            {
+                Resource = TelemetryTestHelpers.CreateResource(name: "api"),
+                ScopeSpans =
+                {
+                    new ScopeSpans
+                    {
+                        Scope = TelemetryTestHelpers.CreateScope(),
+                        Spans = { TelemetryTestHelpers.CreateSpan(traceId, $"{traceId}-2", startTime.AddMilliseconds(1), startTime.AddMilliseconds(40), parentSpanId: $"{traceId}-1", kind: Span.Types.SpanKind.Server, status: status) }
+                    }
+                }
+            }
+        };
+    }
+
     private async Task<IRenderedComponent<ApplicationSummary>> RenderRecordingSummaryAsync(Func<ITelemetryRepositoryWriter, Task> seed)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -905,4 +1158,19 @@ public class ApplicationSummaryTests : DashboardTestContext
     }
 
     private sealed record LiveSummaryContext(IRenderedComponent<ApplicationSummary> Summary, TestTimeProvider Clock, FakeTimeProvider Timers, QueryCounter RequestQueries);
+
+    private sealed record GraphFlowContext(IRenderedComponent<ApplicationSummary> Summary, TestTimeProvider Clock, FakeTimeProvider Timers, ConcurrentQueue<GetResourceFlowRequest> Requests, BunitJSModuleInterop Module)
+    {
+        // What the graph was sent about the flow, in order. Nothing is sent as null.
+        public List<GraphFlowDto?> GetFlowUpdates() => Module.Invocations
+            .Where(invocation => invocation.Identifier == "updateResourcesGraphFlow")
+            .Select(invocation => invocation.Arguments[0] as GraphFlowDto)
+            .ToList();
+
+        public GraphFlowDto? GetLastFlow() => GetFlowUpdates().LastOrDefault();
+
+        public ApplicationSummary.ApplicationSummaryInterop GetInterop() =>
+            Assert.IsType<DotNetObjectReference<ApplicationSummary.ApplicationSummaryInterop>>(
+                Assert.Single(Module.Invocations, invocation => invocation.Identifier == "initializeResourcesGraph").Arguments[0]).Value;
+    }
 }

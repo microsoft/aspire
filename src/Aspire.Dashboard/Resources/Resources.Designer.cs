@@ -61,6 +61,294 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Calls.
+        /// </summary>
+        public static string GraphFlowDetailsCalls {
+            get {
+                return ResourceManager.GetString("GraphFlowDetailsCalls", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Close the details of the calls.
+        /// </summary>
+        public static string GraphFlowDetailsClose {
+            get {
+                return ResourceManager.GetString("GraphFlowDetailsClose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Failed.
+        /// </summary>
+        public static string GraphFlowDetailsFailed {
+            get {
+                return ResourceManager.GetString("GraphFlowDetailsFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Last call.
+        /// </summary>
+        public static string GraphFlowDetailsLastCall {
+            get {
+                return ResourceManager.GetString("GraphFlowDetailsLastCall", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Median latency.
+        /// </summary>
+        public static string GraphFlowDetailsMedianLatency {
+            get {
+                return ResourceManager.GetString("GraphFlowDetailsMedianLatency", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to p95 latency.
+        /// </summary>
+        public static string GraphFlowDetailsP95Latency {
+            get {
+                return ResourceManager.GetString("GraphFlowDetailsP95Latency", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} per minute.
+        /// </summary>
+        public static string GraphFlowDetailsRate {
+            get {
+                return ResourceManager.GetString("GraphFlowDetailsRate", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Slowest call.
+        /// </summary>
+        public static string GraphFlowDetailsSlowest {
+            get {
+                return ResourceManager.GetString("GraphFlowDetailsSlowest", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to View latest failed trace.
+        /// </summary>
+        public static string GraphFlowDetailsViewFailedTrace {
+            get {
+                return ResourceManager.GetString("GraphFlowDetailsViewFailedTrace", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to View latest trace.
+        /// </summary>
+        public static string GraphFlowDetailsViewLatestTrace {
+            get {
+                return ResourceManager.GetString("GraphFlowDetailsViewLatestTrace", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to View traces.
+        /// </summary>
+        public static string GraphFlowDetailsViewTraces {
+            get {
+                return ResourceManager.GetString("GraphFlowDetailsViewTraces", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Last {0}.
+        /// </summary>
+        public static string GraphFlowDetailsWindow {
+            get {
+                return ResourceManager.GetString("GraphFlowDetailsWindow", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to No calls between resources in the last {0}.
+        /// </summary>
+        public static string GraphFlowEmpty {
+            get {
+                return ResourceManager.GetString("GraphFlowEmpty", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Hide trace flow.
+        /// </summary>
+        public static string GraphFlowHide {
+            get {
+                return ResourceManager.GetString("GraphFlowHide", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Slow or some failures.
+        /// </summary>
+        public static string GraphFlowLegendDegraded {
+            get {
+                return ResourceManager.GetString("GraphFlowLegendDegraded", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Many failures.
+        /// </summary>
+        public static string GraphFlowLegendFailing {
+            get {
+                return ResourceManager.GetString("GraphFlowLegendFailing", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Healthy.
+        /// </summary>
+        public static string GraphFlowLegendHealthy {
+            get {
+                return ResourceManager.GetString("GraphFlowLegendHealthy", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Trace flow legend.
+        /// </summary>
+        public static string GraphFlowLegendLabel {
+            get {
+                return ResourceManager.GetString("GraphFlowLegendLabel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Messages.
+        /// </summary>
+        public static string GraphFlowLegendMessages {
+            get {
+                return ResourceManager.GetString("GraphFlowLegendMessages", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Show trace flow.
+        /// </summary>
+        public static string GraphFlowShow {
+            get {
+                return ResourceManager.GetString("GraphFlowShow", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Calls: {0} ({1} per minute).
+        /// </summary>
+        public static string GraphFlowTooltipCalls {
+            get {
+                return ResourceManager.GetString("GraphFlowTooltipCalls", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Failed: {0} ({1}).
+        /// </summary>
+        public static string GraphFlowTooltipFailed {
+            get {
+                return ResourceManager.GetString("GraphFlowTooltipFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Click for details.
+        /// </summary>
+        public static string GraphFlowTooltipHint {
+            get {
+                return ResourceManager.GetString("GraphFlowTooltipHint", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Latency: median {0}, p95 {1}, slowest {2}.
+        /// </summary>
+        public static string GraphFlowTooltipLatency {
+            get {
+                return ResourceManager.GetString("GraphFlowTooltipLatency", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Messages: the caller doesn't wait for the receiver.
+        /// </summary>
+        public static string GraphFlowTooltipMessages {
+            get {
+                return ResourceManager.GetString("GraphFlowTooltipMessages", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} → {1}.
+        /// </summary>
+        public static string GraphFlowTooltipTitle {
+            get {
+                return ResourceManager.GetString("GraphFlowTooltipTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Showing the newest calls only.
+        /// </summary>
+        public static string GraphFlowTruncated {
+            get {
+                return ResourceManager.GetString("GraphFlowTruncated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Trace flow time window.
+        /// </summary>
+        public static string GraphFlowWindowLabel {
+            get {
+                return ResourceManager.GetString("GraphFlowWindowLabel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Show the calls of the last {0}.
+        /// </summary>
+        public static string GraphFlowWindowOption {
+            get {
+                return ResourceManager.GetString("GraphFlowWindowOption", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Force-directed layout.
+        /// </summary>
+        public static string GraphLayoutForce {
+            get {
+                return ResourceManager.GetString("GraphLayoutForce", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Hierarchical layout.
+        /// </summary>
+        public static string GraphLayoutHierarchical {
+            get {
+                return ResourceManager.GetString("GraphLayoutHierarchical", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Graph layout.
+        /// </summary>
+        public static string GraphLayoutLabel {
+            get {
+                return ResourceManager.GetString("GraphLayoutLabel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Graph.
         /// </summary>
         public static string GraphPageTitle {

@@ -5,8 +5,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
+import { buildRoutePath } from "../../../src/Aspire.Dashboard/wwwroot/js/app-resourcegraph-layout.js";
 
 const source = await readFile(new URL("../../../src/Aspire.Dashboard/wwwroot/js/app-resourcegraph.js", import.meta.url), "utf8");
+const layoutSource = await readFile(new URL("../../../src/Aspire.Dashboard/wwwroot/js/app-resourcegraph-layout.js", import.meta.url), "utf8");
+const flowSource = await readFile(new URL("../../../src/Aspire.Dashboard/wwwroot/js/app-resourcegraph-flow.js", import.meta.url), "utf8");
 const d3Source = await readFile(new URL("../../../src/Aspire.Dashboard/wwwroot/js/d3.v7.min.js", import.meta.url), "utf8");
 const geometry = runInNewContext(d3Source + "\nd3;", { setTimeout, clearTimeout, setInterval, clearInterval });
 
@@ -38,6 +41,7 @@ class Selection {
     on(name, handler) { this.handlers.set(name, handler); return this; }
     node() { return this.element; }
     transition() { return this; }
+    duration() { return this; }
     enter() { return new Selection(); }
     exit() { return new Selection(); }
     remove() { return this; }
@@ -59,7 +63,22 @@ function zoomTransform(x, y, k) {
 // environment, when passed, fakes the graph's layout: { viewport: { clientWidth, clientHeight }, bounds: getBBox() result,
 // calls: [] }. viewport is the SVG's parent element, the graph's drawing area. calls records selection.call(fn, ...args)
 // on the SVG, and environment.zoomTransform is set to the zoom behavior's transform function to find zoom changes.
-function createGraph(environment = null, enableTagSelection = true) {
+// layout is the arrangement the graph starts with. The returned graph's animation controls its animation frames: they
+// only run when advance(milliseconds) moves the clock on, and reducedMotion turns the animations off.
+function createGraph(environment = null, enableTagSelection = true, layout = undefined) {
+    const animation = {
+        now: 0,
+        frames: [],
+        reducedMotion: false,
+        advance(milliseconds) {
+            this.now += milliseconds;
+            const frames = this.frames.splice(0);
+            for (const frame of frames) {
+                frame.callback(this.now);
+            }
+        },
+        get running() { return this.frames.length > 0; },
+    };
     const behavior = {
         handlers: new Map(),
         forces: new Map(),
@@ -92,12 +111,25 @@ function createGraph(environment = null, enableTagSelection = true) {
     if (environment) {
         environment.zoomTransform = behavior.transform;
     }
-    // The browser module imports D3 for its global side effect, imports the graph game and exports interop entry points.
-    // Supply only the D3 construction API here; the actual selection/highlight and sizing logic runs unchanged.
+    // The browser module imports D3 for its global side effect, imports the graph game, the layout and the flow and exports interop
+    // entry points. Supply only the D3 construction API here; the actual selection/highlight and sizing logic runs unchanged.
+    let nextFrame = 1;
     const ResourceGraph = runInNewContext(
-        source.replace(/^import .*\r?$/gm, "").replace(/^export /gm, "") + "\nResourceGraph;",
+        layoutSource.replace(/^export /gm, "") + "\n" +
+            flowSource.replace(/^export /gm, "") + "\n" +
+            source.replace(/^import\s*(\{[^}]*\}\s*from\s*)?['"][^'"]+['"];?\r?$/gm, "").replace(/^export /gm, "") + "\nResourceGraph;",
         {
             document: { fonts: { status: "loaded" } },
+            window: { matchMedia: () => ({ matches: animation.reducedMotion }) },
+            performance: { now: () => animation.now },
+            requestAnimationFrame: callback => {
+                const id = nextFrame++;
+                animation.frames.push({ id, callback });
+                return id;
+            },
+            cancelAnimationFrame: id => {
+                animation.frames = animation.frames.filter(frame => frame.id !== id);
+            },
             d3: {
                 curveCatmullRomClosed: geometry.curveCatmullRomClosed,
                 extent: geometry.extent,
@@ -125,7 +157,9 @@ function createGraph(environment = null, enableTagSelection = true) {
                 forceCenter: () => behavior,
             },
         });
-    return new ResourceGraph({ invokeMethodAsync: async () => {} }, null, enableTagSelection);
+    const graph = new ResourceGraph({ invokeMethodAsync: async () => {} }, null, enableTagSelection, layout);
+    graph.animation = animation;
+    return graph;
 }
 
 test("selection updates are safe before resources arrive and highlight them afterward", () => {
@@ -966,4 +1000,583 @@ test("link masks follow nodes outside the viewport and selected scaling", () => 
     assert.equal(graph.linkMaskNodes.values.length, 0);
     assert.ok(graph.linkMask.attributes.get("width") > 0);
     assert.ok(graph.linkMask.attributes.get("height") > 0);
+});
+
+function createResource(name, ...referencedNames) {
+    const icon = { path: "", color: "", tooltip: "" };
+    return { name, displayName: name, isHidden: false, referencedNames, tags: [], resourceIcon: icon, stateIcon: icon };
+}
+
+// A frontend that uses an API and a cache directly, with the API using the cache too, plus a resource nothing references.
+function createLayeredResources() {
+    return [
+        createResource("frontend", "api", "cache"),
+        createResource("api", "cache"),
+        createResource("cache"),
+        createResource("job")
+    ];
+}
+
+// Puts the resources where a settled force-directed layout could have left them.
+function placeNodes(graph) {
+    graph.nodes.forEach((node, index) => {
+        node.x = (index % 3) * 150 - 150;
+        node.y = Math.floor(index / 3) * 150 - 75;
+    });
+}
+
+function countRestarts(graph) {
+    const counter = { restarts: 0 };
+    graph.simulation.restart = () => { counter.restarts++; return graph.simulation; };
+    return counter;
+}
+
+function getNode(graph, name) {
+    return graph.nodes.find(node => node.id === name);
+}
+
+test("the layered layout puts resources that reference others to the left of what they reference", () => {
+    const graph = createGraph(null, true, "hierarchical");
+    const simulation = countRestarts(graph);
+
+    graph.updateResources(createLayeredResources());
+
+    const frontend = getNode(graph, "frontend");
+    const api = getNode(graph, "api");
+    const cache = getNode(graph, "cache");
+    assert.ok(frontend.x < api.x);
+    assert.ok(api.x < cache.x);
+    assert.equal(graph.layoutMode, "hierarchical");
+    // Nothing is simulated in a layered layout and the first layout isn't animated.
+    assert.equal(simulation.restarts, 0);
+    assert.equal(graph.animation.running, false);
+    for (const node of graph.nodes) {
+        assert.ok(Number.isFinite(node.x) && Number.isFinite(node.y));
+        assert.deepEqual([node.x, node.y], [node.layoutX, node.layoutY]);
+    }
+    assert.equal(graph.routes.size, 3);
+});
+
+test("the layered layout shows routes instead of lines and hides the tag outlines", () => {
+    const graph = createGraph(null, true, "hierarchical");
+
+    assert.equal(graph.linkElementsG.attributes.get("display"), "none");
+    assert.equal(graph.routeElementsG.attributes.get("display"), null);
+    assert.equal(graph.tagElementsG.attributes.get("display"), "none");
+    assert.equal(graph.tagControlsG.attributes.get("display"), "none");
+    assert.equal(graph.nodeBackgroundFills.attributes.get("display"), "none");
+    assert.equal(graph.svg.classes.get("resource-graph-hierarchical"), true);
+
+    const force = createGraph();
+    assert.equal(force.linkElementsG.attributes.get("display"), null);
+    assert.equal(force.routeElementsG.attributes.get("display"), "none");
+    assert.equal(force.svg.classes.get("resource-graph-hierarchical"), false);
+});
+
+test("routes follow the layout until a resource is dragged away from it", () => {
+    const graph = createGraph(null, true, "hierarchical");
+    graph.updateResources(createLayeredResources());
+    const link = graph.links.find(candidate => candidate.id === "frontend-cache");
+    const route = graph.routes.get("frontend-cache");
+
+    // The frontend reaches the cache over a resource in the layer between them, so the route bends around it.
+    assert.ok(route.points.length > 2);
+    graph.updateRoutes();
+    assert.equal(graph.routeElements.attributes.get("d")(link), buildRoutePath(route.points, graph.getRouteArrival(getNode(graph, "cache"))));
+
+    const subject = getNode(graph, "frontend");
+    const simulation = countRestarts(graph);
+    graph.dragDrop.handlers.get("start")({ subject, active: 0 });
+    graph.dragDrop.handlers.get("drag")({ subject, x: subject.x - 40, y: subject.y + 100 });
+    graph.dragDrop.handlers.get("end")({ subject });
+
+    assert.equal(simulation.restarts, 0);
+    assert.equal(graph.simulation.target, undefined);
+    assert.deepEqual([subject.fx, subject.fy], [null, null]);
+    assert.equal(subject.x, subject.layoutX - 40);
+    const cache = getNode(graph, "cache");
+    assert.equal(graph.routeElements.attributes.get("d")(link), buildRoutePath([
+        { x: subject.x, y: subject.y + link.startOffset },
+        { x: cache.x, y: cache.y + link.endOffset }
+    ], graph.getRouteArrival(cache)));
+
+    // A link between resources that are both in place keeps its route.
+    const apiLink = graph.links.find(candidate => candidate.id === "api-cache");
+    assert.equal(graph.routeElements.attributes.get("d")(apiLink), buildRoutePath(graph.routes.get("api-cache").points, graph.getRouteArrival(cache)));
+});
+
+test("switching to the layered layout moves the resources there while the routes wait", () => {
+    const graph = createGraph();
+    graph.updateResources(createLayeredResources());
+    placeNodes(graph);
+    const simulation = countRestarts(graph);
+    const before = new Map(graph.nodes.map(node => [node.id, { x: node.x, y: node.y }]));
+
+    graph.setLayout("hierarchical");
+
+    assert.equal(graph.layoutMode, "hierarchical");
+    assert.equal(graph.routeElementsG.classes.get("routes-moving"), true);
+    assert.equal(graph.animation.running, true);
+    // The resources start from where they are.
+    for (const node of graph.nodes) {
+        assert.deepEqual([node.x, node.y], [before.get(node.id).x, before.get(node.id).y]);
+    }
+
+    graph.animation.advance(300);
+    const halfway = getNode(graph, "frontend");
+    assert.ok(halfway.x !== before.get("frontend").x || halfway.y !== before.get("frontend").y);
+    assert.ok(halfway.x !== halfway.layoutX || halfway.y !== halfway.layoutY);
+    assert.equal(graph.routeElementsG.classes.get("routes-moving"), true);
+
+    graph.animation.advance(1000);
+    assert.equal(graph.animation.running, false);
+    assert.equal(graph.routeElementsG.classes.get("routes-moving"), false);
+    for (const node of graph.nodes) {
+        assert.deepEqual([node.x, node.y], [node.layoutX, node.layoutY]);
+    }
+    assert.ok(getNode(graph, "frontend").x < getNode(graph, "api").x);
+    assert.equal(simulation.restarts, 0);
+});
+
+test("switching back to the force-directed layout settles it from scratch and then runs the simulation", () => {
+    const graph = createGraph(null, true, "hierarchical");
+    graph.updateResources(createLayeredResources());
+    const simulation = countRestarts(graph);
+
+    graph.setLayout("force");
+
+    assert.equal(graph.layoutMode, "force");
+    assert.equal(graph.linkElementsG.attributes.get("display"), null);
+    assert.equal(graph.routeElementsG.attributes.get("display"), "none");
+    assert.equal(simulation.restarts, 0);
+    graph.animation.advance(1000);
+    assert.equal(simulation.restarts, 1);
+    assert.equal(graph.animation.running, false);
+});
+
+test("a layout switch without animation applies at once when the user prefers reduced motion", () => {
+    const graph = createGraph();
+    graph.animation.reducedMotion = true;
+    graph.updateResources(createLayeredResources());
+    placeNodes(graph);
+
+    graph.setLayout("hierarchical");
+
+    assert.equal(graph.animation.running, false);
+    for (const node of graph.nodes) {
+        assert.deepEqual([node.x, node.y], [node.layoutX, node.layoutY]);
+    }
+    assert.equal(graph.routeElementsG.classes.get("routes-moving"), false);
+});
+
+test("choosing a layout before the resources arrive arranges them that way without moving them", () => {
+    const graph = createGraph();
+
+    graph.setLayout("hierarchical");
+    assert.equal(graph.animation.running, false);
+    graph.updateResources(createLayeredResources());
+
+    assert.equal(graph.animation.running, false);
+    assert.ok(getNode(graph, "frontend").x < getNode(graph, "cache").x);
+    graph.setLayout("hierarchical");
+    assert.equal(graph.animation.running, false);
+});
+
+test("new resources are added to the layered layout without moving the others from nowhere", () => {
+    const graph = createGraph(null, true, "hierarchical");
+    const [frontend, api, cache, job] = createLayeredResources();
+    graph.updateResources([frontend, api, cache]);
+    const frontendNode = getNode(graph, "frontend");
+    const original = [frontendNode.x, frontendNode.y];
+
+    graph.updateResources([frontend, api, cache, job, createResource("worker", "cache")]);
+
+    assert.equal(getNode(graph, "frontend"), frontendNode);
+    const worker = getNode(graph, "worker");
+    assert.ok(Number.isFinite(worker.x) && Number.isFinite(worker.y));
+    assert.deepEqual([worker.x, worker.y], [worker.layoutX, worker.layoutY]);
+    // The existing resources move from where they were to their new places.
+    assert.deepEqual([frontendNode.x, frontendNode.y], original);
+    assert.equal(graph.animation.running, true);
+    graph.animation.advance(1000);
+    assert.deepEqual([frontendNode.x, frontendNode.y], [frontendNode.layoutX, frontendNode.layoutY]);
+});
+
+test("a layered layout of resources that have no measured size still keeps them apart and arranges them again when measured", () => {
+    const environment = {
+        viewport: { clientWidth: 800, clientHeight: 600 },
+        bounds: { x: -300, y: -200, width: 600, height: 400 },
+        calls: []
+    };
+    const graph = createGraph(environment, true, "hierarchical");
+    graph.updateResources(createLayeredResources());
+    const widthWithoutMeasurements = getNode(graph, "cache").x - getNode(graph, "frontend").x;
+    assert.equal(graph.layoutNeedsMeasurement, true);
+
+    for (const node of graph.nodes) {
+        node.bounds = { x: -150, y: -56, width: 300, height: 140 };
+    }
+    graph.resize();
+
+    assert.equal(graph.layoutNeedsMeasurement, false);
+    assert.ok(getNode(graph, "cache").x - getNode(graph, "frontend").x > widthWithoutMeasurements);
+});
+
+test("fitting the layered layout accepts the bounds it is moving to and a smaller scale than the force-directed layout", () => {
+    const environment = {
+        viewport: { clientWidth: 1000, clientHeight: 800 },
+        bounds: { x: 0, y: 0, width: 100, height: 100 },
+        calls: []
+    };
+    const wide = { x: -3000, y: -100, width: 6000, height: 200 };
+    const fit = layout => {
+        const graphEnvironment = { ...environment, calls: [] };
+        createGraph(graphEnvironment, true, layout).fitGraph(false, wide);
+        return appliedZoomTransforms(graphEnvironment)[0].k;
+    };
+
+    assert.equal(fit(undefined), 0.55);
+    assert.equal(fit("hierarchical"), 0.45);
+});
+
+const separator = "\u0000";
+
+// The calls between resources the way the dashboard describes them: busy, healthy and not moving unless an option says otherwise.
+function createFlow(calls, selected = null) {
+    return {
+        edges: calls.map(([source, target, options]) => ({
+            source,
+            target,
+            severity: "ok",
+            isAsync: false,
+            isActive: false,
+            callsPerMinute: 12,
+            label: "42ms",
+            tooltip: `${source} to ${target}\n12 calls`,
+            ...options
+        })),
+        selectedSource: selected?.[0] ?? null,
+        selectedTarget: selected?.[1] ?? null
+    };
+}
+
+function getFlowEdge(graph, source, target) {
+    return graph.flowEdges.find(edge => edge.key === `${source}${separator}${target}`);
+}
+
+function flowEdgeClass(graph, source, target) {
+    return graph.flowEdgeElements.attributes.get("class")(getFlowEdge(graph, source, target));
+}
+
+function countLayouts(graph) {
+    const counter = { layouts: 0 };
+    const applyHierarchicalLayout = graph.applyHierarchicalLayout;
+    graph.applyHierarchicalLayout = function (...args) {
+        counter.layouts++;
+        return applyHierarchicalLayout.apply(this, args);
+    };
+    return counter;
+}
+
+test("the calls between resources are drawn instead of the links they follow", () => {
+    const graph = createGraph();
+    graph.updateResources(createLayeredResources());
+
+    graph.updateFlow(createFlow([["frontend", "api"], ["api", "cache", { severity: "error" }]]));
+
+    // Arrays made by the graph are from another realm than the test's. Spread them to compare.
+    assert.deepEqual([...graph.flowEdges.map(edge => edge.key)], [
+        `frontend${separator}api`,
+        `api${separator}cache`
+    ]);
+    assert.equal(graph.flowEdgeElements.values, graph.flowEdges);
+    assert.equal(flowEdgeClass(graph, "frontend", "api"), "flow-edge flow-edge-ok");
+    assert.equal(flowEdgeClass(graph, "api", "cache"), "flow-edge flow-edge-error");
+
+    // The links the calls follow give way to them. The one nothing called through is still there.
+    const isFlowed = graph.linkElements.classes.get("resource-link-flowed");
+    const linkIds = graph.links.filter(isFlowed).map(link => link.id);
+    assert.deepEqual([...linkIds], ["frontend-api", "api-cache"]);
+
+    graph.updateFlow(null);
+    assert.equal(graph.flowEdges.length, 0);
+    assert.equal(graph.links.filter(graph.linkElements.classes.get("resource-link-flowed")).length, 0);
+});
+
+test("calls to resources the graph doesn't show or to the same resource are left out until the resources arrive", () => {
+    const graph = createGraph();
+
+    // The calls can be known before the resources are.
+    graph.updateFlow(createFlow([["frontend", "api"], ["frontend", "frontend"], ["api", "elsewhere"]]));
+    assert.equal(graph.flowEdges.length, 0);
+
+    graph.updateResources(createLayeredResources());
+
+    assert.deepEqual([...graph.flowEdges.map(edge => edge.key)], [`frontend${separator}api`]);
+});
+
+test("a call is drawn as active and async, selected, and as dimmed when a resource it doesn't touch is in focus", () => {
+    const graph = createGraph();
+    graph.updateResources(createLayeredResources());
+
+    graph.updateFlow(createFlow([
+        ["frontend", "api", { isActive: true }],
+        ["api", "cache", { isAsync: true, severity: "warning" }],
+        ["frontend", "cache"]
+    ], ["api", "cache"]));
+
+    assert.equal(flowEdgeClass(graph, "frontend", "api"), "flow-edge flow-edge-ok flow-edge-active");
+    assert.equal(flowEdgeClass(graph, "api", "cache"), "flow-edge flow-edge-warning flow-edge-async flow-edge-selected");
+    const pillClass = graph.flowPillElements.attributes.get("class");
+    assert.equal(pillClass(getFlowEdge(graph, "api", "cache")), "flow-pill flow-pill-warning flow-pill-async flow-pill-selected");
+
+    // Everything that touches the resource in focus stays as it is.
+    graph.updateNodeHighlights([getNode(graph, "frontend")]);
+    assert.equal(flowEdgeClass(graph, "api", "cache"), "flow-edge flow-edge-warning flow-edge-async flow-edge-selected flow-edge-dim");
+    assert.equal(flowEdgeClass(graph, "frontend", "cache"), "flow-edge flow-edge-ok");
+    assert.equal(pillClass(getFlowEdge(graph, "api", "cache")), "flow-pill flow-pill-warning flow-pill-async flow-pill-selected flow-pill-dim");
+
+    graph.updateNodeHighlights(null);
+    assert.equal(flowEdgeClass(graph, "api", "cache"), "flow-edge flow-edge-warning flow-edge-async flow-edge-selected");
+});
+
+test("the arrow of a call stops short of a selected resource, which is drawn larger", () => {
+    const graph = createGraph();
+    graph.updateResources(createLayeredResources());
+    graph.updateFlow(createFlow([["frontend", "api"], ["api", "cache"]]));
+
+    graph.selectedNode = getNode(graph, "cache");
+    graph.updateNodeHighlights(null);
+
+    assert.equal(flowEdgeClass(graph, "api", "cache"), "flow-edge flow-edge-ok flow-edge-expand");
+    assert.equal(flowEdgeClass(graph, "frontend", "api"), "flow-edge flow-edge-ok flow-edge-dim");
+});
+
+test("calls are drawn along the line between their resources, with the latency in the middle", () => {
+    const graph = createGraph();
+    graph.updateResources(createLayeredResources());
+    const [frontend, api, cache] = ["frontend", "api", "cache"].map(name => getNode(graph, name));
+    Object.assign(frontend, { x: -300, y: 0 });
+    Object.assign(api, { x: 0, y: 0 });
+    Object.assign(cache, { x: 100, y: 0 });
+
+    graph.updateFlow(createFlow([["frontend", "api"], ["api", "cache"]]));
+
+    const path = graph.flowEdgeElements.attributes.get("d");
+    const transform = graph.flowPillElements.attributes.get("transform");
+    const display = graph.flowPillElements.attributes.get("display");
+    const frontendToApi = getFlowEdge(graph, "frontend", "api");
+    assert.equal(path(frontendToApi), "M-300,0L0,0");
+    // The resources cover 56 of the line at each end, so the label is in the middle of what is left.
+    assert.equal(transform(frontendToApi), "translate(-150,0)");
+    assert.equal(display(frontendToApi), null);
+    // The resources are so close that there is no room left for a label.
+    assert.equal(display(getFlowEdge(graph, "api", "cache")), "none");
+});
+
+test("resources that call each other get a line each, side by side", () => {
+    const graph = createGraph();
+    graph.updateResources(createLayeredResources());
+    Object.assign(getNode(graph, "frontend"), { x: -300, y: 0 });
+    Object.assign(getNode(graph, "api"), { x: 0, y: 0 });
+
+    graph.updateFlow(createFlow([["frontend", "api"], ["api", "frontend"]]));
+
+    const path = graph.flowEdgeElements.attributes.get("d");
+    assert.equal(getFlowEdge(graph, "frontend", "api").hasOpposite, true);
+    assert.equal(path(getFlowEdge(graph, "frontend", "api")), "M-300,9L0,9");
+    assert.equal(path(getFlowEdge(graph, "api", "frontend")), "M0,-9L-300,-9");
+});
+
+test("the layered layout follows the calls between resources that don't reference each other", () => {
+    const graph = createGraph(null, true, "hierarchical");
+    const layouts = countLayouts(graph);
+    graph.updateResources([createResource("frontend", "api"), createResource("api"), createResource("worker")]);
+    assert.equal(layouts.layouts, 1);
+    // Nothing relates the worker to the others, so it waits below them.
+    assert.ok(getNode(graph, "worker").x <= getNode(graph, "api").x);
+    assert.equal(graph.routes.has(`flow${separator}api${separator}worker`), false);
+
+    graph.updateFlow(createFlow([["frontend", "api"], ["api", "worker"]]));
+
+    assert.equal(layouts.layouts, 2);
+    graph.animation.advance(1000);
+    assert.ok(getNode(graph, "api").x < getNode(graph, "worker").x);
+    assert.ok(graph.routes.has(`flow${separator}api${separator}worker`));
+    // The calls follow the route of the layout.
+    const middle = graph.flowPillElements.attributes.get("transform")(getFlowEdge(graph, "api", "worker"));
+    assert.match(middle, /^translate\(-?[\d.]+,-?[\d.]+\)$/);
+    const apiToWorker = getFlowEdge(graph, "api", "worker");
+    assert.equal(
+        graph.flowEdgeElements.attributes.get("d")(apiToWorker),
+        buildRoutePath(graph.routes.get(`flow${separator}api${separator}worker`).points, graph.getRouteArrival(getNode(graph, "worker"))));
+});
+
+test("the layered layout keeps making room for calls that stopped, until the flow is turned off", () => {
+    const graph = createGraph(null, true, "hierarchical");
+    graph.updateResources([createResource("frontend", "api"), createResource("api"), createResource("worker")]);
+    const layouts = countLayouts(graph);
+    graph.updateFlow(createFlow([["api", "worker"]]));
+    assert.equal(layouts.layouts, 1);
+    graph.animation.advance(1000);
+    const arranged = new Map(graph.nodes.map(node => [node.id, node.x]));
+
+    // The same calls again, and none for a while, don't rearrange anything.
+    graph.updateFlow(createFlow([["api", "worker"]]));
+    graph.updateFlow(createFlow([]));
+    assert.equal(layouts.layouts, 1);
+    assert.deepEqual([...graph.nodes.map(node => [node.id, node.x])], [...arranged]);
+
+    graph.updateFlow(null);
+    assert.equal(layouts.layouts, 2);
+    graph.animation.advance(1000);
+    assert.ok(getNode(graph, "worker").x <= getNode(graph, "api").x);
+});
+
+test("calls don't rearrange the force-directed layout, but are laid out when the layered layout is chosen", () => {
+    const graph = createGraph();
+    graph.updateResources([createResource("frontend", "api"), createResource("api"), createResource("worker")]);
+    const simulation = countRestarts(graph);
+    const layouts = countLayouts(graph);
+
+    graph.updateFlow(createFlow([["api", "worker"]]));
+    assert.equal(layouts.layouts, 0);
+    assert.equal(simulation.restarts, 0);
+    assert.equal(graph.flowEdges.length, 1);
+
+    graph.setLayout("hierarchical");
+    assert.equal(layouts.layouts, 1);
+    assert.ok(graph.routes.has(`flow${separator}api${separator}worker`));
+});
+
+test("the calls wait with the routes while the resources move", () => {
+    const graph = createGraph();
+    graph.updateResources(createLayeredResources());
+    placeNodes(graph);
+    graph.updateFlow(createFlow([["frontend", "api"]]));
+
+    graph.setLayout("hierarchical");
+
+    for (const layer of [graph.routeElementsG, graph.flowEdgesG, graph.flowPillsG]) {
+        assert.equal(layer.classes.get("routes-moving"), true);
+    }
+    graph.animation.advance(1000);
+    for (const layer of [graph.routeElementsG, graph.flowEdgesG, graph.flowPillsG]) {
+        assert.equal(layer.classes.get("routes-moving"), false);
+    }
+});
+
+test("clicking a call, or pressing Enter or Space on its latency, asks the server to show it", async () => {
+    const graph = createGraph();
+    const invocations = [];
+    graph.resourcesInterop = { invokeMethodAsync: async (...args) => { invocations.push(args); } };
+    graph.updateResources(createLayeredResources());
+    graph.updateFlow(createFlow([["frontend", "api"]]));
+    const edge = getFlowEdge(graph, "frontend", "api");
+    const createEvent = key => ({ key, repeat: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() { this.stopped = true; } });
+
+    const click = createEvent();
+    await graph.selectFlowEdge(click, edge);
+    await graph.selectFlowEdgeWithKeyboard(createEvent("Enter"), edge);
+    await graph.selectFlowEdgeWithKeyboard(createEvent(" "), edge);
+    await graph.selectFlowEdgeWithKeyboard(createEvent("a"), edge);
+    await graph.selectFlowEdgeWithKeyboard({ ...createEvent("Enter"), repeat: true }, edge);
+
+    assert.deepEqual(invocations, [
+        ["SelectFlowEdge", "frontend", "api"],
+        ["SelectFlowEdge", "frontend", "api"],
+        ["SelectFlowEdge", "frontend", "api"]
+    ]);
+    // The click is the graph's own. Panning and the resource under the pointer don't get it.
+    assert.equal(click.defaultPrevented, true);
+    assert.equal(click.stopped, true);
+});
+
+// The arrow markers sit the radius of a resource, and the gap in front of them, before the end of their paths.
+const normalMaskRadius = 56;
+const selectedMaskRadius = normalMaskRadius * 1.2;
+
+// The point where the straight end of a path starts, and where the path ends.
+function readStraightEnd(path) {
+    const match = /(-?[\d.]+),(-?[\d.]+)L(-?[\d.]+),(-?[\d.]+)$/.exec(path);
+    assert.ok(match, `${path} should end with a straight stretch`);
+    const [entryX, entryY, endX, endY] = match.slice(1).map(Number);
+    return { entry: { x: entryX, y: entryY }, end: { x: endX, y: endY } };
+}
+
+// How far the tip of the arrow marker of a path is from the middle of the resource the path ends at.
+function getArrowTipDistance(path, node, radius, clearance) {
+    const { end } = readStraightEnd(path);
+    return Math.hypot(end.x - (radius + clearance) - node.x, end.y - node.y);
+}
+
+test("the arrow of a call in the layered layout sits on a straight end of the line, on the border of the resource", () => {
+    const graph = createGraph(null, true, "hierarchical");
+    graph.updateResources(createLayeredResources());
+    graph.updateFlow(createFlow([["frontend", "api"], ["api", "cache"], ["frontend", "cache"]]));
+    graph.animation.advance(1000);
+
+    const cache = getNode(graph, "cache");
+    const path = graph.flowEdgeElements.attributes.get("d");
+    const ends = [["api", "cache"], ["frontend", "cache"]].map(([source, target]) => {
+        const text = path(getFlowEdge(graph, source, target));
+        const { entry, end } = readStraightEnd(text);
+        // The line is horizontal where the arrow is, for as long as the arrow and the resource under it are wide.
+        assert.equal(entry.y, end.y);
+        assert.ok(end.x - entry.x >= normalMaskRadius + 15);
+        const distance = getArrowTipDistance(text, cache, normalMaskRadius, 1);
+        assert.ok(distance >= normalMaskRadius - 1e-6 && distance <= normalMaskRadius + 1 + 1e-6, `${source} to ${target}: ${distance}`);
+        return end;
+    });
+
+    // The calls that reach a resource each have their own line to it, instead of sharing one.
+    assert.ok(Math.abs(ends[0].y - ends[1].y) >= 16 - 1e-6);
+});
+
+test("the routes that meet at a resource are apart, in the order of the resources they come from or go to", () => {
+    const graph = createGraph(null, true, "hierarchical");
+    graph.updateResources(createLayeredResources());
+
+    const [frontend, cache] = ["frontend", "cache"].map(name => getNode(graph, name));
+    const route = id => graph.routes.get(id).points;
+    // The frontend leaves for the API and for the cache, which it reaches around the API.
+    const leaving = [route("frontend-api")[0], route("frontend-cache")[0]];
+    assert.ok(leaving.every(point => point.x === frontend.x));
+    assert.equal(Math.abs(leaving[0].y - leaving[1].y), 16);
+    assert.ok(Math.sign(leaving[0].y - leaving[1].y) === Math.sign(route("frontend-api")[1].y - route("frontend-cache")[1].y));
+    // The cache is reached from the API and from the frontend, on the other side of the API.
+    const arriving = [route("api-cache").at(-1), route("frontend-cache").at(-1)];
+    assert.ok(arriving.every(point => point.x === cache.x));
+    assert.equal(Math.abs(arriving[0].y - arriving[1].y), 16);
+    assert.ok(Math.sign(arriving[0].y - arriving[1].y) === Math.sign(route("api-cache").at(-2).y - route("frontend-cache").at(-2).y));
+});
+
+test("selecting a resource moves the arrows of the routes that end at it with its larger cover", () => {
+    const graph = createGraph(null, true, "hierarchical");
+    graph.updateResources(createLayeredResources());
+    graph.updateFlow(createFlow([["api", "cache"]]));
+    graph.animation.advance(1000);
+    const cache = getNode(graph, "cache");
+    const flowPath = () => graph.flowEdgeElements.attributes.get("d")(getFlowEdge(graph, "api", "cache"));
+    const route = () => graph.routeElements.attributes.get("d")(graph.links.find(link => link.id === "api-cache"));
+
+    const normal = readStraightEnd(flowPath());
+    assert.ok(Math.abs(getArrowTipDistance(flowPath(), cache, normalMaskRadius, 1) - normalMaskRadius) <= 1);
+    assert.ok(normal.end.x - normal.entry.x >= normalMaskRadius + 15);
+
+    graph.selectedNode = cache;
+    graph.updateNodeHighlights(null);
+
+    const selected = readStraightEnd(flowPath());
+    assert.ok(selected.end.x - selected.entry.x >= selectedMaskRadius + 15);
+    const distance = getArrowTipDistance(flowPath(), cache, selectedMaskRadius, 1.8);
+    assert.ok(distance >= selectedMaskRadius - 1e-6 && distance <= selectedMaskRadius + 1.8 + 1e-6, `${distance}`);
+    // The line of the reference follows.
+    const highlighted = readStraightEnd(route());
+    assert.ok(highlighted.end.x - highlighted.entry.x >= selectedMaskRadius + 15);
+    assert.ok(Math.abs(getArrowTipDistance(route(), cache, selectedMaskRadius, 1.8) - selectedMaskRadius) <= 1.8 + 1e-6);
+
+    graph.selectedNode = undefined;
+    graph.updateNodeHighlights(null);
+    assert.deepEqual(readStraightEnd(flowPath()), normal);
 });

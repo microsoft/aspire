@@ -15,6 +15,7 @@ internal sealed class TestTelemetryRepository(ITelemetryRepository inner) : ITel
     public Func<GetTracesRequest, CancellationToken, Task<GetTraceSummariesResponse>>? GetTraceSummariesAsyncHandler { get; init; }
     public Func<GetInstrumentRequest, CancellationToken, Task<OtlpInstrumentData?>>? GetInstrumentAsyncHandler { get; init; }
     public Func<GetRequestSpansRequest, CancellationToken, Task<GetRequestSpansResponse>>? GetRequestSpansAsyncHandler { get; init; }
+    public Func<GetResourceFlowRequest, CancellationToken, Task<GetResourceFlowResponse>>? GetResourceFlowAsyncHandler { get; init; }
     public Action<Func<Task>>? OnNewLogsRegistered { get; init; }
     public Action<Func<Task>>? OnOverviewLogsRegistered { get; init; }
     public Action<Subscription>? OnNewResourcesSubscribed { get; init; }
@@ -70,6 +71,8 @@ internal sealed class TestTelemetryRepository(ITelemetryRepository inner) : ITel
     public Task<GetSpansResponse> GetSpansAsync(GetSpansRequest context, CancellationToken cancellationToken) => inner.GetSpansAsync(context, cancellationToken);
     public Task<GetRequestSpansResponse> GetRequestSpansAsync(GetRequestSpansRequest request, CancellationToken cancellationToken) =>
         GetRequestSpansAsyncHandler?.Invoke(request, cancellationToken) ?? inner.GetRequestSpansAsync(request, cancellationToken);
+    public Task<GetResourceFlowResponse> GetResourceFlowAsync(GetResourceFlowRequest request, CancellationToken cancellationToken) =>
+        GetResourceFlowAsyncHandler?.Invoke(request, cancellationToken) ?? inner.GetResourceFlowAsync(request, cancellationToken);
     public Task<Dictionary<string, int>> GetTraceFieldValuesAsync(string attributeName, CancellationToken cancellationToken) => inner.GetTraceFieldValuesAsync(attributeName, cancellationToken);
     public Task<Dictionary<string, int>> GetLogsFieldValuesAsync(string attributeName, CancellationToken cancellationToken) => inner.GetLogsFieldValuesAsync(attributeName, cancellationToken);
     public bool HasUpdatedTrace(OtlpTrace trace) => inner.HasUpdatedTrace(trace);
