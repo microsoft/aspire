@@ -797,8 +797,9 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
     private static void ValidateSliceSteps(List<PipelineStep> steps, DistributedApplicationModel model, PipelineSliceSelection slice, bool preparing)
     {
         var computeResources = model.GetComputeResources().ToHashSet<IResource>(ReferenceEqualityComparer.Instance);
-        var deploymentTargets = model.Resources.SelectMany(resource => resource.Annotations.OfType<DeploymentTargetAnnotation>())
-            .ToLookup(annotation => annotation.DeploymentTarget, ReferenceEqualityComparer.Instance);
+        var deploymentTargets = model.Resources
+            .SelectMany(owner => owner.Annotations.OfType<DeploymentTargetAnnotation>().Select(target => (Owner: owner, Target: target)))
+            .ToLookup(pair => pair.Target.DeploymentTarget, ReferenceEqualityComparer.Instance);
 
         foreach (var step in steps)
         {
@@ -823,12 +824,14 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
                 }
             }
 
-            if (!slice.Resources.Contains(resource) && (computeResources.Contains(resource) || deploymentTargets.Contains(resource)))
+            if ((!slice.Resources.Contains(resource) &&
+                 (resource is IComputeResource || computeResources.Contains(resource) || deploymentTargets.Contains(resource))) ||
+                deploymentTargets[resource].Any(pair => !slice.Resources.Contains(pair.Owner)))
             {
                 throw new DistributedApplicationException($"Deploying {slice.Description} requires deploying '{resource.Name}', which is outside the slice. Add it to the slice or run a full 'aspire deploy'.");
             }
 
-            foreach (var target in deploymentTargets[resource])
+            foreach (var (_, target) in deploymentTargets[resource])
             {
                 if (preparing || target.ComputeEnvironment is null)
                 {

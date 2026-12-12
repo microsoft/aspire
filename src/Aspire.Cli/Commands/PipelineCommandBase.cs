@@ -179,7 +179,13 @@ internal abstract class PipelineCommandBase : BaseCommand
         var explicitAppHost = passedAppHostProjectFile is not null;
         var listSteps = parseResult.GetValue(s_listStepsOption);
         var unmatchedTokens = parseResult.UnmatchedTokens.ToArray();
-        if (unmatchedTokens.Any(static token => token.Split('=', 2)[0] is "--slice" or "--slice-tag" or "--allow-dependency-changes"))
+        if (unmatchedTokens.Any(static token =>
+        {
+            var name = token.Split('=', 2)[0];
+            return name.Equals("--slice", StringComparison.OrdinalIgnoreCase) ||
+                   name.Equals("--slice-tag", StringComparison.OrdinalIgnoreCase) ||
+                   name.Equals("--allow-dependency-changes", StringComparison.OrdinalIgnoreCase);
+        }))
         {
             return CommandResult.Failure(CliExitCodes.InvalidCommand, DeployCommandStrings.SliceOptionsRequireDeploy);
         }

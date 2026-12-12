@@ -39,9 +39,10 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task EnvironmentConfigurationDoesNotSelectOrAuthorizeASlice(bool explicitSelection)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task AmbientConfigurationDoesNotSelectOrAuthorizeASlice(bool explicitSelection, bool useAppSettings)
     {
         using var builder = explicitSelection
             ? CreateScopedBuilder()
@@ -50,17 +51,25 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         {
             builder.Services.AddSingleton<IPipelineActivityReporter>(new TestPipelineActivityReporter(outputHelper));
         }
-        var prefix = $"AspireTest_{Guid.NewGuid():N}_";
-        Environment.SetEnvironmentVariable($"{prefix}Pipeline__Slice", "unexpected");
-        Environment.SetEnvironmentVariable($"{prefix}Pipeline__AllowDependencyChanges", "true");
-        try
+        if (useAppSettings)
         {
-            builder.Configuration.AddEnvironmentVariables(prefix);
+            using var settings = new MemoryStream("""{"Pipeline":{"Slice":"unexpected","AllowDependencyChanges":true}}"""u8.ToArray());
+            builder.Configuration.AddJsonStream(settings);
         }
-        finally
+        else
         {
-            Environment.SetEnvironmentVariable($"{prefix}Pipeline__Slice", null);
-            Environment.SetEnvironmentVariable($"{prefix}Pipeline__AllowDependencyChanges", null);
+            var prefix = $"AspireTest_{Guid.NewGuid():N}_";
+            Environment.SetEnvironmentVariable($"{prefix}Pipeline__Slice", "unexpected");
+            Environment.SetEnvironmentVariable($"{prefix}Pipeline__AllowDependencyChanges", "true");
+            try
+            {
+                builder.Configuration.AddEnvironmentVariables(prefix);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable($"{prefix}Pipeline__Slice", null);
+                Environment.SetEnvironmentVariable($"{prefix}Pipeline__AllowDependencyChanges", null);
+            }
         }
 
         var resource = builder.AddContainer("selected", "image").WithSlices(builder.AddSlice("catalog")).Resource;
@@ -224,15 +233,21 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ScopedDeployNeverRedeploysOutOfSliceCompute(bool useDeploymentTarget)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ScopedDeployNeverRedeploysOutOfSliceCompute(bool useDeploymentTarget, bool selectTargetDirectly)
     {
         using var builder = CreateScopedBuilder(allowChanges: true);
-        var selected = builder.AddContainer("selected", "image").WithSlices(builder.AddSlice("catalog")).Resource;
+        var slice = builder.AddSlice("catalog");
+        var selected = builder.AddContainer("selected", "image").WithSlices(slice).Resource;
         var other = builder.AddContainer("other", "image").Resource;
         var target = new ContainerResource("other-target");
         other.Annotations.Add(new DeploymentTargetAnnotation(target));
+        if (selectTargetDirectly)
+        {
+            builder.AddResource(target).WithSlices(slice);
+        }
         using var app = builder.Build();
         var pipeline = new DistributedApplicationPipeline();
         var dependency = useDeploymentTarget ? target : other;

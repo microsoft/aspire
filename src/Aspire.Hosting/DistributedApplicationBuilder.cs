@@ -1216,6 +1216,7 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
     /// </summary>
     /// <param name="appHostSha">The current SHA hash of the app host.</param>
     /// <param name="legacyAppHostSha">The previous SHA hash used for source-file AppHosts.</param>
+    /// <param name="scopedDeployment">Whether to preserve explicitly configured Azure scope for validation.</param>
     private void LoadDeploymentState(string appHostSha, string? legacyAppHostSha, bool scopedDeployment)
     {
         // Only load if ClearCache is false
