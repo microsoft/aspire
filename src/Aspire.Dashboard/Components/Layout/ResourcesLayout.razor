@@ -75,11 +75,11 @@
                 }
             </div>
 
-            @if (DashboardClient.Slices is { SelectedSliceDisplayName: { } selectedSliceName } slices)
+            @if (DashboardClient.Slices is { } slices && (slices.SelectedSliceDisplayName ?? slices.SelectedTag) is { } selectionName)
             {
                 <div class="resource-slice-banner">
-                    <span class="resource-slice-label">@ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourceSlicesSelected)]</span>
-                    <span class="resource-slice-name">@selectedSliceName</span>
+                    <span class="resource-slice-label">@ResourcesLoc[slices.SelectedSliceDisplayName is not null ? nameof(Dashboard.Resources.Resources.ResourceSlicesSelected) : nameof(Dashboard.Resources.Resources.ResourceSlicesSelectedTag)]</span>
+                    <span class="resource-slice-name">@selectionName</span>
                     @if (slices.SelectedSliceDescription is { Length: > 0 } description)
                     {
                         <span class="resource-slice-description">@description</span>

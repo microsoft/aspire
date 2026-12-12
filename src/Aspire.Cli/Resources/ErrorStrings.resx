@@ -162,6 +162,9 @@
   <data name="AppHostIncompatibleWithCli" xml:space="preserve">
     <value>AppHost is incompatible with the CLI. The AppHost must be updated to a version that supports the {0} capability.</value>
   </data>
+  <data name="AppHostSliceLaunchNotVerified" xml:space="preserve">
+    <value>Could not verify that the AppHost launch target supports {0}. Use a Project launch profile with the default .NET run command, update Aspire.Hosting to a version that supports slices, and rebuild.</value>
+  </data>
   <data name="ExtensionIncompatibleWithCli" xml:space="preserve">
     <value>Aspire Extension is incompatible with the CLI. The Extension must be updated to a version that supports the {0} capability.</value>
   </data>

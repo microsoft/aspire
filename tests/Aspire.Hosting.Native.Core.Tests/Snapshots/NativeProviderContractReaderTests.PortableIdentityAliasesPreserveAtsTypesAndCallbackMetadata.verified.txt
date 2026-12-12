@@ -72,6 +72,7 @@
       TargetTypeId: example/Resource,
       TargetParameterName: resource,
       ReturnsBuilder: false,
+      IsPropertyMutable: false,
       RunSyncOnBackgroundThread: false
     }
   }

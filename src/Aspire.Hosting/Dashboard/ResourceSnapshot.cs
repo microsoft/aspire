@@ -71,6 +71,8 @@ internal abstract class ResourceSnapshot
             IEnumerable<KeyValuePair<string, string>> properties => ConvertToValue(properties),
             IEnumerable<string> list => Value.ForList(list.Select(Value.ForString).ToArray()),
             IEnumerable<int> list => Value.ForList(list.Select(i => Value.ForNumber(i)).ToArray()),
+            string[][][] hops => Value.ForList(hops.Select(path =>
+                Value.ForList(path.Select(hop => Value.ForList(hop.Select(Value.ForString).ToArray())).ToArray())).ToArray()),
             null => Value.ForNull(),
             _ => Value.ForString(value.ToString())
         };

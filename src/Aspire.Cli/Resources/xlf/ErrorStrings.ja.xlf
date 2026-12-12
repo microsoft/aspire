@@ -12,6 +12,11 @@
         <target state="translated">AppHost に CLI との互換性がありません。AppHost を、{0} 機能がサポートされるバージョンに更新する必要があります。</target>
         <note />
       </trans-unit>
+      <trans-unit id="AppHostSliceLaunchNotVerified">
+        <source>Could not verify that the AppHost launch target supports {0}. Use a Project launch profile with the default .NET run command, update Aspire.Hosting to a version that supports slices, and rebuild.</source>
+        <target state="new">Could not verify that the AppHost launch target supports {0}. Use a Project launch profile with the default .NET run command, update Aspire.Hosting to a version that supports slices, and rebuild.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="AppHostWasSpecifiedButDoesntExist">
         <source>AppHost file was specified in '{0}' but it does not exist at '{1}'.</source>
         <target state="translated">AppHost ファイルが '{0}' で指定されましたが、'{1}' に存在していません。</target>

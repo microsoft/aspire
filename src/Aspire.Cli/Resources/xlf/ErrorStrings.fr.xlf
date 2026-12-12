@@ -12,6 +12,11 @@
         <target state="translated">AppHost est incompatible avec l’interface CLI. AppHost doit être mis à jour vers une version qui prend en charge la fonctionnalité {0}.</target>
         <note />
       </trans-unit>
+      <trans-unit id="AppHostSliceLaunchNotVerified">
+        <source>Could not verify that the AppHost launch target supports {0}. Use a Project launch profile with the default .NET run command, update Aspire.Hosting to a version that supports slices, and rebuild.</source>
+        <target state="new">Could not verify that the AppHost launch target supports {0}. Use a Project launch profile with the default .NET run command, update Aspire.Hosting to a version that supports slices, and rebuild.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="AppHostWasSpecifiedButDoesntExist">
         <source>AppHost file was specified in '{0}' but it does not exist at '{1}'.</source>
         <target state="translated">Le fichier AppHost a été spécifié dans « {0} » mais il n’existe pas dans « {1} ».</target>

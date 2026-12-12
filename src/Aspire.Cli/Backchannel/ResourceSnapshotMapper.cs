@@ -174,7 +174,10 @@ internal static class ResourceSnapshotMapper
         };
     }
 
-    internal static IEnumerable<ResourceBlockerJson> GetSliceBlockers(ResourceSnapshot snapshot)
+    internal static IEnumerable<ResourceBlockerJson> GetSliceBlockers(ResourceSnapshot snapshot) =>
+        GetSliceBlockerDetails(snapshot).Select(blocker => blocker.Output);
+
+    internal static IEnumerable<(ResourceBlockerJson Output, (string Resource, string Edge)[]? Hops)> GetSliceBlockerDetails(ResourceSnapshot snapshot)
     {
         if (snapshot.State != KnownResourceStates.Waiting ||
             snapshot.Properties.GetValueOrDefault(KnownProperties.Resource.SliceBlockedBy) is not JsonArray names ||
@@ -185,15 +188,41 @@ internal static class ResourceSnapshotMapper
             yield break;
         }
 
-        // The three arrays are aligned: ["inventory"], ["not-in-slice"], ["web --reference--> inventory"].
+        // The arrays are aligned: ["inventory"], ["not-in-slice"], ["web --wait--> inventory"],
+        // [[["web", ""], ["inventory", "wait"]]]. Older AppHosts omit the structured hops.
+        var allHops = snapshot.Properties.GetValueOrDefault(KnownProperties.Resource.SliceBlockedByHops) as JsonArray;
         for (var index = 0; index < names.Count; index++)
         {
             if (TryConvertJsonNodeToString(names[index], out var resource) && !string.IsNullOrWhiteSpace(resource) &&
                 TryConvertJsonNodeToString(reasons[index], out var reason) && !string.IsNullOrWhiteSpace(reason) &&
                 TryConvertJsonNodeToString(paths[index], out var path) && !string.IsNullOrWhiteSpace(path))
             {
-                yield return new ResourceBlockerJson(resource, reason, path);
+                yield return (new ResourceBlockerJson(resource, reason, path),
+                    allHops?.Count == names.Count ? ReadHops(allHops[index]) : null);
             }
+        }
+
+        static (string Resource, string Edge)[]? ReadHops(JsonNode? value)
+        {
+            if (value is not JsonArray { Count: > 0 } items)
+            {
+                return null;
+            }
+
+            var hops = new (string Resource, string Edge)[items.Count];
+            for (var index = 0; index < items.Count; index++)
+            {
+                if (items[index] is not JsonArray { Count: 2 } pair ||
+                    !TryConvertJsonNodeToString(pair[0], out var resource) ||
+                    !TryConvertJsonNodeToString(pair[1], out var edge))
+                {
+                    return null;
+                }
+
+                hops[index] = (resource, edge);
+            }
+
+            return hops;
         }
     }
 

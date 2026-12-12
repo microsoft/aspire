@@ -307,25 +307,34 @@ public class ListResourcesToolTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ListResourcesTool_HidesExcludedResourcesInSliceBlockers(bool excludeTarget)
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task ListResourcesTool_HidesExcludedResourcesInSliceBlockers(bool excludeTarget, bool includeHops)
     {
+        const string bridge = "bridge --alias--> other";
         var properties = new Dictionary<string, JsonNode?>
         {
             [KnownProperties.Resource.SliceBlockedBy] = new JsonArray("redis", "queue"),
             [KnownProperties.Resource.SliceBlockedByReason] = new JsonArray("not-in-slice", "not-in-slice"),
-            [KnownProperties.Resource.SliceBlockedByPath] = new JsonArray("api --wait--> bridge --wait--> redis", "api --wait--> queue")
+            [KnownProperties.Resource.SliceBlockedByPath] = new JsonArray($"api --wait--> {bridge} --wait--> redis", "api --wait--> queue")
         };
+        if (includeHops)
+        {
+            properties[KnownProperties.Resource.SliceBlockedByHops] = JsonNode.Parse($$"""
+                [[["api", ""], ["{{bridge}}", "wait"], ["redis", "wait"]], [["api", ""], ["queue", "wait"]]]
+                """);
+        }
+
         var monitor = new TestAuxiliaryBackchannelMonitor();
         monitor.AddConnection("hash1", "socket.hash1", CreateConnection(
             new ResourceSnapshot { Name = "api", State = KnownResourceStates.Waiting, Properties = properties },
             new ResourceSnapshot
             {
-                Name = excludeTarget ? "redis" : "bridge",
+                Name = excludeTarget ? "redis" : bridge,
                 Properties = new() { [KnownProperties.Resource.ExcludeFromMcp] = JsonValue.Create(true) }
             },
-            new ResourceSnapshot { Name = excludeTarget ? "bridge" : "redis" },
+            new ResourceSnapshot { Name = excludeTarget ? bridge : "redis" },
             new ResourceSnapshot { Name = "queue" }));
         var tool = new ListResourcesTool(monitor, s_httpClientFactory, NullLogger<ListResourcesTool>.Instance);
 
@@ -342,10 +351,11 @@ public class ListResourcesToolTests(ITestOutputHelper outputHelper)
         else
         {
             Assert.Equal("redis", blocker.GetProperty("resource").GetString());
-            Assert.Equal("api --wait--> <excluded> --wait--> redis", blocker.GetProperty("path").GetString());
+            var redisPath = includeHops ? "api --wait--> <excluded> --wait--> redis" : "<redacted>";
+            Assert.Equal(redisPath, blocker.GetProperty("path").GetString());
             Assert.Collection(api.GetProperty("blockers").EnumerateArray(),
-                redis => Assert.Equal("api --wait--> <excluded> --wait--> redis", redis.GetProperty("path").GetString()),
-                queue => Assert.Equal("api --wait--> queue", queue.GetProperty("path").GetString()));
+                redis => Assert.Equal(redisPath, redis.GetProperty("path").GetString()),
+                queue => Assert.Equal(includeHops ? "api --wait--> queue" : "<redacted>", queue.GetProperty("path").GetString()));
         }
     }
 

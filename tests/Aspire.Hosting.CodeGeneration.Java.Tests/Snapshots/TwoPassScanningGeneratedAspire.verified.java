@@ -24266,15 +24266,6 @@ public class SliceHandle extends HandleWrapperBase {
         return result == null ? null : (String) result;
     }
 
-    /** Sets the DisplayName property */
-    public SliceHandle setDisplayName(String value) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("value", AspireClient.serializeValue(value));
-        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/SliceHandle.setDisplayName", reqArgs);
-        return (SliceHandle) result;
-    }
-
     /** Gets the description. */
     public String description() {
         Map<String, Object> reqArgs = new HashMap<>();
@@ -24283,30 +24274,12 @@ public class SliceHandle extends HandleWrapperBase {
         return result == null ? null : (String) result;
     }
 
-    /** Sets the Description property */
-    public SliceHandle setDescription(String value) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("value", AspireClient.serializeValue(value));
-        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/SliceHandle.setDescription", reqArgs);
-        return (SliceHandle) result;
-    }
-
     /** Gets the tags associated with the slice. */
     public String[] tags() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/SliceHandle.tags", reqArgs);
         return (String[]) AspireClient.convertArray(result, String[].class.getComponentType(), item0 -> (String) item0);
-    }
-
-    /** Sets the Tags property */
-    public SliceHandle setTags(String[] value) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("value", AspireClient.serializeValue(value));
-        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/SliceHandle.setTags", reqArgs);
-        return (SliceHandle) result;
     }
 
     /** Sets the display name. */

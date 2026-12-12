@@ -40,6 +40,7 @@ internal static class KnownProperties
         public const string SliceBlockedBy = "resource.sliceBlockedBy";
         public const string SliceBlockedByReason = "resource.sliceBlockedByReason";
         public const string SliceBlockedByPath = "resource.sliceBlockedByPath";
+        public const string SliceBlockedByHops = "resource.sliceBlockedByHops";
         public const string UnresolvedParameters = "resource.unresolvedParameters";
         public const string TraitPrefix = "resource.trait.";
         public const string DisplayOrder = "resource.displayOrder";

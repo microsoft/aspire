@@ -1528,10 +1528,10 @@ class _LazyNormalizedMapping(typing.Mapping[typing.Any, typing.Any]):
         return key in self._value
 
 
-def _normalize_constructor_value(value: typing.Any) -> typing.Any:
+def _normalize_constructor_value(value: typing.Any, *, preserve_callable: bool = True) -> typing.Any:
     # Cache values only when accessed: a mapping used as an Iterable yields
     # keys, while mapping and constructor-parameter overloads need values.
-    if isinstance(value, (str, _ReferenceHandle, _LazyNormalizedMapping)) or callable(value):
+    if isinstance(value, (str, _ReferenceHandle, _LazyNormalizedMapping)) or (preserve_callable and callable(value)):
         return value
     if isinstance(value, typing.Mapping):
         return _LazyNormalizedMapping(value)
@@ -1545,7 +1545,7 @@ def _normalize_constructor_value(value: typing.Any) -> typing.Any:
 def _normalize_argument(value: typing.Any, expected_type: typing.Any) -> typing.Any:
     # The declared parameter type determines the JSON shape:
     # {"catalog": 1} is ["catalog"] for Iterable[str], but stays an object for Mapping[str, int].
-    if value is None or isinstance(value, (str, _ReferenceHandle)) or callable(value):
+    if value is None or isinstance(value, (str, _ReferenceHandle)):
         return value
     origin = typing.get_origin(expected_type)
     if origin is typing.get_origin(typing.Iterable):
@@ -1558,15 +1558,34 @@ def _normalize_argument(value: typing.Any, expected_type: typing.Any) -> typing.
             for key, item in value.items()
         }
     if origin in (typing.Union, types.UnionType):
-        # Union validation must not exhaust a fluent argument's generator before marshalling.
-        value = _normalize_constructor_value(value)
-        for subtype in typing.get_args(expected_type):
-            if _validate_type(value, subtype):
-                return _normalize_argument(value, subtype)
+        subtypes = typing.get_args(expected_type)
+        if isinstance(value, typing.Mapping):
+            # A mapping can match Iterable through its keys. Prefer a matching object shape.
+            subtypes = sorted(subtypes, key=lambda subtype: not (
+                typing.get_origin(subtype) is typing.get_origin(typing.Mapping) or typing.is_typeddict(subtype)
+            ))
+        normalized = None
+        for subtype in subtypes:
+            if subtype is typing.Callable or typing.get_origin(subtype) is typing.get_origin(typing.Callable):
+                if callable(value):
+                    return value
+                continue
+            # Preserve one-shot items across validation without consuming a selected callback.
+            if normalized is None:
+                normalized = _normalize_constructor_value(value, preserve_callable=False)
+            if _validate_type(normalized, subtype):
+                return _normalize_argument(normalized, subtype)
+        if normalized is not None and not callable(value):
+            return normalized
     return value
 
 
 def _validate_type(arg: typing.Any, expected_type: typing.Any) -> bool:
+    if expected_type is typing.Any:
+        return True
+    if typing.is_typeddict(expected_type):
+        # TypedDict itself does not support isinstance: https://peps.python.org/pep-0589/
+        return isinstance(arg, typing.Mapping)
     if typing.get_origin(expected_type) is typing.get_origin(typing.Iterable):
         if isinstance(arg, str):
             return False
@@ -7334,14 +7353,6 @@ class SliceHandle:
         )
         return typing.cast(str | None, result)
 
-    @display_name.setter
-    def display_name(self, value: str | None) -> None:
-        """Sets the DisplayName property"""
-        self._client.invoke_capability(
-            'Aspire.Hosting.ApplicationModel/SliceHandle.setDisplayName',
-            {'context': self._handle, 'value': value}
-        )
-
     @_uncached_property
     def description(self) -> str | None:
         """Gets the description."""
@@ -7351,14 +7362,6 @@ class SliceHandle:
         )
         return typing.cast(str | None, result)
 
-    @description.setter
-    def description(self, value: str | None) -> None:
-        """Sets the Description property"""
-        self._client.invoke_capability(
-            'Aspire.Hosting.ApplicationModel/SliceHandle.setDescription',
-            {'context': self._handle, 'value': value}
-        )
-
     @_uncached_property
     def tags(self) -> typing.Iterable[str]:
         """Gets the tags associated with the slice."""
@@ -7367,14 +7370,6 @@ class SliceHandle:
             {'context': self._handle}
         )
         return typing.cast(typing.Iterable[str], result)
-
-    @tags.setter
-    def tags(self, value: typing.Iterable[str]) -> None:
-        """Sets the Tags property"""
-        self._client.invoke_capability(
-            'Aspire.Hosting.ApplicationModel/SliceHandle.setTags',
-            {'context': self._handle, 'value': value}
-        )
 
     def with_display_name(self, display_name: str) -> SliceHandle:
         """Sets the display name."""
