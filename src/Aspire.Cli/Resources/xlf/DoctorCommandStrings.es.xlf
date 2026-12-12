@@ -54,17 +54,17 @@
       </trans-unit>
       <trans-unit id="CliVersionNpmExecutionFailedDetailsFormat">
         <source>Could not run npm while resolving {0}.</source>
-        <target state="new">Could not run npm while resolving {0}.</target>
+        <target state="translated">No se pudo ejecutar npm al resolver {0}.</target>
         <note>{0} is an npm package specifier (e.g., "@microsoft/aspire-cli@latest").</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmExitedDetailsFormat">
         <source>npm exited with code {0} while resolving {1}.</source>
-        <target state="new">npm exited with code {0} while resolving {1}.</target>
+        <target state="translated">npm finalizó con el código {0} al resolver {1}.</target>
         <note>{0} is the npm process exit code. {1} is an npm package specifier.</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmIncompleteOutputDetailsFormat">
         <source>npm returned incomplete or oversized output while resolving {0} (limit: {1} characters).</source>
-        <target state="new">npm returned incomplete or oversized output while resolving {0} (limit: {1} characters).</target>
+        <target state="translated">npm devolvió una salida incompleta o demasiado grande al resolver {0} (límite: {1} caracteres).</target>
         <note>{0} is an npm package specifier. {1} is the maximum number of output characters.</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmInvalidVersionDetailsFormat">
@@ -74,12 +74,12 @@
       </trans-unit>
       <trans-unit id="CliVersionNpmNotFoundDetails">
         <source>npm is not installed or not found in PATH.</source>
-        <target state="new">npm is not installed or not found in PATH.</target>
+        <target state="translated">npm no está instalado o no se encuentra en PATH.</target>
         <note>PATH is the environment variable name.</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmTimedOutDetailsFormat">
         <source>Timed out after {0} seconds while resolving {1} through npm.</source>
-        <target state="new">Timed out after {0} seconds while resolving {1} through npm.</target>
+        <target state="translated">Se agotó el tiempo de espera después de {0} segundos al resolver {1} mediante npm.</target>
         <note>{0} is the timeout in seconds. {1} is an npm package specifier.</note>
       </trans-unit>
       <trans-unit id="CliVersionOutOfDateFixFormat">

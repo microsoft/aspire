@@ -386,7 +386,7 @@
       </trans-unit>
       <trans-unit id="RepositoryToolVersionChangeFormat">
         <source>{0}: {1} {2} to {3}</source>
-        <target state="new">{0}: {1} {2} to {3}</target>
+        <target state="translated">{0}: {1} paketinin sürümü {2} yerine {3} olarak ayarlandı</target>
         <note>{0} = manifest path, {1} = package ID, {2} = current version, {3} = new version.</note>
       </trans-unit>
       <trans-unit id="RepositoryToolsUpToDate">
@@ -406,7 +406,7 @@
       </trans-unit>
       <trans-unit id="RestoreRepositoryNpmToolFormat">
         <source>Lockfiles were not changed. Run your package manager's install command (for example, '{0}') to refresh the lockfile and use the updated npm tool.</source>
-        <target state="new">Lockfiles were not changed. Run your package manager's install command (for example, '{0}') to refresh the lockfile and use the updated npm tool.</target>
+        <target state="translated">Kilit dosyaları değiştirilmedi. Kilit dosyasını yenilemek ve güncelleştirilmiş npm aracını kullanmak için paket yöneticinizin yükleme komutunu (örneğin, '{0}') çalıştırın.</target>
         <note>{0} = the invariant command "npm install".</note>
       </trans-unit>
       <trans-unit id="RestoringPackagesAfterUpdate">

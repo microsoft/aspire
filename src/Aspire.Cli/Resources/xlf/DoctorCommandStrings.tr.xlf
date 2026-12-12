@@ -54,12 +54,12 @@
       </trans-unit>
       <trans-unit id="CliVersionNpmExecutionFailedDetailsFormat">
         <source>Could not run npm while resolving {0}.</source>
-        <target state="new">Could not run npm while resolving {0}.</target>
+        <target state="translated">{0} çözümlenirken NPM çalıştırılamadı.</target>
         <note>{0} is an npm package specifier (e.g., "@microsoft/aspire-cli@latest").</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmExitedDetailsFormat">
         <source>npm exited with code {0} while resolving {1}.</source>
-        <target state="new">npm exited with code {0} while resolving {1}.</target>
+        <target state="translated">{1} çözümlenirken {0} koduyla NPM'den çıkıldı.</target>
         <note>{0} is the npm process exit code. {1} is an npm package specifier.</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmIncompleteOutputDetailsFormat">
@@ -74,12 +74,12 @@
       </trans-unit>
       <trans-unit id="CliVersionNpmNotFoundDetails">
         <source>npm is not installed or not found in PATH.</source>
-        <target state="new">npm is not installed or not found in PATH.</target>
+        <target state="translated">NPM yüklü değil veya PATH'te bulunamadı.</target>
         <note>PATH is the environment variable name.</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmTimedOutDetailsFormat">
         <source>Timed out after {0} seconds while resolving {1} through npm.</source>
-        <target state="new">Timed out after {0} seconds while resolving {1} through npm.</target>
+        <target state="translated">NPM üzerinden {1} çözümlenirken {0} saniye sonra zaman aşımına uğradı.</target>
         <note>{0} is the timeout in seconds. {1} is an npm package specifier.</note>
       </trans-unit>
       <trans-unit id="CliVersionOutOfDateFixFormat">

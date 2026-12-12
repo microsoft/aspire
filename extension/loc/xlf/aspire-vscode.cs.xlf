@@ -36,7 +36,7 @@
       </trans-unit>
       <trans-unit id="extension.debug.defaultConfiguration.name">
         <source xml:lang="en">Aspire: Launch default AppHost</source>
-        <target state="new">Aspire: Launch default AppHost</target>
+        <target state="translated">Aspire: Spustit výchozí AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.unsupportedResourceType">
         <source xml:lang="en">Attempted to start unsupported resource type: {0}.</source>
@@ -88,7 +88,7 @@
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.errorRetrievingAppHosts">
         <source xml:lang="en">Error retrieving AppHosts in the current workspace. Debug options may be incomplete.</source>
-        <target state="new">Error retrieving AppHosts in the current workspace. Debug options may be incomplete.</target>
+        <target state="translated">Při načítání komponent AppHost v aktuálním pracovním prostoru došlo k chybě. Možnosti ladění můžou být neúplné.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.error">
         <source xml:lang="en">Error: {0}</source>
@@ -128,7 +128,7 @@
       </trans-unit>
       <trans-unit id="command.init">
         <source xml:lang="en">Initialize Aspire in an existing codebase</source>
-        <target state="new">Initialize Aspire in an existing codebase</target>
+        <target state="translated">Inicializujte Aspire v existujícím základu kódu.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.invalidLaunchConfiguration">
         <source xml:lang="en">Invalid launch configuration for {0}.</source>
@@ -144,15 +144,15 @@
       </trans-unit>
       <trans-unit id="extension.debug.defaultConfiguration.description">
         <source xml:lang="en">Launch the effective Aspire AppHost in your workspace</source>
-        <target state="new">Launch the effective Aspire AppHost in your workspace</target>
+        <target state="translated">Spustit komponentu Aspire AppHost platnou pro váš pracovní prostor</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.launchingWithAppHost">
         <source xml:lang="en">Launching Aspire debug session for AppHost {0}...</source>
-        <target state="new">Launching Aspire debug session for AppHost {0}...</target>
+        <target state="translated">Spouští se relace ladění Aspire pro AppHost {0}...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.launchingWithDirectory">
         <source xml:lang="en">Launching Aspire debug session using directory {0}: attempting to determine effective AppHost...</source>
-        <target state="new">Launching Aspire debug session using directory {0}: attempting to determine effective AppHost...</target>
+        <target state="translated">Spouští se relace ladění Aspire v adresáři {0}. Zjišťuje se, která komponenta AppHost se má použít...</target>
       </trans-unit>
       <trans-unit id="command.new">
         <source xml:lang="en">New Aspire project</source>
@@ -164,11 +164,11 @@
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.noCsharpBuildTask">
         <source xml:lang="en">No C# Dev Kit build task found, defaulting to dotnet CLI. Maybe the workspace hasn't finished loading?</source>
-        <target state="new">No C# Dev Kit build task found, defaulting to dotnet CLI. Maybe the workspace hasn't finished loading?</target>
+        <target state="translated">Nenašla se úloha sestavení pro C# Dev Kit. Použije se výchozí rozhraní příkazového řádku dotnet. Je možné, že se pracovní prostor ještě nenačetl celý?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.noCsprojFound">
         <source xml:lang="en">No AppHost found in the current workspace.</source>
-        <target state="new">No AppHost found in the current workspace.</target>
+        <target state="translated">V aktuálním pracovním prostoru se nenašla žádná komponenta AppHost.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.noOutputFromMsbuild">
         <source xml:lang="en">No output from msbuild.</source>
@@ -204,7 +204,7 @@
       </trans-unit>
       <trans-unit id="extension.debug.program">
         <source xml:lang="en">Path to the AppHost to run</source>
-        <target state="new">Path to the AppHost to run</target>
+        <target state="translated">Cesta ke komponentě AppHost, která se má spustit</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.processExitedWithCode">
         <source xml:lang="en">Process exited with code {0}.</source>
@@ -228,7 +228,7 @@
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.incompatibleAppHostError">
         <source xml:lang="en">The AppHost is not compatible. Consider upgrading the AppHost or Aspire CLI.</source>
-        <target state="new">The AppHost is not compatible. Consider upgrading the AppHost or Aspire CLI.</target>
+        <target state="translated">AppHost není kompatibilní. Zvažte upgrade komponenty AppHost nebo nástroje Aspire CLI.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.fieldRequired">
         <source xml:lang="en">This field is required.</source>
@@ -248,31 +248,31 @@
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codeLensResourceUnresolvedParameters">
         <source xml:lang="en">$(warning)  Unresolved parameters</source>
-        <target state="new">$(warning)  Unresolved parameters</target>
+        <target state="translated">$(warning)  Nevyřešené parametry</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandDisabledDescription">
         <source xml:lang="en">(disabled)</source>
-        <target state="new">(disabled)</target>
+        <target state="translated">(zakázáno)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCountDescription">
         <source xml:lang="en">({0} resources)</source>
-        <target state="new">({0} resources)</target>
+        <target state="translated">(počet prostředků: {0})</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dotnetDisplayName">
         <source xml:lang="en">.NET: {0}</source>
-        <target state="new">.NET: {0}</target>
+        <target state="translated">.NET: {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachDebuggerAlreadyDebugging">
         <source xml:lang="en">A debugger is already attached to {0}.</source>
-        <target state="new">A debugger is already attached to {0}.</target>
+        <target state="translated">K {0} už je připojený ladicí program.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.addAspireToWorkspaceLabel">
         <source xml:lang="en">Add Aspire to this workspace</source>
-        <target state="new">Add Aspire to this workspace</target>
+        <target state="translated">Přidat Aspire do tohoto pracovního prostoru</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.addAspireToWorkspaceDescription">
         <source xml:lang="en">Add an AppHost and Aspire configuration alongside applications already in this workspace.</source>
-        <target state="new">Add an AppHost and Aspire configuration alongside applications already in this workspace.</target>
+        <target state="translated">Přidejte k aplikacím, které už v tomto pracovním prostoru máte, komponentu AppHost a konfiguraci Aspire.</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.nextSteps.description">
         <source xml:lang="en">Add integrations, move toward production, or go deeper in the Aspire docs.
@@ -280,999 +280,999 @@
 [Add an integration](command:aspire-vscode.add)
 
 [Open Aspire docs](https://aspire.dev/docs/)</source>
-        <target state="new">Add integrations, move toward production, or go deeper in the Aspire docs.
+        <target state="translated">Přidejte integrace, pokračujte v přípravě na produkční provoz nebo si projděte podrobnější informace v dokumentaci k Aspire.
 
-[Add an integration](command:aspire-vscode.add)
+[Přidat integraci](command:aspire-vscode.add)
 
-[Open Aspire docs](https://aspire.dev/docs/)</target>
+[Otevřít dokumentaci k Aspire](https://aspire.dev/docs/)</target>
       </trans-unit>
       <trans-unit id="extension.debug.args">
         <source xml:lang="en">Additional arguments to pass to the Aspire CLI command</source>
-        <target state="new">Additional arguments to pass to the Aspire CLI command</target>
+        <target state="translated">Další argumenty, které se mají předat příkazu nástroje Aspire CLI</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostOperationAlreadyInProgress">
         <source xml:lang="en">Another operation is already in progress for this Aspire AppHost. The new operation was cancelled.</source>
-        <target state="new">Another operation is already in progress for this Aspire AppHost. The new operation was cancelled.</target>
+        <target state="translated">Pro tuto komponentu Aspire AppHost už probíhá jiná operace. Nová operace se zrušila.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleBusy">
         <source xml:lang="en">Another start or stop operation for this Aspire AppHost is still in progress. Wait for it to finish and try again.</source>
-        <target state="new">Another start or stop operation for this Aspire AppHost is still in progress. Wait for it to finish and try again.</target>
+        <target state="translated">Tato komponenta Aspire AppHost se pořád spouští nebo zastavuje. Počkejte na dokončení a zkuste to znovu.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostPathCopiedToClipboard">
         <source xml:lang="en">AppHost path copied to clipboard.</source>
-        <target state="new">AppHost path copied to clipboard.</target>
+        <target state="translated">Cesta ke komponentě AppHost se zkopírovala do schránky.</target>
       </trans-unit>
       <trans-unit id="views.appHosts.name">
         <source xml:lang="en">AppHosts</source>
-        <target state="new">AppHosts</target>
+        <target state="translated">Komponenty AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.cmdShimPercentArgument">
         <source xml:lang="en">Arguments containing %NAME% cannot be forwarded through a Windows .cmd or .bat shim, because cmd.exe expands them before the Aspire CLI receives the value. Configure aspire.aspireCliExecutablePath to point at aspire.exe instead of the .cmd shim and try again.</source>
-        <target state="new">Arguments containing %NAME% cannot be forwarded through a Windows .cmd or .bat shim, because cmd.exe expands them before the Aspire CLI receives the value. Configure aspire.aspireCliExecutablePath to point at aspire.exe instead of the .cmd shim and try again.</target>
+        <target state="translated">Argumenty obsahující %NAME% nejde ve Windows předávat přes zprostředkující skript .cmd nebo .bat, protože je cmd.exe rozbalí dřív, než nástroj Aspire CLI hodnotu dostane. Nastavte aspire.aspireCliExecutablePath tak, aby odkazoval na aspire.exe místo zprostředkujícího skriptu .cmd, a zkuste to znovu.</target>
       </trans-unit>
       <trans-unit id="mcpServerDefinitionProviders.aspire.label">
         <source xml:lang="en">Aspire</source>
-        <target state="new">Aspire</target>
+        <target state="translated">Aspire</target>
       </trans-unit>
       <trans-unit id="viewsContainers.aspirePanel.title">
         <source xml:lang="en">Aspire</source>
-        <target state="new">Aspire</target>
+        <target state="translated">Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.cliFoundAtDefaultPath">
         <source xml:lang="en">Aspire CLI found at {0}. The extension will use this path.</source>
-        <target state="new">Aspire CLI found at {0}. The extension will use this path.</target>
+        <target state="translated">Nástroj Aspire CLI se našel v umístění {0}. Rozšíření použije tuto cestu.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.cliNotAvailable">
         <source xml:lang="en">Aspire CLI is not available on PATH. Please install it and restart VS Code.</source>
-        <target state="new">Aspire CLI is not available on PATH. Please install it and restart VS Code.</target>
+        <target state="translated">Nástroj Aspire CLI není dostupný v cestě určené proměnnou PATH. Nainstalujte ho a restartujte VS Code.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.outdatedAspireCliWarning">
         <source xml:lang="en">Aspire CLI {0} at {1} has a newer version available for its current channel: {2}.</source>
-        <target state="new">Aspire CLI {0} at {1} has a newer version available for its current channel: {2}.</target>
+        <target state="translated">Pro Aspire CLI {0} v umístění {1} je v aktuálním kanálu dostupná novější verze: {2}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.configInfoTimedOut">
         <source xml:lang="en">Aspire config info timed out after {0} seconds.</source>
-        <target state="new">Aspire config info timed out after {0} seconds.</target>
+        <target state="translated">Při načítání informací o konfiguraci Aspire vypršel časový limit {0} s.</target>
       </trans-unit>
       <trans-unit id="command.codeLensResourceAction">
         <source xml:lang="en">Aspire resource action</source>
-        <target state="new">Aspire resource action</target>
+        <target state="translated">Akce prostředku Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireRestoreAllCompleted">
         <source xml:lang="en">Aspire restore completed</source>
-        <target state="new">Aspire restore completed</target>
+        <target state="translated">Obnovení v Aspire se dokončilo</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireRestoreCompleted">
         <source xml:lang="en">Aspire restore completed for {0}.</source>
-        <target state="new">Aspire restore completed for {0}.</target>
+        <target state="translated">Obnovení v Aspire se pro {0} dokončilo.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireRestoreFailedStatusBar">
         <source xml:lang="en">Aspire restore failed (click to retry)</source>
-        <target state="new">Aspire restore failed (click to retry)</target>
+        <target state="translated">Obnovení v Aspire se nepovedlo (kliknutím to zkusíte znovu)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireTerminalClosedBeforeProcessStarted">
         <source xml:lang="en">Aspire terminal closed before its process started.</source>
-        <target state="new">Aspire terminal closed before its process started.</target>
+        <target state="translated">Terminál Aspire se zavřel dřív, než se spustil jeho proces.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.terminalCommandArgumentControlCharacters">
         <source xml:lang="en">Aspire terminal command arguments cannot contain control characters.</source>
-        <target state="new">Aspire terminal command arguments cannot contain control characters.</target>
+        <target state="translated">Argumenty příkazů terminálu Aspire nesmí obsahovat řídicí znaky.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.terminalCommandUnsafeLiteral">
         <source xml:lang="en">Aspire terminal command syntax can only contain command names and flags.</source>
-        <target state="new">Aspire terminal command syntax can only contain command names and flags.</target>
+        <target state="translated">Syntaxe příkazů terminálu Aspire může obsahovat jen názvy příkazů a přepínače.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireTerminalProcessFailedToStart">
         <source xml:lang="en">Aspire terminal process failed to start.</source>
-        <target state="new">Aspire terminal process failed to start.</target>
+        <target state="translated">Proces terminálu Aspire se nepovedlo spustit.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.defaultConfigurationNameForWorkspaceFolder">
         <source xml:lang="en">Aspire: Launch default AppHost ({0}: {1})</source>
-        <target state="new">Aspire: Launch default AppHost ({0}: {1})</target>
+        <target state="translated">Aspire: Spustit výchozí AppHost ({0}: {1})</target>
       </trans-unit>
       <trans-unit id="command.attachDebuggerToResource">
         <source xml:lang="en">Attach debugger</source>
-        <target state="new">Attach debugger</target>
+        <target state="translated">Připojit ladicí program</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceDebugToolConfirmationTitle">
         <source xml:lang="en">Attach debugger to Aspire resource</source>
-        <target state="new">Attach debugger to Aspire resource</target>
+        <target state="translated">Připojit ladicí program k prostředku Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachDebuggerConfigurationName">
         <source xml:lang="en">Attach debugger: {0}</source>
-        <target state="new">Attach debugger: {0}</target>
+        <target state="translated">Připojit ladicí program: {0}</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.modelDescription">
         <source xml:lang="en">Attach the VS Code debugger to a running Aspire resource that the extension has already discovered. Requires a workspace-relative AppHost path and the resource name. The default auto strategy currently attaches to the resource; start and restart under debug are not supported.</source>
-        <target state="new">Attach the VS Code debugger to a running Aspire resource that the extension has already discovered. Requires a workspace-relative AppHost path and the resource name. The default auto strategy currently attaches to the resource; start and restart under debug are not supported.</target>
+        <target state="translated">Připojí ladicí program VS Code ke spuštěnému prostředku Aspire, který už rozšíření našlo. Vyžaduje cestu ke komponentě AppHost relativní k pracovnímu prostoru a název prostředku. Výchozí strategie auto se v současnosti připojí k prostředku. Spuštění ani restartování v režimu ladění se nepodporuje.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.userDescription">
         <source xml:lang="en">Attach the debugger to a running Aspire resource.</source>
-        <target state="new">Attach the debugger to a running Aspire resource.</target>
+        <target state="translated">Připojí ladicí program ke spuštěnému prostředku Aspire.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceDebugToolConfirmationMessage">
         <source xml:lang="en">Attach the debugger to resource {0} from Aspire AppHost {1}?</source>
-        <target state="new">Attach the debugger to resource {0} from Aspire AppHost {1}?</target>
+        <target state="translated">Připojit ladicí program k prostředku {0} z komponenty Aspire AppHost {1}?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceDebugToolUnresolvedConfirmationMessage">
         <source xml:lang="en">Attach the debugger to the requested Aspire resource?</source>
-        <target state="new">Attach the debugger to the requested Aspire resource?</target>
+        <target state="translated">Připojit ladicí program k požadovanému prostředku Aspire?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceDebugToolInvocationMessage">
         <source xml:lang="en">Attaching debugger to Aspire resource {0}...</source>
-        <target state="new">Attaching debugger to Aspire resource {0}...</target>
+        <target state="translated">Připojuje se ladicí program k prostředku Aspire {0}...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceDebugToolUnavailableInvocationMessage">
         <source xml:lang="en">Attaching debugger to the requested Aspire resource...</source>
-        <target state="new">Attaching debugger to the requested Aspire resource...</target>
+        <target state="translated">K požadovanému prostředku Aspire se připojuje ladicí program...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachingDebugger">
         <source xml:lang="en">Attaching debugger to {0}...</source>
-        <target state="new">Attaching debugger to {0}...</target>
+        <target state="translated">Připojuje se ladicí program k {0}...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.authorizationAndDcpHeadersRequired">
         <source xml:lang="en">Authorization and Microsoft-Developer-DCP-Instance-ID headers are required.</source>
-        <target state="new">Authorization and Microsoft-Developer-DCP-Instance-ID headers are required.</target>
+        <target state="translated">Hlavičky Authorization a Microsoft-Developer-DCP-Instance-ID jsou povinné.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.authorizationHeaderRequired">
         <source xml:lang="en">Authorization header is required.</source>
-        <target state="new">Authorization header is required.</target>
+        <target state="translated">Hlavička Authorization je povinná.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.authorizationHeaderMustStartWithBearer">
         <source xml:lang="en">Authorization header must start with 'Bearer '.</source>
-        <target state="new">Authorization header must start with 'Bearer '.</target>
+        <target state="translated">Hlavička Authorization musí začínat řetězcem Bearer.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAutoRestore">
         <source xml:lang="en">Automatically run 'aspire restore' when the workspace opens and whenever aspire.config.json changes (e.g. after switching git branches). Keeps integration packages in sync and prevents editor errors.</source>
-        <target state="new">Automatically run 'aspire restore' when the workspace opens and whenever aspire.config.json changes (e.g. after switching git branches). Keeps integration packages in sync and prevents editor errors.</target>
+        <target state="translated">Automaticky spustit příkaz aspire restore při otevření pracovního prostoru a při každé změně souboru aspire.config.json (například po přepnutí větve v Gitu). Integrační balíčky tak zůstanou synchronizované a předejdete chybám v editoru.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.azureFunctionsCmdDelayedExpansion">
         <source xml:lang="en">Azure Functions launch arguments containing "!" are not supported by cmd.exe because delayed environment variable expansion may change them. Configure terminal.integrated.automationProfile.windows to use PowerShell and try again.</source>
-        <target state="new">Azure Functions launch arguments containing "!" are not supported by cmd.exe because delayed environment variable expansion may change them. Configure terminal.integrated.automationProfile.windows to use PowerShell and try again.</target>
+        <target state="translated">Prostředí cmd.exe nepodporuje spouštěcí argumenty Azure Functions obsahující znak !, protože je může změnit opožděné rozbalení proměnných prostředí. V nastavení terminal.integrated.automationProfile.windows vyberte PowerShell a zkuste to znovu.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.azureFunctionsCmdPercentArgument">
         <source xml:lang="en">Azure Functions launch arguments containing "%" are not supported by cmd.exe. Configure terminal.integrated.automationProfile.windows to use PowerShell and try again.</source>
-        <target state="new">Azure Functions launch arguments containing "%" are not supported by cmd.exe. Configure terminal.integrated.automationProfile.windows to use PowerShell and try again.</target>
+        <target state="translated">Prostředí cmd.exe nepodporuje spouštěcí argumenty Azure Functions obsahující znak %. V nastavení terminal.integrated.automationProfile.windows vyberte PowerShell a zkuste to znovu.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.azureFunctionsInvalidProcessId">
         <source xml:lang="en">Azure Functions returned an invalid worker process ID: {0}.</source>
-        <target state="new">Azure Functions returned an invalid worker process ID: {0}.</target>
+        <target state="translated">Služba Azure Functions vrátila neplatné ID pracovního procesu: {0}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.azureFunctionsTaskExitedBeforeStartup">
         <source xml:lang="en">Azure Functions task exited with code {0} before startup completed.</source>
-        <target state="new">Azure Functions task exited with code {0} before startup completed.</target>
+        <target state="translated">Úloha Azure Functions se před dokončením spouštění ukončila s kódem {0}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.unsupportedBrowserDebugTarget">
         <source xml:lang="en">Browser '{0}' cannot be debugged for '{1}'. Supported browsers are: {2}.</source>
-        <target state="new">Browser '{0}' cannot be debugged for '{1}'. Supported browsers are: {2}.</target>
+        <target state="translated">Prohlížeč {0} nejde ladit pro {1}. Podporované prohlížeče: {2}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.unsupportedBrowserDebugTargetWithoutUrl">
         <source xml:lang="en">Browser '{0}' cannot be debugged. Supported browsers are: {1}.</source>
-        <target state="new">Browser '{0}' cannot be debugged. Supported browsers are: {1}.</target>
+        <target state="translated">Nelze ladit '{0}' prohlížeče. Podporované prohlížeče: {1}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.buildFailedForProjectWithError">
         <source xml:lang="en">Build failed for project {0} with error: {1}.</source>
-        <target state="new">Build failed for project {0} with error: {1}.</target>
+        <target state="translated">Sestavení projektu {0} se nezdařilo s chybou: {1}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.hotReloadDisabledNotice">
         <source xml:lang="en">C# Dev Kit Hot Reload is disabled. When enabled, it can apply .NET code edits while debugging where supported.</source>
-        <target state="new">C# Dev Kit Hot Reload is disabled. When enabled, it can apply .NET code edits while debugging where supported.</target>
+        <target state="translated">Funkce Opětovné načítání za provozu v C# Dev Kit je vypnutá. Když ji zapnete, můžete v podporovaných případech použít změny kódu .NET během ladění.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.lookingForDevkitBuildTask">
         <source xml:lang="en">C# Dev Kit is installed, looking for C# Dev Kit build task...</source>
-        <target state="new">C# Dev Kit is installed, looking for C# Dev Kit build task...</target>
+        <target state="translated">Sada C# Dev Kit je nainstalovaná. Hledá se úloha sestavení sady C# Dev Kit...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.csharpDevKitNotInstalled">
         <source xml:lang="en">C# Dev Kit is not installed, building using dotnet CLI...</source>
-        <target state="new">C# Dev Kit is not installed, building using dotnet CLI...</target>
+        <target state="translated">C# Dev Kit není nainstalovaný. K sestavení se používá rozhraní příkazového řádku dotnet...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.changelogLabel">
         <source xml:lang="en">Changelog</source>
-        <target state="new">Changelog</target>
+        <target state="translated">Protokol změn</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.installCli.description">
         <source xml:lang="en">Choose a package manager, install the Aspire CLI, and get ready to run your first app.
 
 [Install the Aspire CLI](command:aspire-vscode.installCli)</source>
-        <target state="new">Choose a package manager, install the Aspire CLI, and get ready to run your first app.
+        <target state="translated">Vyberte správce balíčků, nainstalujte nástroj Aspire CLI a připravte se na spuštění své první aplikace.
 
-[Install the Aspire CLI](command:aspire-vscode.installCli)</target>
+[Nainstalovat Aspire CLI](command:aspire-vscode.installCli)</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.createProject.description">
         <source xml:lang="en">Choose a starter for your stack, or begin with an empty AppHost.
 
 [Create a new Aspire project](command:aspire-vscode.new)</source>
-        <target state="new">Choose a starter for your stack, or begin with an empty AppHost.
+        <target state="translated">Vyberte si výchozí šablonu pro své technologie nebo začněte s prázdnou komponentou AppHost.
 
-[Create a new Aspire project](command:aspire-vscode.new)</target>
+[Vytvořit nový projekt Aspire](command:aspire-vscode.new)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.createWithAspirePlaceholder">
         <source xml:lang="en">Choose how to set up Aspire</source>
-        <target state="new">Choose how to set up Aspire</target>
+        <target state="translated">Zvolte způsob nastavení Aspire</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.closeDashboardOnDebugEnd">
         <source xml:lang="en">Close the dashboard browser when the debug session ends. Works with debug browser options (Chrome, Edge, Firefox).</source>
-        <target state="new">Close the dashboard browser when the debug session ends. Works with debug browser options (Chrome, Edge, Firefox).</target>
+        <target state="translated">Po skončení relace ladění zavřít prohlížeč s řídicím panelem. Funguje s prohlížeči pro ladění (Chrome, Edge, Firefox).</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codespaces">
         <source xml:lang="en">Codespaces</source>
-        <target state="new">Codespaces</target>
+        <target state="translated">Codespaces</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandSucceeded">
         <source xml:lang="en">Command '{0}' completed on '{1}'.</source>
-        <target state="new">Command '{0}' completed on '{1}'.</target>
+        <target state="translated">Příkaz {0} se dokončil na {1}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandFailedNoDetail">
         <source xml:lang="en">Command '{0}' on '{1}' failed.</source>
-        <target state="new">Command '{0}' on '{1}' failed.</target>
+        <target state="translated">Příkaz {0} na {1} selhal.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandFailed">
         <source xml:lang="en">Command '{0}' on '{1}' failed: {2}</source>
-        <target state="new">Command '{0}' on '{1}' failed: {2}</target>
+        <target state="translated">Příkaz {0} na {1} selhal: {2}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.commandsLabel">
         <source xml:lang="en">Commands</source>
-        <target state="new">Commands</target>
+        <target state="translated">Příkazy</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandContinue">
         <source xml:lang="en">Continue</source>
-        <target state="new">Continue</target>
+        <target state="translated">Pokračovat</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser">
         <source xml:lang="en">Controls what happens with the Aspire Dashboard when debugging starts.</source>
-        <target state="new">Controls what happens with the Aspire Dashboard when debugging starts.</target>
+        <target state="translated">Určuje, co se stane s řídicím panelem Aspire při spuštění ladění.</target>
       </trans-unit>
       <trans-unit id="extension.debug.dashboardBrowser">
         <source xml:lang="en">Controls what happens with the Aspire Dashboard when this debug configuration starts. If not set, the global Aspire: Dashboard Browser setting is used.</source>
-        <target state="new">Controls what happens with the Aspire Dashboard when this debug configuration starts. If not set, the global Aspire: Dashboard Browser setting is used.</target>
+        <target state="translated">Určuje, co se stane s řídicím panelem Aspire při spuštění této konfigurace ladění. Pokud hodnotu nezadáte, použije se globální nastavení Aspire: Prohlížeč řídicího panelu.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableHotReloadNotification">
         <source xml:lang="en">Controls whether the Aspire extension shows a notification when C# Dev Kit Hot Reload is disabled.</source>
-        <target state="new">Controls whether the Aspire extension shows a notification when C# Dev Kit Hot Reload is disabled.</target>
+        <target state="translated">Určuje, jestli rozšíření Aspire zobrazí oznámení, když je funkce Opětovné načítání za provozu v C# Dev Kit vypnutá.</target>
       </trans-unit>
       <trans-unit id="command.copyAppHostPath">
         <source xml:lang="en">Copy AppHost path</source>
-        <target state="new">Copy AppHost path</target>
+        <target state="translated">Zkopírovat cestu ke komponentě AppHost</target>
       </trans-unit>
       <trans-unit id="command.copyLogFilePath">
         <source xml:lang="en">Copy Path</source>
-        <target state="new">Copy Path</target>
+        <target state="translated">Kopírovat cestu</target>
       </trans-unit>
       <trans-unit id="command.copyEndpointUrl">
         <source xml:lang="en">Copy URL</source>
-        <target state="new">Copy URL</target>
+        <target state="translated">Kopírovat adresu URL</target>
       </trans-unit>
       <trans-unit id="command.copyResourceName">
         <source xml:lang="en">Copy resource name</source>
-        <target state="new">Copy resource name</target>
+        <target state="translated">Kopírovat název prostředku</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.logFilePathInvalid">
         <source xml:lang="en">Could not determine the AppHost log file to open.</source>
-        <target state="new">Could not determine the AppHost log file to open.</target>
+        <target state="translated">Nepovedlo se určit, který soubor protokolu komponenty AppHost se má otevřít.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostPathInvalid">
         <source xml:lang="en">Could not determine the AppHost path to copy.</source>
-        <target state="new">Could not determine the AppHost path to copy.</target>
+        <target state="translated">Nepovedlo se určit, kterou cestu ke komponentě AppHost zkopírovat.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostSourceNotFound">
         <source xml:lang="en">Could not determine the AppHost source file to open.</source>
-        <target state="new">Could not determine the AppHost source file to open.</target>
+        <target state="translated">Nepovedlo se určit, který zdrojový soubor komponenty AppHost se má otevřít.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceSourceNotFound">
         <source xml:lang="en">Could not determine the resource source to open.</source>
-        <target state="new">Could not determine the resource source to open.</target>
+        <target state="translated">Nepovedlo se určit, který zdrojový kód prostředku se má otevřít.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.blazorWasmDebugRelayFailed">
         <source xml:lang="en">Could not prepare Blazor WebAssembly debugging. See the Aspire output for details, then try again.</source>
-        <target state="new">Could not prepare Blazor WebAssembly debugging. See the Aspire output for details, then try again.</target>
+        <target state="translated">Nepovedlo se připravit ladění Blazor WebAssembly. Podrobnosti najdete ve výstupu Aspire. Pak to zkuste znovu.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.denoInspectorAddressUnavailable">
         <source xml:lang="en">Could not reserve a loopback address for the Deno inspector.</source>
-        <target state="new">Could not reserve a loopback address for the Deno inspector.</target>
+        <target state="translated">Nepovedlo se vyhradit adresu zpětné smyčky pro inspektor Deno.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.createNewAspireAppLabel">
         <source xml:lang="en">Create a new Aspire app</source>
-        <target state="new">Create a new Aspire app</target>
+        <target state="translated">Vytvořit novou aplikaci Aspire</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.createProject.title">
         <source xml:lang="en">Create your first Aspire app</source>
-        <target state="new">Create your first Aspire app</target>
+        <target state="translated">Vytvořte svou první aplikaci Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandCustomChoiceDescription">
         <source xml:lang="en">Custom value</source>
-        <target state="new">Custom value</target>
+        <target state="translated">Vlastní hodnota</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.installCliDailyBuild">
         <source xml:lang="en">Daily build (dev)</source>
-        <target state="new">Daily build (dev)</target>
+        <target state="translated">Denní sestavení (dev)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboard">
         <source xml:lang="en">Dashboard</source>
-        <target state="new">Dashboard</target>
+        <target state="translated">Řídicí panel</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDebugActionLabel">
         <source xml:lang="en">Debug AppHost</source>
-        <target state="new">Debug AppHost</target>
+        <target state="translated">Ladit AppHost</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.runApp.title">
         <source xml:lang="en">Debug AppHost</source>
-        <target state="new">Debug AppHost</target>
+        <target state="translated">Ladit AppHost</target>
       </trans-unit>
       <trans-unit id="command.debugAppHost">
         <source xml:lang="en">Debug AppHost</source>
-        <target state="new">Debug AppHost</target>
+        <target state="translated">Ladit AppHost</target>
       </trans-unit>
       <trans-unit id="command.codeLensDebugPipelineStep">
         <source xml:lang="en">Debug Aspire pipeline step</source>
-        <target state="new">Debug Aspire pipeline step</target>
+        <target state="translated">Ladit krok kanálu Aspire</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.displayName">
         <source xml:lang="en">Debug Aspire resource</source>
-        <target state="new">Debug Aspire resource</target>
+        <target state="translated">Ladit prostředek Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDebugPipelineStepActionLabel">
         <source xml:lang="en">Debug pipeline step</source>
-        <target state="new">Debug pipeline step</target>
+        <target state="translated">Ladit krok kanálu</target>
       </trans-unit>
       <trans-unit id="command.debugPipelineStepAppHost">
         <source xml:lang="en">Debug pipeline step</source>
-        <target state="new">Debug pipeline step</target>
+        <target state="translated">Ladit krok kanálu</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.strategy.description">
         <source xml:lang="en">Debug strategy. auto selects the available safe action, currently attach. attach only attaches a debugger; starting and restarting resources are not supported.</source>
-        <target state="new">Debug strategy. auto selects the available safe action, currently attach. attach only attaches a debugger; starting and restarting resources are not supported.</target>
+        <target state="translated">Strategie ladění. Hodnota auto vybere dostupnou bezpečnou akci, v současnosti attach. Akce attach jen připojí ladicí program. Spuštění ani restartování prostředků se nepodporuje.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchChromeLabel">
         <source xml:lang="en">Debug with Chrome</source>
-        <target state="new">Debug with Chrome</target>
+        <target state="translated">Ladit v Chromu</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchFirefoxLabel">
         <source xml:lang="en">Debug with Firefox</source>
-        <target state="new">Debug with Firefox</target>
+        <target state="translated">Ladit ve Firefoxu</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchEdgeLabel">
         <source xml:lang="en">Debug with Microsoft Edge</source>
-        <target state="new">Debug with Microsoft Edge</target>
+        <target state="translated">Ladit v Microsoft Edgi</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDebuggingPipelineStepDescription">
         <source xml:lang="en">Debugging pipeline step...</source>
-        <target state="new">Debugging pipeline step...</target>
+        <target state="translated">Ladí se krok kanálu...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.csharpExtensionMissingForBlazorDebugging">
         <source xml:lang="en">Debugging this Blazor client requires {0} version {1} or later. Install the C# extension, then start debugging again.</source>
-        <target state="new">Debugging this Blazor client requires {0} version {1} or later. Install the C# extension, then start debugging again.</target>
+        <target state="translated">Ladění tohoto klienta Blazor vyžaduje {0} verzi {1} nebo novější. Nainstalujte rozšíření C# a pak znovu spusťte ladění.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.csharpExtensionOutdatedForBlazorDebugging">
         <source xml:lang="en">Debugging this Blazor client requires {0} version {2} or later. Installed version: {1}. Update the C# extension, then start debugging again.</source>
-        <target state="new">Debugging this Blazor client requires {0} version {2} or later. Installed version: {1}. Update the C# extension, then start debugging again.</target>
+        <target state="translated">Ladění tohoto klienta Blazor vyžaduje {0} verzi {2} nebo novější. Nainstalovaná verze: {1}. Aktualizujte rozšíření C# a pak znovu spusťte ladění.</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.welcome.description">
         <source xml:lang="en">Define your distributed app in code, run it from VS Code, and see the whole system in the Aspire Dashboard.</source>
-        <target state="new">Define your distributed app in code, run it from VS Code, and see the whole system in the Aspire Dashboard.</target>
+        <target state="translated">Definujte distribuovanou aplikaci v kódu, spusťte ji z VS Code a prohlédněte si celý systém na řídicím panelu Aspire.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.denoTaskDebuggingUnsupported">
         <source xml:lang="en">Deno task launches cannot be debugged automatically because Deno does not accept inspector flags on the task subcommand. Use a direct Deno entrypoint for Aspire debugging, or configure and launch a Deno task that starts with an inspector flag manually.</source>
-        <target state="new">Deno task launches cannot be debugged automatically because Deno does not accept inspector flags on the task subcommand. Use a direct Deno entrypoint for Aspire debugging, or configure and launch a Deno task that starts with an inspector flag manually.</target>
+        <target state="translated">Spouštění úloh Deno nejde ladit automaticky, protože Deno u dílčího příkazu task nepřijímá přepínače inspektoru. Pro ladění v Aspire použijte přímo vstupní bod Deno nebo ručně nastavte a spusťte úlohu Deno, která se spouští s přepínačem inspektoru.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDeployActionLabel">
         <source xml:lang="en">Deploy AppHost</source>
-        <target state="new">Deploy AppHost</target>
+        <target state="translated">Nasadit AppHost</target>
       </trans-unit>
       <trans-unit id="command.deployAppHost">
         <source xml:lang="en">Deploy AppHost</source>
-        <target state="new">Deploy AppHost</target>
+        <target state="translated">Nasadit AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDeployingDescription">
         <source xml:lang="en">Deploying...</source>
-        <target state="new">Deploying...</target>
+        <target state="translated">Nasazování...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDiscoveryProgress">
         <source xml:lang="en">Discovering AppHosts...</source>
-        <target state="new">Discovering AppHosts...</target>
+        <target state="translated">Vyhledávají se komponenty AppHost...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dismissLabel">
         <source xml:lang="en">Dismiss</source>
-        <target state="new">Dismiss</target>
+        <target state="translated">Zavřít</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchNoneLabel">
         <source xml:lang="en">Do not open the dashboard</source>
-        <target state="new">Do not open the dashboard</target>
+        <target state="translated">Neotevírat řídicí panel</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.none">
         <source xml:lang="en">Do nothing — the dashboard URL is still printed in the terminal and available from the Aspire panel.</source>
-        <target state="new">Do nothing — the dashboard URL is still printed in the terminal and available from the Aspire panel.</target>
+        <target state="translated">Nedělat nic. Adresa URL řídicího panelu se dál vypisuje v terminálu a je dostupná na panelu Aspire.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireDashboardAutoLaunch.off">
         <source xml:lang="en">Do nothing — the dashboard URL is still printed in the terminal.</source>
-        <target state="new">Do nothing — the dashboard URL is still printed in the terminal.</target>
+        <target state="translated">Nedělat nic. Adresa URL řídicího panelu se dál vypisuje v terminálu.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.doYouWantToSelectDefaultApphost">
         <source xml:lang="en">Do you want to select the default AppHost for this workspace?</source>
-        <target state="new">Do you want to select the default AppHost for this workspace?</target>
+        <target state="translated">Chcete vybrat výchozí komponentu AppHost pro tento pracovní prostor?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.doYouWantToSetDefaultApphost">
         <source xml:lang="en">Do you want to set {0} as the default AppHost for this workspace?</source>
-        <target state="new">Do you want to set {0} as the default AppHost for this workspace?</target>
+        <target state="translated">Chcete nastavit {0} jako výchozí komponentu AppHost pro tento pracovní prostor?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.usefulnessSurveyPrompt">
         <source xml:lang="en">Does Aspire improve your development experience?</source>
-        <target state="new">Does Aspire improve your development experience?</target>
+        <target state="translated">Usnadňuje vám Aspire vývoj?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.usefulnessSurveyNeverAgain">
         <source xml:lang="en">Don't ask again</source>
-        <target state="new">Don't ask again</target>
+        <target state="translated">Příště se už neptat</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandDontShowAgain">
         <source xml:lang="en">Don't show again</source>
-        <target state="new">Don't show again</target>
+        <target state="translated">Příště už nezobrazovat</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dontShowAgainLabel">
         <source xml:lang="en">Don't show again</source>
-        <target state="new">Don't show again</target>
+        <target state="translated">Příště už nezobrazovat</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableSettingsFileCreationPromptOnStartup">
         <source xml:lang="en">Enable AppHost discovery on extension activation and prompt to setup .aspire/settings.json.appHostPath if it does not exist in the workspace.</source>
-        <target state="new">Enable AppHost discovery on extension activation and prompt to setup .aspire/settings.json.appHostPath if it does not exist in the workspace.</target>
+        <target state="translated">Při aktivaci rozšíření povolit vyhledávání komponent AppHost a zobrazit výzvu ke konfiguraci nastavení .aspire/settings.json.appHostPath, pokud v pracovním prostoru chybí.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireDcpDebugLogging">
         <source xml:lang="en">Enable Developer Control Plane (DCP) debug logging for Aspire applications. Logs will be stored in the workspace's .aspire/dcp/logs-{debugSessionId} folder.</source>
-        <target state="new">Enable Developer Control Plane (DCP) debug logging for Aspire applications. Logs will be stored in the workspace's .aspire/dcp/logs-{debugSessionId} folder.</target>
+        <target state="translated">Povolit protokolování ladění pro Developer Control Plane (DCP) v aplikacích Aspire. Protokoly se budou ukládat do složky .aspire/dcp/logs-{debugSessionId} v pracovním prostoru.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireCliDebugLogging">
         <source xml:lang="en">Enable console debug logging for Aspire CLI commands executed by the extension. CLI log files are stored in the Aspire home directory's logs folder (~/.aspire/logs by default).</source>
-        <target state="new">Enable console debug logging for Aspire CLI commands executed by the extension. CLI log files are stored in the Aspire home directory's logs folder (~/.aspire/logs by default).</target>
+        <target state="translated">Povolit protokolování ladicích informací do konzoly pro příkazy nástroje Aspire CLI, které rozšíření spouští. Soubory protokolů rozhraní příkazového řádku se ukládají do složky logs v domovském adresáři Aspire (ve výchozím nastavení ~/.aspire/logs).</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.encounteredErrorStartingResource">
         <source xml:lang="en">Encountered an error starting resource: {0}.</source>
-        <target state="new">Encountered an error starting resource: {0}.</target>
+        <target state="translated">Při spouštění prostředku došlo k chybě: {0}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandInvalidNumber">
         <source xml:lang="en">Enter a number using invariant culture, for example 1, -1.5, or 1e3.</source>
-        <target state="new">Enter a number using invariant culture, for example 1, -1.5, or 1e3.</target>
+        <target state="translated">Zadejte číslo v invariantní jazykové verzi, například 1, -1,5 nebo 1e3.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.pipelineStepRequired">
         <source xml:lang="en">Enter a pipeline step name.</source>
-        <target state="new">Enter a pipeline step name.</target>
+        <target state="translated">Zadejte název kroku kanálu.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.enterPipelineStep">
         <source xml:lang="en">Enter the pipeline step to execute</source>
-        <target state="new">Enter the pipeline step to execute</target>
+        <target state="translated">Zadejte krok kanálu, který chcete spustit</target>
       </trans-unit>
       <trans-unit id="extension.debug.env">
         <source xml:lang="en">Environment variables to set when launching the Aspire AppHost</source>
-        <target state="new">Environment variables to set when launching the Aspire AppHost</target>
+        <target state="translated">Proměnné prostředí, které se mají nastavit při spuštění komponenty Aspire AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.errorGettingConfigInfo">
         <source xml:lang="en">Error getting Aspire config info: {0}. Try updating the Aspire CLI with: aspire update</source>
-        <target state="new">Error getting Aspire config info: {0}. Try updating the Aspire CLI with: aspire update</target>
+        <target state="translated">Při získávání informací o konfiguraci Aspire došlo k chybě: {0}. Zkuste nástroj Aspire CLI aktualizovat příkazem aspire update</target>
       </trans-unit>
       <trans-unit id="command.executeResourceCommandItem">
         <source xml:lang="en">Execute command</source>
-        <target state="new">Execute command</target>
+        <target state="translated">Provést příkaz</target>
       </trans-unit>
       <trans-unit id="command.do">
         <source xml:lang="en">Execute pipeline step (aspire do)</source>
-        <target state="new">Execute pipeline step (aspire do)</target>
+        <target state="translated">Provést krok kanálu (aspire do)</target>
       </trans-unit>
       <trans-unit id="command.executeResourceCommand">
         <source xml:lang="en">Execute resource command</source>
-        <target state="new">Execute resource command</target>
+        <target state="translated">Provést příkaz prostředku</target>
       </trans-unit>
       <trans-unit id="command.expandAll">
         <source xml:lang="en">Expand all resources</source>
-        <target state="new">Expand all resources</target>
+        <target state="translated">Rozbalit všechny prostředky</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireExplainLaunchFailure.displayName">
         <source xml:lang="en">Explain Aspire launch failure</source>
-        <target state="new">Explain Aspire launch failure</target>
+        <target state="translated">Vysvětlit selhání při spouštění Aspire</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireExplainLaunchFailure.userDescription">
         <source xml:lang="en">Explain the latest safely recorded launch failure for an Aspire AppHost.</source>
-        <target state="new">Explain the latest safely recorded launch failure for an Aspire AppHost.</target>
+        <target state="translated">Vysvětlí poslední bezpečně zaznamenané selhání při spouštění komponenty Aspire AppHost.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireExplainLaunchFailure.modelDescription">
         <source xml:lang="en">Explain the latest sanitized launch failure recorded for one discovered AppHost. The result contains bounded failure categories and fixed recommended actions only; it never returns raw errors, logs, output, arguments, environment variables, URLs, process identifiers, or debug configurations.</source>
-        <target state="new">Explain the latest sanitized launch failure recorded for one discovered AppHost. The result contains bounded failure categories and fixed recommended actions only; it never returns raw errors, logs, output, arguments, environment variables, URLs, process identifiers, or debug configurations.</target>
+        <target state="translated">Vysvětlí poslední zaznamenané selhání při spouštění jedné nalezené komponenty AppHost po odstranění citlivých údajů. Výsledek obsahuje jen omezený výběr kategorií selhání a předem určené doporučené akce. Nikdy nevrací nezpracované chyby, protokoly, výstup, argumenty, proměnné prostředí, adresy URL, identifikátory procesů ani konfigurace ladění.</target>
       </trans-unit>
       <trans-unit id="command.settings">
         <source xml:lang="en">Extension settings</source>
-        <target state="new">Extension settings</target>
+        <target state="translated">Nastavení rozšíření</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.denoInspectorPortAllocationFailed">
         <source xml:lang="en">Failed to allocate a Deno inspector port.</source>
-        <target state="new">Failed to allocate a Deno inspector port.</target>
+        <target state="translated">Nepovedlo se přidělit port inspektoru Deno.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.azureFunctionsNodeInspectorPortAllocationFailed">
         <source xml:lang="en">Failed to allocate a Node inspector port.</source>
-        <target state="new">Failed to allocate a Node inspector port.</target>
+        <target state="translated">Nepovedlo se přidělit port inspektoru Node.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.failedToCleanUpMsBuildTemporaryDirectory">
         <source xml:lang="en">Failed to clean up temporary MSBuild directory '{0}': {1}</source>
-        <target state="new">Failed to clean up temporary MSBuild directory '{0}': {1}</target>
+        <target state="translated">Nepovedlo se vyčistit dočasný adresář MSBuild '{0}': {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.failedToGetConfigInfo">
         <source xml:lang="en">Failed to get Aspire config info (exit code: {0}). Try updating the Aspire CLI with: aspire update</source>
-        <target state="new">Failed to get Aspire config info (exit code: {0}). Try updating the Aspire CLI with: aspire update</target>
+        <target state="translated">Informace o konfiguraci Aspire se nepovedlo získat (ukončovací kód: {0}). Zkuste nástroj Aspire CLI aktualizovat příkazem aspire update</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.failedToInspectRuntimeConfig">
         <source xml:lang="en">Failed to inspect runtimeconfig for {0}: {1}</source>
-        <target state="new">Failed to inspect runtimeconfig for {0}: {1}</target>
+        <target state="translated">Nepovedlo se zkontrolovat konfiguraci runtimeconfig pro {0}: {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandDynamicInputsFailed">
         <source xml:lang="en">Failed to load dynamic command inputs. Run this command from the Aspire Dashboard or Aspire CLI instead.</source>
-        <target state="new">Failed to load dynamic command inputs. Run this command from the Aspire Dashboard or Aspire CLI instead.</target>
+        <target state="translated">Dynamické vstupy příkazu se nepovedlo načíst. Spusťte tento příkaz z řídicího panelu Aspire nebo nástrojem Aspire CLI.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.logFileOpenFailed">
         <source xml:lang="en">Failed to open AppHost log file {0}: {1}</source>
-        <target state="new">Failed to open AppHost log file {0}: {1}</target>
+        <target state="translated">Nepovedlo se otevřít soubor protokolu AppHost {0}: {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostSourceOpenFailed">
         <source xml:lang="en">Failed to open AppHost source file: {0}</source>
-        <target state="new">Failed to open AppHost source file: {0}</target>
+        <target state="translated">Zdrojový soubor komponenty AppHost se nepovedlo otevřít: {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceSourceOpenFailed">
         <source xml:lang="en">Failed to open resource source: {0}</source>
-        <target state="new">Failed to open resource source: {0}</target>
+        <target state="translated">Zdrojový kód prostředku se nepovedlo otevřít: {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.failedToParseConfigInfo">
         <source xml:lang="en">Failed to parse Aspire config info: {0}. Try updating the Aspire CLI with: aspire update</source>
-        <target state="new">Failed to parse Aspire config info: {0}. Try updating the Aspire CLI with: aspire update</target>
+        <target state="translated">Informace o konfiguraci Aspire se nepovedlo analyzovat: {0}. Zkuste nástroj Aspire CLI aktualizovat příkazem aspire update</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireCliOutputParseFailed">
         <source xml:lang="en">Failed to parse {0} output: {1}</source>
-        <target state="new">Failed to parse {0} output: {1}</target>
+        <target state="translated">Výstup příkazu {0} se nepovedlo analyzovat: {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.failedToGetProjectRunProperties">
         <source xml:lang="en">Failed to resolve the run command for project {0}: {1}</source>
-        <target state="new">Failed to resolve the run command for project {0}: {1}</target>
+        <target state="translated">Nepovedlo se určit příkaz ke spuštění projektu {0}: {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.errorStoppingAppHostWatcher">
         <source xml:lang="en">Failed to stop the previous AppHost watcher: {0}</source>
-        <target state="new">Failed to stop the previous AppHost watcher: {0}</target>
+        <target state="translated">Předchozí proces sledování komponenty AppHost se nepovedlo zastavit: {0}</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.dashboard.description">
         <source xml:lang="en">Follow resources, endpoints, logs, traces, and metrics from one dashboard.
 
 [Open dashboard](command:aspire-vscode.openDashboard)</source>
-        <target state="new">Follow resources, endpoints, logs, traces, and metrics from one dashboard.
+        <target state="translated">Sledujte prostředky, koncové body, protokoly, trasování a metriky na jednom řídicím panelu.
 
-[Open dashboard](command:aspire-vscode.openDashboard)</target>
+[Otevřít řídicí panel](command:aspire-vscode.openDashboard)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireCliPathEnvironmentDescription">
         <source xml:lang="en">Forwards aspire.aspireCliExecutablePath as AspireCliPath so MSBuild bundle resolution and integrated terminals use the configured Aspire CLI.</source>
-        <target state="new">Forwards aspire.aspireCliExecutablePath as AspireCliPath so MSBuild bundle resolution and integrated terminals use the configured Aspire CLI.</target>
+        <target state="translated">Předává hodnotu aspire.aspireCliExecutablePath jako AspireCliPath, aby se při vyhledávání balíčků v MSBuildu i v integrovaných terminálech používal nastavený nástroj Aspire CLI.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireHotReloadStatus.displayName">
         <source xml:lang="en">Get Aspire Hot Reload status</source>
-        <target state="new">Get Aspire Hot Reload status</target>
+        <target state="translated">Zjistit stav opětovného načítání za provozu v Aspire</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireDebugSessionStatus.displayName">
         <source xml:lang="en">Get Aspire debug session status</source>
-        <target state="new">Get Aspire debug session status</target>
+        <target state="translated">Zjistit stav relace ladění Aspire</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireDebugSessionStatus.userDescription">
         <source xml:lang="en">Get bounded status for an Aspire AppHost or resource.</source>
-        <target state="new">Get bounded status for an Aspire AppHost or resource.</target>
+        <target state="translated">Zjistí základní údaje o stavu komponenty Aspire AppHost nebo prostředku.</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.title">
         <source xml:lang="en">Get started with Aspire</source>
-        <target state="new">Get started with Aspire</target>
+        <target state="translated">Začínáme s Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.goLabel">
         <source xml:lang="en">Go</source>
-        <target state="new">Go</target>
+        <target state="translated">Přejít</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.goDebuggerExtensionNotInstalled">
         <source xml:lang="en">Go AppHosts require Go debugger support. Set up {0} in the Extensions view, then start the AppHost again.</source>
-        <target state="new">Go AppHosts require Go debugger support. Set up {0} in the Extensions view, then start the AppHost again.</target>
+        <target state="translated">Komponenty AppHost v jazyce Go vyžadují podporu ladicího programu pro Go. V zobrazení Rozšíření nastavte {0} a potom znovu spusťte AppHost.</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.description">
         <source xml:lang="en">Go from a workspace to a running, observable distributed app.</source>
-        <target state="new">Go from a workspace to a running, observable distributed app.</target>
+        <target state="translated">Spusťte z pracovního prostoru distribuovanou aplikaci a sledujte její chod.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.goDisplayName">
         <source xml:lang="en">Go: {0}</source>
-        <target state="new">Go: {0}</target>
+        <target state="translated">Go: {0}</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.mode.description">
         <source xml:lang="en">How to start the AppHost: 'run' starts it without attaching the debugger, 'debug' starts it with the debugger attached.</source>
-        <target state="new">How to start the AppHost: 'run' starts it without attaching the debugger, 'debug' starts it with the debugger attached.</target>
+        <target state="translated">Způsob spuštění komponenty AppHost. Režim run ji spustí bez připojení ladicího programu, režim debug s připojeným ladicím programem.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableDebugConfigEnvironmentLogging">
         <source xml:lang="en">Include environment variables when logging debug session configurations. This can help diagnose environment-related issues but may expose sensitive information in logs.</source>
-        <target state="new">Include environment variables when logging debug session configurations. This can help diagnose environment-related issues but may expose sensitive information in logs.</target>
+        <target state="translated">Při protokolování konfigurací relací ladění zahrnout proměnné prostředí. To může pomoct s diagnostikou problémů s prostředím, ale v protokolech se můžou objevit citlivé údaje.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireDebugSessionStatus.modelDescription">
         <source xml:lang="en">Inspect the bounded status of one discovered Aspire AppHost controlled by the editor or an external process, optionally scoped to an exact resource name. Resource results include only resource type, runtime state, health status, exit code, and source; the tool never returns logs, output, process identifiers, debug configurations, URLs, or arbitrary resource data.</source>
-        <target state="new">Inspect the bounded status of one discovered Aspire AppHost controlled by the editor or an external process, optionally scoped to an exact resource name. Resource results include only resource type, runtime state, health status, exit code, and source; the tool never returns logs, output, process identifiers, debug configurations, URLs, or arbitrary resource data.</target>
+        <target state="translated">Zjistí základní údaje o stavu jedné nalezené komponenty Aspire AppHost, kterou řídí editor nebo externí proces. Dotaz můžete omezit na konkrétní prostředek zadáním jeho přesného názvu. Výsledky pro prostředky obsahují jen typ prostředku, stav běhu, stav služby, ukončovací kód a zdroj. Nástroj nikdy nevrací protokoly, výstup, identifikátory procesů, konfigurace ladění, adresy URL ani jiná data prostředků.</target>
       </trans-unit>
       <trans-unit id="command.installCli">
         <source xml:lang="en">Install Aspire CLI</source>
-        <target state="new">Install Aspire CLI</target>
+        <target state="translated">Nainstalovat Aspire CLI</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachDebuggerCsharpExtensionRequired">
         <source xml:lang="en">Install or enable the C# extension, then retry attaching the debugger. The AppHost does not need to restart.</source>
-        <target state="new">Install or enable the C# extension, then retry attaching the debugger. The AppHost does not need to restart.</target>
+        <target state="translated">Nainstalujte nebo povolte rozšíření C# a pak zkuste ladicí program připojit znovu. AppHost se nemusí restartovat.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachDebuggerExtensionsRequired">
         <source xml:lang="en">Install or enable {0}, then retry attaching the debugger. The AppHost does not need to restart.</source>
-        <target state="new">Install or enable {0}, then retry attaching the debugger. The AppHost does not need to restart.</target>
+        <target state="translated">Nainstalujte nebo povolte {0} a pak zkuste ladicí program připojit znovu. AppHost se nemusí restartovat.</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.installCli.title">
         <source xml:lang="en">Install the Aspire CLI</source>
-        <target state="new">Install the Aspire CLI</target>
+        <target state="translated">Nainstalovat Aspire CLI</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.invalidOrMissingToken">
         <source xml:lang="en">Invalid or missing token in Authorization header.</source>
-        <target state="new">Invalid or missing token in Authorization header.</target>
+        <target state="translated">V hlavičce Authorization chybí token nebo je neplatný.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.invalidTokenLength">
         <source xml:lang="en">Invalid token length in Authorization header.</source>
-        <target state="new">Invalid token length in Authorization header.</target>
+        <target state="translated">Neplatná délka tokenu v hlavičce Authorization.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.javaLabel">
         <source xml:lang="en">Java</source>
-        <target state="new">Java</target>
+        <target state="translated">Java</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.javaDebuggerExtensionNotInstalled">
         <source xml:lang="en">Java AppHosts require Java debugger support. Set up {0} in the Extensions view, then start the AppHost again.</source>
-        <target state="new">Java AppHosts require Java debugger support. Set up {0} in the Extensions view, then start the AppHost again.</target>
+        <target state="translated">Komponenty AppHost v Javě vyžadují podporu ladicího programu pro Javu. V zobrazení Rozšíření nastavte {0} a potom znovu spusťte AppHost.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.javaAttachNotSupported">
         <source xml:lang="en">Java resources are started by the IDE rather than attached to, and the app host requested an attach session. Aspire cannot start one because no debug address is available.</source>
-        <target state="new">Java resources are started by the IDE rather than attached to, and the app host requested an attach session. Aspire cannot start one because no debug address is available.</target>
+        <target state="translated">Hostitel aplikace požádal o relaci připojení. Vývojové prostředí ale prostředky Javy samo spouští a k běžícím prostředkům se nepřipojuje. Aspire takovou relaci nemůže spustit, protože není dostupná adresa pro ladění.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.javaDisplayName">
         <source xml:lang="en">Java: {0}</source>
-        <target state="new">Java: {0}</target>
+        <target state="translated">Java: {0}</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.nextSteps.title">
         <source xml:lang="en">Keep building</source>
-        <target state="new">Keep building</target>
+        <target state="translated">Pokračujte ve vývoji</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.installCliDailyBuildDescription">
         <source xml:lang="en">Latest build from main via the install script</source>
-        <target state="new">Latest build from main via the install script</target>
+        <target state="translated">Nejnovější sestavení z větve main přes instalační skript</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchChromeDescription">
         <source xml:lang="en">Launch Chrome as a child debug session.</source>
-        <target state="new">Launch Chrome as a child debug session.</target>
+        <target state="translated">Spustit Chrome v podřízené relaci ladění.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.debugChrome">
         <source xml:lang="en">Launch Chrome as a debug session (auto-closes when debugging ends).</source>
-        <target state="new">Launch Chrome as a debug session (auto-closes when debugging ends).</target>
+        <target state="translated">Spustit Chrome v relaci ladění (po skončení ladění se automaticky zavře).</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchFirefoxDescription">
         <source xml:lang="en">Launch Firefox as a child debug session.</source>
-        <target state="new">Launch Firefox as a child debug session.</target>
+        <target state="translated">Spustit Firefox v podřízené relaci ladění.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.debugFirefox">
         <source xml:lang="en">Launch Firefox as a debug session (requires Firefox Debugger extension).</source>
-        <target state="new">Launch Firefox as a debug session (requires Firefox Debugger extension).</target>
+        <target state="translated">Spustit Firefox v relaci ladění (vyžaduje rozšíření Firefox Debugger).</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchEdgeDescription">
         <source xml:lang="en">Launch Microsoft Edge as a child debug session.</source>
-        <target state="new">Launch Microsoft Edge as a child debug session.</target>
+        <target state="translated">Spustit Microsoft Edge v podřízené relaci ladění.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.debugEdge">
         <source xml:lang="en">Launch Microsoft Edge as a debug session (auto-closes when debugging ends).</source>
-        <target state="new">Launch Microsoft Edge as a debug session (auto-closes when debugging ends).</target>
+        <target state="translated">Spustit Microsoft Edge v relaci ladění (po skončení ladění se automaticky zavře).</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.launchProfileHasInvalidProperties">
         <source xml:lang="en">Launch profile '{0}' contains property values that dotnet run does not support.</source>
-        <target state="new">Launch profile '{0}' contains property values that dotnet run does not support.</target>
+        <target state="translated">Profil spuštění {0} obsahuje hodnoty vlastností, které příkaz dotnet run nepodporuje.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.explicitLaunchProfileNotResolved">
         <source xml:lang="en">Launch profile '{0}' could not be uniquely resolved from the project launch settings.</source>
-        <target state="new">Launch profile '{0}' could not be uniquely resolved from the project launch settings.</target>
+        <target state="translated">Profil spuštění '{0}' nelze jednoznačně přeložit z nastavení spouštění projektu.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.launchProfileUnsupportedCommandName">
         <source xml:lang="en">Launch profile '{0}' uses a commandName that dotnet run does not support. Use 'Project' or 'Executable'.</source>
-        <target state="new">Launch profile '{0}' uses a commandName that dotnet run does not support. Use 'Project' or 'Executable'.</target>
+        <target state="translated">Profil spuštění {0} používá hodnotu commandName, kterou příkaz dotnet run nepodporuje. Použijte Project nebo Executable.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.executableLaunchProfileMissingExecutablePath">
         <source xml:lang="en">Launch profile '{0}' uses commandName 'Executable' but does not specify an executablePath. Add an executablePath to the launch profile.</source>
-        <target state="new">Launch profile '{0}' uses commandName 'Executable' but does not specify an executablePath. Add an executablePath to the launch profile.</target>
+        <target state="translated">Profil spuštění {0} má vlastnost commandName nastavenou na Executable, ale neuvádí hodnotu executablePath. Přidejte do profilu spuštění vlastnost executablePath.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleLaunchProfileRequiresRun">
         <source xml:lang="en">Launch profiles are only supported for the run command.</source>
-        <target state="new">Launch profiles are only supported for the run command.</target>
+        <target state="translated">Profily spuštění podporuje jen příkaz run.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.launchingRunWithAppHost">
         <source xml:lang="en">Launching Aspire run session for AppHost {0}...</source>
-        <target state="new">Launching Aspire run session for AppHost {0}...</target>
+        <target state="translated">Spouští se relace Aspire v režimu run pro AppHost {0}...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.launchingRunWithDirectory">
         <source xml:lang="en">Launching Aspire run session using directory {0}: attempting to determine effective AppHost...</source>
-        <target state="new">Launching Aspire run session using directory {0}: attempting to determine effective AppHost...</target>
+        <target state="translated">Spouští se relace Aspire v režimu run v adresáři {0}. Zjišťuje se, která komponenta AppHost se má použít...</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireDashboardAutoLaunch">
         <source xml:lang="en">Legacy setting for Aspire Dashboard launch behavior. Use Aspire: Dashboard Browser instead. Explicit Aspire: Dashboard Browser none or notification values win. Otherwise, legacy notification or off values override browser-opening choices; launch uses Aspire: Dashboard Browser, falling back to VS Code's integrated browser for compatibility.</source>
-        <target state="new">Legacy setting for Aspire Dashboard launch behavior. Use Aspire: Dashboard Browser instead. Explicit Aspire: Dashboard Browser none or notification values win. Otherwise, legacy notification or off values override browser-opening choices; launch uses Aspire: Dashboard Browser, falling back to VS Code's integrated browser for compatibility.</target>
+        <target state="translated">Původní nastavení chování řídicího panelu Aspire při spuštění. Místo něj použijte nastavení Aspire: Prohlížeč řídicího panelu. Pokud v nastavení Aspire: Prohlížeč řídicího panelu výslovně zadáte hodnotu none nebo notification, má tato hodnota přednost. Jinak mají původní hodnoty notification nebo off přednost před možnostmi otevření prohlížeče. Při hodnotě launch se použije nastavení Aspire: Prohlížeč řídicího panelu. Kvůli kompatibilitě se jako náhradní možnost použije integrovaný prohlížeč VS Code.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireListDebugSessions.displayName">
         <source xml:lang="en">List Aspire debug sessions</source>
-        <target state="new">List Aspire debug sessions</target>
+        <target state="translated">Vypsat relace ladění Aspire</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireListDebugSessions.modelDescription">
         <source xml:lang="en">List active discovered Aspire AppHosts controlled by this editor as bounded AppHost-level summaries. Results are capped and include only the safe AppHost path, state, mode, and controller; they never read or return child resources, process identifiers, raw debug configurations, output, logs, URLs, environment variables, arguments, or arbitrary session data.</source>
-        <target state="new">List active discovered Aspire AppHosts controlled by this editor as bounded AppHost-level summaries. Results are capped and include only the safe AppHost path, state, mode, and controller; they never read or return child resources, process identifiers, raw debug configurations, output, logs, URLs, environment variables, arguments, or arbitrary session data.</target>
+        <target state="translated">Vypíše stručný souhrn pro každou nalezenou aktivní komponentu Aspire AppHost, kterou řídí tento editor. Počet výsledků je omezený. Obsahují jen bezpečnou cestu ke komponentě AppHost, její stav, režim a údaj o tom, co ji řídí. Nástroj nikdy nečte ani nevrací podřízené prostředky, identifikátory procesů, nezpracované konfigurace ladění, výstup, protokoly, adresy URL, proměnné prostředí, argumenty ani jiná data relace.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireListDebugSessions.userDescription">
         <source xml:lang="en">List bounded active Aspire AppHosts controlled by this editor.</source>
-        <target state="new">List bounded active Aspire AppHosts controlled by this editor.</target>
+        <target state="translated">Vypíše omezený seznam aktivních komponent Aspire AppHost, které řídí tento editor.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.loadingPipelineSteps">
         <source xml:lang="en">Loading pipeline steps...</source>
-        <target state="new">Loading pipeline steps...</target>
+        <target state="translated">Načítají se kroky kanálu...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectAppHostToLaunch">
         <source xml:lang="en">Multiple AppHosts were found. Select the one to launch</source>
-        <target state="new">Multiple AppHosts were found. Select the one to launch</target>
+        <target state="translated">Našlo se několik komponent AppHost. Vyberte, kterou chcete spustit</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.resourceName.description">
         <source xml:lang="en">Name of a running resource from the selected AppHost. Resource names are limited to 256 characters.</source>
-        <target state="new">Name of a running resource from the selected AppHost. Resource names are limited to 256 characters.</target>
+        <target state="translated">Název spuštěného prostředku z vybraného hostitele aplikace. Názvy prostředků jsou omezené na 256 znaků.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.noLabel">
         <source xml:lang="en">No</source>
-        <target state="new">No</target>
+        <target state="translated">Ne</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.noAppHostInWorkspace">
         <source xml:lang="en">No AppHost found in the Aspire settings file.</source>
-        <target state="new">No AppHost found in the Aspire settings file.</target>
+        <target state="translated">V souboru nastavení Aspire se nenašla žádná komponenta AppHost.</target>
       </trans-unit>
       <trans-unit id="views.appHosts.welcome">
         <source xml:lang="en">No Aspire AppHosts detected in this workspace.
 [Set up Aspire](command:aspire-vscode.createWithAspire)</source>
-        <target state="new">No Aspire AppHosts detected in this workspace.
-[Set up Aspire](command:aspire-vscode.createWithAspire)</target>
+        <target state="translated">V tomto pracovním prostoru se nenašly žádné komponenty Aspire AppHost.
+[Nastavit Aspire](command:aspire-vscode.createWithAspire)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardUrlNotFound">
         <source xml:lang="en">No Aspire Dashboard URL is available. Start an AppHost and try again.</source>
-        <target state="new">No Aspire Dashboard URL is available. Start an AppHost and try again.</target>
+        <target state="translated">Adresa URL řídicího panelu Aspire není dostupná. Spusťte AppHost a zkuste to znovu.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.noCommandsAvailable">
         <source xml:lang="en">No commands available for this resource.</source>
-        <target state="new">No commands available for this resource.</target>
+        <target state="translated">Pro tento prostředek nejsou dostupné žádné příkazy.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.noPipelineStepsFound">
         <source xml:lang="en">No pipeline steps were found.</source>
-        <target state="new">No pipeline steps were found.</target>
+        <target state="translated">Nenašly se žádné kroky kanálu.</target>
       </trans-unit>
       <trans-unit id="views.appHosts.globalWelcome">
         <source xml:lang="en">No running Aspire AppHosts detected on this machine.
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
-        <target state="new">No running Aspire AppHosts detected on this machine.
-[Refresh](command:aspire-vscode.globalRefreshAppHosts)</target>
+        <target state="translated">Na tomto počítači se nenašly žádné spuštěné komponenty Aspire AppHost.
+[Aktualizovat](command:aspire-vscode.globalRefreshAppHosts)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDescribeMayNotBeSupported">
         <source xml:lang="en">No workspace resources were returned. Workspace resources require the AppHost to reference Aspire.Hosting {0} or newer.</source>
-        <target state="new">No workspace resources were returned. Workspace resources require the AppHost to reference Aspire.Hosting {0} or newer.</target>
+        <target state="translated">Nevrátily se žádné prostředky pracovního prostoru. Aby byly prostředky pracovního prostoru dostupné, musí AppHost odkazovat na Aspire.Hosting verze {0} nebo novější.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.debuggerExtensionDisabled">
         <source xml:lang="en">One or more extensions required for {0} debugging did not become available. They may be disabled or require a window reload. Open the Extensions view to continue setup.</source>
-        <target state="new">One or more extensions required for {0} debugging did not become available. They may be disabled or require a window reload. Open the Extensions view to continue setup.</target>
+        <target state="translated">Některá rozšíření potřebná k ladění pro {0} pořád nejsou dostupná. Možná jsou zakázaná nebo je potřeba znovu načíst okno. Pokud chcete pokračovat v nastavení, otevřete zobrazení Rozšíření.</target>
       </trans-unit>
       <trans-unit id="command.viewAppHostLogFile">
         <source xml:lang="en">Open AppHost logs file</source>
-        <target state="new">Open AppHost logs file</target>
+        <target state="translated">Otevřít soubor protokolů komponenty AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostOpenSourceActionLabel">
         <source xml:lang="en">Open AppHost source</source>
-        <target state="new">Open AppHost source</target>
+        <target state="translated">Otevřít zdrojový kód komponenty AppHost</target>
       </trans-unit>
       <trans-unit id="command.openAppHostSource">
         <source xml:lang="en">Open AppHost source</source>
-        <target state="new">Open AppHost source</target>
+        <target state="translated">Otevřít zdrojový kód komponenty AppHost</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenDashboard.displayName">
         <source xml:lang="en">Open Aspire Dashboard</source>
-        <target state="new">Open Aspire Dashboard</target>
+        <target state="translated">Otevřít řídicí panel Aspire</target>
       </trans-unit>
       <trans-unit id="command.codeLensOpenDashboard">
         <source xml:lang="en">Open Aspire Dashboard</source>
-        <target state="new">Open Aspire Dashboard</target>
+        <target state="translated">Otevřít řídicí panel Aspire</target>
       </trans-unit>
       <trans-unit id="command.openDashboard">
         <source xml:lang="en">Open Aspire Dashboard</source>
-        <target state="new">Open Aspire Dashboard</target>
+        <target state="translated">Otevřít řídicí panel Aspire</target>
       </trans-unit>
       <trans-unit id="command.openDashboardToSide">
         <source xml:lang="en">Open Aspire Dashboard to the Side</source>
-        <target state="new">Open Aspire Dashboard to the Side</target>
+        <target state="translated">Otevřít řídicí panel Aspire vedle editoru</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenOutput.displayName">
         <source xml:lang="en">Open Aspire Output</source>
-        <target state="new">Open Aspire Output</target>
+        <target state="translated">Otevřít výstup Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.openExtensionsLabel">
         <source xml:lang="en">Open Extensions</source>
-        <target state="new">Open Extensions</target>
+        <target state="translated">Otevřít rozšíření</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.configuredCliPathRejectedOpenSetting">
         <source xml:lang="en">Open Setting</source>
-        <target state="new">Open Setting</target>
+        <target state="translated">Otevřít nastavení</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.openSettingsLabel">
         <source xml:lang="en">Open Settings</source>
-        <target state="new">Open Settings</target>
+        <target state="translated">Otevřít nastavení</target>
       </trans-unit>
       <trans-unit id="command.openGlobalSettings">
         <source xml:lang="en">Open global Aspire settings</source>
-        <target state="new">Open global Aspire settings</target>
+        <target state="translated">Otevřít globální nastavení Aspire</target>
       </trans-unit>
       <trans-unit id="command.openInIntegratedBrowser">
         <source xml:lang="en">Open in VS Code</source>
-        <target state="new">Open in VS Code</target>
+        <target state="translated">Otevřít ve VS Code</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchIntegratedBrowserLabel">
         <source xml:lang="en">Open in VS Code</source>
-        <target state="new">Open in VS Code</target>
+        <target state="translated">Otevřít ve VS Code</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.integratedBrowser">
         <source xml:lang="en">Open in VS Code's integrated browser (does not auto-close).</source>
-        <target state="new">Open in VS Code's integrated browser (does not auto-close).</target>
+        <target state="translated">Otevřít v integrovaném prohlížeči VS Code (nezavře se automaticky).</target>
       </trans-unit>
       <trans-unit id="command.openInExternalBrowser">
         <source xml:lang="en">Open in browser</source>
-        <target state="new">Open in browser</target>
+        <target state="translated">Otevřít v prohlížeči</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchExternalBrowserLabel">
         <source xml:lang="en">Open in external browser</source>
-        <target state="new">Open in external browser</target>
+        <target state="translated">Otevřít v externím prohlížeči</target>
       </trans-unit>
       <trans-unit id="command.openLocalSettings">
         <source xml:lang="en">Open local Aspire settings</source>
-        <target state="new">Open local Aspire settings</target>
+        <target state="translated">Otevřít místní nastavení Aspire</target>
       </trans-unit>
       <trans-unit id="command.openResourceSource">
         <source xml:lang="en">Open resource source</source>
-        <target state="new">Open resource source</target>
+        <target state="translated">Otevřít zdrojový kód prostředku</target>
       </trans-unit>
       <trans-unit id="command.openResourceTerminal">
         <source xml:lang="en">Open terminal</source>
-        <target state="new">Open terminal</target>
+        <target state="translated">Otevřít terminál</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenDashboard.modelDescription">
         <source xml:lang="en">Open the Aspire Dashboard for a running discovered AppHost controlled by this editor using any explicitly configured browser or notification presentation, or the external browser by default when none is configured. This changes editor or browser UI. The result reports only whether it opened and the bounded presentation; it never returns the Dashboard URL.</source>
-        <target state="new">Open the Aspire Dashboard for a running discovered AppHost controlled by this editor using any explicitly configured browser or notification presentation, or the external browser by default when none is configured. This changes editor or browser UI. The result reports only whether it opened and the bounded presentation; it never returns the Dashboard URL.</target>
+        <target state="translated">Otevře řídicí panel Aspire pro nalezenou spuštěnou komponentu AppHost, kterou řídí tento editor. Použije výslovně nastavený prohlížeč nebo způsob zobrazení oznámení. Pokud není nastavená ani jedna možnost, použije externí prohlížeč. Tím se změní uživatelské rozhraní editoru nebo prohlížeče. Výsledek uvádí jen to, jestli se řídicí panel otevřel, a základní údaje o způsobu zobrazení. Nikdy neobsahuje adresu URL řídicího panelu.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenDashboard.userDescription">
         <source xml:lang="en">Open the Aspire Dashboard for an AppHost controlled by this editor.</source>
-        <target state="new">Open the Aspire Dashboard for an AppHost controlled by this editor.</target>
+        <target state="translated">Otevře řídicí panel Aspire pro komponentu AppHost, kterou řídí tento editor.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.editorAssistanceOpenOutputConfirmationTitle">
         <source xml:lang="en">Open the VS Code Output panel and select the Aspire Extension output channel</source>
-        <target state="new">Open the VS Code Output panel and select the Aspire Extension output channel</target>
+        <target state="translated">Ve VS Code otevřete panel Výstup a vyberte výstupní kanál Aspire Extension</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenOutput.modelDescription">
         <source xml:lang="en">Open the VS Code Output panel and select the Aspire Extension output channel in Visual Studio Code after confirmation, without reading or returning its content.</source>
-        <target state="new">Open the VS Code Output panel and select the Aspire Extension output channel in Visual Studio Code after confirmation, without reading or returning its content.</target>
+        <target state="translated">Po potvrzení otevře ve Visual Studio Code panel Výstup a vybere výstupní kanál Aspire Extension. Obsah kanálu nepřečte ani nevrátí.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenOutput.userDescription">
         <source xml:lang="en">Open the VS Code Output panel and select the Aspire Extension output channel, without returning its content.</source>
-        <target state="new">Open the VS Code Output panel and select the Aspire Extension output channel, without returning its content.</target>
+        <target state="translated">Otevře ve VS Code panel Výstup a vybere výstupní kanál Aspire Extension. Obsah kanálu nevrátí.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchIntegratedBrowserDescription">
         <source xml:lang="en">Open the dashboard in VS Code's integrated browser.</source>
-        <target state="new">Open the dashboard in VS Code's integrated browser.</target>
+        <target state="translated">Otevřít řídicí panel v integrovaném prohlížeči VS Code.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchExternalBrowserDescription">
         <source xml:lang="en">Open the dashboard in the system default browser.</source>
-        <target state="new">Open the dashboard in the system default browser.</target>
+        <target state="translated">Otevřete řídicí panel ve výchozím prohlížeči systému.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.installCliViewAllOptionsDescription">
         <source xml:lang="en">Open the installation guide (includes the install script)</source>
-        <target state="new">Open the installation guide (includes the install script)</target>
+        <target state="translated">Otevřít průvodce instalací (obsahuje instalační skript)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.editorAssistanceOpenDashboardInvocationMessage">
         <source xml:lang="en">Opening Aspire Dashboard for {0}...</source>
-        <target state="new">Opening Aspire Dashboard for {0}...</target>
+        <target state="translated">Otevírá se řídicí panel Aspire pro {0}...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.editorAssistanceOpenOutputInvocationMessage">
         <source xml:lang="en">Opening the VS Code Output panel and selecting the Aspire Extension output channel...</source>
-        <target state="new">Opening the VS Code Output panel and selecting the Aspire Extension output channel...</target>
+        <target state="translated">Ve VS Code se otevírá panel Výstup a vybírá se výstupní kanál Aspire Extension...</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireHotReloadStatus.resourceName.description">
         <source xml:lang="en">Optional exact Aspire resource name to report on. The resource must already exist in an active AppHost. When omitted, the tool reports only when exactly one resource is unambiguously debugged by this editor.</source>
-        <target state="new">Optional exact Aspire resource name to report on. The resource must already exist in an active AppHost. When omitted, the tool reports only when exactly one resource is unambiguously debugged by this editor.</target>
+        <target state="translated">Volitelný přesný název prostředku Aspire, o kterém chcete získat informace. Prostředek už musí existovat v aktivní komponentě AppHost. Pokud název vynecháte, nástroj poskytne informace jen tehdy, když lze jednoznačně určit, že tento editor ladí právě jeden prostředek.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireDebugSessionStatus.resourceName.description">
         <source xml:lang="en">Optional exact Aspire resource name within the selected AppHost. The resource must already exist in the AppHost model.</source>
-        <target state="new">Optional exact Aspire resource name within the selected AppHost. The resource must already exist in the AppHost model.</target>
+        <target state="translated">Volitelný přesný název prostředku Aspire ve vybrané komponentě AppHost. Prostředek už musí existovat v modelu komponenty AppHost.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.launchProfile.description">
         <source xml:lang="en">Optional launch profile name from the AppHost launchSettings.json. Use the profile name exactly as written.</source>
-        <target state="new">Optional launch profile name from the AppHost launchSettings.json. Use the profile name exactly as written.</target>
+        <target state="translated">Volitelný název profilu spuštění ze souboru launchSettings.json komponenty AppHost. Zadejte název profilu přesně tak, jak je uvedený v souboru.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireHotReloadStatus.appHostPath.description">
         <source xml:lang="en">Optional workspace-relative path of an AppHost that Aspire has already discovered in this workspace, for example 'AppHost/AppHost.csproj' or 'apphost.cs'. The value must match one of the discovered AppHosts exactly; arbitrary paths, absolute paths, and files Aspire did not discover are rejected. In a multi-root workspace, always prefix the path with the workspace folder name (for example 'backend/AppHost/AppHost.csproj'). When omitted, the tool looks across every active AppHost controlled by this editor.</source>
-        <target state="new">Optional workspace-relative path of an AppHost that Aspire has already discovered in this workspace, for example 'AppHost/AppHost.csproj' or 'apphost.cs'. The value must match one of the discovered AppHosts exactly; arbitrary paths, absolute paths, and files Aspire did not discover are rejected. In a multi-root workspace, always prefix the path with the workspace folder name (for example 'backend/AppHost/AppHost.csproj'). When omitted, the tool looks across every active AppHost controlled by this editor.</target>
+        <target state="translated">Volitelná cesta ke komponentě AppHost, kterou už Aspire našel v tomto pracovním prostoru. Cesta je relativní k pracovnímu prostoru, například AppHost/AppHost.csproj nebo apphost.cs. Hodnota musí přesně odpovídat jedné z nalezených komponent AppHost. Libovolně zadané cesty, absolutní cesty a soubory, které Aspire nenašel, se odmítnou. V pracovním prostoru s několika kořenovými složkami vždy uveďte na začátku cesty název složky pracovního prostoru (například backend/AppHost/AppHost.csproj). Pokud cestu vynecháte, nástroj prohledá všechny aktivní komponenty AppHost, které řídí tento editor.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostPathLabel">
         <source xml:lang="en">Path</source>
-        <target state="new">Path</target>
+        <target state="translated">Cesta</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.globalAppHostsPollingInterval">
         <source xml:lang="en">Polling interval in milliseconds for fetching running AppHosts and reconciling live status streaming. Minimum: 1000.</source>
-        <target state="new">Polling interval in milliseconds for fetching running AppHosts and reconciling live status streaming. Minimum: 1000.</target>
+        <target state="translated">Interval dotazování v milisekundách pro načítání spuštěných komponent AppHost a synchronizaci s průběžně přenášenými údaji o stavu. Minimum: 1000.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.appHostsPollingInterval">
         <source xml:lang="en">Polling interval in milliseconds for fetching running AppHosts and reconciling live status streaming. Minimum: 1000.</source>
-        <target state="new">Polling interval in milliseconds for fetching running AppHosts and reconciling live status streaming. Minimum: 1000.</target>
+        <target state="translated">Interval dotazování v milisekundách pro načítání spuštěných komponent AppHost a synchronizaci s průběžně přenášenými údaji o stavu. Minimum: 1000.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.modelDescription">
         <source xml:lang="en">Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Start an Aspire AppHost that Aspire has already discovered in the current workspace, using the editor's own debug lifecycle. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. Also requires whether to start it in 'run' mode (no debugger attached) or 'debug' mode (debugger attached). Optional 'isolated' starts the AppHost with randomized ports and isolated user secrets; when omitted, linked git worktrees start isolated automatically so they do not collide with the primary checkout. Explicit true or false overrides that inference. Optional 'launchProfile' selects a profile from the AppHost launchSettings.json by its exact name. Does not create, pick, or guess an AppHost: if the path does not name a discovered AppHost, or names more than one, the call fails and the result lists the AppHosts you can pass. If the AppHost is already starting or already running, no second process is started. A successful new launch includes the verified effective 'isolated' value; idempotent or uncertain results omit it.</source>
-        <target state="new">Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Start an Aspire AppHost that Aspire has already discovered in the current workspace, using the editor's own debug lifecycle. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. Also requires whether to start it in 'run' mode (no debugger attached) or 'debug' mode (debugger attached). Optional 'isolated' starts the AppHost with randomized ports and isolated user secrets; when omitted, linked git worktrees start isolated automatically so they do not collide with the primary checkout. Explicit true or false overrides that inference. Optional 'launchProfile' selects a profile from the AppHost launchSettings.json by its exact name. Does not create, pick, or guess an AppHost: if the path does not name a discovered AppHost, or names more than one, the call fails and the result lists the AppHosts you can pass. If the AppHost is already starting or already running, no second process is started. A successful new launch includes the verified effective 'isolated' value; idempotent or uncertain results omit it.</target>
+        <target state="translated">Když je VS Code aktivní, používejte přednostně tento nástroj místo příkazů pro správu životního cyklu komponenty Aspire AppHost v terminálu. Spustí komponentu Aspire AppHost, kterou už Aspire našel v aktuálním pracovním prostoru. Využije k tomu vlastní životní cyklus ladění editoru. Vyžaduje cestu k jedné z nalezených komponent AppHost relativní k pracovnímu prostoru. Absolutní cesty se odmítnou. Je taky potřeba určit, jestli se má komponenta spustit v režimu run (bez připojeného ladicího programu), nebo debug (s připojeným ladicím programem). Volitelný parametr isolated umožňuje spustit AppHost s náhodně vybranými porty a izolovanými tajnými kódy uživatele. Pokud ho vynecháte, propojené pracovní stromy Gitu se automaticky spustí izolovaně, aby nedocházelo ke konfliktům s hlavní pracovní kopií. Výslovně zadaná hodnota true nebo false má před tímto automatickým určením přednost. Volitelný parametr launchProfile vybere podle přesného názvu profil ze souboru launchSettings.json komponenty AppHost. Nástroj komponentu AppHost nevytváří, nevybírá ani neodhaduje, kterou použít. Pokud cesta neodpovídá žádné nalezené komponentě AppHost nebo odpovídá několika, volání selže a výsledek uvede seznam komponent AppHost, které můžete zadat. Pokud se AppHost už spouští nebo běží, další proces se nespustí. Po úspěšném novém spuštění obsahuje výsledek ověřenou hodnotu parametru isolated, která se skutečně použila. U idempotentních nebo nejistých výsledků se tato hodnota vynechá.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStop.modelDescription">
         <source xml:lang="en">Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Stop a running Aspire AppHost that Aspire has already discovered in the current workspace. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. AppHosts started by this editor stop through the coordinated debug lifecycle. AppHosts started outside the editor stop through 'aspire stop --apphost' for the same discovered path. The extension never kills arbitrary processes. If it cannot determine whether the AppHost is running, the call fails rather than reporting that nothing is running.</source>
-        <target state="new">Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Stop a running Aspire AppHost that Aspire has already discovered in the current workspace. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. AppHosts started by this editor stop through the coordinated debug lifecycle. AppHosts started outside the editor stop through 'aspire stop --apphost' for the same discovered path. The extension never kills arbitrary processes. If it cannot determine whether the AppHost is running, the call fails rather than reporting that nothing is running.</target>
+        <target state="translated">Když je VS Code aktivní, používejte přednostně tento nástroj místo příkazů pro správu životního cyklu komponenty Aspire AppHost v terminálu. Zastaví spuštěnou komponentu Aspire AppHost, kterou už Aspire našel v aktuálním pracovním prostoru. Vyžaduje cestu k jedné z nalezených komponent AppHost relativní k pracovnímu prostoru. Absolutní cesty se odmítnou. Komponenty AppHost spuštěné tímto editorem se zastaví v rámci koordinovaného životního cyklu ladění. Komponenty AppHost spuštěné mimo editor se zastaví příkazem aspire stop --apphost se stejnou nalezenou cestou. Rozšíření nikdy neukončuje procesy svévolně. Pokud se nedá zjistit, jestli AppHost běží, volání selže, aby se nesprávně nehlásilo, že nic neběží.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resolvedRunCommandDisablesDebugger">
         <source xml:lang="en">Project output {0} is not directly runnable; launching the resolved run command for {1} without debugger attach. Breakpoints will not be hit for this resource.</source>
-        <target state="new">Project output {0} is not directly runnable; launching the resolved run command for {1} without debugger attach. Breakpoints will not be hit for this resource.</target>
+        <target state="translated">Výstup projektu {0} nejde spustit přímo. Pro {1} se použije zjištěný příkaz ke spuštění bez připojení ladicího programu. U tohoto prostředku se provádění na zarážkách nezastaví.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostPublishActionLabel">
         <source xml:lang="en">Publish AppHost</source>
-        <target state="new">Publish AppHost</target>
+        <target state="translated">Publikovat AppHost</target>
       </trans-unit>
       <trans-unit id="command.publishAppHost">
         <source xml:lang="en">Publish AppHost</source>
-        <target state="new">Publish AppHost</target>
+        <target state="translated">Publikovat AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostPublishingDescription">
         <source xml:lang="en">Publishing...</source>
-        <target state="new">Publishing...</target>
+        <target state="translated">Publikování...</target>
       </trans-unit>
       <trans-unit id="command.refreshAppHosts">
         <source xml:lang="en">Refresh AppHosts</source>
-        <target state="new">Refresh AppHosts</target>
+        <target state="translated">Aktualizovat seznam komponent AppHost</target>
       </trans-unit>
       <trans-unit id="command.globalRefreshAppHosts">
         <source xml:lang="en">Refresh running AppHosts</source>
-        <target state="new">Refresh running AppHosts</target>
+        <target state="translated">Aktualizovat seznam spuštěných komponent AppHost</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireHotReloadStatus.modelDescription">
         <source xml:lang="en">Report whether C# Dev Kit Hot Reload is enabled in this window and whether it is potentially applicable to one Aspire resource, and what to do instead when it is not. Read-only: it never applies, triggers, or verifies a code edit, and never reports that an edit reached a running process. Optionally takes an exact Aspire resource name and the workspace-relative path of a discovered AppHost. When the name is omitted, the tool answers only if exactly one resource is unambiguously debugged by this editor, and otherwise reports that the target is unavailable instead of guessing. When the AppHost path is omitted, every active AppHost controlled by this editor is considered, so pass it to disambiguate a resource name that several editor-controlled AppHosts use. An explicitly selected AppHost controlled by an external process fails closed without reading its resources. Resources this editor does not debug are never Hot Reload applicable. The result contains the enabled state, whether Hot Reload is potentially applicable, who controls the AppHost, bounded evidence identifiers, and an ordered fallback that restarts the affected resource first and rebuilds and restarts the AppHost only when restarting the resource is not enough. It never returns setting values, file paths, URLs, environment variables, process identifiers, logs, debug configurations, or arbitrary resource data.</source>
-        <target state="new">Report whether C# Dev Kit Hot Reload is enabled in this window and whether it is potentially applicable to one Aspire resource, and what to do instead when it is not. Read-only: it never applies, triggers, or verifies a code edit, and never reports that an edit reached a running process. Optionally takes an exact Aspire resource name and the workspace-relative path of a discovered AppHost. When the name is omitted, the tool answers only if exactly one resource is unambiguously debugged by this editor, and otherwise reports that the target is unavailable instead of guessing. When the AppHost path is omitted, every active AppHost controlled by this editor is considered, so pass it to disambiguate a resource name that several editor-controlled AppHosts use. An explicitly selected AppHost controlled by an external process fails closed without reading its resources. Resources this editor does not debug are never Hot Reload applicable. The result contains the enabled state, whether Hot Reload is potentially applicable, who controls the AppHost, bounded evidence identifiers, and an ordered fallback that restarts the affected resource first and rebuilds and restarts the AppHost only when restarting the resource is not enough. It never returns setting values, file paths, URLs, environment variables, process identifiers, logs, debug configurations, or arbitrary resource data.</target>
+        <target state="translated">Zjistí, jestli je v tomto okně zapnutá funkce Opětovné načítání za provozu v C# Dev Kit a jestli by se dala použít pro jeden prostředek Aspire. Pokud ne, navrhne další postup. Nástroj slouží jen ke čtení. Nikdy nepoužije, nespustí ani neověří úpravu kódu a nikdy nehlásí, že se úprava promítla do běžícího procesu. Volitelně můžete zadat přesný název prostředku Aspire a cestu k nalezené komponentě AppHost relativní k pracovnímu prostoru. Pokud název vynecháte, nástroj odpoví jen tehdy, když lze jednoznačně určit, že tento editor ladí právě jeden prostředek. Jinak oznámí, že cíl není dostupný, a nebude ho odhadovat. Pokud cestu ke komponentě AppHost vynecháte, nástroj vezme v úvahu všechny aktivní komponenty AppHost, které řídí tento editor. Cestu proto zadejte, pokud několik těchto komponent používá stejný název prostředku. Pokud výslovně vyberete komponentu AppHost řízenou externím procesem, volání se z bezpečnostních důvodů ukončí s chybou a prostředky komponenty se nenačtou. U prostředků, které tento editor neladí, se opětovné načítání za provozu nedá nikdy použít. Výsledek uvádí, jestli je opětovné načítání za provozu zapnuté, jestli by se dalo použít a co řídí komponentu AppHost. Obsahuje i omezenou sadu identifikátorů podkladů a náhradní postup. Nejdřív se restartuje dotčený prostředek. Jen pokud to nestačí, komponenta AppHost se znovu sestaví a restartuje. Nástroj nikdy nevrací hodnoty nastavení, cesty k souborům, adresy URL, proměnné prostředí, identifikátory procesů, protokoly, konfigurace ladění ani jiná data prostředků.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireHotReloadStatus.userDescription">
         <source xml:lang="en">Report whether Hot Reload is enabled and could apply to an Aspire resource, and what to restart when it cannot.</source>
-        <target state="new">Report whether Hot Reload is enabled and could apply to an Aspire resource, and what to restart when it cannot.</target>
+        <target state="translated">Zjistí, jestli je opětovné načítání za provozu zapnuté a jestli by se dalo použít pro prostředek Aspire. Pokud ne, uvede, co restartovat.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceSourceOutsideWorkspace">
         <source xml:lang="en">Resource source is outside the current workspace: {0}. Add its folder to the workspace to reveal it in Explorer.</source>
-        <target state="new">Resource source is outside the current workspace: {0}. Add its folder to the workspace to reveal it in Explorer.</target>
+        <target state="translated">Zdrojový kód prostředku je mimo aktuální pracovní prostor: {0}. Pokud ho chcete zobrazit v Průzkumníku, přidejte jeho složku do pracovního prostoru.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourcesGroupLabel">
         <source xml:lang="en">Resources</source>
-        <target state="new">Resources</target>
+        <target state="translated">Prostředky</target>
       </trans-unit>
       <trans-unit id="command.restartResource">
         <source xml:lang="en">Restart</source>
-        <target state="new">Restart</target>
+        <target state="translated">Restartovat</target>
       </trans-unit>
       <trans-unit id="command.restore">
         <source xml:lang="en">Restore packages</source>
-        <target state="new">Restore packages</target>
+        <target state="translated">Obnovit balíčky</target>
       </trans-unit>
       <trans-unit id="command.codeLensRevealAppHost">
         <source xml:lang="en">Reveal AppHost in Aspire panel</source>
-        <target state="new">Reveal AppHost in Aspire panel</target>
+        <target state="translated">Zobrazit AppHost na panelu Aspire</target>
       </trans-unit>
       <trans-unit id="command.codeLensRevealResource">
         <source xml:lang="en">Reveal resource in Aspire panel</source>
-        <target state="new">Reveal resource in Aspire panel</target>
+        <target state="translated">Zobrazit prostředek na panelu Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostRunActionLabel">
         <source xml:lang="en">Run AppHost</source>
-        <target state="new">Run AppHost</target>
+        <target state="translated">Spustit AppHost</target>
       </trans-unit>
       <trans-unit id="command.runAppHost">
         <source xml:lang="en">Run AppHost</source>
-        <target state="new">Run AppHost</target>
+        <target state="translated">Spustit AppHost</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.runApp.description">
         <source xml:lang="en">Run or debug your AppHost and let Aspire start every resource in the right order.
@@ -1280,645 +1280,645 @@
 [Run AppHost](command:aspire-vscode.runAppHostCommand)
 
 [Debug AppHost](command:aspire-vscode.debugAppHostCommand)</source>
-        <target state="new">Run or debug your AppHost and let Aspire start every resource in the right order.
+        <target state="translated">Spusťte AppHost s laděním nebo bez něj a nechte Aspire spustit všechny prostředky ve správném pořadí.
 
-[Run AppHost](command:aspire-vscode.runAppHostCommand)
+[Spustit AppHost](command:aspire-vscode.runAppHostCommand)
 
-[Debug AppHost](command:aspire-vscode.debugAppHostCommand)</target>
+[Ladit AppHost](command:aspire-vscode.debugAppHostCommand)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostRunPipelineStepActionLabel">
         <source xml:lang="en">Run pipeline step</source>
-        <target state="new">Run pipeline step</target>
+        <target state="translated">Spustit krok kanálu</target>
       </trans-unit>
       <trans-unit id="command.runPipelineStepAppHost">
         <source xml:lang="en">Run pipeline step</source>
-        <target state="new">Run pipeline step</target>
+        <target state="translated">Spustit krok kanálu</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandArgumentsTitle">
         <source xml:lang="en">Run {0}</source>
-        <target state="new">Run {0}</target>
+        <target state="translated">Spustit {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.runProject">
         <source xml:lang="en">Run {0}</source>
-        <target state="new">Run {0}</target>
+        <target state="translated">Spustit {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandRunning">
         <source xml:lang="en">Running '{0}' on '{1}'...</source>
-        <target state="new">Running '{0}' on '{1}'...</target>
+        <target state="translated">Běží {0} v: {1}...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.runningAppHostsGroupLabel">
         <source xml:lang="en">Running AppHosts</source>
-        <target state="new">Running AppHosts</target>
+        <target state="translated">Spuštěné komponenty AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.runningAspireRestoreProgress">
         <source xml:lang="en">Running aspire restore ({0}/{1} projects) ...</source>
-        <target state="new">Running aspire restore ({0}/{1} projects) ...</target>
+        <target state="translated">Spouští se příkaz aspire restore (projekty: {0}/{1})...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.runningAspireRestore">
         <source xml:lang="en">Running aspire restore on {0} ...</source>
-        <target state="new">Running aspire restore on {0} ...</target>
+        <target state="translated">Pro {0} se spouští příkaz aspire restore...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostRunningPipelineStepDescription">
         <source xml:lang="en">Running pipeline step...</source>
-        <target state="new">Running pipeline step...</target>
+        <target state="translated">Spouští se krok kanálu...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustLabel">
         <source xml:lang="en">Rust</source>
-        <target state="new">Rust</target>
+        <target state="translated">Rust</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustDebuggerExtensionNotInstalled">
         <source xml:lang="en">Rust AppHosts require native debugger support. Set up {0} in the Extensions view, then start the AppHost again.</source>
-        <target state="new">Rust AppHosts require native debugger support. Set up {0} in the Extensions view, then start the AppHost again.</target>
+        <target state="translated">Komponenty AppHost v Rustu vyžadují podporu nativního ladicího programu. V zobrazení Rozšíření nastavte {0} a potom znovu spusťte AppHost.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustDisplayName">
         <source xml:lang="en">Rust: {0}</source>
-        <target state="new">Rust: {0}</target>
+        <target state="translated">Rust: {0}</target>
       </trans-unit>
       <trans-unit id="views.appHosts.loading">
         <source xml:lang="en">Searching for AppHosts...</source>
-        <target state="new">Searching for AppHosts...</target>
+        <target state="translated">Vyhledávají se komponenty AppHost...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.openCliInstallInstructions">
         <source xml:lang="en">See CLI installation instructions</source>
-        <target state="new">See CLI installation instructions</target>
+        <target state="translated">Zobrazit pokyny k instalaci rozhraní příkazového řádku</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.dashboard.title">
         <source xml:lang="en">See the whole system</source>
-        <target state="new">See the whole system</target>
+        <target state="translated">Prohlédněte si celý systém</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectCommandPlaceholder">
         <source xml:lang="en">Select a command to execute</source>
-        <target state="new">Select a command to execute</target>
+        <target state="translated">Vyberte příkaz, který chcete provést</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectDashboardPlaceholder">
         <source xml:lang="en">Select a dashboard to open</source>
-        <target state="new">Select a dashboard to open</target>
+        <target state="translated">Vyberte řídicí panel, který chcete otevřít</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectPipelineStep">
         <source xml:lang="en">Select a pipeline step to execute</source>
-        <target state="new">Select a pipeline step to execute</target>
+        <target state="translated">Vyberte krok kanálu, který chcete provést</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectDirectoryTitle">
         <source xml:lang="en">Select directory</source>
-        <target state="new">Select directory</target>
+        <target state="translated">Vybrat adresář</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectFileTitle">
         <source xml:lang="en">Select file</source>
-        <target state="new">Select file</target>
+        <target state="translated">Vybrat soubor</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.installCliPlaceholder">
         <source xml:lang="en">Select how to install the Aspire CLI</source>
-        <target state="new">Select how to install the Aspire CLI</target>
+        <target state="translated">Vyberte způsob instalace nástroje Aspire CLI</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectDefaultLaunchApphost">
         <source xml:lang="en">Select the default AppHost to launch when starting an Aspire debug session</source>
-        <target state="new">Select the default AppHost to launch when starting an Aspire debug session</target>
+        <target state="translated">Vyberte výchozí komponentu AppHost, která se má spustit na začátku relace ladění Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectWorkspaceFolderForAspireCommand">
         <source xml:lang="en">Select the workspace folder for the Aspire command</source>
-        <target state="new">Select the workspace folder for the Aspire command</target>
+        <target state="translated">Vyberte složku pracovního prostoru pro příkaz Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectDashboardLaunchBehavior">
         <source xml:lang="en">Select what should happen with the Aspire Dashboard when this launch configuration starts</source>
-        <target state="new">Select what should happen with the Aspire Dashboard when this launch configuration starts</target>
+        <target state="translated">Vyberte, co se má stát s řídicím panelem Aspire při spuštění této konfigurace</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.debuggerSetupAction">
         <source xml:lang="en">Set Up</source>
-        <target state="new">Set Up</target>
+        <target state="translated">Nastavit</target>
       </trans-unit>
       <trans-unit id="command.createWithAspire">
         <source xml:lang="en">Set up Aspire</source>
-        <target state="new">Set up Aspire</target>
+        <target state="translated">Nastavit Aspire</target>
       </trans-unit>
       <trans-unit id="command.installDebuggerExtension">
         <source xml:lang="en">Set up debugger support</source>
-        <target state="new">Set up debugger support</target>
+        <target state="translated">Nastavit podporu ladicího programu</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDebuggerSetupRequired">
         <source xml:lang="en">Set up {0} debugging support before debugging this AppHost. You can run it without debugging instead.</source>
-        <target state="new">Set up {0} debugging support before debugging this AppHost. You can run it without debugging instead.</target>
+        <target state="translated">Než začnete ladit tuto komponentu AppHost, nastavte podporu ladění pro {0}. Můžete ji také spustit bez ladění.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.debuggerSetupNotification">
         <source xml:lang="en">Set up {0} debugging support to debug resources in this app.</source>
-        <target state="new">Set up {0} debugging support to debug resources in this app.</target>
+        <target state="translated">Pokud chcete ladit prostředky v této aplikaci, nastavte podporu ladění pro {0}.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableCodeLens">
         <source xml:lang="en">Show CodeLens actions (state, restart, stop, logs) inline above resource declarations in AppHost files.</source>
-        <target state="new">Show CodeLens actions (state, restart, stop, logs) inline above resource declarations in AppHost files.</target>
+        <target state="translated">Zobrazit akce CodeLens (stav, restartování, zastavení, protokoly) přímo nad deklaracemi prostředků v souborech AppHost.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchNotificationLabel">
         <source xml:lang="en">Show a notification</source>
-        <target state="new">Show a notification</target>
+        <target state="translated">Zobrazit oznámení</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchNotificationDescription">
         <source xml:lang="en">Show a notification with a link to open the dashboard.</source>
-        <target state="new">Show a notification with a link to open the dashboard.</target>
+        <target state="translated">Zobrazit oznámení s odkazem na řídicí panel.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.notification">
         <source xml:lang="en">Show a notification with a link to open the dashboard.</source>
-        <target state="new">Show a notification with a link to open the dashboard.</target>
+        <target state="translated">Zobrazit oznámení s odkazem na řídicí panel.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireDashboardAutoLaunch.notification">
         <source xml:lang="en">Show a notification with a link to open the dashboard.</source>
-        <target state="new">Show a notification with a link to open the dashboard.</target>
+        <target state="translated">Zobrazit oznámení s odkazem na řídicí panel.</target>
       </trans-unit>
       <trans-unit id="command.switchToGlobalView">
         <source xml:lang="en">Show all running AppHosts</source>
-        <target state="new">Show all running AppHosts</target>
+        <target state="translated">Zobrazit všechny spuštěné komponenty AppHost</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableGutterDecorations">
         <source xml:lang="en">Show colored status dots in the editor gutter next to resource declarations in AppHost files.</source>
-        <target state="new">Show colored status dots in the editor gutter next to resource declarations in AppHost files.</target>
+        <target state="translated">V souborech AppHost zobrazovat na okraji editoru vedle deklarací prostředků barevné tečky označující stav.</target>
       </trans-unit>
       <trans-unit id="command.switchToWorkspaceView">
         <source xml:lang="en">Show workspace AppHosts</source>
-        <target state="new">Show workspace AppHosts</target>
+        <target state="translated">Zobrazit komponenty AppHost v pracovním prostoru</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.tooltipSource">
         <source xml:lang="en">Source:</source>
-        <target state="new">Source:</target>
+        <target state="translated">Zdroj:</target>
       </trans-unit>
       <trans-unit id="command.startResource">
         <source xml:lang="en">Start</source>
-        <target state="new">Start</target>
+        <target state="translated">Spustit</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.displayName">
         <source xml:lang="en">Start Aspire AppHost</source>
-        <target state="new">Start Aspire AppHost</target>
+        <target state="translated">Spustit Aspire AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStartConfirmationTitle">
         <source xml:lang="en">Start Aspire AppHost</source>
-        <target state="new">Start Aspire AppHost</target>
+        <target state="translated">Spustit Aspire AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.createNewAspireAppDescription">
         <source xml:lang="en">Start a greenfield application in a new directory using an Aspire template.</source>
-        <target state="new">Start a greenfield application in a new directory using an Aspire template.</target>
+        <target state="translated">Vytvořte v novém adresáři zcela novou aplikaci ze šablony Aspire.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.userDescription">
         <source xml:lang="en">Start an Aspire AppHost from this workspace in run or debug mode.</source>
-        <target state="new">Start an Aspire AppHost from this workspace in run or debug mode.</target>
+        <target state="translated">Spustí komponentu Aspire AppHost z tohoto pracovního prostoru v režimu run nebo debug.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStartConfirmationMessageWithLaunchProfile">
         <source xml:lang="en">Start the Aspire AppHost {0} in {1} mode using launch profile {2}?</source>
-        <target state="new">Start the Aspire AppHost {0} in {1} mode using launch profile {2}?</target>
+        <target state="translated">Spustit komponentu Aspire AppHost {0} v režimu {1} s profilem spuštění {2}?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStartConfirmationMessageIsolatedWithLaunchProfile">
         <source xml:lang="en">Start the Aspire AppHost {0} in {1} mode with isolation using launch profile {2}?</source>
-        <target state="new">Start the Aspire AppHost {0} in {1} mode with isolation using launch profile {2}?</target>
+        <target state="translated">Spustit komponentu Aspire AppHost {0} v režimu {1} s izolací a profilem spuštění {2}?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStartConfirmationMessageIsolated">
         <source xml:lang="en">Start the Aspire AppHost {0} in {1} mode with isolation?</source>
-        <target state="new">Start the Aspire AppHost {0} in {1} mode with isolation?</target>
+        <target state="translated">Spustit komponentu Aspire AppHost {0} v režimu {1} s izolací?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStartConfirmationMessage">
         <source xml:lang="en">Start the Aspire AppHost {0} in {1} mode?</source>
-        <target state="new">Start the Aspire AppHost {0} in {1} mode?</target>
+        <target state="translated">Spustit komponentu Aspire AppHost {0} v režimu {1}?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStartInvocationMessage">
         <source xml:lang="en">Starting Aspire AppHost {0}...</source>
-        <target state="new">Starting Aspire AppHost {0}...</target>
+        <target state="translated">Spouští se Aspire AppHost {0}...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostStartingDescription">
         <source xml:lang="en">Starting...</source>
-        <target state="new">Starting...</target>
+        <target state="translated">Spouštění...</target>
       </trans-unit>
       <trans-unit id="command.stopResource">
         <source xml:lang="en">Stop</source>
-        <target state="new">Stop</target>
+        <target state="translated">Zastavit</target>
       </trans-unit>
       <trans-unit id="command.stopAppHost">
         <source xml:lang="en">Stop</source>
-        <target state="new">Stop</target>
+        <target state="translated">Zastavit</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStop.displayName">
         <source xml:lang="en">Stop Aspire AppHost</source>
-        <target state="new">Stop Aspire AppHost</target>
+        <target state="translated">Zastavit Aspire AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStopConfirmationTitle">
         <source xml:lang="en">Stop Aspire AppHost</source>
-        <target state="new">Stop Aspire AppHost</target>
+        <target state="translated">Zastavit Aspire AppHost</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStop.userDescription">
         <source xml:lang="en">Stop a running Aspire AppHost from this workspace.</source>
-        <target state="new">Stop a running Aspire AppHost from this workspace.</target>
+        <target state="translated">Zastaví spuštěnou komponentu Aspire AppHost z tohoto pracovního prostoru.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStopConfirmationMessage">
         <source xml:lang="en">Stop the Aspire AppHost {0}?</source>
-        <target state="new">Stop the Aspire AppHost {0}?</target>
+        <target state="translated">Zastavit komponentu Aspire AppHost {0}?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStopInvocationMessage">
         <source xml:lang="en">Stopping Aspire AppHost {0}...</source>
-        <target state="new">Stopping Aspire AppHost {0}...</target>
+        <target state="translated">Zastavuje se Aspire AppHost {0}...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.testRunSessionManagerNotInitialized">
         <source xml:lang="en">Test run session manager has not been initialized with DCP server connection information.</source>
-        <target state="new">Test run session manager has not been initialized with DCP server connection information.</target>
+        <target state="translated">Při inicializaci správce relací testovacích běhů se nepoužily údaje pro připojení k serveru DCP.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostSessionTerminated">
         <source xml:lang="en">The AppHost process has terminated. To view console output, select the AppHost session from the debug console dropdown.</source>
-        <target state="new">The AppHost process has terminated. To view console output, select the AppHost session from the debug console dropdown.</target>
+        <target state="translated">Proces komponenty AppHost se ukončil. Pokud chcete zobrazit výstup konzoly, vyberte v rozevírací nabídce konzoly ladění relaci AppHost.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLaunchTargetChanged">
         <source xml:lang="en">The Aspire AppHost that was selected changed before it could be started. Try again.</source>
-        <target state="new">The Aspire AppHost that was selected changed before it could be started. Try again.</target>
+        <target state="translated">Vybraná komponenta Aspire AppHost se před spuštěním změnila. Zkuste to znovu.</target>
       </trans-unit>
       <trans-unit id="extension.debug.command">
         <source xml:lang="en">The Aspire CLI command to execute (run, deploy, publish, or do)</source>
-        <target state="new">The Aspire CLI command to execute (run, deploy, publish, or do)</target>
+        <target state="translated">Příkaz nástroje Aspire CLI, který se má provést (run, deploy, publish nebo do)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandCliNotInstalled">
         <source xml:lang="en">The Aspire CLI could not be started: {0}</source>
-        <target state="new">The Aspire CLI could not be started: {0}</target>
+        <target state="translated">Nástroj Aspire CLI se nepovedlo spustit: {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardUrlUnsupported">
         <source xml:lang="en">The Aspire Dashboard URL must use http or https.</source>
-        <target state="new">The Aspire Dashboard URL must use http or https.</target>
+        <target state="translated">Adresa URL řídicího panelu Aspire musí používat protokol http nebo https.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchBehaviorChanged">
         <source xml:lang="en">The Aspire Dashboard does not open automatically. Open it from the Aspire panel anytime, or configure a launch behavior.</source>
-        <target state="new">The Aspire Dashboard does not open automatically. Open it from the Aspire panel anytime, or configure a launch behavior.</target>
+        <target state="translated">Řídicí panel Aspire se neotevírá automaticky. Můžete ho kdykoli otevřít z panelu Aspire nebo nastavit, co se má stát při spuštění.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustLaunchConfigurationMissingExecutable">
         <source xml:lang="en">The Aspire app host did not report which executable the Rust app in {0} produces, so there is nothing to debug.</source>
-        <target state="new">The Aspire app host did not report which executable the Rust app in {0} produces, so there is nothing to debug.</target>
+        <target state="translated">Hostitel aplikace Aspire neuvedl, jaký spustitelný soubor vytváří aplikace v Rustu v umístění {0}, takže není co ladit.</target>
       </trans-unit>
       <trans-unit id="views.appHosts.genericErrorWelcome">
         <source xml:lang="en">The Aspire panel couldn't load AppHost data right now. See Aspire Extension output for details.
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
-        <target state="new">The Aspire panel couldn't load AppHost data right now. See Aspire Extension output for details.
+        <target state="translated">Panel Aspire teď nemohl načíst data AppHost. Podrobnosti najdete ve výstupu rozšíření Aspire.
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</target>
       </trans-unit>
       <trans-unit id="views.appHosts.errorWelcome">
         <source xml:lang="en">The Aspire panel workspace view requires Aspire CLI 13.2.0 or newer and an AppHost that references Aspire.Hosting 13.2.0 or newer. Install or update the Aspire CLI and update your AppHost package to get started.
 [Update Aspire CLI](command:aspire-vscode.updateSelf)
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
-        <target state="new">The Aspire panel workspace view requires Aspire CLI 13.2.0 or newer and an AppHost that references Aspire.Hosting 13.2.0 or newer. Install or update the Aspire CLI and update your AppHost package to get started.
+        <target state="translated">Zobrazení pracovního prostoru panelu Aspire vyžaduje rozhraní příkazového řádku Aspire 13.2.0 nebo novější a AppHost, který odkazuje na Aspire. Hosting 13.2.0 nebo novější. Začněte instalací nebo aktualizací rozhraní příkazového řádku Aspire a aktualizací balíčku AppHost.
 [Update Aspire CLI](command:aspire-vscode.updateSelf)
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.missingBlazorClientProject">
         <source xml:lang="en">The Blazor client project '{0}' does not exist. Restore or rebuild the AppHost, then start debugging again.</source>
-        <target state="new">The Blazor client project '{0}' does not exist. Restore or rebuild the AppHost, then start debugging again.</target>
+        <target state="translated">Klientský projekt Blazor {0} neexistuje. Obnovte nebo znovu sestavte komponentu AppHost a pak znovu spusťte ladění.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.denoAppHostRunCommandMissing">
         <source xml:lang="en">The Deno AppHost command does not contain the required 'run' subcommand.</source>
-        <target state="new">The Deno AppHost command does not contain the required 'run' subcommand.</target>
+        <target state="translated">V příkazu pro Deno AppHost chybí povinný dílčí příkaz run.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.denoAppHostInspectorNotReady">
         <source xml:lang="en">The Deno AppHost inspector at {0} did not become ready within {1} seconds, so the debugger could not attach: {2}</source>
-        <target state="new">The Deno AppHost inspector at {0} did not become ready within {1} seconds, so the debugger could not attach: {2}</target>
+        <target state="translated">Inspektor Deno AppHost v {0} se nepřipravil během {1} sekund, takže ladicí program nemohl připojit: {2}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.goAppHostCommandNotRecognized">
         <source xml:lang="en">The Go AppHost launch command was not recognized and cannot be debugged.</source>
-        <target state="new">The Go AppHost launch command was not recognized and cannot be debugged.</target>
+        <target state="translated">Příkaz ke spuštění Go AppHost se nepovedlo rozpoznat, takže ho nejde ladit.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.javaAppHostCommandNotRecognized">
         <source xml:lang="en">The Java AppHost launch command was not recognized and cannot be debugged.</source>
-        <target state="new">The Java AppHost launch command was not recognized and cannot be debugged.</target>
+        <target state="translated">Příkaz ke spuštění Java AppHost se nepovedlo rozpoznat, takže ho nejde ladit.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandOutputOpenFailed">
         <source xml:lang="en">The command completed, but its output could not be opened: {0}</source>
-        <target state="new">The command completed, but its output could not be opened: {0}</target>
+        <target state="translated">Příkaz byl dokončen, ale jeho výstup nelze otevřít: {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.configuredCliPathRejected">
         <source xml:lang="en">The configured Aspire CLI path could not be used, so a different Aspire CLI is running instead: {0}. Check that aspire.aspireCliExecutablePath points to the aspire executable itself and that it runs.</source>
-        <target state="new">The configured Aspire CLI path could not be used, so a different Aspire CLI is running instead: {0}. Check that aspire.aspireCliExecutablePath points to the aspire executable itself and that it runs.</target>
+        <target state="translated">Nastavenou cestu k nástroji Aspire CLI nešlo použít, takže se místo něj spustil jiný nástroj Aspire CLI: {0}. Zkontrolujte, jestli nastavení aspire.aspireCliExecutablePath odkazuje přímo na spustitelný soubor aspire a jestli se dá tento soubor spustit.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.azureFunctionsUnsupportedTaskShell">
         <source xml:lang="en">The configured VS Code task shell is not supported for Azure Functions launch arguments. Configure terminal.integrated.automationProfile to use PowerShell, Command Prompt, bash, zsh, fish, or WSL.</source>
-        <target state="new">The configured VS Code task shell is not supported for Azure Functions launch arguments. Configure terminal.integrated.automationProfile to use PowerShell, Command Prompt, bash, zsh, fish, or WSL.</target>
+        <target state="translated">Nastavené prostředí pro úlohy ve VS Code nepodporuje spouštěcí argumenty Azure Functions. V nastavení terminal.integrated.automationProfile vyberte PowerShell, příkazový řádek, bash, zsh, fish nebo WSL.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustWindowsGnuDebuggerUnsupported">
         <source xml:lang="en">The cppvsdbg debugger cannot debug Rust target {0} because GNU Windows targets use DWARF symbols. Install CodeLLDB or build an MSVC Rust target such as x86_64-pc-windows-msvc.</source>
-        <target state="new">The cppvsdbg debugger cannot debug Rust target {0} because GNU Windows targets use DWARF symbols. Install CodeLLDB or build an MSVC Rust target such as x86_64-pc-windows-msvc.</target>
+        <target state="translated">Ladicí program cppvsdbg nemůže ladit cíl Rustu {0}, protože cíle GNU pro Windows používají symboly DWARF. Nainstalujte CodeLLDB nebo sestavte cíl Rustu pro MSVC, například x86_64-pc-windows-msvc.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchNoneDescription">
         <source xml:lang="en">The dashboard URL is still printed in the terminal and available from the Aspire panel.</source>
-        <target state="new">The dashboard URL is still printed in the terminal and available from the Aspire panel.</target>
+        <target state="translated">Adresa URL řídicího panelu se dál vypisuje v terminálu a je dostupná na panelu Aspire.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dotNetRunFileBasedExecutableProfileFallback">
         <source xml:lang="en">The default launch profile '{0}' is an Executable profile, so dotnet run-api does not return the file-based app {1}; launching it with dotnet run without debugger attach. Breakpoints will not be hit for this resource.</source>
-        <target state="new">The default launch profile '{0}' is an Executable profile, so dotnet run-api does not return the file-based app {1}; launching it with dotnet run without debugger attach. Breakpoints will not be hit for this resource.</target>
+        <target state="translated">Výchozí profil spuštění {0} je typu Executable, takže příkaz dotnet run-api nevrátí aplikaci {1} založenou na souboru. Aplikace se spustí příkazem dotnet run bez připojení ladicího programu. U tohoto prostředku se provádění na zarážkách nezastaví.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.prebuiltProjectOutputMissing">
         <source xml:lang="en">The expected prebuilt output {1} for project {0} does not exist. Aspire will not rebuild the project because building is suppressed.</source>
-        <target state="new">The expected prebuilt output {1} for project {0} does not exist. Aspire will not rebuild the project because building is suppressed.</target>
+        <target state="translated">Očekávaný předem sestavený výstup {1} projektu {0} neexistuje. Aspire projekt znovu nesestaví, protože sestavování je zakázané.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.debuggerInstalledRestartAppHost">
         <source xml:lang="en">The extensions required for {0} debugging are installed. Restart the AppHost to enable debugging.</source>
-        <target state="new">The extensions required for {0} debugging are installed. Restart the AppHost to enable debugging.</target>
+        <target state="translated">Rozšíření potřebná k ladění pro {0} jsou nainstalovaná. Ladění povolíte restartováním komponenty AppHost.</target>
       </trans-unit>
       <trans-unit id="extension.debug.launchProfile">
         <source xml:lang="en">The launch profile to use when running the Aspire AppHost.</source>
-        <target state="new">The launch profile to use when running the Aspire AppHost.</target>
+        <target state="translated">Profil spuštění, který se má použít při spuštění komponenty Aspire AppHost.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.aspireCliExecutablePath">
         <source xml:lang="en">The path to the Aspire CLI executable. Use '${workspaceFolder}' for the operation's workspace folder or '${workspaceFolder:name}' for a named folder. If not set, the extension will attempt to use 'aspire' from the system PATH.</source>
-        <target state="new">The path to the Aspire CLI executable. Use '${workspaceFolder}' for the operation's workspace folder or '${workspaceFolder:name}' for a named folder. If not set, the extension will attempt to use 'aspire' from the system PATH.</target>
+        <target state="translated">Cesta ke spustitelnému souboru CLI Aspire Pro složku pracovního prostoru operace použijte ${workspaceFolder} nebo ${workspaceFolder:name} pro pojmenovanou složku. Pokud není nastaveno, rozšíření se pokusí použít aspire ze systémové CESTY.</target>
       </trans-unit>
       <trans-unit id="extension.debug.step">
         <source xml:lang="en">The pipeline step name to execute when command is 'do'</source>
-        <target state="new">The pipeline step name to execute when command is 'do'</target>
+        <target state="translated">Název kroku kanálu, který se má provést, pokud je příkaz do</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleIsolationModeNotSupported">
         <source xml:lang="en">The selected Aspire CLI does not support the requested isolation mode.</source>
-        <target state="new">The selected Aspire CLI does not support the requested isolation mode.</target>
+        <target state="translated">Vybraný nástroj Aspire CLI nepodporuje požadovaný režim izolace.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleLaunchProfileNotSupported">
         <source xml:lang="en">The selected Aspire CLI does not support the requested launch profile.</source>
-        <target state="new">The selected Aspire CLI does not support the requested launch profile.</target>
+        <target state="translated">Vybraný nástroj Aspire CLI nepodporuje požadovaný profil spuštění.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleIsolationCapabilityCouldNotBeVerified">
         <source xml:lang="en">The selected Aspire CLI isolation capability could not be verified.</source>
-        <target state="new">The selected Aspire CLI isolation capability could not be verified.</target>
+        <target state="translated">Nepovedlo se ověřit, jestli vybraný nástroj Aspire CLI podporuje izolaci.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleLaunchProfileCapabilityCouldNotBeVerified">
         <source xml:lang="en">The selected Aspire CLI launch profile capability could not be verified.</source>
-        <target state="new">The selected Aspire CLI launch profile capability could not be verified.</target>
+        <target state="translated">Nepovedlo se ověřit, jestli vybraný nástroj Aspire CLI podporuje profily spuštění.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachDebuggerResourceNotFound">
         <source xml:lang="en">The selected resource is no longer available. Refresh the Aspire pane and try again.</source>
-        <target state="new">The selected resource is no longer available. Refresh the Aspire pane and try again.</target>
+        <target state="translated">Vybraný prostředek už není k dispozici. Aktualizujte podokno Aspire a zkuste to znovu.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleLaunchAlreadyClaimed">
         <source xml:lang="en">This Aspire AppHost is already starting or running. The new debug session was cancelled so only one AppHost runs.</source>
-        <target state="new">This Aspire AppHost is already starting or running. The new debug session was cancelled so only one AppHost runs.</target>
+        <target state="translated">Tato komponenta Aspire AppHost se už spouští nebo běží. Nová relace ladění se zrušila, aby běžela jen jedna komponenta AppHost.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandDynamicInputsUnsupported">
         <source xml:lang="en">This command has dynamic inputs that the Aspire extension cannot prompt for yet. Run it from the Aspire Dashboard or Aspire CLI instead.</source>
-        <target state="new">This command has dynamic inputs that the Aspire extension cannot prompt for yet. Run it from the Aspire Dashboard or Aspire CLI instead.</target>
+        <target state="translated">Tento příkaz má dynamické vstupy, které si rozšíření Aspire zatím neumí vyžádat. Spusťte ho z řídicího panelu Aspire nebo nástrojem Aspire CLI.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandSecretWarning">
         <source xml:lang="en">This command has secret arguments. Values are masked while you enter them, but they are passed to the Aspire CLI as command-line arguments and may briefly be visible to other processes on this machine.</source>
-        <target state="new">This command has secret arguments. Values are masked while you enter them, but they are passed to the Aspire CLI as command-line arguments and may briefly be visible to other processes on this machine.</target>
+        <target state="translated">Tento příkaz má tajné argumenty. Při zadávání jsou hodnoty skryté, ale do nástroje Aspire CLI se předávají jako argumenty příkazového řádku. Ostatní procesy v tomto počítači je tak můžou krátce vidět.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.editorAssistanceOpenOutputConfirmationMessage">
         <source xml:lang="en">This opens the VS Code Output panel and selects the Aspire Extension output channel.</source>
-        <target state="new">This opens the VS Code Output panel and selects the Aspire Extension output channel.</target>
+        <target state="translated">Ve VS Code se otevře panel Výstup a vybere se výstupní kanál Aspire Extension.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachDebuggerUnavailable">
         <source xml:lang="en">This resource cannot be attached to a debugger.</source>
-        <target state="new">This resource cannot be attached to a debugger.</target>
+        <target state="translated">K tomuto prostředku se nedá připojit ladicí program.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.globalAppHostsPollingInterval.deprecated">
         <source xml:lang="en">This setting has been renamed to aspire.appHostsPollingInterval.</source>
-        <target state="new">This setting has been renamed to aspire.appHostsPollingInterval.</target>
+        <target state="translated">Toto nastavení se přejmenovalo na aspire.appHostsPollingInterval.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.azureFunctionsHostStartupTimedOut">
         <source xml:lang="en">Timed out after {0} seconds waiting for the Azure Functions host to start on port {1}.</source>
-        <target state="new">Timed out after {0} seconds waiting for the Azure Functions host to start on port {1}.</target>
+        <target state="translated">Po {0} sekundách čekání na spuštění hostitele Azure Functions na portu {1} vypršel časový limit.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.azureFunctionsWorkerStartupTimedOut">
         <source xml:lang="en">Timed out after {0} seconds waiting for the Azure Functions worker process to start.</source>
-        <target state="new">Timed out after {0} seconds waiting for the Azure Functions worker process to start.</target>
+        <target state="translated">Při čekání na spuštění pracovního procesu Azure Functions vypršel časový limit {0} s.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.debugSessionStartTimedOut">
         <source xml:lang="en">Timed out after {1} seconds waiting for debug session '{0}' to start.</source>
-        <target state="new">Timed out after {1} seconds waiting for debug session '{0}' to start.</target>
+        <target state="translated">Vypršel časový limit {1} s pro čekání na spuštění relace ladění {0}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.debugSessionStopTimedOut">
         <source xml:lang="en">Timed out after {1} seconds waiting for debug session '{0}' to stop.</source>
-        <target state="new">Timed out after {1} seconds waiting for debug session '{0}' to stop.</target>
+        <target state="translated">Vypršel časový limit {1} s pro čekání na ukončení relace ladění {0}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.denoAppHostCleanupTimedOut">
         <source xml:lang="en">Timed out while confirming Deno AppHost process cleanup.</source>
-        <target state="new">Timed out while confirming Deno AppHost process cleanup.</target>
+        <target state="translated">Při ověřování dokončení úklidu procesů Deno AppHost vypršel časový limit.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.denoAppHostProcessIdentificationTimedOut">
         <source xml:lang="en">Timed out while identifying Deno AppHost processes.</source>
-        <target state="new">Timed out while identifying Deno AppHost processes.</target>
+        <target state="translated">Při identifikaci procesů Deno AppHost vypršel časový limit.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.appHostDiscoveryTimeoutMs">
         <source xml:lang="en">Timeout in milliseconds for Aspire CLI commands that discover AppHost projects. Streaming discovery resets this timeout when output is received and has a maximum runtime of five minutes. Minimum: 1000.</source>
-        <target state="new">Timeout in milliseconds for Aspire CLI commands that discover AppHost projects. Streaming discovery resets this timeout when output is received and has a maximum runtime of five minutes. Minimum: 1000.</target>
+        <target state="translated">Časový limit v milisekundách pro příkazy nástroje Aspire CLI, které vyhledávají projekty AppHost. Při průběžném vyhledávání se časový limit po přijetí výstupu začne počítat znovu. Vyhledávání trvá nejvýš pět minut. Minimum: 1000.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachDebuggerWorkspaceNotTrusted">
         <source xml:lang="en">Trust this workspace before attaching a debugger to an Aspire resource.</source>
-        <target state="new">Trust this workspace before attaching a debugger to an Aspire resource.</target>
+        <target state="translated">Než k prostředku Aspire připojíte ladicí program, označte tento pracovní prostor jako důvěryhodný.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.unableToAddFolderToWorkspace">
         <source xml:lang="en">Unable to add folder to workspace: {0}</source>
-        <target state="new">Unable to add folder to workspace: {0}</target>
+        <target state="translated">Složku se nepovedlo přidat do pracovního prostoru: {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceUnresolvedParameters">
         <source xml:lang="en">Unresolved parameters</source>
-        <target state="new">Unresolved parameters</target>
+        <target state="translated">Nevyřešené parametry</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.updateAspireCliAction">
         <source xml:lang="en">Update Aspire CLI</source>
-        <target state="new">Update Aspire CLI</target>
+        <target state="translated">Aktualizovat Aspire CLI</target>
       </trans-unit>
       <trans-unit id="command.updateSelf">
         <source xml:lang="en">Update Aspire CLI</source>
-        <target state="new">Update Aspire CLI</target>
+        <target state="translated">Aktualizovat Aspire CLI</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandLoadingDynamicInputs">
         <source xml:lang="en">Updating command inputs...</source>
-        <target state="new">Updating command inputs...</target>
+        <target state="translated">Aktualizují se vstupy příkazu...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandCustomChoice">
         <source xml:lang="en">Use "{0}"</source>
-        <target state="new">Use "{0}"</target>
+        <target state="translated">Použít {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codeLensJavaAppHostUseAspireTooltip">
         <source xml:lang="en">Use Aspire Run or Debug instead. The Java extension runs this file directly, so the AppHost starts with no Aspire session: none of its resources are launched, and the dashboard never appears.</source>
-        <target state="new">Use Aspire Run or Debug instead. The Java extension runs this file directly, so the AppHost starts with no Aspire session: none of its resources are launched, and the dashboard never appears.</target>
+        <target state="translated">Místo toho použijte v Aspire příkaz Spustit nebo Ladit. Rozšíření pro Javu spustí tento soubor přímo, takže se AppHost spustí bez relace Aspire. Žádný z jeho prostředků se nespustí a řídicí panel se nezobrazí.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codeLensSpringBootDashboardBypassesAspireTooltip">
         <source xml:lang="en">Use Aspire Run or Debug instead. The Spring Boot Dashboard starts the app on its own, so it receives none of the service discovery, connection string, or OpenTelemetry settings Aspire injects.</source>
-        <target state="new">Use Aspire Run or Debug instead. The Spring Boot Dashboard starts the app on its own, so it receives none of the service discovery, connection string, or OpenTelemetry settings Aspire injects.</target>
+        <target state="translated">Místo toho použijte v Aspire příkaz Spustit nebo Ladit. Řídicí panel Spring Boot spouští aplikaci samostatně, takže aplikace nedostane žádná nastavení pro zjišťování služeb, připojovací řetězce ani OpenTelemetry, která Aspire předává.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codeLensJavaAppHostAlreadyRunningTooltip">
         <source xml:lang="en">Use Aspire controls instead. The Java extension starts another java process outside the running Aspire session.</source>
-        <target state="new">Use Aspire controls instead. The Java extension starts another java process outside the running Aspire session.</target>
+        <target state="translated">Místo toho použijte ovládací prvky Aspire. Rozšíření pro Javu spustí další proces java mimo probíhající relaci Aspire.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireDashboardAutoLaunch.launch">
         <source xml:lang="en">Use the configured dashboard browser behavior, falling back to VS Code's integrated browser for compatibility.</source>
-        <target state="new">Use the configured dashboard browser behavior, falling back to VS Code's integrated browser for compatibility.</target>
+        <target state="translated">Použít nastavené chování prohlížeče řídicího panelu. Kvůli kompatibilitě se jako náhradní možnost použije integrovaný prohlížeč VS Code.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.openExternalBrowser">
         <source xml:lang="en">Use the system default browser (cannot auto-close).</source>
-        <target state="new">Use the system default browser (cannot auto-close).</target>
+        <target state="translated">Použít výchozí systémový prohlížeč (nedá se automaticky zavřít).</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.startDebuggingDeclined">
         <source xml:lang="en">VS Code did not start the Aspire {0} session for {1}.</source>
-        <target state="new">VS Code did not start the Aspire {0} session for {1}.</target>
+        <target state="translated">VS Code nespustil relaci Aspire {0} pro {1}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachDebuggerDeclined">
         <source xml:lang="en">VS Code did not start the debugger attach session for {0}.</source>
-        <target state="new">VS Code did not start the debugger attach session for {0}.</target>
+        <target state="translated">VS Code nespustil relaci pro připojení ladicího programu k {0}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.parameterValueMissing">
         <source xml:lang="en">Value missing</source>
-        <target state="new">Value missing</target>
+        <target state="translated">Chybí hodnota</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandMaxLength">
         <source xml:lang="en">Value must be {0} characters or fewer.</source>
-        <target state="new">Value must be {0} characters or fewer.</target>
+        <target state="translated">Hodnota může mít nejvýš {0} znaků.</target>
       </trans-unit>
       <trans-unit id="command.verifyCliInstalled">
         <source xml:lang="en">Verify Aspire CLI installation</source>
-        <target state="new">Verify Aspire CLI installation</target>
+        <target state="translated">Ověřit instalaci nástroje Aspire CLI</target>
       </trans-unit>
       <trans-unit id="command.codeLensViewAppHostLogs">
         <source xml:lang="en">View Aspire AppHost logs</source>
-        <target state="new">View Aspire AppHost logs</target>
+        <target state="translated">Zobrazit protokoly komponenty Aspire AppHost</target>
       </trans-unit>
       <trans-unit id="command.codeLensViewLogs">
         <source xml:lang="en">View Aspire resource logs</source>
-        <target state="new">View Aspire resource logs</target>
+        <target state="translated">Zobrazit protokoly prostředku Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.installCliViewAllOptions">
         <source xml:lang="en">View all installation options</source>
-        <target state="new">View all installation options</target>
+        <target state="translated">Zobrazit všechny možnosti instalace</target>
       </trans-unit>
       <trans-unit id="command.viewResourceLogs">
         <source xml:lang="en">View logs</source>
-        <target state="new">View logs</target>
+        <target state="translated">Zobrazit protokoly</target>
       </trans-unit>
       <trans-unit id="command.viewAppHostSource">
         <source xml:lang="en">View source</source>
-        <target state="new">View source</target>
+        <target state="translated">Zobrazit zdroj</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.isolated.description">
         <source xml:lang="en">When true, start with randomized ports and isolated user secrets. When false, do not isolate. When omitted, linked git worktrees start isolated automatically.</source>
-        <target state="new">When true, start with randomized ports and isolated user secrets. When false, do not isolate. When omitted, linked git worktrees start isolated automatically.</target>
+        <target state="translated">Při hodnotě true se AppHost spustí s náhodně vybranými porty a izolovanými tajnými kódy uživatele. Při hodnotě false se izolace nepoužije. Pokud hodnotu vynecháte, propojené pracovní stromy Gitu se automaticky spustí izolovaně.</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.registerMcpServerInWorkspace">
         <source xml:lang="en">Whether to register the Aspire MCP server when a workspace is open. Enabled by default; set this to false to opt out.</source>
-        <target state="new">Whether to register the Aspire MCP server when a workspace is open. Enabled by default; set this to false to opt out.</target>
+        <target state="translated">Určuje, jestli se má při otevřeném pracovním prostoru zaregistrovat server MCP pro Aspire. Ve výchozím nastavení je tato možnost zapnutá. Pokud ji chcete vypnout, nastavte hodnotu false.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleDisableLaunchProfileNotSupported">
         <source xml:lang="en">Without the C# extension, disableLaunchProfile has no effect: the Aspire CLI still applies the default AppHost launch profile. Install or enable the C# extension to disable launch profiles.</source>
-        <target state="new">Without the C# extension, disableLaunchProfile has no effect: the Aspire CLI still applies the default AppHost launch profile. Install or enable the C# extension to disable launch profiles.</target>
+        <target state="translated">Bez rozšíření pro C# nemá nastavení disableLaunchProfile žádný vliv. Aspire CLI dál používá výchozí profil spuštění komponenty AppHost. Pokud chcete zakázat profily spuštění, nainstalujte nebo povolte rozšíření pro C#.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.workspaceAppHostLabel">
         <source xml:lang="en">Workspace AppHost</source>
-        <target state="new">Workspace AppHost</target>
+        <target state="translated">Komponenta AppHost v pracovním prostoru</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.workspaceAppHostsGroupLabel">
         <source xml:lang="en">Workspace AppHosts</source>
-        <target state="new">Workspace AppHosts</target>
+        <target state="translated">Komponenty AppHost v pracovním prostoru</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireCliDescribeNotSupported">
         <source xml:lang="en">Workspace resources require Aspire CLI {0} or newer. Update the Aspire CLI and refresh the Aspire panel.</source>
-        <target state="new">Workspace resources require Aspire CLI {0} or newer. Update the Aspire CLI and refresh the Aspire panel.</target>
+        <target state="translated">Prostředky pracovního prostoru vyžadují Aspire CLI verze {0} nebo novější. Aktualizujte nástroj Aspire CLI a potom aktualizujte obsah panelu Aspire.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.workspaceViewSelectedSingleAppHost">
         <source xml:lang="en">Workspace view selected because aspire ls found one buildable AppHost.</source>
-        <target state="new">Workspace view selected because aspire ls found one buildable AppHost.</target>
+        <target state="translated">Vybralo se zobrazení pracovního prostoru, protože příkaz aspire ls našel jednu komponentu AppHost, kterou lze sestavit.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.workspaceViewSelectedSingleAppHostWithLanguage">
         <source xml:lang="en">Workspace view selected because aspire ls found one buildable {0} AppHost.</source>
-        <target state="new">Workspace view selected because aspire ls found one buildable {0} AppHost.</target>
+        <target state="translated">Vybralo se zobrazení pracovního prostoru, protože příkaz aspire ls našel jednu komponentu AppHost typu {0}, kterou lze sestavit.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.workspaceViewSelectedMultipleAppHosts">
         <source xml:lang="en">Workspace view selected because aspire ls found {0} buildable AppHosts.</source>
-        <target state="new">Workspace view selected because aspire ls found {0} buildable AppHosts.</target>
+        <target state="translated">Vybralo se zobrazení pracovního prostoru. Počet komponent AppHost, které příkaz aspire ls našel a které lze sestavit: {0}.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHost.appHostPath.description">
         <source xml:lang="en">Workspace-relative path of an AppHost that Aspire has already discovered in this workspace, for example 'AppHost/AppHost.csproj' or 'apphost.cs'. The value must match one of the discovered AppHosts exactly; arbitrary paths, absolute paths, and files Aspire did not discover are rejected. In a multi-root workspace, always prefix the path with the workspace folder name (for example 'backend/AppHost/AppHost.csproj').</source>
-        <target state="new">Workspace-relative path of an AppHost that Aspire has already discovered in this workspace, for example 'AppHost/AppHost.csproj' or 'apphost.cs'. The value must match one of the discovered AppHosts exactly; arbitrary paths, absolute paths, and files Aspire did not discover are rejected. In a multi-root workspace, always prefix the path with the workspace folder name (for example 'backend/AppHost/AppHost.csproj').</target>
+        <target state="translated">Cesta ke komponentě AppHost, kterou už Aspire našel v tomto pracovním prostoru. Cesta je relativní k pracovnímu prostoru, například AppHost/AppHost.csproj nebo apphost.cs. Hodnota musí přesně odpovídat jedné z nalezených komponent AppHost. Libovolně zadané cesty, absolutní cesty a soubory, které Aspire nenašel, se odmítnou. V pracovním prostoru s několika kořenovými složkami vždy uveďte na začátku cesty název složky pracovního prostoru (například backend/AppHost/AppHost.csproj).</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.appHostPath.description">
         <source xml:lang="en">Workspace-relative path of an AppHost that Aspire has already discovered. Absolute paths and paths Aspire did not discover are rejected. In a multi-root workspace, prefix the path with the workspace folder name.</source>
-        <target state="new">Workspace-relative path of an AppHost that Aspire has already discovered. Absolute paths and paths Aspire did not discover are rejected. In a multi-root workspace, prefix the path with the workspace folder name.</target>
+        <target state="translated">Cesta ke komponentě AppHost, kterou už Aspire našel, relativní k pracovnímu prostoru. Absolutní cesty a cesty, které Aspire nenašel, se odmítnou. V pracovním prostoru s několika kořenovými složkami uveďte na začátku cesty název složky pracovního prostoru.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.yesLabel">
         <source xml:lang="en">Yes</source>
-        <target state="new">Yes</target>
+        <target state="translated">Ano</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.welcome.title">
         <source xml:lang="en">Your whole app, one F5 away</source>
-        <target state="new">Your whole app, one F5 away</target>
+        <target state="translated">Spusťte celou aplikaci stisknutím klávesy F5</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireCommandOutputTruncated">
         <source xml:lang="en">[Aspire command output truncated to {0} characters. Showing the beginning and end of the output.]</source>
-        <target state="new">[Aspire command output truncated to {0} characters. Showing the beginning and end of the output.]</target>
+        <target state="translated">[Výstup příkazu Aspire se zkrátil na {0} znaků. Zobrazuje se začátek a konec výstupu.]</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustBuildStderrTruncated">
         <source xml:lang="en">[cargo stderr truncated to the last {0} characters.]</source>
-        <target state="new">[cargo stderr truncated to the last {0} characters.]</target>
+        <target state="translated">[Chybový výstup stderr nástroje cargo se zkrátil na posledních {0} znaků.]</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustBuildOutputRedacted">
         <source xml:lang="en">[redacted]</source>
-        <target state="new">[redacted]</target>
+        <target state="translated">[skryto]</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleInvalidLaunchProfile">
         <source xml:lang="en">an invalid launch profile</source>
-        <target state="new">an invalid launch profile</target>
+        <target state="translated">neplatný profil spuštění</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleUnresolvedPath">
         <source xml:lang="en">an unresolved path</source>
-        <target state="new">an unresolved path</target>
+        <target state="translated">cesta, kterou se nepovedlo přeložit</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostPathMustBeNonEmptyAbsolute">
         <source xml:lang="en">appHostPath must be a non-empty absolute path</source>
-        <target state="new">appHostPath must be a non-empty absolute path</target>
+        <target state="translated">Hodnota appHostPath musí být neprázdná absolutní cesta</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireRestoreFailed">
         <source xml:lang="en">aspire restore failed for {0}: {1}</source>
-        <target state="new">aspire restore failed for {0}: {1}</target>
+        <target state="translated">Příkaz aspire restore se pro {0} nepovedl: {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustBuildFailedWithError">
         <source xml:lang="en">cargo build failed in {0} with error: {1}.</source>
-        <target state="new">cargo build failed in {0} with error: {1}.</target>
+        <target state="translated">Příkaz cargo build v adresáři {0} selhal s chybou: {1}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustBuildFailedWithExitCode">
         <source xml:lang="en">cargo build failed in {0} with exit code {1}.</source>
-        <target state="new">cargo build failed in {0} with exit code {1}.</target>
+        <target state="translated">Příkaz cargo build v adresáři {0} selhal s ukončovacím kódem {1}.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustBuildProducedNoExecutable">
         <source xml:lang="en">cargo build in {0} completed but did not produce a runnable binary. Ensure the crate defines a binary target.</source>
-        <target state="new">cargo build in {0} completed but did not produce a runnable binary. Ensure the crate defines a binary target.</target>
+        <target state="translated">Příkaz cargo build se v adresáři {0} dokončil, ale nevytvořil spustitelný binární soubor. Zkontrolujte, jestli balíček crate definuje binární cíl.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustBuildProducedMultipleExecutables">
         <source xml:lang="en">cargo build in {0} could not determine which target to debug. Available targets: {1}. Call WithCargoBinTarget to specify one.</source>
-        <target state="new">cargo build in {0} could not determine which target to debug. Available targets: {1}. Call WithCargoBinTarget to specify one.</target>
+        <target state="translated">Sestavení nákladu v {0} nemohlo určit, který cíl se má ladit. Dostupné cíle: {1}. Určete ho voláním metody WithCargoBinTarget.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.invalidMsBuildRunCommandResponse">
         <source xml:lang="en">dotnet msbuild returned an invalid run-command response.</source>
-        <target state="new">dotnet msbuild returned an invalid run-command response.</target>
+        <target state="translated">Příkaz dotnet msbuild vrátil neplatnou odpověď na požadavek run-command.</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireCliCommandTimedOut">
         <source xml:lang="en">timed out after {0}ms</source>
-        <target state="new">timed out after {0}ms</target>
+        <target state="translated">vypršel časový limit {0} ms</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleUnspecifiedMode">
         <source xml:lang="en">unspecified</source>
-        <target state="new">unspecified</target>
+        <target state="translated">nezadáno</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.debugSessionsFailedToStop">
         <source xml:lang="en">{0} debug sessions failed to stop: {1}</source>
-        <target state="new">{0} debug sessions failed to stop: {1}</target>
+        <target state="translated">{0} – počet relací ladění, které se nepovedlo zastavit. Podrobnosti: {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireCliCommandFailed">
         <source xml:lang="en">{0} exited with code {1}{2}</source>
-        <target state="new">{0} exited with code {1}{2}</target>
+        <target state="translated">{0} – ukončovací kód: {1}{2}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostCandidateDescription">
         <source xml:lang="en">{0} · {1}</source>
-        <target state="new">{0} · {1}</target>
+        <target state="translated">{0} · {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandArgumentInputTitle">
         <source xml:lang="en">{0}: {1}</source>
-        <target state="new">{0}: {1}</target>
+        <target state="translated">{0}: {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codeLensJavaAppHostUseAspire">
         <source xml:lang="en">⚠️ Do not click the Java Run or Debug actions; they bypass Aspire</source>
-        <target state="new">⚠️ Do not click the Java Run or Debug actions; they bypass Aspire</target>
+        <target state="translated">⚠️ Neklikejte na akce Spustit ani Ladit pro Javu. Tyto akce obcházejí Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codeLensJavaAppHostAlreadyRunning">
         <source xml:lang="en">⚠️ Do not click the Java Run or Debug actions; this AppHost is already running in Aspire</source>
-        <target state="new">⚠️ Do not click the Java Run or Debug actions; this AppHost is already running in Aspire</target>
+        <target state="translated">⚠️ Neklikejte na akce Spustit ani Ladit pro Javu. Tato komponenta AppHost už běží v Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codeLensSpringBootDashboardBypassesAspire">
         <source xml:lang="en">⚠️ Do not start this app from the Spring Boot Dashboard; it bypasses Aspire</source>
-        <target state="new">⚠️ Do not start this app from the Spring Boot Dashboard; it bypasses Aspire</target>
+        <target state="translated">⚠️ Nespouštějte tuto aplikaci z řídicího panelu Spring Boot. Aplikace by se spustila mimo Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codeLensSetUpDebugger">
         <source xml:lang="en">⚠️ Set up {0} debugger</source>
-        <target state="new">⚠️ Set up {0} debugger</target>
+        <target state="translated">⚠️ Nastavit pro {0} ladicí program</target>
       </trans-unit>
     </body>
   </file>
