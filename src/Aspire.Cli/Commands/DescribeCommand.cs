@@ -597,7 +597,7 @@ internal sealed class DescribeCommand : BaseCommand
         table.AddBoldColumn(DescribeCommandStrings.HeaderURLs);
         if (showBlockers)
         {
-            table.AddBoldColumn("Blocked by");
+            table.AddBoldColumn(DescribeCommandStrings.HeaderBlockedBy);
         }
 
         foreach (var (snapshot, displayName, blockers) in orderedItems)
