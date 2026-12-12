@@ -76,7 +76,6 @@ public class AppHostAuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
         var resource = Assert.Single(response.Resources);
         Assert.Equal("api", resource.Name);
         Assert.Equal(["catalog"], resource.Slices);
-        Assert.Equal(SliceBuildType.Initial, resource.BuildType);
         Assert.Equal(1, server.Target.GetSlicesCallCount);
     }
 
@@ -337,8 +336,7 @@ public class AppHostAuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
                     new SliceResourceInfo
                     {
                         Name = "api",
-                        Slices = ["catalog"],
-                        BuildType = SliceBuildType.Initial
+                        Slices = ["catalog"]
                     }
                 ]
             });

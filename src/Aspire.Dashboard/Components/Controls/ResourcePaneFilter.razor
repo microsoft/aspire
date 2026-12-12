@@ -41,7 +41,7 @@
             var isExpanded = IsExpanded(group, options);
             var allState = selectedCount == optionCount ? true : selectedCount == 0 ? false : (bool?)null;
 
-            <section class="resource-filter-group" @key="@((group.Id, _resetVersion))">
+            <section class="resource-filter-group" @key="group.Id">
                 <button type="button"
                         class="resource-filter-group-header"
                         aria-expanded="@(isExpanded ? "true" : "false")"
@@ -71,7 +71,7 @@
                         @foreach (var (key, isChecked) in options)
                         {
                             var label = group.GetText?.Invoke(key) ?? (string.IsNullOrEmpty(key) ? ResourcesLoc[nameof(Aspire.Dashboard.Resources.Resources.ResourceFilterOptionEmpty)] : key);
-                            <div class="filter-option" @key="@(("value", key))">
+                            <div class="filter-option" @key="@($"{group.Id}:{key}")">
                                 <FluentCheckbox Label="@label"
                                                 Class="aspire-checkbox"
                                                 data-tooltip="@label"
@@ -83,7 +83,7 @@
                         @foreach (var option in trailingOptions)
                         {
                             var isVisible = option.IsVisible();
-                            <div class="filter-option" @key="@(("option", option.Key))">
+                            <div class="filter-option" @key="@($"{group.Id}:trailing:{option.Key}")">
                                 <FluentCheckbox Label="@option.Label"
                                                 Class="aspire-checkbox"
                                                 data-tooltip="@option.Label"
@@ -103,7 +103,7 @@
             var hiddenResourceCount = GetHiddenResourceCount();
             var canShowHidden = ShowHiddenResources || hiddenResourceCount > 0;
         }
-        <div class="filter-option resource-filter-show-hidden" @key="_resetVersion">
+        <div class="filter-option resource-filter-show-hidden">
             <FluentCheckbox Label="@ControlsStringsLoc[nameof(ControlsStrings.ShowHiddenResources)]"
                             Class="aspire-checkbox resource-filter-show-hidden-checkbox"
                             Disabled="@(!canShowHidden)"

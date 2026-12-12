@@ -52,50 +52,15 @@
     background-color: var(--resource-hidden-background);
 }
 
-::deep tr.resource-row-out-of-slice {
-    opacity: 0.65;
-}
-
-::deep .resource-row-slice-status {
-    margin-inline-start: var(--aspire-space-2);
-    color: var(--colorNeutralForeground3);
-    font-size: var(--aspire-font-size-sm);
-}
-
 ::deep .resources-summary-layout {
     --resource-hidden-background: color-mix(in srgb, var(--colorNeutralBackground3) 50%, var(--aspire-page-background));
     display: grid;
-    grid-template-rows: auto 1fr auto;
+    grid-template-rows: 1fr auto;
     height: 100%;
     width: 100%;
     grid-template-areas:
-        "banner"
         "main"
         "foot";
-}
-
-::deep .resource-slice-banner {
-    grid-area: banner;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--aspire-space-1) var(--aspire-space-2);
-    padding: var(--aspire-space-2) var(--layout-right-padding) var(--aspire-space-1) var(--layout-left-padding);
-    color: var(--colorNeutralForeground2);
-    font-size: var(--aspire-font-size-sm);
-}
-
-::deep .resource-slice-label {
-    color: var(--colorNeutralForeground3);
-}
-
-::deep .resource-slice-name {
-    color: var(--colorNeutralForeground1);
-    font-weight: var(--aspire-font-weight-semibold);
-}
-
-::deep .resource-slice-description {
-    flex-basis: 100%;
 }
 
 ::deep .resource-tabs {

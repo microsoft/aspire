@@ -941,15 +941,6 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("ResourceGraphNoEndpoints", resourceCulture);
             }
         }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Slice: {0}.
-        /// </summary>
-        public static string ResourceGraphSliceLabel {
-            get {
-                return ResourceManager.GetString("ResourceGraphSliceLabel", resourceCulture);
-            }
-        }
         
         /// <summary>
         ///   Looks up a localized string similar to Health checks.

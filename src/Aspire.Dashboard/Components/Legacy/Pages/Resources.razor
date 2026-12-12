@@ -62,7 +62,6 @@
                     <ResourceFilters ResourceStates="@PageViewModel.ResourceStatesToVisibility"
                                      ResourceTypes="@PageViewModel.ResourceTypesToVisibility"
                                      ResourceHealthStates="@PageViewModel.ResourceHealthStatusesToVisibility"
-                                     Slices="@(!PageViewModel.ResourceSlicesToVisibility.IsEmpty ? PageViewModel.ResourceSlicesToVisibility : null)"
                                      OnAllFilterVisibilityCheckedChangedAsync="@OnAllFilterVisibilityCheckedChangedAsync"
                                      OnResourceFilterVisibilityChangedAsync="@OnResourceFilterVisibilityChangedAsync" />
                 </div>
@@ -77,7 +76,6 @@
                     <ResourceFilters ResourceStates="@PageViewModel.ResourceStatesToVisibility"
                                      ResourceTypes="@PageViewModel.ResourceTypesToVisibility"
                                      ResourceHealthStates="@PageViewModel.ResourceHealthStatusesToVisibility"
-                                     Slices="@(!PageViewModel.ResourceSlicesToVisibility.IsEmpty ? PageViewModel.ResourceSlicesToVisibility : null)"
                                      OnAllFilterVisibilityCheckedChangedAsync="@OnAllFilterVisibilityCheckedChangedAsync"
                                      OnResourceFilterVisibilityChangedAsync="@OnResourceFilterVisibilityChangedAsync" />
                 </FluentPopover>
@@ -91,17 +89,6 @@
                                 OnResize="@(r => _manager.SetWidthFraction(r.Orientation == Orientation.Horizontal ? r.Panel1Fraction : 1))">
                 <Summary>
                     <div class="resources-summary-layout">
-                        @if (DashboardClient.Slices is { SelectedSliceDisplayName: { } selectedSliceName } slices)
-                        {
-                            <div class="resource-slice-banner">
-                                <span class="resource-slice-label">@Loc[nameof(Dashboard.Resources.Resources.ResourceSlicesSelected)]</span>
-                                <span class="resource-slice-name">@selectedSliceName</span>
-                                @if (slices.SelectedSliceDescription is { Length: > 0 } description)
-                                {
-                                    <span class="resource-slice-description">@description</span>
-                                }
-                            </div>
-                        }
                         <div class="@(!_hideResourceGraph ? "resource-tabs" : string.Empty)">
                             @*
                                 Tab content isn't nested inside FluentTab elements. The tab control is just used to display the tabs.
@@ -183,10 +170,6 @@
                                                         }
                                                     </span>
                                                     <ResourceNameDisplay Resource="context.Resource" FilterText="@PageViewModel.TextFilter" FormatName="GetResourceName" ShowHiddenIndicator="true" />
-                                                    @if (SliceInformationViewModel.IsExcludedFromSelection(context.Resource))
-                                                    {
-                                                        <span class="resource-row-slice-status">@Loc[nameof(Dashboard.Resources.Resources.ResourceSlicesNotInSelected)]</span>
-                                                    }
                                                 </span>
                                             </AspireTemplateColumn>
                                             <AspireTemplateColumn ColumnId="@StateColumn" ColumnManager="@_manager" Title="@Loc[nameof(Dashboard.Resources.Resources.ResourcesStateColumnHeader)]" Sortable="true" SortBy="@_stateSort" Tooltip="true" TooltipText="@(c => ResourceStateViewModel.GetResourceStateTooltip(c.Resource, ColumnsLoc, _resourceByName.Values))">

@@ -413,7 +413,6 @@ internal sealed class SliceResourceInfo
     public string? InheritedFrom { get; init; }
     public bool ExplicitStart { get; init; }
     public SliceExclusionReason ExclusionReason { get; init; }
-    public SliceBuildType BuildType { get; init; }
 }
 
 /// <summary>
@@ -424,19 +423,6 @@ internal enum SliceExclusionReason
     None,
     NotInSelectedSlice,
     ExemptFromSelection
-}
-
-/// <summary>
-/// Describes how a coordinated project build participates in initial startup.
-/// </summary>
-internal enum SliceBuildType
-{
-    NotCoordinated,
-    Pending,
-    Initial,
-    InitialPersistent,
-    InitialShared,
-    Deferred
 }
 
 /// <summary>

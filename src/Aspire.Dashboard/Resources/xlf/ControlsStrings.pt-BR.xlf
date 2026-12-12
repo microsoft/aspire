@@ -187,11 +187,6 @@
         <target state="translated">captura de {0} pausada</target>
         <note>{0} is the type of captured data.</note>
       </trans-unit>
-      <trans-unit id="ResourceGraphSliceLabel">
-        <source>Slice: {0}</source>
-        <target state="new">Slice: {0}</target>
-        <note>{0} is the slice display name.</note>
-      </trans-unit>
       <trans-unit id="ResourcesContainerGraphAccessibleLabel">
         <source>Graph. For an accessible view please navigate to the Resources tab</source>
         <target state="translated">Graph. Para obter uma exibição acessível, navegue até a guia Recursos</target>

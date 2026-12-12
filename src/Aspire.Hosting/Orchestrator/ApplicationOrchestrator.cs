@@ -36,7 +36,6 @@ internal sealed class ApplicationOrchestrator
     private readonly DistributedApplicationExecutionContext _executionContext;
     private readonly ParameterProcessor _parameterProcessor;
     private readonly CancellationTokenSource _shutdownCancellation = new();
-    private readonly TaskCompletionSource _resourcesPrepared = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly object _resourceCleanupLock = new();
     private Task<bool>? _resourceCleanupTask;
     private CancellationTokenSource? _resourceCleanupCancellation;
@@ -311,16 +310,7 @@ internal sealed class ApplicationOrchestrator
 
     private async Task OnResourcesPrepared(OnResourcesPreparedContext context)
     {
-        try
-        {
-            await PublishResourcesInitialStateAsync(context.CancellationToken).ConfigureAwait(false);
-            _resourcesPrepared.TrySetResult();
-        }
-        catch (Exception ex)
-        {
-            FailResourcePreparation(ex);
-            throw;
-        }
+        await PublishResourcesInitialStateAsync(context.CancellationToken).ConfigureAwait(false);
     }
 
     private async Task OnConnectionStringAvailable(OnConnectionStringAvailableContext context)
@@ -714,31 +704,20 @@ internal sealed class ApplicationOrchestrator
 
     public async Task RunApplicationAsync(CancellationToken cancellationToken = default)
     {
-        try
-        {
-            await _dcpExecutor.RunApplicationAsync(cancellationToken).ConfigureAwait(false);
+        await _dcpExecutor.RunApplicationAsync(cancellationToken).ConfigureAwait(false);
 
-            var afterResourcesCreatedEvent = new AfterResourcesCreatedEvent(_serviceProvider, _model);
-            await _eventing.PublishAsync(afterResourcesCreatedEvent, cancellationToken).ConfigureAwait(false);
+        var afterResourcesCreatedEvent = new AfterResourcesCreatedEvent(_serviceProvider, _model);
+        await _eventing.PublishAsync(afterResourcesCreatedEvent, cancellationToken).ConfigureAwait(false);
 
-            foreach (var lifecycleHook in _lifecycleHooks)
-            {
-                await lifecycleHook.AfterResourcesCreatedAsync(_model, cancellationToken).ConfigureAwait(false);
-            }
-        }
-        catch (Exception ex)
+        foreach (var lifecycleHook in _lifecycleHooks)
         {
-            FailResourcePreparation(ex);
-            throw;
+            await lifecycleHook.AfterResourcesCreatedAsync(_model, cancellationToken).ConfigureAwait(false);
         }
     }
-
-    internal void FailResourcePreparation(Exception exception) => _resourcesPrepared.TrySetException(exception);
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         _shutdownCancellation.Cancel();
-        _resourcesPrepared.TrySetCanceled(_shutdownCancellation.Token);
 
         await _dcpExecutor.StopAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -843,19 +822,7 @@ internal sealed class ApplicationOrchestrator
     public async Task StartResourceAsync(string resourceName, CancellationToken cancellationToken)
     {
         var resourceReference = _dcpExecutor.GetResource(resourceName);
-        await StartResourceAsync(resourceReference, cancellationToken).ConfigureAwait(false);
-    }
 
-    internal async Task StartResourceAsync(IResource resource, CancellationToken cancellationToken)
-    {
-        // Build consumers can request a deferred resource before DCP has created its resource references.
-        await _resourcesPrepared.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
-        var resourceReference = _dcpExecutor.GetResource(resource);
-        await StartResourceAsync(resourceReference, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task StartResourceAsync(IResourceReference resourceReference, CancellationToken cancellationToken)
-    {
         // Figure out if the resource is waiting or not using PublishUpdateAsync, and if it is then set the
         // state to "Starting" to force waiting to complete.
         var isWaiting = false;

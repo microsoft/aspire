@@ -115,7 +115,7 @@ internal static class SliceMembership
             }
         }
 
-        return new SliceSelection(selectedSlice, selectedTag, names, members, memberships);
+        return new SliceSelection(selectedSlice, selectedTag, members, memberships);
     }
 
     internal static EffectiveSliceMembership GetMembership(IResource resource)
@@ -176,6 +176,5 @@ internal sealed record EffectiveSliceMembership(IReadOnlySet<SliceHandle> Slices
 internal sealed record SliceSelection(
     string? Name,
     string? Tag,
-    IReadOnlySet<string> DefinedNames,
     IReadOnlySet<IResource> Members,
     IReadOnlyDictionary<IResource, EffectiveSliceMembership> Memberships);

@@ -28,19 +28,6 @@ public class AtsJavaCodeGeneratorTests
     }
 
     [Fact]
-    public void GeneratedCode_IncludesSliceHandleApi()
-    {
-        var source = JoinGeneratedFiles(_generator.GenerateDistributedApplication(CreateContextFromBothAssemblies()));
-
-        Assert.Contains("Aspire.Hosting/addSlice", source);
-        Assert.Contains("Aspire.Hosting/withSlices", source);
-        Assert.Contains("withSlices(SliceHandle[] slices)", source);
-        Assert.Contains("Aspire.Hosting.ApplicationModel/SliceHandle.withDisplayName", source);
-        Assert.Contains("Aspire.Hosting.ApplicationModel/SliceHandle.withDescription", source);
-        Assert.Contains("Aspire.Hosting.ApplicationModel/SliceHandle.withTags", source);
-    }
-
-    [Fact]
     public async Task GenerateDistributedApplication_WithTestTypes_GeneratesCorrectOutput()
     {
         // Arrange

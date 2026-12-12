@@ -23,7 +23,6 @@ using AppHostTerminalChange = Aspire.Hosting.ApplicationModel.TerminalChange;
 using AppHostTerminalChangeType = Aspire.Hosting.ApplicationModel.TerminalChangeType;
 using AppHostTerminalDescriptor = Aspire.Hosting.ApplicationModel.TerminalDescriptor;
 using AppHostTerminalSnapshot = Aspire.Hosting.ApplicationModel.TerminalSnapshot;
-using SliceMetadataService = Aspire.Hosting.Orchestrator.SliceMetadataService;
 using TerminalService = Aspire.Hosting.ApplicationModel.TerminalService;
 
 namespace Aspire.Hosting.Dashboard;
@@ -41,7 +40,7 @@ namespace Aspire.Hosting.Dashboard;
 /// counterparts, and importing both namespaces would make every bare use ambiguous.
 /// </remarks>
 [Authorize(Policy = ResourceServiceApiKeyAuthorization.PolicyName)]
-internal sealed partial class DashboardService(DashboardServiceData serviceData, IHostEnvironment hostEnvironment, IHostApplicationLifetime hostApplicationLifetime, IConfiguration configuration, ILogger<DashboardService> logger, IInteractionFileUploadStore fileUploadStore, TerminalService terminalService, SliceMetadataService sliceMetadata)
+internal sealed partial class DashboardService(DashboardServiceData serviceData, IHostEnvironment hostEnvironment, IHostApplicationLifetime hostApplicationLifetime, IConfiguration configuration, ILogger<DashboardService> logger, IInteractionFileUploadStore fileUploadStore, TerminalService terminalService)
     : Aspire.DashboardService.Proto.V1.DashboardService.DashboardServiceBase
 {
     // gRPC has a maximum receive size of 4MB. Force logs into batches to avoid exceeding receive size.
@@ -69,65 +68,12 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
     {
         // Read the application name from configuration if available, otherwise fall back to the environment
         var applicationName = configuration["AppHost:DashboardApplicationName"] ?? hostEnvironment.ApplicationName;
-        var response = new ApplicationInformationResponse
+
+        return Task.FromResult(new ApplicationInformationResponse
         {
             ApplicationName = GetDashboardApplicationName(applicationName),
             MinDashboardVersion = MinRequiredDashboardVersion
-        };
-
-        // Inspect mode does not produce a startup plan because it skips before-start hooks.
-        if (sliceMetadata.GetInformationOrDefault() is not { } metadata)
-        {
-            return Task.FromResult(response);
-        }
-
-        var slices = new SliceInformation();
-        if (metadata.SelectedSlice is not null)
-        {
-            slices.SelectedSlice = metadata.SelectedSlice;
-        }
-        if (metadata.SelectedTag is not null)
-        {
-            slices.SelectedTag = metadata.SelectedTag;
-        }
-        slices.Slices.AddRange(metadata.Slices);
-        foreach (var metadataItem in metadata.SliceMetadata ?? [])
-        {
-            var item = new SliceMetadata
-            {
-                Name = metadataItem.Name,
-                Id = metadataItem.Id,
-                Tags = { metadataItem.Tags }
-            };
-            if (metadataItem.DisplayName is not null)
-            {
-                item.DisplayName = metadataItem.DisplayName;
-            }
-            if (metadataItem.Description is not null)
-            {
-                item.Description = metadataItem.Description;
-            }
-            slices.SliceMetadata.Add(item);
-        }
-        foreach (var resource in metadata.Resources)
-        {
-            var item = new SliceResourceInfo
-            {
-                Name = resource.Name,
-                ExplicitStart = resource.ExplicitStart,
-                ExclusionReason = (SliceExclusionReason)resource.ExclusionReason,
-                BuildType = (SliceBuildType)resource.BuildType
-            };
-            if (resource.InheritedFrom is not null)
-            {
-                item.InheritedFrom = resource.InheritedFrom;
-            }
-            item.Slices.AddRange(resource.Slices);
-            slices.Resources.Add(item);
-        }
-
-        response.Slices = slices;
-        return Task.FromResult(response);
+        });
     }
 
     internal static string GetDashboardApplicationName(string applicationName)

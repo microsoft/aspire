@@ -19,7 +19,6 @@ public partial class OverviewStatusCard
     private List<StatusProperty> _properties = [];
     private string? _resourceName;
     private string? _revealedSourcePropertyName;
-    private ResourceViewModelExtensions.SliceBlockerViewModel? _sliceBlocker;
 
     [Inject]
     public required IStringLocalizer<ResourceStrings> Loc { get; init; }
@@ -32,9 +31,6 @@ public partial class OverviewStatusCard
 
     [Inject]
     public required BrowserTimeProvider TimeProvider { get; init; }
-
-    [Inject]
-    public required IDashboardClient DashboardClient { get; init; }
 
     [Parameter]
     public ResourceViewModel? Resource { get; set; }
@@ -63,7 +59,6 @@ public partial class OverviewStatusCard
             case (null, { } sourceName):
                 _resourceName = null;
                 _revealedSourcePropertyName = null;
-                _sliceBlocker = null;
                 _properties =
                 [
                     CreateDisplayNameProperty(sourceName),
@@ -83,25 +78,15 @@ public partial class OverviewStatusCard
             _revealedSourcePropertyName = null;
         }
 
-        _sliceBlocker = resource.TryGetSliceBlockers(out var blockers) ? blockers[0] : null;
         _properties = [CreateDisplayNameProperty(resource.DisplayName)];
         if (!string.IsNullOrWhiteSpace(resource.State))
         {
-            var stateText = ResourceStateViewModel.GetStateViewModel(resource, ColumnsLoc, showSliceBlockerReason: true).Text;
+            var stateText = ResourceStateViewModel.GetStateViewModel(resource, ColumnsLoc).Text;
             _properties.Add(new(KnownProperties.Resource.State, Loc[nameof(ResourceStrings.ResourcesDetailsStateProperty)], stateText, StatusPropertyKind.State));
             var description = ResourceStateViewModel.GetResourceStateTooltip(resource, ColumnsLoc, Resources);
             if (!string.IsNullOrWhiteSpace(description) && !string.Equals(description, stateText, StringComparison.Ordinal))
             {
-                if (ResourceStateViewModel.GetSliceStateDescription(resource) is { } sliceDescription)
-                {
-                    // Render the selected slice name with its member tooltip, like the slice membership row.
-                    _properties.Add(new(StateDescriptionPropertyKey, ControlsLoc[nameof(ControlsStrings.ResourceDetailsStateDescriptionHeader)], description, StatusPropertyKind.Slices,
-                        Slices: [sliceDescription.Group], SliceTextFormat: ColumnsLoc[sliceDescription.ResourceName]));
-                }
-                else
-                {
-                    _properties.Add(new(StateDescriptionPropertyKey, ControlsLoc[nameof(ControlsStrings.ResourceDetailsStateDescriptionHeader)], description));
-                }
+                _properties.Add(new(StateDescriptionPropertyKey, ControlsLoc[nameof(ControlsStrings.ResourceDetailsStateDescriptionHeader)], description));
             }
         }
         if (!resource.IsParameter && resource.HealthStatus is { } health)
@@ -143,16 +128,6 @@ public partial class OverviewStatusCard
                     !string.Equals(_revealedSourcePropertyName, source.Property.Name, StringComparisons.ResourcePropertyName)
             });
         }
-        if (resource.Slice is { } slice)
-        {
-            foreach (var property in SliceDisplayHelpers.GetProperties(slice, Loc))
-            {
-                var isMembership = property.Name == SliceDisplayHelpers.EffectiveMembershipPropertyKey;
-                _properties.Add(new(property.Name, property.KnownProperty!.GetDisplayName(Loc), property.Value.StringValue,
-                    isMembership ? StatusPropertyKind.Slices : StatusPropertyKind.Text,
-                    Slices: isMembership ? slice.Slices : null));
-            }
-        }
     }
 
     // Live resource updates replace the property model, so keep the reveal choice on the card.
@@ -161,58 +136,11 @@ public partial class OverviewStatusCard
 
     private string FormatName(ResourceViewModel resource) => ResourceViewModel.GetResourceName(resource, Resources);
 
-    private (ResourceViewModel? Resource, CommandViewModel? StartCommand) FindSliceBlockerAction(
-        ResourceViewModelExtensions.SliceBlockerViewModel blocker)
-    {
-        ResourceViewModel? viewTarget = null;
-        var readOnly = DashboardClient.IsReadOnly;
-        foreach (var resource in Resources)
-        {
-            if (!string.Equals(resource.Name, blocker.Name, StringComparisons.ResourceName) &&
-                !string.Equals(resource.DisplayName, blocker.Name, StringComparisons.ResourceName))
-            {
-                continue;
-            }
-
-            viewTarget ??= resource;
-            // The blocker names the model resource, but Start targets an individual replica.
-            if (!readOnly && resource.Commands.FirstOrDefault(command =>
-                string.Equals(command.Name, CommandViewModel.StartCommand, StringComparisons.CommandName) &&
-                command.State == CommandViewModelState.Enabled) is { } startCommand)
-            {
-                return (resource, startCommand);
-            }
-        }
-
-        return (viewTarget, null);
-    }
-
-    private string GetSliceBlockerReason(ResourceViewModelExtensions.SliceBlockerViewModel blocker) =>
-        blocker.Reason switch
-        {
-            ResourceViewModelExtensions.SliceBlockerViewModel.NotInSliceReason =>
-                Loc.GetString(nameof(ResourceStrings.ResourceOverviewSliceBlockerNotInSlice), blocker.Name),
-            ResourceViewModelExtensions.SliceBlockerViewModel.ExplicitStartReason =>
-                Loc.GetString(nameof(ResourceStrings.ResourceOverviewSliceBlockerExplicitStart), blocker.Name),
-            _ => Loc.GetString(nameof(ResourceStrings.ResourceOverviewSliceBlockerUnknown), blocker.Name)
-        };
-
-    private async Task ExecuteSliceBlockerStartAsync(
-        ResourceViewModel blockerResource,
-        CommandViewModel startCommand)
-    {
-        if (ResourcesLayout is { } layout)
-        {
-            await layout.ExecuteResourceCommandAsync(blockerResource, startCommand);
-        }
-    }
-
     private StatusProperty CreateDisplayNameProperty(string name) =>
         new(KnownProperties.Resource.DisplayName, Loc[nameof(ResourceStrings.ResourcesDetailsDisplayNameProperty)], name, StatusPropertyKind.DisplayName);
 
     private sealed record StatusProperty(string PropertyKey, string Name, string Text, StatusPropertyKind Kind = StatusPropertyKind.Text,
-        string? Tooltip = null, string? RawValue = null, ResourcePropertyViewModel? SourceProperty = null,
-        IReadOnlyList<string>? Slices = null, string? SliceTextFormat = null) : IPropertyGridItem
+        string? Tooltip = null, string? RawValue = null, ResourcePropertyViewModel? SourceProperty = null) : IPropertyGridItem
     {
         object IPropertyGridItem.Key => PropertyKey;
         string? IPropertyGridItem.Value => Kind == StatusPropertyKind.Text ? Text : null;
@@ -234,6 +162,5 @@ internal enum StatusPropertyKind
     HealthState,
     Lifetime,
     ExitError,
-    Source,
-    Slices
+    Source
 }

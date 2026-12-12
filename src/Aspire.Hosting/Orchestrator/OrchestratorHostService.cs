@@ -36,15 +36,7 @@ internal sealed class OrchestratorHostService : IHostedLifecycleService, IAsyncD
             return;
         }
 
-        try
-        {
-            await _dcpHost.StartAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            _appOrchestrator.FailResourcePreparation(ex);
-            throw;
-        }
+        await _dcpHost.StartAsync(cancellationToken).ConfigureAwait(false);
 
         await _appOrchestrator.RunApplicationAsync(cancellationToken).ConfigureAwait(false);
     }

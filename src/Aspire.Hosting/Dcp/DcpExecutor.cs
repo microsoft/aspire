@@ -3,7 +3,6 @@
 
 #pragma warning disable ASPIRECERTIFICATES001
 
-using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Text.Json;
@@ -12,7 +11,6 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Dcp.Model;
 using Aspire.Hosting.Eventing;
-using Aspire.Hosting.Orchestrator;
 using Aspire.Hosting.Utils;
 using k8s;
 using k8s.Autorest;
@@ -63,8 +61,6 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
     private readonly ContainerCreator _containerCreator;
     private readonly ContainerNetworkEndpointProvisioner _containerNetworkEndpointProvisioner;
     private readonly PersistentPortAllocator _persistentPortAllocator;
-    private readonly SliceMetadataService _sliceMetadata;
-    private readonly ConcurrentDictionary<string, VolumeProvisioning> _volumeProvisioning = new(StringComparer.Ordinal);
 
     // Preserve the application-run endpoint context so explicit-start workloads use the same
     // container-network prerequisites and shared provisioning lifetime as initial workloads.
@@ -93,8 +89,7 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
                         ContainerCreator containerCreator,
                         ContainerNetworkEndpointProvisioner containerNetworkEndpointProvisioner,
                         ProfilingTelemetry profilingTelemetry,
-                        PersistentPortAllocator persistentPortAllocator,
-                        SliceMetadataService sliceMetadata)
+                        PersistentPortAllocator persistentPortAllocator)
     {
         _distributedApplicationLogger = distributedApplicationLogger;
         _kubernetesService = kubernetesService;
@@ -119,7 +114,6 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
         _containerCreator = containerCreator;
         _containerNetworkEndpointProvisioner = containerNetworkEndpointProvisioner;
         _persistentPortAllocator = persistentPortAllocator;
-        _sliceMetadata = sliceMetadata;
     }
 
     // Internal for testing.
@@ -150,7 +144,7 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
         try
         {
             _containerNetworkEndpointProvisioner.PrepareContainerNetwork();
-            var containerVolumes = _sliceMetadata.HasSelection ? [] : _containerCreator.PrepareContainerVolumes();
+            var containerVolumes = _containerCreator.PrepareContainerVolumes();
 
             using (var prepareServicesActivity = ProfilingTelemetry.StartDcpPrepareServices(_configuration))
             {
@@ -203,18 +197,16 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
 
             var createContainerNetworks = Task.Run(() => CreateAllDcpObjectsAsync<ContainerNetwork>(ct), ct);
 
-            // Full runs keep provisioning volumes together. In a sliced run, a volume is
-            // only a prerequisite for the workloads that mount it and are about to start.
-            var createContainerVolumes = containerVolumes.Count == 0 ? Task.CompletedTask : Task.Run(async () =>
+            var createContainerVolumes = Task.Run(async () =>
             {
                 await CreateDcpObjectsAsync(containerVolumes, ct).ConfigureAwait(false);
-                var observed = await WaitForStateAsync(
+                var observedVolumes = await WaitForStateAsync(
                     containerVolumes,
                     volume => volume.Status?.State,
                     [ContainerVolumeState.Ready],
                     TimeSpan.FromMinutes(1),
                     ct).ConfigureAwait(false);
-                EnsureContainerVolumesReady(observed);
+                EnsureContainerVolumesReady(observedVolumes);
             }, ct);
 
             var createWorkloadEndpoints = Task.Run(async () =>
@@ -547,41 +539,6 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
         {
             activity.SetDcpServiceAllocatedCount(initialServiceCount - stillPending.Count);
         }
-    }
-
-    private Task ProvisionSliceVolumesAsync(IResource resource, CancellationToken cancellationToken) =>
-        _sliceMetadata.HasSelection
-            ? Task.WhenAll(ContainerCreator.GetNamedVolumes([resource]).Select(name => ProvisionVolumeAsync(name, cancellationToken)))
-            : Task.CompletedTask;
-
-    private async Task ProvisionVolumeAsync(string name, CancellationToken cancellationToken)
-    {
-        var provisioning = _volumeProvisioning.GetOrAdd(name, static volumeName => new VolumeProvisioning(volumeName));
-        using var lease = await ConcurrencyUtils.AcquireAllAsync([provisioning.Semaphore], cancellationToken).ConfigureAwait(false);
-        if (provisioning.Volume.Status?.State == ContainerVolumeState.Ready)
-        {
-            return;
-        }
-
-        if (!provisioning.Created)
-        {
-            using var activity = ProfilingTelemetry.CurrentActivity(_configuration);
-            activity.AnnotateTraceContext(provisioning.Volume.Annotate);
-            provisioning.Volume = await _kubernetesService.CreateAsync(provisioning.Volume, cancellationToken).ConfigureAwait(false);
-            provisioning.Created = true;
-            _appResources.Add(new AppResource<ContainerVolume>(provisioning.Volume));
-        }
-
-        // Keep the registered object on timeout. A later start can wait again without
-        // creating a second DCP object for the same volume.
-        var observed = await WaitForStateAsync(
-            [provisioning.Volume],
-            volume => volume.Status?.State,
-            [ContainerVolumeState.Ready],
-            TimeSpan.FromMinutes(1),
-            cancellationToken).ConfigureAwait(false);
-        provisioning.Volume = observed.Single();
-        EnsureContainerVolumesReady(observed);
     }
 
     internal static void EnsureContainerVolumesReady(IEnumerable<ContainerVolume> volumes)
@@ -1057,11 +1014,6 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
         {
             try
             {
-                if (er.DcpResource is Container && !IsDelayedStart(er.DcpResource))
-                {
-                    await ProvisionSliceVolumesAsync(er.ModelResource, cancellationToken).ConfigureAwait(false);
-                }
-
                 await creator.CreateObjectAsync(er, context, resourceLogger, this, cancellationToken).ConfigureAwait(false);
                 await PublishConnectionStringAvailableEventAsync(er.ModelResource, cancellationToken).ConfigureAwait(false);
             }
@@ -1139,22 +1091,6 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
         }
 
         return matchingResource;
-    }
-
-    public IResourceReference GetResource(IResource modelResource)
-    {
-        var matchingResources = _appResources.Get()
-            .OfType<RenderedModelResource<Executable>>()
-            .Where(r => ReferenceEquals(r.ModelResource, modelResource))
-            .Cast<IResourceReference>()
-            .ToArray();
-        if (matchingResources.Length != 1)
-        {
-            throw new InvalidOperationException(
-                $"Expected one DCP resource for model resource '{modelResource.Name}', found {matchingResources.Length}.");
-        }
-
-        return matchingResources[0];
     }
 
     public async Task StopResourceAsync(IResourceReference resourceReference, CancellationToken cancellationToken)
@@ -1266,7 +1202,6 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
                     await PublishStartingStateAsync().ConfigureAwait(false);
                     await PublishConnectionStringAvailableEventAsync(cr.ModelResource, cancellationToken).ConfigureAwait(false);
                     await _executorEvents.PublishAsync(new OnResourceStartingContext(cancellationToken, resourceType, cr.ModelResource, cr.DcpResourceName)).ConfigureAwait(false);
-                    await ProvisionSliceVolumesAsync(cr.ModelResource, cancellationToken).ConfigureAwait(false);
                     await PatchDcpObjectAsync(cr.DcpResource, static c => c.Spec.Start = true, cancellationToken).ConfigureAwait(false);
                     break;
 
@@ -1286,7 +1221,6 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
                     await PublishStartingStateAsync().ConfigureAwait(false);
                     await PublishConnectionStringAvailableEventAsync(resourceReference.ModelResource, cancellationToken).ConfigureAwait(false);
                     await _executorEvents.PublishAsync(new OnResourceStartingContext(cancellationToken, resourceType, resourceReference.ModelResource, resourceReference.DcpResourceName)).ConfigureAwait(false);
-                    await ProvisionSliceVolumesAsync(cr.ModelResource, cancellationToken).ConfigureAwait(false);
                     var containerEndpointContext = await _containerNetworkEndpointContextSource.Task.ConfigureAwait(false);
                     await _containerCreator.CreateObjectAsync(cr, containerEndpointContext, resourceLogger, this, cancellationToken).ConfigureAwait(false);
                     await PublishConnectionStringAvailableEventAsync(resourceReference.ModelResource, cancellationToken).ConfigureAwait(false);
@@ -1336,13 +1270,6 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
                 PreviousState: null,
                 UpdateSnapshot: static snapshot => snapshot with { State = KnownResourceStates.Starting }));
         }
-    }
-
-    private sealed class VolumeProvisioning(string name)
-    {
-        public ContainerVolume Volume { get; set; } = ContainerVolume.Create(DcpNameGenerator.GetContainerVolumeName(name), name);
-        public SemaphoreSlim Semaphore { get; } = new(1, 1);
-        public bool Created { get; set; }
     }
 
     private async Task EnsureResourceDeletedAsync<T>(IResourceReference resource, CancellationToken cancellationToken) where T : CustomResource, IKubernetesStaticMetadata

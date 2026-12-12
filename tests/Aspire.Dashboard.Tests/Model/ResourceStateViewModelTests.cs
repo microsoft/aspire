@@ -9,8 +9,6 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Xunit;
 using Enum = System.Enum;
-using SliceBuildType = Aspire.DashboardService.Proto.V1.SliceBuildType;
-using SliceExclusionReason = Aspire.DashboardService.Proto.V1.SliceExclusionReason;
 
 namespace Aspire.Dashboard.Tests.Model;
 
@@ -111,121 +109,29 @@ public class ResourceStateViewModelTests
         Assert.Equal(expectedText, vm.Text);
     }
 
-    [Theory]
-    [InlineData(false, SliceBuildType.InitialShared, "Localized:StateColumnResourceNotInSlice:catalog")]
-    [InlineData(false, SliceBuildType.Deferred, "Localized:StateColumnResourceNotInSliceDeferred:catalog")]
-    [InlineData(true, SliceBuildType.InitialShared, "Localized:StateColumnResourceNotInSliceTag:catalog")]
-    [InlineData(true, SliceBuildType.Deferred, "Localized:StateColumnResourceNotInSliceTagDeferred:catalog")]
-    public void NotStartedResourceTooltipExplainsSliceExclusion(bool selectByTag, SliceBuildType buildType, string expectedTooltip)
-    {
-        var resource = ModelTestHelpers.CreateResource(state: KnownResourceState.NotStarted);
-        resource.Slice = new ResourceSliceViewModel(
-            selectByTag ? null : "catalog", ["orders"], null, false, SliceExclusionReason.NotInSelectedSlice, buildType)
-        {
-            SelectedTag = selectByTag ? "catalog" : null
-        };
-
-        var tooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, new TestStringLocalizer<Columns>());
-
-        Assert.Equal(expectedTooltip, tooltip);
-    }
-
-    [Theory]
-    [InlineData(SliceExclusionReason.None, "catalog")]
-    [InlineData(SliceExclusionReason.ExemptFromSelection, "catalog")]
-    [InlineData(SliceExclusionReason.NotInSelectedSlice, null)]
-    public void NotStartedResourceTooltipWithoutActiveExclusionUsesDefaultDescription(SliceExclusionReason exclusionReason, string? selectedSlice)
-    {
-        var resource = ModelTestHelpers.CreateResource(state: KnownResourceState.NotStarted);
-        resource.Slice = new ResourceSliceViewModel(
-            selectedSlice, ["orders"], null, true, exclusionReason, SliceBuildType.Deferred);
-
-        var tooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, new TestStringLocalizer<Columns>());
-
-        Assert.Equal($"Localized:{nameof(Columns.StateColumnResourceNotStarted)}", tooltip);
-    }
-
-    [Theory]
-    [InlineData(KnownResourceState.Starting)]
-    [InlineData(KnownResourceState.Building)]
-    [InlineData(KnownResourceState.Running)]
-    [InlineData(KnownResourceState.Waiting)]
-    [InlineData(KnownResourceState.FailedToStart)]
-    [InlineData(KnownResourceState.Exited)]
-    [InlineData(KnownResourceState.RuntimeUnhealthy)]
-    public void ResourceTooltipAfterManualStartPreservesCurrentStateDescription(KnownResourceState state)
-    {
-        var resource = ModelTestHelpers.CreateResource(state: state);
-        var localizer = new TestStringLocalizer<Columns>();
-        var expectedTooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, localizer);
-        resource.Slice = new ResourceSliceViewModel(
-            "catalog", ["orders"], null, false, SliceExclusionReason.NotInSelectedSlice, SliceBuildType.Deferred);
-
-        var tooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, localizer);
-
-        Assert.Equal(expectedTooltip, tooltip);
-    }
-
     [Fact]
-    public void WaitingResourceTooltipIncludesWaitingForDependenciesWhenNoSliceBlockerIsPresent()
+    public void WaitingResourceTooltipIncludesWaitingForDependenciesWhenPresent()
     {
-        var properties = new Dictionary<string, ResourcePropertyViewModel>
-        {
-            [KnownProperties.Resource.WaitingFor] = new(
-                KnownProperties.Resource.WaitingFor,
-                Value.ForList(Value.ForString("nginx"), Value.ForString("redis")),
-                isValueSensitive: false,
-                knownProperty: null,
-                sortOrder: 0,
-                displayName: null,
-                isHighlighted: false)
-        };
+        var resource = ModelTestHelpers.CreateResource(
+            state: KnownResourceState.Waiting,
+            properties: new Dictionary<string, ResourcePropertyViewModel>
+            {
+                [KnownProperties.Resource.WaitingFor] = new(
+                    KnownProperties.Resource.WaitingFor,
+                    Value.ForList(Value.ForString("nginx"), Value.ForString("redis")),
+                    isValueSensitive: false,
+                    knownProperty: null,
+                    sortOrder: 0,
+                    displayName: null,
+                    isHighlighted: false)
+            });
 
-        var resource = ModelTestHelpers.CreateResource(state: KnownResourceState.Waiting, properties: properties);
         var localizer = new TestStringLocalizer<Columns>();
 
         var tooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, localizer);
 
         Assert.Equal($"Localized:{nameof(Columns.StateColumnResourceWaitingFor)}:nginx, redis", tooltip);
     }
-
-    [Theory]
-    [InlineData(
-        "not-in-slice",
-        "web --health wait--> redis",
-        "Localized:StateColumnResourceWaitingForSliceBlockerNotInSlice:redis",
-        "Localized:StateColumnResourceWaitingSliceBlockerNotInSlice:redis")]
-    [InlineData(
-        "explicit-start",
-        "web --wait--> api --wait-for-completion--> setup",
-        "Localized:StateColumnResourceWaitingForSliceBlockerExplicitStartVia:setup+api",
-        "Localized:StateColumnResourceWaitingSliceBlockerExplicitStartVia:setup+api")]
-    [InlineData(
-        "future-reason",
-        "web --wait--> api --wait-for-completion--> setup",
-        "Localized:StateColumnResourceWaitingForSliceBlockerVia:setup+api",
-        "Localized:StateColumnResourceWaitingSliceBlockerVia:setup+api")]
-    public void WaitingResourceTooltipExplainsSliceBlocker(string reason, string path, string expectedTooltip, string expectedState)
-    {
-        var blockerName = path.Split("-->", StringSplitOptions.None)[^1].Trim();
-        var properties = new Dictionary<string, ResourcePropertyViewModel>
-        {
-            [KnownProperties.Resource.SliceBlockedBy] = CreateStringArrayProperty(KnownProperties.Resource.SliceBlockedBy, blockerName),
-            [KnownProperties.Resource.SliceBlockedByReason] = CreateStringArrayProperty(KnownProperties.Resource.SliceBlockedByReason, reason),
-            [KnownProperties.Resource.SliceBlockedByPath] = CreateStringArrayProperty(KnownProperties.Resource.SliceBlockedByPath, path)
-        };
-        var resource = ModelTestHelpers.CreateResource(state: KnownResourceState.Waiting, properties: properties);
-        var localizer = new TestStringLocalizer<Columns>();
-
-        var tooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, localizer);
-        var state = ResourceStateViewModel.GetStateViewModel(resource, localizer, showSliceBlockerReason: true);
-
-        Assert.Equal(expectedTooltip, tooltip);
-        Assert.Equal(expectedState, state.Text);
-    }
-
-    private static ResourcePropertyViewModel CreateStringArrayProperty(string name, params string[] values) =>
-        new(name, Value.ForList(values.Select(Value.ForString).ToArray()), false, null, 0, displayName: null, isHighlighted: false);
 
     [Fact]
     public void WaitingResourceTooltipUsesDisplayNamesForNonReplicaDependencies()

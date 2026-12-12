@@ -57,7 +57,6 @@ public class ResourceGraphMermaidExporterTests
             Uid = name,
             IsHidden = false,
             Tags = [],
-            Slices = [],
             ResourceIcon = new IconDto { Path = "", Color = "", Tooltip = "" },
             StateIcon = new IconDto { Path = "", Color = "", Tooltip = "" },
             EndpointUrl = null,

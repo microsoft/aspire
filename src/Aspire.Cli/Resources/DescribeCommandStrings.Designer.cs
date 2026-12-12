@@ -61,60 +61,6 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Deferred.
-        /// </summary>
-        internal static string BuildDeferred {
-            get {
-                return ResourceManager.GetString("BuildDeferred", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Initial.
-        /// </summary>
-        internal static string BuildInitial {
-            get {
-                return ResourceManager.GetString("BuildInitial", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Initial persistent.
-        /// </summary>
-        internal static string BuildInitialPersistent {
-            get {
-                return ResourceManager.GetString("BuildInitialPersistent", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Initial shared.
-        /// </summary>
-        internal static string BuildInitialShared {
-            get {
-                return ResourceManager.GetString("BuildInitialShared", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Not coordinated.
-        /// </summary>
-        internal static string BuildNotCoordinated {
-            get {
-                return ResourceManager.GetString("BuildNotCoordinated", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Pending.
-        /// </summary>
-        internal static string BuildPending {
-            get {
-                return ResourceManager.GetString("BuildPending", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to Describe resources in a running AppHost.
         /// </summary>
         internal static string Description {
@@ -129,15 +75,6 @@ namespace Aspire.Cli.Resources {
         internal static string FollowOptionDescription {
             get {
                 return ResourceManager.GetString("FollowOptionDescription", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Build.
-        /// </summary>
-        internal static string HeaderBuild {
-            get {
-                return ResourceManager.GetString("HeaderBuild", resourceCulture);
             }
         }
 

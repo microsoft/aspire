@@ -244,32 +244,6 @@ test("tag labels select their group with clicks and preserve selection modifiers
     assert.equal(stopped, 2);
 });
 
-test("a slice and resource tag with the same name keep separate groups and only the tag can be selected", async () => {
-    const graph = createGraph();
-    const sliceResource = { id: "api", tags: [], slices: [{ id: "slice:backend", label: "Backend", color: "var(--accent-coral)" }] };
-    const taggedResource = { id: "worker", tags: createTags("Backend") };
-    graph.nodes = [sliceResource, taggedResource];
-    graph.updateTagGroups();
-
-    const slice = graph.tagGroups.find(group => group.isSlice);
-    const tag = graph.tagGroups.find(group => !group.isSlice);
-    assert.deepEqual([...slice.nodes], [sliceResource]);
-    assert.deepEqual([...tag.nodes], [taggedResource]);
-    assert.notEqual(slice.key, tag.key);
-
-    const calls = [];
-    graph.resourcesInterop.invokeMethodAsync = async (method, name) => calls.push([method, name]);
-    const click = graph.tagControls.select("text").handlers.get("click");
-    const clickGroup = group => click({
-        currentTarget: { __data__: group },
-        preventDefault() {},
-        stopPropagation() {}
-    });
-    await clickGroup(slice);
-    await clickGroup(tag);
-    assert.deepEqual(calls, [["SelectTagGroup", "Backend"]]);
-});
-
 test("hovering the tag controls highlights the tag area and its members together", () => {
     const graph = createGraph();
     const shared = { id: "shared", tags: createTags("Backend", "API") };

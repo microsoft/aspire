@@ -7,7 +7,6 @@ using System.Text;
 using System.Threading.Channels;
 using Aspire.DashboardService.Proto.V1;
 using Aspire.Hosting.Dashboard;
-using Aspire.Hosting.Orchestrator;
 using Aspire.Hosting.Tests.Helpers;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Tests.Utils.Grpc;
@@ -968,28 +967,6 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
         // Assert
         // The ComputeApplicationName method should strip the .AppHost suffix
         Assert.Equal("MyApp", response.ApplicationName);
-    }
-
-    [Fact]
-    public async Task GetApplicationInformation_SucceedsWithoutFinalizedSliceMetadata()
-    {
-        var metadata = new SliceMetadataService(NullLogger<SliceMetadataService>.Instance);
-        var dashboardService = new DashboardServiceImpl(
-            CreateDashboardServiceData(),
-            new TestHostEnvironment { ApplicationName = "InspectApp" },
-            new TestHostApplicationLifetime(),
-            new ConfigurationBuilder().Build(),
-            NullLogger<DashboardServiceImpl>.Instance,
-            new TestInteractionFileUploadStore(),
-            TestTerminalService.Create(),
-            metadata);
-
-        var response = await dashboardService.GetApplicationInformation(
-            new ApplicationInformationRequest(),
-            TestServerCallContext.Create());
-
-        Assert.Equal("InspectApp", response.ApplicationName);
-        Assert.Null(response.Slices);
     }
 
     [Theory]
@@ -2002,11 +1979,8 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
         IConfiguration? configuration = null,
         ILogger<DashboardServiceImpl>? logger = null,
         IInteractionFileUploadStore? fileUploadStore = null,
-        TerminalService? terminalService = null)
+                        TerminalService? terminalService = null)
     {
-        var sliceMetadata = new SliceMetadataService(NullLogger<SliceMetadataService>.Instance);
-        sliceMetadata.FinalizeModel(new Aspire.Hosting.ApplicationModel.DistributedApplicationModel(
-            Enumerable.Empty<Aspire.Hosting.ApplicationModel.IResource>()));
         return new DashboardServiceImpl(
             dashboardServiceData,
             hostEnvironment ?? new TestHostEnvironment(),
@@ -2014,8 +1988,7 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
             configuration ?? new ConfigurationBuilder().Build(),
             logger ?? NullLogger<DashboardServiceImpl>.Instance,
             fileUploadStore ?? new TestInteractionFileUploadStore(),
-            terminalService ?? TestTerminalService.Create(),
-            sliceMetadata);
+            terminalService ?? TestTerminalService.Create());
     }
 
     private static DashboardServiceData CreateDashboardServiceData(

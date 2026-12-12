@@ -4,7 +4,6 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json.Nodes;
-using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.CodeGeneration.Python;
 using Aspire.Hosting.RemoteHost.Ats;

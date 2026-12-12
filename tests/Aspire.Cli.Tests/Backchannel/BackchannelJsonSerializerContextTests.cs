@@ -244,8 +244,7 @@ public class BackchannelJsonSerializerContextTests
                     Slices = ["shared", "catalog"],
                     InheritedFrom = "parent",
                     ExplicitStart = true,
-                    ExclusionReason = exclusionReason,
-                    BuildType = SliceBuildType.InitialShared
+                    ExclusionReason = exclusionReason
                 }
             ]
         };
@@ -262,7 +261,6 @@ public class BackchannelJsonSerializerContextTests
         Assert.Equal("parent", resource.InheritedFrom);
         Assert.True(resource.ExplicitStart);
         Assert.Equal(exclusionReason, resource.ExclusionReason);
-        Assert.Equal(SliceBuildType.InitialShared, resource.BuildType);
     }
 
     [Fact]

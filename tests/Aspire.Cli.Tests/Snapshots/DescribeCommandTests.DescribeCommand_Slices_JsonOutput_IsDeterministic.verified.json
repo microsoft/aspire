@@ -14,8 +14,7 @@
       ],
       "inheritedFrom": "frontend",
       "explicitStart": false,
-      "exclusionReason": "None",
-      "buildType": "Initial"
+      "exclusionReason": "None"
     },
     {
       "name": "cache",
@@ -23,8 +22,7 @@
         "catalog"
       ],
       "explicitStart": true,
-      "exclusionReason": "NotInSelectedSlice",
-      "buildType": "InitialPersistent"
+      "exclusionReason": "NotInSelectedSlice"
     },
     {
       "name": "database",
@@ -32,15 +30,13 @@
         "shared"
       ],
       "explicitStart": false,
-      "exclusionReason": "NotInSelectedSlice",
-      "buildType": "InitialShared"
+      "exclusionReason": "NotInSelectedSlice"
     },
     {
       "name": "helper",
       "slices": [],
       "explicitStart": false,
-      "exclusionReason": "ExemptFromSelection",
-      "buildType": "NotCoordinated"
+      "exclusionReason": "ExemptFromSelection"
     },
     {
       "name": "migration",
@@ -48,8 +44,7 @@
         "catalog"
       ],
       "explicitStart": true,
-      "exclusionReason": "ExemptFromSelection",
-      "buildType": "Pending"
+      "exclusionReason": "ExemptFromSelection"
     },
     {
       "name": "worker",
@@ -57,8 +52,7 @@
         "shared"
       ],
       "explicitStart": false,
-      "exclusionReason": "None",
-      "buildType": "Deferred"
+      "exclusionReason": "None"
     }
   ]
 }

@@ -1503,9 +1503,7 @@ public class ResourceNotificationService : IDisposable
         var isHidden = annotation.Behavior switch
         {
             HiddenBehavior.Always => true,
-            HiddenBehavior.BeforeStartOrOnCompletion when previousState.State is null
-                || previousState.State.Text == KnownResourceStates.NotStarted => true,
-            HiddenBehavior.OnCompletion or HiddenBehavior.BeforeStartOrOnCompletion => IsCompletionState(previousState.State?.Text)
+            HiddenBehavior.OnCompletion => IsCompletionState(previousState.State?.Text)
                 && previousState.ExitCode is not null
                 && annotation.SuccessfulExitCodes.Contains(previousState.ExitCode.Value),
             _ => previousState.IsHidden

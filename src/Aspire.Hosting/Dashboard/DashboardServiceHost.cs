@@ -5,7 +5,6 @@ using System.Diagnostics;
 using System.Net;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dcp;
-using Aspire.Hosting.Orchestrator;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -50,7 +49,6 @@ internal sealed class DashboardServiceHost : IHostedService
         ResourceNotificationService resourceNotificationService,
         ResourceLoggerService resourceLoggerService,
         ResourceCommandService resourceCommandService,
-        SliceMetadataService sliceMetadata,
         InteractionService interactionService,
         IInteractionFileUploadStore fileUploadStore,
         TerminalService terminalService)
@@ -108,7 +106,6 @@ internal sealed class DashboardServiceHost : IHostedService
             builder.Services.AddGrpc();
             builder.Services.AddSingleton(applicationModel);
             builder.Services.AddSingleton(resourceCommandService);
-            builder.Services.AddSingleton(sliceMetadata);
             builder.Services.AddSingleton<DashboardServiceData>();
             builder.Services.AddSingleton(resourceNotificationService);
             builder.Services.AddSingleton(resourceLoggerService);

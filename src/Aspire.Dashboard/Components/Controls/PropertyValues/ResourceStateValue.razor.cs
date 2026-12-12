@@ -24,9 +24,6 @@ public partial class ResourceStateValue
     [Parameter]
     public bool ShowCustomProgress { get; set; }
 
-    [Parameter]
-    public bool ShowSliceBlockerReason { get; set; }
-
     [Inject]
     public required IDashboardClient DashboardClient { get; init; }
 
@@ -35,6 +32,6 @@ public partial class ResourceStateValue
 
     protected override void OnParametersSet()
     {
-        _stateViewModel = ResourceStateViewModel.GetStateViewModel(Resource, Loc, ShowCustomProgress, ShowSliceBlockerReason);
+        _stateViewModel = ResourceStateViewModel.GetStateViewModel(Resource, Loc, ShowCustomProgress);
     }
 }
