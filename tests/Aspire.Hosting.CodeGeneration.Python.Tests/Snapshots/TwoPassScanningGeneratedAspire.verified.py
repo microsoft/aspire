@@ -9581,7 +9581,7 @@ class _BaseResource(AbstractResource):
             _slices_variation = _select_constructor_option(_slices, (typing.Iterable[SliceHandle],))
             if _slices_variation == 0:
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["slices"] = _normalize_constructor_argument(typing.cast(typing.Iterable[SliceHandle], _slices), typing.Iterable[SliceHandle])
+                rpc_args["slices"] = _normalize_constructor_argument(typing.cast(typing.Iterable[SliceHandle], _slices), typing.Iterable[SliceHandle], "Invalid type for option 'slices'. Expected: Iterable[SliceHandle]")
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withSlices', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'slices'. Expected: Iterable[SliceHandle]")

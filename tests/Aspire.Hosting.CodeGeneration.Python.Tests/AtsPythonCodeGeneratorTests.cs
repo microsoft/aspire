@@ -534,7 +534,7 @@ public class AtsPythonCodeGeneratorTests
                     raise AssertionError("Invalid slices was accepted")
                 except TypeError as error:
                     message = str(error)
-                    assert "Iterable[" in message and "SliceHandle]" in message, message
+                    assert "Invalid type for option 'slices'" in message, message
                 assert calls == []
 
             callback = lambda context: None
