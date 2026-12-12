@@ -1349,7 +1349,8 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             Assert.Equal("E2E", env["PROFILE_ONLY"]);
             Assert.Equal(slice ?? "basket", env["Aspire__Slice"]);
             Assert.Equal(slice, env.TryGetValue("Aspire__CliSlice", out var explicitSlice) ? explicitSlice : null);
-            Assert.Equal(slice is null ? "profile-array" : null, env.TryGetValue("ASPIRE:CLISLICE:0", out var profileArray) ? profileArray : null);
+            // Indexed keys stay so Hosting rejects the unsupported array shape.
+            Assert.Equal("profile-array", env["ASPIRE:CLISLICE:0"]);
             if (slice is null)
             {
                 Assert.Null(options.EnvironmentVariableFilter);
@@ -1904,6 +1905,69 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     }
 
     [Theory]
+    [InlineData("Aspire__Slice__0", "catalog", false, false)]
+    [InlineData("Aspire__Slice__0", "catalog", true, false)]
+    [InlineData("ASPIRE:SLICE:1", "catalog", false, false)]
+    [InlineData("aspire__clislice__0", "", true, false)]
+    [InlineData("Aspire__Slice", "catalog", false, true)]
+    [InlineData("Aspire__Slice", "catalog", true, true)]
+    public async Task RunAsync_ProfileScalarDoesNotHideInheritedIndexedSelectorFromOlderHosting(
+        string inheritedName, string inheritedValue, bool sdkLaunch, bool expectedSuccess)
+    {
+        var appHostFile = CreateProjectAppHost();
+        var appHostCommand = CreateBuiltAppHostCommand(OperatingSystem.IsWindows() ? "AppHost.exe" : "AppHost");
+        Directory.CreateDirectory(Path.Combine(appHostFile.DirectoryName!, "Properties"));
+        File.WriteAllText(Path.Combine(appHostFile.DirectoryName!, "Properties", "launchSettings.json"), """
+            {
+              "profiles": {
+                "E2E": {
+                  "commandName": "Project",
+                  "environmentVariables": { "Aspire__Slice": "", "Aspire__CliSlice": "" }
+                }
+              }
+            }
+            """);
+        if (sdkLaunch)
+        {
+            WriteAspireConfigJson(appHostFile.DirectoryName!, """{ "dotnetAppHostDirectLaunchDisabled": "true" }""");
+        }
+
+        var targetPath = CreateSliceHostingOutput(supportsSlices: false, appHostCommand);
+        var launchCount = 0;
+        var runner = new TestDotNetCliRunner
+        {
+            BuildAsyncCallback = (_, _, _, _) => 0,
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => (0, CreateAppHostInfoJson(runCommand: appHostCommand.FullName, targetPath: targetPath)),
+            RunAppHostCommandAsyncCallback = (_, _, _, _, _, _, _, _) =>
+            {
+                launchCount++;
+                return Task.FromResult(0);
+            },
+            RunAsyncCallback = (_, _, _, _, _, _, _, _, _) =>
+            {
+                launchCount++;
+                return Task.FromResult(0);
+            }
+        };
+        // Both launch paths keep an inherited variable unless the profile sets that exact name, so
+        // the profile's empty scalars clear only the same-named inherited scalar.
+        var project = CreateDotNetAppHostProject(runner, environment: new TestEnvironment(new Dictionary<string, string?>
+        {
+            [inheritedName] = inheritedValue
+        }));
+
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            LaunchProfile = "E2E",
+            WorkingDirectory = _workspace.WorkspaceRoot
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expectedSuccess ? 0 : CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+        Assert.Equal(expectedSuccess ? 1 : 0, launchCount);
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]
@@ -2040,7 +2104,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
             {
                 Assert.NotNull(env);
                 Assert.Equal(slice, env["Aspire__CliSlice"]);
-                Assert.False(env.ContainsKey("ASPIRE:CLISLICE:0"));
+                Assert.Equal("profile-array", env["ASPIRE:CLISLICE:0"]);
                 Assert.Equal("preserved", env["PROFILE_ONLY"]);
                 return Task.FromResult(0);
             }
@@ -2115,7 +2179,6 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
                 {
                     ["Aspire__Slice"] = "catalog",
                     ["Aspire__CliSlice"] = "catalog",
-                    ["Aspire__CliSlice__0"] = "",
                     ["ASPIRE:CLISLICE"] = "catalog"
                 },
                 options.SdkRunEnvironmentOverrides);

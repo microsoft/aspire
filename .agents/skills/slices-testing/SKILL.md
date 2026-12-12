@@ -36,7 +36,10 @@ to start the blocker.
 Confirm the blocker is gone from the live resource, while `describe --slices`
 still reports the initial startup decision. For multi-slice coverage, start a separate
 run with `--slice catalog basket orders` and check that all three slices are
-selected. For the control run, omit the selector and use the unfiltered
-`https` launch profile.
+selected. To check configuration selection, set `Aspire__Slice="catalog basket"`
+instead of passing `--slice`; an indexed key such as `Aspire__Slice__0=catalog` must
+fail before resources start with an error asking for a space- or comma-separated
+string, and must not start the full application. For the control run, omit the
+selector and use the unfiltered `https` launch profile.
 
 See [Slices](../../../docs/slices.md) for the selection and dependency rules.
