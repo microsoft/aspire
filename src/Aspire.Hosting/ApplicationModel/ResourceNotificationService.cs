@@ -25,7 +25,7 @@ public class ResourceNotificationService : IDisposable
 {
     // Resource state is keyed by the unique name of the resource. This could be the name of the resource, or a replica ID.
     private readonly ConcurrentDictionary<string, ResourceNotificationState> _resourceNotificationStates = new();
-    private readonly ConcurrentDictionary<string, IResource> _waitingSliceResources = new();
+    private readonly ConcurrentDictionary<string, ResourceNotificationState> _waitingSliceResources = new();
     private readonly ILogger<ResourceNotificationService> _logger;
     private readonly IServiceProvider _serviceProvider;
     private readonly CancellationTokenSource _disposing = new();
@@ -554,43 +554,55 @@ public class ResourceNotificationService : IDisposable
             }
 
             var pendingDependencyCounts = waitAnnotationsToProcess
-                .SelectMany(static waitAnnotation => waitAnnotation.Resource.GetResolvedResourceNames())
-                .GroupBy(static dependencyName => dependencyName, StringComparers.ResourceName)
-                .ToDictionary(static group => group.Key, static group => group.Count(), StringComparers.ResourceName);
+                .SelectMany(static wait => wait.Resource.GetResolvedResourceNames().Select(name => (Name: name, wait.WaitType)))
+                .GroupBy(static dependency => dependency.Name, StringComparers.ResourceName)
+                .ToDictionary(static group => group.Key, static group => group.CountBy(dependency => dependency.WaitType).ToDictionary(),
+                    StringComparers.ResourceName);
 
             if (pendingDependencyCounts.Count == 0)
             {
                 return;
             }
 
-            await PublishWaitingForDependenciesAsync(resource, pendingDependencyCounts.Keys).ConfigureAwait(false);
+            var pendingWaits = pendingDependencyCounts.ToImmutableDictionary(
+                static dependency => dependency.Key,
+                static dependency => dependency.Value.Keys.ToImmutableHashSet(),
+                StringComparers.ResourceName);
+            await PublishWaitingForDependenciesAsync(resource, pendingDependencyCounts.Keys, pendingWaits).ConfigureAwait(false);
 
             using var pendingDependencyLock = new SemaphoreSlim(1, 1);
 
-            async Task OnDependencyReadyAsync(string dependencyName)
+            async Task OnDependencyReadyAsync(string dependencyName, WaitType waitType)
             {
                 await pendingDependencyLock.WaitAsync(CancellationToken.None).ConfigureAwait(false);
                 try
                 {
-                    if (!pendingDependencyCounts.TryGetValue(dependencyName, out var pendingCount))
+                    if (!pendingDependencyCounts.TryGetValue(dependencyName, out var counts) ||
+                        !counts.TryGetValue(waitType, out var count))
                     {
                         return;
                     }
 
-                    if (pendingCount == 1)
+                    if (count > 1)
+                    {
+                        counts[waitType] = count - 1;
+                        return;
+                    }
+
+                    counts.Remove(waitType);
+                    if (counts.Count == 0)
                     {
                         pendingDependencyCounts.Remove(dependencyName);
+                        pendingWaits = pendingWaits.Remove(dependencyName);
                     }
                     else
                     {
-                        pendingDependencyCounts[dependencyName] = pendingCount - 1;
+                        pendingWaits = pendingWaits.SetItem(dependencyName, pendingWaits[dependencyName].Remove(waitType));
                     }
 
-                    var waitingFor = pendingDependencyCounts.Keys.ToArray();
-
-                    if (waitingFor.Length > 0)
+                    if (pendingWaits.Count > 0)
                     {
-                        await PublishWaitingForDependenciesAsync(resource, waitingFor).ConfigureAwait(false);
+                        await PublishWaitingForDependenciesAsync(resource, pendingDependencyCounts.Keys, pendingWaits).ConfigureAwait(false);
                     }
                     else
                     {
@@ -604,12 +616,16 @@ public class ResourceNotificationService : IDisposable
             }
 
             var pendingDependencies = waitAnnotationsToProcess
-                .Select(waitAnnotation => waitAnnotation.WaitType switch
+                .Select(waitAnnotation =>
                 {
-                    WaitType.WaitUntilHealthy => WaitUntilHealthyAsync(resource, waitAnnotation.Resource, waitAnnotation.WaitBehavior ?? DefaultWaitBehavior, cancellationToken, OnDependencyReadyAsync),
-                    WaitType.WaitForCompletion => WaitUntilCompletionAsync(resource, waitAnnotation.Resource, waitAnnotation.ExitCode, cancellationToken, OnDependencyReadyAsync),
-                    WaitType.WaitUntilStarted => WaitUntilStartedAsync(resource, waitAnnotation.Resource, waitAnnotation.WaitBehavior ?? DefaultWaitBehavior, cancellationToken, OnDependencyReadyAsync),
-                    _ => throw new DistributedApplicationException($"Unexpected wait type: {waitAnnotation.WaitType}")
+                    Task OnReadyAsync(string name) => OnDependencyReadyAsync(name, waitAnnotation.WaitType);
+                    return waitAnnotation.WaitType switch
+                    {
+                        WaitType.WaitUntilHealthy => WaitUntilHealthyAsync(resource, waitAnnotation.Resource, waitAnnotation.WaitBehavior ?? DefaultWaitBehavior, cancellationToken, OnReadyAsync),
+                        WaitType.WaitForCompletion => WaitUntilCompletionAsync(resource, waitAnnotation.Resource, waitAnnotation.ExitCode, cancellationToken, OnReadyAsync),
+                        WaitType.WaitUntilStarted => WaitUntilStartedAsync(resource, waitAnnotation.Resource, waitAnnotation.WaitBehavior ?? DefaultWaitBehavior, cancellationToken, OnReadyAsync),
+                        _ => throw new DistributedApplicationException($"Unexpected wait type: {waitAnnotation.WaitType}")
+                    };
                 })
                 .ToArray();
 
@@ -661,7 +677,8 @@ public class ResourceNotificationService : IDisposable
     private static Exception[] GetDependencyFailures(Task allDependencies) =>
         allDependencies.Exception?.InnerExceptions.Where(static ex => ex is not OperationCanceledException).ToArray() ?? [];
 
-    private Task PublishWaitingForDependenciesAsync(IResource resource, IEnumerable<string> dependencyNames)
+    private Task PublishWaitingForDependenciesAsync(IResource resource, IEnumerable<string> dependencyNames,
+        ImmutableDictionary<string, ImmutableHashSet<WaitType>> pendingWaits)
     {
         var waitingFor = dependencyNames
             .Where(static dependencyName => !string.IsNullOrWhiteSpace(dependencyName))
@@ -678,6 +695,7 @@ public class ResourceNotificationService : IDisposable
                 ? s with
                 {
                     State = KnownResourceStates.Waiting,
+                    PendingDependencyWaits = pendingWaits,
                     Properties = s.Properties.SetResourceProperty(KnownProperties.Resource.WaitingFor, waitingFor)
                 }
                 : s);
@@ -694,6 +712,7 @@ public class ResourceNotificationService : IDisposable
     {
         return PublishUpdateAsync(resource, s => s with
         {
+            PendingDependencyWaits = null,
             Properties = ClearSliceBlockerProperties(s.Properties).RemoveResourceProperty(KnownProperties.Resource.WaitingFor)
         });
     }
@@ -705,16 +724,19 @@ public class ResourceNotificationService : IDisposable
             .RemoveResourceProperty(KnownProperties.Resource.SliceBlockedByHops);
 
     private ImmutableArray<ResourcePropertySnapshot> UpdateSliceBlockerProperties(
-        IResource resource, SliceBlockAnnotation annotation, ImmutableArray<ResourcePropertySnapshot> properties)
+        IResource resource, SliceBlockAnnotation annotation, CustomResourceSnapshot snapshot, out HashSet<string>? observedResources)
     {
-        properties = ClearSliceBlockerProperties(properties);
-        if (!TryGetWaitingForDependencies(properties, out var waitingFor))
+        var properties = ClearSliceBlockerProperties(snapshot.Properties);
+        if (snapshot.PendingDependencyWaits is not { } rootWaits)
         {
+            observedResources = null;
             return properties;
         }
 
+        var observed = new HashSet<string>(StringComparers.ResourceName);
         var blockers = annotation.ResolvePending(IsPendingWait, IsBlockerEndpoint)
             .DistinctBy(blocker => blocker.Resource, ReferenceEqualityComparer.Instance).ToArray();
+        observedResources = observed;
         return blockers.Length == 0 ? properties : properties
             .SetResourceProperty(KnownProperties.Resource.SliceBlockedBy, blockers.Select(blocker => blocker.Resource.Name).ToArray())
             .SetResourceProperty(KnownProperties.Resource.SliceBlockedByReason, blockers.Select(blocker => blocker.Excluded ? "not-in-slice" : "explicit-start").ToArray())
@@ -722,24 +744,33 @@ public class ResourceNotificationService : IDisposable
             .SetResourceProperty(KnownProperties.Resource.SliceBlockedByHops, blockers.Select(blocker =>
                 blocker.Hops.Select(hop => new[] { hop.Resource.Name, hop.Edge ?? "" }).ToArray()).ToArray());
 
-        bool IsPendingWait(IResource source, IResource target)
+        bool IsPendingWait(IResource source, IResource target, WaitType waitType)
         {
             var targetNames = target.GetResolvedResourceNames();
             return ReferenceEquals(source, resource)
-                ? targetNames.Any(name => waitingFor.Contains(name, StringComparers.ResourceName))
-                : source.GetResolvedResourceNames().Any(sourceName =>
-                    TryGetCurrentState(sourceName, out var sourceEvent) &&
-                    TryGetWaitingForDependencies(sourceEvent.Snapshot.Properties, out var pending) &&
-                    targetNames.Any(name => pending.Contains(name, StringComparers.ResourceName)));
+                ? HasPendingWait(rootWaits)
+                : Observe(source).Any(sourceName =>
+                    TryGetCurrentState(sourceName, out var sourceEvent) && HasPendingWait(sourceEvent.Snapshot.PendingDependencyWaits));
+
+            bool HasPendingWait(ImmutableDictionary<string, ImmutableHashSet<WaitType>>? pending) =>
+                pending is not null && targetNames.Any(name => pending.TryGetValue(name, out var kinds) && kinds.Contains(waitType));
         }
 
         // A manually started resource that is itself waiting can point to its own
         // blockers. Otherwise it remains the endpoint of the pending path (for
         // example, a manually started setup job that hasn't completed).
         bool IsBlockerEndpoint(IResource target) =>
-            target.GetResolvedResourceNames().Any(name =>
+            Observe(target).Any(name =>
                 !TryGetCurrentState(name, out var targetEvent) ||
                 !TryGetWaitingForDependencies(targetEvent.Snapshot.Properties, out _));
+
+        string[] Observe(IResource dependency)
+        {
+            var names = dependency.GetResolvedResourceNames();
+            observed.UnionWith(names);
+            observed.Add(dependency.Name);
+            return names;
+        }
     }
 
     /// <summary>
@@ -1000,6 +1031,7 @@ public class ResourceNotificationService : IDisposable
             {
                 newState = newState with
                 {
+                    PendingDependencyWaits = null,
                     Properties = ClearSliceBlockerProperties(newState.Properties).RemoveResourceProperty(KnownProperties.Resource.WaitingFor)
                 };
             }
@@ -1028,23 +1060,28 @@ public class ResourceNotificationService : IDisposable
                 };
             }
 
-            var hasSliceWaits = false;
+            HashSet<string>? observedResources = null;
             if (isWaiting && resource.TryGetLastAnnotation<SliceBlockAnnotation>(out var sliceBlocks))
             {
-                hasSliceWaits = TryGetWaitingForDependencies(newState.Properties, out _);
-                if (hasSliceWaits)
+                if (newState.PendingDependencyWaits is not null)
                 {
                     // Track the waiter before reading dependencies so a concurrent dependency
                     // update cannot miss refreshing it after this snapshot is published.
-                    _waitingSliceResources.TryAdd(resourceId, resource);
+                    _waitingSliceResources.TryAdd(resourceId, notificationState);
                 }
 
-                newState = newState with { Properties = UpdateSliceBlockerProperties(resource, sliceBlocks, newState.Properties) };
+                newState = newState with { Properties = UpdateSliceBlockerProperties(resource, sliceBlocks, newState, out observedResources) };
+            }
+            notificationState.SliceBlockerDependencies = observedResources;
+            if (observedResources is null)
+            {
+                _waitingSliceResources.TryRemove(resourceId, out _);
             }
 
             // Command-state callbacks can throw. Commit restoration metadata and discard empty wait
             // bookkeeping only after snapshot construction succeeds, so failed publications can retry.
-            var unchanged = notificationState.LastSnapshot is { } lastSnapshot && lastSnapshot.ContentEquals(newState);
+            var pendingWaitsChanged = !ReferenceEquals(previousState.PendingDependencyWaits, newState.PendingDependencyWaits);
+            var unchanged = !pendingWaitsChanged && notificationState.LastSnapshot is { } lastSnapshot && lastSnapshot.ContentEquals(newState);
             notificationState.StateBeforeParameterWait = stateBeforeParameterWait;
             notificationState.IsParameterWaitStateActive = isParameterWaitStateActive;
             if (notificationState.ParameterWaits is { Count: 0 })
@@ -1074,17 +1111,14 @@ public class ResourceNotificationService : IDisposable
 
             var previousPublishedState = notificationState.LastSnapshot?.State?.Text;
             notificationState.LastSnapshot = newState;
-            if (!hasSliceWaits && previousPublishedState == KnownResourceStates.Waiting)
-            {
-                _waitingSliceResources.TryRemove(resourceId, out _);
-            }
 
             refreshBlockers = false;
             if (!_waitingSliceResources.IsEmpty)
             {
                 TryGetWaitingForDependencies(previousState.Properties, out var previousWaits);
                 TryGetWaitingForDependencies(newState.Properties, out var currentWaits);
-                refreshBlockers = !(previousWaits ?? []).SequenceEqual(currentWaits ?? [], StringComparers.ResourceName);
+                refreshBlockers = pendingWaitsChanged ||
+                    !(previousWaits ?? []).SequenceEqual(currentWaits ?? [], StringComparers.ResourceName);
             }
 
             RecordResourceLifecycleMilestones(resource, resourceId, notificationState, previousState, newState);
@@ -1152,16 +1186,55 @@ public class ResourceNotificationService : IDisposable
             }
         }
 
-        return refreshBlockers ? RefreshWaitingSliceBlockersAsync(resourceId) : Task.CompletedTask;
+        if (refreshBlockers)
+        {
+            RefreshWaitingSliceBlockers(resourceId, resource.Name);
+        }
+
+        return Task.CompletedTask;
     }
 
-    private Task RefreshWaitingSliceBlockersAsync(string updatedResourceId)
+    private void RefreshWaitingSliceBlockers(string updatedResourceId, string updatedResourceName)
     {
         // Read dependency snapshots without taking their locks. Republish only after releasing
         // the updated resource's lock so concurrent dependency changes don't invert lock order.
-        return Task.WhenAll(_waitingSliceResources
-            .Where(item => !StringComparers.ResourceName.Equals(item.Key, updatedResourceId))
-            .Select(item => PublishUpdateAsync(item.Value, item.Key, static snapshot => snapshot)));
+        foreach (var (resourceId, state) in _waitingSliceResources)
+        {
+            if (StringComparers.ResourceName.Equals(resourceId, updatedResourceId))
+            {
+                continue;
+            }
+
+            try
+            {
+                lock (state)
+                {
+                    if (state.LastSnapshot is not { } snapshot ||
+                        state.SliceBlockerDependencies is not { } dependencies ||
+                        (!dependencies.Contains(updatedResourceId) && !dependencies.Contains(updatedResourceName)) ||
+                        !state.Resource.TryGetLastAnnotation<SliceBlockAnnotation>(out var annotation))
+                    {
+                        continue;
+                    }
+
+                    // This is a reporting-only update. Don't rerun command callbacks or lifecycle processing.
+                    var updated = snapshot with { Properties = UpdateSliceBlockerProperties(state.Resource, annotation, snapshot, out var observed) };
+                    state.SliceBlockerDependencies = observed;
+                    if (snapshot.ContentEquals(updated))
+                    {
+                        continue;
+                    }
+
+                    updated = updated with { Version = state.GetNextVersion() };
+                    state.LastSnapshot = updated;
+                    OnResourceUpdated?.Invoke(new ResourceEvent(state.Resource, resourceId, updated), snapshot.State?.Text);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to refresh slice blockers for {ResourceId}.", resourceId);
+            }
+        }
     }
 
     /// <summary>
@@ -1762,6 +1835,7 @@ public class ResourceNotificationService : IDisposable
         private long _lastVersion = 1;
         public long GetNextVersion() => _lastVersion++;
         public CustomResourceSnapshot? LastSnapshot { get; set; }
+        public HashSet<string>? SliceBlockerDependencies { get; set; }
         public IResource Resource { get; } = resource;
         public Dictionary<string, int>? ParameterWaits { get; set; }
         public int ManualStartsWaitingForInitialization { get; set; }
