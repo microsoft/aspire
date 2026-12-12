@@ -271,6 +271,77 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         Assert.Equal("Compute environment 'unsupported' does not support scoped deployment.", exception.Message);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ScopedDeployRejectsEnvironmentOwnedTeardownBeforeScheduling(bool environmentOptedIn)
+    {
+        using var builder = CreateScopedBuilder(allowChanges: true);
+        var selected = builder.AddContainer("selected", "image").WithSlices(builder.AddSlice("catalog")).Resource;
+        var environment = builder.AddResource(new TestComputeEnvironmentResource("compose")).Resource;
+        if (environmentOptedIn)
+        {
+            environment.Annotations.Add(new SliceDeploymentSupportAnnotation(["prepare-compose"], ["provision-compose"]));
+        }
+        using var app = builder.Build();
+        var pipeline = new DistributedApplicationPipeline();
+        var executed = false;
+        const string teardownStep = "docker-compose-down-compose";
+        pipeline.AddStep(new PipelineStep
+        {
+            Name = teardownStep,
+            Resource = environment,
+            Action = _ =>
+            {
+                executed = true;
+                return Task.CompletedTask;
+            }
+        });
+        pipeline.AddStep(new PipelineStep
+        {
+            Name = "selected-step",
+            Resource = selected,
+            DependsOnSteps = [teardownStep],
+            Action = _ =>
+            {
+                executed = true;
+                return Task.CompletedTask;
+            }
+        });
+
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => pipeline.ExecuteAsync(CreateContext(app)));
+
+        Assert.Equal(environmentOptedIn
+            ? "Deploying slice 'catalog' cannot run pipeline step 'docker-compose-down-compose' owned by compute environment 'compose' because the step does not support scoped deployment."
+            : "Compute environment 'compose' does not support scoped deployment.", exception.Message);
+        Assert.False(executed);
+    }
+
+    [Fact]
+    public async Task AppHostStartupRejectsUnsupportedEnvironmentBeforePreparingItsTargets()
+    {
+        using var builder = CreateScopedBuilder();
+        builder.AddContainer("selected", "image").WithSlices(builder.AddSlice("catalog"));
+        var environment = builder.AddResource(new TestComputeEnvironmentResource("compose"));
+        var called = false;
+        environment.Resource.Annotations.Add(new PipelineStepAnnotation(_ =>
+        {
+            called = true;
+            return new PipelineStep
+            {
+                Name = "prepare-deployment-targets-compose",
+                RequiredBySteps = [WellKnownPipelineSteps.BeforeStart],
+                Action = _ => Task.CompletedTask
+            };
+        }));
+        using var app = builder.Build();
+
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.StartAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal("Compute environment 'compose' does not support scoped deployment.", exception.Message);
+        Assert.False(called);
+    }
+
     [Fact]
     public async Task PushPrerequisiteIgnoresUnselectedBuildableResourcesWithoutARegistry()
     {
@@ -300,7 +371,9 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         var selected = builder.AddResource(CreateBuildableContainer("selected")).WithSlices(builder.AddSlice("catalog")).Resource;
         var outside = builder.AddResource(CreateBuildableContainer("outside", hasEntrypoint: false)).Resource;
         var target = new ContainerResource("target");
-        selected.Annotations.Add(new DeploymentTargetAnnotation(target));
+        var environment = new TestComputeEnvironmentResource("supported");
+        environment.Annotations.Add(new SliceDeploymentSupportAnnotation([], []));
+        selected.Annotations.Add(new DeploymentTargetAnnotation(target) { ComputeEnvironment = environment });
         using var app = builder.Build();
         var pipeline = new DistributedApplicationPipeline();
         pipeline.AddStep(new PipelineStep

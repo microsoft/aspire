@@ -53,7 +53,8 @@ public class AzureContainerAppEnvironmentResource :
         : base(name, configureInfrastructure)
     {
 #pragma warning disable ASPIRESLICES001 // Container Apps deploys each app through its own pipeline steps.
-        Annotations.Add(new SliceDeploymentSupportAnnotation());
+        var prepareStepName = $"{AzureContainerAppExtensions.PrepareContainerAppsStepNamePrefix}{name}";
+        Annotations.Add(new SliceDeploymentSupportAnnotation([prepareStepName], [$"provision-{name}"]));
 #pragma warning restore ASPIRESLICES001
 
         // Add pipeline step annotation to create steps and expand deployment target steps
@@ -67,7 +68,7 @@ public class AzureContainerAppEnvironmentResource :
             // BeforeStartEvent subscribers (and downstream code) can observe the deployment targets.
             var prepareStep = new PipelineStep
             {
-                Name = $"{AzureContainerAppExtensions.PrepareContainerAppsStepNamePrefix}{name}",
+                Name = prepareStepName,
                 Description = $"Prepares Azure Container Apps deployment targets for {name}.",
                 Action = ctx => PrepareDeploymentTargetsAsync(ctx),
                 DependsOnSteps =

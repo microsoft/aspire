@@ -86,7 +86,8 @@ public class AzureAppServiceEnvironmentResource :
         : base(name, configureInfrastructure)
     {
 #pragma warning disable ASPIRESLICES001 // App Service deploys each app through its own pipeline steps.
-        Annotations.Add(new SliceDeploymentSupportAnnotation());
+        var prepareStepName = $"prepare-azure-app-service-{name}";
+        Annotations.Add(new SliceDeploymentSupportAnnotation([prepareStepName], [$"provision-{name}"]));
 #pragma warning restore ASPIRESLICES001
 
         // Add pipeline step annotation to create steps and expand deployment target steps
@@ -100,7 +101,7 @@ public class AzureAppServiceEnvironmentResource :
             // BeforeStartEvent subscribers (and downstream code) can observe the deployment targets.
             var prepareStep = new PipelineStep
             {
-                Name = $"prepare-azure-app-service-{name}",
+                Name = prepareStepName,
                 Description = $"Prepares Azure App Service deployment targets for {name}.",
                 Action = ctx => PrepareDeploymentTargetsAsync(ctx),
                 DependsOnSteps = [AzureEnvironmentResource.PrepareResourcesStepName, WellKnownPipelineSteps.ValidateComputeEnvironments],

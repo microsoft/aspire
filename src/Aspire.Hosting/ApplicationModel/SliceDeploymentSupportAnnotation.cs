@@ -14,8 +14,24 @@ namespace Aspire.Hosting.ApplicationModel;
 /// </remarks>
 /// <example>
 /// <code>
-/// environment.Annotations.Add(new SliceDeploymentSupportAnnotation());
+/// environment.Annotations.Add(new SliceDeploymentSupportAnnotation(
+///     [$"prepare-{environment.Name}"], [$"provision-{environment.Name}"]));
 /// </code>
 /// </example>
 [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
-public sealed class SliceDeploymentSupportAnnotation : IResourceAnnotation;
+public sealed class SliceDeploymentSupportAnnotation : IResourceAnnotation
+{
+    /// <summary>
+    /// Opts in the environment and identifies the environment-owned steps safe to run for a slice.
+    /// </summary>
+    /// <param name="preparationSteps">Step names allowed during AppHost startup.</param>
+    /// <param name="deploymentSteps">Step names allowed during deployment.</param>
+    public SliceDeploymentSupportAnnotation(IEnumerable<string> preparationSteps, IEnumerable<string> deploymentSteps)
+    {
+        PreparationSteps = preparationSteps.ToHashSet(StringComparer.Ordinal);
+        DeploymentSteps = deploymentSteps.ToHashSet(StringComparer.Ordinal);
+    }
+
+    internal HashSet<string> PreparationSteps { get; }
+    internal HashSet<string> DeploymentSteps { get; }
+}
