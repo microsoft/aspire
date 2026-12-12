@@ -224,7 +224,7 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
             AtsTypeCategory.Handle => GetWrapperOrHandleName(typeRef.TypeId),
             AtsTypeCategory.Dto => GetDtoClassName(typeRef.TypeId),
             AtsTypeCategory.Callback => "typing.Callable",  // Callbacks handled separately with full signature
-            AtsTypeCategory.Array => $"typing.Iterable[{MapTypeRefToPython(typeRef.ElementType)}]",
+            AtsTypeCategory.Array => $"typing.Sequence[{MapTypeRefToPython(typeRef.ElementType)}]",
             AtsTypeCategory.List => $"AspireList[{MapTypeRefToPython(typeRef.ElementType)}]",
             AtsTypeCategory.Dict => typeRef.IsReadOnly
                 ? $"typing.Mapping[{MapTypeRefToPython(typeRef.KeyType)}, {MapTypeRefToPython(typeRef.ValueType)}]"
@@ -276,10 +276,10 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         {
             return $"self._client.register_cancellation_token({paramName})";
         }
-        return GetCollectionParamHandler(param, paramName);
+        return GetCollectionParamHandler(param, paramName, paramName);
     }
 
-    private string GetConstructorParamHandler(AtsParameterInfo param, string paramName, bool prepareSelectedOption, string invalidOptionMessage)
+    private string GetConstructorParamHandler(AtsParameterInfo param, string paramName, string optionName)
     {
         if (param.IsCallback)
         {
@@ -289,23 +289,25 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         {
             return $"client.register_cancellation_token({paramName})";
         }
-        if (RequiresCollectionNormalization(param.Type))
-        {
-            return $"_normalize_constructor_argument({paramName}, {MapParameterToPython(param)}, {invalidOptionMessage})";
-        }
-        return prepareSelectedOption && param.Type is { } type &&
-            (type.Category is AtsTypeCategory.Dto or AtsTypeCategory.Unknown || type.TypeId == AtsConstants.Any)
-            ? $"_normalize_constructor_value({paramName})"
-            : paramName;
+        return GetCollectionParamHandler(param, paramName, optionName);
     }
 
-    private string GetCollectionParamHandler(AtsParameterInfo param, string paramName) =>
-        RequiresCollectionNormalization(param.Type) ? $"_normalize_argument({paramName}, {MapParameterToPython(param)})" : paramName;
+    /// <summary>
+    /// Wraps collection-typed arguments in <c>_normalize_argument</c>, which converts sequences and
+    /// mappings to their JSON shape and names <paramref name="errorName"/> when the value has the wrong shape.
+    /// </summary>
+    private string GetCollectionParamHandler(AtsParameterInfo param, string expression, string errorName) =>
+        RequiresCollectionNormalization(param.Type)
+            ? $"_normalize_argument({expression}, {MapParameterToPython(param)}, '{errorName}')"
+            : expression;
 
+    // Handle-backed collections (AspireList and AspireDict) are sent by reference, so they need no conversion.
+    // DTOs are normalized because their fields can be declared as sequences or mappings.
     private static bool RequiresCollectionNormalization(AtsTypeRef? type) => type?.Category switch
     {
         AtsTypeCategory.Array => true,
         AtsTypeCategory.Dict => type.IsReadOnly,
+        AtsTypeCategory.Dto => type.TypeId != AtsConstants.CancellationToken,
         AtsTypeCategory.Union => type.UnionTypes?.Any(RequiresCollectionNormalization) is true,
         _ => false
     };
@@ -620,7 +622,7 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
 
         return typeRef.Category switch
         {
-            AtsTypeCategory.Array or AtsTypeCategory.List => $"typing.Iterable[{MapDtoPropertyTypeToPython(typeRef.ElementType)}]",
+            AtsTypeCategory.Array or AtsTypeCategory.List => $"typing.Sequence[{MapDtoPropertyTypeToPython(typeRef.ElementType)}]",
             AtsTypeCategory.Dict => $"typing.Mapping[{MapDtoPropertyTypeToPython(typeRef.KeyType)}, {MapDtoPropertyTypeToPython(typeRef.ValueType)}]",
             AtsTypeCategory.Union => MapDtoUnionTypeToPython(typeRef),
             _ => MapTypeRefToPython(typeRef)
@@ -1360,7 +1362,7 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
                 }
                 if (!isInterface)
                 {
-                    var valueHandler = GetCollectionParamHandler(valueParam, "value");
+                    var valueHandler = GetCollectionParamHandler(valueParam, "value", "value");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"        self._client.invoke_capability(");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"            '{setter.CapabilityId}',");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"            {{'context': self._handle, 'value': {valueHandler}}}");
@@ -1895,7 +1897,7 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         foreach (var param in userParams)
         {
             var paramName = GetParamName(param);
-            var paramHandler = GetCollectionParamHandler(param, paramName);
+            var paramHandler = GetCollectionParamHandler(param, paramName, paramName);
             if (param.IsOptional || param.IsNullable)
             {
                 var presenceCheck = GetOptionalParameterPresenceCheck(param, paramName);
@@ -2720,10 +2722,6 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         var currentOption = variation.OptionType;
         var requiredParameters = variation.RequiredParameters;
         var optionalParameters = variation.OptionalParameters;
-        var prepareSelectedOption = requiredParameters.Concat(optionalParameters).Any(p => RequiresCollectionNormalization(p.Type));
-        var selectedOptionCondition = prepareSelectedOption ? $"_{optionName}_variation == {optionIndex}" : null;
-        var expectedOptions = string.Join(" or ", variations.Select(v => v.OptionType.Replace("typing.", "")));
-        var invalidOptionMessage = AtsJsonCodeWriter.ToRelaxedJsonString($"Invalid type for option '{optionName}'. Expected: {expectedOptions}");
         var clause = "elif";
         var last = optionIndex == variations.Count - 1;
         if (optionIndex == 0)
@@ -2742,15 +2740,6 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
                 var hasBooleanParameter = variations.Any(v => v.OptionType.Split(" | ").Contains("bool"));
                 var flagGuard = hasFlag && !hasBooleanParameter ? $" and _{optionName} is not False" : string.Empty;
                 builder.AppendLine(CultureInfo.InvariantCulture, $"        if (_{optionName} := kwargs.pop(\"{optionName}\", None)) is not None{flagGuard}:");
-                if (prepareSelectedOption)
-                {
-                    var optionTypes = string.Join(", ", variations.Select(v => v.OptionType));
-                    builder.AppendLine(CultureInfo.InvariantCulture, $"            _{optionName}_variation = _select_constructor_option(_{optionName}, ({optionTypes},))");
-                }
-                else
-                {
-                    builder.AppendLine(CultureInfo.InvariantCulture, $"            _{optionName} = _normalize_constructor_value(_{optionName})");
-                }
             }
         }
 
@@ -2769,22 +2758,22 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
 
         if (currentOption == "typing.Literal[True]")
         {
-            builder.AppendLine(CultureInfo.InvariantCulture, $"            {clause} {selectedOptionCondition ?? $"_{optionName} is True"}:");
+            builder.AppendLine(CultureInfo.InvariantCulture, $"            {clause} _{optionName} is True:");
             builder.AppendLine(CultureInfo.InvariantCulture, $"                rpc_args: dict[str, typing.Any] = {{\"{targetParamName}\": handle}}");
             builder.AppendLine(CultureInfo.InvariantCulture, $"                handle = self._wrap_builder(client.invoke_capability('{variationCapabilityId}', rpc_args))");
         }
         else if (currentOption.EndsWith("Parameters", StringComparison.Ordinal))
         {
-            builder.AppendLine(CultureInfo.InvariantCulture, $"            {clause} {selectedOptionCondition ?? $"_validate_dict_types(_{optionName}, {currentOption})"}:");
+            builder.AppendLine(CultureInfo.InvariantCulture, $"            {clause} _validate_dict_types(_{optionName}, {currentOption}):");
             builder.AppendLine(CultureInfo.InvariantCulture, $"                rpc_args: dict[str, typing.Any] = {{\"{targetParamName}\": handle}}");
             foreach (var param in requiredParameters)
             {
-                var paramHandler = GetConstructorParamHandler(param, $"typing.cast({currentOption}, _{optionName})[\"{ToSnakeCase(param.Name!)}\"]", prepareSelectedOption, invalidOptionMessage);
+                var paramHandler = GetConstructorParamHandler(param, $"typing.cast({currentOption}, _{optionName})[\"{ToSnakeCase(param.Name!)}\"]", optionName);
                 builder.AppendLine(CultureInfo.InvariantCulture, $"                rpc_args[\"{param.Name}\"] = {paramHandler}");
             }
             foreach (var param in optionalParameters)
             {
-                var paramHandler = GetConstructorParamHandler(param, $"typing.cast({currentOption}, _{optionName}).get(\"{ToSnakeCase(param.Name!)}\")", prepareSelectedOption, invalidOptionMessage);
+                var paramHandler = GetConstructorParamHandler(param, $"typing.cast({currentOption}, _{optionName}).get(\"{ToSnakeCase(param.Name!)}\")", optionName);
                 builder.AppendLine(CultureInfo.InvariantCulture, $"                rpc_args[\"{param.Name}\"] = {paramHandler}");
             }
             // For dict variations with merged dispatch, emit a runtime check for the
@@ -2803,36 +2792,36 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         else if (currentOption.StartsWith("(", StringComparison.Ordinal)) // Tuple of parameters
         {
             var paramTypes = SplitTupleTypes(currentOption.Trim('(', ')'));
-            builder.AppendLine(CultureInfo.InvariantCulture, $"            {clause} {selectedOptionCondition ?? $"_validate_tuple_types(_{optionName}, {currentOption})"}:");
+            builder.AppendLine(CultureInfo.InvariantCulture, $"            {clause} _validate_tuple_types(_{optionName}, {currentOption}):");
             builder.AppendLine(CultureInfo.InvariantCulture, $"                rpc_args: dict[str, typing.Any] = {{\"{targetParamName}\": handle}}");
             foreach (var (param, index) in requiredParameters.Select((item, index) => (item, index)))
             {
-                var paramHandler = GetConstructorParamHandler(param, $"typing.cast(tuple[{currentOption.Trim('(', ')')}], _{optionName})[{index}]", prepareSelectedOption, invalidOptionMessage);
+                var paramHandler = GetConstructorParamHandler(param, $"typing.cast(tuple[{currentOption.Trim('(', ')')}], _{optionName})[{index}]", optionName);
                 builder.AppendLine(CultureInfo.InvariantCulture, $"                rpc_args[\"{param.Name}\"] = {paramHandler}");
             }
             if (paramTypes.Count == requiredParameters.Count + 1 && optionalParameters.Count == 1)
             {
                 var param = optionalParameters[0];
-                var paramHandler = GetConstructorParamHandler(param, $"typing.cast(tuple[{currentOption.Trim('(', ')')}], _{optionName})[{paramTypes.Count - 1}]", prepareSelectedOption, invalidOptionMessage);
+                var paramHandler = GetConstructorParamHandler(param, $"typing.cast(tuple[{currentOption.Trim('(', ')')}], _{optionName})[{paramTypes.Count - 1}]", optionName);
                 builder.AppendLine(CultureInfo.InvariantCulture, $"                rpc_args[\"{param.Name}\"] = {paramHandler}");
             }
             builder.AppendLine(CultureInfo.InvariantCulture, $"                handle = self._wrap_builder(client.invoke_capability('{variationCapabilityId}', rpc_args))");
         }
         else // Single parameter
         {
-            builder.AppendLine(CultureInfo.InvariantCulture, $"            {clause} {selectedOptionCondition ?? $"_validate_type(_{optionName}, {currentOption})"}:");
+            builder.AppendLine(CultureInfo.InvariantCulture, $"            {clause} _validate_type(_{optionName}, {currentOption}):");
             builder.AppendLine(CultureInfo.InvariantCulture, $"                rpc_args: dict[str, typing.Any] = {{\"{targetParamName}\": handle}}");
             var singleParam = requiredParameters.Count > 0
                 ? requiredParameters[0]
                 : optionalParameters[0];
-            var paramHandler = GetConstructorParamHandler(singleParam, $"typing.cast({currentOption}, _{optionName})", prepareSelectedOption, invalidOptionMessage);
+            var paramHandler = GetConstructorParamHandler(singleParam, $"typing.cast({currentOption}, _{optionName})", optionName);
             builder.AppendLine(CultureInfo.InvariantCulture, $"                rpc_args[\"{singleParam.Name}\"] = {paramHandler}");
             builder.AppendLine(CultureInfo.InvariantCulture, $"                handle = self._wrap_builder(client.invoke_capability('{variationCapabilityId}', rpc_args))");
         }
         if (last)
         {
             builder.AppendLine(CultureInfo.InvariantCulture, $"            else:");
-            builder.AppendLine(CultureInfo.InvariantCulture, $"                raise TypeError({invalidOptionMessage})");
+            builder.AppendLine(CultureInfo.InvariantCulture, $"                raise TypeError(\"Invalid type for option '{optionName}'. Expected: {String.Join(" or ", variations.Select(v => v.OptionType.Replace("typing.", "")))}\")");
         }
         else
         {
