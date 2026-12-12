@@ -306,6 +306,49 @@ public class ListResourcesToolTests(ITestOutputHelper outputHelper)
             oldHost => Assert.False(oldHost.TryGetProperty("blocked_by", out _)));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ListResourcesTool_HidesExcludedResourcesInSliceBlockers(bool excludeTarget)
+    {
+        var properties = new Dictionary<string, JsonNode?>
+        {
+            [KnownProperties.Resource.SliceBlockedBy] = new JsonArray("redis", "queue"),
+            [KnownProperties.Resource.SliceBlockedByReason] = new JsonArray("not-in-slice", "not-in-slice"),
+            [KnownProperties.Resource.SliceBlockedByPath] = new JsonArray("api --wait--> bridge --wait--> redis", "api --wait--> queue")
+        };
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        monitor.AddConnection("hash1", "socket.hash1", CreateConnection(
+            new ResourceSnapshot { Name = "api", State = KnownResourceStates.Waiting, Properties = properties },
+            new ResourceSnapshot
+            {
+                Name = excludeTarget ? "redis" : "bridge",
+                Properties = new() { [KnownProperties.Resource.ExcludeFromMcp] = JsonValue.Create(true) }
+            },
+            new ResourceSnapshot { Name = excludeTarget ? "bridge" : "redis" },
+            new ResourceSnapshot { Name = "queue" }));
+        var tool = new ListResourcesTool(monitor, s_httpClientFactory, NullLogger<ListResourcesTool>.Instance);
+
+        var result = await tool.CallToolAsync(CallToolContextTestHelper.Create(), TestContext.Current.CancellationToken).DefaultTimeout();
+
+        using var json = GetResourceData(result);
+        var api = json.RootElement[0];
+        var blocker = api.GetProperty("blocked_by");
+        if (excludeTarget)
+        {
+            Assert.Equal("queue", blocker.GetProperty("resource").GetString());
+            Assert.False(api.TryGetProperty("blockers", out _));
+        }
+        else
+        {
+            Assert.Equal("redis", blocker.GetProperty("resource").GetString());
+            Assert.Equal("api --wait--> <excluded> --wait--> redis", blocker.GetProperty("path").GetString());
+            Assert.Collection(api.GetProperty("blockers").EnumerateArray(),
+                redis => Assert.Equal("api --wait--> <excluded> --wait--> redis", redis.GetProperty("path").GetString()),
+                queue => Assert.Equal("api --wait--> queue", queue.GetProperty("path").GetString()));
+        }
+    }
+
     [Fact]
     public async Task ListResourcesTool_DoesNotExposeMatchingExplicitSymlinkedAppHostPath()
     {

@@ -673,8 +673,9 @@ public class ResourceNotificationService : IDisposable
         // so they are always allowed to transition to Waiting if they are waiting on dependencies.
         var allowNotStarted = !resource.HasAnnotationOfType<ExplicitStartupAnnotation>() || !resource.TryGetInstances(out _);
         var blockers = resource.TryGetLastAnnotation<SliceBlockAnnotation>(out var annotation)
-            ? annotation.Blockers.Where(blocker => blocker.Resource.GetResolvedResourceNames().Any(name =>
-                waitingFor.Contains(name, StringComparers.ResourceName))).ToArray()
+            ? annotation.Blockers.Where(blocker => blocker.FirstHop.GetResolvedResourceNames().Any(name =>
+                waitingFor.Contains(name, StringComparers.ResourceName)))
+                .DistinctBy(blocker => blocker.Resource, ReferenceEqualityComparer.Instance).ToArray()
             : [];
 
         return PublishUpdateAsync(resource, s =>

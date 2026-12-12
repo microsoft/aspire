@@ -7,4 +7,4 @@ namespace Aspire.Hosting.ApplicationModel;
 internal sealed record SliceBlockAnnotation(IReadOnlyList<SliceBlocker> Blockers) : IResourceAnnotation;
 
 /// <summary>Describes a manually started dependency and how the slice member reaches it.</summary>
-internal sealed record SliceBlocker(IResource Resource, bool Excluded, string Path);
+internal sealed record SliceBlocker(IResource Resource, bool Excluded, string Path, IResource FirstHop);
