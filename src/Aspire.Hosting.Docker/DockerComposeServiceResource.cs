@@ -371,7 +371,8 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
                 var settings = environment.PublishedDashboardLoginSettings ?? new(DashboardLoginMode.Unknown, false);
                 var instructions = new MarkdownString(settings.Mode switch
                 {
-                    DashboardLoginMode.BrowserToken when !settings.TokenAvailableInLogs => $"The dashboard uses browser-token authentication, but its login token is unavailable from the container logs because token output or container logging is disabled. Configure `DASHBOARD__FRONTEND__BROWSERTOKEN` with a known token, redeploy, and enter that token at {dashboardLink}.",
+                    DashboardLoginMode.BrowserToken when settings.TokenAvailableInLogs is false => $"The dashboard uses browser-token authentication, but its login token is unavailable from the container logs because token output or container logging is disabled. Configure `DASHBOARD__FRONTEND__BROWSERTOKEN` with a known token, redeploy, and enter that token at {dashboardLink}.",
+                    DashboardLoginMode.BrowserToken when settings.TokenAvailableInLogs is null => $"The dashboard uses browser-token authentication. If token output and container logging are enabled at runtime, run `{command}` from `{composeContext.WorkingDirectory}` and wait for its login URL. Copy the token (the `t` query value) into the login page at {dashboardLink}; the URL in the container logs uses the container port. Press Ctrl+C to stop following logs.",
                     DashboardLoginMode.BrowserToken => $"The dashboard uses browser-token authentication. Run `{command}` from `{composeContext.WorkingDirectory}`, wait for the login URL, copy its login token (the `t` query value), and paste it into the login page at {dashboardLink}. The URL in the logs uses the container port. Press Ctrl+C to stop following logs.",
                     DashboardLoginMode.OpenIdConnect => $"The dashboard uses OpenID Connect authentication. Open {dashboardLink} and sign in with your identity provider.",
                     DashboardLoginMode.Anonymous => $"The dashboard allows anonymous access. Open {dashboardLink}; no login token is needed.",
@@ -421,8 +422,20 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
             return new(DashboardLoginMode.Unknown, false);
         }
 
-        var tokenAvailableInLogs = service.Logging?.Driver is not "none" &&
-            (!TryGetSetting(service, KnownConfigNames.DashboardSuppressBrowserTokenInOutput, out var suppress) || ParseBool(suppress) is false);
+        bool? loggingAvailable = service.Logging?.Driver switch
+        {
+            "none" => false,
+            { } driver when driver.Contains('$') => null,
+            _ => true
+        };
+        bool? suppressToken = TryGetSetting(service, KnownConfigNames.DashboardSuppressBrowserTokenInOutput, out var suppress)
+            ? suppress is null ? null : ParseBool(suppress) ?? false
+            : false;
+        // Literal invalid values default to false in the dashboard. Compose interpolation such as
+        // "${SUPPRESS_TOKEN}" is different: its value is unknown until deployment.
+        bool? tokenAvailableInLogs = loggingAvailable is false || suppressToken is true
+            ? false
+            : loggingAvailable is null || suppressToken is null ? null : true;
 
         // GetBool falls back to the legacy key for invalid literals, but interpolated or duplicate
         // settings (for example "${ALLOW_ANONYMOUS}") cannot be resolved until Compose starts.
@@ -464,7 +477,11 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
 
     private static bool TryGetSetting(Service service, string name, out string? value)
     {
-        return TryGetExactSetting(name, out value) || TryGetExactSetting($"DOTNET_{name}", out value);
+        // WebApplication host configuration is the fallback to application environment variables.
+        // https://learn.microsoft.com/aspnet/core/breaking-changes/7/environment-variable-precedence
+        return TryGetExactSetting(name, out value) ||
+            TryGetExactSetting($"DOTNET_{name}", out value) ||
+            TryGetExactSetting($"ASPNETCORE_{name}", out value);
 
         bool TryGetExactSetting(string key, out string? setting)
         {
@@ -560,7 +577,7 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
         return endpoints;
     }
 
-    internal readonly record struct DashboardLoginSettings(DashboardLoginMode Mode, bool TokenAvailableInLogs);
+    internal readonly record struct DashboardLoginSettings(DashboardLoginMode Mode, bool? TokenAvailableInLogs);
 
     internal enum DashboardLoginMode
     {

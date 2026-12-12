@@ -489,6 +489,10 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
     [InlineData("ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS", "false", "browser-token")]
     [InlineData("ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT", "true", "token-unavailable")]
     [InlineData("DOTNET_DASHBOARD__FRONTEND__AUTHMODE", "OpenIdConnect", "oidc")]
+    [InlineData("ASPNETCORE_DASHBOARD__FRONTEND__AUTHMODE", "OpenIdConnect", "oidc")]
+    [InlineData("ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT", "", "browser-token")]
+    [InlineData("ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT", "invalid", "browser-token")]
+    [InlineData("ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT", "${SUPPRESS_TOKEN}", "token-unknown")]
     [InlineData("ASPIRE_DASHBOARD_CONFIG_FILE_PATH", "/config/dashboard.json", "unknown")]
     [InlineData("DASHBOARD__FRONTEND__AUTHMODE", "${AUTH_MODE}", "unknown")]
     public async Task DashboardLoginGuidanceMatchesAuthenticationMode(string? name, string? value, string expectedMode)
@@ -532,6 +536,7 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
         {
             "browser-token" => $"The dashboard uses browser-token authentication. Run `{command}` from `{workspace.Path}`, wait for the login URL, copy its login token (the `t` query value), and paste it into the login page at [http://localhost:51324](http://localhost:51324). The URL in the logs uses the container port. Press Ctrl+C to stop following logs.",
             "token-unavailable" => "The dashboard uses browser-token authentication, but its login token is unavailable from the container logs because token output or container logging is disabled. Configure `DASHBOARD__FRONTEND__BROWSERTOKEN` with a known token, redeploy, and enter that token at [http://localhost:51324](http://localhost:51324).",
+            "token-unknown" => $"The dashboard uses browser-token authentication. If token output and container logging are enabled at runtime, run `{command}` from `{workspace.Path}` and wait for its login URL. Copy the token (the `t` query value) into the login page at [http://localhost:51324](http://localhost:51324); the URL in the container logs uses the container port. Press Ctrl+C to stop following logs.",
             "oidc" => "The dashboard uses OpenID Connect authentication. Open [http://localhost:51324](http://localhost:51324) and sign in with your identity provider.",
             "anonymous" => "The dashboard allows anonymous access. Open [http://localhost:51324](http://localhost:51324); no login token is needed.",
             _ => $"Open [http://localhost:51324](http://localhost:51324) and sign in using the configured authentication method. If browser-token authentication is enabled and token output and container logging are available, run `{command}` from `{workspace.Path}` and wait for its login URL. Copy the token (the `t` query value) into the published login page; the URL in the container logs uses the container port. Press Ctrl+C to stop following logs."
@@ -583,6 +588,28 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
         var settings = DockerComposeServiceResource.GetDashboardLoginSettings(service);
         Assert.Equal(Enum.Parse<DockerComposeServiceResource.DashboardLoginMode>(expectedMode), settings.Mode);
         Assert.Equal(suppressToken is null, settings.TokenAvailableInLogs);
+    }
+
+    [Theory]
+    [InlineData(null, "OpenIdConnect", "Unsecured", "OpenIdConnect")]
+    [InlineData("Unsecured", "OpenIdConnect", "BrowserToken", "Anonymous")]
+    [InlineData(null, null, "OpenIdConnect", "OpenIdConnect")]
+    public void DashboardLoginSettingsUseHostConfigurationPrecedence(
+        string? unprefixedMode, string? dotnetMode, string aspnetcoreMode, string expectedMode)
+    {
+        var service = new Service { Name = "dashboard" };
+        service.Environment["ASPNETCORE_DASHBOARD__FRONTEND__AUTHMODE"] = aspnetcoreMode;
+        if (dotnetMode is not null)
+        {
+            service.Environment["DOTNET_DASHBOARD__FRONTEND__AUTHMODE"] = dotnetMode;
+        }
+        if (unprefixedMode is not null)
+        {
+            service.Environment["DASHBOARD__FRONTEND__AUTHMODE"] = unprefixedMode;
+        }
+
+        Assert.Equal(Enum.Parse<DockerComposeServiceResource.DashboardLoginMode>(expectedMode),
+            DockerComposeServiceResource.GetDashboardLoginSettings(service).Mode);
     }
 
     [Theory]
