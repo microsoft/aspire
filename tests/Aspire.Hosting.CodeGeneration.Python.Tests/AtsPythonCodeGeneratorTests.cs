@@ -586,6 +586,12 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("constructor_options")]
     [InlineData("defaultdict_options")]
     [InlineData("iterable_union")]
+    [InlineData("mapping_union")]
+    [InlineData("typed_dict_union")]
+    [InlineData("any_union")]
+    [InlineData("callable_iterable")]
+    [InlineData("standalone_export")]
+    [InlineData("property_setter")]
     [RequiresTools(["python3"])]
     [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
     public Task GeneratedCollectionParameters_PreserveJsonShapeOnUnix(string scenario)
@@ -602,6 +608,12 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("constructor_options")]
     [InlineData("defaultdict_options")]
     [InlineData("iterable_union")]
+    [InlineData("mapping_union")]
+    [InlineData("typed_dict_union")]
+    [InlineData("any_union")]
+    [InlineData("callable_iterable")]
+    [InlineData("standalone_export")]
+    [InlineData("property_setter")]
     [RequiresTools(["python"])]
     [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
     public Task GeneratedCollectionParameters_PreserveJsonShapeOnWindows(string scenario)
@@ -633,7 +645,7 @@ public class AtsPythonCodeGeneratorTests
 
     private Task GeneratedCollectionParameters_PreserveJsonShape(string pythonExecutable, string scenario)
     {
-        var context = scenario == "iterable_union" ? CreateContextWithIterableUnion() : CreateContextFromBothAssemblies();
+        var context = CreateContextWithCollectionCapabilities();
         var files = _generator.GenerateDistributedApplication(context);
         return ExecuteGeneratedPythonAsync(pythonExecutable, files["aspire_app.py"],
             $"scenario = '{scenario}'{Environment.NewLine}" +
@@ -668,6 +680,19 @@ public class AtsPythonCodeGeneratorTests
             items = ["build", "restore"]
             options = {"build": "debug", "restore": "cached"}
 
+            class CallableIterator:
+                def __init__(self):
+                    self.items = iter(items)
+
+                def __iter__(self):
+                    return self
+
+                def __next__(self):
+                    return next(self.items)
+
+                def __call__(self, context):
+                    pass
+
             if scenario == "defaultdict_options":
                 hidden_options = defaultdict(int)
                 aspire_app.ExecutableResource(handle, client, hidden_on_completion=hidden_options)
@@ -683,6 +708,56 @@ public class AtsPythonCodeGeneratorTests
                     "builder": handle.to_json(),
                     "items": items,
                 })], calls
+            elif scenario == "mapping_union":
+                resource.with_mapping_union(options)
+                resource.with_reversed_mapping_union(MappingProxyType(options))
+                resource.with_mapping_union({"build": 1})
+                assert calls == [
+                    ("Tests/withMappingUnion", {"builder": handle.to_json(), "items": options}),
+                    ("Tests/withReversedMappingUnion", {"builder": handle.to_json(), "items": options}),
+                    ("Tests/withMappingUnion", {"builder": handle.to_json(), "items": ["build"]}),
+                ], calls
+            elif scenario == "typed_dict_union":
+                config = {"name": "build"}
+                resource.with_typed_dict_union(config)
+                resource.with_typed_dict_union((item for item in items))
+                assert calls == [
+                    ("Tests/withTypedDictUnion", {"builder": handle.to_json(), "items": config}),
+                    ("Tests/withTypedDictUnion", {"builder": handle.to_json(), "items": items}),
+                ], calls
+            elif scenario == "any_union":
+                mixed_items = ["build", 1, {"restore": None}]
+                resource.with_any_union((item for item in mixed_items))
+                assert calls == [("Tests/withAnyUnion", {
+                    "builder": handle.to_json(),
+                    "items": mixed_items,
+                })], calls
+            elif scenario == "callable_iterable":
+                resource.with_args(CallableIterator())
+                resource.with_iterable_union(CallableIterator())
+                assert calls == [
+                    ("Aspire.Hosting/withArgs", {"builder": handle.to_json(), "args": items}),
+                    ("Tests/withIterableUnion", {"builder": handle.to_json(), "items": items}),
+                ], calls
+                callback = CallableIterator()
+                resource.with_callable_union(callback)
+                capability, args = calls[-1]
+                assert capability == "Tests/withCallableUnion", calls
+                assert args["items"].startswith("callback_"), args
+                assert next(callback) == items[0]
+            elif scenario == "standalone_export":
+                aspire_app.send_collection(client)
+                aspire_app.send_collection(client, (item for item in items))
+                assert calls == [
+                    ("Tests/sendCollection", {}),
+                    ("Tests/sendCollection", {"items": items}),
+                ], calls
+            elif scenario == "property_setter":
+                resource.collection = (item for item in items)
+                assert calls == [("Tests/setCollection", {
+                    "context": handle.to_json(),
+                    "value": items,
+                })], calls
             elif scenario == "readonly_mapping":
                 command_service = aspire_app.ResourceCommandService(handle, client)
                 command_service.execute_command("app", "restart", arguments=MappingProxyType(options))
@@ -693,7 +768,7 @@ public class AtsPythonCodeGeneratorTests
                     "arguments": options,
                 })], calls
             elif scenario in ("optional_iterable", "constructor_options"):
-                callback = lambda context: None
+                callback = CallableIterator()
                 if scenario == "optional_iterable":
                     assert resource.with_pipeline_step_factory(
                         "deploy", callback, depends_on=(item for item in items), tags={"release"},
@@ -1179,7 +1254,7 @@ public class AtsPythonCodeGeneratorTests
         };
     }
 
-    private static AtsContext CreateContextWithIterableUnion()
+    private static AtsContext CreateContextWithCollectionCapabilities()
     {
         var context = CreateContextFromBothAssemblies();
         var resource = new AtsTypeRef
@@ -1189,50 +1264,117 @@ public class AtsPythonCodeGeneratorTests
             Category = AtsTypeCategory.Handle
         };
 
+        var strings = IterableOf(AtsConstants.String);
+        var mapping = new AtsTypeRef
+        {
+            TypeId = "Tests/StringMapping",
+            Category = AtsTypeCategory.Dict,
+            IsReadOnly = true,
+            KeyType = Primitive(AtsConstants.String),
+            ValueType = Primitive(AtsConstants.String)
+        };
+        var dto = new AtsTypeRef { TypeId = "Tests/TestConfigDto", Category = AtsTypeCategory.Dto };
+        var none = Primitive(AtsConstants.Void);
+
         return new AtsContext
         {
             Capabilities =
             [
                 .. context.Capabilities,
+                CollectionMethod("withIterableUnion", UnionOf(IterableOf(AtsConstants.Number), strings)),
+                CollectionMethod("withMappingUnion", UnionOf(strings, mapping)),
+                CollectionMethod("withReversedMappingUnion", UnionOf(mapping, strings)),
+                CollectionMethod("withTypedDictUnion", UnionOf(dto, strings)),
+                CollectionMethod("withAnyUnion", UnionOf(IterableOf(AtsConstants.Any), Primitive(AtsConstants.Number))),
+                CollectionMethod("withCallableUnion", UnionOf(new AtsTypeRef
+                {
+                    TypeId = "Tests/CollectionCallback",
+                    Category = AtsTypeCategory.Callback
+                }, strings)),
                 new AtsCapabilityInfo
                 {
-                    CapabilityId = "Tests/withIterableUnion",
-                    MethodName = "withIterableUnion",
-                    Parameters =
-                    [
-                        new AtsParameterInfo { Name = "builder", Type = resource },
-                        new AtsParameterInfo
-                        {
-                            Name = "items",
-                            Type = new AtsTypeRef
-                            {
-                                TypeId = "Tests/IterableUnion",
-                                Category = AtsTypeCategory.Union,
-                                UnionTypes = [IterableOf(AtsConstants.Number), IterableOf(AtsConstants.String)]
-                            }
-                        }
-                    ],
-                    ReturnType = resource,
+                    CapabilityId = "Tests/sendCollection",
+                    MethodName = "sendCollection",
+                    Parameters = [new AtsParameterInfo { Name = "items", Type = strings, IsOptional = true }],
+                    ReturnType = none
+                },
+                new AtsCapabilityInfo
+                {
+                    CapabilityId = "Tests/getCollection",
+                    MethodName = "collection",
+                    Parameters = [new AtsParameterInfo { Name = "context", Type = resource }],
+                    ReturnType = strings,
                     TargetTypeId = resource.TypeId,
                     TargetType = resource,
-                    TargetParameterName = "builder",
+                    TargetParameterName = "context",
                     ExpandedTargetTypes = [resource],
-                    ReturnsBuilder = true,
-                    CapabilityKind = AtsCapabilityKind.Method
+                    CapabilityKind = AtsCapabilityKind.PropertyGetter
+                },
+                new AtsCapabilityInfo
+                {
+                    CapabilityId = "Tests/setCollection",
+                    MethodName = "setCollection",
+                    Parameters =
+                    [
+                        new AtsParameterInfo { Name = "context", Type = resource },
+                        new AtsParameterInfo { Name = "value", Type = strings }
+                    ],
+                    ReturnType = none,
+                    TargetTypeId = resource.TypeId,
+                    TargetType = resource,
+                    TargetParameterName = "context",
+                    ExpandedTargetTypes = [resource],
+                    CapabilityKind = AtsCapabilityKind.PropertySetter
                 }
             ],
             HandleTypes = context.HandleTypes,
-            DtoTypes = context.DtoTypes,
+            DtoTypes =
+            [
+                .. context.DtoTypes,
+                new AtsDtoTypeInfo
+                {
+                    Name = "TestConfigDto",
+                    TypeId = dto.TypeId,
+                    Properties = [new AtsDtoPropertyInfo { Name = "Name", Type = Primitive(AtsConstants.String) }]
+                }
+            ],
             EnumTypes = context.EnumTypes,
             ExportedValues = context.ExportedValues
+        };
+
+        AtsCapabilityInfo CollectionMethod(string name, AtsTypeRef type) => new()
+        {
+            CapabilityId = $"Tests/{name}",
+            MethodName = name,
+            Parameters =
+            [
+                new AtsParameterInfo { Name = "builder", Type = resource },
+                new AtsParameterInfo { Name = "items", Type = type }
+            ],
+            ReturnType = resource,
+            TargetTypeId = resource.TypeId,
+            TargetType = resource,
+            TargetParameterName = "builder",
+            ExpandedTargetTypes = [resource],
+            ReturnsBuilder = true,
+            CapabilityKind = AtsCapabilityKind.Method
+        };
+
+        static AtsTypeRef UnionOf(params AtsTypeRef[] types) => new()
+        {
+            TypeId = $"Tests/UnionOf{string.Join("+", types.Select(type => type.TypeId))}",
+            Category = AtsTypeCategory.Union,
+            UnionTypes = types
         };
 
         static AtsTypeRef IterableOf(string typeId) => new()
         {
             TypeId = $"Tests/IterableOf{typeId}",
             Category = AtsTypeCategory.Array,
-            ElementType = new AtsTypeRef { TypeId = typeId, Category = AtsTypeCategory.Primitive }
+            ElementType = Primitive(typeId)
         };
+
+        static AtsTypeRef Primitive(string typeId) => new() { TypeId = typeId, Category = AtsTypeCategory.Primitive };
     }
 
     private static AtsContext CreateContextWithNullableUnionParameters()
