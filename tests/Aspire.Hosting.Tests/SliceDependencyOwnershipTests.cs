@@ -77,7 +77,24 @@ public class SliceDependencyOwnershipTests
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        AssertBlockedBy(frontend.Resource, server.Resource, "frontend --wait--> server", excluded: false);
+        var blockers = Assert.Single(frontend.Resource.Annotations.OfType<SliceBlockAnnotation>()).Blockers;
+        // WaitForStart(database) also adds a wait on the server. Keep both paths so
+        // the blocker can be reported while either authored wait is still pending.
+        Assert.Collection(blockers,
+            blocker =>
+            {
+                Assert.Same(server.Resource, blocker.Resource);
+                Assert.Same(server.Resource, blocker.FirstHop);
+                Assert.False(blocker.Excluded);
+                Assert.Equal("frontend --wait--> server", blocker.Path);
+            },
+            blocker =>
+            {
+                Assert.Same(server.Resource, blocker.Resource);
+                Assert.Same(database.Resource, blocker.FirstHop);
+                Assert.False(blocker.Excluded);
+                Assert.Equal("frontend --wait--> database --lifetime owner--> server", blocker.Path);
+            });
     }
 
     [Fact]
@@ -597,7 +614,7 @@ public class SliceDependencyOwnershipTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task TransitiveCompletionBlockerKeepsItsExitCodeRequirement(bool referencesSetupDirectly)
+    public async Task TransitiveCompletionBlockerDoesNotChangeTheConsumersWait(bool referencesSetupDirectly)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var backendSlice = builder.AddSlice("backend");
@@ -616,19 +633,19 @@ public class SliceDependencyOwnershipTests
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Collection(frontend.Resource.Annotations.OfType<WaitAnnotation>(),
-            wait => Assert.Same(api.Resource, wait.Resource),
-            wait =>
-            {
-                Assert.Same(setup.Resource, wait.Resource);
-                Assert.Equal(WaitType.WaitForCompletion, wait.WaitType);
-                Assert.Equal(42, wait.ExitCode);
-            });
+        var frontendWait = Assert.Single(frontend.Resource.Annotations.OfType<WaitAnnotation>());
+        Assert.Same(api.Resource, frontendWait.Resource);
+        Assert.Equal(WaitType.WaitUntilStarted, frontendWait.WaitType);
+
+        var apiWait = Assert.Single(api.Resource.Annotations.OfType<WaitAnnotation>());
+        Assert.Same(setup.Resource, apiWait.Resource);
+        Assert.Equal(WaitType.WaitForCompletion, apiWait.WaitType);
+        Assert.Equal(42, apiWait.ExitCode);
         AssertBlockedBy(frontend.Resource, setup.Resource, "frontend --wait--> api --wait-for-completion--> setup");
     }
 
     [Fact]
-    public async Task TransitiveWaitIsNotCopiedWhenTheBlockerWaitsForTheRoot()
+    public async Task WaitCycleReportsTheDirectBlockerButNotTheTransitiveBlocker()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var frontendSlice = builder.AddSlice("frontend");

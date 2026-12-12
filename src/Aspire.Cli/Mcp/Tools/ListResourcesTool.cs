@@ -215,14 +215,25 @@ internal sealed class ListResourcesTool(IAuxiliaryBackchannelMonitor auxiliaryBa
             // dependency on another page must retain its identity and replica ambiguity.
             var resourceIdentities = CreateResourceIdentityMap(eligibleSnapshots);
             var relationshipTargets = CreateRelationshipTargetMap(visibleSnapshots);
+            var excludedBlockerNames = new HashSet<string>(StringComparers.ResourceName);
+            foreach (var snapshot in allSnapshots.Where(McpToolHelpers.IsExcludedFromMcp))
+            {
+                excludedBlockerNames.Add(snapshot.Name);
+                if (snapshot.DisplayName is { } displayName)
+                {
+                    excludedBlockerNames.Add(displayName);
+                }
+            }
 
             // Project directly from the snapshot so unrelated properties, volumes, command
             // argument values, environment values, and health details never enter serialization.
             var boundedResources = pageSnapshots.Select(snapshot =>
             {
                 var blockers = ResourceSnapshotMapper.GetSliceBlockers(snapshot)
+                    .Where(blocker => !excludedBlockerNames.Contains(blocker.Resource))
                     .Take(MaxWaitingForPerResource)
-                    .Select(blocker => new ResourceBlockerJson(GetBoundedText(blocker.Resource)!, GetBoundedText(blocker.Reason)!, GetBoundedText(blocker.Path)!))
+                    .Select(blocker => new ResourceBlockerJson(GetBoundedText(blocker.Resource)!, GetBoundedText(blocker.Reason)!,
+                        GetBoundedText(RedactExcludedBlockerPath(blocker.Path, excludedBlockerNames))!))
                     .ToArray();
                 return new McpResourceJson
                 {
@@ -383,6 +394,30 @@ internal sealed class ListResourcesTool(IAuxiliaryBackchannelMonitor auxiliaryBa
                         DynamicLoading = ResourceSnapshotMapper.MapDynamicLoading(input.DynamicLoading)
                     }).ToArray()
                 });
+    }
+
+    private static string RedactExcludedBlockerPath(string path, HashSet<string> excludedNames)
+    {
+        if (excludedNames.Count == 0)
+        {
+            return path;
+        }
+
+        // Paths look like "api --wait--> bridge --lifetime owner--> server".
+        const string targetSeparator = "--> ";
+        var hops = path.Split(targetSeparator, StringSplitOptions.None);
+        for (var index = 0; index < hops.Length; index++)
+        {
+            var hop = hops[index];
+            var edgeStart = hop.IndexOf(" --", StringComparison.Ordinal);
+            var name = edgeStart < 0 ? hop : hop[..edgeStart];
+            if (excludedNames.Contains(name))
+            {
+                hops[index] = edgeStart < 0 ? "<excluded>" : "<excluded>" + hop[edgeStart..];
+            }
+        }
+
+        return string.Join(targetSeparator, hops);
     }
 
     private static Dictionary<string, (string WaitingForName, string RelationshipName)> CreateResourceIdentityMap(
