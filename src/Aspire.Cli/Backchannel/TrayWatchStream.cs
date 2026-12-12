@@ -202,36 +202,32 @@ internal sealed class TrayWatchStream(
 
                     candidates = [];
 
-                    // The tray rejects a snapshot that repeats a path and PID pair. One process can
-                    // expose several AppHosts for the same path, each with its own backchannel socket
-                    // (for example, tests that build multiple DistributedApplications in parallel).
-                    // Publish such instances as a single row so the tray still sees the path as
-                    // running; omitting it would make the tray offer Start, and `aspire start` stops
-                    // existing instances of that path. The row has no process lifetime because
-                    // `aspire stop --protocol-version` reports the pair as ambiguous, and the tray
-                    // disables Stop for rows without a lifetime. Health and dashboard URL come from
-                    // one of the instances.
+                    // Tests can host several AppHosts in one process, each with its own socket.
+                    // Publish one row per path and PID so running paths never offer Start, which
+                    // would shut down existing instances. Omit the lifetime for shared PIDs to
+                    // disable Stop: it waits for the process to exit, not just one AppHost.
                     var pathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-                    var instances = connections.Current
+                    var processes = connections.Current
                         .Where(connection => connection.AppHostInfo is not null)
-                        .GroupBy(connection => connection.AppHostInfo!.ProcessId)
-                        .SelectMany(process => process.GroupBy(connection => connection.AppHostInfo!.AppHostPath, pathComparer));
-                    foreach (var instance in instances)
+                        .GroupBy(connection => connection.AppHostInfo!.ProcessId);
+                    foreach (var process in processes)
                     {
-                        if (candidates.Count == TrayCliProtocol.MaximumAppHosts)
+                        var startedAt = process.Skip(1).Any() ? null : processIdentityProvider.GetStartTimeUnixMilliseconds(process.Key);
+                        foreach (var instance in process.GroupBy(connection => connection.AppHostInfo!.AppHostPath, pathComparer))
                         {
-                            return Error("limit_exceeded");
-                        }
+                            if (candidates.Count == TrayCliProtocol.MaximumAppHosts)
+                            {
+                                return Error("limit_exceeded");
+                            }
 
-                        var connection = instance.First();
-                        var info = connection.AppHostInfo!;
-                        var startedAt = instance.Skip(1).Any() ? null : processIdentityProvider.GetStartTimeUnixMilliseconds(info.ProcessId);
-                        candidates.Add((connection, new TrayAppHost
-                        {
-                            AppHostPath = info.AppHostPath,
-                            AppHostPid = info.ProcessId,
-                            ProcessStartTimeUnixMilliseconds = startedAt is > 0 ? startedAt : null
-                        }));
+                            var connection = instance.First();
+                            candidates.Add((connection, new TrayAppHost
+                            {
+                                AppHostPath = instance.Key,
+                                AppHostPid = process.Key,
+                                ProcessStartTimeUnixMilliseconds = startedAt is > 0 ? startedAt : null
+                            }));
+                        }
                     }
 
                     var currentConnections = new Dictionary<IAppHostAuxiliaryBackchannel, TrayAppHost>(ReferenceEqualityComparer.Instance);

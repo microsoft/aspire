@@ -150,7 +150,7 @@ public class TrayWatchStreamTests
     }
 
     [Fact]
-    public async Task InstancesSharingAPathAndProcessStayListedWithoutALifetime()
+    public async Task AppHostsSharingAProcessStayListedWithoutALifetime()
     {
         using var cancellation = new CancellationTokenSource();
         var snapshots = Channel.CreateUnbounded<IReadOnlyList<IAppHostAuxiliaryBackchannel>>();
@@ -171,7 +171,7 @@ public class TrayWatchStreamTests
                     snapshots.Writer.TryWrite([running, joined, otherPath]);
                     break;
                 case 2:
-                    snapshots.Writer.TryWrite([running, otherPath]);
+                    snapshots.Writer.TryWrite([otherPath]);
                     break;
                 default:
                     cancellation.Cancel();
@@ -193,7 +193,7 @@ public class TrayWatchStreamTests
                 {
                     Assert.Equal("/project/other.csproj", host.AppHostPath);
                     Assert.Equal(20, host.AppHostPid);
-                    Assert.Equal(1000, host.ProcessStartTimeUnixMilliseconds);
+                    Assert.Null(host.ProcessStartTimeUnixMilliseconds);
                 },
                 host =>
                 {
@@ -201,9 +201,12 @@ public class TrayWatchStreamTests
                     Assert.Equal(20, host.AppHostPid);
                     Assert.Null(host.ProcessStartTimeUnixMilliseconds);
                 }),
-            message => Assert.Collection(message.AppHosts!,
-                host => Assert.Equal(1000, host.ProcessStartTimeUnixMilliseconds),
-                host => Assert.Equal(1000, host.ProcessStartTimeUnixMilliseconds)));
+            message =>
+            {
+                var host = Assert.Single(message.AppHosts!);
+                Assert.Equal("/project/other.csproj", host.AppHostPath);
+                Assert.Equal(1000, host.ProcessStartTimeUnixMilliseconds);
+            });
     }
 
     [Theory]
