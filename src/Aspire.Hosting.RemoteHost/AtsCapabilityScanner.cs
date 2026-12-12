@@ -234,7 +234,7 @@ public static class AtsCapabilityScanner
         ExpandCapabilityTargets(allCapabilities, allTypeInfos);
 
         // Pass 5: Filter method name collisions (overloaded methods) after expansion
-        FilterMethodNameCollisions(allCapabilities, allDiagnostics);
+        FilterMethodNameCollisions(allCapabilities, allTypeInfos, allDiagnostics);
 
         var resolvedEnumTypes = ResolveEnumTypeNames(allEnumTypes);
 
@@ -274,7 +274,7 @@ public static class AtsCapabilityScanner
         ExpandCapabilityTargets(result.Capabilities, result.HandleTypes);
 
         // Filter method name collisions (overloaded methods) after expansion
-        FilterMethodNameCollisions(result.Capabilities, result.Diagnostics);
+        FilterMethodNameCollisions(result.Capabilities, result.HandleTypes, result.Diagnostics);
 
         var exportedValues = DeduplicateExportedValues(result.ExportedValues, result.Diagnostics);
         var resolvedEnumTypes = ResolveEnumTypeNames(result.EnumTypes);
@@ -1010,16 +1010,20 @@ public static class AtsCapabilityScanner
     /// Detects method name collisions after capability expansion. Since ATS doesn't support method
     /// overloading, each (TargetTypeId, MethodName) pair must be unique. When a concrete target has
     /// a target-specific export, it shadows matching generic exports only for that target. Ambiguous
-    /// collisions still remove later capabilities and emit warnings.
+    /// collisions remove the losing capabilities from the colliding target and from its base types,
+    /// and emit warnings. A loser is kept on receivers outside that inheritance chain, where it does
+    /// not collide. Removing it from the base types keeps generators that emit class inheritance
+    /// (for example Java) from producing a derived wrapper that overrides an inherited method with
+    /// an incompatible signature.
     /// </summary>
-    private static void FilterMethodNameCollisions(List<AtsCapabilityInfo> capabilities, List<AtsDiagnostic> diagnostics)
+    private static void FilterMethodNameCollisions(
+        List<AtsCapabilityInfo> capabilities,
+        List<AtsTypeInfo> typeInfos,
+        List<AtsDiagnostic> diagnostics)
     {
-        var capabilitiesWithTargets = capabilities
+        var collisionGroups = capabilities
             .Where(c => c.ExpandedTargetTypes.Count > 0)
             .SelectMany(c => c.ExpandedTargetTypes.Select(t => (Target: t.TypeId, Capability: c)))
-            .ToList();
-
-        var collisionGroups = capabilitiesWithTargets
             .GroupBy(x => (x.Target, x.Capability.MethodName))
             .Where(g => g.Count() > 1)
             .ToList();
@@ -1029,18 +1033,41 @@ public static class AtsCapabilityScanner
             return;
         }
 
-        var capabilitiesToRemove = new HashSet<string>();
+        // Nearest-first base types for every concrete type.
+        var baseTypeIdsByTypeId = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var typeInfo in typeInfos)
+        {
+            if (!typeInfo.IsInterface)
+            {
+                baseTypeIdsByTypeId[typeInfo.AtsTypeId] = typeInfo.BaseTypeHierarchy.Select(t => t.TypeId).ToList();
+            }
+        }
+
         var expandedTargetsToRemove = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
 
-        foreach (var collisionGroup in collisionGroups)
+        void RemoveFromTarget(string capabilityId, string targetTypeId)
         {
-            var methodName = collisionGroup.Key.MethodName;
-            var targetTypeId = collisionGroup.Key.Target;
-            var collidingCapabilities = collisionGroup
+            // Scope the removal to the colliding target (and its base types). The capability may still
+            // be valid (and unambiguous) for other receivers that it expands to.
+            if (!expandedTargetsToRemove.TryGetValue(capabilityId, out var targetIds))
+            {
+                targetIds = new(StringComparer.Ordinal);
+                expandedTargetsToRemove[capabilityId] = targetIds;
+            }
+
+            targetIds.Add(targetTypeId);
+        }
+
+        foreach (var group in collisionGroups)
+        {
+            var methodName = group.Key.MethodName;
+            var targetTypeId = group.Key.Target;
+            var collidingCapabilities = group
                 .Select(x => x.Capability)
                 .GroupBy(c => c.CapabilityId, StringComparer.Ordinal)
                 .Select(g => g.First())
                 .ToList();
+
             var exactTargetCapabilities = collidingCapabilities
                 .Where(c => string.Equals(c.TargetTypeId, targetTypeId, StringComparison.Ordinal))
                 .ToList();
@@ -1050,18 +1077,10 @@ public static class AtsCapabilityScanner
                 var exactTargetCapability = exactTargetCapabilities[0];
                 foreach (var collidingCapability in collidingCapabilities)
                 {
-                    if (string.Equals(collidingCapability.CapabilityId, exactTargetCapability.CapabilityId, StringComparison.Ordinal))
+                    if (!string.Equals(collidingCapability.CapabilityId, exactTargetCapability.CapabilityId, StringComparison.Ordinal))
                     {
-                        continue;
+                        RemoveFromTarget(collidingCapability.CapabilityId, targetTypeId);
                     }
-
-                    if (!expandedTargetsToRemove.TryGetValue(collidingCapability.CapabilityId, out var targetIds))
-                    {
-                        targetIds = new(StringComparer.Ordinal);
-                        expandedTargetsToRemove[collidingCapability.CapabilityId] = targetIds;
-                    }
-
-                    targetIds.Add(targetTypeId);
                 }
 
                 continue;
@@ -1070,16 +1089,43 @@ public static class AtsCapabilityScanner
             var capIds = collidingCapabilities.Select(c => c.CapabilityId).ToList();
             capIds.Sort(StringComparer.Ordinal);
 
+            // The lowest capability ID keeps the method name on this target.
+            var winnerId = capIds[0];
             var conflictingIdsStr = string.Join(", ", capIds);
 
-            // First capability keeps original name, others are removed
-            for (var i = 1; i < capIds.Count; i++)
+            foreach (var capId in capIds)
             {
-                capabilitiesToRemove.Add(capIds[i]);
+                if (string.Equals(capId, winnerId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var loser = collidingCapabilities.First(c => string.Equals(c.CapabilityId, capId, StringComparison.Ordinal));
+                RemoveFromTarget(capId, targetTypeId);
+
+                var removedFromBaseTypes = new List<string>();
+                if (baseTypeIdsByTypeId.TryGetValue(targetTypeId, out var baseTypeIds))
+                {
+                    foreach (var baseTypeId in baseTypeIds)
+                    {
+                        if (loser.ExpandedTargetTypes.Any(t => string.Equals(t.TypeId, baseTypeId, StringComparison.Ordinal)))
+                        {
+                            RemoveFromTarget(capId, baseTypeId);
+                            removedFromBaseTypes.Add(baseTypeId);
+                        }
+                    }
+                }
+
+                var scope = $"target '{targetTypeId}'";
+                if (removedFromBaseTypes.Count > 0)
+                {
+                    var baseTypeList = string.Join(", ", removedFromBaseTypes.Select(id => "'" + id + "'"));
+                    scope += " and its base types (" + baseTypeList + ")";
+                }
 
                 diagnostics.Add(AtsDiagnostic.Warning(
-                    $"Method '{methodName}' on target '{targetTypeId}' has collisions ({conflictingIdsStr}). '{capIds[i]}' was removed. Use [AspireExport(MethodName = \"uniqueName\")] to set an explicit name.",
-                    capIds[i]));
+                    $"Method '{methodName}' on target '{targetTypeId}' has collisions ({conflictingIdsStr}). '{capId}' was removed from {scope}. Use [AspireExport(MethodName = \"uniqueName\")] to set an explicit name.",
+                    capId));
             }
         }
 
@@ -1093,9 +1139,8 @@ public static class AtsCapabilityScanner
             }
         }
 
-        capabilities.RemoveAll(c =>
-            capabilitiesToRemove.Contains(c.CapabilityId) ||
-            (c.TargetTypeId is not null && c.ExpandedTargetTypes.Count == 0));
+        // A capability is dropped only once it has no remaining targets.
+        capabilities.RemoveAll(c => c.TargetTypeId is not null && c.ExpandedTargetTypes.Count == 0);
     }
 
     /// <summary>
