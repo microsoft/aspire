@@ -276,11 +276,7 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         {
             return $"self._client.register_cancellation_token({paramName})";
         }
-        if (RequiresCollectionNormalization(param.Type))
-        {
-            return $"_normalize_argument({paramName}, {MapParameterToPython(param)})";
-        }
-        return paramName;
+        return GetCollectionParamHandler(param, paramName);
     }
 
     private string GetConstructorParamHandler(AtsParameterInfo param, string paramName)
@@ -293,12 +289,11 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         {
             return $"client.register_cancellation_token({paramName})";
         }
-        if (RequiresCollectionNormalization(param.Type))
-        {
-            return $"_normalize_argument({paramName}, {MapParameterToPython(param)})";
-        }
-        return paramName;
+        return GetCollectionParamHandler(param, paramName);
     }
+
+    private string GetCollectionParamHandler(AtsParameterInfo param, string paramName) =>
+        RequiresCollectionNormalization(param.Type) ? $"_normalize_argument({paramName}, {MapParameterToPython(param)})" : paramName;
 
     private static bool RequiresCollectionNormalization(AtsTypeRef? type) => type?.Category switch
     {
@@ -1358,9 +1353,10 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
                 }
                 if (!isInterface)
                 {
+                    var valueHandler = GetCollectionParamHandler(valueParam, "value");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"        self._client.invoke_capability(");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"            '{setter.CapabilityId}',");
-                    sb.AppendLine(CultureInfo.InvariantCulture, $"            {{'context': self._handle, 'value': value}}");
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"            {{'context': self._handle, 'value': {valueHandler}}}");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"        )");
                 }
                 sb.AppendLine();
@@ -1892,15 +1888,16 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         foreach (var param in userParams)
         {
             var paramName = GetParamName(param);
+            var paramHandler = GetCollectionParamHandler(param, paramName);
             if (param.IsOptional || param.IsNullable)
             {
                 var presenceCheck = GetOptionalParameterPresenceCheck(param, paramName);
                 sb.AppendLine(CultureInfo.InvariantCulture, $"    if {presenceCheck}:");
-                sb.AppendLine(CultureInfo.InvariantCulture, $"        rpc_args['{param.Name}'] = {paramName}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"        rpc_args['{param.Name}'] = {paramHandler}");
             }
             else
             {
-                sb.AppendLine(CultureInfo.InvariantCulture, $"    rpc_args['{param.Name}'] = {paramName}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"    rpc_args['{param.Name}'] = {paramHandler}");
             }
         }
 
