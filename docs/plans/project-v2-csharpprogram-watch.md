@@ -1398,8 +1398,10 @@ PR 2.
   shared EventIds from W4), `DotnetWatchControlPipeServer`, private run-directory and socket helpers (0700
   directories, 0600 sockets, current-user pipes, CoreFx pipe-path length validation), and
   `DotnetWatchContractTests`, which pin the upstream behaviors this design depends on (launch request,
-  status lifecycle, `rebuild` restarting without building, orphan relaunch, unapplied package changes).
-  These tests are the gate for every future pin change. The notice set, in particular what a failed build
+  status lifecycle, `rebuild` restarting without building, orphan relaunch, unapplied package changes), and
+  that a service's SIGTERM handler completes when the watcher stops it through `dotnet run` on Linux and macOS
+  (U22), run with each SDK of W25's feature-band matrix, because `dotnet run` comes from the project's SDK, not
+  the payload. These tests are the gate for every future pin change. The notice set, in particular what a failed build
   reports, follows D35.
 - **Fix while landing.** Allocate every directory through `ITemporaryStorage` (the spike hard-codes `/tmp` for
   the pinned-SDK root); make payloads resolvable relative to the test output so `Aspire.Hosting.Dotnet.Tests`
@@ -1625,7 +1627,9 @@ of failing, IDE-owned runs ignore the default, new private environment variables
 per-run switch (D22, D30), the test-host default (D21), the environment differences of watched services (D24),
 non-Debug configurations and multi-targeted services running unwatched (D26, U2), the SDKs that run unwatched (previews of the next major,
 its release candidates outside daily builds, and majors past their end of support; D40, D41), the .NET 11
-watcher's launch failure for web projects whose browser tools are off and its opt-out (U15), and the
+watcher's launch failure for web projects whose browser tools are off and its opt-out (U15), graceful shutdown
+cut short for watched services on Linux and macOS with SDKs that have U22's race, if its fix has not shipped
+by then, and the
 shared-project rule (D16 and D48, next to `WithWatch(false)` and `WaitForCompletion`) in aspire.dev; a
 trimmed `playground/DotnetProjectWatch` without historical records, screenshots, or the `SPIKE` header (its
 `package-lock.json` needs explicit approval), or an extension of `playground/DotnetProject`.
@@ -1734,7 +1738,8 @@ come from D52's callback, as for the watch proxy; DCP fills in values as today),
 as global properties (configuration, the `WithBuildEnvironment` response file, the artifacts path, and the
 Windows MSBuild salt), and do the same for file-based apps; keep the `ComputeRunArguments` query only for the `TargetPath` and `UseAppHost`
 properties, report the launch command as `run`, and let VS Code's attach use `TargetPath` for `run` launches
-too; check `WithTerminal` (the terminal now belongs to `dotnet run`), CTRL+C and stop signals, the PID that
+too; check `WithTerminal` (the terminal now belongs to `dotnet run`), CTRL+C and stop signals (the selected
+SDK must include the fix for U22, or the application loses graceful shutdown), the PID that
 `aspire describe` and the dashboard show (`dotnet run`'s), the extra process per instance, and startup time
 against the direct launch; and document that runtime startup settings in a service's environment (profilers,
 startup hooks) also apply to the `dotnet run` process (U21). When U1 ships, watched services get their
@@ -1777,6 +1782,7 @@ scenarios.
 | U19 | **The watcher package requires the exact runtime patch of its release.** `dotnet/sdk` pins every project in the repository to the runtime patch it ships with ([`Directory.Build.targets`][sdk-runtime-pin]: `RuntimeFrameworkVersion` for `Microsoft.NETCore.App`, `DefaultRuntimeFrameworkVersion` for `Microsoft.AspNetCore.App`), so 10.0.403 requires 10.0.14 and 10.0.404 requires 10.0.15 of both frameworks and rejects older patches. Tool packages from the same release that are built in other repositories require a `.0.0` runtime (dotnet-ef 10.0.15: 8.0.0 with major roll-forward; dotnet-openapi and dotnet-sql-cache 10.0.15: 10.0.0). | Each pin bump would stop watching on machines without the newest patch, and .NET shipped three patches in four weeks (October-November 2026). Aspire launches the watcher with its own runtimeconfig that requires `<major>.0.0` (D39), which runs it on runtimes upstream did not build it for. | Build the package to require `<major>.0.0` of both frameworks, like the tool packages of the same release that are built in other repositories. | Held: listed but not filed yet (decision review, 2026-12-02); no existing issue found on 2026-12-02 | P1 |
 | U20 | **No hot reload for hosts that the watcher does not launch.** The watcher launches every application with `dotnet run` (U2) and hot reloads only the processes it launches, which it prepares with its startup hook, agent pipe, and browser-refresh settings. The Blazor gateway runs as `dotnet tool exec Microsoft.AspNetCore.Components.Gateway.Cli` and serves Blazor WebAssembly client projects, so those clients cannot be hot reloaded through it; the same applies to any resource whose launch tool is replaced (`WithLaunchToolArgs`). Inferred from the watcher's launch design; not tried with the gateway. | The gateway and resources with a replaced launch tool run unwatched (D13, W26), and the vision's Blazor goal (section 1) has no watch path yet. | A way for a host that Aspire launches to serve hot-reloaded WebAssembly clients: the watcher attaching to a process that it did not start, or a supported way to launch the gateway under the watcher. | To file | P2 |
 | U21 | **`dotnet run` evaluates the project with its whole environment.** Before it launches the application, `dotnet run --no-build` evaluates the project and runs `ComputeRunArguments` to find what to start, and MSBuild reads every environment variable as a property. A variable meant only for the application can therefore change the selected output (`TargetPath`, `RunCommand`) when its name matches a property that the project or SDK reads but does not set. Global properties override such values, so only properties outside the caller's global properties are exposed. | Unwatched services keep the direct launch from `ComputeRunArguments` (F5), which evaluates in the build's context (D57). | A way to name variables in `dotnet run`'s environment as runtime-only: excluded from evaluation and target resolution, still passed to the application (for example a list of names in an option or a variable; `dotnet run` could remove them from its own environment before evaluating and set them on the launched process). Names only, so no values reach command lines. This does not stop runtime startup settings (profilers, startup hooks, `DOTNET_gcServer`) from applying to the `dotnet run` process itself; the legacy `ProjectResource` has the same behavior. | To file | P2 |
+| U22 | **`dotnet run` cuts its application's graceful shutdown short on Linux and macOS (11.0.2xx and later).** When `dotnet run` receives SIGTERM, its exit handler forwards SIGTERM to the application and waits, while its main thread, which polls a cancellation token every 100 ms, kills the application's process tree as soon as it sees the cancellation; an application whose SIGTERM handling takes longer than one poll interval is killed partway through shutdown. The race came with [dotnet/sdk#56332][sdk-56332] on `main` and was backported to `release/11.0.2xx` ([dotnet/sdk#57228][sdk-57228]); neither pinned source has it (their `dotnet run` forwards SIGTERM on exit and waits). Windows is not affected. Not reproduced by Aspire; from the fix's analysis and the sources. | The watcher launches services through the `dotnet` muxer, so `dotnet run` comes from the SDK the project selects, not from the payload. With an affected SDK, watched services on Linux and macOS lose graceful shutdown (shutdown hooks, final telemetry export, data flushed on exit) whenever the watcher stops them, because it sends SIGTERM to `dotnet run`: Stop and Restart (W12), automatic restarts after edits that cannot be hot reloaded, and watcher replacement (W13, W14). Aspire cannot work around it, because the proxy cannot reach the application process: a documented limitation (W24), detected by W9's contract test. D57's switch of unwatched services (W27) depends on the fix, because DCP would then stop `dotnet run` instead of the application. | Merge [dotnet/sdk#57522][sdk-57522] and backport it to `release/11.0.2xx`. | [dotnet/sdk#57522][sdk-57522] (open); [dotnet/sdk#57512][sdk-57512]; backport request: to file | P1 |
 
 Other open upstream items that touch Aspire scenarios but do not drive this plan:
 [dotnet/sdk#50156][sdk-50156] (Blazor WebAssembly delta failure under an AppHost) and
@@ -2147,15 +2153,19 @@ projects are supported. The package is stable and follows normal versioning from
 [sdk-54764]: https://github.com/dotnet/sdk/issues/54764
 [sdk-56167]: https://github.com/dotnet/sdk/issues/56167
 [sdk-56198]: https://github.com/dotnet/sdk/pull/56198
+[sdk-56332]: https://github.com/dotnet/sdk/pull/56332
 [sdk-56918]: https://github.com/dotnet/sdk/issues/56918
 [sdk-56966]: https://github.com/dotnet/sdk/issues/56966
 [sdk-57001]: https://github.com/dotnet/sdk/issues/57001
 [sdk-57123]: https://github.com/dotnet/sdk/issues/57123
 [sdk-57128]: https://github.com/dotnet/sdk/pull/57128
+[sdk-57228]: https://github.com/dotnet/sdk/pull/57228
 [sdk-57358]: https://github.com/dotnet/sdk/issues/57358
 [sdk-57360]: https://github.com/dotnet/sdk/issues/57360
 [sdk-57362]: https://github.com/dotnet/sdk/pull/57362
+[sdk-57512]: https://github.com/dotnet/sdk/issues/57512
 [sdk-57520]: https://github.com/dotnet/sdk/issues/57520
+[sdk-57522]: https://github.com/dotnet/sdk/pull/57522
 [sdk-57534]: https://github.com/dotnet/sdk/pull/57534
 [sdk-57535]: https://github.com/dotnet/sdk/issues/57535
 [w-rev10]: https://github.com/dotnet/dotnet/tree/5a2162bea6845eabc1fc721624a43568c65db3b1/src/sdk/src/Dotnet.Watch
