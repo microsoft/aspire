@@ -141,7 +141,9 @@ dependency would not start automatically, the dependent resource stays in **Wait
 Start the dependency manually and the dependent resumes automatically once its wait
 is satisfied. Aspire records the dependency path through waits, connection-string
 redirects, and passive-child lifetime owners. This includes dependencies marked with
-`WithExplicitStart`, even if they belong to the slice.
+`WithExplicitStart`, even if they belong to the slice. These paths explain the current
+wait; they don't add startup conditions. A resource only waits for its own declared
+dependencies, even if an intermediate resource was force-started.
 Parameters, connection-string resources, external services, and standalone resources
 without a lifetime are not local execution dependencies. Cloud resources initialized
 independently of local processes are not local execution dependencies either, but an

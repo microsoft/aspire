@@ -17,7 +17,7 @@ internal sealed class SliceService(
 {
     private readonly Dictionary<IResource, ExplicitStartupAnnotation> _selectionAnnotations =
         new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<IResource, List<IResourceAnnotation>> _dependencyAnnotations =
+    private readonly Dictionary<IResource, SliceBlockAnnotation> _blockAnnotations =
         new(ReferenceEqualityComparer.Instance);
 
     public void Configure(DistributedApplicationModel model)
@@ -30,7 +30,7 @@ internal sealed class SliceService(
         var selection = SliceMembership.Resolve(model, configuration);
         metadata.ValidateBuildSelection(selection, HasUserExplicitStart);
         ClearSelectionAnnotations();
-        ClearDependencyAnnotations();
+        ClearBlockAnnotations();
         // Keep user-requested explicit start distinct from the annotation applied by selection.
         metadata.CaptureSelection(model.Resources, selection);
 
@@ -52,7 +52,7 @@ internal sealed class SliceService(
             }
         }
 
-        AddSliceDependencyWaits(model.Resources, selection.Members);
+        AddSliceBlockAnnotations(model.Resources, selection.Members);
     }
 
     private void ClearSelectionAnnotations()
@@ -72,20 +72,17 @@ internal sealed class SliceService(
             .Any(annotation => !ReferenceEquals(annotation, selectionAnnotation));
     }
 
-    private void ClearDependencyAnnotations()
+    private void ClearBlockAnnotations()
     {
-        foreach (var (resource, annotations) in _dependencyAnnotations)
+        foreach (var (resource, annotation) in _blockAnnotations)
         {
-            foreach (var annotation in annotations)
-            {
-                resource.Annotations.Remove(annotation);
-            }
+            resource.Annotations.Remove(annotation);
         }
 
-        _dependencyAnnotations.Clear();
+        _blockAnnotations.Clear();
     }
 
-    private void AddSliceDependencyWaits(IEnumerable<IResource> resources, IReadOnlySet<IResource> members)
+    private void AddSliceBlockAnnotations(IEnumerable<IResource> resources, IReadOnlySet<IResource> members)
     {
         var modelResources = resources.ToHashSet<IResource>(ReferenceEqualityComparer.Instance);
         var blockedResources = resources
@@ -96,51 +93,13 @@ internal sealed class SliceService(
             .Where(item => item.Blockers.Count > 0)
             .ToArray();
 
-        foreach (var (resource, candidates) in blockedResources)
+        foreach (var (resource, blockers) in blockedResources)
         {
-            var annotations = new List<IResourceAnnotation>();
-            var blockers = new List<SliceBlocker>();
-            foreach (var (blocker, dependencyWaits) in candidates)
-            {
-                // Keep the root's authored wait when it already expresses the dependency.
-                if (resource.Annotations.OfType<WaitAnnotation>().Any(wait => ReferenceEquals(wait.Resource, blocker.Resource)))
-                {
-                    blockers.Add(blocker);
-                    continue;
-                }
-
-                // Selection must not change what an explicit start authored by the user waits for.
-                if (HasUserExplicitStart(resource))
-                {
-                    continue;
-                }
-
-                if (DependsOnByWait(blocker.Resource, resource))
-                {
-                    logger.LogWarning("Skipping an inferred slice wait because it would create a dependency cycle: {Path}. '{Blocker}' already waits for '{Resource}'.",
-                        blocker.Path, blocker.Resource.Name, resource.Name);
-                    continue;
-                }
-
-                // Copy the authored transitive wait so the root keeps its condition. For example,
-                // a setup job can finish before the root begins waiting, so waiting for Running
-                // instead of completion would hang. When no authored wait targets the blocker, the
-                // root's own first-hop wait already holds it; slices never invent a wait.
-                foreach (var wait in dependencyWaits)
-                {
-                    resource.Annotations.Add(wait);
-                    annotations.Add(wait);
-                }
-                blockers.Add(blocker);
-            }
-
-            if (blockers.Count > 0)
-            {
-                var annotation = new SliceBlockAnnotation(blockers);
-                resource.Annotations.Add(annotation);
-                annotations.Add(annotation);
-                _dependencyAnnotations.Add(resource, annotations);
-            }
+            // A setup job owns its waits. Once it completes, starting its consumer
+            // again waits for that completion, not for the job's dependencies.
+            var annotation = new SliceBlockAnnotation(blockers);
+            resource.Annotations.Add(annotation);
+            _blockAnnotations.Add(resource, annotation);
         }
     }
 
@@ -168,20 +127,33 @@ internal sealed class SliceService(
         return false;
     }
 
-    private List<(SliceBlocker Blocker, WaitAnnotation[] DependencyWaits)> FindSliceBlockers(
+    private List<SliceBlocker> FindSliceBlockers(
         IResource root,
         IReadOnlySet<IResource> members,
         IReadOnlySet<IResource> modelResources)
     {
-        var blockers = new Dictionary<IResource, (SliceBlocker Blocker, WaitAnnotation[] DependencyWaits)>(ReferenceEqualityComparer.Instance);
-        var visited = new HashSet<IResource>(ReferenceEqualityComparer.Instance) { root };
-        var pending = new Queue<(IResource Resource, string Path)>();
-        pending.Enqueue((root, root.Name));
+        var blockers = new List<SliceBlocker>();
+        var pending = new Queue<(IResource Resource, string Path, IResource? FirstHop)>();
+        var visitedByFirstHop = new Dictionary<IResource, HashSet<IResource>>(ReferenceEqualityComparer.Instance);
+        var explicitlyStarted = HasUserExplicitStart(root);
+        pending.Enqueue((root, root.Name, null));
 
         while (pending.TryDequeue(out var item))
         {
             foreach (var edge in GetDependencies(item.Resource))
             {
+                if (item.FirstHop is null && (edge.Kind & (DependencyKind.Wait | DependencyKind.HealthWait | DependencyKind.CompletionWait)) == 0)
+                {
+                    continue;
+                }
+
+                var firstHop = item.FirstHop ?? edge.Target;
+                if (!visitedByFirstHop.TryGetValue(firstHop, out var visited))
+                {
+                    visited = new HashSet<IResource>(ReferenceEqualityComparer.Instance) { root };
+                    visitedByFirstHop.Add(firstHop, visited);
+                }
+
                 var lifetimeChain = GetLifetimeChain(edge.Target);
                 var lifetimeOwner = lifetimeChain[^1];
                 var path = $"{item.Path} --{DescribeDependencyKind(edge.Kind)}--> {edge.Target.Name}";
@@ -201,27 +173,38 @@ internal sealed class SliceService(
                             $"The slice dependency path '{path}' requires '{lifetimeOwner.Name}', which is not registered in the application model.");
                     }
 
-                    var dependencyWaits = item.Resource.Annotations.OfType<WaitAnnotation>()
-                        .Where(wait => ReferenceEquals(wait.Resource, lifetimeOwner))
-                        .ToArray();
-                    // A shorter reference-only path must not replace an authored condition.
-                    // For example, waiting for Running would hang if a setup job already completed.
-                    if (!blockers.TryGetValue(lifetimeOwner, out var existing) ||
-                        (existing.DependencyWaits.Length == 0 && dependencyWaits.Length > 0))
+                    if (!ReferenceEquals(firstHop, lifetimeOwner))
                     {
-                        blockers[lifetimeOwner] = (new SliceBlocker(lifetimeOwner, excluded, path), dependencyWaits);
+                        if (explicitlyStarted)
+                        {
+                            continue;
+                        }
+
+                        if (DependsOnByWait(lifetimeOwner, root))
+                        {
+                            logger.LogWarning("Skipping a transitive slice blocker that already waits for '{Resource}': {Path}.",
+                                root.Name, path);
+                            continue;
+                        }
+                    }
+
+                    // Keep the shortest path for each first hop so another authored wait
+                    // can still report this blocker after the first path is no longer waiting.
+                    if (!blockers.Any(blocker => ReferenceEquals(blocker.Resource, lifetimeOwner) && ReferenceEquals(blocker.FirstHop, firstHop)))
+                    {
+                        blockers.Add(new SliceBlocker(lifetimeOwner, excluded, path, firstHop));
                     }
                     continue;
                 }
 
                 if (visited.Add(edge.Target))
                 {
-                    pending.Enqueue((edge.Target, path));
+                    pending.Enqueue((edge.Target, path, firstHop));
                 }
             }
         }
 
-        return [.. blockers.Values];
+        return blockers;
     }
 
     private static List<DependencyEdge> GetDependencies(IResource current)
