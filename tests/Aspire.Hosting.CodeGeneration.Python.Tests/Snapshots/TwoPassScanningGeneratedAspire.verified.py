@@ -1670,15 +1670,37 @@ def _validate_type(arg: typing.Any, expected_type: typing.Any, *, probe: bool = 
     return isinstance(arg, expected_type)
 
 
-def _validate_tuple_types(args: typing.Any, arg_types: tuple[typing.Any, ...]) -> bool:
-    if not isinstance(args, tuple):
+def _select_constructor_option(value: typing.Any, option_types: tuple[typing.Any, ...]) -> int | None:
+    # Prefer a definite match over one that would require advancing an iterator.
+    deferred = None
+    for index, expected_type in enumerate(option_types):
+        match = (
+            _validate_tuple_types(value, expected_type, probe=True) if isinstance(expected_type, tuple)
+            else _validate_type(value, expected_type, probe=True)
+        )
+        if match is True:
+            return index
+        if match is None and deferred is None:
+            deferred = index
+    return deferred
+
+
+def _normalize_constructor_argument(value: typing.Any, expected_type: typing.Any) -> typing.Any:
+    if value is None:
+        return None
+    normalized = _normalize_argument(value, expected_type)
+    if _validate_type(normalized, expected_type, probe=True) is False:
+        raise TypeError(f"Invalid constructor argument. Expected: {expected_type}")
+    return normalized
+
+
+def _validate_tuple_types(args: typing.Any, arg_types: tuple[typing.Any, ...], *, probe: bool = False) -> bool | None:
+    if not isinstance(args, tuple) or len(args) != len(arg_types):
         return False
-    if len(args) != len(arg_types):
-        return False
-    for arg, expected_type in zip(args, arg_types):
-        if not _validate_type(arg, expected_type):
-            return False
-    return True
+    return _combine_type_matches(
+        (_validate_type(arg, expected_type, probe=probe) for arg, expected_type in zip(args, arg_types)),
+        require_all=True
+    )
 
 
 def _typed_dict_fields(arg_types: typing.Any) -> typing.Iterator[tuple[str, typing.Any, bool]]:
@@ -9516,13 +9538,13 @@ class _BaseResource(AbstractResource):
             else:
                 raise TypeError("Invalid type for option 'hidden'. Expected: Literal[True]")
         if (_hidden_on_completion := kwargs.pop("hidden_on_completion", None)) is not None and _hidden_on_completion is not False:
-            _hidden_on_completion = _normalize_constructor_value(_hidden_on_completion)
-            if _validate_dict_types(_hidden_on_completion, HiddenOnCompletionParameters):
+            _hidden_on_completion_variation = _select_constructor_option(_hidden_on_completion, (HiddenOnCompletionParameters, typing.Literal[True],))
+            if _hidden_on_completion_variation == 0:
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["exitCode"] = typing.cast(HiddenOnCompletionParameters, _hidden_on_completion).get("exit_code")
-                rpc_args["exitCodes"] = _normalize_argument(typing.cast(HiddenOnCompletionParameters, _hidden_on_completion).get("exit_codes"), typing.Iterable[int])
+                rpc_args["exitCodes"] = _normalize_constructor_argument(typing.cast(HiddenOnCompletionParameters, _hidden_on_completion).get("exit_codes"), typing.Iterable[int])
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withHiddenOnCompletion', rpc_args))
-            elif _hidden_on_completion is True:
+            elif _hidden_on_completion_variation == 1:
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withHiddenOnCompletion', rpc_args))
             else:
@@ -9537,10 +9559,10 @@ class _BaseResource(AbstractResource):
             else:
                 raise TypeError("Invalid type for option 'trait'. Expected: (str, str)")
         if (_tags := kwargs.pop("tags", None)) is not None:
-            _tags = _normalize_constructor_value(_tags)
-            if _validate_type(_tags, typing.Iterable[str]):
+            _tags_variation = _select_constructor_option(_tags, (typing.Iterable[str],))
+            if _tags_variation == 0:
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["tags"] = _normalize_argument(typing.cast(typing.Iterable[str], _tags), typing.Iterable[str])
+                rpc_args["tags"] = _normalize_constructor_argument(typing.cast(typing.Iterable[str], _tags), typing.Iterable[str])
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withTags', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'tags'. Expected: Iterable[str]")
@@ -9591,19 +9613,19 @@ class _BaseResource(AbstractResource):
             else:
                 raise TypeError("Invalid type for option 'testing_timeout'. Expected: float")
         if (_pipeline_step_factory := kwargs.pop("pipeline_step_factory", None)) is not None:
-            _pipeline_step_factory = _normalize_constructor_value(_pipeline_step_factory)
-            if _validate_tuple_types(_pipeline_step_factory, (str, typing.Callable[[PipelineStepContext], None])):
+            _pipeline_step_factory_variation = _select_constructor_option(_pipeline_step_factory, ((str, typing.Callable[[PipelineStepContext], None]), PipelineStepFactoryParameters,))
+            if _pipeline_step_factory_variation == 0:
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["stepName"] = typing.cast(tuple[str, typing.Callable[[PipelineStepContext], None]], _pipeline_step_factory)[0]
                 rpc_args["callback"] = client.register_callback(typing.cast(tuple[str, typing.Callable[[PipelineStepContext], None]], _pipeline_step_factory)[1], ("Aspire.Hosting/Aspire.Hosting.Pipelines.PipelineStepContext",))
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withPipelineStepFactory', rpc_args))
-            elif _validate_dict_types(_pipeline_step_factory, PipelineStepFactoryParameters):
+            elif _pipeline_step_factory_variation == 1:
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["stepName"] = typing.cast(PipelineStepFactoryParameters, _pipeline_step_factory)["step_name"]
                 rpc_args["callback"] = client.register_callback(typing.cast(PipelineStepFactoryParameters, _pipeline_step_factory)["callback"], ("Aspire.Hosting/Aspire.Hosting.Pipelines.PipelineStepContext",))
-                rpc_args["dependsOn"] = _normalize_argument(typing.cast(PipelineStepFactoryParameters, _pipeline_step_factory).get("depends_on"), typing.Iterable[str])
-                rpc_args["requiredBy"] = _normalize_argument(typing.cast(PipelineStepFactoryParameters, _pipeline_step_factory).get("required_by"), typing.Iterable[str])
-                rpc_args["tags"] = _normalize_argument(typing.cast(PipelineStepFactoryParameters, _pipeline_step_factory).get("tags"), typing.Iterable[str])
+                rpc_args["dependsOn"] = _normalize_constructor_argument(typing.cast(PipelineStepFactoryParameters, _pipeline_step_factory).get("depends_on"), typing.Iterable[str])
+                rpc_args["requiredBy"] = _normalize_constructor_argument(typing.cast(PipelineStepFactoryParameters, _pipeline_step_factory).get("required_by"), typing.Iterable[str])
+                rpc_args["tags"] = _normalize_constructor_argument(typing.cast(PipelineStepFactoryParameters, _pipeline_step_factory).get("tags"), typing.Iterable[str])
                 rpc_args["description"] = typing.cast(PipelineStepFactoryParameters, _pipeline_step_factory).get("description")
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withPipelineStepFactory', rpc_args))
             else:
@@ -9760,10 +9782,10 @@ class _BaseResource(AbstractResource):
             else:
                 raise TypeError("Invalid type for option 'union_dependency'. Expected: str | AbstractResourceWithConnectionString")
         if (_endpoints := kwargs.pop("endpoints", None)) is not None:
-            _endpoints = _normalize_constructor_value(_endpoints)
-            if _validate_type(_endpoints, typing.Iterable[str]):
+            _endpoints_variation = _select_constructor_option(_endpoints, (typing.Iterable[str],))
+            if _endpoints_variation == 0:
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["endpoints"] = _normalize_argument(typing.cast(typing.Iterable[str], _endpoints), typing.Iterable[str])
+                rpc_args["endpoints"] = _normalize_constructor_argument(typing.cast(typing.Iterable[str], _endpoints), typing.Iterable[str])
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withEndpoints', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'endpoints'. Expected: Iterable[str]")
@@ -10756,10 +10778,10 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
             else:
                 raise TypeError("Invalid type for option 'image_sha256'. Expected: str")
         if (_container_runtime_args := kwargs.pop("container_runtime_args", None)) is not None:
-            _container_runtime_args = _normalize_constructor_value(_container_runtime_args)
-            if _validate_type(_container_runtime_args, typing.Iterable[str]):
+            _container_runtime_args_variation = _select_constructor_option(_container_runtime_args, (typing.Iterable[str],))
+            if _container_runtime_args_variation == 0:
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["args"] = _normalize_argument(typing.cast(typing.Iterable[str], _container_runtime_args), typing.Iterable[str])
+                rpc_args["args"] = _normalize_constructor_argument(typing.cast(typing.Iterable[str], _container_runtime_args), typing.Iterable[str])
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withContainerRuntimeArgs', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'container_runtime_args'. Expected: Iterable[str]")
@@ -10841,14 +10863,14 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
             else:
                 raise TypeError("Invalid type for option 'build_secret'. Expected: (str, ParameterResource)")
         if (_container_certificate_paths := kwargs.pop("container_certificate_paths", None)) is not None and _container_certificate_paths is not False:
-            _container_certificate_paths = _normalize_constructor_value(_container_certificate_paths)
-            if _validate_dict_types(_container_certificate_paths, ContainerCertificatePathsParameters):
+            _container_certificate_paths_variation = _select_constructor_option(_container_certificate_paths, (ContainerCertificatePathsParameters, typing.Literal[True],))
+            if _container_certificate_paths_variation == 0:
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["customCertificatesDestination"] = typing.cast(ContainerCertificatePathsParameters, _container_certificate_paths).get("custom_certificates_destination")
-                rpc_args["defaultCertificateBundlePaths"] = _normalize_argument(typing.cast(ContainerCertificatePathsParameters, _container_certificate_paths).get("default_certificate_bundle_paths"), typing.Iterable[str])
-                rpc_args["defaultCertificateDirectoryPaths"] = _normalize_argument(typing.cast(ContainerCertificatePathsParameters, _container_certificate_paths).get("default_certificate_dir_paths"), typing.Iterable[str])
+                rpc_args["defaultCertificateBundlePaths"] = _normalize_constructor_argument(typing.cast(ContainerCertificatePathsParameters, _container_certificate_paths).get("default_certificate_bundle_paths"), typing.Iterable[str])
+                rpc_args["defaultCertificateDirectoryPaths"] = _normalize_constructor_argument(typing.cast(ContainerCertificatePathsParameters, _container_certificate_paths).get("default_certificate_dir_paths"), typing.Iterable[str])
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withContainerCertificatePaths', rpc_args))
-            elif _container_certificate_paths is True:
+            elif _container_certificate_paths_variation == 1:
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withContainerCertificatePaths', rpc_args))
             else:
@@ -10953,10 +10975,10 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
             else:
                 raise TypeError("Invalid type for option 'env_callback'. Expected: Callable[[EnvironmentCallbackContext], None]")
         if (_args := kwargs.pop("args", None)) is not None:
-            _args = _normalize_constructor_value(_args)
-            if _validate_type(_args, typing.Iterable[str]):
+            _args_variation = _select_constructor_option(_args, (typing.Iterable[str],))
+            if _args_variation == 0:
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["args"] = _normalize_argument(typing.cast(typing.Iterable[str], _args), typing.Iterable[str])
+                rpc_args["args"] = _normalize_constructor_argument(typing.cast(typing.Iterable[str], _args), typing.Iterable[str])
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withArgs', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'args'. Expected: Iterable[str]")
@@ -10969,10 +10991,10 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
             else:
                 raise TypeError("Invalid type for option 'args_callback'. Expected: Callable[[CommandLineArgsCallbackContext], None]")
         if (_args_replace := kwargs.pop("args_replace", None)) is not None:
-            _args_replace = _normalize_constructor_value(_args_replace)
-            if _validate_type(_args_replace, typing.Iterable[str]):
+            _args_replace_variation = _select_constructor_option(_args_replace, (typing.Iterable[str],))
+            if _args_replace_variation == 0:
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["args"] = _normalize_argument(typing.cast(typing.Iterable[str], _args_replace), typing.Iterable[str])
+                rpc_args["args"] = _normalize_constructor_argument(typing.cast(typing.Iterable[str], _args_replace), typing.Iterable[str])
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withArgsReplace', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'args_replace'. Expected: Iterable[str]")
@@ -11313,10 +11335,10 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
             else:
                 raise TypeError("Invalid type for option 'test_with_env_callback'. Expected: Callable[[TestEnvironmentContext], None]")
         if (_env_vars := kwargs.pop("env_vars", None)) is not None:
-            _env_vars = _normalize_constructor_value(_env_vars)
-            if _validate_type(_env_vars, typing.Mapping[str, str]):
+            _env_vars_variation = _select_constructor_option(_env_vars, (typing.Mapping[str, str],))
+            if _env_vars_variation == 0:
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["variables"] = _normalize_argument(typing.cast(typing.Mapping[str, str], _env_vars), typing.Mapping[str, str])
+                rpc_args["variables"] = _normalize_constructor_argument(typing.cast(typing.Mapping[str, str], _env_vars), typing.Mapping[str, str])
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withEnvironmentVariables', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'env_vars'. Expected: Mapping[str, str]")
@@ -12014,10 +12036,10 @@ class ProjectResource(_BaseResource, AbstractResourceWithEnvironment, AbstractRe
             else:
                 raise TypeError("Invalid type for option 'env_callback'. Expected: Callable[[EnvironmentCallbackContext], None]")
         if (_args := kwargs.pop("args", None)) is not None:
-            _args = _normalize_constructor_value(_args)
-            if _validate_type(_args, typing.Iterable[str]):
+            _args_variation = _select_constructor_option(_args, (typing.Iterable[str],))
+            if _args_variation == 0:
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["args"] = _normalize_argument(typing.cast(typing.Iterable[str], _args), typing.Iterable[str])
+                rpc_args["args"] = _normalize_constructor_argument(typing.cast(typing.Iterable[str], _args), typing.Iterable[str])
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withArgs', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'args'. Expected: Iterable[str]")
@@ -12030,10 +12052,10 @@ class ProjectResource(_BaseResource, AbstractResourceWithEnvironment, AbstractRe
             else:
                 raise TypeError("Invalid type for option 'args_callback'. Expected: Callable[[CommandLineArgsCallbackContext], None]")
         if (_args_replace := kwargs.pop("args_replace", None)) is not None:
-            _args_replace = _normalize_constructor_value(_args_replace)
-            if _validate_type(_args_replace, typing.Iterable[str]):
+            _args_replace_variation = _select_constructor_option(_args_replace, (typing.Iterable[str],))
+            if _args_replace_variation == 0:
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["args"] = _normalize_argument(typing.cast(typing.Iterable[str], _args_replace), typing.Iterable[str])
+                rpc_args["args"] = _normalize_constructor_argument(typing.cast(typing.Iterable[str], _args_replace), typing.Iterable[str])
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withArgsReplace', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'args_replace'. Expected: Iterable[str]")
@@ -12370,10 +12392,10 @@ class ProjectResource(_BaseResource, AbstractResourceWithEnvironment, AbstractRe
             else:
                 raise TypeError("Invalid type for option 'volume'. Expected: (str, str, str) or ProjectVolumeParameters")
         if (_endpoints_in_env := kwargs.pop("endpoints_in_env", None)) is not None:
-            _endpoints_in_env = _normalize_constructor_value(_endpoints_in_env)
-            if _validate_type(_endpoints_in_env, typing.Iterable[str]):
+            _endpoints_in_env_variation = _select_constructor_option(_endpoints_in_env, (typing.Iterable[str],))
+            if _endpoints_in_env_variation == 0:
                 rpc_args: dict[str, typing.Any] = {"resource": handle}
-                rpc_args["endpointNames"] = _normalize_argument(typing.cast(typing.Iterable[str], _endpoints_in_env), typing.Iterable[str])
+                rpc_args["endpointNames"] = _normalize_constructor_argument(typing.cast(typing.Iterable[str], _endpoints_in_env), typing.Iterable[str])
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withEndpointsInEnvironment', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'endpoints_in_env'. Expected: Iterable[str]")
@@ -12394,10 +12416,10 @@ class ProjectResource(_BaseResource, AbstractResourceWithEnvironment, AbstractRe
             else:
                 raise TypeError("Invalid type for option 'test_with_env_callback'. Expected: Callable[[TestEnvironmentContext], None]")
         if (_env_vars := kwargs.pop("env_vars", None)) is not None:
-            _env_vars = _normalize_constructor_value(_env_vars)
-            if _validate_type(_env_vars, typing.Mapping[str, str]):
+            _env_vars_variation = _select_constructor_option(_env_vars, (typing.Mapping[str, str],))
+            if _env_vars_variation == 0:
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["variables"] = _normalize_argument(typing.cast(typing.Mapping[str, str], _env_vars), typing.Mapping[str, str])
+                rpc_args["variables"] = _normalize_constructor_argument(typing.cast(typing.Mapping[str, str], _env_vars), typing.Mapping[str, str])
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withEnvironmentVariables', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'env_vars'. Expected: Mapping[str, str]")
@@ -13100,10 +13122,10 @@ class ExecutableResource(_BaseResource, AbstractResourceWithEnvironment, Abstrac
             else:
                 raise TypeError("Invalid type for option 'env_callback'. Expected: Callable[[EnvironmentCallbackContext], None]")
         if (_args := kwargs.pop("args", None)) is not None:
-            _args = _normalize_constructor_value(_args)
-            if _validate_type(_args, typing.Iterable[str]):
+            _args_variation = _select_constructor_option(_args, (typing.Iterable[str],))
+            if _args_variation == 0:
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["args"] = _normalize_argument(typing.cast(typing.Iterable[str], _args), typing.Iterable[str])
+                rpc_args["args"] = _normalize_constructor_argument(typing.cast(typing.Iterable[str], _args), typing.Iterable[str])
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withArgs', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'args'. Expected: Iterable[str]")
@@ -13116,10 +13138,10 @@ class ExecutableResource(_BaseResource, AbstractResourceWithEnvironment, Abstrac
             else:
                 raise TypeError("Invalid type for option 'args_callback'. Expected: Callable[[CommandLineArgsCallbackContext], None]")
         if (_args_replace := kwargs.pop("args_replace", None)) is not None:
-            _args_replace = _normalize_constructor_value(_args_replace)
-            if _validate_type(_args_replace, typing.Iterable[str]):
+            _args_replace_variation = _select_constructor_option(_args_replace, (typing.Iterable[str],))
+            if _args_replace_variation == 0:
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["args"] = _normalize_argument(typing.cast(typing.Iterable[str], _args_replace), typing.Iterable[str])
+                rpc_args["args"] = _normalize_constructor_argument(typing.cast(typing.Iterable[str], _args_replace), typing.Iterable[str])
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withArgsReplace', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'args_replace'. Expected: Iterable[str]")
@@ -13479,10 +13501,10 @@ class ExecutableResource(_BaseResource, AbstractResourceWithEnvironment, Abstrac
             else:
                 raise TypeError("Invalid type for option 'test_with_env_callback'. Expected: Callable[[TestEnvironmentContext], None]")
         if (_env_vars := kwargs.pop("env_vars", None)) is not None:
-            _env_vars = _normalize_constructor_value(_env_vars)
-            if _validate_type(_env_vars, typing.Mapping[str, str]):
+            _env_vars_variation = _select_constructor_option(_env_vars, (typing.Mapping[str, str],))
+            if _env_vars_variation == 0:
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["variables"] = _normalize_argument(typing.cast(typing.Mapping[str, str], _env_vars), typing.Mapping[str, str])
+                rpc_args["variables"] = _normalize_constructor_argument(typing.cast(typing.Mapping[str, str], _env_vars), typing.Mapping[str, str])
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withEnvironmentVariables', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'env_vars'. Expected: Mapping[str, str]")
