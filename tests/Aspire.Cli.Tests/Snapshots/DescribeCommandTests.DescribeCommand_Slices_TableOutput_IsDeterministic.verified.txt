@@ -1,4 +1,4 @@
-﻿Selected slice: catalog
+﻿Selected slices: catalog
 Slices: catalog, empty, shared
 ┌───────────┬─────────────────┬────────────────┬────────────────────────────────────────────┐
 │ Resource  │ Slices          │ Inherited from │ Startup                                    │

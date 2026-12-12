@@ -11,14 +11,15 @@ namespace Aspire.Hosting.ApplicationModel;
 /// Represents a declared named slice.
 /// </summary>
 [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
-public sealed class SliceHandle : IResourceAnnotation
+public sealed class SliceHandle
 {
     internal SliceHandle(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        if (name != name.Trim() || name.Contains(',') || name.Contains(';'))
+        // Selections are lists separated by whitespace or commas, for example `--slice "catalog basket"`.
+        if (name.Any(char.IsWhiteSpace) || name.Contains(',') || name.Contains(';'))
         {
-            throw new ArgumentException("A slice name cannot have surrounding whitespace or contain ',' or ';'.", nameof(name));
+            throw new ArgumentException("A slice name cannot contain whitespace, ',' or ';'.", nameof(name));
         }
 
         Name = name;
@@ -45,11 +46,6 @@ public sealed class SliceHandle : IResourceAnnotation
     public string? Description { get; private set; }
 
     /// <summary>
-    /// Gets the tags associated with the slice.
-    /// </summary>
-    public IReadOnlyList<string> Tags { get; private set; } = [];
-
-    /// <summary>
     /// Sets the display name.
     /// </summary>
     [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
@@ -70,24 +66,6 @@ public sealed class SliceHandle : IResourceAnnotation
         Description = description;
         return this;
     }
-
-    /// <summary>
-    /// Sets the tags associated with the slice.
-    /// </summary>
-    [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
-    public SliceHandle WithTags(params string[] tags)
-    {
-        ArgumentNullException.ThrowIfNull(tags);
-        Tags = tags
-            .Select(tag =>
-            {
-                ArgumentException.ThrowIfNullOrWhiteSpace(tag);
-                return tag.Trim();
-            })
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        return this;
-    }
 }
 
 internal sealed class SliceDefinitionResource(SliceHandle handle) : IResourceWithoutLifetime
@@ -95,4 +73,11 @@ internal sealed class SliceDefinitionResource(SliceHandle handle) : IResourceWit
     public string Name { get; } = $"__aspire_slice_{handle.Name}";
     public ResourceAnnotationCollection Annotations { get; } = new();
     public SliceHandle Definition { get; } = handle;
+}
+
+// Records a resource's direct slice membership. SliceHandle is the public configuration object and is
+// intentionally not an annotation, so membership can only be added through WithSlices.
+internal sealed class SliceMembershipAnnotation(SliceHandle slice) : IResourceAnnotation
+{
+    public SliceHandle Slice { get; } = slice;
 }

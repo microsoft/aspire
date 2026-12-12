@@ -3,6 +3,7 @@
 
 #pragma warning disable ASPIRESLICES001 // Internal use of slice membership annotations.
 
+using System.Globalization;
 using Aspire.Dashboard.Model;
 using Microsoft.Extensions.Configuration;
 
@@ -14,45 +15,69 @@ namespace Aspire.Hosting.ApplicationModel;
 internal static class SliceMembership
 {
     private const string SelectionKey = "Aspire:Slice";
-    private const string SelectionTagKey = "Aspire:SliceTag";
+    private static readonly char[] s_separators = [',', ' ', '\t', '\r', '\n'];
 
     internal static SliceSelection Resolve(DistributedApplicationModel model, IConfiguration configuration)
     {
-        var cliSlice = configuration[KnownConfigNames.CliSlice];
-        var cliTag = configuration[KnownConfigNames.CliSliceTag];
-        var hasCliSelection = !string.IsNullOrEmpty(cliSlice) || !string.IsNullOrEmpty(cliTag);
-        var selectedSlice = hasCliSelection ? cliSlice : configuration[SelectionKey];
-        var selectedTag = hasCliSelection ? cliTag : configuration[SelectionTagKey];
-        if (string.IsNullOrEmpty(selectedSlice))
+        // A CLI selection replaces the AppHost's configured selection rather than adding to it.
+        var selectedSlices = ReadSliceNames(configuration.GetSection(KnownConfigNames.CliSlice));
+        if (selectedSlices.Count == 0)
         {
-            selectedSlice = null;
-        }
-        if (string.IsNullOrEmpty(selectedTag))
-        {
-            selectedTag = null;
-        }
-        var selectionSection = configuration.GetSection(SelectionKey);
-        if (!hasCliSelection && selectionSection.GetChildren().Any())
-        {
-            throw new DistributedApplicationException("Aspire:Slice must be a single slice name.");
-        }
-        var tagSection = configuration.GetSection(SelectionTagKey);
-        if (!hasCliSelection && tagSection.GetChildren().Any())
-        {
-            throw new DistributedApplicationException("Aspire:SliceTag must be a single tag name.");
-        }
-        if (selectedSlice is not null && selectedTag is not null)
-        {
-            throw new DistributedApplicationException("Aspire:Slice and Aspire:SliceTag cannot be used together.");
+            selectedSlices = ReadSliceNames(configuration.GetSection(SelectionKey));
         }
 
-        return ResolveMembership(model, selectedSlice, selectedTag);
+        return ResolveMembership(model, selectedSlices);
+    }
+
+    // Accepts a single value or a configuration array, and splits each value on whitespace and commas:
+    //   Aspire:Slice = "catalog basket"          -> [catalog, basket]
+    //   Aspire:Slice = "catalog,basket"          -> [catalog, basket]
+    //   Aspire:Slice:0 = "catalog", :1 = "basket" -> [catalog, basket]
+    // Empty values select nothing, so a profile can clear an inherited selection with Aspire__Slice="".
+    // Names keep their first casing and duplicates are removed case-insensitively.
+    // Objects and nested arrays are rejected so a mistyped shape does not silently select nothing.
+    internal static IReadOnlyList<string> ReadSliceNames(IConfigurationSection section)
+    {
+        var values = new List<string?> { section.Value };
+        foreach (var child in section.GetChildren())
+        {
+            if (!int.TryParse(child.Key, NumberStyles.None, CultureInfo.InvariantCulture, out _) || child.GetChildren().Any())
+            {
+                throw new DistributedApplicationException($"{section.Path} must be a slice name, a list of slice names, or an array of slice names.");
+            }
+
+            values.Add(child.Value);
+        }
+
+        return ParseSliceNames(values);
+    }
+
+    internal static IReadOnlyList<string> ParseSliceNames(IEnumerable<string?> values)
+    {
+        var names = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var value in values)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                continue;
+            }
+
+            foreach (var name in value.Split(s_separators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (seen.Add(name))
+                {
+                    names.Add(name);
+                }
+            }
+        }
+
+        return names;
     }
 
     private static SliceSelection ResolveMembership(
         DistributedApplicationModel model,
-        string? selectedSlice,
-        string? selectedTag)
+        IReadOnlyList<string> selectedSlices)
     {
         var definitions = model.Resources.OfType<SliceDefinitionResource>()
             .Select(resource => resource.Definition)
@@ -72,50 +97,32 @@ internal static class SliceMembership
             memberships.Add(resource, membership);
         }
 
-        if (selectedSlice is not null && !names.Contains(selectedSlice))
+        var unknown = selectedSlices.Where(name => !names.Contains(name)).ToArray();
+        if (unknown.Length > 0)
         {
             var available = names.Count == 0
                 ? "No slices have been defined."
                 : $"Select one of: {string.Join(", ", names.Order(StringComparer.OrdinalIgnoreCase))}.";
-            throw new DistributedApplicationException($"Slice '{selectedSlice}' is invalid. {available}");
+            var invalid = unknown.Length == 1
+                ? $"Slice '{unknown[0]}' is invalid."
+                : $"Slices {string.Join(", ", unknown.Select(name => $"'{name}'"))} are invalid.";
+            throw new DistributedApplicationException($"{invalid} {available}");
         }
 
-        var selectedSlices = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (selectedSlice is not null)
-        {
-            selectedSlices.Add(selectedSlice);
-        }
-        else if (selectedTag is not null)
-        {
-            selectedSlices.UnionWith(definitions
-                .Where(definition => definition.Tags.Contains(selectedTag, StringComparer.OrdinalIgnoreCase))
-                .Select(definition => definition.Name));
-            if (selectedSlices.Count == 0)
-            {
-                var tags = definitions.SelectMany(definition => definition.Tags)
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .Order(StringComparer.OrdinalIgnoreCase)
-                    .ToArray();
-                var available = tags.Length == 0
-                    ? "No tags have been defined."
-                    : $"Valid tags: {string.Join(", ", tags)}.";
-                throw new DistributedApplicationException($"Unknown slice tag '{selectedTag}'. {available}");
-            }
-        }
-
+        var selected = selectedSlices.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var members = new HashSet<IResource>(ReferenceEqualityComparer.Instance);
-        if (selectedSlices.Count > 0)
+        if (selected.Count > 0)
         {
             foreach (var (resource, membership) in memberships)
             {
-                if (membership.Slices.Any(slice => selectedSlices.Contains(slice.Name)))
+                if (membership.Slices.Any(slice => selected.Contains(slice.Name)))
                 {
                     members.Add(resource);
                 }
             }
         }
 
-        return new SliceSelection(selectedSlice, selectedTag, members, memberships);
+        return new SliceSelection(selectedSlices, members, memberships);
     }
 
     internal static EffectiveSliceMembership GetMembership(IResource resource)
@@ -146,7 +153,7 @@ internal static class SliceMembership
                 continue;
             }
 
-            foreach (var slice in source.Annotations.OfType<SliceHandle>())
+            foreach (var slice in source.Annotations.OfType<SliceMembershipAnnotation>().Select(annotation => annotation.Slice))
             {
                 if (slices.Add(slice) && !ReferenceEquals(source, resource))
                 {
@@ -174,7 +181,6 @@ internal static class SliceMembership
 internal sealed record EffectiveSliceMembership(IReadOnlySet<SliceHandle> Slices, string? InheritedFrom);
 
 internal sealed record SliceSelection(
-    string? Name,
-    string? Tag,
+    IReadOnlyList<string> Names,
     IReadOnlySet<IResource> Members,
     IReadOnlyDictionary<IResource, EffectiveSliceMembership> Memberships);

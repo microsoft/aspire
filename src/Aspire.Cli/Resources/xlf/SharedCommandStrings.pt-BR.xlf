@@ -108,13 +108,8 @@
         <note />
       </trans-unit>
       <trans-unit id="InvalidSliceName">
-        <source>The --slice option requires a single non-empty name without surrounding whitespace, commas, or semicolons.</source>
-        <target state="new">The --slice option requires a single non-empty name without surrounding whitespace, commas, or semicolons.</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="InvalidSliceTag">
-        <source>The --slice-tag option requires a non-empty tag.</source>
-        <target state="new">The --slice-tag option requires a non-empty tag.</target>
+        <source>The --slice option requires one or more non-empty slice names without semicolons.</source>
+        <target state="new">The --slice option requires one or more non-empty slice names without semicolons.</target>
         <note />
       </trans-unit>
       <trans-unit id="IsolatedOptionDescription">
@@ -257,19 +252,9 @@
         <target state="translated">Selecione um AppHost para {0}:</target>
         <note />
       </trans-unit>
-      <trans-unit id="SliceAndSliceTagMutualExclusion">
-        <source>Specify either --slice or --slice-tag, not both.</source>
-        <target state="new">Specify either --slice or --slice-tag, not both.</target>
-        <note />
-      </trans-unit>
       <trans-unit id="SliceOptionDescription">
-        <source>The slice whose resources start automatically; all other resources require explicit start</source>
-        <target state="new">The slice whose resources start automatically; all other resources require explicit start</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="SliceTagOptionDescription">
-        <source>Start resources in slices with the specified tag</source>
-        <target state="new">Start resources in slices with the specified tag</target>
+        <source>One or more slices whose resources start automatically; all other resources require explicit start. Separate names with spaces or commas, or repeat the option.</source>
+        <target state="new">One or more slices whose resources start automatically; all other resources require explicit start. Separate names with spaces or commas, or repeat the option.</target>
         <note />
       </trans-unit>
       <trans-unit id="SourceFeed">

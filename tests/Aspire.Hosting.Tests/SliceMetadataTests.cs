@@ -21,8 +21,7 @@ public class SliceMetadataTests
         using var builder = TestDistributedApplicationBuilder.Create();
         var frontendSlice = builder.AddSlice("frontend")
             .WithDisplayName("Frontend services")
-            .WithDescription("Resources used by the storefront.")
-            .WithTags("development");
+            .WithDescription("Resources used by the storefront.");
         var backendSlice = builder.AddSlice("backend");
         builder.AddSlice("empty");
         builder.Configuration["Aspire:Slice"] = "FRONTEND";
@@ -36,13 +35,13 @@ public class SliceMetadataTests
             .WithSlices(backendSlice)
             .WithExplicitStart();
         builder.AddExecutable("helper", "unused", ".")
-            .WithAnnotation(new ExcludeFromSliceSelectionAnnotation());
+            .ExcludeFromSlices();
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
         var info = app.Services.GetRequiredService<SliceMetadataService>().GetInformation();
 
-        Assert.Equal("FRONTEND", info.SelectedSlice);
+        Assert.Equal(["FRONTEND"], info.SelectedSlices);
         Assert.Equal(["backend", "empty", "frontend"], info.Slices);
         Assert.Equal(["database", "explicit", "frontend", "helper", "server"], info.Resources.Select(r => r.Name));
         var database = Assert.Single(info.Resources, r => r.Name == "database");
@@ -59,7 +58,6 @@ public class SliceMetadataTests
         Assert.Equal("slice:frontend", frontendMetadata.Id);
         Assert.Equal("Frontend services", frontendMetadata.DisplayName);
         Assert.Equal("Resources used by the storefront.", frontendMetadata.Description);
-        Assert.Equal(["development"], frontendMetadata.Tags);
         var definition = Assert.Single(builder.Resources.OfType<SliceDefinitionResource>(), definition => definition.Definition == frontendSlice);
         Assert.Same(ManifestPublishingCallbackAnnotation.Ignore, Assert.Single(definition.Annotations.OfType<ManifestPublishingCallbackAnnotation>()));
         Assert.Equal(HiddenBehavior.Always, Assert.Single(definition.Annotations.OfType<HiddenAnnotation>()).Behavior);
@@ -77,7 +75,7 @@ public class SliceMetadataTests
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
         var info = app.Services.GetRequiredService<SliceMetadataService>().GetInformation();
 
-        Assert.Null(info.SelectedSlice);
+        Assert.Empty(info.SelectedSlices);
         Assert.Empty(info.Slices);
         Assert.Equal(["automatic", "explicit"], info.Resources.Select(r => r.Name));
         Assert.False(info.Resources[0].ExplicitStart);
@@ -109,7 +107,7 @@ public class SliceMetadataTests
 
         Assert.Equal(
             [
-                "Slice 'frontend' (visible resources): eligible for automatic startup: frontend; excluded by slice: backend, manual; explicit start: manual."
+                "Selected slices 'frontend' (visible resources): eligible for automatic startup: frontend; excluded by slice: backend, manual; explicit start: manual."
             ],
             sink.Writes.Select(write => write.Message));
     }

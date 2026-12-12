@@ -103,13 +103,8 @@
         <note />
       </trans-unit>
       <trans-unit id="SelectedSliceLabel">
-        <source>Selected slice:</source>
-        <target state="new">Selected slice:</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="SelectedSliceTagLabel">
-        <source>Selected slice tag:</source>
-        <target state="new">Selected slice tag:</target>
+        <source>Selected slices:</source>
+        <target state="new">Selected slices:</target>
         <note />
       </trans-unit>
       <trans-unit id="SlicesLabel">

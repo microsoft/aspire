@@ -17,16 +17,14 @@ namespace Aspire.Hosting.Orchestrator;
 internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
 {
     private readonly Dictionary<IResource, ResourceSelection> _selection = new(ReferenceEqualityComparer.Instance);
-    private string? _selectedSlice;
+    private IReadOnlyList<string> _selectedSlices = [];
     private GetSlicesResponse? _information;
-    private string? _selectedTag;
 
-    private bool HasSelection => _selectedSlice is not null || _selectedTag is not null;
+    private bool HasSelection => _selectedSlices.Count > 0;
 
     internal void CaptureSelection(IEnumerable<IResource> resources, SliceSelection selection)
     {
-        _selectedSlice = selection.Name;
-        _selectedTag = selection.Tag;
+        _selectedSlices = selection.Names;
         _selection.Clear();
         foreach (var resource in resources)
         {
@@ -84,8 +82,7 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
 
         _information = new GetSlicesResponse
         {
-            SelectedSlice = _selectedSlice,
-            SelectedTag = _selectedTag,
+            SelectedSlices = [.. _selectedSlices],
             Slices = slices,
             SliceMetadata = definitions
                 .Select(handle => new SliceMetadataInfo
@@ -93,8 +90,7 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
                     Name = handle.Name,
                     Id = handle.Id,
                     DisplayName = handle.DisplayName,
-                    Description = handle.Description,
-                    Tags = handle.Tags.ToArray()
+                    Description = handle.Description
                 })
                 .ToArray() is { Length: > 0 } sliceMetadata
                     ? sliceMetadata
@@ -111,8 +107,8 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
                 .Select(resource => resources.Single(info => info.Name == resource.Name))
                 .ToArray();
             logger.LogInformation(
-                "Slice '{Slice}' (visible resources): eligible for automatic startup: {Eligible}; excluded by slice: {Excluded}; explicit start: {Explicit}.",
-                _selectedSlice ?? _selectedTag,
+                "Selected slices {Slices} (visible resources): eligible for automatic startup: {Eligible}; excluded by slice: {Excluded}; explicit start: {Explicit}.",
+                string.Join(", ", _selectedSlices.Select(slice => $"'{slice}'")),
                 FormatNames(localResources.Where(resource => !resource.ExplicitStart && resource.ExclusionReason != SliceExclusionReason.NotInSelectedSlice)),
                 FormatNames(localResources.Where(resource => resource.ExclusionReason == SliceExclusionReason.NotInSelectedSlice)),
                 FormatNames(localResources.Where(resource => resource.ExplicitStart)));
