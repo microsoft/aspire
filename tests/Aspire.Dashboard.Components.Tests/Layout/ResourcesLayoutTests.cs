@@ -74,7 +74,7 @@ public class ResourcesLayoutTests : DashboardTestContext
                 ResourceViewModelExtensions.SliceBlockerViewModel.ExplicitStartReason),
             [KnownProperties.Resource.SliceBlockedByPath] = CreateStringArrayProperty(
                 KnownProperties.Resource.SliceBlockedByPath,
-                "web --reference--> api --wait-for-completion--> setup")
+                "web --wait--> api --wait-for-completion--> setup")
         };
         ResourceSetupHelpers.SetupResourcesLayout(
             this,

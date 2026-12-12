@@ -13982,17 +13982,6 @@ export interface ContainerRegistryResource {
      */
     withSlices(slices: SliceHandle[]): ContainerRegistryResourcePromise;
     /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ContainerRegistryResourcePromise;
-    /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
@@ -14399,17 +14388,6 @@ export interface ContainerRegistryResourcePromise extends PromiseLike<ContainerR
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ContainerRegistryResourcePromise;
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ContainerRegistryResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -15381,31 +15359,6 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
     }
 
     /** @internal */
-    private async _withOptionalSliceReferenceInternal(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): Promise<ContainerRegistryResource> {
-        dependency = isPromiseLike(dependency) ? await dependency : dependency;
-        const rpcArgs: Record<string, unknown> = { builder: this._handle, dependency };
-        const result = await this._client.invokeCapability<ContainerRegistryResourceHandle>(
-            'Aspire.Hosting/withOptionalSliceReference',
-            rpcArgs
-        );
-        return new ContainerRegistryResourceImpl(result, this._client);
-    }
-
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ContainerRegistryResourcePromise {
-        return new ContainerRegistryResourcePromiseImpl(this._withOptionalSliceReferenceInternal(dependency), this._client);
-    }
-
-    /** @internal */
     private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<ContainerRegistryResource> {
         const configureId = configure ? registerCallback(async (objData: unknown) => {
             const obj = wrapIfHandle(objData) as TerminalOptions;
@@ -16112,7 +16065,6 @@ const ContainerRegistryResourcePromiseImpl = $aspireCreateFluentPromiseClass<Con
     ["withTags"]: () => ContainerRegistryResourcePromiseImpl,
     ["withDisplayOrder"]: () => ContainerRegistryResourcePromiseImpl,
     ["withSlices"]: () => ContainerRegistryResourcePromiseImpl,
-    ["withOptionalSliceReference"]: () => ContainerRegistryResourcePromiseImpl,
     ["withTerminal"]: () => ContainerRegistryResourcePromiseImpl,
     ["withTesting"]: () => ContainerRegistryResourcePromiseImpl,
     ["withTestingTimeout"]: () => ContainerRegistryResourcePromiseImpl,
@@ -16884,17 +16836,6 @@ export interface ContainerResource {
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ContainerResourcePromise;
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ContainerResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -17799,17 +17740,6 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ContainerResourcePromise;
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ContainerResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -20211,31 +20141,6 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
     }
 
     /** @internal */
-    private async _withOptionalSliceReferenceInternal(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): Promise<ContainerResource> {
-        dependency = isPromiseLike(dependency) ? await dependency : dependency;
-        const rpcArgs: Record<string, unknown> = { builder: this._handle, dependency };
-        const result = await this._client.invokeCapability<ContainerResourceHandle>(
-            'Aspire.Hosting/withOptionalSliceReference',
-            rpcArgs
-        );
-        return new ContainerResourceImpl(result, this._client);
-    }
-
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ContainerResourcePromise {
-        return new ContainerResourcePromiseImpl(this._withOptionalSliceReferenceInternal(dependency), this._client);
-    }
-
-    /** @internal */
     private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<ContainerResource> {
         const configureId = configure ? registerCallback(async (objData: unknown) => {
             const obj = wrapIfHandle(objData) as TerminalOptions;
@@ -21088,7 +20993,6 @@ const ContainerResourcePromiseImpl = $aspireCreateFluentPromiseClass<ContainerRe
     ["withTags"]: () => ContainerResourcePromiseImpl,
     ["withDisplayOrder"]: () => ContainerResourcePromiseImpl,
     ["withSlices"]: () => ContainerResourcePromiseImpl,
-    ["withOptionalSliceReference"]: () => ContainerResourcePromiseImpl,
     ["withTerminal"]: () => ContainerResourcePromiseImpl,
     ["withTesting"]: () => ContainerResourcePromiseImpl,
     ["withTestingTimeout"]: () => ContainerResourcePromiseImpl,
@@ -21702,17 +21606,6 @@ export interface CSharpAppResource {
      * @experimental
      */
     withSlices(slices: SliceHandle[]): CSharpAppResourcePromise;
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): CSharpAppResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -22457,17 +22350,6 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      * @experimental
      */
     withSlices(slices: SliceHandle[]): CSharpAppResourcePromise;
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): CSharpAppResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -24457,31 +24339,6 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
     }
 
     /** @internal */
-    private async _withOptionalSliceReferenceInternal(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): Promise<CSharpAppResource> {
-        dependency = isPromiseLike(dependency) ? await dependency : dependency;
-        const rpcArgs: Record<string, unknown> = { builder: this._handle, dependency };
-        const result = await this._client.invokeCapability<CSharpAppResourceHandle>(
-            'Aspire.Hosting/withOptionalSliceReference',
-            rpcArgs
-        );
-        return new CSharpAppResourceImpl(result, this._client);
-    }
-
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): CSharpAppResourcePromise {
-        return new CSharpAppResourcePromiseImpl(this._withOptionalSliceReferenceInternal(dependency), this._client);
-    }
-
-    /** @internal */
     private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<CSharpAppResource> {
         const configureId = configure ? registerCallback(async (objData: unknown) => {
             const obj = wrapIfHandle(objData) as TerminalOptions;
@@ -25329,7 +25186,6 @@ const CSharpAppResourcePromiseImpl = $aspireCreateFluentPromiseClass<CSharpAppRe
     ["withTags"]: () => CSharpAppResourcePromiseImpl,
     ["withDisplayOrder"]: () => CSharpAppResourcePromiseImpl,
     ["withSlices"]: () => CSharpAppResourcePromiseImpl,
-    ["withOptionalSliceReference"]: () => CSharpAppResourcePromiseImpl,
     ["withTerminal"]: () => CSharpAppResourcePromiseImpl,
     ["withTesting"]: () => CSharpAppResourcePromiseImpl,
     ["withTestingTimeout"]: () => CSharpAppResourcePromiseImpl,
@@ -25986,17 +25842,6 @@ export interface DotnetToolResource {
      * @experimental
      */
     withSlices(slices: SliceHandle[]): DotnetToolResourcePromise;
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): DotnetToolResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -26777,17 +26622,6 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      * @experimental
      */
     withSlices(slices: SliceHandle[]): DotnetToolResourcePromise;
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): DotnetToolResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -28892,31 +28726,6 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
     }
 
     /** @internal */
-    private async _withOptionalSliceReferenceInternal(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): Promise<DotnetToolResource> {
-        dependency = isPromiseLike(dependency) ? await dependency : dependency;
-        const rpcArgs: Record<string, unknown> = { builder: this._handle, dependency };
-        const result = await this._client.invokeCapability<DotnetToolResourceHandle>(
-            'Aspire.Hosting/withOptionalSliceReference',
-            rpcArgs
-        );
-        return new DotnetToolResourceImpl(result, this._client);
-    }
-
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): DotnetToolResourcePromise {
-        return new DotnetToolResourcePromiseImpl(this._withOptionalSliceReferenceInternal(dependency), this._client);
-    }
-
-    /** @internal */
     private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<DotnetToolResource> {
         const configureId = configure ? registerCallback(async (objData: unknown) => {
             const obj = wrapIfHandle(objData) as TerminalOptions;
@@ -29751,7 +29560,6 @@ const DotnetToolResourcePromiseImpl = $aspireCreateFluentPromiseClass<DotnetTool
     ["withTags"]: () => DotnetToolResourcePromiseImpl,
     ["withDisplayOrder"]: () => DotnetToolResourcePromiseImpl,
     ["withSlices"]: () => DotnetToolResourcePromiseImpl,
-    ["withOptionalSliceReference"]: () => DotnetToolResourcePromiseImpl,
     ["withTerminal"]: () => DotnetToolResourcePromiseImpl,
     ["withTesting"]: () => DotnetToolResourcePromiseImpl,
     ["withTestingTimeout"]: () => DotnetToolResourcePromiseImpl,
@@ -30375,17 +30183,6 @@ export interface ExecutableResource {
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ExecutableResourcePromise;
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ExecutableResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -31127,17 +30924,6 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ExecutableResourcePromise;
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ExecutableResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -33132,31 +32918,6 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
     }
 
     /** @internal */
-    private async _withOptionalSliceReferenceInternal(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): Promise<ExecutableResource> {
-        dependency = isPromiseLike(dependency) ? await dependency : dependency;
-        const rpcArgs: Record<string, unknown> = { builder: this._handle, dependency };
-        const result = await this._client.invokeCapability<ExecutableResourceHandle>(
-            'Aspire.Hosting/withOptionalSliceReference',
-            rpcArgs
-        );
-        return new ExecutableResourceImpl(result, this._client);
-    }
-
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ExecutableResourcePromise {
-        return new ExecutableResourcePromiseImpl(this._withOptionalSliceReferenceInternal(dependency), this._client);
-    }
-
-    /** @internal */
     private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<ExecutableResource> {
         const configureId = configure ? registerCallback(async (objData: unknown) => {
             const obj = wrapIfHandle(objData) as TerminalOptions;
@@ -33985,7 +33746,6 @@ const ExecutableResourcePromiseImpl = $aspireCreateFluentPromiseClass<Executable
     ["withTags"]: () => ExecutableResourcePromiseImpl,
     ["withDisplayOrder"]: () => ExecutableResourcePromiseImpl,
     ["withSlices"]: () => ExecutableResourcePromiseImpl,
-    ["withOptionalSliceReference"]: () => ExecutableResourcePromiseImpl,
     ["withTerminal"]: () => ExecutableResourcePromiseImpl,
     ["withTesting"]: () => ExecutableResourcePromiseImpl,
     ["withTestingTimeout"]: () => ExecutableResourcePromiseImpl,
@@ -34292,17 +34052,6 @@ export interface ExternalServiceResource {
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ExternalServiceResourcePromise;
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ExternalServiceResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -34715,17 +34464,6 @@ export interface ExternalServiceResourcePromise extends PromiseLike<ExternalServ
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ExternalServiceResourcePromise;
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ExternalServiceResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -35721,31 +35459,6 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
     }
 
     /** @internal */
-    private async _withOptionalSliceReferenceInternal(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): Promise<ExternalServiceResource> {
-        dependency = isPromiseLike(dependency) ? await dependency : dependency;
-        const rpcArgs: Record<string, unknown> = { builder: this._handle, dependency };
-        const result = await this._client.invokeCapability<ExternalServiceResourceHandle>(
-            'Aspire.Hosting/withOptionalSliceReference',
-            rpcArgs
-        );
-        return new ExternalServiceResourceImpl(result, this._client);
-    }
-
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ExternalServiceResourcePromise {
-        return new ExternalServiceResourcePromiseImpl(this._withOptionalSliceReferenceInternal(dependency), this._client);
-    }
-
-    /** @internal */
     private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<ExternalServiceResource> {
         const configureId = configure ? registerCallback(async (objData: unknown) => {
             const obj = wrapIfHandle(objData) as TerminalOptions;
@@ -36453,7 +36166,6 @@ const ExternalServiceResourcePromiseImpl = $aspireCreateFluentPromiseClass<Exter
     ["withTags"]: () => ExternalServiceResourcePromiseImpl,
     ["withDisplayOrder"]: () => ExternalServiceResourcePromiseImpl,
     ["withSlices"]: () => ExternalServiceResourcePromiseImpl,
-    ["withOptionalSliceReference"]: () => ExternalServiceResourcePromiseImpl,
     ["withTerminal"]: () => ExternalServiceResourcePromiseImpl,
     ["withTesting"]: () => ExternalServiceResourcePromiseImpl,
     ["withTestingTimeout"]: () => ExternalServiceResourcePromiseImpl,
@@ -36781,17 +36493,6 @@ export interface ParameterResource {
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ParameterResourcePromise;
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ParameterResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -37247,17 +36948,6 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ParameterResourcePromise;
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ParameterResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -38332,31 +38022,6 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
     }
 
     /** @internal */
-    private async _withOptionalSliceReferenceInternal(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): Promise<ParameterResource> {
-        dependency = isPromiseLike(dependency) ? await dependency : dependency;
-        const rpcArgs: Record<string, unknown> = { builder: this._handle, dependency };
-        const result = await this._client.invokeCapability<ParameterResourceHandle>(
-            'Aspire.Hosting/withOptionalSliceReference',
-            rpcArgs
-        );
-        return new ParameterResourceImpl(result, this._client);
-    }
-
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ParameterResourcePromise {
-        return new ParameterResourcePromiseImpl(this._withOptionalSliceReferenceInternal(dependency), this._client);
-    }
-
-    /** @internal */
     private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<ParameterResource> {
         const configureId = configure ? registerCallback(async (objData: unknown) => {
             const obj = wrapIfHandle(objData) as TerminalOptions;
@@ -39104,7 +38769,6 @@ const ParameterResourcePromiseImpl = $aspireCreateFluentPromiseClass<ParameterRe
     ["withTags"]: () => ParameterResourcePromiseImpl,
     ["withDisplayOrder"]: () => ParameterResourcePromiseImpl,
     ["withSlices"]: () => ParameterResourcePromiseImpl,
-    ["withOptionalSliceReference"]: () => ParameterResourcePromiseImpl,
     ["withTerminal"]: () => ParameterResourcePromiseImpl,
     ["withTesting"]: () => ParameterResourcePromiseImpl,
     ["withTestingTimeout"]: () => ParameterResourcePromiseImpl,
@@ -39717,17 +39381,6 @@ export interface ProjectResource {
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ProjectResourcePromise;
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ProjectResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -40472,17 +40125,6 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ProjectResourcePromise;
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ProjectResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -42473,31 +42115,6 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
     }
 
     /** @internal */
-    private async _withOptionalSliceReferenceInternal(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): Promise<ProjectResource> {
-        dependency = isPromiseLike(dependency) ? await dependency : dependency;
-        const rpcArgs: Record<string, unknown> = { builder: this._handle, dependency };
-        const result = await this._client.invokeCapability<ProjectResourceHandle>(
-            'Aspire.Hosting/withOptionalSliceReference',
-            rpcArgs
-        );
-        return new ProjectResourceImpl(result, this._client);
-    }
-
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ProjectResourcePromise {
-        return new ProjectResourcePromiseImpl(this._withOptionalSliceReferenceInternal(dependency), this._client);
-    }
-
-    /** @internal */
     private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<ProjectResource> {
         const configureId = configure ? registerCallback(async (objData: unknown) => {
             const obj = wrapIfHandle(objData) as TerminalOptions;
@@ -43345,7 +42962,6 @@ const ProjectResourcePromiseImpl = $aspireCreateFluentPromiseClass<ProjectResour
     ["withTags"]: () => ProjectResourcePromiseImpl,
     ["withDisplayOrder"]: () => ProjectResourcePromiseImpl,
     ["withSlices"]: () => ProjectResourcePromiseImpl,
-    ["withOptionalSliceReference"]: () => ProjectResourcePromiseImpl,
     ["withTerminal"]: () => ProjectResourcePromiseImpl,
     ["withTesting"]: () => ProjectResourcePromiseImpl,
     ["withTestingTimeout"]: () => ProjectResourcePromiseImpl,
@@ -44121,17 +43737,6 @@ export interface TestDatabaseResource {
      * @experimental
      */
     withSlices(slices: SliceHandle[]): TestDatabaseResourcePromise;
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestDatabaseResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -45036,17 +44641,6 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      * @experimental
      */
     withSlices(slices: SliceHandle[]): TestDatabaseResourcePromise;
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestDatabaseResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -47447,31 +47041,6 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
     }
 
     /** @internal */
-    private async _withOptionalSliceReferenceInternal(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): Promise<TestDatabaseResource> {
-        dependency = isPromiseLike(dependency) ? await dependency : dependency;
-        const rpcArgs: Record<string, unknown> = { builder: this._handle, dependency };
-        const result = await this._client.invokeCapability<TestDatabaseResourceHandle>(
-            'Aspire.Hosting/withOptionalSliceReference',
-            rpcArgs
-        );
-        return new TestDatabaseResourceImpl(result, this._client);
-    }
-
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestDatabaseResourcePromise {
-        return new TestDatabaseResourcePromiseImpl(this._withOptionalSliceReferenceInternal(dependency), this._client);
-    }
-
-    /** @internal */
     private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<TestDatabaseResource> {
         const configureId = configure ? registerCallback(async (objData: unknown) => {
             const obj = wrapIfHandle(objData) as TerminalOptions;
@@ -48324,7 +47893,6 @@ const TestDatabaseResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestData
     ["withTags"]: () => TestDatabaseResourcePromiseImpl,
     ["withDisplayOrder"]: () => TestDatabaseResourcePromiseImpl,
     ["withSlices"]: () => TestDatabaseResourcePromiseImpl,
-    ["withOptionalSliceReference"]: () => TestDatabaseResourcePromiseImpl,
     ["withTerminal"]: () => TestDatabaseResourcePromiseImpl,
     ["withTesting"]: () => TestDatabaseResourcePromiseImpl,
     ["withTestingTimeout"]: () => TestDatabaseResourcePromiseImpl,
@@ -49115,17 +48683,6 @@ export interface TestRedisResource {
      * @experimental
      */
     withSlices(slices: SliceHandle[]): TestRedisResourcePromise;
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestRedisResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -50114,17 +49671,6 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      * @experimental
      */
     withSlices(slices: SliceHandle[]): TestRedisResourcePromise;
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestRedisResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -52629,31 +52175,6 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
     }
 
     /** @internal */
-    private async _withOptionalSliceReferenceInternal(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): Promise<TestRedisResource> {
-        dependency = isPromiseLike(dependency) ? await dependency : dependency;
-        const rpcArgs: Record<string, unknown> = { builder: this._handle, dependency };
-        const result = await this._client.invokeCapability<TestRedisResourceHandle>(
-            'Aspire.Hosting/withOptionalSliceReference',
-            rpcArgs
-        );
-        return new TestRedisResourceImpl(result, this._client);
-    }
-
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestRedisResourcePromise {
-        return new TestRedisResourcePromiseImpl(this._withOptionalSliceReferenceInternal(dependency), this._client);
-    }
-
-    /** @internal */
     private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<TestRedisResource> {
         const configureId = configure ? registerCallback(async (objData: unknown) => {
             const obj = wrapIfHandle(objData) as TerminalOptions;
@@ -53783,7 +53304,6 @@ const TestRedisResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestRedisRe
     ["withTags"]: () => TestRedisResourcePromiseImpl,
     ["withDisplayOrder"]: () => TestRedisResourcePromiseImpl,
     ["withSlices"]: () => TestRedisResourcePromiseImpl,
-    ["withOptionalSliceReference"]: () => TestRedisResourcePromiseImpl,
     ["withTerminal"]: () => TestRedisResourcePromiseImpl,
     ["withTesting"]: () => TestRedisResourcePromiseImpl,
     ["withTestingTimeout"]: () => TestRedisResourcePromiseImpl,
@@ -54574,17 +54094,6 @@ export interface TestVaultResource {
      * @experimental
      */
     withSlices(slices: SliceHandle[]): TestVaultResourcePromise;
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestVaultResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -55491,17 +55000,6 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      * @experimental
      */
     withSlices(slices: SliceHandle[]): TestVaultResourcePromise;
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestVaultResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -57904,31 +57402,6 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
     }
 
     /** @internal */
-    private async _withOptionalSliceReferenceInternal(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): Promise<TestVaultResource> {
-        dependency = isPromiseLike(dependency) ? await dependency : dependency;
-        const rpcArgs: Record<string, unknown> = { builder: this._handle, dependency };
-        const result = await this._client.invokeCapability<TestVaultResourceHandle>(
-            'Aspire.Hosting/withOptionalSliceReference',
-            rpcArgs
-        );
-        return new TestVaultResourceImpl(result, this._client);
-    }
-
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): TestVaultResourcePromise {
-        return new TestVaultResourcePromiseImpl(this._withOptionalSliceReferenceInternal(dependency), this._client);
-    }
-
-    /** @internal */
     private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<TestVaultResource> {
         const configureId = configure ? registerCallback(async (objData: unknown) => {
             const obj = wrapIfHandle(objData) as TerminalOptions;
@@ -58796,7 +58269,6 @@ const TestVaultResourcePromiseImpl = $aspireCreateFluentPromiseClass<TestVaultRe
     ["withTags"]: () => TestVaultResourcePromiseImpl,
     ["withDisplayOrder"]: () => TestVaultResourcePromiseImpl,
     ["withSlices"]: () => TestVaultResourcePromiseImpl,
-    ["withOptionalSliceReference"]: () => TestVaultResourcePromiseImpl,
     ["withTerminal"]: () => TestVaultResourcePromiseImpl,
     ["withTesting"]: () => TestVaultResourcePromiseImpl,
     ["withTestingTimeout"]: () => TestVaultResourcePromiseImpl,
@@ -59384,17 +58856,6 @@ export interface Resource {
      */
     withSlices(slices: SliceHandle[]): ResourcePromise;
     /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ResourcePromise;
-    /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
      * @returns A reference to the `IResourceBuilder`1` for chaining additional configuration.
@@ -59801,17 +59262,6 @@ export interface ResourcePromise extends PromiseLike<Resource> {
      * @experimental
      */
     withSlices(slices: SliceHandle[]): ResourcePromise;
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ResourcePromise;
     /**
      * Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
      * @param options Additional options.
@@ -60784,31 +60234,6 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
     }
 
     /** @internal */
-    private async _withOptionalSliceReferenceInternal(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): Promise<Resource> {
-        dependency = isPromiseLike(dependency) ? await dependency : dependency;
-        const rpcArgs: Record<string, unknown> = { builder: this._handle, dependency };
-        const result = await this._client.invokeCapability<IResourceHandle>(
-            'Aspire.Hosting/withOptionalSliceReference',
-            rpcArgs
-        );
-        return new ResourceImpl(result, this._client);
-    }
-
-    /**
-     * Declares a local resource reference that is optional during initial slice selection.
-     *
-     * This declares a reference relationship for slice validation. It does not add a readiness wait or
-     * change behavior when no slice is selected. Use it only when the dependent resource can run without
-     * the dependency during initial startup.
-     * @param dependency The optional dependency resource builder.
-     * @returns The resource builder.
-     * @experimental
-     */
-    withOptionalSliceReference(dependency: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ResourcePromise {
-        return new ResourcePromiseImpl(this._withOptionalSliceReferenceInternal(dependency), this._client);
-    }
-
-    /** @internal */
     private async _withTerminalInternal(configure?: (obj: TerminalOptions) => Promise<void>): Promise<Resource> {
         const configureId = configure ? registerCallback(async (objData: unknown) => {
             const obj = wrapIfHandle(objData) as TerminalOptions;
@@ -61515,7 +60940,6 @@ const ResourcePromiseImpl = $aspireCreateFluentPromiseClass<Resource, ResourcePr
     ["withTags"]: () => ResourcePromiseImpl,
     ["withDisplayOrder"]: () => ResourcePromiseImpl,
     ["withSlices"]: () => ResourcePromiseImpl,
-    ["withOptionalSliceReference"]: () => ResourcePromiseImpl,
     ["withTerminal"]: () => ResourcePromiseImpl,
     ["withTesting"]: () => ResourcePromiseImpl,
     ["withTestingTimeout"]: () => ResourcePromiseImpl,

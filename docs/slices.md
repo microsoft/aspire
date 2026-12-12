@@ -132,41 +132,33 @@ var diagnostics = builder.AddExecutable("diagnostics", "dotnet", ".")
 in both slices. Its memberships are available to discovery tools, but selecting either
 slice does not start it or its dependencies.
 
-Before startup, Aspire finds required, declaratively recorded local dependencies
-of automatically starting resources, including transitive dependencies. These include
-reference relationships, `WaitFor`, `WaitForStart`, `WaitForCompletion`, and
-connection-string redirects. If a required local dependency would not start
-automatically, the dependent resource stays in **Waiting**. Start the dependency
-manually and the dependent resumes automatically once its wait is satisfied.
-Aspire records the dependency path, including references, waits, connection-string
-redirects, and passive-child lifetime owners. This includes
-dependencies marked with `WithExplicitStart`, even if they belong to the slice.
+Before startup, Aspire finds the local dependencies that automatically starting
+resources wait for, including transitive dependencies. Only authored waits count:
+`WaitFor`, `WaitForStart`, and `WaitForCompletion`. A reference such as `WithReference`
+wires configuration but never holds a resource in **Waiting**, so a resource that
+references a dependency outside the slice starts normally. If a waited-for local
+dependency would not start automatically, the dependent resource stays in **Waiting**.
+Start the dependency manually and the dependent resumes automatically once its wait
+is satisfied. Aspire records the dependency path through waits, connection-string
+redirects, and passive-child lifetime owners. This includes dependencies marked with
+`WithExplicitStart`, even if they belong to the slice.
 Parameters, connection-string resources, external services, and standalone resources
 without a lifetime are not local execution dependencies. Cloud resources initialized
 independently of local processes are not local execution dependencies either, but an
-Azure resource running as a local emulator is. A reference to a passive child can
+Azure resource running as a local emulator is. A wait on a passive child can
 require its local lifetime owner; select the owner, not the child, for automatic
 startup. A `WaitForCompletion` on a resource without a lifetime is ignored. `WaitFor`
 and `WaitForStart` can still add a separate wait for its parent.
 
-For example, if `frontend` references `database` and waits for its excluded
-`server`, the dependency path is:
+For example, if `frontend` waits for `database` and its server is excluded, the
+dependency path is:
 
 ```text
-frontend --reference--> database --lifetime owner--> server
+frontend --wait--> database --lifetime owner--> server
 ```
 
-Add required dependencies to the slice if you want them to start automatically.
-`WithReference` does not imply a readiness wait: use `WaitFor` when the dependent
-must wait for readiness. If a dependency is genuinely optional at startup, use
-`WithOptionalSliceReference(dependency)` on the dependent resource. This
-marks the reference optional for slice startup; it does not remove a
-separate `WaitFor` or make the application able to run without the dependency.
-
-Dependency discovery does not execute `WithEnvironment` or `WithArgs` callbacks.
-Declarative arguments passed to `AddExecutable` or `WithArgs` record their references.
-If a callback uses a dependency the model doesn't otherwise record, declare it with
-`WithReferenceRelationship` so Aspire knows to wait for it.
+Add required dependencies to the slice if you want them to start automatically, and
+use `WaitFor` when a dependent must not start before its dependency is ready.
 
 After startup, manual Start and Restart use the ordinary resource lifecycle. They
 do not enforce the slice or automatically start dependencies. Start those
@@ -417,7 +409,7 @@ aspire run --slice frontend
 ```
 
 If the frontend only uses the backend inside a callback, use this alternative and
-declare the relationship explicitly so preflight can see it:
+declare the relationship explicitly so the Dashboard and `describe` show it:
 
 ```csharp
 var frontend = builder.AddSlice("frontend");
@@ -429,9 +421,9 @@ builder.AddDotnetProject("frontend", "../Frontend/Frontend.csproj")
     .WithEnvironment(context => context.EnvironmentVariables["BACKEND_URL"] = backend.GetEndpoint("http"));
 ```
 
-This relationship does not wait for readiness. Add `.WaitFor(backend)` if needed.
-If `backend` is instead assigned only to another slice, `frontend` waits for it
-rather than starting it implicitly.
+This relationship does not wait for readiness, and if `backend` is instead assigned
+only to another slice, `frontend` starts without it. Add `.WaitFor(backend)` if the
+frontend must wait; it then stays in **Waiting** until you start `backend`.
 
 ### Try the eager exceptions
 

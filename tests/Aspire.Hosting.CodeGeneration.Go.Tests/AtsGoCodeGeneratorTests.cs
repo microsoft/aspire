@@ -30,15 +30,6 @@ public class AtsGoCodeGeneratorTests
     }
 
     [Fact]
-    public void GeneratedCode_IncludesOptionalSliceReference()
-    {
-        var source = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies())["aspire.go"];
-
-        Assert.Contains("func (s *executableResource) WithOptionalSliceReference(dependency ", source);
-        Assert.Contains("Aspire.Hosting/withOptionalSliceReference", source);
-    }
-
-    [Fact]
     public void GeneratedCode_IncludesSliceHandleApi()
     {
         var source = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies())["aspire.go"];

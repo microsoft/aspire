@@ -26,15 +26,6 @@ public class AtsPythonCodeGeneratorTests
     }
 
     [Fact]
-    public void GeneratedCode_IncludesOptionalSliceReference()
-    {
-        var source = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies())["aspire_app.py"];
-
-        Assert.Contains("def with_optional_slice_reference(self, dependency:", source);
-        Assert.Contains("Aspire.Hosting/withOptionalSliceReference", source);
-    }
-
-    [Fact]
     public void GeneratedCode_IncludesSliceHandleApi()
     {
         var source = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies())["aspire_app.py"];

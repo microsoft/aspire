@@ -282,7 +282,7 @@ public class ListResourcesToolTests(ITestOutputHelper outputHelper)
         {
             [KnownProperties.Resource.SliceBlockedBy] = new JsonArray("redis"),
             [KnownProperties.Resource.SliceBlockedByReason] = new JsonArray("not-in-slice"),
-            [KnownProperties.Resource.SliceBlockedByPath] = new JsonArray("api --reference--> redis")
+            [KnownProperties.Resource.SliceBlockedByPath] = new JsonArray("api --health wait--> redis")
         };
         var monitor = new TestAuxiliaryBackchannelMonitor();
         monitor.AddConnection("hash1", "socket.hash1", CreateConnection(
@@ -300,7 +300,7 @@ public class ListResourcesToolTests(ITestOutputHelper outputHelper)
                 var blocker = waiting.GetProperty("blocked_by");
                 Assert.Equal("redis", blocker.GetProperty("resource").GetString());
                 Assert.Equal("not-in-slice", blocker.GetProperty("reason").GetString());
-                Assert.Equal("api --reference--> redis", blocker.GetProperty("path").GetString());
+                Assert.Equal("api --health wait--> redis", blocker.GetProperty("path").GetString());
             },
             running => Assert.False(running.TryGetProperty("blocked_by", out _)),
             oldHost => Assert.False(oldHost.TryGetProperty("blocked_by", out _)));

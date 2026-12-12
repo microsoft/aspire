@@ -130,40 +130,4 @@ public static class SliceExtensions
 
         return builder;
     }
-
-    /// <summary>
-    /// Declares a local resource reference that is optional during initial slice selection.
-    /// </summary>
-    /// <typeparam name="T">The dependent resource type.</typeparam>
-    /// <typeparam name="TDependency">The dependency resource type.</typeparam>
-    /// <param name="builder">The dependent resource builder.</param>
-    /// <param name="dependency">The optional dependency resource builder.</param>
-    /// <returns>The resource builder.</returns>
-    /// <remarks>
-    /// This declares a reference relationship for slice validation. It does not add a readiness wait or
-    /// change behavior when no slice is selected. Use it only when the dependent resource can run without
-    /// the dependency during initial startup.
-    /// </remarks>
-    /// <example>
-    /// <code lang="csharp">
-    /// var frontendSlice = builder.AddSlice("frontend");
-    /// var frontend = builder.AddProject("frontend", "../Frontend/Frontend.csproj")
-    ///     .WithSlices(frontendSlice)
-    ///     .WithOptionalSliceReference(metrics);
-    /// </code>
-    /// </example>
-    [AspireExport]
-    [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
-    public static IResourceBuilder<T> WithOptionalSliceReference<T, TDependency>(
-        this IResourceBuilder<T> builder,
-        IResourceBuilder<TDependency> dependency)
-        where T : IResource
-        where TDependency : IResource
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-        ArgumentNullException.ThrowIfNull(dependency);
-
-        builder.WithReferenceRelationship(dependency.Resource);
-        return builder.WithAnnotation(new OptionalSliceDependencyAnnotation(dependency.Resource));
-    }
 }

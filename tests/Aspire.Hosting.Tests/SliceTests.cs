@@ -31,7 +31,6 @@ public class SliceTests(ITestOutputHelper outputHelper)
         Assert.Equal(
             [
                 nameof(SliceExtensions.AddSlice),
-                nameof(SliceExtensions.WithOptionalSliceReference),
                 nameof(SliceExtensions.WithSlices)
             ],
             methods.Select(method => method.Name).Order(StringComparer.Ordinal));
@@ -227,7 +226,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task FinalActionRequiredDependencyAddsWaitWithoutEvaluatingCallbacks()
+    public async Task FinalActionWaitAddsBlockerWithoutEvaluatingCallbacks()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var frontendSlice = builder.AddSlice("frontend");
@@ -243,7 +242,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
         builder.Pipeline.WithFinalAction(WellKnownPipelineSteps.BeforeStart, _ =>
         {
             finalActionRan = true;
-            frontend.WithReferenceRelationship(backend);
+            frontend.WaitForStart(backend);
             return Task.CompletedTask;
         });
         await using var app = builder.Build();
@@ -253,6 +252,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
         Assert.Multiple(
             () => Assert.True(finalActionRan),
             () => Assert.Same(backend.Resource, Assert.Single(frontend.Resource.Annotations.OfType<WaitAnnotation>()).Resource),
+            () => Assert.Same(backend.Resource, Assert.Single(Assert.Single(frontend.Resource.Annotations.OfType<SliceBlockAnnotation>()).Blockers).Resource),
             () => Assert.True(backend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>()),
             () => Assert.Equal(0, argumentCallbacks),
             () => Assert.Equal(0, environmentCallbacks));
@@ -267,7 +267,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
         builder.Configuration["Aspire:Slice"] = "frontend";
         var backend = builder.AddExecutable("backend", "unused", ".").WithSlices(backendSlice);
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices(frontendSlice).WithReferenceRelationship(backend);
+            .WithSlices(frontendSlice).WaitForStart(backend, WaitBehavior.WaitOnResourceUnavailable);
         var installer = builder.AddExecutable("installer", "unused", ".")
             .WithParentRelationship(frontend).WithExplicitStart();
         frontend.WaitForCompletion(installer);
@@ -283,7 +283,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
         Assert.Equal(["backend", "installer"], GetValues(waiting.Snapshot, KnownProperties.Resource.SliceBlockedBy));
         Assert.Equal(["not-in-slice", "explicit-start"], GetValues(waiting.Snapshot, KnownProperties.Resource.SliceBlockedByReason));
         Assert.Equal(
-            ["frontend --reference--> backend", "frontend --wait-for-completion--> installer"],
+            ["frontend --wait--> backend", "frontend --wait-for-completion--> installer"],
             GetValues(waiting.Snapshot, KnownProperties.Resource.SliceBlockedByPath));
 
         await notifications.PublishUpdateAsync(installer.Resource, snapshot => snapshot with { State = KnownResourceStates.Running });
@@ -319,7 +319,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
         builder.Configuration[selectByTag ? "Aspire:SliceTag" : "Aspire:Slice"] = "frontend";
         var backend = AddLongRunningExecutable("backend").WithSlices(backendSlice);
         var frontend = AddLongRunningExecutable("frontend")
-            .WithReferenceRelationship(backend);
+            .WaitForStart(backend, WaitBehavior.WaitOnResourceUnavailable);
         var independent = AddLongRunningExecutable("independent");
         builder.AddSlice("frontend", frontend, independent).WithTags("frontend");
 
@@ -374,7 +374,8 @@ public class SliceTests(ITestOutputHelper outputHelper)
         Assert.False(catalog.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.False(checkout.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.True(frontend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.Same(frontend.Resource, Assert.Single(checkout.Resource.Annotations.OfType<WaitAnnotation>()).Resource);
+        Assert.Empty(checkout.Resource.Annotations.OfType<WaitAnnotation>());
+        Assert.False(checkout.Resource.HasAnnotationOfType<SliceBlockAnnotation>());
     }
 
     [Theory]
@@ -648,7 +649,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task MissingReferencedResourcesAddWaitWithoutEvaluatingCallbacks(bool expression)
+    public async Task MissingReferencedResourcesDoNotBlockOrEvaluateCallbacks(bool expression)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var backendSlice = builder.AddSlice("backend");
@@ -665,7 +666,8 @@ public class SliceTests(ITestOutputHelper outputHelper)
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Same(dependency.Resource, Assert.Single(frontend.Resource.Annotations.OfType<WaitAnnotation>()).Resource);
+        Assert.Empty(frontend.Resource.Annotations.OfType<WaitAnnotation>());
+        Assert.False(frontend.Resource.HasAnnotationOfType<SliceBlockAnnotation>());
         Assert.True(dependency.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.False(frontend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.Equal(0, callbacks);
@@ -709,14 +711,8 @@ public class SliceTests(ITestOutputHelper outputHelper)
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-        if (declareRelationship)
-        {
-            Assert.Same(backend.Resource, Assert.Single(frontend.Resource.Annotations.OfType<WaitAnnotation>()).Resource);
-        }
-        else
-        {
-            Assert.Empty(frontend.Resource.Annotations.OfType<WaitAnnotation>());
-        }
+        Assert.Empty(frontend.Resource.Annotations.OfType<WaitAnnotation>());
+        Assert.False(frontend.Resource.HasAnnotationOfType<SliceBlockAnnotation>());
         Assert.False(frontend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.True(backend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.Equal(0, callbacks);
@@ -751,29 +747,33 @@ public class SliceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task OptionalExecutionDependencyCanBeExcludedFromInitialSelection()
+    public async Task ReferenceToExcludedResourceDoesNotBlockStartup()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var backendSlice = builder.AddSlice("backend");
         var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var backend = builder.AddExecutable("backend", "unused", ".").WithSlices(backendSlice);
+        var backend = builder.AddExecutable("backend", "unused", ".").WithHttpEndpoint().WithSlices(backendSlice);
         var frontend = builder.AddExecutable("frontend", "unused", ".")
             .WithSlices(frontendSlice)
-            .WithOptionalSliceReference(backend);
-        var callbacks = 0;
-        frontend.WithArgs(_ => Interlocked.Increment(ref callbacks));
+            .WithReference(backend.GetEndpoint("http"));
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
+        Assert.Empty(frontend.Resource.Annotations.OfType<WaitAnnotation>());
+        Assert.False(frontend.Resource.HasAnnotationOfType<SliceBlockAnnotation>());
         Assert.False(frontend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.True(backend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.Contains(
             frontend.Resource.Annotations.OfType<ResourceRelationshipAnnotation>(),
             annotation => ReferenceEquals(annotation.Resource, backend.Resource) &&
                 annotation.Type == KnownRelationshipTypes.Reference);
-        Assert.Equal(0, callbacks);
+        var notifications = app.ResourceNotifications;
+        await notifications.PublishUpdateAsync(frontend.Resource, snapshot => snapshot with { State = KnownResourceStates.Starting });
+        await notifications.WaitForDependenciesAsync(frontend.Resource, TestContext.Current.CancellationToken);
+        Assert.True(notifications.TryGetCurrentState(frontend.Resource.Name, out var state));
+        Assert.Equal(KnownResourceStates.Starting, state.Snapshot.State?.Text);
     }
 
     [Fact]
@@ -785,7 +785,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
         var backend = builder.AddExecutable("backend", "unused", ".")
             .WithSlices(frontendSlice).WithExplicitStart();
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices(frontendSlice).WithReferenceRelationship(backend);
+            .WithSlices(frontendSlice).WaitForStart(backend);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
@@ -833,7 +833,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task ConnectionStringReferencesAreValidatedTransitively()
+    public async Task ConnectionStringReferencesDoNotBlockTransitively()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var backendSlice = builder.AddSlice("backend");
@@ -848,7 +848,8 @@ public class SliceTests(ITestOutputHelper outputHelper)
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Same(database.Resource, Assert.Single(frontend.Resource.Annotations.OfType<WaitAnnotation>()).Resource);
+        Assert.Empty(frontend.Resource.Annotations.OfType<WaitAnnotation>());
+        Assert.False(frontend.Resource.HasAnnotationOfType<SliceBlockAnnotation>());
         Assert.False(frontend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.True(database.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
@@ -967,7 +968,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
         var api = builder.AddExecutable("api", "unused", ".")
             .WithSlices(backendSlice).WaitForCompletion(migration).WithReference(child);
         var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices(frontendSlice).WithReferenceRelationship(api);
+            .WithSlices(frontendSlice).WaitForStart(api);
         var unrelated = builder.AddContainer("unrelated", "image").WithSlices(backendSlice);
         await using var app = builder.Build();
 
@@ -979,6 +980,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
         }
         Assert.False(frontend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.Same(api.Resource, Assert.Single(frontend.Resource.Annotations.OfType<WaitAnnotation>()).Resource);
+        Assert.Same(api.Resource, Assert.Single(Assert.Single(frontend.Resource.Annotations.OfType<SliceBlockAnnotation>()).Blockers).Resource);
     }
 
     [Theory]
@@ -1133,7 +1135,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task ReferenceCycleWaitsForExcludedMember()
+    public async Task ReferenceCycleDoesNotWaitForExcludedMember()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var selectedSlice = builder.AddSlice("selected");
@@ -1146,7 +1148,8 @@ public class SliceTests(ITestOutputHelper outputHelper)
         await using var app = builder.Build();
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Same(second.Resource, Assert.Single(first.Resource.Annotations.OfType<WaitAnnotation>()).Resource);
+        Assert.Empty(first.Resource.Annotations.OfType<WaitAnnotation>());
+        Assert.False(first.Resource.HasAnnotationOfType<SliceBlockAnnotation>());
         Assert.False(first.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.True(second.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }

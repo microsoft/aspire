@@ -14,7 +14,7 @@ public class SliceDependencyOwnershipTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ReferencedDatabaseRequiresItsServerRegardlessOfChildMembership(bool childSelected)
+    public async Task ReferencedDatabaseDoesNotBlockRegardlessOfChildMembership(bool childSelected)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var backendSlice = builder.AddSlice("backend");
@@ -33,7 +33,7 @@ public class SliceDependencyOwnershipTests
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        AssertBlockedBy(frontend.Resource, server.Resource, "frontend --reference--> database --lifetime owner--> server");
+        AssertNotBlocked(frontend.Resource);
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public class SliceDependencyOwnershipTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ReferencedDatabaseRequiresItsExplicitStartServer(bool excludedFromSelection)
+    public async Task DatabaseWaitRequiresItsExplicitStartServer(bool excludedFromSelection)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var frontendSlice = builder.AddSlice("frontend");
@@ -72,12 +72,12 @@ public class SliceDependencyOwnershipTests
         var database = server.AddDatabase("database");
         var frontend = builder.AddExecutable("frontend", "unused", ".")
             .WithSlices(frontendSlice)
-            .WithReference(database);
+            .WaitForStart(database);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        AssertBlockedBy(frontend.Resource, server.Resource, "frontend --reference--> database --lifetime owner--> server", excluded: false);
+        AssertBlockedBy(frontend.Resource, server.Resource, "frontend --wait--> server", excluded: false);
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public class SliceDependencyOwnershipTests
     }
 
     [Fact]
-    public async Task ReferencedPassiveChildDependenciesAreValidated()
+    public async Task ReferencedPassiveChildDependenciesDoNotBlock()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var frontendSlice = builder.AddSlice("frontend");
@@ -138,7 +138,7 @@ public class SliceDependencyOwnershipTests
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        AssertBlockedBy(frontend.Resource, dependency.Resource, "frontend --reference--> database --reference--> dependency");
+        AssertNotBlocked(frontend.Resource);
     }
 
     [Fact]
@@ -202,7 +202,7 @@ public class SliceDependencyOwnershipTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ReferencedChildrenRespectLifetimeWhenParentIsOutsideModel(bool passive)
+    public async Task ReferencedChildrenDoNotBlockWhenParentIsOutsideModel(bool passive)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var frontendSlice = builder.AddSlice("frontend");
@@ -218,20 +218,13 @@ public class SliceDependencyOwnershipTests
             .WithReferenceRelationship(child);
         await using var app = builder.Build();
 
-        if (passive)
-        {
-            var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() =>
-                app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
-            Assert.Equal(
-                "The slice dependency path 'frontend --reference--> child --lifetime owner--> owner' requires 'owner', which is not registered in the application model.",
-                exception.Message);
-        }
-        else
-        {
-            await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
+        AssertNotBlocked(frontend.Resource);
+        Assert.False(frontend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+        if (!passive)
+        {
             Assert.False(child.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-            Assert.False(frontend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         }
     }
 
@@ -378,12 +371,12 @@ public class SliceDependencyOwnershipTests
         var parent = builder.AddExecutable("parent", "unused", ".").WithSlices(frontendSlice);
         var dependency = builder.AddExecutable("dependency", "unused", ".").WithSlices(backendSlice);
         var child = builder.AddResource(new ChildExecutableResource("child", parent.Resource))
-            .WithReferenceRelationship(dependency);
+            .WaitForStart(dependency);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        AssertBlockedBy(child.Resource, dependency.Resource, "child --reference--> dependency");
+        AssertBlockedBy(child.Resource, dependency.Resource, "child --wait--> dependency");
         Assert.False(child.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.True(dependency.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
@@ -436,7 +429,7 @@ public class SliceDependencyOwnershipTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task BlockerPathDistinguishesAHealthWaitFromAReference(bool alsoReferenced)
+    public async Task BlockerPathReportsOnlyTheHealthWait(bool alsoReferenced)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var backendSlice = builder.AddSlice("backend");
@@ -454,7 +447,7 @@ public class SliceDependencyOwnershipTests
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        AssertBlockedBy(frontend.Resource, backend.Resource, $"frontend --{(alsoReferenced ? "reference/health wait" : "health wait")}--> backend");
+        AssertBlockedBy(frontend.Resource, backend.Resource, "frontend --health wait--> backend");
     }
 
     [Fact]
@@ -474,7 +467,7 @@ public class SliceDependencyOwnershipTests
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        AssertBlockedBy(frontend.Resource, server.Resource, "frontend --reference--> database --lifetime owner--> server");
+        AssertBlockedBy(frontend.Resource, server.Resource, "frontend --health wait--> server");
     }
 
     [Theory]
@@ -497,17 +490,11 @@ public class SliceDependencyOwnershipTests
         }
         await using var app = builder.Build();
 
-        if (alsoReferenced)
-        {
-            await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-            AssertBlockedBy(frontend.Resource, server.Resource, "frontend --reference--> child --lifetime owner--> server");
-        }
-        else
-        {
-            await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-            Assert.True(server.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        }
+        Assert.False(frontend.Resource.HasAnnotationOfType<SliceBlockAnnotation>());
+        Assert.Same(child.Resource, Assert.Single(frontend.Resource.Annotations.OfType<WaitAnnotation>()).Resource);
+        Assert.True(server.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 
     [Theory]
@@ -547,31 +534,13 @@ public class SliceDependencyOwnershipTests
         var target = builder.AddRedis("target").WithSlices(backendSlice);
         var redirect = builder.AddRedis("redirect").WithSlices(frontendSlice)
             .WithConnectionStringRedirection(target.Resource);
-        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice).WithReference(redirect);
+        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice).WaitForStart(redirect);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        AssertBlockedBy(frontend.Resource, target.Resource, "frontend --reference--> redirect --redirect--> target");
-    }
-
-    [Fact]
-    public async Task OptionalReferenceDoesNotRemoveRequiredConnectionStringRedirection()
-    {
-        using var builder = TestDistributedApplicationBuilder.Create();
-        var backendSlice = builder.AddSlice("backend");
-        var frontendSlice = builder.AddSlice("frontend");
-        builder.Configuration["Aspire:Slice"] = "frontend";
-        var target = builder.AddRedis("target").WithSlices(backendSlice);
-        var redirect = builder.AddRedis("redirect").WithSlices(frontendSlice)
-            .WithOptionalSliceReference(target)
-            .WithConnectionStringRedirection(target.Resource);
-        var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice).WithReference(redirect);
-        await using var app = builder.Build();
-
-        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-
-        AssertBlockedBy(frontend.Resource, target.Resource, "frontend --reference--> redirect --redirect--> target");
+        AssertBlockedBy(frontend.Resource, target.Resource, "frontend --wait--> redirect --redirect--> target");
+        Assert.Same(redirect.Resource, Assert.Single(frontend.Resource.Annotations.OfType<WaitAnnotation>()).Resource);
     }
 
     [Theory]
@@ -594,7 +563,14 @@ public class SliceDependencyOwnershipTests
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        AssertBlockedBy(frontend.Resource, dependency.Resource, $"frontend --{(wait ? "reference/health wait" : "reference")}--> dependency", excluded: false);
+        if (wait)
+        {
+            AssertBlockedBy(frontend.Resource, dependency.Resource, "frontend --health wait--> dependency", excluded: false);
+        }
+        else
+        {
+            AssertNotBlocked(frontend.Resource);
+        }
     }
 
     [Fact]
@@ -607,15 +583,15 @@ public class SliceDependencyOwnershipTests
         var database = builder.AddExecutable("database", "unused", ".").WithSlices(backendSlice);
         var api = builder.AddExecutable("api", "unused", ".")
             .WithSlices(frontendSlice)
-            .WithReferenceRelationship(database);
+            .WaitForStart(database);
         var frontend = builder.AddExecutable("frontend", "unused", ".")
             .WithSlices(frontendSlice)
-            .WithReferenceRelationship(api);
+            .WaitForStart(api);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        AssertBlockedBy(frontend.Resource, database.Resource, "frontend --reference--> api --reference--> database");
+        AssertBlockedBy(frontend.Resource, database.Resource, "frontend --wait--> api --wait--> database");
     }
 
     [Theory]
@@ -631,7 +607,7 @@ public class SliceDependencyOwnershipTests
         var api = builder.AddExecutable("api", "unused", ".").WithSlices(frontendSlice)
             .WaitForCompletion(setup, exitCode: 42);
         var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice)
-            .WithReferenceRelationship(api);
+            .WaitForStart(api);
         if (referencesSetupDirectly)
         {
             frontend.WithReferenceRelationship(setup);
@@ -640,15 +616,19 @@ public class SliceDependencyOwnershipTests
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        var wait = Assert.Single(frontend.Resource.Annotations.OfType<WaitAnnotation>());
-        Assert.Same(setup.Resource, wait.Resource);
-        Assert.Equal(WaitType.WaitForCompletion, wait.WaitType);
-        Assert.Equal(42, wait.ExitCode);
-        AssertBlockedBy(frontend.Resource, setup.Resource, "frontend --reference--> api --wait-for-completion--> setup");
+        Assert.Collection(frontend.Resource.Annotations.OfType<WaitAnnotation>(),
+            wait => Assert.Same(api.Resource, wait.Resource),
+            wait =>
+            {
+                Assert.Same(setup.Resource, wait.Resource);
+                Assert.Equal(WaitType.WaitForCompletion, wait.WaitType);
+                Assert.Equal(42, wait.ExitCode);
+            });
+        AssertBlockedBy(frontend.Resource, setup.Resource, "frontend --wait--> api --wait-for-completion--> setup");
     }
 
     [Fact]
-    public async Task InferredReferenceWaitDoesNotCreateACycleWithAnAuthoredWait()
+    public async Task TransitiveWaitIsNotCopiedWhenTheBlockerWaitsForTheRoot()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var frontendSlice = builder.AddSlice("frontend");
@@ -657,36 +637,18 @@ public class SliceDependencyOwnershipTests
         var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice);
         var backend = builder.AddExecutable("backend", "unused", ".").WithSlices(backendSlice)
             .WaitForStart(frontend);
-        frontend.WithReferenceRelationship(backend);
+        var api = builder.AddExecutable("api", "unused", ".").WithSlices(frontendSlice)
+            .WaitForStart(backend);
+        frontend.WaitForStart(api);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        Assert.Empty(frontend.Resource.Annotations.OfType<WaitAnnotation>());
+        Assert.False(frontend.Resource.HasAnnotationOfType<SliceBlockAnnotation>());
+        Assert.Same(api.Resource, Assert.Single(frontend.Resource.Annotations.OfType<WaitAnnotation>()).Resource);
+        AssertBlockedBy(api.Resource, backend.Resource, "api --wait--> backend");
         Assert.Same(frontend.Resource, Assert.Single(backend.Resource.Annotations.OfType<WaitAnnotation>()).Resource);
         Assert.True(backend.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-    }
-
-    [Fact]
-    public async Task PathDistinguishesAnOptionalReferenceFromARequiredWait()
-    {
-        using var builder = TestDistributedApplicationBuilder.Create();
-        var backendSlice = builder.AddSlice("backend");
-        var frontendSlice = builder.AddSlice("frontend");
-        builder.Configuration["Aspire:Slice"] = "frontend";
-        var target = builder.AddExecutable("target", "unused", ".").WithSlices(backendSlice);
-        var api = builder.AddExecutable("api", "unused", ".")
-            .WithSlices(frontendSlice)
-            .WithOptionalSliceReference(target)
-            .WaitFor(target);
-        var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices(frontendSlice)
-            .WithReferenceRelationship(api);
-        await using var app = builder.Build();
-
-        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-
-        AssertBlockedBy(frontend.Resource, target.Resource, "frontend --reference--> api --health wait--> target");
     }
 
     [Fact]
@@ -696,23 +658,23 @@ public class SliceDependencyOwnershipTests
         var backendSlice = builder.AddSlice("backend");
         var frontendSlice = builder.AddSlice("frontend");
         builder.Configuration["Aspire:Slice"] = "frontend";
-        var cache = builder.AddExecutable("cache", "unused", ".").WithSlices(backendSlice);
-        var server = builder.AddPostgres("server")
-            .WithSlices(frontendSlice)
-            .WithReferenceRelationship(cache);
+        var server = builder.AddPostgres("server").WithSlices(backendSlice);
         var database = server.AddDatabase("database");
+        var redirect = builder.AddPostgres("redirect").WithSlices(frontendSlice)
+            .WithConnectionStringRedirection(database.Resource);
         var frontend = builder.AddExecutable("frontend", "unused", ".")
             .WithSlices(frontendSlice)
-            .WithReference(database);
+            .WaitForStart(redirect);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        AssertBlockedBy(frontend.Resource, cache.Resource, "frontend --reference--> database --lifetime owner--> server --reference--> cache");
+        AssertBlockedBy(frontend.Resource, server.Resource, "frontend --wait--> redirect --redirect--> database --lifetime owner--> server");
+        Assert.Same(redirect.Resource, Assert.Single(frontend.Resource.Annotations.OfType<WaitAnnotation>()).Resource);
     }
 
     [Fact]
-    public async Task ReferenceCyclesStillReportTheReachableMissingDependency()
+    public async Task WaitCyclesStillReportTheReachableMissingDependency()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var frontendSlice = builder.AddSlice("frontend");
@@ -721,13 +683,13 @@ public class SliceDependencyOwnershipTests
         var frontend = builder.AddExecutable("frontend", "unused", ".").WithSlices(frontendSlice);
         var api = builder.AddExecutable("api", "unused", ".").WithSlices(frontendSlice);
         var database = builder.AddExecutable("database", "unused", ".").WithSlices(backendSlice);
-        frontend.WithReferenceRelationship(api);
-        api.WithReferenceRelationship(frontend).WithReferenceRelationship(database);
+        frontend.WaitForStart(api);
+        api.WaitForStart(frontend).WaitForStart(database);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        AssertBlockedBy(frontend.Resource, database.Resource, "frontend --reference--> api --reference--> database");
+        AssertBlockedBy(frontend.Resource, database.Resource, "frontend --wait--> api --wait--> database");
     }
 
     [Fact]
@@ -742,10 +704,10 @@ public class SliceDependencyOwnershipTests
         var right = builder.AddExecutable("right", "unused", ".").WithSlices(frontendSlice);
         var shared = builder.AddExecutable("shared", "unused", ".").WithSlices(frontendSlice);
         var missing = builder.AddExecutable("missing", "unused", ".").WithSlices(backendSlice);
-        frontend.WithReferenceRelationship(left).WithReferenceRelationship(right);
-        left.WithReferenceRelationship(shared);
-        shared.WithReferenceRelationship(left);
-        right.WithReferenceRelationship(shared).WithReferenceRelationship(missing);
+        frontend.WaitForStart(left).WaitForStart(right);
+        left.WaitForStart(shared);
+        shared.WaitForStart(left);
+        right.WaitForStart(shared).WaitForStart(missing);
         var argumentCallbacks = 0;
         var environmentCallbacks = 0;
         frontend.WithArgs(_ => Interlocked.Increment(ref argumentCallbacks))
@@ -763,7 +725,7 @@ public class SliceDependencyOwnershipTests
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        AssertBlockedBy(frontend.Resource, missing.Resource, "frontend --reference--> right --reference--> missing");
+        AssertBlockedBy(frontend.Resource, missing.Resource, "frontend --wait--> right --wait--> missing");
         Assert.Equal(resources.Length, annotationsBefore.Count);
         for (var index = 0; index < resources.Length; index++)
         {
@@ -792,6 +754,12 @@ public class SliceDependencyOwnershipTests
             () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
 
         Assert.Contains("circular structural parent chain", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void AssertNotBlocked(IResource resource)
+    {
+        Assert.Empty(resource.Annotations.OfType<WaitAnnotation>());
+        Assert.False(resource.HasAnnotationOfType<SliceBlockAnnotation>());
     }
 
     private static void AssertBlockedBy(IResource resource, IResource dependency, string path, bool excluded = true)

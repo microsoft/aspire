@@ -3,7 +3,6 @@
 
 #pragma warning disable ASPIRESLICES001 // Internal use of slice membership annotations.
 
-using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -123,12 +122,11 @@ internal sealed class SliceService(
                     continue;
                 }
 
-                // A setup job can have finished before the root begins waiting. Waiting for
-                // Running instead of honoring the transitive completion check would then hang.
-                WaitAnnotation[] waits = dependencyWaits.Length > 0
-                    ? dependencyWaits
-                    : [new WaitAnnotation(blocker.Resource, WaitType.WaitUntilStarted) { WaitBehavior = WaitBehavior.WaitOnResourceUnavailable }];
-                foreach (var wait in waits)
+                // Copy the authored transitive wait so the root keeps its condition. For example,
+                // a setup job can finish before the root begins waiting, so waiting for Running
+                // instead of completion would hang. When no authored wait targets the blocker, the
+                // root's own first-hop wait already holds it; slices never invent a wait.
+                foreach (var wait in dependencyWaits)
                 {
                     resource.Annotations.Add(wait);
                     annotations.Add(wait);
@@ -228,10 +226,6 @@ internal sealed class SliceService(
 
     private static List<DependencyEdge> GetDependencies(IResource current)
     {
-        var optionalReferences = current.Annotations
-            .OfType<OptionalSliceDependencyAnnotation>()
-            .Select(annotation => annotation.Resource)
-            .ToHashSet<IResource>(ReferenceEqualityComparer.Instance);
         var dependencies = new List<DependencyEdge>();
 
         void Add(IResource target, DependencyKind kind)
@@ -247,16 +241,7 @@ internal sealed class SliceService(
             }
         }
 
-        foreach (var annotation in current.Annotations.OfType<ResourceRelationshipAnnotation>())
-        {
-            if (annotation.Type == KnownRelationshipTypes.Reference &&
-                annotation.Resource is not ParameterResource &&
-                !optionalReferences.Contains(annotation.Resource))
-            {
-                Add(annotation.Resource, DependencyKind.Reference);
-            }
-        }
-
+        // References only wire configuration. Only authored waits hold a resource in Waiting.
         // ResourceNotificationService ignores waits on resources without a lifetime.
         // WaitFor and WaitForStart can also record a separate wait on the parent.
         foreach (var annotation in current.Annotations.OfType<WaitAnnotation>())
@@ -288,10 +273,6 @@ internal sealed class SliceService(
     private static string DescribeDependencyKind(DependencyKind kind)
     {
         var parts = new List<string>();
-        if (kind.HasFlag(DependencyKind.Reference))
-        {
-            parts.Add("reference");
-        }
         if (kind.HasFlag(DependencyKind.Wait))
         {
             parts.Add("wait");
@@ -347,7 +328,6 @@ internal sealed class SliceService(
     [Flags]
     private enum DependencyKind
     {
-        Reference = 1,
         Wait = 2,
         Redirect = 4,
         LifetimeOwner = 8,

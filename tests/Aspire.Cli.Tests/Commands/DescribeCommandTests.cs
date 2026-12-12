@@ -119,7 +119,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
                 {
                     [KnownProperties.Resource.SliceBlockedBy] = new JsonArray("api", "cache"),
                     [KnownProperties.Resource.SliceBlockedByReason] = new JsonArray("not-in-slice", "explicit-start"),
-                    [KnownProperties.Resource.SliceBlockedByPath] = new JsonArray("web --wait--> api", "web --reference--> cache")
+                    [KnownProperties.Resource.SliceBlockedByPath] = new JsonArray("web --wait--> api", "web --health wait--> cache")
                 }
             }
         ], disableAnsi: true);
@@ -140,7 +140,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal("not-in-slice", blockers[0].GetProperty("reason").GetString());
         Assert.Equal("web --wait--> api", blockers[0].GetProperty("path").GetString());
         Assert.Equal("explicit-start", blockers[1].GetProperty("reason").GetString());
-        Assert.Equal("web --reference--> cache", blockers[1].GetProperty("path").GetString());
+        Assert.Equal("web --health wait--> cache", blockers[1].GetProperty("path").GetString());
     }
 
     [Fact]

@@ -157,7 +157,7 @@ public class ResourceOverviewSliceTests : DashboardTestContext
         var properties = CreateSliceBlockerProperties(
             blocker: "setup",
             reason: ResourceViewModelExtensions.SliceBlockerViewModel.ExplicitStartReason,
-            path: "web --reference--> api --wait-for-completion--> setup");
+            path: "web --wait--> api --wait-for-completion--> setup");
         var cut = RenderOverview(
             withSlices: true,
             customPropertyCount: 0,
@@ -173,7 +173,7 @@ public class ResourceOverviewSliceTests : DashboardTestContext
             var blockerSection = cut.Find(".overview-slice-blocker");
             Assert.Equal("Blocked by", blockerSection.QuerySelector("h3")!.TextContent.Trim());
             Assert.Contains("setup must be started explicitly.", blockerSection.TextContent, StringComparison.Ordinal);
-            Assert.Contains("web — reference → api — wait-for-completion → setup", blockerSection.TextContent, StringComparison.Ordinal);
+            Assert.Contains("web — wait → api — wait-for-completion → setup", blockerSection.TextContent, StringComparison.Ordinal);
             Assert.Equal("Start setup", blockerSection.QuerySelector("fluent-button")!.TextContent.Trim());
             Assert.DoesNotContain(
                 GetPropertyValues(cut),
@@ -204,7 +204,7 @@ public class ResourceOverviewSliceTests : DashboardTestContext
             resourceProperties: CreateSliceBlockerProperties(
                 blocker: "setup",
                 reason: ResourceViewModelExtensions.SliceBlockerViewModel.NotInSliceReason,
-                path: "web --reference--> setup"),
+                path: "web --wait-for-completion--> setup"),
             additionalResources: [blocker]);
 
         cut.WaitForAssertion(() =>

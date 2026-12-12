@@ -192,17 +192,17 @@ public class ResourceStateViewModelTests
     [Theory]
     [InlineData(
         "not-in-slice",
-        "web --reference--> redis",
+        "web --health wait--> redis",
         "Localized:StateColumnResourceWaitingForSliceBlockerNotInSlice:redis",
         "Localized:StateColumnResourceWaitingSliceBlockerNotInSlice:redis")]
     [InlineData(
         "explicit-start",
-        "web --reference--> api --wait-for-completion--> setup",
+        "web --wait--> api --wait-for-completion--> setup",
         "Localized:StateColumnResourceWaitingForSliceBlockerExplicitStartVia:setup+api",
         "Localized:StateColumnResourceWaitingSliceBlockerExplicitStartVia:setup+api")]
     [InlineData(
         "future-reason",
-        "web --reference--> api --wait-for-completion--> setup",
+        "web --wait--> api --wait-for-completion--> setup",
         "Localized:StateColumnResourceWaitingForSliceBlockerVia:setup+api",
         "Localized:StateColumnResourceWaitingSliceBlockerVia:setup+api")]
     public void WaitingResourceTooltipExplainsSliceBlocker(string reason, string path, string expectedTooltip, string expectedState)

@@ -27,15 +27,6 @@ public class AtsRustCodeGeneratorTests
     }
 
     [Fact]
-    public void GeneratedCode_IncludesOptionalSliceReference()
-    {
-        var source = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies())["aspire.rs"];
-
-        Assert.Contains("pub fn with_optional_slice_reference(&self, dependency:", source);
-        Assert.Contains("Aspire.Hosting/withOptionalSliceReference", source);
-    }
-
-    [Fact]
     public void GeneratedCode_IncludesSliceHandleApi()
     {
         var source = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies())["aspire.rs"];
@@ -120,7 +111,7 @@ public class AtsRustCodeGeneratorTests
             await File.WriteAllTextAsync(Path.Combine(directory.FullName, "terminal.rs"), """
                 use terminal_callback_probe::{
                     ref_expr, CertificateTrustExecutionConfigurationContext, ExecutableResource,
-                    IResource, ReferenceExpression, TerminalOptions,
+                    ReferenceExpression, TerminalOptions,
                 };
                 use serde_json::json;
 
@@ -132,11 +123,6 @@ public class AtsRustCodeGeneratorTests
                         options.columns = 200.0;
                         json!({"p0": options.to_map()})
                     });
-                }
-
-                fn configure_optional_reference(resource: &ExecutableResource, dependency: &ExecutableResource) {
-                    let dependency = IResource::new(dependency.handle().clone(), dependency.client().clone());
-                    let _ = resource.with_optional_slice_reference(&dependency);
                 }
 
                 #[test]

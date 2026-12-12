@@ -3543,19 +3543,6 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Declares a local resource reference that is optional during initial slice selection. */
-    public CSharpAppResource withOptionalSliceReference(IResource dependency) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
-        getClient().invokeCapability("Aspire.Hosting/withOptionalSliceReference", reqArgs);
-        return this;
-    }
-
-    public CSharpAppResource withOptionalSliceReference(ResourceBuilderBase dependency) {
-        return withOptionalSliceReference(new IResource(dependency.getHandle(), dependency.getClient()));
-    }
-
     public CSharpAppResource withTerminal() {
         return withTerminal(null);
     }
@@ -6042,19 +6029,6 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Declares a local resource reference that is optional during initial slice selection. */
-    public ContainerRegistryResource withOptionalSliceReference(IResource dependency) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
-        getClient().invokeCapability("Aspire.Hosting/withOptionalSliceReference", reqArgs);
-        return this;
-    }
-
-    public ContainerRegistryResource withOptionalSliceReference(ResourceBuilderBase dependency) {
-        return withOptionalSliceReference(new IResource(dependency.getHandle(), dependency.getClient()));
-    }
-
     public ContainerRegistryResource withTerminal() {
         return withTerminal(null);
     }
@@ -8104,19 +8078,6 @@ public class ContainerResource extends ResourceBuilderBase {
         reqArgs.put("slices", AspireClient.serializeValue(slices));
         getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
         return this;
-    }
-
-    /** Declares a local resource reference that is optional during initial slice selection. */
-    public ContainerResource withOptionalSliceReference(IResource dependency) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
-        getClient().invokeCapability("Aspire.Hosting/withOptionalSliceReference", reqArgs);
-        return this;
-    }
-
-    public ContainerResource withOptionalSliceReference(ResourceBuilderBase dependency) {
-        return withOptionalSliceReference(new IResource(dependency.getHandle(), dependency.getClient()));
     }
 
     public ContainerResource withTerminal() {
@@ -10999,19 +10960,6 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Declares a local resource reference that is optional during initial slice selection. */
-    public DotnetToolResource withOptionalSliceReference(IResource dependency) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
-        getClient().invokeCapability("Aspire.Hosting/withOptionalSliceReference", reqArgs);
-        return this;
-    }
-
-    public DotnetToolResource withOptionalSliceReference(ResourceBuilderBase dependency) {
-        return withOptionalSliceReference(new IResource(dependency.getHandle(), dependency.getClient()));
-    }
-
     public DotnetToolResource withTerminal() {
         return withTerminal(null);
     }
@@ -13593,19 +13541,6 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Declares a local resource reference that is optional during initial slice selection. */
-    public ExecutableResource withOptionalSliceReference(IResource dependency) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
-        getClient().invokeCapability("Aspire.Hosting/withOptionalSliceReference", reqArgs);
-        return this;
-    }
-
-    public ExecutableResource withOptionalSliceReference(ResourceBuilderBase dependency) {
-        return withOptionalSliceReference(new IResource(dependency.getHandle(), dependency.getClient()));
-    }
-
     public ExecutableResource withTerminal() {
         return withTerminal(null);
     }
@@ -14830,19 +14765,6 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         reqArgs.put("slices", AspireClient.serializeValue(slices));
         getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
         return this;
-    }
-
-    /** Declares a local resource reference that is optional during initial slice selection. */
-    public ExternalServiceResource withOptionalSliceReference(IResource dependency) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
-        getClient().invokeCapability("Aspire.Hosting/withOptionalSliceReference", reqArgs);
-        return this;
-    }
-
-    public ExternalServiceResource withOptionalSliceReference(ResourceBuilderBase dependency) {
-        return withOptionalSliceReference(new IResource(dependency.getHandle(), dependency.getClient()));
     }
 
     public ExternalServiceResource withTerminal() {
@@ -19826,19 +19748,6 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Declares a local resource reference that is optional during initial slice selection. */
-    public ParameterResource withOptionalSliceReference(IResource dependency) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
-        getClient().invokeCapability("Aspire.Hosting/withOptionalSliceReference", reqArgs);
-        return this;
-    }
-
-    public ParameterResource withOptionalSliceReference(ResourceBuilderBase dependency) {
-        return withOptionalSliceReference(new IResource(dependency.getHandle(), dependency.getClient()));
-    }
-
     public ParameterResource withTerminal() {
         return withTerminal(null);
     }
@@ -22323,19 +22232,6 @@ public class ProjectResource extends ResourceBuilderBase {
         reqArgs.put("slices", AspireClient.serializeValue(slices));
         getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
         return this;
-    }
-
-    /** Declares a local resource reference that is optional during initial slice selection. */
-    public ProjectResource withOptionalSliceReference(IResource dependency) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
-        getClient().invokeCapability("Aspire.Hosting/withOptionalSliceReference", reqArgs);
-        return this;
-    }
-
-    public ProjectResource withOptionalSliceReference(ResourceBuilderBase dependency) {
-        return withOptionalSliceReference(new IResource(dependency.getHandle(), dependency.getClient()));
     }
 
     public ProjectResource withTerminal() {
@@ -26176,19 +26072,6 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Declares a local resource reference that is optional during initial slice selection. */
-    public TestDatabaseResource withOptionalSliceReference(IResource dependency) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
-        getClient().invokeCapability("Aspire.Hosting/withOptionalSliceReference", reqArgs);
-        return this;
-    }
-
-    public TestDatabaseResource withOptionalSliceReference(ResourceBuilderBase dependency) {
-        return withOptionalSliceReference(new IResource(dependency.getHandle(), dependency.getClient()));
-    }
-
     public TestDatabaseResource withTerminal() {
         return withTerminal(null);
     }
@@ -28605,19 +28488,6 @@ public class TestRedisResource extends ContainerResource {
         reqArgs.put("slices", AspireClient.serializeValue(slices));
         getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
         return this;
-    }
-
-    /** Declares a local resource reference that is optional during initial slice selection. */
-    public TestRedisResource withOptionalSliceReference(IResource dependency) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
-        getClient().invokeCapability("Aspire.Hosting/withOptionalSliceReference", reqArgs);
-        return this;
-    }
-
-    public TestRedisResource withOptionalSliceReference(ResourceBuilderBase dependency) {
-        return withOptionalSliceReference(new IResource(dependency.getHandle(), dependency.getClient()));
     }
 
     public TestRedisResource withTerminal() {
@@ -31237,19 +31107,6 @@ public class TestVaultResource extends ContainerResource {
         reqArgs.put("slices", AspireClient.serializeValue(slices));
         getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
         return this;
-    }
-
-    /** Declares a local resource reference that is optional during initial slice selection. */
-    public TestVaultResource withOptionalSliceReference(IResource dependency) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("dependency", AspireClient.serializeValue(dependency));
-        getClient().invokeCapability("Aspire.Hosting/withOptionalSliceReference", reqArgs);
-        return this;
-    }
-
-    public TestVaultResource withOptionalSliceReference(ResourceBuilderBase dependency) {
-        return withOptionalSliceReference(new IResource(dependency.getHandle(), dependency.getClient()));
     }
 
     public TestVaultResource withTerminal() {

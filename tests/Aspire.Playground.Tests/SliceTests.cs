@@ -180,7 +180,7 @@ public class SliceTests(ITestOutputHelper output)
                 var properties = waiting.Snapshot.Properties;
                 Assert.Equal(["messaging"], Assert.IsType<string[]>(Assert.Single(properties, p => p.Name == "resource.sliceBlockedBy").Value));
                 Assert.Equal(["not-in-slice"], Assert.IsType<string[]>(Assert.Single(properties, p => p.Name == "resource.sliceBlockedByReason").Value));
-                Assert.Equal(["orderprocessor --reference/health wait--> messaging"], Assert.IsType<string[]>(Assert.Single(properties, p => p.Name == "resource.sliceBlockedByPath").Value));
+                Assert.Equal(["orderprocessor --health wait--> messaging"], Assert.IsType<string[]>(Assert.Single(properties, p => p.Name == "resource.sliceBlockedByPath").Value));
             }
             finally
             {

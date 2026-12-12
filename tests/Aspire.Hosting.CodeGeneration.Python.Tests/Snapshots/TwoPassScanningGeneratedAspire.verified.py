@@ -8014,10 +8014,6 @@ class AbstractResource(abc.ABC):
         """Adds a resource to one or more declared slices."""
 
     @abc.abstractmethod
-    def with_optional_slice_reference(self, dependency: AbstractResource) -> typing.Self:
-        """Declares a local resource reference that is optional during initial slice selection."""
-
-    @abc.abstractmethod
     def with_terminal(self, *, configure: typing.Callable[[TerminalOptions], None] | None = None) -> typing.Self:
         """Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions."""
 
@@ -8439,7 +8435,6 @@ class _BaseResourceKwargs(typing.TypedDict, total=False):
     tags: typing.Iterable[str]
     display_order: int
     slices: typing.Iterable[SliceHandle]
-    optional_slice_reference: AbstractResource
     terminal: typing.Callable[[TerminalOptions], None] | typing.Literal[True]
     testing: typing.Callable[[ResourceTestingContext], None] | typing.Literal[True]
     testing_timeout: float
@@ -8860,17 +8855,6 @@ class _BaseResource(AbstractResource):
         rpc_args['slices'] = _normalize_argument(slices, typing.Iterable[SliceHandle])
         result = self._client.invoke_capability(
             'Aspire.Hosting/withSlices',
-            rpc_args,
-        )
-        self._handle = self._wrap_builder(result)
-        return self
-
-    def with_optional_slice_reference(self, dependency: AbstractResource) -> typing.Self:
-        """Declares a local resource reference that is optional during initial slice selection."""
-        rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['dependency'] = dependency
-        result = self._client.invoke_capability(
-            'Aspire.Hosting/withOptionalSliceReference',
             rpc_args,
         )
         self._handle = self._wrap_builder(result)
@@ -9519,14 +9503,6 @@ class _BaseResource(AbstractResource):
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withSlices', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'slices'. Expected: Iterable[SliceHandle]")
-        if (_optional_slice_reference := kwargs.pop("optional_slice_reference", None)) is not None:
-            _optional_slice_reference = _normalize_constructor_value(_optional_slice_reference)
-            if _validate_type(_optional_slice_reference, AbstractResource):
-                rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["dependency"] = typing.cast(AbstractResource, _optional_slice_reference)
-                handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withOptionalSliceReference', rpc_args))
-            else:
-                raise TypeError("Invalid type for option 'optional_slice_reference'. Expected: AbstractResource")
         if (_terminal := kwargs.pop("terminal", None)) is not None and _terminal is not False:
             _terminal = _normalize_constructor_value(_terminal)
             if _validate_type(_terminal, typing.Callable[[TerminalOptions], None]):

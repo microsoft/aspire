@@ -28,15 +28,6 @@ public class AtsJavaCodeGeneratorTests
     }
 
     [Fact]
-    public void GeneratedCode_IncludesOptionalSliceReference()
-    {
-        var source = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies())["aspire/ExecutableResource.java"];
-
-        Assert.Contains("public ExecutableResource withOptionalSliceReference(", source);
-        Assert.Contains("Aspire.Hosting/withOptionalSliceReference", source);
-    }
-
-    [Fact]
     public void GeneratedCode_IncludesSliceHandleApi()
     {
         var source = JoinGeneratedFiles(_generator.GenerateDistributedApplication(CreateContextFromBothAssemblies()));
