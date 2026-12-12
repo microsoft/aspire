@@ -1,6 +1,6 @@
 ---
 name: slices-testing
-description: Validate Aspire slice selection and manual dependency startup in a local AppHost. Use when testing named or tagged slices or slice diagnostics.
+description: Validate Aspire slice selection and manual dependency startup in a local AppHost. Use when testing named or multiple selected slices or slice diagnostics.
 ---
 
 # Test Aspire slices
@@ -34,9 +34,9 @@ to start the blocker.
 ```
 
 Confirm the blocker is gone from the live resource, while `describe --slices`
-still reports the initial startup decision. For tag coverage, start a separate
-run with `--slice-tag backend` and check that `catalog`, `basket`, and `orders`
-are all selected. For the control run, omit the selector and use the unfiltered
+still reports the initial startup decision. For multi-slice coverage, start a separate
+run with `--slice catalog basket orders` and check that all three slices are
+selected. For the control run, omit the selector and use the unfiltered
 `https` launch profile.
 
 See [Slices](../../../docs/slices.md) for the selection and dependency rules.

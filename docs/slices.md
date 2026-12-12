@@ -1,6 +1,6 @@
 # Slices
 
-Slices select a named subset of an application's resources for a local run.
+Slices select named subsets of an application's resources for a local run.
 They work with containers, executables, .NET projects, and resources that honor
 `WithExplicitStart`. Selection controls automatic startup; it does not pull required
 dependencies into the slice. Slices do not change publishing or deployment.
@@ -13,9 +13,8 @@ Suppress `ASPIRESLICES001` to opt in when calling them from C#.
 
 var catalogSlice = builder.AddSlice("catalog")
     .WithDisplayName("Catalog")
-    .WithDescription("Catalog API and database.")
-    .WithTags("backend");
-var basketSlice = builder.AddSlice("basket").WithTags("backend");
+    .WithDescription("Catalog API and database.");
+var basketSlice = builder.AddSlice("basket");
 
 var database = builder.AddPostgres("database").WithSlices(catalogSlice);
 var cache = builder.AddRedis("cache").WithSlices(basketSlice);
@@ -27,9 +26,10 @@ var catalog = builder.AddDotnetProject("catalog", "../Catalog/Catalog.csproj")
 
 Declare slices in the AppHost. `AddSlice` returns a handle you can reuse on multiple
 resources, and can declare a slice that has no members yet. `WithSlices` adds
-membership without replacing existing memberships. Names and tags are case-insensitive.
+membership without replacing existing memberships. Slice names are case-insensitive
+and can't contain whitespace, `,`, or `;`.
 
-Configuration selects a slice; it doesn't define one. For example, put this
+Configuration selects slices; it doesn't define them. For example, put this
 default in the AppHost's `appsettings.json`:
 
 ```json
@@ -40,14 +40,17 @@ default in the AppHost's `appsettings.json`:
 }
 ```
 
-Use a single name or tag, not a list. A selection that doesn't match a declared
-slice or tag fails before resources start, rather than running the full application.
+To select more than one slice, separate the names with spaces or commas
+(`"catalog basket"`) or use a configuration array (`"Slice": ["catalog", "basket"]`).
+The selection is the combined membership of every named slice. A selection that
+names an undeclared slice fails before resources start, rather than running the
+full application.
 Configuration defaults such as `Aspire:Slice` in `appsettings.json` require a
 version of Aspire.Hosting that supports slices. Older versions ignore these defaults
-and start everything. Use `--slice` or `--slice-tag` to have the CLI check for slice
-support before launch.
+and start everything. Use `--slice` to have the CLI check for slice support before
+launch.
 
-## Selecting a slice
+## Selecting slices
 
 Use `--slice` with `aspire run` or `aspire start`. Named slices work with C#
 AppHosts, including detached runs and AppHost watch mode.
@@ -63,14 +66,14 @@ debugger's own `debuggers.apphost.launchProfile` setting.
 ```powershell
 aspire start --apphost playground\TestShop\TestShop.AppHost\TestShop.AppHost.csproj --slice catalog --isolated
 aspire run --apphost .\apphost.cs --slice basket
+aspire run --slice catalog basket -- --my-apphost-arg
 ```
 
-`aspire run --slice-tag backend` selects the combined membership of all slices
-with that tag. Use one selector, not both.
+`--slice` accepts several names, separated by spaces or commas or by repeating the
+option. Put AppHost arguments after `--` so they aren't read as slice names.
 
-An explicit CLI selector takes precedence over `Aspire:Slice` and `Aspire:SliceTag`
-defaults from environment variables, JSON, and launch profiles. Without a CLI
-selector, standard AppHost configuration still applies:
+An explicit CLI selection takes precedence over `Aspire:Slice` defaults from environment variables, JSON, and launch profiles. Without a CLI
+selection, standard AppHost configuration still applies:
 
 ```powershell
 $env:Aspire__Slice = "catalog"
@@ -86,7 +89,7 @@ Omit the selection to preserve the existing full-application run.
 
 ## Startup behavior
 
-Selected members remain eligible for automatic startup unless they are already
+Members of a selected slice remain eligible for automatic startup unless they are already
 marked for explicit start. Resources excluded from slice selection keep their
 existing startup configuration. Other resources stay in the model and are marked
 for explicit start, including resources in other slices and resources with no slice
@@ -186,15 +189,21 @@ startup, excluded by the selected slice, or already configured for explicit star
 For example, with three executable resources:
 
 ```text
-Slice 'frontend' (visible resources): eligible for automatic startup: frontend; excluded by slice: backend, manual; explicit start: manual.
+Selected slices 'frontend' (visible resources): eligible for automatic startup: frontend; excluded by slice: backend, manual; explicit start: manual.
 ```
 
 The summary reports decisions, not dependency activation. A required dependency that
 is missing from the slice stays excluded; the selected resource waits for it.
 
-Resources marked with `ExcludeFromSliceSelectionAnnotation` keep their
-existing startup configuration regardless of slice membership. The annotation
-does not remove an existing `WithExplicitStart` setting. It is currently applied
+Resources marked with `ExcludeFromSlices()` keep their existing startup
+configuration regardless of slice membership. Use it for shared support resources
+that every slice needs:
+
+```csharp
+builder.AddContainer("otel-collector", "otel/opentelemetry-collector").ExcludeFromSlices();
+```
+
+It does not remove an existing `WithExplicitStart` setting. Aspire also applies it
 to the internal .NET build resources, the framework dashboard, and
 per-replica terminal support hosts. Terminal hosts remain
 available even for unselected workloads, so those workloads can still be started
@@ -219,7 +228,7 @@ aspire describe --slices
 aspire describe --slices --format json
 ```
 
-The table shows the selected slice, every known slice (including declared empty
+The table shows the selected slices, every known slice (including declared empty
 slices), and each resource's effective memberships, inheritance source, startup
 decision. Explicit startup and exclusion are independent: a resource can require
 an explicit Start and also be outside the selected slice.
