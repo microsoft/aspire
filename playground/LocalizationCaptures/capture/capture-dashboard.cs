@@ -22,6 +22,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Playwright;
@@ -47,6 +48,18 @@ var cli = GetOption("--cli") ?? Path.Combine(repoRoot, "run-aspire.sh");
 var appHost = Path.Combine(repoRoot, "playground", "LocalizationCaptures", "apphost.cs");
 
 Directory.CreateDirectory(output);
+// Replace the previous run's captures so a rerun with fewer languages doesn't leave stale screenshots behind.
+foreach (var stale in Directory.EnumerateFiles(output, "*.png").Append(Path.Combine(output, "strings.json")))
+{
+    File.Delete(stale);
+}
+
+// `aspire start` detaches the AppHost, so it would outlive this script if Ctrl+C or SIGTERM ended it
+// before the finally block below runs. Stop the current instance from the signal handler instead.
+int? runningAppHostPid = null;
+string? runningAppHostCulture = null;
+using var sigint = PosixSignalRegistration.Create(PosixSignal.SIGINT, StopAppHostAndExit);
+using var sigterm = PosixSignalRegistration.Create(PosixSignal.SIGTERM, StopAppHostAndExit);
 
 using var playwright = await Playwright.CreateAsync();
 await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
@@ -61,6 +74,8 @@ for (var i = 0; i < appHostCultures.Length; i++)
     try
     {
         started = await StartAppHostAsync(appHostCulture);
+        runningAppHostPid = started["appHostPid"]?.GetValue<int>();
+        runningAppHostCulture = appHostCulture;
         var dashboardUrl = started["dashboardUrl"]?.GetValue<string>()
             ?? throw new InvalidOperationException($"The AppHost started without a dashboard URL:\n{started.ToJsonString()}");
         foreach (var language in dashboardLanguages)
@@ -81,7 +96,8 @@ for (var i = 0; i < appHostCultures.Length; i++)
         {
             try
             {
-                await RunCliAsync(appHostCulture, "stop", "--apphost", appHost, "--pid", appHostPid.ToString(CultureInfo.InvariantCulture), "--non-interactive");
+                await StopAppHostAsync(appHostCulture, appHostPid);
+                runningAppHostPid = null;
             }
             catch (Exception ex) when (!captured)
             {
@@ -95,6 +111,28 @@ var stringsPath = Path.Combine(output, "strings.json");
 await File.WriteAllTextAsync(stringsPath, captures.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
 Console.WriteLine($"Wrote {captures.Count} captures to {output}");
 return 0;
+
+Task<string> StopAppHostAsync(string appHostCulture, int appHostPid) =>
+    RunCliAsync(appHostCulture, "stop", "--apphost", appHost, "--pid", appHostPid.ToString(CultureInfo.InvariantCulture), "--non-interactive");
+
+void StopAppHostAndExit(PosixSignalContext context)
+{
+    context.Cancel = true;
+    if (runningAppHostPid is int appHostPid && runningAppHostCulture is not null)
+    {
+        Console.Error.WriteLine($"Interrupted. Stopping the AppHost (PID {appHostPid}).");
+        try
+        {
+            StopAppHostAsync(runningAppHostCulture, appHostPid).Wait(TimeSpan.FromMinutes(2));
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Failed to stop the AppHost: {ex.Message}");
+        }
+    }
+
+    Environment.Exit(130);
+}
 
 async Task<JsonObject> CaptureAsync(string dashboardUrl, string appHostCulture, string language, int width)
 {
@@ -120,7 +158,17 @@ async Task<JsonObject> CaptureAsync(string dashboardUrl, string appHostCulture, 
     }]);
 
     var page = await context.NewPageAsync();
+    // The URL carries the dashboard's login token, the same link `aspire start` prints for users.
     await page.GotoAsync(dashboardUrl);
+
+    // The dashboard falls back to another language when it doesn't support the requested one. Fail
+    // rather than save screenshots labeled with a language they don't show.
+    var htmlLanguage = await page.Locator("html").GetAttributeAsync("lang") ?? "";
+    if (!htmlLanguage.Equals(language, StringComparison.OrdinalIgnoreCase) &&
+        !htmlLanguage.StartsWith(language + "-", StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidOperationException($"The dashboard rendered in '{htmlLanguage}' instead of '{language}'. Is '{language}' a supported dashboard language?");
+    }
 
     // Resource rows carry the resource name with a generated suffix, e.g. data-resource-name="worker-rkxkqksz".
     var row = page.Locator("[data-resource-name^='worker-']").First;
@@ -192,7 +240,7 @@ async Task<JsonNode> StartAppHostAsync(string appHostCulture)
     var json = await RunCliAsync(appHostCulture, "start", "--apphost", appHost, "--isolated", "--non-interactive", "--format", "Json", "--nologo");
 
     // The source CLI wrapper can print build output before the JSON, which looks like:
-    //   { "appHostPath": "...", "appHostPid": 34393, "dashboardUrl": "https://localhost:60272", ... }
+    //   { "appHostPath": "...", "appHostPid": 34393, "dashboardUrl": "https://localhost:60272/login?t=<token>", ... }
     var start = json.IndexOf('{');
     return (start >= 0 ? JsonNode.Parse(json[start..]) : null)
         ?? throw new InvalidOperationException($"The AppHost start output had no JSON:\n{json}");
@@ -217,8 +265,7 @@ async Task<string> RunCliAsync(string appHostCulture, params string[] arguments)
     startInfo.Environment["LC_ALL"] = posixCulture;
     startInfo.Environment.Remove("ASPIRE_LOCALE_OVERRIDE");
     startInfo.Environment.Remove("DOTNET_CLI_UI_LANGUAGE");
-    // Local capture only: the dashboard listens on loopback with a random port.
-    startInfo.Environment["ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS"] = "true";
+    startInfo.Environment.Remove("ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS");
     startInfo.Environment["ASPIRE_CLI_TELEMETRY_OPTOUT"] = "true";
     startInfo.Environment["ASPIRE_DASHBOARD_TELEMETRY_OPTOUT"] = "true";
     // Keep the CLI's own update notice out of the AppHost start output.

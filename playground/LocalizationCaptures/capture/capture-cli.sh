@@ -61,6 +61,8 @@ hex1b() { (cd "$repo_root" && dotnet hex1b "$@"); }
 
 mkdir -p "$output"
 output="$(cd "$output" && pwd)"
+# Replace the previous run's captures so a rerun with fewer locales doesn't leave stale files behind.
+rm -f "$output"/*.png "$output"/*.txt "$output"/*.cast
 # Use /tmp rather than $TMPDIR: the CLI prints log paths under HOME, and $TMPDIR can be under the
 # user's own profile.
 scratch="$(mktemp -d /tmp/aspire-localization-captures.XXXXXX)"
@@ -130,6 +132,18 @@ capture() {
   echo "  $name"
 }
 
+# Root help is taller than the 45-row terminal, so the help steps run in a taller one. Otherwise the
+# screenshot would start partway down the help and miss "Usage:" and the first command groups.
+capture_tall() {
+  local name="$1" command="$2"
+  hex1b terminal resize "$terminal" --width 120 --height 120 > /dev/null
+  run "clear; $command"
+  wait_for_prompt
+  capture "$name"
+  hex1b terminal resize "$terminal" --width 120 --height 45 > /dev/null
+}
+
+missing_notice=()
 IFS=',' read -r -a locale_list <<< "$locales"
 for locale in "${locale_list[@]}"; do
   echo "Recording $locale"
@@ -180,13 +194,8 @@ EOF
   wait_for_prompt
   capture "$locale-02-update-declined"
 
-  run "clear; aspire --help"
-  wait_for_prompt
-  capture "$locale-03-root-help"
-
-  run "clear; aspire update --help"
-  wait_for_prompt
-  capture "$locale-04-update-help"
+  capture_tall "$locale-03-root-help" "aspire --help"
+  capture_tall "$locale-04-update-help" "aspire update --help"
 
   # Commands print the update notice when they finish, using the result of a background update check
   # that isn't awaited. `aspire init` waits at its language prompt long enough for that check to finish;
@@ -198,11 +207,10 @@ EOF
   hex1b keys "$terminal" --key C --ctrl > /dev/null
   wait_for_prompt
   capture "$locale-05-update-notice"
-  # English is the control: if its notice is missing, the update check didn't finish in time and the
-  # other locales' captures can't be trusted either.
-  if [[ "$locale" == en-* ]] && ! grep -q "99.0.0" "$output/$locale-05-update-notice.txt"; then
-    echo "The $locale update notice is missing. The background update check may not have finished; try a longer --update-check-wait." >&2
-    exit 1
+  # The notice ends with the fake package's version in every language. If it's missing, either the
+  # background update check didn't finish in time or the notice failed to render in this language.
+  if ! grep -q "99.0.0" "$output/$locale-05-update-notice.txt"; then
+    missing_notice+=("$locale")
   fi
 
   hex1b capture recording stop "$terminal" > /dev/null 2>&1 || true
@@ -212,3 +220,7 @@ EOF
 done
 
 echo "Wrote CLI captures to $output"
+if [[ ${#missing_notice[@]} -gt 0 ]]; then
+  echo "The update notice is missing for: ${missing_notice[*]}. Either it failed to render in that language, or the background update check didn't finish; if English is missing too, try a longer --update-check-wait." >&2
+  exit 1
+fi
