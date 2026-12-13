@@ -84,6 +84,8 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
             <FluentSearch title="@Loc[nameof(ConsoleLogs.ConsoleLogsTextFilter)]" />
             <span>@(NoLogsMessage ?? Loc[nameof(ConsoleLogs.ConsoleLogsNoLogsFound)])</span>
             <TotalItemsFooter PluralText="@Loc[nameof(Resources.TotalItemsFooterParametersPluralText)]" />
+            <PauseWarning CaptureType="@Loc[nameof(ConsoleLogs.ConsoleLogsHeader)]" />
+            <TotalItemsFooter PauseCaptureType="@Loc[nameof(Traces.TracesHeader)]" />
             <meta content="Not a label" />
             <a href="/example" aria-label="https://example.com/docs">@link</a>
             <span>stderr</span>
@@ -118,6 +120,8 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
             <DetailView DetailsTitle="Resource details" />
             <TerminalTitle FallbackTitle="Terminal unavailable" />
             <GridValue ValueDescription="Log value" TextVisualizerTitle="Full log" />
+            <PauseWarning CaptureType="Console logs" />
+            <TotalItemsFooter PauseCaptureType="Traces" />
             """);
 
         var result = await RunAsync(workspace);
@@ -136,7 +140,9 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
                 $"{path}:7:31: FallbackTitle: \"Terminal unavailable\"",
                 $"{path}:8:30: ValueDescription: \"Log value\"",
                 $"{path}:8:62: TextVisualizerTitle: \"Full log\"",
-                "10 candidate(s) in 1 of 1 Razor file(s).",
+                $"{path}:9:28: CaptureType: \"Console logs\"",
+                $"{path}:10:37: PauseCaptureType: \"Traces\"",
+                "12 candidate(s) in 1 of 1 Razor file(s).",
             ],
             result.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
     }
