@@ -168,12 +168,12 @@
     <comment>Value for the "Explicit start" property in resource details.</comment>
   </data>
   <data name="ResourceSlicesNotRunningOne" xml:space="preserve">
-    <value>1 resource not running in these slices</value>
-    <comment>Count shown at the top of the resources page when exactly one resource isn't in the selected slices and so wasn't started. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
+    <value>1 resource not in these slices</value>
+    <comment>Count shown at the top of the resources page when exactly one resource isn't in the selected slices. Resources outside the slices usually aren't started, but parameters still resolve. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
   </data>
   <data name="ResourceSlicesNotRunningMany" xml:space="preserve">
-    <value>{0} resources not running in these slices</value>
-    <comment>Count shown at the top of the resources page. {0} is the number (2 or more) of resources that aren't in the selected slices and so weren't started. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
+    <value>{0} resources not in these slices</value>
+    <comment>Count shown at the top of the resources page. {0} is the number (2 or more) of resources that aren't in the selected slices. Resources outside the slices usually aren't started, but parameters still resolve. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
   </data>
   <data name="ResourceSlicesShowNotRunning" xml:space="preserve">
     <value>Show</value>
