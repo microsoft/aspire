@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "Fixed a CLI crash when displaying version update notices and documentation hints in locales (such as Spanish, Polish, and Brazilian Portuguese) whose translations altered markup style names.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🌍",
+  "firstMergedAt": "2026-12-13T04:03:53Z",
+  "lastMergedAt": "2026-12-13T04:03:53Z",
+  "name": "Localized CLI update notices no longer crash",
+  "owner": "adamint",
+  "prs": [
+    23194
+  ]
+}

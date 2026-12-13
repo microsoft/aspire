@@ -1,0 +1,9 @@
+{
+  "author": "adamint",
+  "comment": "Fixes CLI crash on localized update notices",
+  "mergedAt": "2026-12-13T04:03:53Z",
+  "number": 23194,
+  "runDate": "2026-12-13T06:05:00Z",
+  "status": "included",
+  "title": "Fix localized CLI update notices"
+}
