@@ -88,6 +88,15 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to AppHost arguments can&apos;t contain line breaks..
+        /// </summary>
+        internal static string AppHostArgumentContainsLineBreak {
+            get {
+                return ResourceManager.GetString("AppHostArgumentContainsLineBreak", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The launch profile&apos;s commandLineArgs use MSBuild properties, so they can&apos;t be checked against --slice. Pass AppHost arguments after &apos;--&apos; instead..
         /// </summary>
         internal static string AppHostProfileArgumentsUseMSBuildProperties {

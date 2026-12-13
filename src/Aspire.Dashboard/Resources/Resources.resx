@@ -161,7 +161,7 @@
   </data>
   <data name="ResourceSlicesExplicitStart" xml:space="preserve">
     <value>Explicit start</value>
-    <comment>Property name in resource details. Its value says whether the resource is excluded from slice selection and must be started manually. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
+    <comment>Property name in resource details. Its value says whether the resource starts only when a user starts it, even when it's in a selected slice. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
   </data>
   <data name="ResourceSlicesNone" xml:space="preserve">
     <value>None</value>
@@ -514,8 +514,8 @@
     <comment>Explains why the blocking resource didn't start. {0} is a resource name and must not be translated. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
   </data>
   <data name="ResourceOverviewSliceBlockerExplicitStart" xml:space="preserve">
-    <value>{0} must be started explicitly.</value>
-    <comment>Explains why the blocking resource didn't start: it's excluded from slice selection, so a user has to start it manually. {0} is a resource name and must not be translated. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
+    <value>{0} needs explicit start.</value>
+    <comment>Explains why the blocking resource didn't start: it starts only when a user starts it, even when it's in a selected slice. {0} is a resource name and must not be translated. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
   </data>
   <data name="ResourceOverviewSliceBlockerUnknown" xml:space="preserve">
     <value>{0} hasn't started.</value>

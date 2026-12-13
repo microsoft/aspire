@@ -27,7 +27,7 @@ import { AppHostBuildFailureError } from '../debugger/appHostBuildFailureError';
 import * as cliPathModule from '../utils/cliPath';
 import * as cliPathEnvironmentModule from '../utils/cliPathEnvironment';
 import { workspaceFolderCliPathTarget } from '../utils/cliPathVariables';
-import { invalidMsBuildRunCommandResponse } from '../loc/strings';
+import { appHostArgumentsSetCliSlice, invalidMsBuildRunCommandResponse } from '../loc/strings';
 
 import { removeDirectorySafely } from './testHelpers';
 class TestDotNetService {
@@ -3645,6 +3645,49 @@ suite('Dotnet Debugger Extension Tests', () => {
             assert.strictEqual(debugConfig.env.DOTNET_LAUNCH_PROFILE, 'explicit-profile');
         } finally {
             fs.rmSync(tempRoot, { recursive: true, force: true });
+        }
+    });
+
+    test('AppHost CLI slices reject launch.json profile arguments that set Aspire:CliSlice', async () => {
+        const tempRoot = nodePath.join(process.cwd(), '.test-temp', `dotnet-apphost-slice-args-${process.pid}-${Date.now()}`);
+        const propertiesDir = nodePath.join(tempRoot, 'Properties');
+        nodeFs.mkdirSync(propertiesDir, { recursive: true });
+
+        try {
+            const projectPath = nodePath.join(tempRoot, 'AppHost.csproj');
+            nodeFs.writeFileSync(projectPath, '<Project></Project>');
+            nodeFs.writeFileSync(nodePath.join(propertiesDir, 'launchSettings.json'), JSON.stringify({
+                profiles: {
+                    safe: { commandName: 'Project' },
+                    other: { commandName: 'Project', commandLineArgs: '--environment Development /aspire__clislice basket' }
+                }
+            }));
+
+            const { extension } = createDebuggerExtension(nodePath.join(tempRoot, 'AppHost.dll'), null, true, true);
+            const launchConfig: ProjectLaunchConfiguration = { type: 'project', project_path: projectPath };
+            const debugSessionConfig: AspireExtendedDebugConfiguration = {
+                type: 'aspire',
+                request: 'launch',
+                name: 'Aspire',
+                program: projectPath,
+                debuggers: { apphost: { launchProfile: 'other' } }
+            };
+            const debugSession = sinon.createStubInstance(AspireDebugSession);
+            debugSession.configuration = debugSessionConfig;
+            const launch = (environment: { name: string; value: string }[]) => createDebugSessionConfiguration(
+                debugSessionConfig,
+                launchConfig,
+                undefined,
+                environment,
+                { debug: true, runId: '1', debugSessionId: '1', isApphost: true, debugSession },
+                extension);
+
+            await assert.rejects(launch([{ name: 'Aspire__CliSlice', value: 'catalog' }]), (error: Error) => error.message === appHostArgumentsSetCliSlice);
+            // Without an explicit --slice, profile arguments keep their usual meaning.
+            const debugConfig = await launch([]);
+            assert.strictEqual(debugConfig.args, '--environment Development /aspire__clislice basket');
+        } finally {
+            removeDirectorySafely(tempRoot);
         }
     });
 

@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { extensionLogOutputChannel } from '../../utils/logging';
-import { noCsharpBuildTask, buildFailedWithExitCode, noOutputFromMsbuild, failedToGetTargetPath, prebuiltProjectOutputMissing, invalidLaunchConfiguration, buildFailedForProjectWithError, processExitedWithCode, lookingForDevkitBuildTask, csharpDevKitNotInstalled, failedToInspectRuntimeConfig, resolvedRunCommandDisablesDebugger, failedToGetProjectRunProperties, invalidMsBuildRunCommandResponse, dotNetRunFileBasedExecutableProfileFallback, executableLaunchProfileMissingExecutablePath, explicitLaunchProfileNotResolved, launchProfileUnsupportedCommandName, launchProfileHasInvalidProperties, failedToCleanUpMsBuildTemporaryDirectory, attachDebuggerConfigurationName, attachDebuggerCsharpExtensionRequired, attachDebuggerUnavailable, dotnetDisplayName } from '../../loc/strings';
+import { noCsharpBuildTask, buildFailedWithExitCode, noOutputFromMsbuild, failedToGetTargetPath, prebuiltProjectOutputMissing, invalidLaunchConfiguration, buildFailedForProjectWithError, processExitedWithCode, lookingForDevkitBuildTask, csharpDevKitNotInstalled, failedToInspectRuntimeConfig, resolvedRunCommandDisablesDebugger, failedToGetProjectRunProperties, invalidMsBuildRunCommandResponse, dotNetRunFileBasedExecutableProfileFallback, executableLaunchProfileMissingExecutablePath, explicitLaunchProfileNotResolved, launchProfileUnsupportedCommandName, launchProfileHasInvalidProperties, appHostArgumentsSetCliSlice, failedToCleanUpMsBuildTemporaryDirectory, attachDebuggerConfigurationName, attachDebuggerCsharpExtensionRequired, attachDebuggerUnavailable, dotnetDisplayName } from '../../loc/strings';
 import { ChildProcessWithoutNullStreams, execFile, spawn } from 'child_process';
 import * as childProcess from 'child_process';
 import * as util from 'util';
@@ -1172,6 +1172,27 @@ function createProjectEnvironment(
     return environment;
 }
 
+function hasExplicitCliSlice(runSessionEnvironment: EnvVar[]): boolean {
+    const slice = runSessionEnvironment.find(entry => entry.name === 'Aspire__CliSlice')?.value;
+    return slice != null && slice.trim() !== '';
+}
+
+// Matches the key in every .NET command-line configuration form, for example
+// --Aspire:CliSlice=x, /aspire__clislice x, or Aspire:CliSlice=x. The key is folded the way
+// .NET configuration folds it: case-insensitive, with '__' as an alias for ':'.
+// https://learn.microsoft.com/dotnet/core/extensions/configuration-providers#command-line-configuration-provider
+const cliSliceArgumentPattern = /(?:^|[\s"'])(?:--|\/)?aspire(?::|__)clislice(?=$|[=\s"'])/i;
+
+export function argumentsSetCliSlice(args: DebugConfigurationArguments | undefined): boolean {
+    if (args === undefined) {
+        return false;
+    }
+
+    return Array.isArray(args)
+        ? args.some(arg => cliSliceArgumentPattern.test(arg))
+        : cliSliceArgumentPattern.test(args);
+}
+
 function applyExplicitSliceEnvironment(environment: NodeJS.ProcessEnv, runSessionEnvironment: EnvVar[]): void {
     const sliceKey = 'Aspire__CliSlice';
     const slice = runSessionEnvironment.find(entry => entry.name === sliceKey)?.value;
@@ -1927,6 +1948,11 @@ export function createProjectDebuggerExtension(
                 ? expandSdkEnvironmentVariables(baseProfile.commandLineArgs, appHostProfileExpansionEnvironment)
                 : baseProfile?.commandLineArgs;
             let resolvedArguments = determineArguments(profileCommandLineArgs, args);
+            // The CLI checks the profile it selected, but launch.json can pick a different AppHost
+            // profile here. Command-line configuration beats the environment that carries --slice.
+            if (launchOptions.isApphost && hasExplicitCliSlice(env) && argumentsSetCliSlice(resolvedArguments)) {
+                throw new Error(appHostArgumentsSetCliSlice);
+            }
             debugConfiguration.args = resolvedArguments;
             debugConfiguration.executablePath = launchOptions.isApphost
                 ? baseProfile?.commandName === LaunchProfileCommandName.executable ? baseProfile.executablePath : undefined

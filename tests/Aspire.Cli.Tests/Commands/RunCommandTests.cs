@@ -65,6 +65,8 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
     [InlineData("start", " ")]
     [InlineData("start", ", ")]
     [InlineData("start", "catalog;basket")]
+    [InlineData("run", "\u00A0")]
+    [InlineData("start", "\v")]
     public void SliceOptionRejectsInvalidNames(string commandName, string name)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
