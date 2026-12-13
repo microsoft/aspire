@@ -50,6 +50,10 @@ public sealed class SliceHandle
     /// <summary>
     /// Sets the display name.
     /// </summary>
+    /// <param name="displayName">The name shown in the Dashboard instead of <see cref="Name"/>.</param>
+    /// <returns>This handle, for chaining.</returns>
+    /// <exception cref="ArgumentException"><paramref name="displayName"/> is empty or whitespace.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="displayName"/> is <see langword="null"/>.</exception>
     [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public SliceHandle WithDisplayName(string displayName)
     {
@@ -61,6 +65,9 @@ public sealed class SliceHandle
     /// <summary>
     /// Sets the description.
     /// </summary>
+    /// <param name="description">A short description shown with the slice in the Dashboard.</param>
+    /// <returns>This handle, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="description"/> is <see langword="null"/>.</exception>
     [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public SliceHandle WithDescription(string description)
     {

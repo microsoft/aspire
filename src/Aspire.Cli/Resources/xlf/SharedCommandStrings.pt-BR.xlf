@@ -253,8 +253,8 @@
         <note />
       </trans-unit>
       <trans-unit id="SliceOptionDescription">
-        <source>Start only these slices automatically. Other resources wait for an explicit start. Separate names with spaces or commas.</source>
-        <target state="new">Start only these slices automatically. Other resources wait for an explicit start. Separate names with spaces or commas.</target>
+        <source>Slices to start automatically. Separate names with spaces or commas.</source>
+        <target state="new">Slices to start automatically. Separate names with spaces or commas.</target>
         <note>Help text for the '--slice' option. A slice is a named group of AppHost resources. 'Explicit start' means the user must start the resource manually.</note>
       </trans-unit>
       <trans-unit id="SourceFeed">

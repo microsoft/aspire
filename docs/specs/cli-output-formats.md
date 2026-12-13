@@ -447,6 +447,22 @@ machine-readable snapshot:
     "empty",
     "shared"
   ],
+  "sliceMetadata": [
+    {
+      "name": "catalog",
+      "id": "slice:catalog",
+      "displayName": "Catalog",
+      "description": "Catalog API and its database"
+    },
+    {
+      "name": "empty",
+      "id": "slice:empty"
+    },
+    {
+      "name": "shared",
+      "id": "slice:shared"
+    }
+  ],
   "resources": [
     {
       "name": "api",
@@ -482,7 +498,10 @@ ordinal tie-breaker.
 | ----- | ----------- |
 | `selectedSlices` | Selected slice names in selection order. An empty array when no slice is selected. |
 | `slices` | All known slices, including empty slices. |
-| `resources` | Finalized slice information for each resource, including hidden helpers. |
+| `sliceMetadata` | One entry per declared slice. Omitted when the AppHost declares no slices. |
+| `resources` | Finalized slice information for each resource. Hidden helpers are listed only with `--include-hidden`. |
+
+Each `sliceMetadata` entry has `name`, a stable `id` (`slice:<name>`), and optional `displayName` and `description`, which are omitted when not set.
 
 Each resource has the following fields:
 

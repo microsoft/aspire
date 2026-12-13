@@ -758,11 +758,13 @@ public class ResourceNotificationService : IDisposable
 
         // A manually started resource that is itself waiting can point to its own
         // blockers. Otherwise it remains the endpoint of the pending path (for
-        // example, a manually started setup job that hasn't completed).
+        // example, a manually started setup job that hasn't completed). For replicas,
+        // any waiting replica is followed; IsPendingWait then follows only the waits
+        // that replica still has, so a running sibling doesn't hide the real blocker.
         bool IsBlockerEndpoint(IResource target) =>
-            Observe(target).Any(name =>
-                !TryGetCurrentState(name, out var targetEvent) ||
-                !TryGetWaitingForDependencies(targetEvent.Snapshot.Properties, out _));
+            !Observe(target).Any(name =>
+                TryGetCurrentState(name, out var targetEvent) &&
+                TryGetWaitingForDependencies(targetEvent.Snapshot.Properties, out _));
 
         string[] Observe(IResource dependency)
         {

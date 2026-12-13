@@ -650,6 +650,15 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             }
             await _appHostConfigurationProjector.ApplyEnvironmentVariablesAsync(launchSettingsEnvVars, directory, cancellationToken);
             AppHostServerEnvironment.ApplyExplicitSlice(launchSettingsEnvVars, context);
+            // Guest AppHosts pass their arguments to the builder, and command-line configuration beats
+            // the environment that carries --slice.
+            if (context.Slices.Count > 0 && AppHostServerEnvironment.SetsCliSlice(context.UnmatchedTokens))
+            {
+                _interactionService.DisplayError(ErrorStrings.AppHostArgumentsSetCliSlice);
+                context.BuildCompletionSource?.TrySetResult(false);
+                return CliExitCodes.FailedToDotnetRunAppHost;
+            }
+
             var selectorOption = AppHostServerEnvironment.GetSliceOption(launchSettingsEnvVars, _environment);
             if (selectorOption is not null && !appHostServerProject.SupportsSlices)
             {
@@ -1318,15 +1327,20 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
     ///
     /// Newline is the separator because it is the one character an argument never contains in
     /// practice, whereas spaces are common in paths.
+    ///
+    /// The CLI always owns the variable. Without arguments it is set to empty, so a value inherited
+    /// from the parent environment or a launch profile never reaches the guest as AppHost arguments.
     /// </remarks>
     private static void ForwardAppHostArguments(IDictionary<string, string> environmentVariables, string[]? args)
     {
-        if (args is not { Length: > 0 })
+        // A line break would split one argument into several on the guest side, so a path such as
+        // "out\n--Aspire:CliSlice\nbasket" could add configuration the CLI never parsed.
+        if (args is not null && args.Any(arg => arg.Contains('\n')))
         {
-            return;
+            throw new InvalidOperationException(ErrorStrings.AppHostArgumentContainsLineBreak);
         }
 
-        environmentVariables["ASPIRE_APPHOST_ARGS"] = string.Join('\n', args);
+        environmentVariables["ASPIRE_APPHOST_ARGS"] = args is { Length: > 0 } ? string.Join('\n', args) : string.Empty;
     }
 
     private static void MergeLaunchProfileEnvironmentVariables(
