@@ -135,8 +135,14 @@ function createPromptRule(extensionRoot) {
                 visitLocalValue(expression, node => {
                     if (node.type === 'Literal' && typeof node.value === 'string' && node.value.trim()) {
                         report(node, target, node.value);
-                    } else if (node.type === 'TemplateLiteral' && node.quasis.some(quasi => quasi.value.cooked?.trim())) {
-                        report(node, target, source.getText(node).replaceAll('\r\n', '\n'));
+                    } else if (node.type === 'TemplateLiteral') {
+                        if (node.quasis.some(quasi => quasi.value.cooked?.trim())) {
+                            report(node, target, source.getText(node).replaceAll('\r\n', '\n'));
+                        } else {
+                            for (const expression of node.expressions) {
+                                checkText(expression, target);
+                            }
+                        }
                     } else if (node.type === 'BinaryExpression' && node.operator === '+') {
                         checkText(node.left, target);
                         checkText(node.right, target);
@@ -179,6 +185,13 @@ function createPromptRule(extensionRoot) {
                 });
             }
 
+            function checkQuickPickItems(expression, target) {
+                checkItems(expression, item => {
+                    checkText(item, target);
+                    checkFields(item, ['label', 'description', 'detail'], target);
+                });
+            }
+
             return {
                 CallExpression(node) {
                     const api = vscodeApi(node, 'window');
@@ -197,10 +210,7 @@ function createPromptRule(extensionRoot) {
                         }
                     } else if (api === 'showQuickPick') {
                         checkFields(node.arguments[1], ['title', 'placeHolder'], `${api} options`);
-                        checkItems(node.arguments[0], item => {
-                            checkText(item, `${api} item`);
-                            checkFields(item, ['label', 'description', 'detail'], `${api} item`);
-                        });
+                        checkQuickPickItems(node.arguments[0], `${api} item`);
                     } else if (Object.hasOwn(optionFields, api)) {
                         checkFields(node.arguments[0], optionFields[api], `${api} options`);
                     } else if (api === 'setStatusBarMessage' || api === 'createOutputChannel') {
@@ -216,6 +226,8 @@ function createPromptRule(extensionRoot) {
                         const api = vscodeApi(receiver, 'window');
                         if (Object.hasOwn(quickInputFields, api) && quickInputFields[api].includes(field)) {
                             checkText(node.right, `${api}.${field}`);
+                        } else if (api === 'createQuickPick' && field === 'items') {
+                            checkQuickPickItems(node.right, `${api} item`);
                         }
                     });
                 },

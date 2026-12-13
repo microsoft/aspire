@@ -70,6 +70,27 @@ suite('VS Code localization lint', () => {
         assert.deepEqual(messages.map(({ line }) => line), [3, 4]);
     });
 
+    test('reports literal interpolations in otherwise dynamic templates', async () => {
+        const messages = await lintPrompts([
+            "import { window } from 'vscode';",
+            "const title = 'Restart the AppHost';",
+            'window.showInputBox({ title: `${title}` });',
+            'window.showInputBox({ title: `${titleFromCli}` });',
+        ].join('\n'));
+
+        assert.deepEqual(messages.map(({ line }) => line), [2]);
+    });
+
+    test('reports hardcoded labels assigned to quick picker items', async () => {
+        const messages = await lintPrompts([
+            "import { window } from 'vscode';",
+            'const picker = window.createQuickPick();',
+            "picker.items = [...localizedItems, { label: 'Dev', description: environmentDescription }];",
+        ].join('\n'));
+
+        assert.deepEqual(messages.map(({ line }) => line), [3]);
+    });
+
     test('grandfathers an existing occurrence without hiding a new one', async () => {
         const messages = await lintPrompts([
             "import { window } from 'vscode';",
