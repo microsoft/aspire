@@ -272,7 +272,7 @@ For extension runtime text in `extension/src/loc/strings.ts`, keep the plain `vs
 
 Don't use the commented form of `vscode.l10n.t` here. A `comment` changes the runtime lookup key, but the [OneLoc export and import](../extension/gulpfile.js) only round-trip `package.nls.json`, so no runtime bundle would have a translation for that key and the string would fall back to English.
 
-Like the RESX check below, PR CI checks `extension/package.nls.json`: each new entry, and each entry whose English `message` changed, needs a non-empty `comment` array that mentions every placeholder. That includes the `aspire-vscode.strings.*` entries for runtime text. Keys used by top-level manifest fields such as `extension.description` are skipped and listed, since they must stay plain strings. Formatting, key order, note-only edits, and switching an unchanged string to the object form don't count as changes. From the repository root, run it against the merge base with your PR's target branch:
+Like the RESX check below, PR CI checks `extension/package.nls.json`: each new entry, and each entry whose English `message` changed, needs a non-empty `comment` array that mentions every placeholder. That includes the `aspire-vscode.strings.*` entries for runtime text. Keys used by top-level manifest fields such as `extension.description` must stay plain strings, so the check lists them without requiring a note and fails if one is converted to the object form. Formatting, key order, note-only edits, and switching an unchanged string to the object form don't count as changes. From the repository root, run it against the merge base with your PR's target branch:
 
 ```bash
 target=origin/main  # use origin/release/X.Y for a PR targeting a release branch

@@ -12,7 +12,7 @@
 // docs/contributing.md for the note format.
 
 const { spawnSync } = require('node:child_process');
-const { existsSync, readFileSync } = require('node:fs');
+const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 
 const catalogPath = 'extension/package.nls.json';
@@ -83,6 +83,10 @@ function findTranslatorNoteIssues(base, head, manifest) {
     const skipped = [];
     for (const key of Object.keys(head).sort()) {
         const { message, note } = readEntry(key, head[key]);
+        if (exempt.has(key) && typeof head[key] !== 'string') {
+            findings.push(`${catalogPath}:${key}: top-level package.json fields need a plain string.`);
+            continue;
+        }
         // Compare English text verbatim, so key order, formatting, the plain-to-object form,
         // and note-only edits don't count as changes.
         if (Object.hasOwn(base, key) && readEntry(key, base[key]).message === message) {
@@ -126,13 +130,22 @@ function resolveCommit(workspace, revision) {
     return gitOutput(workspace, ['rev-parse', '--verify', '--end-of-options', `${revision}^{commit}`]).trim();
 }
 
+// Returns undefined only when the file doesn't exist; any other read failure stops the check.
 function readAt(workspace, commit, path) {
     if (commit === undefined) {
-        const file = join(workspace, path);
-        return existsSync(file) ? readFileSync(file, 'utf8') : undefined;
+        try {
+            return readFileSync(join(workspace, path), 'utf8');
+        } catch (error) {
+            if (error.code === 'ENOENT') {
+                return undefined;
+            }
+            throw new CheckError(`${path}: ${error.message}`);
+        }
     }
-    const result = git(workspace, ['cat-file', 'blob', `${commit}:${path}`]);
-    return result.status === 0 ? result.stdout : undefined;
+    if (gitOutput(workspace, ['ls-tree', '--name-only', commit, '--', path]).trim() === '') {
+        return undefined;
+    }
+    return gitOutput(workspace, ['cat-file', 'blob', `${commit}:${path}`]);
 }
 
 function check(workspace, baseCommit, headCommit) {
