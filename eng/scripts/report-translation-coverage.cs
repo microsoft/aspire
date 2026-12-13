@@ -901,7 +901,7 @@ static class Output
         builder.AppendLine("- **Current:** the translation is marked `translated`, `final`, or `signed-off`, and its source matches today's English.");
         builder.AppendLine("- **Provisional:** marked `needs-review-translation` and its source matches today's English.");
         builder.AppendLine("- **Outdated:** a translation exists, but its source no longer matches the English, or it's marked for another review.");
-        builder.AppendLine("- **Missing:** no translation, an empty one, or one marked `new`.");
+        builder.AppendLine("- **Missing:** no translation, an empty one, or one marked `new`. A rise isn't always a regression: giving a string a new key to force retranslation makes it missing in every language until the OneLoc handback arrives.");
         builder.AppendLine("- **Unverified:** a translation exists without a translation state (project template strings, or a VS Code entry with no state), so it may still be English.");
         builder.AppendLine();
         builder.AppendLine(report.Products.Any(p => p.Product.Kind == "vscode-runtime" && p.Product.Caveat is not null)
