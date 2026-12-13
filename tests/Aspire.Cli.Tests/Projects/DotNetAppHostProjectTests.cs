@@ -1971,6 +1971,89 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     }
 
     [Theory]
+    [InlineData("direct", "--Aspire:CliSlice=basket", false, false)]
+    [InlineData("sdk", "--Aspire:CliSlice=basket", false, false)]
+    [InlineData("extension", "--Aspire:CliSlice=basket", false, false)]
+    [InlineData("direct", "/aspire:clislice \"\"", false, false)]
+    [InlineData("direct", "--Aspire:CliSlice=basket", true, true)]
+    [InlineData("direct", "--Aspire:Slice=basket", false, true)]
+    public async Task RunAsync_ArgumentsCannotReplaceExplicitSlice(
+        string launchPath, string profileArguments, bool hasApplicationArguments, bool expectedSuccess)
+    {
+        var appHostFile = CreateProjectAppHost();
+        var appHostCommand = CreateBuiltAppHostCommand(OperatingSystem.IsWindows() ? "AppHost.exe" : "AppHost");
+        Directory.CreateDirectory(Path.Combine(appHostFile.DirectoryName!, "Properties"));
+        File.WriteAllText(Path.Combine(appHostFile.DirectoryName!, "Properties", "launchSettings.json"), $$"""
+            {
+              "profiles": {
+                "E2E": { "commandName": "Project", "commandLineArgs": {{JsonSerializer.Serialize(profileArguments)}} }
+              }
+            }
+            """);
+        if (launchPath == "sdk")
+        {
+            WriteAspireConfigJson(appHostFile.DirectoryName!, """{ "dotnetAppHostDirectLaunchDisabled": "true" }""");
+        }
+
+        var targetPath = CreateSliceHostingOutput(true, appHostCommand);
+        var launchCount = 0;
+        var runner = new TestDotNetCliRunner
+        {
+            BuildAsyncCallback = (_, _, _, _) => 0,
+            RunAppHostCommandAsyncCallback = (_, _, _, _, _, _, _, _) =>
+            {
+                launchCount++;
+                return Task.FromResult(0);
+            },
+            RunAsyncCallback = (_, _, _, _, _, _, _, _, _) =>
+            {
+                launchCount++;
+                return Task.FromResult(0);
+            }
+        };
+        var resolver = new TestAppHostInfoResolver
+        {
+            GetAppHostInfoAsyncCallback = (_, _) => Task.FromResult(new AppHostProjectInfo(
+                ExitCode: 0,
+                IsAspireHost: true,
+                AspireHostingVersion: "17.1.0",
+                IsUsingCliBundle: false,
+                UserSecretsId: null,
+                RunCommand: appHostCommand.FullName,
+                TargetPath: targetPath,
+                RunWorkingDirectory: null,
+                RunArguments: null,
+                TargetFramework: "net10.0",
+                TargetFrameworks: null))
+        };
+        var project = CreateDotNetAppHostProject(runner, appHostInfoResolver: resolver, configureServices: options =>
+        {
+            if (launchPath == "extension")
+            {
+                options.ExtensionBackchannelFactory = _ => new TestExtensionBackchannel
+                {
+                    HasCapabilityAsyncCallback = (_, _) => Task.FromResult(true)
+                };
+                options.InteractionServiceFactory = sp => new TestExtensionInteractionService(sp);
+            }
+        });
+        var completion = new TaskCompletionSource<bool>();
+
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            Slices = ["catalog"],
+            UnmatchedTokens = hasApplicationArguments ? ["--environment", "Development"] : [],
+            BuildCompletionSource = completion,
+            WorkingDirectory = _workspace.WorkspaceRoot
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expectedSuccess ? 0 : CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+        Assert.Equal(expectedSuccess ? 1 : 0, launchCount);
+        Assert.Equal(expectedSuccess, await completion.Task.DefaultTimeout());
+    }
+
+    [Theory]
     [InlineData("Aspire__Slice__0", "catalog", false, false)]
     [InlineData("Aspire__Slice__0", "catalog", true, false)]
     [InlineData("ASPIRE:SLICE:1", "catalog", false, false)]
