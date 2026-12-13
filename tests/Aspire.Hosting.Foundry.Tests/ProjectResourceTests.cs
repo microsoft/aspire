@@ -4,6 +4,7 @@
 using System.Runtime.CompilerServices;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
+using Aspire.Hosting.Testing;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -138,7 +139,7 @@ public class ProjectResourceTests
     [Fact]
     public async Task AddProject_WithUnregisteredComputeResource_ThrowsActionableErrorDuringBeforeStart()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = CreateNonManifestPublishBuilder();
         builder.AddFoundry("account")
             .AddProject("my-project");
         builder.AddPythonApp("worker", "./worker.py", "main:app");
@@ -157,7 +158,7 @@ public class ProjectResourceTests
     [Fact]
     public async Task AddProject_WithHostedAgent_AllowsBeforeStart()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = CreateNonManifestPublishBuilder();
         var project = builder.AddFoundry("account")
             .AddProject("my-project");
         builder.AddPythonApp("worker", "./worker.py", "main:app")
@@ -170,7 +171,7 @@ public class ProjectResourceTests
     [Fact]
     public async Task AddProject_WithPrebuiltContainer_DoesNotRequireHostedAgentRegistrationDuringBeforeStart()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = CreateNonManifestPublishBuilder();
         builder.AddFoundry("account")
             .AddProject("my-project");
         builder.AddContainer("prebuilt", "prebuilt:1");
@@ -180,17 +181,37 @@ public class ProjectResourceTests
     }
 
     [Fact]
-    public async Task AddProject_WithExcludedContainer_DoesNotRequireHostedAgentRegistrationDuringBeforeStart()
+    public async Task AddProject_WithExcludedBuildResource_DoesNotRequireHostedAgentRegistrationDuringBeforeStart()
     {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var builder = CreateNonManifestPublishBuilder();
         builder.AddFoundry("account")
             .AddProject("my-project");
-        builder.AddContainer("local-tool", "local-tool:1")
+        builder.AddPythonApp("local-tool", "./worker.py", "main:app")
             .ExcludeFromManifest();
 
         using var app = builder.Build();
         await ExecuteBeforeStartHooksAsync(app, default);
     }
+
+    [Fact]
+    public async Task AddProject_WithManifestPublisher_AllowsUnregisteredComputeResourceDuringBeforeStart()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        builder.AddFoundry("account")
+            .AddProject("my-project");
+        builder.AddPythonApp("worker", "./worker.py", "main:app");
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+    }
+
+    private static IDistributedApplicationTestingBuilder CreateNonManifestPublishBuilder() =>
+        TestDistributedApplicationBuilder.Create(
+            "AppHost:Operation=publish",
+            "Publishing:Publisher=test",
+            "Pipeline:OutputPath=./",
+            "Pipeline:LogLevel=information",
+            "Pipeline:Step=publish");
 
     [Fact]
     public void ConnectionStringExpression_HasCorrectFormat()

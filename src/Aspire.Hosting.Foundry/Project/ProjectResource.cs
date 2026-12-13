@@ -49,7 +49,8 @@ public class AzureCognitiveServicesProjectResource :
                 Description = $"Prepares Microsoft Foundry project {name} for deployment.",
                 Action = context =>
                 {
-                    if (context.ExecutionContext.IsPublishMode)
+                    if (context.ExecutionContext.IsPublishMode &&
+                        !string.Equals(context.ExecutionContext.PublisherName, "manifest", StringComparison.OrdinalIgnoreCase))
                     {
                         ValidateComputeResourcesAreHostedAgents(context.Model);
                     }
