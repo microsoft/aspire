@@ -1,0 +1,1979 @@
+{
+  "rule": "ASPIRELOC001",
+  "entries": [
+    {
+      "file": "src/Aspire.AppHost.Sdk/Aspire.RuntimeIdentifier.Tool/Program.cs",
+      "sink": "Symbol.Description",
+      "text": "List of RIDs that are supported. Comma-separated.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.AppHost.Sdk/Aspire.RuntimeIdentifier.Tool/Program.cs",
+      "sink": "Symbol.Description",
+      "text": "Path to runtime graph path to use for RID mapping.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.AppHost.Sdk/Aspire.RuntimeIdentifier.Tool/Program.cs",
+      "sink": "Symbol.Description",
+      "text": "RID to use for finding the best applicable RID from mapping.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/ConfigCommand.cs",
+      "sink": "IInteractionService.DisplayMarkupLine(markup)",
+      "text": "  [cyan]{0}[/] - {1} [dim](default: {2})[/]",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/ConfigCommand.cs",
+      "sink": "IInteractionService.DisplayMarkupLine(markup)",
+      "text": "  [cyan]{0}[/] [dim](default: {1})[/]",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/DescribeCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "No resources found.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/InitCommand.cs",
+      "sink": "Symbol.Description",
+      "text": "Deprecated. Accepted for compatibility but no longer affects `aspire init`; this option will be removed in a future version.",
+      "count": 3
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/McpToolsCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "No resources with MCP tools found.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/NewCommand.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "No templates are available for the current environment.",
+      "count": 3
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/NewCommand.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Template '{0}' does not support language '{1}'.",
+      "count": 2
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/NewCommand.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Template '{0}' is not available. Ensure the required runtime is installed.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/PipelineCommandBase.cs",
+      "sink": "IInteractionService.DisplaySubtleMessage(message)",
+      "text": "[[DEBUG]] Step {0}: {1}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/PipelineCommandBase.cs",
+      "sink": "IInteractionService.DisplaySubtleMessage(message)",
+      "text": "[[DEBUG]] Step {0}: {1} - {2}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/PipelineCommandBase.cs",
+      "sink": "IInteractionService.DisplaySubtleMessage(message)",
+      "text": "[[DEBUG]] Task {0} ({1}): {2}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/PipelineCommandBase.cs",
+      "sink": "IInteractionService.DisplaySubtleMessage(message)",
+      "text": "[[DEBUG]] Task {0} ({1}): {2} - {3}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Cancelled.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Failed to resolve package 'Aspire.Hosting.Azure.CosmosDB' version 9.2.0. The package source 'https://api.nuget.org/v3/index.json' returned a 503 Service Unavailable response. Please check your network connection and try again, or configure an alternative package source in your NuGet.config file.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Something went terribly wrong while attempting to connect to the remote application host. The connection timed out after 30 seconds. Please verify that the host is running and that the network configuration allows traffic on the specified port.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "This is an error message.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Unknown render scenario '{0}'.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplayMarkupLine(markup)",
+      "text": "SafeFileLink: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplayMarkupLine(markup)",
+      "text": "SafeLink: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplayMarkupLine(markup)",
+      "text": "[bold green]Bold green markup[/] and [dim]dim text[/]",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "Buffered log lines should appear above this message.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "Deploying to {0}...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "DisplayMessage with {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "Logs are buffered and flushed after the prompt completes.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "Mixed methods test complete.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "Searching for [packages]...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "Starting mixed methods test...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "Successfully deployed the application to the remote environment. The deployment included 14 services, 3 databases, and 2 message brokers. All health checks passed and the application is now accepting traffic on the configured endpoints.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "This demo fires background log messages while a prompt is active.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "This is a much longer message that is designed to test how text wraps when the terminal window is narrow. It should wrap cleanly beneath the text column without pushing content under the emoji icon on the left side of the display.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "You entered: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplayPlainText(text)",
+      "text": "Plain text with [brackets] that should appear literally.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplayPlainText(text)",
+      "text": "Supports links: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplayPlainText(text)",
+      "text": "Use 'aspire render --list-scenarios' to see supported values.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplaySubtleMessage(message)",
+      "text": "ProcessAndDisplayPublishingActivitiesAsync returned succeeded={0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplaySubtleMessage(message)",
+      "text": "ProcessPublishingActivitiesDebugAsync returned succeeded={0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplaySubtleMessage(message)",
+      "text": "Temporary file created at {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplaySubtleMessage(message)",
+      "text": "This is a subtle hint.",
+      "count": 2
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplaySuccess(message)",
+      "text": "All 47 integration tests passed successfully across 2 target frameworks (net10.0, net11.0). Total execution time: 2 minutes and 14 seconds. Code coverage increased from 78.3% to 82.1%.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplaySuccess(message)",
+      "text": "Confirmed!",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplaySuccess(message)",
+      "text": "Operation completed successfully.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplaySuccess(message)",
+      "text": "Step 1 complete!",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.DisplaySuccess(message)",
+      "text": "You entered: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.PromptConfirmAsync(promptText)",
+      "text": "Do you want to continue?",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.PromptForSelectionAsync(promptText)",
+      "text": "Select a [bold blue]package[/] to install:",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.PromptForSelectionAsync(promptText)",
+      "text": "Select a target environment:",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.PromptForSelectionAsync(promptText)",
+      "text": "What do you want to test?",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.PromptForStringAsync(promptText)",
+      "text": "Enter a test value",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.PromptForStringAsync(promptText)",
+      "text": "Type something (background logs are buffering)",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.ShowStatus(statusText)",
+      "text": "Synchronous status spinner...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.ShowStatusAsync(statusText)",
+      "text": "Running a quick task...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.ShowStatusAsync(statusText)",
+      "text": "ShowStatus with {0} for 2 seconds...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.ShowStatusAsync(statusText)",
+      "text": "[bold]Installing[/] packages with [green]markup[/] escaped...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "IInteractionService.ShowStatusAsync(statusText)",
+      "text": "[bold]Installing[/] packages with [green]markup[/]...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "Symbol.Description",
+      "text": "List supported render scenarios.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "Symbol.Description",
+      "text": "Override the console width used while rendering.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "Symbol.Description",
+      "text": "Render a specific scenario without prompting.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/ResourceCommandHelper.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Failed to execute command '{0}' on resource '{1}': {2}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/ResourceCommandHelper.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Failed to validate command arguments for command '{0}' on resource '{1}':{2}{3}",
+      "count": 2
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/ResourceCommandHelper.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Failed to {0} resource '{1}': {2}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/ResourceCommandHelper.cs",
+      "sink": "IInteractionService.DisplaySuccess(message)",
+      "text": "Command '{0}' executed successfully on resource '{1}'.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/ResourceCommandHelper.cs",
+      "sink": "IInteractionService.DisplaySuccess(message)",
+      "text": "Resource '{0}' {1} successfully.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/ResourceCommandHelper.cs",
+      "sink": "IInteractionService.DisplayWarning(message)",
+      "text": "Command '{0}' on '{1}' was canceled.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/ResourceCommandHelper.cs",
+      "sink": "IInteractionService.DisplayWarning(message)",
+      "text": "{0} command for '{1}' was canceled.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/ResourceCommandHelper.cs",
+      "sink": "IInteractionService.ShowStatusAsync(statusText)",
+      "text": "Validating and executing command '{0}' on resource '{1}'...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/ResourceCommandHelper.cs",
+      "sink": "IInteractionService.ShowStatusAsync(statusText)",
+      "text": "{0} resource '{1}'...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RunCommand.cs",
+      "sink": "IInteractionService.DisplayWarning(message)",
+      "text": "No longer receiving logs from AppHost.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/Sdk/SdkDumpCommand.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Failed to build capability scanner.",
+      "count": 2
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/Sdk/SdkDumpCommand.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Failed to dump capabilities for one or more integrations.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/Sdk/SdkDumpCommand.cs",
+      "sink": "IInteractionService.DisplaySuccess(message)",
+      "text": "Capabilities written to {0}",
+      "count": 2
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/Sdk/SdkDumpCommand.cs",
+      "sink": "IInteractionService.ShowStatusAsync(statusText)",
+      "text": "Scanning capabilities...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/Sdk/SdkDumpCommand.cs",
+      "sink": "Symbol.Description",
+      "text": "Integrations to scan. Each can be a .csproj path or a NuGet package in PackageName@Version format. If not specified, dumps core Aspire.Hosting capabilities.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/Sdk/SdkDumpCommand.cs",
+      "sink": "Symbol.Description",
+      "text": "Output directory for one CI ATS file per integration. Requires --format ci and at least one integration.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/Sdk/SdkDumpCommand.cs",
+      "sink": "Symbol.Description",
+      "text": "Output file. If not specified, outputs to stdout.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/Sdk/SdkDumpCommand.cs",
+      "sink": "Symbol.Description",
+      "text": "Output format: Pretty (default), Json (machine-readable), or Ci (stable text for diffing).",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/Sdk/SdkExportCommand.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Failed to build the API export scanner.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/Sdk/SdkExportCommand.cs",
+      "sink": "Symbol.Description",
+      "text": "Package to export in PackageName@Version form. Defaults to Aspire.Hosting at this CLI's SDK version.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/Sdk/SdkExportCommand.cs",
+      "sink": "Symbol.Description",
+      "text": "Target language for the API export (e.g., typescript, go).",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/Sdk/SdkGenerateCommand.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Failed to build SDK generation server.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/Sdk/SdkGenerateCommand.cs",
+      "sink": "IInteractionService.DisplaySuccess(message)",
+      "text": "Generated {0} files in {1}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/Sdk/SdkGenerateCommand.cs",
+      "sink": "IInteractionService.ShowStatusAsync(statusText)",
+      "text": "Generating {0} SDK from {1}...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/Sdk/SdkGenerateCommand.cs",
+      "sink": "Symbol.Description",
+      "text": "Output directory for generated SDK files",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/Sdk/SdkGenerateCommand.cs",
+      "sink": "Symbol.Description",
+      "text": "Path to the integration project (.csproj) to generate SDK from",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/Sdk/SdkGenerateCommand.cs",
+      "sink": "Symbol.Description",
+      "text": "Target language for SDK generation (e.g., typescript)",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/SetupCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "Bundle extracted to {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/SetupCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "Bundle is already extracted and up to date. Use --force to re-extract.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/SetupCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "This CLI binary does not contain an embedded bundle. No extraction needed.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/SetupCommand.cs",
+      "sink": "IInteractionService.ShowStatusAsync(statusText)",
+      "text": "Extracting Aspire bundle...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/SetupCommand.cs",
+      "sink": "Symbol.Description",
+      "text": "Directory to extract the bundle into. Defaults to the parent of the CLI binary's directory. Non-default paths require ASPIRE_LAYOUT_PATH to be set for auto-discovery.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/SetupCommand.cs",
+      "sink": "Symbol.Description",
+      "text": "Force extraction even if the layout already exists",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TelemetryCommandHelpers.cs",
+      "sink": "IInteractionService.DisplayMarkupLine(markup)",
+      "text": "[yellow]No {0} found[/]",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TelemetryLogsCommand.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Resource '{0}' not found.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TelemetrySpansCommand.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Resource '{0}' not found.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TelemetryTracesCommand.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Resource '{0}' not found.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TelemetryTracesCommand.cs",
+      "sink": "IInteractionService.DisplayMarkupLine(markup)",
+      "text": "[bold]Duration:[/] {0}  [bold]Spans:[/] {1}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TelemetryTracesCommand.cs",
+      "sink": "IInteractionService.DisplayMarkupLine(markup)",
+      "text": "[bold]Trace:[/] {0}",
+      "count": 2
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TelemetryTracesCommand.cs",
+      "sink": "IInteractionService.DisplayMarkupLine(markup)",
+      "text": "[dim]No spans found[/]",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TelemetryTracesCommand.cs",
+      "sink": "IInteractionService.DisplayMarkupLine(markup)",
+      "text": "[grey]Showing {0} of {1} traces[/]",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalAttachCommand.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Could not connect to terminal session for '{0}' (replica {1}). Is the AppHost still running?",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalAttachCommand.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "The connected AppHost does not support 'aspire terminal'. Update Aspire.Hosting to 13.4 or later.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalAttachCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "Attaching to '{0}' replica {1}. Press Ctrl+B D to detach, Ctrl+B T to take control.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalAttachCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "Terminal session for '{0}' (replica {1}) ended.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalAttachCommand.cs",
+      "sink": "IInteractionService.DisplayWarning(message)",
+      "text": "Replica {0} of '{1}' has exited (code {2}). Attaching to the historical buffer; no live input will be sent.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalAttachCommand.cs",
+      "sink": "Symbol.Description",
+      "text": "Connect as a viewer (secondary) instead of taking primary control. Viewers see the terminal output but do not drive its dimensions. Useful when another peer (e.g., the dashboard) is currently driving the session.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalPsCommand.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "The connected AppHost does not support 'aspire terminal ps'. Update Aspire.Hosting to a build that advertises the 'terminals.v1' capability.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalPsCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "No terminals are running in the connected AppHost. Resources opt in with `.WithTerminal()`; AppHost-owned terminals appear here while they are open.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalPsCommand.cs",
+      "sink": "IInteractionService.ShowStatusAsync(statusText)",
+      "text": "Listing terminal sessions...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalPsCommand.cs",
+      "sink": "Symbol.Description",
+      "text": "Include per-peer details for every attached HMP1 viewer (peer id, display name).",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalPsCommand.cs",
+      "sink": "Symbol.Description",
+      "text": "Output format. 'text' (default) renders a table; 'json' emits structured output for scripting.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/UpdateCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "Backing up current CLI...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/UpdateCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "Current CLI location: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/UpdateCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "Installing new CLI to {0}...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/UpdateCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "Note: {0} is not in your PATH. Add it to use the updated CLI globally.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/UpdateCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "Updating to channel: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/UpdateCommand.cs",
+      "sink": "IInteractionService.DisplayPlainText(text)",
+      "text": "  nix flake update <input-name>",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/UpdateCommand.cs",
+      "sink": "IInteractionService.DisplayPlainText(text)",
+      "text": "  nix profile upgrade aspire-cli",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/UpdateCommand.cs",
+      "sink": "IInteractionService.DisplaySuccess(message)",
+      "text": "Updated to version: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/UpdateCommand.cs",
+      "sink": "IInteractionService.PromptForSelectionAsync(promptText)",
+      "text": "Select the channel to update to:",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Projects/DotNetAppHostProject.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "Initializing user secrets for {0}...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Projects/GuestAppHostProject.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "App host exited unexpectedly.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Projects/GuestAppHostProject.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Failed to initialize {0} environment.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Projects/GuestAppHostProject.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Failed to install {0} dependencies.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Projects/GuestAppHostProject.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Failed to prepare AppHost server.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Projects/GuestAppHostProject.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Failed to publish {0} AppHost: {1}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Projects/GuestAppHostProject.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Failed to restore one or more integration host packages.",
+      "count": 2
+    },
+    {
+      "file": "src/Aspire.Cli/Projects/GuestAppHostProject.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Failed to run {0} AppHost: {1}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Projects/GuestAppHostProject.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "GuestRuntime not initialized.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Projects/GuestAppHostProject.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "GuestRuntime not initialized. This is a bug.",
+      "count": 3
+    },
+    {
+      "file": "src/Aspire.Cli/Projects/GuestAppHostProject.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "[bold yellow]Aspire SDK[/] [bold green]{0}[/] to [bold green]{1}[/]",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Projects/GuestAppHostProject.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "[bold yellow]{0}[/] [bold green]{1}[/] to [bold green]{2}[/]",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Projects/GuestAppHostProject.cs",
+      "sink": "IInteractionService.DisplayPlainText(text)",
+      "text": "   Exception: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Projects/GuestAppHostProject.cs",
+      "sink": "IInteractionService.DisplayPlainText(text)",
+      "text": "   Member: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Projects/GuestAppHostProject.cs",
+      "sink": "IInteractionService.DisplayPlainText(text)",
+      "text": "   Runtime Aspire.Hosting: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Projects/GuestAppHostProject.cs",
+      "sink": "IInteractionService.DisplayPlainText(text)",
+      "text": "   Type: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Projects/GuestAppHostProject.cs",
+      "sink": "IInteractionService.DisplayWarning(message)",
+      "text": "Unable to add the Aspire development certificate to {0} '{1}'. The existing certificate bundle will be used unchanged.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Projects/GuestAppHostProject.cs",
+      "sink": "IInteractionService.ShowStatusAsync(statusText)",
+      "text": "Preparing Aspire server...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Projects/LanguageService.cs",
+      "sink": "IInteractionService.DisplayMarkdown(markdown)",
+      "text": "# Select AppHost Language\n\nChoose the programming language for your Aspire AppHost.\nThis selection will be saved for future use.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Projects/LanguageService.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "Language preference saved to local configuration: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Projects/RunningInstanceManager.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "Stopping previous instance (AppHost PID: {0}, CLI PID: {1})",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Scaffolding/ScaffoldingService.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Failed to build AppHost server.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Scaffolding/ScaffoldingService.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Failed to initialize {0} environment.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Scaffolding/ScaffoldingService.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Failed to install {0} dependencies.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Scaffolding/ScaffoldingService.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Failed to parse root package.json: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Scaffolding/ScaffoldingService.cs",
+      "sink": "IInteractionService.DisplayWarning(message)",
+      "text": "Preserved existing package.json script(s) {0}. Run the AppHost directly from {1} or remove the existing script(s) and rerun 'aspire init' to regenerate the root delegates.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Scaffolding/ScaffoldingService.cs",
+      "sink": "IInteractionService.ShowStatusAsync(statusText)",
+      "text": "Installing {0} dependencies...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Scaffolding/ScaffoldingService.cs",
+      "sink": "IInteractionService.ShowStatusAsync(statusText)",
+      "text": "Preparing Aspire server...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.EmptyTemplate.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Failed to create project files: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.EmptyTemplate.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Language selection is required.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.EmptyTemplate.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Unknown language: '{0}'",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.EmptyTemplate.cs",
+      "sink": "IInteractionService.DisplaySuccess(message)",
+      "text": "Created {0} project at {1}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.GoStarterTemplate.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Automatic 'aspire restore' failed for the new Go starter project. Run 'aspire restore' in the project directory for more details.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.GoStarterTemplate.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Automatic 'aspire restore' is unavailable for the new Go starter project because no Go AppHost SDK generator was found.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.GoStarterTemplate.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Failed to create project files: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.GoStarterTemplate.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Unable to determine Aspire version for the Go starter template.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.GoStarterTemplate.cs",
+      "sink": "IInteractionService.DisplaySuccess(message)",
+      "text": "Created Go starter project at {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.GoStarterTemplate.cs",
+      "sink": "IInteractionService.ShowStatusAsync(statusText)",
+      "text": "Creating new Aspire Go project...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.JavaStarterTemplate.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Automatic 'aspire restore' failed for the new Java starter project. Run 'aspire restore' in the project directory for more details.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.JavaStarterTemplate.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Automatic 'aspire restore' is unavailable for the new Java starter project because no Java AppHost SDK generator was found.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.JavaStarterTemplate.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Failed to create project files: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.JavaStarterTemplate.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Unable to determine Aspire version for the Java starter template.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.JavaStarterTemplate.cs",
+      "sink": "IInteractionService.DisplaySuccess(message)",
+      "text": "Created Java starter project at {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.JavaStarterTemplate.cs",
+      "sink": "IInteractionService.ShowStatusAsync(statusText)",
+      "text": "Creating new Aspire Java project...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.PythonStarterTemplate.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Automatic 'aspire restore' failed for the new Python starter project. Run 'aspire restore' in the project directory for more details.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.PythonStarterTemplate.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Automatic 'aspire restore' is unavailable for the new Python starter project because no TypeScript AppHost SDK generator was found.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.PythonStarterTemplate.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Failed to create project files: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.PythonStarterTemplate.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Unable to determine Aspire version for the Python starter template.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.PythonStarterTemplate.cs",
+      "sink": "IInteractionService.DisplaySuccess(message)",
+      "text": "Created Python starter project at {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.TypeScriptStarterTemplate.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Automatic 'aspire restore' failed for the new TypeScript starter project. Run 'aspire restore' in the project directory for more details.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.TypeScriptStarterTemplate.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Automatic 'aspire restore' is unavailable for the new TypeScript starter project because no TypeScript AppHost SDK generator was found.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.TypeScriptStarterTemplate.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Failed to create project files: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.TypeScriptStarterTemplate.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "Unable to determine Aspire version for the TypeScript starter template.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Templating/CliTemplateFactory.TypeScriptStarterTemplate.cs",
+      "sink": "IInteractionService.DisplaySuccess(message)",
+      "text": "Created TypeScript starter project at {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Utils/CliDownloader.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "Validating downloaded file...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Utils/CliDownloader.cs",
+      "sink": "IInteractionService.DisplaySuccess(message)",
+      "text": "Download completed successfully",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Utils/CliDownloader.cs",
+      "sink": "IInteractionService.ShowStatusAsync(statusText)",
+      "text": "Downloading {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.AppService/AzureAppServiceEnvironmentResource.cs",
+      "sink": "IReportingStep.CompleteAsync(completionText)",
+      "text": "App Service configuration validated",
+      "count": 2
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.AppService/AzureAppServiceEnvironmentResource.cs",
+      "sink": "IReportingStep.CompleteAsync(completionText)",
+      "text": "App Service configuration validation failed",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Kubernetes/AzureKubernetesEnvironmentResource.AksPipeline.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Applying AGC ApplicationLoadBalancer CR for {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Kubernetes/AzureKubernetesEnvironmentResource.AksPipeline.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Fetching AKS credentials for {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Kusto/AzureKustoBuilderExtensions.cs",
+      "sink": "CommandResults.Failure(errorMessage)",
+      "text": "Failed to launch Kusto Explorer",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Kusto/AzureKustoBuilderExtensions.cs",
+      "sink": "IInteractionService.PromptMessageBoxAsync(message)",
+      "text": "Could not automatically open Kusto Web Explorer for resource '{0}'. Click [{1}]({2}) to manually open the Web Explorer.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Kusto/AzureKustoBuilderExtensions.cs",
+      "sink": "IInteractionService.PromptMessageBoxAsync(title)",
+      "text": "Kusto Web Explorer",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Kusto/AzureKustoBuilderExtensions.cs",
+      "sink": "InteractionOptions.PrimaryButtonText",
+      "text": "Dismiss",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Kusto/AzureKustoBuilderExtensions.cs",
+      "sink": "ResourceBuilderExtensions.WithCommand(displayName)",
+      "text": "Open in Kusto Explorer (Desktop)",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Kusto/AzureKustoBuilderExtensions.cs",
+      "sink": "ResourceBuilderExtensions.WithCommand(displayName)",
+      "text": "Open in Kusto Explorer (Web)",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Sandboxes/AzureSandboxContainerDeployment.cs",
+      "sink": "IReportingStep.CompleteAsync(completionText)",
+      "text": "No local sandbox deployment state was found; stable ownership labels were used for cleanup.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Sandboxes/AzureSandboxContainerDeployment.cs",
+      "sink": "IReportingStep.CompleteAsync(completionText)",
+      "text": "No sandbox deployment state or stable cleanup scope was available.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Sandboxes/AzureSandboxContainerDeployment.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Configuring lifecycle for {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Sandboxes/AzureSandboxContainerDeployment.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Creating sandbox disk image for {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Sandboxes/AzureSandboxContainerDeployment.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Creating sandbox for {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Sandboxes/AzureSandboxContainerDeployment.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Deleting stale sandbox deployment {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Sandboxes/AzureSandboxContainerDeployment.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Exposing sandbox port {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Sandboxes/AzureSandboxContainerDeployment.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Created sandbox disk image {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Sandboxes/AzureSandboxContainerDeployment.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Created sandbox {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Sandboxes/AzureSandboxContainerDeployment.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Deleted stale sandbox deployment {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Sandboxes/AzureSandboxContainerDeployment.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Lifecycle policy configured",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
+      "sink": "IInteractionService.PromptNotificationAsync(title)",
+      "text": "Destroy Azure resources",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
+      "sink": "IReportingStep.CompleteAsync(completionText)",
+      "text": "Azure authentication validated successfully",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
+      "sink": "IReportingStep.CompleteAsync(completionText)",
+      "text": "No Azure deployment state found. Nothing to destroy.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Could not enumerate resources (will proceed with deletion)",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Failed to delete resource group '{0}': {1}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
+      "sink": "InteractionOptions.PrimaryButtonText",
+      "text": "Destroy",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
+      "sink": "InteractionOptions.SecondaryButtonText",
+      "text": "Cancel",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzurePublishingContext.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Analyzing model for compute environments.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzurePublishingContext.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Processing Azure resource {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzurePublishingContext.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Processing deployment target {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzurePublishingContext.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Writing Azure Bicep templates",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/Provisioning/Internal/PublishModeProvisioningContextProvider.cs",
+      "sink": "IPipelineActivityReporter.CreateStepAsync(title)",
+      "text": "fetch-regions",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/Provisioning/Internal/PublishModeProvisioningContextProvider.cs",
+      "sink": "IPipelineActivityReporter.CreateStepAsync(title)",
+      "text": "fetch-resource-groups",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/Provisioning/Internal/PublishModeProvisioningContextProvider.cs",
+      "sink": "IPipelineActivityReporter.CreateStepAsync(title)",
+      "text": "fetch-subscription",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/Provisioning/Internal/PublishModeProvisioningContextProvider.cs",
+      "sink": "IPipelineActivityReporter.CreateStepAsync(title)",
+      "text": "fetch-tenant",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/Provisioning/Internal/PublishModeProvisioningContextProvider.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Fetching available subscriptions",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/Provisioning/Internal/PublishModeProvisioningContextProvider.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Fetching available tenants",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/Provisioning/Internal/PublishModeProvisioningContextProvider.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Fetching resource groups",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/Provisioning/Internal/PublishModeProvisioningContextProvider.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Fetching supported regions",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Blazor/BrowserDebuggerHelper.cs",
+      "sink": "CommandResults.Failure(errorMessage)",
+      "text": "Browser debugging is unavailable because no Blazor WebAssembly client project was discovered.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Blazor/BrowserDebuggerHelper.cs",
+      "sink": "CommandResults.Failure(errorMessage)",
+      "text": "Browser debugging requires an active IDE debug session that supports the 'browser' launch configuration.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Blazor/BrowserDebuggerHelper.cs",
+      "sink": "ResourceBuilderExtensions.WithCommand(displayName)",
+      "text": "Debug in Browser",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Blazor/BrowserDebuggerHelper.cs",
+      "sink": "ResourceBuilderExtensions.WithCommand(displayName)",
+      "text": "Stop Browser Debug",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Browsers/BrowserLogsBuilderExtensions.cs",
+      "sink": "CommandResults.Success(message)",
+      "text": "Captured screenshot to '{0}'.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.DevTunnels/DevTunnelLoginManager.cs",
+      "sink": "IInteractionService.PromptNotificationAsync(title)",
+      "text": "Dev tunnels",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.DevTunnels/LoggedOutNotificationManager.cs",
+      "sink": "IInteractionService.PromptNotificationAsync(title)",
+      "text": "Dev tunnels",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Docker/DockerComposeEnvironmentResource.cs",
+      "sink": "IInteractionService.PromptNotificationAsync(message)",
+      "text": "Shut down Docker Compose environment '{0}'? This will stop and remove all containers, networks, and volumes.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Docker/DockerComposeEnvironmentResource.cs",
+      "sink": "IInteractionService.PromptNotificationAsync(title)",
+      "text": "Destroy environment",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Docker/DockerComposeEnvironmentResource.cs",
+      "sink": "IReportingStep.CompleteAsync(completionText)",
+      "text": "No Docker Compose deployment state found for '{0}'. Nothing to destroy.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Docker/DockerComposeEnvironmentResource.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Compose deployment failed ({0}): {1}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Docker/DockerComposeEnvironmentResource.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Compose shutdown failed ({0}): {1}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Docker/DockerComposeEnvironmentResource.cs",
+      "sink": "InteractionOptions.PrimaryButtonText",
+      "text": "Destroy",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Docker/DockerComposeEnvironmentResource.cs",
+      "sink": "InteractionOptions.SecondaryButtonText",
+      "text": "Cancel",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Docker/DockerComposePublishingContext.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Writing the Docker Compose file to the output path.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "CommandOptions.ConfirmationMessage",
+      "text": "Are you sure you want to drop the database? This action cannot be undone.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "CommandOptions.ConfirmationMessage",
+      "text": "Are you sure you want to reset the database? This will delete all data and cannot be undone.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "CommandOptions.Description",
+      "text": "Apply pending migrations to the database",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "CommandOptions.Description",
+      "text": "Create a new migration. Note: The target project will need to be recompiled after adding a migration.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "CommandOptions.Description",
+      "text": "Delete the database",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "CommandOptions.Description",
+      "text": "Drop and recreate the database with all migrations applied",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "CommandOptions.Description",
+      "text": "Remove the last migration. Note: The target project will need to be recompiled after removing a migration.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "CommandOptions.Description",
+      "text": "Show the current migration status of the database",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "CommandResults.Failure(errorMessage)",
+      "text": "Another command is already running on this resource.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "ExecuteCommandResult.Message",
+      "text": "EF tool resource '{0}' exited with code {1}.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "ExecuteCommandResult.Message",
+      "text": "Executable configuration was not found for EF tool resource '{0}'.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "ExecuteCommandResult.Message",
+      "text": "Failed to start EF tool resource '{0}'.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "IInteractionService.PromptMessageBoxAsync(message)",
+      "text": "No migration information available.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "IInteractionService.PromptMessageBoxAsync(title)",
+      "text": "Database Migration Status",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "IInteractionService.PromptNotificationAsync(message)",
+      "text": "Migration '{0}' was added successfully.\n\nThe target project needs to be recompiled before the migration can be applied.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "IInteractionService.PromptNotificationAsync(message)",
+      "text": "The last migration was removed successfully.\n\nThe target project needs to be recompiled.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "IInteractionService.PromptNotificationAsync(title)",
+      "text": "Migration Created",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "IInteractionService.PromptNotificationAsync(title)",
+      "text": "Migration Removed",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "InteractionInput.Label",
+      "text": "Migration Name",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "InteractionInput.Placeholder",
+      "text": "e.g. InitialCreate",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "ResourceBuilderExtensions.WithCommand(displayName)",
+      "text": "Add Migration...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "ResourceBuilderExtensions.WithCommand(displayName)",
+      "text": "Drop Database",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "ResourceBuilderExtensions.WithCommand(displayName)",
+      "text": "Get Database Status",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "ResourceBuilderExtensions.WithCommand(displayName)",
+      "text": "Remove Migration",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "ResourceBuilderExtensions.WithCommand(displayName)",
+      "text": "Reset Database",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "ResourceBuilderExtensions.WithCommand(displayName)",
+      "text": "Start",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+      "sink": "ResourceBuilderExtensions.WithCommand(displayName)",
+      "text": "Update Database",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/HostedAgent/HostedAgentBuilderExtension.cs",
+      "sink": "CommandProgressOptions.Message",
+      "text": "Sending message to agent...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/HostedAgent/HostedAgentBuilderExtension.cs",
+      "sink": "CommandResults.Failure(errorMessage)",
+      "text": "Agent request failed with status code {0} ({1}).",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/HostedAgent/HostedAgentBuilderExtension.cs",
+      "sink": "CommandResults.Failure(errorMessage)",
+      "text": "Agent returned an empty response.",
+      "count": 2
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/HostedAgent/HostedAgentBuilderExtension.cs",
+      "sink": "CommandResults.Success(message)",
+      "text": "Agent response received.",
+      "count": 2
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/HostedAgent/HostedAgentBuilderExtension.cs",
+      "sink": "InputsDialogValidationContext.AddValidationError(errorMessage)",
+      "text": "Message is required.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/HostedAgent/HostedAgentBuilderExtension.cs",
+      "sink": "InteractionInput.Description",
+      "text": "Enter a message to send to the agent.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/HostedAgent/HostedAgentBuilderExtension.cs",
+      "sink": "InteractionInput.Label",
+      "text": "Message",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/HostedAgent/HostedAgentBuilderExtension.cs",
+      "sink": "InteractionInput.Placeholder",
+      "text": "I would like to know the weather today.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/HostedAgent/HostedAgentBuilderExtension.cs",
+      "sink": "ResourceBuilderExtensions.WithHttpCommand(displayName)",
+      "text": "Send Message",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/Project/ProjectResource.cs",
+      "sink": "IReportingStep.CompleteAsync(completionText)",
+      "text": "https://ai.azure.com/nextgen/r/{0},{1},,{2},{3}/home",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/PromptAgent/PromptAgentBuilderExtensions.cs",
+      "sink": "CommandProgressOptions.Message",
+      "text": "Sending message to agent...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/PromptAgent/PromptAgentBuilderExtensions.cs",
+      "sink": "CommandResults.Failure(errorMessage)",
+      "text": "Failed to invoke agent: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/PromptAgent/PromptAgentBuilderExtensions.cs",
+      "sink": "CommandResults.Failure(errorMessage)",
+      "text": "Project endpoint is not available.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/PromptAgent/PromptAgentBuilderExtensions.cs",
+      "sink": "CommandResults.Success(message)",
+      "text": "Agent response received.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/PromptAgent/PromptAgentBuilderExtensions.cs",
+      "sink": "InteractionInput.Description",
+      "text": "Enter a message to send to '{0}'.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/PromptAgent/PromptAgentBuilderExtensions.cs",
+      "sink": "InteractionInput.Label",
+      "text": "Message",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/PromptAgent/PromptAgentBuilderExtensions.cs",
+      "sink": "InteractionInput.Placeholder",
+      "text": "Hello, what can you do?",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/PromptAgent/PromptAgentBuilderExtensions.cs",
+      "sink": "ResourceBuilderExtensions.WithCommand(displayName)",
+      "text": "Send Message",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.JavaScript/JavaScriptHostingExtensions.cs",
+      "sink": "ExecuteCommandResult.Message",
+      "text": "Installer is already starting or started.",
+      "count": 4
+    },
+    {
+      "file": "src/Aspire.Hosting.Kubernetes/Deployment/HelmDeploymentEngine.cs",
+      "sink": "IInteractionService.PromptNotificationAsync(title)",
+      "text": "Destroy environment",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Kubernetes/Deployment/HelmDeploymentEngine.cs",
+      "sink": "IReportingStep.CompleteAsync(completionText)",
+      "text": "No Helm deployment state found for '{0}'. Nothing to destroy.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Kubernetes/Deployment/HelmDeploymentEngine.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Failed to prepare Helm chart values: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Kubernetes/Deployment/HelmDeploymentEngine.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Helm deployment failed: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Kubernetes/Deployment/HelmDeploymentEngine.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Helm uninstall failed: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Kubernetes/Deployment/HelmDeploymentEngine.cs",
+      "sink": "InteractionOptions.PrimaryButtonText",
+      "text": "Destroy",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Kubernetes/Deployment/HelmDeploymentEngine.cs",
+      "sink": "InteractionOptions.SecondaryButtonText",
+      "text": "Cancel",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Maui/Lifecycle/MauiBuildQueueEventSubscriber.cs",
+      "sink": "ResourceCommandAnnotation(displayName)",
+      "text": "Stop",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Maui/Lifecycle/MauiEmulatorSelectionEventSubscriber.cs",
+      "sink": "InteractionInput.Placeholder",
+      "text": "Select a target",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Maui/Lifecycle/MauiPrerequisiteCheckEventSubscriber.cs",
+      "sink": "IInteractionService.PromptNotificationAsync(title)",
+      "text": "MAUI prerequisites missing",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Maui/Lifecycle/MauiPrerequisiteCheckEventSubscriber.cs",
+      "sink": "NotificationInteractionOptions.LinkText",
+      "text": "Installation instructions",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Radius/Publishing/RadiusBicepPublishingContext.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Generating Bicep for Radius environment '{0}'...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Radius/Publishing/RadiusBicepPublishingContext.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Bicep generated: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Radius/Publishing/RadiusDeploymentPipelineStep.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Deploying Radius environment '{0}' via rad deploy...",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Radius/Publishing/RadiusDeploymentPipelineStep.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Radius deployment complete for '{0}'",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/ApplicationModel/CommandsConfigurationExtensions.cs",
+      "sink": "ExecuteCommandResult.Message",
+      "text": "Build failed to start.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/ApplicationModel/CommandsConfigurationExtensions.cs",
+      "sink": "ExecuteCommandResult.Message",
+      "text": "Build timed out.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/ApplicationModel/CommandsConfigurationExtensions.cs",
+      "sink": "ExecuteCommandResult.Message",
+      "text": "Rebuild was cancelled.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/ApplicationModel/ResourceCommandService.cs",
+      "sink": "ExecuteCommandResult.Message",
+      "text": "Command '{0}' not available for resource '{1}'.",
+      "count": 2
+    },
+    {
+      "file": "src/Aspire.Hosting/ApplicationModel/ResourceCommandService.cs",
+      "sink": "ExecuteCommandResult.Message",
+      "text": "Command argument validation failed.",
+      "count": 2
+    },
+    {
+      "file": "src/Aspire.Hosting/ApplicationModel/ResourceCommandService.cs",
+      "sink": "ExecuteCommandResult.Message",
+      "text": "Command requires input, but interactive prompting is not available.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/ApplicationModel/ResourceCommandService.cs",
+      "sink": "ExecuteCommandResult.Message",
+      "text": "Resource '{0}' not found.",
+      "count": 2
+    },
+    {
+      "file": "src/Aspire.Hosting/ApplicationModel/ResourceCommandService.cs",
+      "sink": "InputsDialogValidationContext.AddValidationError(errorMessage)",
+      "text": "Argument is disabled.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/ApplicationModel/ResourceCommandService.cs",
+      "sink": "InputsDialogValidationContext.AddValidationError(errorMessage)",
+      "text": "Value is required.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/ApplicationModel/ResourceCommandService.cs",
+      "sink": "InputsDialogValidationContext.AddValidationError(errorMessage)",
+      "text": "Value length exceeds {0} characters.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/ApplicationModel/ResourceCommandService.cs",
+      "sink": "InputsDialogValidationContext.AddValidationError(errorMessage)",
+      "text": "Value must be a valid boolean.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/ApplicationModel/ResourceCommandService.cs",
+      "sink": "InputsDialogValidationContext.AddValidationError(errorMessage)",
+      "text": "Value must be a valid number.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/ApplicationModel/ResourceCommandService.cs",
+      "sink": "InputsDialogValidationContext.AddValidationError(errorMessage)",
+      "text": "Value must be one of the provided options.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/InteractionService.cs",
+      "sink": "InputsDialogValidationContext.AddValidationError(errorMessage)",
+      "text": "File count exceeds the maximum of {0}.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/InteractionService.cs",
+      "sink": "InputsDialogValidationContext.AddValidationError(errorMessage)",
+      "text": "Value is required.",
+      "count": 2
+    },
+    {
+      "file": "src/Aspire.Hosting/InteractionService.cs",
+      "sink": "InputsDialogValidationContext.AddValidationError(errorMessage)",
+      "text": "Value length exceeds {0} characters.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/InteractionService.cs",
+      "sink": "InputsDialogValidationContext.AddValidationError(errorMessage)",
+      "text": "Value must be a valid boolean.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/InteractionService.cs",
+      "sink": "InputsDialogValidationContext.AddValidationError(errorMessage)",
+      "text": "Value must be a valid number.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/InteractionService.cs",
+      "sink": "InputsDialogValidationContext.AddValidationError(errorMessage)",
+      "text": "Value must be one of the provided options.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/Orchestrator/ParameterProcessor.cs",
+      "sink": "CommandResults.Failure(errorMessage)",
+      "text": "Failed to delete parameter '{0}'.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/Pipelines/DistributedApplicationPipeline.cs",
+      "sink": "IInteractionService.PromptNotificationAsync(message)",
+      "text": "The deployment state for the '{0}' environment will be cleared. Do you want to continue?",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/Pipelines/DistributedApplicationPipeline.cs",
+      "sink": "IInteractionService.PromptNotificationAsync(title)",
+      "text": "Clear Deployment State",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/Pipelines/DistributedApplicationPipeline.cs",
+      "sink": "InteractionOptions.PrimaryButtonText",
+      "text": "Yes",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/Pipelines/DistributedApplicationPipeline.cs",
+      "sink": "InteractionOptions.SecondaryButtonText",
+      "text": "No",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/Publishing/ContainerRuntimeReadiness.cs",
+      "sink": "IInteractionService.PromptNotificationAsync(message)",
+      "text": "Start {0} and confirm to continue.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/Publishing/ContainerRuntimeReadiness.cs",
+      "sink": "IInteractionService.PromptNotificationAsync(title)",
+      "text": "{0} is not running",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/Publishing/PipelineExecutor.cs",
+      "sink": "IPipelineActivityReporter.CreateStepAsync(title)",
+      "text": "pipeline-execution",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/ResourceBuilderExtensions.cs",
+      "sink": "ExecuteCommandResult.Message",
+      "text": "Endpoints are not yet allocated.",
+      "count": 1
+    },
+    {
+      "file": "src/Shared/ContainerReplCommand.cs",
+      "sink": "CommandOptions.Description",
+      "text": "Open a REPL inside the running container in the terminal dock.",
+      "count": 1
+    },
+    {
+      "file": "src/Shared/ContainerReplCommand.cs",
+      "sink": "CommandResults.Failure(errorMessage)",
+      "text": "The container ID is not available yet.",
+      "count": 1
+    },
+    {
+      "file": "src/Shared/ContainerReplCommand.cs",
+      "sink": "CommandResults.Failure(errorMessage)",
+      "text": "The container is not running.",
+      "count": 1
+    },
+    {
+      "file": "src/Shared/ContainerReplCommand.cs",
+      "sink": "ResourceBuilderExtensions.WithCommand(displayName)",
+      "text": "REPL",
+      "count": 1
+    },
+    {
+      "file": "src/Tools/ConfigurationSchemaGenerator/RootGenerateCommand.cs",
+      "sink": "Symbol.Description",
+      "text": "The FilePath assembly to generate a ConfigurationSchema.json file for.",
+      "count": 1
+    },
+    {
+      "file": "src/Tools/ConfigurationSchemaGenerator/RootGenerateCommand.cs",
+      "sink": "Symbol.Description",
+      "text": "The assemblies referenced by the input assembly.",
+      "count": 1
+    },
+    {
+      "file": "src/Tools/ConfigurationSchemaGenerator/RootGenerateCommand.cs",
+      "sink": "Symbol.Description",
+      "text": "The assembly to generate a ConfigurationSchema.json file for.",
+      "count": 1
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+# User-facing API members checked by the ASPIRELOC001 hardcoded-text analyzer
+# (src/Aspire.Localization.Analyzers). Text written directly in C# and passed to these members is reported
+# so it can be moved to a resource and localized.
+#
+# Formats:
+#   Namespace.Type.Method(parameter, ...)   any overload of Method; parameters are matched by name
+#   Namespace.Type..ctor(parameter, ...)    constructor parameters
+#   Namespace.Type.Property                 property assignments, including object and 'with' initializers
+#
+# Overrides and implementations of a listed member are matched too. Generic types are written without type
+# arguments. Only list members whose text is shown to people; IDs, machine output and logs don't belong here.
+
+# Resource commands shown in the dashboard and CLI.
+Aspire.Hosting.ResourceBuilderExtensions.WithCommand(displayName, displayDescription, confirmationMessage)
+Aspire.Hosting.ResourceBuilderExtensions.WithHttpCommand(displayName)
+Aspire.Hosting.ResourceBuilderExtensions.WithProcessCommand(displayName)
+Aspire.Hosting.ApplicationModel.ResourceCommandAnnotation..ctor(displayName, displayDescription, confirmationMessage)
+Aspire.Hosting.ApplicationModel.CommandOptions.Description
+Aspire.Hosting.ApplicationModel.CommandOptions.ConfirmationMessage
+Aspire.Hosting.ApplicationModel.CommandProgressOptions.Message
+Aspire.Hosting.ApplicationModel.CommandProgressOptions.Title
+Aspire.Hosting.ApplicationModel.CommandResults.Success(message)
+Aspire.Hosting.ApplicationModel.CommandResults.Failure(errorMessage)
+Aspire.Hosting.ApplicationModel.ExecuteCommandResult.Message
+Aspire.Hosting.ApplicationModel.ExecuteCommandResult.ErrorMessage
+
+# AppHost interaction service prompts shown in the dashboard and CLI.
+Aspire.Hosting.IInteractionService.PromptConfirmationAsync(title, message)
+Aspire.Hosting.IInteractionService.PromptMessageBoxAsync(title, message)
+Aspire.Hosting.IInteractionService.PromptInputAsync(title, message, inputLabel, placeHolder)
+Aspire.Hosting.IInteractionService.PromptInputsAsync(title, message)
+Aspire.Hosting.IInteractionService.PromptNotificationAsync(title, message)
+Aspire.Hosting.IInteractionService.PromptProgressAsync(message)
+Aspire.Hosting.IInteractionService.PromptTerminalAsync(message)
+Aspire.Hosting.InteractionInput.Label
+Aspire.Hosting.InteractionInput.Description
+Aspire.Hosting.InteractionInput.Placeholder
+Aspire.Hosting.InteractionOptions.PrimaryButtonText
+Aspire.Hosting.InteractionOptions.SecondaryButtonText
+Aspire.Hosting.NotificationInteractionOptions.LinkText
+Aspire.Hosting.ProgressInteractionOptions.Title
+Aspire.Hosting.TerminalInteractionOptions.Title
+Aspire.Hosting.InputsDialogValidationContext.AddValidationError(errorMessage)
+
+# Pipeline (publish and deploy) progress shown by the CLI. Step logs are tooling output and aren't listed.
+Aspire.Hosting.Pipelines.IPipelineActivityReporter.CreateStepAsync(title)
+Aspire.Hosting.Pipelines.IPipelineActivityReporter.CompletePublishAsync(completionMessage)
+Aspire.Hosting.Pipelines.IReportingStep.CreateTaskAsync(statusText)
+Aspire.Hosting.Pipelines.IReportingStep.CompleteAsync(completionText)
+Aspire.Hosting.Pipelines.IReportingTask.UpdateAsync(statusText)
+Aspire.Hosting.Pipelines.IReportingTask.CompleteAsync(completionMessage)
+
+# Aspire CLI console output and prompts. DisplayRawText, DisplayLines and WriteConsoleLog carry machine
+# output or process logs and aren't listed.
+Aspire.Cli.Interaction.IInteractionService.ShowStatusAsync(statusText)
+Aspire.Cli.Interaction.IInteractionService.ShowStatus(statusText)
+Aspire.Cli.Interaction.IInteractionService.ShowDynamicStatusAsync(initialStatusText)
+Aspire.Cli.Interaction.IInteractionService.PromptForStringAsync(promptText)
+Aspire.Cli.Interaction.IInteractionService.PromptForFilePathAsync(promptText)
+Aspire.Cli.Interaction.IInteractionService.PromptConfirmAsync(promptText)
+Aspire.Cli.Interaction.IInteractionService.PromptForSelectionAsync(promptText)
+Aspire.Cli.Interaction.IInteractionService.PromptForSelectionsAsync(promptText)
+Aspire.Cli.Interaction.IInteractionService.DisplayError(errorMessage)
+Aspire.Cli.Interaction.IInteractionService.DisplayWarning(message)
+Aspire.Cli.Interaction.IInteractionService.DisplayMessage(message)
+Aspire.Cli.Interaction.IInteractionService.DisplayPlainText(text)
+Aspire.Cli.Interaction.IInteractionService.DisplayMarkdown(markdown)
+Aspire.Cli.Interaction.IInteractionService.DisplayMarkupLine(markup)
+Aspire.Cli.Interaction.IInteractionService.DisplaySuccess(message)
+Aspire.Cli.Interaction.IInteractionService.DisplaySubtleMessage(message)
+Aspire.Cli.Interaction.IInteractionService.DisplayCancellationMessage(message)
+
+# Command-line help text.
+System.CommandLine.Symbol.Description
+System.CommandLine.Command..ctor(description)

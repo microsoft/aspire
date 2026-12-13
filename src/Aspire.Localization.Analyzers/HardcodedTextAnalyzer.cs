@@ -1,0 +1,98 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Operations;
+
+namespace Aspire.Localization.Analyzers;
+
+/// <summary>
+/// Reports English text written directly in C# and passed to a user-facing API listed in
+/// <c>HardcodedTextSinks.txt</c>. The rule is informational: it finds work for localization without
+/// failing builds. IDs, machine output and tooling logs aren't sinks, so they aren't reported.
+/// </summary>
+[DiagnosticAnalyzer(LanguageNames.CSharp)]
+public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
+{
+    public const string DiagnosticId = "ASPIRELOC001";
+    public const string SinkPropertyName = "Sink";
+    public const string TextPropertyName = "Text";
+
+    internal static readonly DiagnosticDescriptor s_hardcodedText = new(
+        id: DiagnosticId,
+        title: "User-facing text should be localizable",
+        messageFormat: "Hardcoded text \"{0}\" is passed to user-facing {1}. Move it to a resource so it can be localized.",
+        category: "Localization",
+        DiagnosticSeverity.Info,
+        isEnabledByDefault: true);
+
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(s_hardcodedText);
+
+    public override void Initialize(AnalysisContext context)
+    {
+        // Razor components and resx designers produce generated code; markup text is checked separately.
+        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+        context.EnableConcurrentExecution();
+
+        context.RegisterCompilationStartAction(compilationContext =>
+        {
+            var catalog = HardcodedTextSinkCatalog.Load(compilationContext.Options.AdditionalFiles, compilationContext.CancellationToken);
+            if (catalog.IsEmpty)
+            {
+                return;
+            }
+
+            compilationContext.RegisterOperationAction(c => AnalyzeArgument(c, catalog), OperationKind.Argument);
+            compilationContext.RegisterOperationAction(c => AnalyzeAssignment(c, catalog), OperationKind.SimpleAssignment);
+        });
+    }
+
+    private static void AnalyzeArgument(OperationAnalysisContext context, HardcodedTextSinkCatalog catalog)
+    {
+        var argument = (IArgumentOperation)context.Operation;
+
+        // Implicit default values and params arrays have no text written at this call site.
+        if (argument.ArgumentKind != ArgumentKind.Explicit || argument.Parameter is null)
+        {
+            return;
+        }
+
+        var sink = catalog.GetSinkName(argument.Parameter);
+        if (sink is not null)
+        {
+            Report(context, argument.Value, sink);
+        }
+    }
+
+    private static void AnalyzeAssignment(OperationAnalysisContext context, HardcodedTextSinkCatalog catalog)
+    {
+        var assignment = (ISimpleAssignmentOperation)context.Operation;
+        if (assignment.Target is not IPropertyReferenceOperation propertyReference)
+        {
+            return;
+        }
+
+        var sink = catalog.GetSinkName(propertyReference.Property);
+        if (sink is not null)
+        {
+            Report(context, assignment.Value, sink);
+        }
+    }
+
+    private static void Report(OperationAnalysisContext context, IOperation value, string sink)
+    {
+        var text = HardcodedTextDetector.FindHardcodedText(value);
+        if (text is null)
+        {
+            return;
+        }
+
+        var properties = ImmutableDictionary<string, string?>.Empty
+            .Add(SinkPropertyName, sink)
+            .Add(TextPropertyName, text);
+
+        context.ReportDiagnostic(Diagnostic.Create(s_hardcodedText, value.Syntax.GetLocation(), properties, HardcodedTextDetector.Truncate(text), sink));
+    }
+}

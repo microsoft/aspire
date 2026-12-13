@@ -1,0 +1,291 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using System.Collections.Concurrent;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Text;
+
+namespace Aspire.Localization.Analyzers;
+
+/// <summary>
+/// The set of user-facing API members whose string inputs are shown to people. Loaded from the
+/// <c>HardcodedTextSinks.txt</c> additional file so the list can grow without changing the analyzer.
+/// </summary>
+internal sealed class HardcodedTextSinkCatalog
+{
+    public const string FileName = "HardcodedTextSinks.txt";
+
+    // Types are matched by their namespace-qualified name without generic arguments, for example
+    // "Aspire.Hosting.ResourceBuilderExtensions" or "Aspire.Hosting.ApplicationModel.IResourceBuilder".
+    private static readonly SymbolDisplayFormat s_typeNameFormat = new(
+        typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
+        genericsOptions: SymbolDisplayGenericsOptions.None);
+
+    // Key: "<type>|<member>". Value: parameter names for methods and constructors, or null for properties.
+    private readonly Dictionary<string, HashSet<string>?> _entries;
+    private readonly HashSet<string> _memberNames;
+
+    // Sink lookups repeat for every call site of the same API, so cache the answer per symbol.
+    // An empty string means "not a sink" because ConcurrentDictionary values can't distinguish null from missing.
+    private readonly ConcurrentDictionary<ISymbol, string> _cache = new(SymbolEqualityComparer.Default);
+
+    private HardcodedTextSinkCatalog(Dictionary<string, HashSet<string>?> entries)
+    {
+        _entries = entries;
+        _memberNames = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var key in entries.Keys)
+        {
+            _memberNames.Add(key.Substring(key.IndexOf('|') + 1));
+        }
+    }
+
+    public bool IsEmpty => _entries.Count == 0;
+
+    /// <summary>
+    /// The parsed entries, used by tests to check that every listed member still exists.
+    /// </summary>
+    internal IEnumerable<(string TypeName, string MemberName, IReadOnlyCollection<string>? Parameters)> Entries
+    {
+        get
+        {
+            foreach (var entry in _entries)
+            {
+                var separator = entry.Key.IndexOf('|');
+                yield return (entry.Key.Substring(0, separator), entry.Key.Substring(separator + 1), entry.Value);
+            }
+        }
+    }
+
+    public static HardcodedTextSinkCatalog Load(IEnumerable<AdditionalText> additionalFiles, System.Threading.CancellationToken cancellationToken)
+    {
+        var entries = new Dictionary<string, HashSet<string>?>(StringComparer.Ordinal);
+        foreach (var file in additionalFiles)
+        {
+            if (!string.Equals(Path.GetFileName(file.Path), FileName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var text = file.GetText(cancellationToken);
+            if (text is not null)
+            {
+                Parse(text, entries);
+            }
+        }
+
+        return new HardcodedTextSinkCatalog(entries);
+    }
+
+    public static HardcodedTextSinkCatalog Parse(string text)
+    {
+        var entries = new Dictionary<string, HashSet<string>?>(StringComparer.Ordinal);
+        Parse(SourceText.From(text), entries);
+        return new HardcodedTextSinkCatalog(entries);
+    }
+
+    // Each non-comment line names one sink. Examples:
+    //   Aspire.Hosting.ApplicationModel.CommandResults.Failure(errorMessage)        method parameter, any overload
+    //   Aspire.Hosting.IInteractionService.PromptConfirmationAsync(title, message)  several parameters
+    //   Aspire.Hosting.ApplicationModel.ResourceCommandAnnotation..ctor(displayName) constructor parameter
+    //   Aspire.Hosting.ApplicationModel.CommandOptions.Description                  property assignment
+    // '#' starts a comment. Malformed lines are ignored rather than failing the build.
+    private static void Parse(SourceText text, Dictionary<string, HashSet<string>?> entries)
+    {
+        foreach (var textLine in text.Lines)
+        {
+            var line = textLine.ToString();
+            var commentIndex = line.IndexOf('#');
+            if (commentIndex >= 0)
+            {
+                line = line.Substring(0, commentIndex);
+            }
+
+            line = line.Trim();
+            if (line.Length == 0)
+            {
+                continue;
+            }
+
+            HashSet<string>? parameters = null;
+            var memberPath = line;
+            var openParen = line.IndexOf('(');
+            if (openParen >= 0)
+            {
+                var closeParen = line.LastIndexOf(')');
+                if (closeParen < openParen)
+                {
+                    continue;
+                }
+
+                memberPath = line.Substring(0, openParen).Trim();
+                parameters = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var parameter in line.Substring(openParen + 1, closeParen - openParen - 1).Split(','))
+                {
+                    var name = parameter.Trim();
+                    if (name.Length > 0)
+                    {
+                        parameters.Add(name);
+                    }
+                }
+
+                if (parameters.Count == 0)
+                {
+                    continue;
+                }
+            }
+
+            string typeName;
+            string memberName;
+            if (memberPath.EndsWith("..ctor", StringComparison.Ordinal))
+            {
+                typeName = memberPath.Substring(0, memberPath.Length - "..ctor".Length);
+                memberName = ".ctor";
+            }
+            else
+            {
+                var lastDot = memberPath.LastIndexOf('.');
+                if (lastDot <= 0 || lastDot == memberPath.Length - 1)
+                {
+                    continue;
+                }
+
+                typeName = memberPath.Substring(0, lastDot);
+                memberName = memberPath.Substring(lastDot + 1);
+            }
+
+            var key = typeName + "|" + memberName;
+            if (parameters is null)
+            {
+                entries[key] = null;
+            }
+            else if (entries.TryGetValue(key, out var existing) && existing is not null)
+            {
+                existing.UnionWith(parameters);
+            }
+            else
+            {
+                entries[key] = parameters;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Returns a display name such as <c>CommandResults.Failure(errorMessage)</c> when the parameter is a configured sink.
+    /// </summary>
+    public string? GetSinkName(IParameterSymbol parameter)
+    {
+        if (parameter.ContainingSymbol is not IMethodSymbol method || !_memberNames.Contains(method.Name))
+        {
+            return null;
+        }
+
+        var result = _cache.GetOrAdd(parameter.OriginalDefinition, _ => FindParameterSink(method, parameter.Ordinal) ?? string.Empty);
+        return result.Length == 0 ? null : result;
+    }
+
+    /// <summary>
+    /// Returns a display name such as <c>CommandOptions.Description</c> when the property is a configured sink.
+    /// </summary>
+    public string? GetSinkName(IPropertySymbol property)
+    {
+        if (!_memberNames.Contains(property.Name))
+        {
+            return null;
+        }
+
+        var result = _cache.GetOrAdd(property.OriginalDefinition, _ => FindPropertySink(property) ?? string.Empty);
+        return result.Length == 0 ? null : result;
+    }
+
+    private string? FindParameterSink(IMethodSymbol method, int ordinal)
+    {
+        // Implementations and overrides inherit the user-facing contract of the configured member even when they
+        // rename the parameter, so match the configured member's parameter at the same position.
+        foreach (var candidate in GetCandidates(method))
+        {
+            if (!_entries.TryGetValue(GetKey(candidate), out var parameters) || parameters is null || ordinal >= candidate.Parameters.Length)
+            {
+                continue;
+            }
+
+            var parameterName = candidate.Parameters[ordinal].Name;
+            if (parameters.Contains(parameterName))
+            {
+                var memberName = candidate.MethodKind == MethodKind.Constructor ? candidate.ContainingType.Name : candidate.ContainingType.Name + "." + candidate.Name;
+                return memberName + "(" + parameterName + ")";
+            }
+        }
+
+        return null;
+    }
+
+    private string? FindPropertySink(IPropertySymbol property)
+    {
+        foreach (var candidate in GetCandidates(property))
+        {
+            if (_entries.TryGetValue(GetKey(candidate), out var parameters) && parameters is null)
+            {
+                return candidate.ContainingType.Name + "." + candidate.Name;
+            }
+        }
+
+        return null;
+    }
+
+    private static IEnumerable<IMethodSymbol> GetCandidates(IMethodSymbol method)
+    {
+        // Extension methods called with instance syntax arrive in reduced form; the catalog names the declaration.
+        method = (method.ReducedFrom ?? method).OriginalDefinition;
+
+        for (var current = method; current is not null; current = current.OverriddenMethod?.OriginalDefinition)
+        {
+            yield return current;
+        }
+
+        foreach (var implemented in GetImplementedInterfaceMembers(method))
+        {
+            yield return implemented;
+        }
+    }
+
+    private static IEnumerable<IPropertySymbol> GetCandidates(IPropertySymbol property)
+    {
+        property = property.OriginalDefinition;
+
+        for (var current = property; current is not null; current = current.OverriddenProperty?.OriginalDefinition)
+        {
+            yield return current;
+        }
+
+        foreach (var implemented in GetImplementedInterfaceMembers(property))
+        {
+            yield return implemented;
+        }
+    }
+
+    private static IEnumerable<T> GetImplementedInterfaceMembers<T>(T member) where T : class, ISymbol
+    {
+        var containingType = member.ContainingType;
+        if (containingType is null || containingType.TypeKind == TypeKind.Interface)
+        {
+            yield break;
+        }
+
+        foreach (var @interface in containingType.AllInterfaces)
+        {
+            foreach (var interfaceMember in @interface.GetMembers(member.Name))
+            {
+                if (interfaceMember is T typedMember &&
+                    SymbolEqualityComparer.Default.Equals(containingType.FindImplementationForInterfaceMember(interfaceMember)?.OriginalDefinition, member))
+                {
+                    yield return (T)typedMember.OriginalDefinition;
+                }
+            }
+        }
+
+        // Explicit interface implementations aren't matched here: they can only be called through the
+        // interface, so the call site already binds to the configured interface member.
+    }
+
+    private static string GetKey(ISymbol member) => member.ContainingType.ToDisplayString(s_typeNameFormat) + "|" + member.Name;
+}
