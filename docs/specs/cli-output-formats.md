@@ -315,23 +315,6 @@ is available, the cell shows only the state. This presentation applies only to
 the table without `--follow`; JSON and NDJSON retain the separate `state` and
 numeric `exitCode` fields.
 
-When a resource is waiting on a slice dependency, the snapshot table adds a **Blocked by**
-column with the reason and the edge-labelled dependency path. JSON includes `blockedBy`
-with `resource`, `reason`, and `path`. When multiple blockers apply, `blockers` contains
-all of them, including the first one. For example:
-
-```json
-{
-  "resource": "inventory",
-  "reason": "not-in-slice",
-  "path": "web --wait--> api --wait--> inventory"
-}
-```
-
-These fields are absent once the wait clears and when the AppHost does not report slice
-blockers. The existing `waitingFor` field is unchanged. The MCP `list_resources` tool
-includes the same details as `blocked_by` and `blockers`.
-
 Without `--follow`, when the dashboard reports no telemetry from a `Running` resource
 whose AppHost configured OTLP export for it, the table is followed by a note naming those
 resources and explaining that the `OTEL_*` settings only take effect when the app registers
@@ -400,6 +383,7 @@ Progress and informational messages go to stderr, so redirection captures only M
 | `resourceTypeDisplayName` | Human-readable type label, such as `Redis` or `PostgreSQL Server`. Falls back to `resourceType` when no label is supplied. Not a stable discriminator for behavior. |
 | `uid` | Resource unique ID, when available. |
 | `state` | Current resource state. |
+| `waitingFor` | Resources this resource is currently waiting for, when applicable. |
 | `stateStyle` | UI style hint for the state. |
 | `creationTimestamp` | Resource creation time, when available. |
 | `startTimestamp` | Resource start time, when available. |
@@ -430,99 +414,6 @@ authoritative MSBuild `TargetPath` produced with the coordinated build inputs, a
 `project.useAppHost` is `true` or `false` according to the corresponding MSBuild property.
 Debugger clients must verify that the reported process matches this authoritative project output
 before attaching.
-
-#### Slice snapshot
-
-`aspire describe --slices` inspects the finalized slice plan from a
-running AppHost. The default output is a table. Use `--format json` for the
-machine-readable snapshot:
-
-```json
-{
-  "selectedSlices": [
-    "catalog"
-  ],
-  "slices": [
-    "catalog",
-    "empty",
-    "shared"
-  ],
-  "sliceMetadata": [
-    {
-      "name": "catalog",
-      "id": "slice:catalog",
-      "displayName": "Catalog",
-      "description": "Catalog API and its database"
-    },
-    {
-      "name": "empty",
-      "id": "slice:empty"
-    },
-    {
-      "name": "shared",
-      "id": "slice:shared"
-    }
-  ],
-  "resources": [
-    {
-      "name": "api",
-      "slices": [
-        "catalog",
-        "shared"
-      ],
-      "inheritedFrom": "frontend",
-      "explicitStart": false,
-      "exclusionReason": "None"
-    },
-    {
-      "name": "worker",
-      "slices": [
-        "shared"
-      ],
-      "explicitStart": true,
-      "exclusionReason": "NotInSelectedSlice"
-    }
-  ]
-}
-```
-
-`selectedSlices` lists the selected slice names and is empty when no slice is
-selected. The top-level `slices` array contains every known slice, including slices without
-resources. Resource `slices` are the effective memberships after inheritance.
-Slices, resource memberships, and resources are sorted case-insensitively with an
-ordinal tie-breaker.
-
-| Field | Description |
-| ----- | ----------- |
-| `selectedSlices` | Selected slice names in selection order. An empty array when no slice is selected. |
-| `slices` | All known slices, including empty slices. |
-| `sliceMetadata` | One entry per declared slice. Omitted when the AppHost declares no slices. |
-| `resources` | Finalized slice information for each resource. Hidden helpers are listed only with `--include-hidden`. |
-
-Each `sliceMetadata` entry has `name`, a stable `id` (`slice:<name>`), and optional `displayName` and `description`, which are omitted when not set.
-
-Each resource has the following fields:
-
-| Field | Description |
-| ----- | ----------- |
-| `name` | Stable resource name. |
-| `slices` | Effective slice memberships. Empty when the resource has no memberships. |
-| `inheritedFrom` | Resource that supplied inherited memberships. Omitted for direct memberships or no memberships. |
-| `explicitStart` | Whether the resource was configured for explicit startup. |
-| `exclusionReason` | `None`, `NotInSelectedSlice` (excluded from automatic startup by the selected slice), or `ExemptFromSelection` (keeps ordinary startup behavior instead of participating in slice filtering). |
-| `hidden` | `true` for hidden helpers, such as project rebuilders and terminal hosts. Omitted otherwise. Hidden resources are listed only with `--include-hidden`. |
-
-`explicitStart` is independent of `exclusionReason`: a resource can require explicit
-startup and also be outside the selected slice or exempt from slice filtering.
-Exemption and exclusion by the selected slice are mutually exclusive.
-
-This command reads metadata already captured by the running AppHost. It does not
-evaluate another application model, invoke environment or argument callbacks, or
-start resources. An older AppHost without the
-`slices.v1` capability fails as incompatible; JSON stdout remains empty.
-When no AppHost is running, the command keeps the existing successful empty-result
-behavior. A resource name, `--follow`, Mermaid output, and
-`--include-disabled-commands` cannot be combined with `--slices`.
 
 ### `aspire wait`
 

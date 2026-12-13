@@ -4,7 +4,6 @@
 #pragma warning disable ASPIRESLICES001 // Tests the experimental slice APIs.
 
 using Aspire.Dashboard.Model;
-using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Orchestrator;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,48 +16,30 @@ namespace Aspire.Hosting.Tests;
 public class SliceMetadataTests
 {
     [Fact]
-    public async Task MetadataReportsEffectiveMembershipAndBothReasonsWithoutEvaluatingCallbacks()
+    public async Task SelectionPreservesEffectiveMembershipAndDefinitionMetadata()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var frontendSlice = builder.AddSlice("frontend")
             .WithDisplayName("Frontend services")
             .WithDescription("Resources used by the storefront.");
         var backendSlice = builder.AddSlice("backend");
-        builder.AddSlice("empty");
         builder.Configuration["Aspire:Slice"] = "FRONTEND";
         var callbacks = 0;
         builder.AddExecutable("frontend", "unused", ".")
             .WithSlices(frontendSlice)
             .WithEnvironment(_ => callbacks++);
         var server = builder.AddPostgres("server").WithSlices(frontendSlice);
-        server.AddDatabase("database").WithSlices(backendSlice);
-        builder.AddExecutable("explicit", "unused", ".")
-            .WithSlices(backendSlice)
-            .WithExplicitStart();
-        builder.AddExecutable("helper", "unused", ".")
-            .ExcludeFromSlices();
+        var database = server.AddDatabase("database").WithSlices(backendSlice);
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-        var info = app.Services.GetRequiredService<SliceMetadataService>().GetInformation();
 
-        Assert.Equal(["FRONTEND"], info.SelectedSlices);
-        Assert.Equal(["backend", "empty", "frontend"], info.Slices);
-        Assert.Equal(["database", "explicit", "frontend", "helper", "server"], info.Resources.Select(r => r.Name));
-        var database = Assert.Single(info.Resources, r => r.Name == "database");
-        Assert.Equal(["backend", "frontend"], database.Slices);
-        Assert.Equal("server", database.InheritedFrom);
-        Assert.False(database.ExplicitStart);
-        Assert.Equal(SliceExclusionReason.None, database.ExclusionReason);
-        var explicitResource = Assert.Single(info.Resources, r => r.Name == "explicit");
-        Assert.True(explicitResource.ExplicitStart);
-        Assert.Equal(SliceExclusionReason.NotInSelectedSlice, explicitResource.ExclusionReason);
-        var helper = Assert.Single(info.Resources, r => r.Name == "helper");
-        Assert.Equal(SliceExclusionReason.ExemptFromSelection, helper.ExclusionReason);
-        var frontendMetadata = Assert.Single(info.SliceMetadata!, slice => slice.Name == "frontend");
-        Assert.Equal("slice:frontend", frontendMetadata.Id);
-        Assert.Equal("Frontend services", frontendMetadata.DisplayName);
-        Assert.Equal("Resources used by the storefront.", frontendMetadata.Description);
+        var membership = SliceMembership.GetMembership(database.Resource);
+        Assert.True(membership.Slices.SetEquals([frontendSlice, backendSlice]));
+        Assert.Equal("server", membership.InheritedFrom);
+        Assert.Equal("slice:frontend", frontendSlice.Id);
+        Assert.Equal("Frontend services", frontendSlice.DisplayName);
+        Assert.Equal("Resources used by the storefront.", frontendSlice.Description);
         var definition = Assert.Single(builder.Resources.OfType<SliceDefinitionResource>(), definition => definition.Definition == frontendSlice);
         Assert.Same(ManifestPublishingCallbackAnnotation.Ignore, Assert.Single(definition.Annotations.OfType<ManifestPublishingCallbackAnnotation>()));
         Assert.Equal(HiddenBehavior.Always, Assert.Single(definition.Annotations.OfType<HiddenAnnotation>()).Behavior);
@@ -107,33 +88,14 @@ public class SliceMetadataTests
     }
 
     [Fact]
-    public async Task AppHostWithoutGroupsStillReportsSupportedEmptyMetadata()
-    {
-        using var builder = TestDistributedApplicationBuilder.Create();
-        builder.AddExecutable("automatic", "unused", ".");
-        builder.AddExecutable("explicit", "unused", ".").WithExplicitStart();
-        await using var app = builder.Build();
-
-        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-        var info = app.Services.GetRequiredService<SliceMetadataService>().GetInformation();
-
-        Assert.Empty(info.SelectedSlices);
-        Assert.Empty(info.Slices);
-        Assert.Equal(["automatic", "explicit"], info.Resources.Select(r => r.Name));
-        Assert.False(info.Resources[0].ExplicitStart);
-        Assert.True(info.Resources[1].ExplicitStart);
-        Assert.All(info.Resources, resource => Assert.Equal(SliceExclusionReason.None, resource.ExclusionReason));
-    }
-
-    [Fact]
     public async Task StartupSummarySeparatesSelectionReasonsWithoutLoggingValuesOrHiddenResources()
     {
         var sink = new TestSink();
         using var builder = TestDistributedApplicationBuilder.Create();
         var frontendSlice = builder.AddSlice("frontend");
         var backendSlice = builder.AddSlice("backend");
-        builder.Services.AddSingleton<ILogger<SliceMetadataService>>(
-            new TestLogger<SliceMetadataService>(new TestLoggerFactory(sink, enabled: true)));
+        builder.Services.AddSingleton<ILogger<SliceService>>(
+            new TestLogger<SliceService>(new TestLoggerFactory(sink, enabled: true)));
         builder.Configuration["Aspire:Slice"] = "frontend";
         builder.AddExecutable("frontend", "unused", ".")
             .WithSlices(frontendSlice)
@@ -154,8 +116,5 @@ public class SliceMetadataTests
                 "Slice 'frontend': starts automatically: frontend; not in slice: backend, manual; explicit start: manual."
             ],
             sink.Writes.Select(write => write.Message));
-        Assert.Equal(
-            [("backend", false), ("frontend", false), ("hidden", true), ("manual", false), ("snapshot-hidden", true)],
-            app.Services.GetRequiredService<SliceMetadataService>().GetInformation().Resources.Select(resource => (resource.Name, resource.Hidden)));
     }
 }

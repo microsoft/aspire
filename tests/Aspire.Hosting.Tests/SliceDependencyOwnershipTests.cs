@@ -31,50 +31,15 @@ public class SliceDependencyOwnershipTests
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        var blockers = Assert.Single(frontend.Resource.Annotations.OfType<SliceBlockAnnotation>()).Blockers;
-        // WaitForStart(database) also adds a wait on the server. Keep both paths so
-        // the blocker can be reported while either authored wait is still pending.
-        Assert.Collection(blockers,
-            blocker =>
-            {
-                Assert.Same(server.Resource, blocker.Resource);
-                Assert.Same(server.Resource, blocker.FirstHop);
-                Assert.False(blocker.Excluded);
-                Assert.Equal("frontend --wait--> server", blocker.Path);
-            },
-            blocker =>
-            {
-                Assert.Same(server.Resource, blocker.Resource);
-                Assert.Same(database.Resource, blocker.FirstHop);
-                Assert.False(blocker.Excluded);
-                Assert.Equal("frontend --wait--> database --lifetime owner--> server", blocker.Path);
-            });
-    }
-
-    [Fact]
-    public async Task DatabaseReferenceAndServerWaitShareABlocker()
-    {
-        using var builder = TestDistributedApplicationBuilder.Create();
-        var backendSlice = builder.AddSlice("backend");
-        var frontendSlice = builder.AddSlice("frontend");
-        builder.Configuration["Aspire:Slice"] = "frontend";
-        var server = builder.AddPostgres("server").WithSlices(backendSlice);
-        var database = server.AddDatabase("database").WithSlices(frontendSlice);
-        var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices(frontendSlice)
-            .WithReference(database)
-            .WaitFor(server);
-        await using var app = builder.Build();
-
-        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-
-        AssertBlockedBy(frontend.Resource, server.Resource, "frontend --health wait--> server");
+        Assert.True(server.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+        Assert.Equal([server.Resource.Name, database.Resource.Name],
+            frontend.Resource.Annotations.OfType<WaitAnnotation>().Select(wait => wait.Resource.Name));
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task TransitiveCompletionBlockerDoesNotChangeTheConsumersWait(bool referencesSetupDirectly)
+    public async Task SliceSelectionDoesNotChangeAuthoredWaits(bool referencesSetupDirectly)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var backendSlice = builder.AddSlice("backend");
@@ -101,36 +66,5 @@ public class SliceDependencyOwnershipTests
         Assert.Same(setup.Resource, apiWait.Resource);
         Assert.Equal(WaitType.WaitForCompletion, apiWait.WaitType);
         Assert.Equal(42, apiWait.ExitCode);
-        AssertBlockedBy(frontend.Resource, setup.Resource, "frontend --wait--> api --wait-for-completion--> setup");
-    }
-
-    [Fact]
-    public async Task PathIncludesThePassiveDependencyAndItsLifetimeOwner()
-    {
-        using var builder = TestDistributedApplicationBuilder.Create();
-        var backendSlice = builder.AddSlice("backend");
-        var frontendSlice = builder.AddSlice("frontend");
-        builder.Configuration["Aspire:Slice"] = "frontend";
-        var server = builder.AddPostgres("server").WithSlices(backendSlice);
-        var database = server.AddDatabase("database");
-        var redirect = builder.AddPostgres("redirect").WithSlices(frontendSlice)
-            .WithConnectionStringRedirection(database.Resource);
-        var frontend = builder.AddExecutable("frontend", "unused", ".")
-            .WithSlices(frontendSlice)
-            .WaitForStart(redirect);
-        await using var app = builder.Build();
-
-        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-
-        AssertBlockedBy(frontend.Resource, server.Resource, "frontend --wait--> redirect --redirect--> database --lifetime owner--> server");
-        Assert.Same(redirect.Resource, Assert.Single(frontend.Resource.Annotations.OfType<WaitAnnotation>()).Resource);
-    }
-
-    private static void AssertBlockedBy(IResource resource, IResource dependency, string path, bool excluded = true)
-    {
-        var blocker = Assert.Single(Assert.Single(resource.Annotations.OfType<SliceBlockAnnotation>()).Blockers);
-        Assert.Same(dependency, blocker.Resource);
-        Assert.Equal(path, blocker.Path);
-        Assert.Equal(excluded, blocker.Excluded);
     }
 }

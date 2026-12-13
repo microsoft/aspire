@@ -50,7 +50,7 @@ internal sealed class DashboardServiceHost : IHostedService
         ResourceNotificationService resourceNotificationService,
         ResourceLoggerService resourceLoggerService,
         ResourceCommandService resourceCommandService,
-        SliceMetadataService sliceMetadata,
+        SliceService sliceService,
         InteractionService interactionService,
         IInteractionFileUploadStore fileUploadStore,
         TerminalService terminalService)
@@ -108,7 +108,7 @@ internal sealed class DashboardServiceHost : IHostedService
             builder.Services.AddGrpc();
             builder.Services.AddSingleton(applicationModel);
             builder.Services.AddSingleton(resourceCommandService);
-            builder.Services.AddSingleton(sliceMetadata);
+            builder.Services.AddSingleton(sliceService);
             builder.Services.AddSingleton<DashboardServiceData>();
             builder.Services.AddSingleton(resourceNotificationService);
             builder.Services.AddSingleton(resourceLoggerService);

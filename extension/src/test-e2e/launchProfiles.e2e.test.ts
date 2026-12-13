@@ -218,17 +218,15 @@ builder.Build().Run();`);
         await openAspireView();
         await waitForWorkspaceAppHost();
         await waitForRepositoryIdle();
-        // Every spelling below names a slice the CLI did not select. Each one must be replaced
-        // with the CLI selection, or 'other' would start instead of catalog and basket.
         fs.mkdirSync(launchSettingsDirectory, { recursive: true });
         writeFileWithRetry(launchSettingsPath, JSON.stringify({
             profiles: {
                 slices: {
                     commandName: 'Project',
+                    commandLineArgs: '--Aspire:Slice=other',
                     environmentVariables: {
                         Aspire__Slice: 'other',
-                        Aspire__CliSlice: 'other',
-                        'aspire:clislice': 'other',
+                        ASPIRE_SLICE_SELECTION: 'other',
                     },
                 },
             },
@@ -260,7 +258,7 @@ builder.Build().Run();`);
                 launchProfile: 'slices',
                 args: ['--slice', 'catalog', '--slice', 'basket'],
                 dashboardBrowser: 'none',
-                debuggers: { apphost: { env: { 'Aspire:CliSlice': 'other' } } },
+                debuggers: { apphost: { env: { ASPIRE_SLICE_SELECTION: 'other' } } },
             }],
         }, undefined, 2));
 
