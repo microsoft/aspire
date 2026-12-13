@@ -57,6 +57,7 @@ for (var i = 0; i < appHostCultures.Length; i++)
     var appHostCulture = appHostCultures[i];
     var dashboardLanguages = i == 0 ? languages : ["en"];
     JsonNode? started = null;
+    var captured = false;
     try
     {
         started = await StartAppHostAsync(appHostCulture);
@@ -69,18 +70,20 @@ for (var i = 0; i < appHostCultures.Length; i++)
                 captures.Add(await CaptureAsync(dashboardUrl, appHostCulture, language, width));
             }
         }
+
+        captured = true;
     }
     finally
     {
-        // Stop only the instance this run started, not other runs of the same AppHost. Don't let a
-        // failed stop hide the original error.
+        // Stop only the instance this run started, not other runs of the same AppHost. A failed stop
+        // fails the run, unless a capture already failed: then log it so it doesn't hide that error.
         if (started?["appHostPid"]?.GetValue<int>() is int appHostPid)
         {
             try
             {
                 await RunCliAsync(appHostCulture, "stop", "--apphost", appHost, "--pid", appHostPid.ToString(CultureInfo.InvariantCulture), "--non-interactive");
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!captured)
             {
                 Console.Error.WriteLine($"Failed to stop the AppHost: {ex.Message}");
             }
