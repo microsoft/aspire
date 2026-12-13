@@ -232,7 +232,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to --slices cannot be combined with a resource name, --follow, Mermaid output, --include-hidden, or --include-disabled-commands..
+        ///   Looks up a localized string similar to --slices cannot be combined with a resource name, --follow, Mermaid output, or --include-disabled-commands..
         /// </summary>
         internal static string SlicesOptionsNotSupported {
             get {
