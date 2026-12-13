@@ -50,7 +50,9 @@ hex1b() { (cd "$repo_root" && dotnet hex1b "$@"); }
 
 mkdir -p "$output"
 output="$(cd "$output" && pwd)"
-scratch="$(mktemp -d)"
+# Use /tmp rather than $TMPDIR: the CLI prints log paths under HOME, and $TMPDIR can be under the
+# user's own profile.
+scratch="$(mktemp -d /tmp/aspire-localization-captures.XXXXXX)"
 terminal=""
 
 cleanup() {
@@ -99,22 +101,9 @@ wait_for_prompt() {
   hex1b assert "$terminal" --text-present "[$((step + 1))] \$ " --timeout "${1:-120}" > /dev/null
 }
 
-# Interactive prompts are localized, so wait for the screen to stop changing instead of for their text.
-wait_for_idle() {
-  local previous="" current="" stable=0
-  for _ in $(seq 1 120); do
-    sleep 1
-    current="$(screen_text)"
-    if [[ "$current" == "$previous" ]]; then
-      stable=$((stable + 1))
-      [[ $stable -ge 3 ]] && return 0
-    else
-      stable=0
-      previous="$current"
-    fi
-  done
-  echo "Timed out waiting for the terminal to settle." >&2
-  return 1
+# Waits for text that's the same in every locale, such as "[y/N]" or a choice's display name.
+wait_for_text() {
+  hex1b assert "$terminal" --text-present "$1" --timeout 120 > /dev/null
 }
 
 run() {
@@ -172,11 +161,11 @@ EOF
 
   # With no AppHost in the directory, `aspire update` offers to update the CLI itself. As the first
   # command, it also shows the first-run banner and telemetry notice. Decline the update.
+  # The confirmation reads a single key, so no Enter follows the "n". "[y/N]" isn't localized.
   run "aspire update"
-  wait_for_idle
+  wait_for_text "[y/N]"
   capture "$locale-01-update-no-apphost-prompt"
   hex1b keys "$terminal" --text "n" > /dev/null
-  hex1b keys "$terminal" --key Enter > /dev/null
   wait_for_prompt
   capture "$locale-02-update-declined"
 
@@ -188,15 +177,21 @@ EOF
   wait_for_prompt
   capture "$locale-04-update-help"
 
-  # Commands print the update notice when they finish, using the result of a background update check.
-  # `aspire init` waits at its first prompt long enough for that check to finish; cancelling it then
-  # shows the notice.
+  # Commands print the update notice when they finish, using the result of a background update check
+  # that isn't awaited. `aspire init` waits at its language prompt long enough for that check to finish;
+  # cancelling it then shows the notice. The choice names aren't localized.
   run "clear; aspire init"
-  wait_for_idle
-  sleep 5
+  wait_for_text "C# (.NET)"
+  sleep 10
   hex1b keys "$terminal" --key C --ctrl > /dev/null
   wait_for_prompt
   capture "$locale-05-update-notice"
+  # English is the control: if its notice is missing, the update check didn't finish in time and the
+  # other locales' captures can't be trusted either.
+  if [[ "$locale" == en-* ]] && ! grep -q "99.0.0" "$output/$locale-05-update-notice.txt"; then
+    echo "The $locale update notice is missing. The background update check may not have finished." >&2
+    exit 1
+  fi
 
   hex1b capture recording stop "$terminal" > /dev/null 2>&1 || true
   hex1b terminal stop "$terminal" > /dev/null

@@ -21,6 +21,7 @@
 #:property PublishAot=false
 
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Playwright;
@@ -55,9 +56,12 @@ for (var i = 0; i < appHostCultures.Length; i++)
 {
     var appHostCulture = appHostCultures[i];
     var dashboardLanguages = i == 0 ? languages : ["en"];
+    JsonNode? started = null;
     try
     {
-        var dashboardUrl = await StartAppHostAsync(appHostCulture);
+        started = await StartAppHostAsync(appHostCulture);
+        var dashboardUrl = started["dashboardUrl"]?.GetValue<string>()
+            ?? throw new InvalidOperationException($"The AppHost started without a dashboard URL:\n{started.ToJsonString()}");
         foreach (var language in dashboardLanguages)
         {
             foreach (var width in widths)
@@ -68,14 +72,18 @@ for (var i = 0; i < appHostCultures.Length; i++)
     }
     finally
     {
-        // Don't let a failed stop (for example, when start failed) hide the original error.
-        try
+        // Stop only the instance this run started, not other runs of the same AppHost. Don't let a
+        // failed stop hide the original error.
+        if (started?["appHostPid"]?.GetValue<int>() is int appHostPid)
         {
-            await RunCliAsync(appHostCulture, "stop", "--apphost", appHost, "--non-interactive");
-        }
-        catch (Exception ex)
-        {
-            Console.Error.WriteLine($"Failed to stop the AppHost: {ex.Message}");
+            try
+            {
+                await RunCliAsync(appHostCulture, "stop", "--apphost", appHost, "--pid", appHostPid.ToString(CultureInfo.InvariantCulture), "--non-interactive");
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"Failed to stop the AppHost: {ex.Message}");
+            }
         }
     }
 }
@@ -175,7 +183,7 @@ async Task<JsonObject> CaptureAsync(string dashboardUrl, string appHostCulture, 
     };
 }
 
-async Task<string> StartAppHostAsync(string appHostCulture)
+async Task<JsonNode> StartAppHostAsync(string appHostCulture)
 {
     Console.WriteLine($"Starting the AppHost with culture {appHostCulture}");
     var json = await RunCliAsync(appHostCulture, "start", "--apphost", appHost, "--isolated", "--non-interactive", "--format", "Json", "--nologo");
@@ -183,9 +191,8 @@ async Task<string> StartAppHostAsync(string appHostCulture)
     // The source CLI wrapper can print build output before the JSON, which looks like:
     //   { "appHostPath": "...", "appHostPid": 34393, "dashboardUrl": "https://localhost:60272", ... }
     var start = json.IndexOf('{');
-    var result = start >= 0 ? JsonNode.Parse(json[start..]) : null;
-    return result?["dashboardUrl"]?.GetValue<string>()
-        ?? throw new InvalidOperationException($"The AppHost started without a dashboard URL:\n{json}");
+    return (start >= 0 ? JsonNode.Parse(json[start..]) : null)
+        ?? throw new InvalidOperationException($"The AppHost start output had no JSON:\n{json}");
 }
 
 async Task<string> RunCliAsync(string appHostCulture, params string[] arguments)
@@ -210,6 +217,7 @@ async Task<string> RunCliAsync(string appHostCulture, params string[] arguments)
     // Local capture only: the dashboard listens on loopback with a random port.
     startInfo.Environment["ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS"] = "true";
     startInfo.Environment["ASPIRE_CLI_TELEMETRY_OPTOUT"] = "true";
+    startInfo.Environment["ASPIRE_DASHBOARD_TELEMETRY_OPTOUT"] = "true";
     // Keep the CLI's own update notice out of the AppHost start output.
     startInfo.Environment["features__updateNotificationsEnabled"] = "false";
 

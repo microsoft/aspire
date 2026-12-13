@@ -2,7 +2,7 @@
 
 This playground captures translated dashboard and CLI screens so we can see what users see and where each string comes from. Rerun it after a localization fix to compare against these baselines.
 
-The scripts run on macOS and Linux. Setup needs the usual restore, the Hex1b tool restore, and a one-time browser download. The captures themselves don't need the network: the dashboard captures run a small AppHost on loopback, the CLI captures use a local NuGet feed with a fake `Aspire.Cli` 99.0.0 package, and both opt out of CLI telemetry.
+The scripts run on macOS and Linux. They use the network only for setup: the repository restore, the Hex1b tool restore, the one-time browser download, and building the AppHost the same way any playground run does. The dashboard captures run a small AppHost on loopback with CLI and dashboard telemetry turned off. The CLI captures use a local NuGet feed with a fake `Aspire.Cli` 99.0.0 package and run with outbound HTTP blocked.
 
 Outputs go to `artifacts/localization-captures/`, which isn't committed.
 
@@ -29,7 +29,7 @@ By default it captures:
   --cli "$(ls -d artifacts/bin/Aspire.Cli/Debug/*/aspire | head -n 1)"
 ```
 
-Without `--cli`, the script uses `run-aspire.sh`, which rebuilds the CLI on every start and stop. Use `--languages`, `--widths`, `--apphost-cultures`, and `--output` to change what's captured.
+Without `--cli`, the script uses `run-aspire.sh`, which rebuilds the CLI on every start and stop. The script stops only the AppHost instance it started, but starting this AppHost stops any other instance running from the same path, so don't run it while another capture or a manual run of this playground is going. Use `--languages`, `--widths`, `--apphost-cultures`, and `--output` to change what's captured.
 
 The dashboard language is set explicitly with the `.AspNetCore.Culture` cookie, the same cookie the Settings dialog writes, so the machine's browser language doesn't matter. The AppHost culture is set with `LANG` and `LC_ALL`. `ASPIRE_LOCALE_OVERRIDE` doesn't work for this case: Hosting applies it in `StartAsync`, after the built-in commands and their labels have been created.
 
@@ -77,13 +77,14 @@ This is what `main` showed when the captures were added.
 
 | What users see | Source |
 |---|---|
-| Description:, Usage:, Options:, Commands: | System.CommandLine's own resources. `Description:` stays English in Polish. |
+| Root help headings and command groups (`Usage:`, `Options:`, `Monitoring:`, ...) | `src/Aspire.Cli/Resources/HelpGroupStrings.resx`: `Usage`, `Options`, `Monitoring`, `Deployment`, `ToolsAndConfiguration`, and so on |
+| `update --help` headings (`Description:`, `Usage:`, `Options:`) | System.CommandLine's own resources. `Description:` stays English in Polish. |
 | Banner version line | `src/Aspire.Cli/Resources/RootCommandStrings.resx`: `BannerVersionFormat` |
 | Telemetry notice | `src/Aspire.Cli/Resources/RootCommandStrings.resx`: `FirstTimeUseTelemetryNotice` |
 | `update` description and options | `src/Aspire.Cli/Resources/UpdateCommandStrings.resx`: `Description`, `SelfOptionDescription`, `ChannelOptionDescription`, and so on. `ChannelOptionDescription` translates the channel names (`estable, diario`, `stabilny, dzienny`) even though `--channel` only accepts `stable` and `daily`. |
 | Global options (`--log-level`, `--non-interactive`, `--nologo`, ...) | `src/Aspire.Cli/Resources/RootCommandStrings.resx`: `DebugLevelArgumentDescription`, `NonInteractiveArgumentDescription`, and so on. `DebugLevelArgumentDescription` translates the level names while the accepted values stay English. These follow the OS culture even when `ASPIRE_LOCALE_OVERRIDE` is set. |
 | No Aspire AppHost project found. Would you like to update the Aspire CLI instead? | `src/Aspire.Cli/Resources/UpdateCommandStrings.resx`: `NoAppHostFoundUpdateCliPrompt` |
-| [y/N] | Spectre.Console `ConfirmationPrompt` defaults. Not localized. |
+| [y/N] | Literal `y`/`N` keys in `ConsoleInteractionService.PromptConfirmAsync` (`src/Aspire.Cli/Interaction/ConsoleInteractionService.cs`). Not localized. |
 | The --apphost option was not specified and no AppHost project files were detected. | `src/Aspire.Cli/Resources/InteractionServiceStrings.resx`: `ProjectOptionNotSpecifiedNoAppHostsFound` |
 | See logs at ... | `src/Aspire.Cli/Resources/InteractionServiceStrings.resx`: `SeeLogsAt` |
 | Select AppHost Language block | Hard-coded Markdown in `src/Aspire.Cli/Projects/LanguageService.cs` |
