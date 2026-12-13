@@ -2033,6 +2033,9 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     [InlineData("direct", "/aspire:clislice \"\"", false, false)]
     [InlineData("direct", "--Aspire:CliSlice=basket", true, true)]
     [InlineData("direct", "--Aspire:Slice=basket", false, true)]
+    [InlineData("sdk", "$(SliceArgs)", false, false)]
+    [InlineData("direct", "--environment $(Configuration)", false, false)]
+    [InlineData("sdk", "$(SliceArgs)", true, true)]
     public async Task RunAsync_ArgumentsCannotReplaceExplicitSlice(
         string launchPath, string profileArguments, bool hasApplicationArguments, bool expectedSuccess)
     {

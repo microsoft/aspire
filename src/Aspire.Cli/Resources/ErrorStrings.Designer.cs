@@ -88,6 +88,15 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The launch profile&apos;s commandLineArgs use MSBuild properties, so they can&apos;t be checked against --slice. Pass AppHost arguments after &apos;--&apos; instead..
+        /// </summary>
+        internal static string AppHostProfileArgumentsUseMSBuildProperties {
+            get {
+                return ResourceManager.GetString("AppHostProfileArgumentsUseMSBuildProperties", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Could not verify that the AppHost launch target supports {0}. Use a Project launch profile with the default .NET run command, update Aspire.Hosting to a version that supports slices, and rebuild..
         /// </summary>
         internal static string AppHostSliceLaunchNotVerified {
