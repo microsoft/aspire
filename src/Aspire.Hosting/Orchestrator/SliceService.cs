@@ -30,10 +30,32 @@ internal sealed class SliceService(
     private SliceSelection? _selection;
 
     internal bool HasSelection => _selection is { Names.Count: > 0 };
+    private readonly TaskCompletionSource _selectionApplied = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>
+    /// Completes once the run's slice selection has been applied to the model.
+    /// </summary>
+    /// <remarks>
+    /// Work that <see cref="BeforeStartEvent"/> schedules runs before the selection is final. It awaits this
+    /// before deciding whether a resource left outside the selection should still act on startup.
+    /// </remarks>
+    internal Task SelectionApplied => _selectionApplied.Task;
 
     internal SliceInformation? DashboardSliceInformation { get; private set; }
 
     public void Configure(DistributedApplicationModel model)
+    {
+        try
+        {
+            ConfigureCore(model);
+        }
+        finally
+        {
+            _selectionApplied.TrySetResult();
+        }
+    }
+
+    private void ConfigureCore(DistributedApplicationModel model)
     {
         if (executionContext.IsPublishMode)
         {
