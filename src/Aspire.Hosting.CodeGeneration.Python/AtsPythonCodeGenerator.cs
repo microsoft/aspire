@@ -6,7 +6,6 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Aspire.Shared.CodeGeneration;
 using Aspire.Shared.Json;
 using Aspire.TypeSystem;
 
@@ -1427,7 +1426,11 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
             sb.Append(CultureInfo.InvariantCulture, $", **kwargs: typing.Unpack[\"{returnType}Kwargs\"]");
         }
         sb.AppendLine(CultureInfo.InvariantCulture, $") -> {returnType}:{(isResourceBuilder ? "  # type: ignore" : string.Empty)}");
-        AppendCapabilityDocstring(sb, "        ", capability);
+        // Generate docstring
+        if (!string.IsNullOrEmpty(capability.Description))
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"        \"\"\"{capability.Description}\"\"\"");
+        }
 
         // Build args dict
         sb.AppendLine(CultureInfo.InvariantCulture, $"        rpc_args: dict[str, typing.Any] = {{'{targetParamName}': self._handle}}");
@@ -1758,7 +1761,11 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
             sb.AppendLine(CultureInfo.InvariantCulture, $") -> {returnType}:{(returnsChildBuilder ? "  # type: ignore" : string.Empty)}");
         }
 
-        AppendCapabilityDocstring(sb, "        ", capability);
+        // Generate docstring
+        if (!string.IsNullOrEmpty(capability.Description))
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"        \"\"\"{capability.Description}\"\"\"");
+        }
 
         if (isInterface)
         {
@@ -1874,8 +1881,16 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
             ? MapTypeRefToPython(capability.ReturnType)
             : "None";
 
-        sb.AppendLine(CultureInfo.InvariantCulture, $"def {methodName}({paramsString}) -> {returnType}:");
-        AppendCapabilityDocstring(sb, "    ", capability);
+        // Generate JSDoc equivalent
+        if (!string.IsNullOrEmpty(capability.Description))
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"def {methodName}({paramsString}) -> {returnType}:");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"    \"\"\"{capability.Description}\"\"\"");
+        }
+        else
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"def {methodName}({paramsString}) -> {returnType}:");
+        }
 
         // Build args dict
         sb.AppendLine(CultureInfo.InvariantCulture, $"    rpc_args: dict[str, typing.Any] = {{}}");
@@ -2884,31 +2899,4 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
 
         return result;
     }
-
-    // Mirrors the experimental notice in the TypeScript (@experimental) and Go (# Experimental)
-    // SDKs, so every language flags APIs marked [Experimental] in .NET.
-    private static void AppendCapabilityDocstring(StringBuilder sb, string indent, AtsCapabilityInfo capability)
-    {
-        var isExperimental = AtsTypeSystemCompatibility.IsExperimental(capability);
-        if (!isExperimental)
-        {
-            if (!string.IsNullOrEmpty(capability.Description))
-            {
-                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}\"\"\"{capability.Description}\"\"\"");
-            }
-            return;
-        }
-
-        sb.Append(CultureInfo.InvariantCulture, $"{indent}\"\"\"");
-        if (!string.IsNullOrEmpty(capability.Description))
-        {
-            sb.AppendLine(capability.Description);
-            sb.AppendLine();
-            sb.Append(indent);
-        }
-        sb.AppendLine(ExperimentalNotice);
-        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}\"\"\"");
-    }
-
-    private const string ExperimentalNotice = "Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.";
 }
