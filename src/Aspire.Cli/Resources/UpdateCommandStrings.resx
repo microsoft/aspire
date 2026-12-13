@@ -71,6 +71,14 @@
   <data name="FailedFetchItemsAndPropertiesFormat" xml:space="preserve">
     <value>Failed to fetch items and properties for project: {0}</value>
   </data>
+  <data name="AppHostSdkNotFoundFormat" xml:space="preserve">
+    <value>No eligible version of Aspire.AppHost.Sdk was found in channel '{0}'. Check the selected channel and the NuGet sources and package source mappings for this AppHost.</value>
+    <comment>{0} is the selected package channel name. Do not translate the package ID "Aspire.AppHost.Sdk".</comment>
+  </data>
+  <data name="AppHostSdkSearchIncompleteFormat" xml:space="preserve">
+    <value>The search for Aspire.AppHost.Sdk in channel '{0}' was incomplete. Check the AppHost's NuGet sources and credentials, then retry 'aspire update'.</value>
+    <comment>{0} is the selected package channel name. Do not translate "Aspire.AppHost.Sdk" or "aspire update".</comment>
+  </data>
   <data name="NoPackageFoundFormat" xml:space="preserve">
     <value>No package found with ID '{0}' in channel '{1}'.</value>
   </data>

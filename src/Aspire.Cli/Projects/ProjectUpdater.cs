@@ -558,7 +558,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
     private async Task<UpdateContext> GetUpdateStepsAsync(
         FileInfo projectFile,
         PackageChannel channel,
-        NuGetPackageOperationConfiguration? packageConfiguration,
+        NuGetPackageOperationConfiguration packageConfiguration,
         IReadOnlyDictionary<string, string>? updateEnvironmentVariables,
         CancellationToken cancellationToken)
     {
@@ -753,24 +753,31 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
 
     private async Task<NuGetPackageCli?> GetLatestVersionOfPackageAsync(UpdateContext context, string packageId, bool throwIfNotFound = true, CancellationToken cancellationToken = default)
     {
-        var cacheKey = $"LatestPackage-{packageId}-{context.AppHostProjectFile.DirectoryName}-{context.Channel.Name}-{context.PackageConfiguration?.CacheIdentity}";
-        var latestPackage = await cache.GetOrCreateAsync(cacheKey, async entry =>
+        var cacheKey = $"LatestPackage-{packageId}-{context.AppHostProjectFile.DirectoryName}-{context.Channel.Name}-{context.PackageConfiguration.CacheIdentity}";
+        var (latestPackage, searchIncomplete) = await cache.GetOrCreateAsync(cacheKey, async entry =>
         {
-            var packages = context.PackageConfiguration is { } configuration
-                ? await context.Channel.GetPackagesAsync(packageId, configuration, cancellationToken)
-                : await context.Channel.GetPackagesAsync(packageId, context.AppHostProjectFile.Directory!, cancellationToken);
+            var result = await context.Channel.SearchPackagesAsync(packageId, context.PackageConfiguration, cancellationToken);
             // Filter out packages with invalid semantic versions and find the latest valid one
-            var latestPackage = packages
+            var latest = result.Packages
                 .Where(p => SemVersion.TryParse(p.Version, SemVersionStyles.Strict, out _))
                 .OrderByDescending(p => SemVersion.Parse(p.Version, SemVersionStyles.Strict), SemVersion.PrecedenceComparer)
                 .FirstOrDefault();
-            return latestPackage;
+            // UpdateCommand records the exception in telemetry. Keep source names and URLs out of the diagnostic.
+            return (latest, result.LimitReached || result.FailedSources.Count > 0);
         });
 
         if (latestPackage is null)
         {
             if (throwIfNotFound)
             {
+                if (packageId == AspireAppHostSdkName)
+                {
+                    var format = searchIncomplete
+                        ? UpdateCommandStrings.AppHostSdkSearchIncompleteFormat
+                        : UpdateCommandStrings.AppHostSdkNotFoundFormat;
+                    throw new ProjectUpdaterException(string.Format(CultureInfo.CurrentCulture, format, context.Channel.Name));
+                }
+
                 throw new ProjectUpdaterException(string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.NoPackageFoundFormat, packageId, context.Channel.Name));
             }
 
@@ -839,7 +846,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
             return;
         }
 
-        var latestSdkPackage = await GetLatestVersionOfPackageAsync(context, "Aspire.AppHost.Sdk", cancellationToken: cancellationToken);
+        var latestSdkPackage = await GetLatestVersionOfPackageAsync(context, AspireAppHostSdkName, cancellationToken: cancellationToken);
         context.TargetSdkVersion = latestSdkPackage?.Version;
 
         // Treat unparseable versions (including range expressions) like wildcards - always update them
@@ -2171,7 +2178,7 @@ internal sealed class UpdateContext(FileInfo appHostProjectFile, PackageChannel 
 {
     public FileInfo AppHostProjectFile { get; } = appHostProjectFile;
     public PackageChannel Channel { get; } = channel;
-    public NuGetPackageOperationConfiguration? PackageConfiguration { get; init; }
+    public required NuGetPackageOperationConfiguration PackageConfiguration { get; init; }
     public IReadOnlyDictionary<string, string>? UpdateEnvironmentVariables { get; init; }
     public ConcurrentQueue<UpdateStep> UpdateSteps { get; } = new();
     public ConcurrentQueue<AnalyzeStep> AnalyzeSteps { get; } = new();
