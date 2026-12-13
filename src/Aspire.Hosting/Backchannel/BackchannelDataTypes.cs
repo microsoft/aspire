@@ -413,6 +413,10 @@ internal sealed class SliceResourceInfo
     public string? InheritedFrom { get; init; }
     public bool ExplicitStart { get; init; }
     public SliceExclusionReason ExclusionReason { get; init; }
+
+    // Resources hidden with HiddenBehavior.Always, such as project rebuilders. Older hosts don't send it.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Hidden { get; init; }
 }
 
 /// <summary>

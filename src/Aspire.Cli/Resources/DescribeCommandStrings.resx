@@ -128,8 +128,8 @@
     <comment>Help text for the 'aspire describe --slices' option. A slice is a named group of AppHost resources that can be started on its own. '--slices' is a command-line option and must not be translated.</comment>
   </data>
   <data name="SlicesOptionsNotSupported" xml:space="preserve">
-    <value>--slices cannot be combined with a resource name, --follow, Mermaid output, --include-hidden, or --include-disabled-commands.</value>
-    <comment>Validation error. '--slices', '--follow', '--include-hidden' and '--include-disabled-commands' are command-line options and 'Mermaid' is a diagram format name; do not translate them.</comment>
+    <value>--slices cannot be combined with a resource name, --follow, Mermaid output, or --include-disabled-commands.</value>
+    <comment>Validation error. '--slices', '--follow' and '--include-disabled-commands' are command-line options and 'Mermaid' is a diagram format name; do not translate them.</comment>
   </data>
   <data name="SlicesNotSupported" xml:space="preserve">
     <value>The running AppHost does not support slice inspection. Update the AppHost's Aspire.Hosting.AppHost package and restart it.</value>

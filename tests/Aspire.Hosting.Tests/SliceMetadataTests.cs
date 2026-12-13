@@ -152,5 +152,8 @@ public class SliceMetadataTests
                 "Slice 'frontend': starts automatically: frontend; not in slice: backend, manual; explicit start: manual."
             ],
             sink.Writes.Select(write => write.Message));
+        Assert.Equal(
+            [("backend", false), ("frontend", false), ("hidden", true), ("manual", false)],
+            app.Services.GetRequiredService<SliceMetadataService>().GetInformation().Resources.Select(resource => (resource.Name, resource.Hidden)));
     }
 }
