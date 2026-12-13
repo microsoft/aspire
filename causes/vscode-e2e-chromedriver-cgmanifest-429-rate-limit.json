@@ -1,0 +1,15 @@
+{
+  "id": "vscode-e2e-chromedriver-cgmanifest-429-rate-limit",
+  "type": "infra-failure",
+  "title": "VS Code extension E2E get-chromedriver fails with HTTP 429 fetching cgmanifest.json from raw.githubusercontent.com",
+  "error_pattern": "Failed getting https://raw.githubusercontent.com/Microsoft/vscode/release/1.130/cgmanifest.json due to HTTPError: Request failed with status code 429 (Too Many Requests)\nError [ERR_STREAM_PREMATURE_CLOSE]: Premature close",
+  "occurrences": [
+    {
+      "run_id": 49048109121,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/49048109121",
+      "job": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Linux, package-surface)",
+      "observed_at": "2026-12-13T01:27:07Z",
+      "pr_number": 0
+    }
+  ]
+}
