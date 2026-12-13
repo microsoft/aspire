@@ -228,7 +228,9 @@ that every slice needs:
 builder.AddContainer("otel-collector", "otel/opentelemetry-collector").ExcludeFromSlices();
 ```
 
-It does not remove an existing `WithExplicitStart` setting. Aspire also applies it
+It does not remove an existing `WithExplicitStart` setting. Child resources inherit
+it the same way they inherit slice membership, so a JavaScript app's installer
+starts with its exempt app. Aspire also applies it
 to the internal .NET build resources, the framework dashboard, and
 per-replica terminal support hosts. Terminal hosts remain
 available even for unselected workloads, so those workloads can still be started
