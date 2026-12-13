@@ -7,6 +7,8 @@
 
 using Aspire.Hosting.Utils;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Orchestrator;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Aspire.Hosting.EntityFrameworkCore.Tests;
 
@@ -368,4 +370,26 @@ public class EFMigrationConfigurationTests
 
     // Test classes for DbContext types
     private sealed class TestDbContext { }
+
+    [Theory]
+    [InlineData("api", true)]
+    [InlineData("other", false)]
+    public async Task DatabaseUpdateOnStartFollowsSliceSelection(string selectedSlice, bool expected)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        builder.Configuration["Aspire:Slice"] = selectedSlice;
+#pragma warning disable ASPIRESLICES001
+        var project = builder.AddProject<Projects.ServiceA>("myproject").WithSlices(builder.AddSlice("api"));
+        builder.AddContainer("other-container", "image").WithSlices(builder.AddSlice("other"));
+#pragma warning restore ASPIRESLICES001
+        var migrations = project.AddEFMigrations("mymigrations", typeof(TestDbContext).FullName!).RunDatabaseUpdateOnStart();
+        using var app = builder.Build();
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        var decision = EFMigrationResourceBuilderExtensions.ShouldUpdateDatabaseOnStartAsync(app.Services, migrations.Resource, TestContext.Current.CancellationToken);
+        Assert.False(decision.IsCompleted);
+        app.Services.GetRequiredService<SliceService>().Configure(model);
+
+        Assert.Equal(expected, await decision.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+    }
 }
