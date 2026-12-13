@@ -285,6 +285,7 @@
 [統合を追加](command:aspire-vscode.add)
 
 [Aspire のドキュメントを開く](https://aspire.dev/docs/)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="extension.debug.args">
         <source xml:lang="en">Additional arguments to pass to the Aspire CLI command</source>
@@ -477,6 +478,7 @@
         <target state="translated">パッケージ マネージャーを選択し、Aspire CLI をインストールして、最初のアプリを実行する準備をします。
 
 [Aspire CLI をインストール](command:aspire-vscode.installCli)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.createProject.description">
         <source xml:lang="en">Choose a starter for your stack, or begin with an empty AppHost.
@@ -485,6 +487,7 @@
         <target state="translated">スタックのスターターを選択するか、空の AppHost から始めます。
 
 [新しい Aspire プロジェクトを作成](command:aspire-vscode.new)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.createWithAspirePlaceholder">
         <source xml:lang="en">Choose how to set up Aspire</source>
@@ -837,6 +840,7 @@
         <target state="translated">1 つのダッシュボードからリソース、エンドポイント、ログ、トレース、メトリックを追跡します。
 
 [ダッシュボードを開く](command:aspire-vscode.openDashboard)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireCliPathEnvironmentDescription">
         <source xml:lang="en">Forwards aspire.aspireCliExecutablePath as AspireCliPath so MSBuild bundle resolution and integrated terminals use the configured Aspire CLI.</source>
@@ -1027,6 +1031,7 @@
 [Set up Aspire](command:aspire-vscode.createWithAspire)</source>
         <target state="translated">このワークスペースで Aspire AppHost が検出されませんでした。
 [Aspire を設定](command:aspire-vscode.createWithAspire)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardUrlNotFound">
         <source xml:lang="en">No Aspire Dashboard URL is available. Start an AppHost and try again.</source>
@@ -1045,6 +1050,7 @@
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
         <target state="translated">このマシンで実行中の Aspire AppHosts は検出されませんでした。
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDescribeMayNotBeSupported">
         <source xml:lang="en">No workspace resources were returned. Workspace resources require the AppHost to reference Aspire.Hosting {0} or newer.</source>
@@ -1285,6 +1291,7 @@
 [AppHost を実行](command:aspire-vscode.runAppHostCommand)
 
 [AppHost をデバッグ](command:aspire-vscode.debugAppHostCommand)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostRunPipelineStepActionLabel">
         <source xml:lang="en">Run pipeline step</source>
@@ -1547,6 +1554,7 @@
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
         <target state="translated">Aspire パネルでは、現時点では AppHost データを読み込めませんでした。詳細については、Aspire 拡張機能の出力を参照してください。
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="views.appHosts.errorWelcome">
         <source xml:lang="en">The Aspire panel workspace view requires Aspire CLI 13.2.0 or newer and an AppHost that references Aspire.Hosting 13.2.0 or newer. Install or update the Aspire CLI and update your AppHost package to get started.
@@ -1555,6 +1563,7 @@
         <target state="translated">Aspire パネルのワークスペース ビューには、Aspire CLI 13.2.0 以降と、Aspire.Hosting 13.2.0 以降を参照する AppHost が必要です。開始するには、Aspire CLI をインストールまたは更新し、AppHost パッケージを更新してください。
 [Aspire CLI を更新](command:aspire-vscode.updateSelf)
 [更新](command:aspire-vscode.globalRefreshAppHosts)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.missingBlazorClientProject">
         <source xml:lang="en">The Blazor client project '{0}' does not exist. Restore or rebuild the AppHost, then start debugging again.</source>

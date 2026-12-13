@@ -285,6 +285,7 @@
 [통합 추가](command:aspire-vscode.add)
 
 [Aspire 문서 열기](https://aspire.dev/docs/)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="extension.debug.args">
         <source xml:lang="en">Additional arguments to pass to the Aspire CLI command</source>
@@ -477,6 +478,7 @@
         <target state="translated">패키지 관리자를 선택하고 Aspire CLI를 설치하여 첫 번째 앱을 실행할 준비를 하세요.
 
 [Aspire CLI 설치](command:aspire-vscode.installCli)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.createProject.description">
         <source xml:lang="en">Choose a starter for your stack, or begin with an empty AppHost.
@@ -485,6 +487,7 @@
         <target state="translated">스택의 시작 템플릿을 선택하거나 빈 AppHost로 시작하세요.
 
 [새 Aspire 프로젝트 만들기](command:aspire-vscode.new)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.createWithAspirePlaceholder">
         <source xml:lang="en">Choose how to set up Aspire</source>
@@ -837,6 +840,7 @@
         <target state="translated">하나의 대시보드에서 리소스, 엔드포인트, 로그, 추적 및 메트릭을 확인하세요.
 
 [대시보드 열기](command:aspire-vscode.openDashboard)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireCliPathEnvironmentDescription">
         <source xml:lang="en">Forwards aspire.aspireCliExecutablePath as AspireCliPath so MSBuild bundle resolution and integrated terminals use the configured Aspire CLI.</source>
@@ -1027,6 +1031,7 @@
 [Set up Aspire](command:aspire-vscode.createWithAspire)</source>
         <target state="translated">이 작업 영역에서 Aspire AppHost를 찾을 수 없습니다.
 [Aspire 설정](command:aspire-vscode.createWithAspire)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardUrlNotFound">
         <source xml:lang="en">No Aspire Dashboard URL is available. Start an AppHost and try again.</source>
@@ -1045,6 +1050,7 @@
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
         <target state="translated">이 컴퓨터에서 실행 중인 Aspire AppHosts가 검색되지 않았습니다.
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDescribeMayNotBeSupported">
         <source xml:lang="en">No workspace resources were returned. Workspace resources require the AppHost to reference Aspire.Hosting {0} or newer.</source>
@@ -1285,6 +1291,7 @@
 [AppHost 실행](command:aspire-vscode.runAppHostCommand)
 
 [AppHost 디버그](command:aspire-vscode.debugAppHostCommand)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostRunPipelineStepActionLabel">
         <source xml:lang="en">Run pipeline step</source>
@@ -1547,6 +1554,7 @@
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
         <target state="translated">지금은 Aspire 패널에서 AppHost 데이터를 로드할 수 없습니다. 자세한 내용은 Aspire 확장 출력을 참조하세요.
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="views.appHosts.errorWelcome">
         <source xml:lang="en">The Aspire panel workspace view requires Aspire CLI 13.2.0 or newer and an AppHost that references Aspire.Hosting 13.2.0 or newer. Install or update the Aspire CLI and update your AppHost package to get started.
@@ -1555,6 +1563,7 @@
         <target state="translated">Aspire 패널 작업 영역 보기를 사용하려면 Aspire CLI 13.2.0 이상과 Aspire.Hosting 13.2.0 이상을 참조하는 AppHost가 필요합니다. 시작하려면 Aspire CLI를 설치하거나 업데이트하고 AppHost 패키지를 업데이트하세요.
 [Aspire CLI 업데이트](command:aspire-vscode.updateSelf)
 [새로 고침](command:aspire-vscode.globalRefreshAppHosts)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.missingBlazorClientProject">
         <source xml:lang="en">The Blazor client project '{0}' does not exist. Restore or rebuild the AppHost, then start debugging again.</source>

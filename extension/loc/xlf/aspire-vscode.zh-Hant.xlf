@@ -285,6 +285,7 @@
 [新增整合](command:aspire-vscode.add)
 
 [開啟 Aspire 文件](https://aspire.dev/docs/)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="extension.debug.args">
         <source xml:lang="en">Additional arguments to pass to the Aspire CLI command</source>
@@ -477,6 +478,7 @@
         <target state="translated">選擇套件管理員、安裝 Aspire CLI，準備執行您的第一個應用程式。
 
 [安裝 Aspire CLI](command:aspire-vscode.installCli)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.createProject.description">
         <source xml:lang="en">Choose a starter for your stack, or begin with an empty AppHost.
@@ -485,6 +487,7 @@
         <target state="translated">為您的技術堆疊選擇入門範本，或從空白的 AppHost 開始。
 
 [建立新的 Aspire 專案](command:aspire-vscode.new)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.createWithAspirePlaceholder">
         <source xml:lang="en">Choose how to set up Aspire</source>
@@ -837,6 +840,7 @@
         <target state="translated">在一個儀表板中查看資源、端點、記錄、追蹤和計量。
 
 [開啟儀表板](command:aspire-vscode.openDashboard)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireCliPathEnvironmentDescription">
         <source xml:lang="en">Forwards aspire.aspireCliExecutablePath as AspireCliPath so MSBuild bundle resolution and integrated terminals use the configured Aspire CLI.</source>
@@ -1027,6 +1031,7 @@
 [Set up Aspire](command:aspire-vscode.createWithAspire)</source>
         <target state="translated">此工作區中沒有偵測到 Aspire AppHost。
 [設定 Aspire](command:aspire-vscode.createWithAspire)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardUrlNotFound">
         <source xml:lang="en">No Aspire Dashboard URL is available. Start an AppHost and try again.</source>
@@ -1045,6 +1050,7 @@
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
         <target state="translated">這部電腦上沒有執行中的 Aspire AppHost。
 [重新整理](command:aspire-vscode.globalRefreshAppHosts)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDescribeMayNotBeSupported">
         <source xml:lang="en">No workspace resources were returned. Workspace resources require the AppHost to reference Aspire.Hosting {0} or newer.</source>
@@ -1285,6 +1291,7 @@
 [執行 AppHost](command:aspire-vscode.runAppHostCommand)
 
 [偵錯 AppHost](command:aspire-vscode.debugAppHostCommand)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostRunPipelineStepActionLabel">
         <source xml:lang="en">Run pipeline step</source>
@@ -1547,6 +1554,7 @@
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
         <target state="translated">Aspire 面板目前無法載入 AppHost 資料。如需詳細資料，請參閱 Aspire 延伸模組輸出。
 [Refresh](command：aspire-vscode.globalRefreshAppHosts)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="views.appHosts.errorWelcome">
         <source xml:lang="en">The Aspire panel workspace view requires Aspire CLI 13.2.0 or newer and an AppHost that references Aspire.Hosting 13.2.0 or newer. Install or update the Aspire CLI and update your AppHost package to get started.
@@ -1555,6 +1563,7 @@
         <target state="translated">Aspire 面板工作區檢視需要 Aspire CLI 13.2.0 或更新版本，以及參考 Aspire.Hosting 13.2.0 或更新版本的 AppHost。請安裝或更新 Aspire CLI，並更新 AppHost 套件以開始使用。
 [更新 Aspire CLI](command:aspire-vscode.updateSelf)
 [重新整理](command:aspire-vscode.globalRefreshAppHosts)</target>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.missingBlazorClientProject">
         <source xml:lang="en">The Blazor client project '{0}' does not exist. Restore or rebuild the AppHost, then start debugging again.</source>

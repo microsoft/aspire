@@ -7,6 +7,14 @@ const extensionRoot = resolve(__dirname, '..', '..');
 const { syncLocaleXlf }: {
     syncLocaleXlf(reference: string, locale: string, localeName: string): Promise<string>;
 } = require(join(extensionRoot, 'scripts', 'sync-locale-xlf.cjs'));
+const { restoreCatalogLinkTargets }: {
+    restoreCatalogLinkTargets(
+        englishMessages: Record<string, unknown>,
+        localizedMessages: Record<string, string>,
+        onDropped?: (key: string) => void): Record<string, string>;
+} = require(join(extensionRoot, 'scripts', 'restore-link-targets.cjs'));
+const markdownLink = /\[[^\]\n]*\]\([^)\s]+\)/;
+const linkTranslatorNote = "Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).";
 
 function localeCatalog(units: string): string {
     return `<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
@@ -117,6 +125,42 @@ suite('VS Code localization catalogs', () => {
         for (const file of files) {
             const locale = readFileSync(join(localeDir, file), 'utf8');
             assert.ok(await syncLocaleXlf(reference, locale, file) === locale, `${file} is out of sync; run "yarn run localize".`);
+        }
+    });
+
+    test('restores translated Markdown link targets from the English source', () => {
+        const packageNls = JSON.parse(readFileSync(join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, unknown>;
+        const dropped: string[] = [];
+
+        // Real OneLoc handback translations that broke the links.
+        const restored = restoreCatalogLinkTargets(packageNls, {
+            'views.appHosts.globalWelcome': 'Na tym komputerze nie wykryto uruchomionych hostów aplikacji środowiska Aspire.\n[Odśwież](polecenie:aspire-vscode.globalRefreshAppHosts)',
+            'walkthrough.getStarted.runApp.description': 'Uruchom lub debuguj hosta aplikacji i pozwól środowisku Aspire uruchomić każdy zasób we właściwej kolejności.\n\n[Uruchom hosta aplikacji](polecenie:aspire-vscode.runAppHostCommand)\n\n[Debuguj hosta aplikacji](polecenie:aspire-vscode.debugAppHostCommand)',
+            'walkthrough.getStarted.nextSteps.description': 'Dodaj integracje, przygotuj aplikację do wdrożenia produkcyjnego lub dowiedz się więcej z dokumentacji środowiska Aspire.\n\n[Dodaj integrację](polecenie:aspire-vscode.add)\n\n[Otwórz dokumentację środowiska Aspire](https://aspire.dev/docs/)',
+            'walkthrough.getStarted.dashboard.description': 'Suivez les ressources, les points de terminaison, les journaux, les traces et les métriques à partir d’un tableau de bord.\n\n[Open dashboard](command\u00a0:aspire-vscode.openDashboard)',
+            'views.appHosts.genericErrorWelcome': 'Aspire 面板当前无法加载 AppHost 数据。有关详细信息，请参阅 Aspire 扩展输出。\n[Refresh](command：aspire-vscode.globalRefreshAppHosts)',
+            'views.appHosts.errorWelcome': 'Aspire 面板目前無法載入 AppHost 資料。\n[重新整理](command：aspire-vscode.globalRefreshAppHosts)',
+            'views.appHosts.loading': 'Wyszukiwanie hostów aplikacji...',
+        }, key => dropped.push(key));
+
+        assert.deepStrictEqual(restored, {
+            'views.appHosts.globalWelcome': 'Na tym komputerze nie wykryto uruchomionych hostów aplikacji środowiska Aspire.\n[Odśwież](command:aspire-vscode.globalRefreshAppHosts)',
+            'walkthrough.getStarted.runApp.description': 'Uruchom lub debuguj hosta aplikacji i pozwól środowisku Aspire uruchomić każdy zasób we właściwej kolejności.\n\n[Uruchom hosta aplikacji](command:aspire-vscode.runAppHostCommand)\n\n[Debuguj hosta aplikacji](command:aspire-vscode.debugAppHostCommand)',
+            'walkthrough.getStarted.nextSteps.description': 'Dodaj integracje, przygotuj aplikację do wdrożenia produkcyjnego lub dowiedz się więcej z dokumentacji środowiska Aspire.\n\n[Dodaj integrację](command:aspire-vscode.add)\n\n[Otwórz dokumentację środowiska Aspire](https://aspire.dev/docs/)',
+            'walkthrough.getStarted.dashboard.description': 'Suivez les ressources, les points de terminaison, les journaux, les traces et les métriques à partir d’un tableau de bord.\n\n[Open dashboard](command:aspire-vscode.openDashboard)',
+            'views.appHosts.genericErrorWelcome': 'Aspire 面板当前无法加载 AppHost 数据。有关详细信息，请参阅 Aspire 扩展输出。\n[Refresh](command:aspire-vscode.globalRefreshAppHosts)',
+            'views.appHosts.loading': 'Wyszukiwanie hostów aplikacji...',
+        });
+        // errorWelcome has two English links but only one translated link, so it falls back to English.
+        assert.deepStrictEqual(dropped, ['views.appHosts.errorWelcome']);
+    });
+
+    test('every package.nls Markdown link has a translator note', () => {
+        const packageNls = JSON.parse(readFileSync(join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string | { message: string; comment: string[] }>;
+        const linked = Object.entries(packageNls).filter(([, value]) => markdownLink.test(typeof value === 'string' ? value : value.message));
+        assert.ok(linked.length > 0);
+        for (const [key, value] of linked) {
+            assert.ok(typeof value !== 'string' && value.comment.includes(linkTranslatorNote), `${key} needs the Markdown link translator note.`);
         }
     });
 });

@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const { getL10nXlf, getL10nFilesFromXlf } = require('@vscode/l10n-dev');
 const { syncLocaleXlf } = require('./scripts/sync-locale-xlf.cjs');
+const { restoreCatalogLinkTargets } = require('./scripts/restore-link-targets.cjs');
 
 /*
 Language Set Docs:
@@ -53,6 +54,7 @@ const importL10n = async (done) => {
 			console.log('No package.nls.json found. Run the prepare task first.');
 			return done();
 		}
+		const packageNls = JSON.parse(fs.readFileSync(packageNlsPath, 'utf8'));
 
 		// For each language, import from XLF if it exists
 		for (const language of languages) {
@@ -76,7 +78,13 @@ const importL10n = async (done) => {
 						? path.join(rootDir, fileName)
 						: path.join(l10nDir, fileName);
 
-					fs.writeFileSync(outPath, JSON.stringify(detail.messages, null, 2));
+					// Translators can localize command IDs and URLs inside Markdown links, which breaks them.
+					const messages = detail.name === 'package'
+						? restoreCatalogLinkTargets(packageNls, detail.messages, key =>
+							console.warn(`  Using English for ${key}: its translated links don't match the source.`))
+						: detail.messages;
+
+					fs.writeFileSync(outPath, JSON.stringify(messages, null, 2));
 					console.log(`  Written: ${fileName}`);
 				}
 			}
