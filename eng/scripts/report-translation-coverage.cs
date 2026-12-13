@@ -139,7 +139,9 @@ enum State
     Unverified,
 }
 
-sealed record Product(string Name, string Kind, int Order);
+// Caveat is set when a product's catalog counts are known not to reach users, so readers don't take
+// them as shipped coverage.
+sealed record Product(string Name, string Kind, int Order, string? Caveat = null);
 
 sealed record UnusedEntry(string Product, string Catalog, string Key, string Reason);
 
@@ -643,7 +645,10 @@ static class VsCodeCatalog
         var manifest = english.Where(pair => !pair.Key.StartsWith(RuntimePrefix, StringComparison.Ordinal)).ToDictionary(StringComparer.Ordinal);
         var runtime = english.Where(pair => pair.Key.StartsWith(RuntimePrefix, StringComparison.Ordinal)).ToDictionary(StringComparer.Ordinal);
         var manifestProduct = new Product("VS Code manifest", "vscode-manifest", 4);
-        var runtimeProduct = new Product("VS Code runtime strings", "vscode-runtime", 5);
+        // vscode.l10n.t reads l10n/bundle.l10n.<lang>.json, but the OneLoc XLF files only carry the
+        // "package" file, so the import (gulpfile.js importL10n) never writes a runtime bundle and these
+        // strings show in English. The aspire-vscode.strings.* translations stay in package.nls.<lang>.json.
+        var runtimeProduct = new Product("VS Code runtime strings", "vscode-runtime", 5, "translated in the catalog but not loaded at runtime");
         var manifestCoverage = report.AddCatalog(manifestProduct, Catalog, Xliff.Translatable(manifest).Count());
         var runtimeCoverage = report.AddCatalog(runtimeProduct, Catalog, Xliff.Translatable(runtime).Count());
 
@@ -875,7 +880,7 @@ static class Output
         builder.AppendLine("- **Missing:** no translation, an empty one, or one marked `new`.");
         builder.AppendLine("- **Unverified:** a translation exists without a translation state (project template strings, or a VS Code entry with no state), so it may still be English.");
         builder.AppendLine();
-        builder.AppendLine("VS Code runtime strings are mirrored in the manifest catalog (`package.nls.json`). Counting them there doesn't prove the extension shows them translated.");
+        builder.AppendLine("VS Code runtime strings (`vscode.l10n.t` in `src/loc/strings.ts`) are mirrored in the manifest catalog (`package.nls.json`) as `aspire-vscode.strings.*`. The extension doesn't ship an `l10n/bundle.l10n.<lang>.json`, so `vscode.l10n.t` never reads those translations and every runtime string shows in English. Their row counts catalog translations only, not shipped coverage.");
         builder.AppendLine();
 
         builder.AppendLine("## By product");
@@ -889,7 +894,7 @@ static class Output
         {
             var totals = product.Totals();
             grand.Add(totals);
-            builder.AppendLine(CultureInfo.InvariantCulture, $"| {product.Product.Name} | {product.Catalogs.Count} | {product.Keys:N0} | {Cells(totals)} |");
+            builder.AppendLine(CultureInfo.InvariantCulture, $"| {Label(product.Product)} | {product.Catalogs.Count} | {product.Keys:N0} | {Cells(totals)} |");
         }
 
         builder.AppendLine(CultureInfo.InvariantCulture, $"| **All products** | | | {Cells(grand)} |");
@@ -915,7 +920,7 @@ static class Output
         foreach (var product in report.Products)
         {
             var cells = report.Languages.Select(language => (product.Languages[language].Total - product.Languages[language].States[(int)State.Current]).ToString("N0", CultureInfo.InvariantCulture));
-            builder.AppendLine(CultureInfo.InvariantCulture, $"| {product.Product.Name} | {string.Join(" | ", cells)} |");
+            builder.AppendLine(CultureInfo.InvariantCulture, $"| {Label(product.Product)} | {string.Join(" | ", cells)} |");
         }
 
         builder.AppendLine();
@@ -986,6 +991,7 @@ static class Output
             {
                 ["name"] = product.Product.Name,
                 ["kind"] = product.Product.Kind,
+                ["caveat"] = product.Product.Caveat,
                 ["catalogs"] = new JsonArray([.. product.Catalogs.Select(c => (JsonNode)c)]),
                 ["keys"] = product.Keys,
                 ["totals"] = CountsJson(totals),
@@ -1029,6 +1035,9 @@ static class Output
         var options = new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         return document.ToJsonString(options).ReplaceLineEndings("\n") + "\n";
     }
+
+    private static string Label(Product product) =>
+        product.Caveat is null ? product.Name : $"{product.Name} ({product.Caveat})";
 
     private static string Cells(Counts counts)
     {

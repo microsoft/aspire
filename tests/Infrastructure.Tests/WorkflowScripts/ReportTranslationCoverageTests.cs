@@ -127,6 +127,8 @@ public sealed class ReportTranslationCoverageTests : IDisposable
 
         Assert.Equal("""{"current":0,"provisional":0,"outdated":1,"missing":1,"unverified":0,"total":2,"signedOff":0}""", Product(report, "VS Code manifest")["languages"]!["de"]!.ToJsonString());
         Assert.Equal("""{"current":1,"provisional":0,"outdated":0,"missing":1,"unverified":1,"total":3,"signedOff":0}""", Product(report, "VS Code runtime strings")["languages"]!["de"]!.ToJsonString());
+        Assert.Null(Product(report, "VS Code manifest")["caveat"]);
+        Assert.Equal("translated in the catalog but not loaded at runtime", (string)Product(report, "VS Code runtime strings")["caveat"]!);
         Assert.Equal(
             ["command.unused", "aspire-vscode.strings.noLabel", "aspire-vscode.strings.removed"],
             report["unusedEntries"]!.AsArray().Select(entry => (string)entry!["key"]!));
