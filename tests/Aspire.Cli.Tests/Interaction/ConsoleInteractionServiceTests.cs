@@ -1452,6 +1452,51 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         Assert.Contains("Build failed for [Project Alpha].", output.ToString());
     }
 
+    [Theory]
+    [InlineData("es-ES", true)]
+    [InlineData("es-ES", false)]
+    [InlineData("pl-PL", true)]
+    [InlineData("pl-PL", false)]
+    [InlineData("de-DE", true)]
+    [InlineData("de-DE", false)]
+    [InlineData("pt-BR", true)]
+    [InlineData("pt-BR", false)]
+    public async Task DisplayVersionUpdateNotification_LocalizedNotice(string cultureName, bool includeUpdateCommand)
+    {
+        using var output = new StringWriter();
+        using var errors = new StringWriter();
+        var console = new ConsoleEnvironment(
+            CliServiceCollectionTestOptions.CreateAnsiConsole(output),
+            CliServiceCollectionTestOptions.CreateAnsiConsole(errors),
+            TextReader.Null);
+        console.Out.Profile.Capabilities.Links = true;
+        console.Error.Profile.Capabilities.Links = true;
+        console.Error.Profile.Width = 200;
+        var interactionService = new ConsoleInteractionService(console, CreateExecutionContext(),
+            TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(),
+            NullLoggerFactory.Instance, new ConsoleLogBufferContext(),
+            FileLoggerProvider.CreateDisabled("unused.log"), TimeProvider.System);
+
+        var previousCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+
+            interactionService.DisplayVersionUpdateNotification("13.2.0-preview [beta]",
+                includeUpdateCommand ? "aspire update --channel [stable]" : null);
+
+            Assert.Empty(output.ToString());
+            TerminalLinkAssert.ContainsLink(errors.ToString(), "https://aka.ms/aspire/update", "https://aka.ms/aspire/update");
+            // OSC 8 links include process-specific IDs, e.g. ESC]8;id=123;urlESC\.
+            var rendered = Regex.Replace(errors.ToString(), @"(?<=\x1b]8;id=)\d+", "link-id");
+            await Verify(rendered, "txt").UseParameters(cultureName, includeUpdateCommand);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousCulture;
+        }
+    }
+
     [Fact]
     public void DisplayVersionUpdateNotification_WithMarkupCharactersInVersion_DoesNotThrow()
     {
