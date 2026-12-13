@@ -201,7 +201,13 @@ internal class CliDownloader(
         }
         catch (OperationCanceledException ex)
         {
-            throw CreateTimeoutException(fileName, channelName, timeoutSeconds, ex);
+            // HttpClient wraps its own timeout in a TimeoutException. With ResponseHeadersRead,
+            // that deadline only applies until headers arrive.
+            // https://learn.microsoft.com/dotnet/api/system.net.http.httpcompletionoption#remarks
+            var elapsedTimeoutSeconds = ex.InnerException is TimeoutException && httpClient.Timeout != Timeout.InfiniteTimeSpan
+                ? (int)httpClient.Timeout.TotalSeconds
+                : timeoutSeconds;
+            throw CreateTimeoutException(fileName, channelName, elapsedTimeoutSeconds, ex);
         }
         catch (HttpRequestException ex)
         {

@@ -149,6 +149,40 @@ public class CliDownloaderTests(ITestOutputHelper outputHelper)
         AssertTemporaryDirectoriesCleanedUp(temporaryStorage);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DownloadLatestCliAsync_WhenResponseHeadersTimeOut_ReportsHttpClientTimeoutAndCleansUp(bool timeoutOnChecksum)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var temporaryStorage = new RecordingTemporaryStorage(workspace.WorkspaceRoot.FullName);
+        const int httpClientTimeoutSeconds = 1;
+        var httpClientTimeout = TimeSpan.FromSeconds(httpClientTimeoutSeconds);
+        using var testCancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        testCancellation.CancelAfter(TimeSpan.FromSeconds(30));
+
+        var stalledResponse = new TaskCompletionSource<HttpResponseMessage>();
+        Uri? timedOutUri = null;
+        using var handler = new MockHttpMessageHandler((request, cancellationToken) =>
+        {
+            if (timeoutOnChecksum && !IsChecksumRequest(request))
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([0x1, 0x2, 0x3]) });
+            }
+
+            timedOutUri = request.RequestUri!;
+            return stalledResponse.Task.WaitAsync(cancellationToken);
+        });
+
+        var exception = await Assert.ThrowsAsync<TimeoutException>(
+            () => CreateDownloader(temporaryStorage, handler, httpClientTimeout).DownloadLatestCliAsync(PackageChannelNames.Stable, testCancellation.Token));
+
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.CliDownloadTimedOutFormat, Path.GetFileName(timedOutUri!.AbsolutePath), PackageChannelNames.Stable, httpClientTimeoutSeconds, "aspire update --self"),
+            exception.Message);
+        AssertTemporaryDirectoriesCleanedUp(temporaryStorage);
+    }
+
     [Fact]
     public async Task DownloadLatestCliAsync_WhenCallerCancelsDuringArchiveTransfer_PropagatesCancellationAndCleansUp()
     {
@@ -169,7 +203,7 @@ public class CliDownloaderTests(ITestOutputHelper outputHelper)
         AssertTemporaryDirectoriesCleanedUp(temporaryStorage);
     }
 
-    private static CliDownloader CreateDownloader(ITemporaryStorage temporaryStorage, HttpMessageHandler handler)
+    private static CliDownloader CreateDownloader(ITemporaryStorage temporaryStorage, HttpMessageHandler handler, TimeSpan? httpClientTimeout = null)
     {
         var channel = new PackageChannel(
             PackageChannelNames.Stable,
@@ -190,7 +224,7 @@ public class CliDownloaderTests(ITestOutputHelper outputHelper)
             NullLogger<CliDownloader>.Instance,
             new TestInteractionService(),
             packagingService,
-            new MockHttpClientFactory(handler));
+            new MockHttpClientFactory(handler) { Timeout = httpClientTimeout });
     }
 
     private static bool IsChecksumRequest(HttpRequestMessage request)
