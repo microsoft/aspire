@@ -248,7 +248,7 @@ suite('utils/strings tests', () => {
 
         assert.strictEqual(packageNls['command.createWithAspire'], 'Set up Aspire');
         assert.strictEqual(
-            packageNls['views.appHosts.welcome'],
+            (packageNls['views.appHosts.welcome'] as unknown as { message: string }).message,
             'No Aspire AppHosts detected in this workspace.\n[Set up Aspire](command:aspire-vscode.createWithAspire)');
     });
 
