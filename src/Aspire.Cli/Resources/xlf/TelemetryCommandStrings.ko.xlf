@@ -49,7 +49,7 @@
       </trans-unit>
       <trans-unit id="DashboardConnectionLost">
         <source>The connection to the dashboard was lost. The dashboard might have stopped or restarted, or it might have failed while reading telemetry. Check the dashboard logs for details.</source>
-        <target state="new">The connection to the dashboard was lost. The dashboard might have stopped or restarted, or it might have failed while reading telemetry. Check the dashboard logs for details.</target>
+        <target state="translated">대시보드 연결이 끊어졌습니다. 대시보드가 중지되었거나 다시 시작되었을 수 있습니다. 또는 원격 분석을 읽는 동안 오류가 발생했을 수 있습니다. 자세한 내용은 대시보드 로그를 확인하세요.</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailed">
@@ -79,12 +79,12 @@
       </trans-unit>
       <trans-unit id="DashboardRequestTimedOut">
         <source>Could not fetch telemetry data from the dashboard. The request to '{0}' timed out.</source>
-        <target state="new">Could not fetch telemetry data from the dashboard. The request to '{0}' timed out.</target>
+        <target state="translated">대시보드에서 원격 분석 데이터를 가져올 수 없습니다. '{0}' 요청 시간이 초과되었습니다.</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardRequestTimedOutHint">
         <source>Verify the dashboard is running and responsive.</source>
-        <target state="new">Verify the dashboard is running and responsive.</target>
+        <target state="translated">대시보드가 실행 중이고 응답하는지 확인하세요.</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardUrlAndAppHostExclusive">

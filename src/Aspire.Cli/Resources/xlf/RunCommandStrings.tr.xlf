@@ -149,7 +149,7 @@
       </trans-unit>
       <trans-unit id="NoBuildNotSupportedInExtensionTerminal">
         <source>The --no-build option is not supported when aspire run starts the AppHost through the Aspire VS Code extension.</source>
-        <target state="new">The --no-build option is not supported when aspire run starts the AppHost through the Aspire VS Code extension.</target>
+        <target state="translated">aspire run komutu AppHost'u Aspire VS Code uzantısı aracılığıyla başlattığında --no-build seçeneği desteklenmez.</target>
         <note />
       </trans-unit>
       <trans-unit id="PressCtrlCToStopAppHost">
