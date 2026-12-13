@@ -1087,7 +1087,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
         Assert.True(notifications.TryGetCurrentState(frontend.Resource.Name, out var state));
         Assert.Equal(KnownResourceStates.Starting, state.Snapshot.State?.Text);
         var warning = Assert.Single(logs.Writes, entry => entry.LoggerName == typeof(SliceService).FullName && entry.LogLevel == LogLevel.Warning);
-        Assert.Equal("Resource 'frontend' references 'backend', but 'backend' is outside the selected slice. Add it to the slice or run 'aspire resource backend start' before connecting.",
+        Assert.Equal("Resource 'frontend' references 'backend', but 'backend' isn't in a selected slice. Add it to the slice or start it with 'aspire resource backend start'.",
             warning.Message);
     }
 

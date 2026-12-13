@@ -86,7 +86,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
 
         cut.WaitForAssertion(() => Assert.Contains(
-            "Waiting for setup (must be started explicitly)",
+            "Waiting for setup (needs explicit start)",
             cut.Find("[data-resource-name='api'].resource-row-table .resource-row-sub").TextContent,
             StringComparison.Ordinal));
     }
@@ -3016,9 +3016,9 @@ public class ResourcesLayoutTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             Assert.Equal(["added-later", "api", "tools", "worker"], GetVisibleResourceNames(cut));
-            Assert.Equal("Selected slices:", cut.Find(".resource-slice-banner .resource-slice-label").TextContent);
+            Assert.Equal("Slices:", cut.Find(".resource-slice-banner .resource-slice-label").TextContent);
             Assert.Equal("Web tier, Data", cut.Find(".resource-slice-banner .resource-slice-name").TextContent);
-            Assert.Equal("2 resources not in these slices", cut.Find(".resource-slice-count").TextContent);
+            Assert.Equal("2 other resources", cut.Find(".resource-slice-count").TextContent);
             Assert.Empty(cut.FindAll(".resource-slice-banner .resource-slice-description"));
             var toggle = cut.Find(".resource-slice-toggle");
             Assert.Equal("false", toggle.GetAttribute("aria-pressed"));
@@ -3067,8 +3067,9 @@ public class ResourcesLayoutTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             Assert.Equal(["api"], GetVisibleResourceNames(cut));
+            Assert.Equal("Slice:", cut.Find(".resource-slice-banner .resource-slice-label").TextContent);
             Assert.Equal("Web", cut.Find(".resource-slice-banner .resource-slice-name").TextContent);
-            Assert.Equal("1 resource not in these slices", cut.Find(".resource-slice-count").TextContent);
+            Assert.Equal("1 other resource", cut.Find(".resource-slice-count").TextContent);
             Assert.Equal("Frontend and API resources", cut.Find(".resource-slice-banner .resource-slice-description").TextContent);
         });
     }

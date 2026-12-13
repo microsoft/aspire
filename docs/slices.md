@@ -211,13 +211,13 @@ Either one lets the first command finish.
 ### Startup summary
 
 For a valid selection, the AppHost logs the finalized startup plan before resources
-start. The summary separates visible local execution resources eligible for automatic
-startup, excluded by the selected slice, or already configured for explicit start.
+start. It groups visible local execution resources by whether they start automatically,
+aren't in a selected slice, or need an explicit start. Empty groups are left out.
 
 For example, with three executable resources:
 
 ```text
-Selected slices 'frontend' (visible resources): eligible for automatic startup: frontend; excluded by slice: backend, manual; explicit start: manual.
+Slice 'frontend': starts automatically: frontend; not in slice: backend, manual; explicit start: manual.
 ```
 
 The summary reports decisions, not dependency activation. A required dependency that
@@ -258,12 +258,23 @@ aspire describe --slices
 aspire describe --slices --format json
 ```
 
-The table shows the selected slices, every known slice (including declared empty
-slices), and each resource's effective memberships, inheritance source, startup
-decision. Explicit startup and exclusion are independent: a resource can require
-an explicit Start and also be outside the selected slice.
-**Default startup** means the resource keeps its ordinary startup behavior, not
-that a passive child resource starts a process of its own.
+```text
+Selected slice: catalog
+All slices: catalog, empty, shared
+┌───────────┬─────────────────┬────────────────┬────────────────────────────────┐
+│ Resource  │ Slices          │ Inherited from │ Startup                        │
+├───────────┼─────────────────┼────────────────┼────────────────────────────────┤
+│ api       │ catalog, shared │ frontend       │ Automatic                      │
+│ cache     │ catalog         │ -              │ Explicit start; Not in slice   │
+│ database  │ shared          │ -              │ Not in slice                   │
+│ helper    │ -               │ -              │ Ignores slices                 │
+└───────────┴─────────────────┴────────────────┴────────────────────────────────┘
+```
+
+**All slices** includes declared empty slices. Explicit start and slice exclusion are
+independent, so `cache` needs both a manual Start and is outside the selection.
+**Automatic** means the resource keeps its ordinary startup behavior, not that a
+passive child resource starts a process of its own.
 
 This is the finalized startup plan, not live resource state. Starting an excluded
 resource later does not rewrite the plan. Use ordinary `aspire describe` to see
@@ -281,7 +292,8 @@ falling back to the ordinary resource list.
 ## Inspecting slices in the Dashboard
 
 The Dashboard Resources page shows a banner with the selected slices, the number
-of resources outside those slices, and a **Show** toggle. Parameters outside the
+of other resources, and a **Show** toggle, for example
+**Slice: Catalog · 17 other resources · Show**. Parameters outside the
 slices still resolve and show as running. The slice description appears when one slice is selected.
 Resources outside the selected slices are hidden until you select **Show**; then
 they're marked **Not in slice**. **Show hidden resources** doesn't reveal them.
@@ -295,18 +307,18 @@ memberships, or **None**). Hover over or focus a slice to see its members,
 including resources that inherit membership. Hidden members appear when
 **Show hidden resources** is enabled. Status also shows **Inherited from** and
 **Explicit start** when they apply. For a resource that didn't start because
-it's outside the selected slices, **State details** says **Not in the selected
-slices**. Resources that use `ExcludeFromSlices()` show only their membership.
+it's outside the selected slices, **State details** says **Not in slice**. Resources that use `ExcludeFromSlices()` show only their membership.
 
 The Dashboard reads these facts from each resource's properties, so a resource
 added after startup isn't treated as outside the selected slices. A read-only
 Dashboard and historical runs don't have the current selection, so they show
 every resource without the banner.
 
-When a selected resource is waiting on a blocker, its state reads
-**Waiting for messaging (not in the selected slices)** or
-**Waiting for messaging (must be started explicitly)**. The overview shows
-**Blocked by** with the reason and dependency path. Use the blocker's **Start**
+When a selected resource is waiting on a blocker, the resource list's tooltip and
+full-width view read **Waiting for messaging (not in slice)** or
+**Waiting for messaging (needs explicit start)**. The overview shows
+**Blocked by** with the reason, such as **messaging isn't in a selected slice.**,
+and the dependency path when the blocker is indirect. Use the blocker's **Start**
 action (for example, **Start messaging**) to start just that resource. For a
 replicated blocker, Start targets one replica at a time. If Start isn't
 available, **View** opens the blocker's details. The dependent resumes when its

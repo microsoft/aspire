@@ -1015,7 +1015,16 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Selected slices:.
+        ///   Looks up a localized string similar to Slice:.
+        /// </summary>
+        public static string ResourceSlicesSelectedOne {
+            get {
+                return ResourceManager.GetString("ResourceSlicesSelectedOne", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Slices:.
         /// </summary>
         public static string ResourceSlicesSelected {
             get {
@@ -1051,7 +1060,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to 1 resource not in these slices.
+        ///   Looks up a localized string similar to 1 other resource.
         /// </summary>
         public static string ResourceSlicesNotRunningOne {
             get {
@@ -1060,7 +1069,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to {0} resources not in these slices.
+        ///   Looks up a localized string similar to {0} other resources.
         /// </summary>
         public static string ResourceSlicesNotRunningMany {
             get {
@@ -1456,7 +1465,7 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to {0} isn&apos;t in the selected slices..
+        ///   Looks up a localized string similar to {0} isn&apos;t in a selected slice..
         /// </summary>
         public static string ResourceOverviewSliceBlockerNotInSlice {
             get {
@@ -1492,7 +1501,7 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to {0} is preventing this resource from starting..
+        ///   Looks up a localized string similar to {0} hasn&apos;t started..
         /// </summary>
         public static string ResourceOverviewSliceBlockerUnknown {
             get {

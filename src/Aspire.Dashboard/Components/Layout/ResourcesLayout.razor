@@ -1180,7 +1180,7 @@
         <div class="resource-slice-banner">
             @if (selectedSlices.Count > 0)
             {
-                <span class="resource-slice-label">@ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourceSlicesSelected)]</span>
+                <span class="resource-slice-label">@ResourcesLoc[selectedSlices.Count == 1 ? nameof(Dashboard.Resources.Resources.ResourceSlicesSelectedOne) : nameof(Dashboard.Resources.Resources.ResourceSlicesSelected)]</span>
                 <span class="resource-slice-name">@string.Join(", ", selectedSlices)</span>
             }
             @if (notInSlicesCount > 0)
