@@ -3662,8 +3662,8 @@ suite('Dotnet Debugger Extension Tests', () => {
                         commandName: 'Project',
                         environmentVariables: {
                             Aspire__CliSlice: 'profile-slice',
+                            'aspire:clislice': 'profile-alias',
                             Aspire__CliSlice__0: 'profile-array-slice',
-                            'aspire:clislice:1': 'profile-array-alias',
                             Aspire__Slice: 'profile-default',
                             TEST_SLICE_ENVIRONMENT: 'profile'
                         }
@@ -3697,8 +3697,9 @@ suite('Dotnet Debugger Extension Tests', () => {
 
                 assert.strictEqual(debugConfig.env.Aspire__CliSlice, slice);
                 assert.strictEqual(debugConfig.env['Aspire:CliSlice'], slice);
-                assert.strictEqual(debugConfig.env.Aspire__CliSlice__0, '');
-                assert.strictEqual(debugConfig.env['aspire:clislice:1'], '');
+                assert.strictEqual(debugConfig.env['aspire:clislice'], slice);
+                // Indexed entries pass through so Hosting reports the unsupported array.
+                assert.strictEqual(debugConfig.env.Aspire__CliSlice__0, 'profile-array-slice');
                 assert.strictEqual(debugConfig.env.Aspire__Slice, 'profile-default');
                 assert.strictEqual(debugConfig.env.TEST_SLICE_ENVIRONMENT, 'profile');
             }
