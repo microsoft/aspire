@@ -43,7 +43,7 @@ The dashboard language is set explicitly with the `.AspNetCore.Culture` cookie, 
 4. `aspire update --help`
 5. `aspire init`, cancelled at its first prompt, which shows the update notice
 
-Each locale runs with `env -i`, an isolated `HOME`, and `LANG`/`LC_ALL` set to the locale, so personal configuration, tokens, and logs stay out of the recordings.
+Each locale runs its own copy of the CLI with `env -i`, an isolated `HOME`, and `LANG`/`LC_ALL` set to the locale, so personal configuration, tokens, and logs stay out of the recordings. The HTTP proxy points at a closed local port, so any request that would leave the machine fails instead.
 
 ```bash
 ./dotnet.sh build src/Aspire.Cli/Aspire.Cli.csproj /p:SkipNativeBuild=true

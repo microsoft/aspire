@@ -84,13 +84,10 @@ cat > "$scratch/Aspire.Cli.nuspec" <<'EOF'
 EOF
 (cd "$scratch" && python3 -c "import zipfile; z = zipfile.ZipFile('feed/aspire.cli.99.0.0.nupkg', 'w'); z.write('Aspire.Cli.nuspec'); z.close()")
 
-# Run a copy of the build output rather than the original. The CLI resolves its own path to find an
-# install sidecar, and an installed CLI would put the user's real Aspire home (and log paths) on screen.
-cp -R "$(cd "$(dirname "$cli")" && pwd)" "$scratch/bin"
+# Resolve symlinks so the copy below gets the real binaries, not a link back to an installation.
+cli="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$cli")"
+cli_dir="$(dirname "$cli")"
 cli_name="$(basename "$cli")"
-if [[ "$cli_name" != "aspire" ]]; then
-  ln -s "$cli_name" "$scratch/bin/aspire"
-fi
 
 step=0
 
@@ -139,6 +136,17 @@ for locale in "${locale_list[@]}"; do
   work="$scratch/$locale/work"
   home="$scratch/$locale/home"
   mkdir -p "$work" "$home"
+
+  # Each locale runs its own copy of the CLI. The CLI resolves its own path to find an install sidecar
+  # (.aspire-install.json), and a sidecar makes it use the install prefix as its Aspire home instead of
+  # HOME. Without the sidecar, the copy behaves like a source build: the first-run banner and telemetry
+  # notice show for every locale, and no personal paths or settings reach the screen.
+  bin="$scratch/$locale/bin"
+  cp -R "$cli_dir" "$bin"
+  rm -f "$bin/.aspire-install.json"
+  if [[ "$cli_name" != "aspire" ]]; then
+    ln -s "$cli_name" "$bin/aspire"
+  fi
   cat > "$work/NuGet.config" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
 <configuration>
@@ -151,10 +159,13 @@ EOF
 
   posix_locale="${locale/-/_}.UTF-8"
   # env -i keeps the user's environment, including ASPIRE_* settings and tokens, out of the recording.
-  # LANG and LC_ALL set the CLI's culture the same way a user's machine would.
+  # LANG and LC_ALL set the CLI's culture the same way a user's machine would. The proxy points at a
+  # closed local port, so anything that would reach the network, such as the template prefetch for
+  # other channels' feeds that `aspire init` starts, fails locally instead.
   terminal="$(hex1b terminal start --json --width 120 --height 45 --cwd "$work" --record "$output/$locale.cast" -- \
-    env -i HOME="$home" PATH="$scratch/bin:$dotnet_root:/usr/bin:/bin" DOTNET_ROOT="$dotnet_root" \
-    ASPIRE_CLI_TELEMETRY_OPTOUT=true TERM=xterm-256color LANG="$posix_locale" LC_ALL="$posix_locale" PS1='[\#] $ ' \
+    env -i HOME="$home" PATH="$bin:$dotnet_root:/usr/bin:/bin" DOTNET_ROOT="$dotnet_root" \
+    ASPIRE_CLI_TELEMETRY_OPTOUT=true HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 \
+    http_proxy=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9 TERM=xterm-256color LANG="$posix_locale" LC_ALL="$posix_locale" PS1='[\#] $ ' \
     BASH_SILENCE_DEPRECATION_WARNING=1 bash --norc --noprofile | python3 -c "import json, sys; print(json.load(sys.stdin)['id'])")"
   step=0
   wait_for_prompt 30
