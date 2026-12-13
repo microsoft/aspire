@@ -56,7 +56,7 @@ public partial class PipelineCommandListStepsTests(ITestOutputHelper outputHelpe
 
         // The note can wrap at the console width, so compare with whitespace collapsed.
         var output = string.Join(' ', StripAnsi(writer.ToString()).Split((char[])[' ', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries));
-        Assert.Contains("1. provision-cache (outside the slice: reused, or changed only with --allow-dependency-changes) └─ No dependencies 2. deploy-catalog └─ Depends on: provision-cache", output);
+        Assert.Contains("1. provision-cache (outside slice; changes need --allow-dependency-changes) └─ No dependencies 2. deploy-catalog └─ Depends on: provision-cache", output);
     }
 
     [Fact]

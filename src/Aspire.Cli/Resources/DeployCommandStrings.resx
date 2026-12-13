@@ -136,8 +136,8 @@
     <value>Clear the deployment cache associated with the current environment and do not save deployment state</value>
   </data>
   <data name="AllowDependencyChangesOptionDescription" xml:space="preserve">
-    <value>Allow a scoped deployment to change infrastructure dependencies outside the slice</value>
-    <comment>Help text for the 'aspire deploy --allow-dependency-changes' option. A scoped deployment deploys only the resources in the slices selected with --slice. Do not translate --slice.</comment>
+    <value>Let a --slice deployment change resources outside the slice</value>
+    <comment>Help text for the 'aspire deploy --allow-dependency-changes' option. A --slice deployment deploys only the resources in the selected slices. Do not translate --slice.</comment>
   </data>
   <data name="AllowDependencyChangesRequiresSlice" xml:space="preserve">
     <value>--allow-dependency-changes requires --slice.</value>
@@ -160,11 +160,11 @@
     <comment>Error shown when --slice or --allow-dependency-changes is forwarded to the AppHost as an extra argument instead of being given to the 'aspire deploy' command. Do not translate 'aspire deploy'.</comment>
   </data>
   <data name="SliceOptionDescription" xml:space="preserve">
-    <value>Deploy only the resources in the specified slices. Separate several slice names with spaces or commas, or repeat the option</value>
+    <value>Deploy only these slices. Separate names with spaces or commas</value>
     <comment>Help text for the 'aspire deploy --slice' option. A slice is a named group of AppHost resources.</comment>
   </data>
   <data name="SliceStepDependencyNote" xml:space="preserve">
-    <value>outside the slice: reused, or changed only with --allow-dependency-changes</value>
+    <value>outside slice; changes need --allow-dependency-changes</value>
     <comment>Note shown next to a pipeline step in 'aspire deploy --slice --list-steps' output when the step belongs to a resource that is not in the selected slices. Whether it needs changes is decided at deploy time. Do not translate --allow-dependency-changes.</comment>
   </data>
 </root>

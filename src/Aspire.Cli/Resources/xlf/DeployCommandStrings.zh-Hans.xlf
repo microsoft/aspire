@@ -3,9 +3,9 @@
   <file datatype="xml" source-language="en" target-language="zh-Hans" original="../DeployCommandStrings.resx">
     <body>
       <trans-unit id="AllowDependencyChangesOptionDescription">
-        <source>Allow a scoped deployment to change infrastructure dependencies outside the slice</source>
-        <target state="new">Allow a scoped deployment to change infrastructure dependencies outside the slice</target>
-        <note>Help text for the 'aspire deploy --allow-dependency-changes' option. A scoped deployment deploys only the resources in the slices selected with --slice. Do not translate --slice.</note>
+        <source>Let a --slice deployment change resources outside the slice</source>
+        <target state="new">Let a --slice deployment change resources outside the slice</target>
+        <note>Help text for the 'aspire deploy --allow-dependency-changes' option. A --slice deployment deploys only the resources in the selected slices. Do not translate --slice.</note>
       </trans-unit>
       <trans-unit id="AllowDependencyChangesRequiresSlice">
         <source>--allow-dependency-changes requires --slice.</source>
@@ -58,8 +58,8 @@
         <note>Error shown when 'aspire deploy --slice' targets an AppHost built with an Aspire version that cannot deploy individual slices. "AppHost" and "Aspire Hosting" are product names. Do not translate --slice.</note>
       </trans-unit>
       <trans-unit id="SliceOptionDescription">
-        <source>Deploy only the resources in the specified slices. Separate several slice names with spaces or commas, or repeat the option</source>
-        <target state="new">Deploy only the resources in the specified slices. Separate several slice names with spaces or commas, or repeat the option</target>
+        <source>Deploy only these slices. Separate names with spaces or commas</source>
+        <target state="new">Deploy only these slices. Separate names with spaces or commas</target>
         <note>Help text for the 'aspire deploy --slice' option. A slice is a named group of AppHost resources.</note>
       </trans-unit>
       <trans-unit id="SliceOptionsRequireDeploy">
@@ -68,8 +68,8 @@
         <note>Error shown when --slice or --allow-dependency-changes is forwarded to the AppHost as an extra argument instead of being given to the 'aspire deploy' command. Do not translate 'aspire deploy'.</note>
       </trans-unit>
       <trans-unit id="SliceStepDependencyNote">
-        <source>outside the slice: reused, or changed only with --allow-dependency-changes</source>
-        <target state="new">outside the slice: reused, or changed only with --allow-dependency-changes</target>
+        <source>outside slice; changes need --allow-dependency-changes</source>
+        <target state="new">outside slice; changes need --allow-dependency-changes</target>
         <note>Note shown next to a pipeline step in 'aspire deploy --slice --list-steps' output when the step belongs to a resource that is not in the selected slices. Whether it needs changes is decided at deploy time. Do not translate --allow-dependency-changes.</note>
       </trans-unit>
     </body>

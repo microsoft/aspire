@@ -61,7 +61,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Allow a scoped deployment to change infrastructure dependencies outside the slice.
+        ///   Looks up a localized string similar to Let a --slice deployment change resources outside the slice.
         /// </summary>
         internal static string AllowDependencyChangesOptionDescription {
             get {
@@ -160,7 +160,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Deploy only the resources in the specified slices. Separate several slice names with spaces or commas, or repeat the option.
+        ///   Looks up a localized string similar to Deploy only these slices. Separate names with spaces or commas.
         /// </summary>
         internal static string SliceOptionDescription {
             get {
@@ -178,7 +178,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to outside the slice: reused, or changed only with --allow-dependency-changes.
+        ///   Looks up a localized string similar to outside slice; changes need --allow-dependency-changes.
         /// </summary>
         internal static string SliceStepDependencyNote {
             get {
