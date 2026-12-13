@@ -10,9 +10,9 @@
 // <sarif-dir>       Defaults to artifacts/hardcoded-text.
 // --baseline        Lists only findings that aren't covered by the baseline, and counts entries that can be removed.
 // --write-baseline  Writes the current findings as a new baseline.
-// --summary         Writes a markdown summary grouped by sink, project and file.
+// --summary         Writes a markdown summary grouped by sink, top-level src directory and file.
 //
-// Findings never change the exit code. It's 2 when the report can't run: bad arguments or no SARIF logs.
+// Findings never change the exit code. It's 2 when the report can't run: bad arguments, a missing or invalid baseline, unreadable SARIF logs or none at all.
 // See "Report hardcoded C# text" in docs/contributing.md.
 
 using System.Globalization;
@@ -42,7 +42,8 @@ for (var i = 0; i < args.Length; i++)
         continue;
     }
 
-    if (i + 1 >= args.Length)
+    // "--baseline --summary out.md" would otherwise read "--summary" as the baseline path.
+    if (i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal))
     {
         Console.Error.WriteLine($"Missing value for '{args[i]}'.");
         Console.Error.WriteLine(Usage);
@@ -92,61 +93,71 @@ if (sarifWriteTimes.Max() - sarifWriteTimes.Min() > TimeSpan.FromHours(1))
     Console.Error.WriteLine($"warning: SARIF logs in '{sarifDirectory}' were written more than an hour apart. Delete the directory and rebuild so old logs don't add stale findings.");
 }
 
-var repoRoot = FindRepoRoot(sarifDirectory) ?? FindRepoRoot(Directory.GetCurrentDirectory()) ?? Directory.GetCurrentDirectory();
-var findings = ReadFindings(sarifDirectory, repoRoot);
-
-// Count findings per (file, sink, text) rather than per line. Line numbers shift with unrelated edits, while
-// a count still catches a second copy of the same text added to a file that already has a baselined one.
-var current = findings
-    .GroupBy(f => new BaselineKey(f.File, f.Sink, f.Text))
-    .ToDictionary(g => g.Key, g => g.OrderBy(f => f.Line).ThenBy(f => f.Column).ToList());
-
-var listed = findings;
-var removable = 0;
-if (baselinePath is not null)
+// Bad input, like a baseline that isn't JSON or a summary path that can't be written, means the report can't
+// run. Return 2 for it, the same as missing SARIF logs, instead of crashing.
+try
 {
-    var baseline = ReadBaseline(baselinePath);
-    listed = [];
-    foreach (var (key, items) in current)
+    var repoRoot = FindRepoRoot(sarifDirectory) ?? FindRepoRoot(Directory.GetCurrentDirectory()) ?? Directory.GetCurrentDirectory();
+    var findings = ReadFindings(sarifDirectory, repoRoot);
+
+    // Count findings per (file, sink, text) rather than per line. Line numbers shift with unrelated edits, while
+    // a count still catches a second copy of the same text added to a file that already has a baselined one.
+    var current = findings
+        .GroupBy(f => new BaselineKey(f.File, f.Sink, f.Text))
+        .ToDictionary(g => g.Key, g => g.OrderBy(f => f.Line).ThenBy(f => f.Column).ToList());
+
+    var listed = findings;
+    var removable = 0;
+    if (baselinePath is not null)
     {
-        // The baseline can't tell which copies are old, so report the last ones in the file as new.
-        listed.AddRange(items.Skip(baseline.GetValueOrDefault(key)));
+        var baseline = ReadBaseline(baselinePath);
+        listed = [];
+        foreach (var (key, items) in current)
+        {
+            // The baseline can't tell which copies are old, so report the last ones in the file as new.
+            listed.AddRange(items.Skip(baseline.GetValueOrDefault(key)));
+        }
+
+        removable = baseline.Count(b => b.Value > (current.TryGetValue(b.Key, out var items) ? items.Count : 0));
     }
 
-    removable = baseline.Count(b => b.Value > (current.TryGetValue(b.Key, out var items) ? items.Count : 0));
-}
+    // Same shape as eng/scripts/report-dashboard-hardcoded-text.cs, so both reports read alike:
+    //   src/Aspire.Cli/Commands/AddCommand.cs:84:41: IInteractionService.DisplayError(errorMessage): "No packages found."
+    foreach (var finding in listed
+        .OrderBy(f => f.File, StringComparer.Ordinal)
+        .ThenBy(f => f.Line)
+        .ThenBy(f => f.Column))
+    {
+        var encoded = JsonEncodedText.Encode(finding.Text, JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
+        Console.WriteLine($"{finding.File}:{finding.Line}:{finding.Column}: {finding.Sink}: \"{encoded}\"");
+    }
 
-// Same shape as eng/scripts/report-dashboard-hardcoded-text.cs, so both reports read alike:
-//   src/Aspire.Cli/Commands/AddCommand.cs:84:41: IInteractionService.DisplayError(errorMessage): "No packages found."
-foreach (var finding in listed
-    .OrderBy(f => f.File, StringComparer.Ordinal)
-    .ThenBy(f => f.Line)
-    .ThenBy(f => f.Column))
+    Console.WriteLine($"{findings.Count} candidate(s) in {current.Keys.Select(k => k.File).Distinct().Count()} of {CountSourceFiles(repoRoot)} C# file(s).");
+
+    if (baselinePath is not null)
+    {
+        Console.WriteLine($"{listed.Count} not in the baseline; {removable} baseline entries can be lowered or removed.");
+    }
+
+    if (writeBaselinePath is not null)
+    {
+        WriteBaseline(writeBaselinePath, current.ToDictionary(c => c.Key, c => c.Value.Count));
+        Console.WriteLine($"Wrote baseline to {writeBaselinePath}.");
+    }
+
+    if (summaryPath is not null)
+    {
+        File.WriteAllText(summaryPath, BuildSummary(findings));
+        Console.WriteLine($"Wrote summary to {summaryPath}.");
+    }
+
+    return 0;
+}
+catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or InvalidOperationException or FormatException)
 {
-    var encoded = JsonEncodedText.Encode(finding.Text, JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
-    Console.WriteLine($"{finding.File}:{finding.Line}:{finding.Column}: {finding.Sink}: \"{encoded}\"");
+    Console.Error.WriteLine($"C# hardcoded text report could not run: {error.Message}");
+    return 2;
 }
-
-Console.WriteLine($"{findings.Count} candidate(s) in {current.Keys.Select(k => k.File).Distinct().Count()} of {CountSourceFiles(repoRoot)} C# file(s).");
-
-if (baselinePath is not null)
-{
-    Console.WriteLine($"{listed.Count} not in the baseline; {removable} baseline entries can be lowered or removed.");
-}
-
-if (writeBaselinePath is not null)
-{
-    WriteBaseline(writeBaselinePath, current.ToDictionary(c => c.Key, c => c.Value.Count));
-    Console.WriteLine($"Wrote baseline to {writeBaselinePath}.");
-}
-
-if (summaryPath is not null)
-{
-    File.WriteAllText(summaryPath, BuildSummary(findings));
-    Console.WriteLine($"Wrote summary to {summaryPath}.");
-}
-
-return 0;
 
 // C# files under src/ that a report build can analyze. Generated files under bin/ and obj/ aren't checked.
 static int CountSourceFiles(string repoRoot)
@@ -183,7 +194,16 @@ static List<Finding> ReadFindings(string sarifDirectory, string repoRoot)
         //     "locations": [ { "physicalLocation": { "artifactLocation": { "uri": "file:///repo/src/X.cs" },
         //                                             "region": { "startLine": 64, "startColumn": 23 } } } ],
         //     "properties": { "customProperties": { "Sink": "Symbol.Description", "Text": "..." } } }
-        var root = JsonNode.Parse(File.ReadAllText(path));
+        JsonNode? root;
+        try
+        {
+            root = JsonNode.Parse(File.ReadAllText(path));
+        }
+        catch (JsonException error)
+        {
+            throw new InvalidDataException($"'{path}' isn't a valid SARIF log: {error.Message}", error);
+        }
+
         foreach (var run in root?["runs"]?.AsArray() ?? [])
         {
             foreach (var result in run?["results"]?.AsArray() ?? [])
@@ -206,7 +226,9 @@ static List<Finding> ReadFindings(string sarifDirectory, string repoRoot)
                 var file = Path.GetRelativePath(repoRoot, new Uri(uri).LocalPath).Replace('\\', '/');
                 var line = physical?["region"]?["startLine"]?.GetValue<int>() ?? 0;
                 var column = physical?["region"]?["startColumn"]?.GetValue<int>() ?? 0;
-                unique.Add(new Finding(file, line, column, sink, text));
+                // Multiline raw strings keep the checkout's line endings, so normalize them to keep LF and CRLF
+                // checkouts matching the same baseline entry.
+                unique.Add(new Finding(file, line, column, sink, text.ReplaceLineEndings("\n")));
             }
         }
     }
@@ -216,20 +238,28 @@ static List<Finding> ReadFindings(string sarifDirectory, string repoRoot)
 
 static Dictionary<BaselineKey, int> ReadBaseline(string path)
 {
-    var baseline = new Dictionary<BaselineKey, int>();
+    // A missing baseline would make every finding look new, which usually means a mistyped path.
     if (!File.Exists(path))
     {
-        return baseline;
+        throw new InvalidDataException($"baseline '{path}' doesn't exist.");
     }
 
-    var root = JsonNode.Parse(File.ReadAllText(path));
-    foreach (var entry in root?["entries"]?.AsArray() ?? [])
+    var baseline = new Dictionary<BaselineKey, int>();
+    try
     {
-        var key = new BaselineKey(
-            entry!["file"]!.GetValue<string>(),
-            entry["sink"]!.GetValue<string>(),
-            entry["text"]!.GetValue<string>());
-        baseline[key] = entry["count"]!.GetValue<int>();
+        var root = JsonNode.Parse(File.ReadAllText(path));
+        foreach (var entry in root?["entries"]?.AsArray() ?? throw new InvalidDataException("missing \"entries\" array."))
+        {
+            var key = new BaselineKey(
+                entry?["file"]?.GetValue<string>() ?? throw new InvalidDataException("an entry has no \"file\"."),
+                entry["sink"]?.GetValue<string>() ?? throw new InvalidDataException("an entry has no \"sink\"."),
+                entry["text"]?.GetValue<string>().ReplaceLineEndings("\n") ?? throw new InvalidDataException("an entry has no \"text\"."));
+            baseline[key] = entry["count"]?.GetValue<int>() ?? throw new InvalidDataException("an entry has no \"count\".");
+        }
+    }
+    catch (Exception error) when (error is JsonException or InvalidDataException or InvalidOperationException)
+    {
+        throw new InvalidDataException($"'{path}' isn't a valid baseline: {error.Message}", error);
     }
 
     return baseline;
@@ -275,7 +305,7 @@ static string BuildSummary(List<Finding> findings)
     builder.AppendLine(CultureInfo.InvariantCulture, $"{findings.Count} findings in {findings.Select(f => f.File).Distinct().Count()} files.");
 
     AppendTable(builder, "By sink", "Sink", findings.GroupBy(f => f.Sink));
-    AppendTable(builder, "By project", "Project", findings.GroupBy(f => ProjectOf(f.File)));
+    AppendTable(builder, "By directory", "Directory", findings.GroupBy(f => DirectoryOf(f.File)));
     AppendTable(builder, "Top files", "File", findings.GroupBy(f => f.File), limit: 25);
 
     return builder.ToString();
@@ -296,7 +326,7 @@ static string BuildSummary(List<Finding> findings)
     }
 
     // "src/Aspire.Cli/Commands/InitCommand.cs" -> "src/Aspire.Cli"
-    static string ProjectOf(string file)
+    static string DirectoryOf(string file)
     {
         var parts = file.Split('/');
         return parts.Length > 2 && parts[0] == "src" ? $"{parts[0]}/{parts[1]}" : parts[0];

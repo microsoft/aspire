@@ -137,6 +137,53 @@ public sealed class ReportHardcodedTextTests : IDisposable
         Assert.Equal(original, File.ReadAllText(baselinePath));
     }
 
+    [Fact]
+    public async Task OptionWithoutValueFailsWithoutWriting()
+    {
+        WriteSarif("App.net10.0.sarif", ("src/App/X.cs", 10, "Hello"));
+
+        var result = await RunToolAsync(_sarifDirectory, "--write-baseline", "--summary", "summary.md");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("Missing value for '--write-baseline'", result.StandardError, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(_workspace.Path, "--summary")));
+        Assert.False(File.Exists(Path.Combine(_workspace.Path, "summary.md")));
+    }
+
+    [Fact]
+    public async Task MissingOrInvalidBaselineFails()
+    {
+        WriteSarif("App.net10.0.sarif", ("src/App/X.cs", 10, "Hello"));
+        var invalidBaseline = Path.Combine(_workspace.Path, "invalid.json");
+        File.WriteAllText(invalidBaseline, "not json");
+
+        var missing = await RunToolAsync(_sarifDirectory, "--baseline", Path.Combine(_workspace.Path, "missing.json"));
+        var invalid = await RunToolAsync(_sarifDirectory, "--baseline", invalidBaseline);
+
+        Assert.Equal(2, missing.ExitCode);
+        Assert.Contains("doesn't exist", missing.StandardError, StringComparison.Ordinal);
+        Assert.Equal(2, invalid.ExitCode);
+        Assert.Contains("isn't a valid baseline", invalid.StandardError, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CrlfTextMatchesLfBaseline()
+    {
+        WriteSarif("App.net10.0.sarif", ("src/App/X.cs", 10, "First line\r\nSecond line"));
+        var baselinePath = Path.Combine(_workspace.Path, "baseline.json");
+        WriteBaseline(baselinePath, ("src/App/X.cs", "First line\nSecond line", 1));
+
+        var result = await RunToolAsync(_sarifDirectory, "--baseline", baselinePath);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(
+            [
+                "1 candidate(s) in 1 of 3 C# file(s).",
+                "0 not in the baseline; 0 baseline entries can be lowered or removed."
+            ],
+            Lines(result.StandardOutput));
+    }
+
     private void WriteSarif(string fileName, params (string File, int Line, string Text)[] findings)
     {
         var results = new JsonArray();

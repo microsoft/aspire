@@ -231,7 +231,7 @@ The `*.Designer.cs` files are checked in with the matching `*.resx` files. If yo
 
 #### Report hardcoded C# text
 
-`ASPIRELOC001` reports English written directly in C# and passed to an API whose text people see, like a resource command name, a CLI error or an interaction prompt. That text can't be localized until it moves to a resource. For Dashboard Razor markup, use the Dashboard text report (`eng/scripts/report-dashboard-hardcoded-text.cs`), which prints the same line format.
+`ASPIRELOC001` reports English written directly in C# and passed to an API whose text people see, like a resource command name, a CLI error or an interaction prompt. That text can't be localized until it moves to a resource.
 
 The analyzer is in `src/Aspire.Localization.Analyzers`. It's report-only: an `Info` diagnostic that never fails a build, and ordinary builds don't load it. Build in report mode with an empty directory, then run the report from the repository root:
 
@@ -241,15 +241,14 @@ rm -rf artifacts/hardcoded-text
 dotnet run eng/scripts/report-hardcoded-text.cs -- --baseline src/HardcodedTextBaseline.json
 ```
 
-Each finding is one line with the file, line, column, user-facing API and text. A count follows the findings:
+Without `--baseline`, the report lists every finding on one line with the file, line, column, user-facing API and text, followed by a count:
 
 ```text
 src/Aspire.Cli/Commands/NewCommand.cs:343:45: IInteractionService.DisplayError(errorMessage): "Template '{0}' is not available. Ensure the required runtime is installed."
 461 candidate(s) in 75 of 3624 C# file(s).
-1 not in the baseline; 0 baseline entries can be lowered or removed.
 ```
 
-With `--baseline`, the report lists only findings that `src/HardcodedTextBaseline.json` doesn't cover. Without it, the report lists every finding. The baseline stores a count per file, API and text instead of line numbers, so unrelated edits don't change it, and a second copy of baselined text still shows up as new. After you move text to a resource, run the report again with `--write-baseline src/HardcodedTextBaseline.json`. Pass `--summary <file.md>` for counts by API, project and file. Findings don't change the exit code. It's `2` when the report can't run, for example when the directory has no SARIF logs. Set `EnableAspireHardcodedTextAnalyzer=true` to see findings as IDE suggestions instead.
+With `--baseline`, it lists only findings that `src/HardcodedTextBaseline.json` doesn't cover, and adds a line like `0 not in the baseline; 0 baseline entries can be lowered or removed.` The baseline stores a count per file, API and text instead of line numbers, so unrelated edits don't change it, and a second copy of baselined text still shows up as new. After you move text to a resource, delete `artifacts/hardcoded-text`, rebuild in report mode and run the report with `--write-baseline src/HardcodedTextBaseline.json`. The report reads the SARIF logs from the last build, so skipping the rebuild keeps the old text. Pass `--summary <file.md>` for counts by API, top-level `src` directory and file. Findings don't change the exit code. It's `2` when the report can't run, for example when the directory has no SARIF logs or the baseline is missing or isn't valid JSON. Set `EnableAspireHardcodedTextAnalyzer=true` to see findings as IDE suggestions instead.
 
 Only the APIs listed in [`src/HardcodedTextSinks.txt`](../src/HardcodedTextSinks.txt) are checked: resource command text and results, AppHost interaction prompts, publish and deploy step text, Aspire CLI `IInteractionService` output and prompts, and `System.CommandLine` descriptions and parse errors. IDs, machine output and logs aren't listed. The analyzer checks literals, constants, interpolated strings, concatenation, `?:`, `??`, `switch` expressions, arrays, `string.Concat`/`Join` and the format string of `string.Format`. It reports each branch on its own. Text needs a word of two or more letters. Numbered holes like `{0}` are ignored, and so are Spectre markup tags for APIs that render markup. Values from resources, variables, method calls and `nameof` aren't reported. To check another API, add a line like `Namespace.Type.Method(parameter)`, `Namespace.Type..ctor(parameter)` or `Namespace.Type.Property`. Append `; markup` if the text is always rendered as Spectre markup, or `; markup=allowMarkup` if that depends on the call's `allowMarkup` argument.
 
