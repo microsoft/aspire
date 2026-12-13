@@ -1585,11 +1585,11 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         }
 
         var launchEnvironment = GetLaunchEnvironment();
-        var (launchProfile, launchProfileEnvironment, selectorOption, profileUnverified, argumentsSetCliSlice) =
+        var (launchProfile, launchProfileEnvironment, selectorOption, profileUnverified, argumentsRejection) =
             GetSliceLaunchSettings(context, effectiveAppHostFile, launchEnvironment);
-        if (argumentsSetCliSlice)
+        if (argumentsRejection is not null)
         {
-            return RejectCliSliceArgument(context);
+            return RejectSliceArguments(context, argumentsRejection);
         }
 
         if (selectorOption is not null && profileUnverified)
@@ -1629,11 +1629,11 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             // MSBuild can generate launch settings. Check the profile the launcher will see,
             // not just the profile used to decide who owns the build.
             launchEnvironment = GetLaunchEnvironment();
-            (launchProfile, launchProfileEnvironment, selectorOption, profileUnverified, argumentsSetCliSlice) =
+            (launchProfile, launchProfileEnvironment, selectorOption, profileUnverified, argumentsRejection) =
                 GetSliceLaunchSettings(context, effectiveAppHostFile, launchEnvironment);
-            if (argumentsSetCliSlice)
+            if (argumentsRejection is not null)
             {
-                return RejectCliSliceArgument(context);
+                return RejectSliceArguments(context, argumentsRejection);
             }
         }
 
@@ -1643,7 +1643,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         var runApplicationArguments = GetRunApplicationArguments(appHostInfo);
         if (context.Slices.Count > 0 && AppHostServerEnvironment.SetsCliSlice(runApplicationArguments))
         {
-            return RejectCliSliceArgument(context);
+            return RejectSliceArguments(context, ErrorStrings.AppHostArgumentsSetCliSlice);
         }
 
         selectorOption ??= AppHostServerEnvironment.GetArgumentSliceOption(runApplicationArguments);
@@ -1831,14 +1831,14 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         return CliExitCodes.FailedToDotnetRunAppHost;
     }
 
-    private int RejectCliSliceArgument(AppHostProjectContext context)
+    private int RejectSliceArguments(AppHostProjectContext context, string error)
     {
-        _interactionService.DisplayError(ErrorStrings.AppHostArgumentsSetCliSlice);
+        _interactionService.DisplayError(error);
         context.BuildCompletionSource?.TrySetResult(false);
         return CliExitCodes.FailedToDotnetRunAppHost;
     }
 
-    private (string? Name, IReadOnlyDictionary<string, string>? Environment, string? SelectorOption, bool Unverified, bool ArgumentsSetCliSlice) GetSliceLaunchSettings(
+    private (string? Name, IReadOnlyDictionary<string, string>? Environment, string? SelectorOption, bool Unverified, string? ArgumentsRejection) GetSliceLaunchSettings(
         AppHostProjectContext context, FileInfo appHostFile, Dictionary<string, string> env)
     {
         var name = context.LaunchProfile ?? GetEffectiveEnvironmentValue(env, "DOTNET_LAUNCH_PROFILE");
@@ -1866,8 +1866,34 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
         return (name, profile?.EnvironmentVariables, selectorOption,
             unverified || profile is not null && !IsProjectLaunchProfile(profile),
-            context.Slices.Count > 0 && AppHostServerEnvironment.SetsCliSlice(arguments));
+            GetSliceArgumentsRejection(context, profile, arguments));
     }
+
+    private static string? GetSliceArgumentsRejection(AppHostProjectContext context, AppHostLaunchProfile? profile, IReadOnlyList<string> arguments)
+    {
+        if (context.Slices.Count == 0)
+        {
+            return null;
+        }
+
+        if (AppHostServerEnvironment.SetsCliSlice(arguments))
+        {
+            return ErrorStrings.AppHostArgumentsSetCliSlice;
+        }
+
+        // dotnet run expands MSBuild properties in the profile's commandLineArgs after this check runs,
+        // so "commandLineArgs": "$(SliceArgs)" could still set Aspire:CliSlice. The pattern matches the
+        // SDK's own expansion check:
+        // https://github.com/dotnet/sdk/blob/b30a646cb33f3f2699335778e9edf23ef27f461c/src/Microsoft.DotNet.ProjectTools/LaunchSettings/LaunchProfileParser.cs#L18
+        return context.UnmatchedTokens.Length == 0 &&
+            profile?.CommandLineArgs is { } profileArguments &&
+            MSBuildExpressionRegex().IsMatch(profileArguments)
+            ? ErrorStrings.AppHostProfileArgumentsUseMSBuildProperties
+            : null;
+    }
+
+    [GeneratedRegex(@"\$\([^)]+\)")]
+    private static partial Regex MSBuildExpressionRegex();
 
     // RunArguments for a framework-dependent AppHost without an apphost executable start with the
     // muxer's own arguments, which the AppHost doesn't see:
