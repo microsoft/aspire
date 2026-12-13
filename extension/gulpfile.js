@@ -28,16 +28,18 @@ const xlfDir = path.join(rootDir, 'loc', 'xlf')
 // (the command ID or the URL), so links that translators reorder keep their own actions.
 const englishLink = /\[([^\]\n]*)\]\(((?:command:|https?:\/\/)[^)\s]+)\)/g;
 
-// Also accept full-width brackets and whitespace between ']' and '(' so a reformatted link is still
-// recognized. Targets can't contain brackets or parentheses, so a link nested inside bracketed prose
-// such as "[F5] (or click [Debug](command:...))" is still found on its own. Candidates that don't
-// resolve to an English target (for example "[F5] (debug)") are ordinary prose and stay untouched.
-const translatedLink = /[[［]([^\[\]\n]*?)[\]］]\s*[(（]([^()（）[\]\n]*)[)）]/g;
+// Links VS Code already renders are matched first, so a label that contains brackets
+// ("[Depurar [F5]](command:...)" or "[実行［F5］ (デバッグなし)](command:...)") is read as one link.
+// Malformed links are then matched leniently: full-width brackets, and whitespace between ']' and '('.
+// Targets can't contain brackets or parentheses, so a link nested inside bracketed prose such as
+// "[F5] (or click [Debug](command:...))" is still found on its own. Candidates that don't look like a
+// link (for example "[F5] (debug)") are ordinary prose and stay untouched.
+const translatedLink = /\[((?:[^[\]\n]|\[[^[\]\n]*\])*)\]\(([^()\s]*)\)|[[［]([^[\]\n]*?)[\]］]\s*[(（]([^()（）[\]\n]*)[)）]/g;
 
-// A translated link to one of our commands or to a web page, which must correspond to an English link.
+// Any URL or "<scheme>:<something>" target is a link, and every link must correspond to an English one.
 function looksLikeLink(candidate) {
 	const normalized = candidate.replace(/[\s：]/g, match => match === '：' ? ':' : '');
-	return /^https?:\/\//.test(normalized) || /^[\p{L}\p{M}-]+:aspire-vscode\./u.test(normalized);
+	return /^https?:\/\//.test(normalized) || /^[\p{L}\p{M}-]+:\S/u.test(normalized);
 }
 
 function matchesTarget(candidate, target) {
@@ -54,10 +56,10 @@ function matchesTarget(candidate, target) {
 }
 
 /**
-* Returns the translation with each Markdown link target replaced by its English target, or undefined
-* when the translated links don't correspond one-to-one with the English links (the caller should then
-* fall back to the English source).
-*/
+ * Returns the translation with each Markdown link target replaced by its English target, or undefined
+ * when the translated links don't correspond one-to-one with the English links (the caller should then
+ * fall back to the English source).
+ */
 function restoreLinkTargets(source, translation) {
 	const targets = [...source.matchAll(englishLink)].map(match => match[2]);
 	if (targets.length === 0) {
@@ -66,7 +68,9 @@ function restoreLinkTargets(source, translation) {
 
 	const remaining = [...targets];
 	let extraLink = false;
-	const restored = translation.replace(translatedLink, (link, text, candidate) => {
+	const restored = translation.replace(translatedLink, (link, validText, validTarget, malformedText, malformedTarget) => {
+		const text = validText ?? malformedText;
+		const candidate = validTarget ?? malformedTarget;
 		if (!targets.some(target => matchesTarget(candidate, target))) {
 			// A stale translation can still carry a link that the English source no longer has.
 			extraLink ||= looksLikeLink(candidate);
@@ -88,9 +92,9 @@ function restoreLinkTargets(source, translation) {
 }
 
 /**
-* Repairs every message in a localized package.nls catalog against the English package.nls.json.
-* Messages whose links can't be repaired are dropped so VS Code falls back to the English source.
-*/
+ * Repairs every message in a localized package.nls catalog against the English package.nls.json.
+ * Messages whose links can't be repaired are dropped so VS Code falls back to the English source.
+ */
 function restoreCatalogLinkTargets(englishMessages, localizedMessages, onDropped) {
 	const result = {};
 	for (const [key, translation] of Object.entries(localizedMessages)) {
