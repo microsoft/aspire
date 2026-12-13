@@ -50,8 +50,9 @@ static int Report(string dashboard)
     {
         "title", "label", "placeholder", "alt", "text",
         "aria-label", "aria-description", "aria-roledescription", "aria-valuetext", "AriaLabel", "AccessibleLabel",
-        "AdditionalText", "Description", "Header", "Message", "MobileToolbarButtonText", "NameColumnTitle",
-        "NoLogsMessage", "PartialText", "PluralText", "SingularText", "Tooltip", "TooltipText", "ValueColumnTitle"
+        "AdditionalText", "Description", "DetailsTitle", "FallbackTitle", "Header", "Message", "MobileToolbarButtonText",
+        "NameColumnTitle", "NoLogsMessage", "PartialText", "PluralText", "SingularText", "TextVisualizerTitle",
+        "Tooltip", "TooltipText", "ValueColumnTitle", "ValueDescription"
     };
     var fileCount = 0;
     var filesWithFindings = 0;

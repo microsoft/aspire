@@ -115,6 +115,9 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
             <TotalItemsFooter PartialText="Showing {0} of {1}" />
             <PropertyGrid NameColumnTitle="Name" ValueColumnTitle="Value" />
             <LogViewer NoLogsMessage="No logs found" />
+            <DetailView DetailsTitle="Resource details" />
+            <TerminalTitle FallbackTitle="Terminal unavailable" />
+            <GridValue ValueDescription="Log value" TextVisualizerTitle="Full log" />
             """);
 
         var result = await RunAsync(workspace);
@@ -129,7 +132,11 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
                 $"{path}:4:32: NameColumnTitle: \"Name\"",
                 $"{path}:4:56: ValueColumnTitle: \"Value\"",
                 $"{path}:5:27: NoLogsMessage: \"No logs found\"",
-                "6 candidate(s) in 1 of 1 Razor file(s).",
+                $"{path}:6:27: DetailsTitle: \"Resource details\"",
+                $"{path}:7:31: FallbackTitle: \"Terminal unavailable\"",
+                $"{path}:8:30: ValueDescription: \"Log value\"",
+                $"{path}:8:62: TextVisualizerTitle: \"Full log\"",
+                "10 candidate(s) in 1 of 1 Razor file(s).",
             ],
             result.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
     }
