@@ -606,9 +606,9 @@ The first identifies the run's comment, and only the bot's comment that starts
 with it is edited. The second records each attempt's outcome and verdict so the
 attempt links can be rebuilt; an attempt that is already recorded is not
 published again. Before any effect the publisher checks that the PR is open and
-unlocked, the run attempt is still current and a completed failure, the PR
-head still matches the run, and no earlier attempt of the run passed; stale
-effects are skipped with a notice.
+unlocked, the run belongs to `.github/workflows/ci.yml`, the run attempt is
+still current and a completed failure, the PR head still matches the run, and
+no earlier attempt of the run passed; stale effects are skipped with a notice.
 
 An earlier passing attempt proves the commit good, so a later failure of that
 run can only come from a manual rerun of a passing attempt. Collection skips
@@ -643,7 +643,8 @@ results, dispatch inputs and collection outputs, never the agent's output, so a
 rejected proposal is never acted on.
 
 The fallback first revalidates the run like the publisher and skips it when the
-run is stale or the run's comment already records this attempt, because a decision that
+run is stale, including a manually dispatched analysis of another workflow's PR
+run, or the run's comment already records this attempt, because a decision that
 was already published stands. When collection failed before resolving the
 subject PR, the fallback reads the live run, stops if it is not a PR run, and
 resolves the PR the same way collection does; a PR that still cannot be resolved

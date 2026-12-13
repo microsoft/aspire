@@ -50,6 +50,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("advanced", "attempt advanced from 1 to 2")]
     [InlineData("in-progress", "no longer a completed failure")]
     [InlineData("new-commits", "newer commits")]
+    [InlineData("other-workflow", "belongs to workflow '.github/workflows/other.yml', not '.github/workflows/ci.yml'")]
     [InlineData("earlier-attempt-passed", "already passed CI in attempt 1 of run 123")]
     // Another run passing at the same commit may have selected fewer tests, so it never suppresses this run.
     [InlineData("other-run-passed", null)]
@@ -63,6 +64,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             PrHead = scenario == "new-commits" ? "b" : "a",
             RunAttempt = attempt,
             RunStatus = scenario == "in-progress" ? "in_progress" : "completed",
+            RunPath = scenario == "other-workflow" ? ".github/workflows/other.yml" : ".github/workflows/ci.yml",
             PassedAttempts = scenario == "earlier-attempt-passed" ? [1] : [],
             CommitRuns = scenario switch
             {
@@ -353,6 +355,23 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     }
 
     [Fact]
+    public async Task PullRequestFallbackNeitherRetriesNorReportsRunsOfOtherWorkflows()
+    {
+        // Collection rejects another workflow's run before resolving its PR, so the fallback recovers the PR itself.
+        var github = new FakePullRequestGitHub { RunPath = ".github/workflows/other.yml" };
+        var environment = CreateFallbackEnvironment("enforce", "", "", attempt: 1);
+
+        using var api = github.CreateApi();
+        var exitCode = await PullRequestFallback.RunAsync("microsoft/aspire", api, name => environment.GetValueOrDefault(name), CancellationToken.None);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal(
+            ["GET /repos/microsoft/aspire/actions/runs/123", "GET /repos/microsoft/aspire/pulls/42", "GET /repos/microsoft/aspire/actions/runs/123"],
+            github.Requests);
+        Assert.Null(github.CommentBody);
+    }
+
+    [Fact]
     public async Task PullRequestFallbackSkipsStaleRunsAndDoesNotCommentWhenTheRerunFails()
     {
         var environment = CreateFallbackEnvironment("enforce", "pull-request", "42", attempt: 1);
@@ -476,6 +495,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         public int RunAttempt { get; init; } = 1;
         public string RunStatus { get; init; } = "completed";
         public string RunConclusion { get; init; } = "failure";
+        public string RunPath { get; init; } = ".github/workflows/ci.yml";
         public string RunEvent { get; init; } = "pull_request";
         public JsonArray RunPullRequests { get; init; } =
             [new JsonObject { ["number"] = 42, ["base"] = new JsonObject { ["repo"] = new JsonObject { ["url"] = "https://api.github.com/repos/microsoft/aspire" } } }];
@@ -507,7 +527,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                     return GitHubHttpMessageHandler.Json(new JsonObject
                     {
                         ["id"] = 123, ["run_attempt"] = RunAttempt, ["status"] = RunStatus, ["conclusion"] = RunConclusion, ["head_sha"] = "A",
-                        ["workflow_id"] = 7, ["event"] = RunEvent, ["pull_requests"] = RunPullRequests.DeepClone(),
+                        ["workflow_id"] = 7, ["path"] = RunPath, ["event"] = RunEvent, ["pull_requests"] = RunPullRequests.DeepClone(),
                     }.ToJsonString());
                 case ("GET", _) when path.StartsWith(AttemptsPath, StringComparison.Ordinal):
                     var earlier = int.Parse(path[AttemptsPath.Length..], CultureInfo.InvariantCulture);

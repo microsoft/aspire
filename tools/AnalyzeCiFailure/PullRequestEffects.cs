@@ -28,12 +28,14 @@ internal sealed partial class PullRequestEffects(AnalysisGitHubClient github, An
 
     /// <summary>
     /// Returns why effects for <paramref name="run"/> would be stale, or <see langword="null"/> when the PR is open,
-    /// unlocked, still at the run's head commit, the run attempt is the latest completed failed attempt, and the
-    /// commit has not already passed CI.
+    /// unlocked, still at the run's head commit, the run is a CI workflow run, the run attempt is the latest completed
+    /// failed attempt, and the commit has not already passed CI.
     /// </summary>
     /// <remarks>
     /// A newer push, a manual or automatic rerun, a closed PR, or a commit that already passed all make a retry or
-    /// report for this attempt misleading, so effects are skipped rather than failed.
+    /// report for this attempt misleading, so effects are skipped rather than failed. The workflow path is checked here
+    /// because the fallback acts on runs that collection rejected, including a manual dispatch for another workflow's
+    /// failed PR run, and only CI runs may be retried or reported.
     /// </remarks>
     internal async Task<string?> GetStaleReasonAsync(PullRequestRun run)
     {
@@ -48,6 +50,10 @@ internal sealed partial class PullRequestEffects(AnalysisGitHubClient github, An
             Text(current["head_sha"]) is not { } runHead)
         {
             throw new ValidationException($"Invalid current workflow run metadata for {run.RunUrl}.");
+        }
+        if (Text(current["path"]) is var workflowPath && workflowPath != AspireCiWorkflowConventions.CiWorkflowPath)
+        {
+            return $"the run belongs to workflow '{workflowPath}', not '{AspireCiWorkflowConventions.CiWorkflowPath}'";
         }
         if (currentAttempt != run.Attempt)
         {

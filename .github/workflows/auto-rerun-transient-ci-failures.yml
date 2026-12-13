@@ -129,6 +129,11 @@ jobs:
   # When a retried pull-request run passes, update the run's analysis comment so the PR doesn't keep showing
   # a failure that the retry resolved. Only 'enforce' mode comments on pull requests, and runs without an
   # analysis comment are left unchanged.
+  #
+  # This job doesn't share the analyzer's per-run concurrency group. The analyzer writes the comment seconds after
+  # GitHub accepts the rerun, while this job can only start after the rerun finishes, the whole CI run succeeds, and
+  # this workflow sets up .NET, so racing the comment write isn't realistic. If the comment write fails, the PR has no
+  # comment and this job leaves it alone. Joining the analyzer's group would also risk replacing its queued runs.
   mark-pr-retry-passed:
     name: Mark pull-request retry passed
     if: >-

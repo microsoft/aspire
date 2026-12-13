@@ -931,7 +931,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                   printf '%s' '{"state":"open","locked":false,"head":{"sha":"pr-head"}}'
                 fi
               elif [[ "$2" = */actions/runs/123 ]]; then
-                printf '%s' '{"id":123,"run_attempt":1,"status":"completed","conclusion":"failure","head_sha":"pr-head","workflow_id":7}'
+                printf '%s' '{"id":123,"run_attempt":1,"status":"completed","conclusion":"failure","head_sha":"pr-head","workflow_id":7,"path":".github/workflows/ci.yml"}'
               elif [[ "$*" = *"issues/42/comments"* ]]; then
                 if [ -f comments.json ]; then cat comments.json; else printf '[[]]'; fi
               elif [[ "$*" = *"issues/77/comments"* ]]; then
