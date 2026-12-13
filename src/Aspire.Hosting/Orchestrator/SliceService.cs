@@ -37,10 +37,13 @@ internal sealed class SliceService(
         try
         {
             ConfigureCore(model);
-        }
-        finally
-        {
             _selectionApplied.TrySetResult();
+        }
+        catch (Exception ex)
+        {
+            // Fault the gate so work waiting on the selection doesn't proceed as if nothing was excluded.
+            _selectionApplied.TrySetException(ex);
+            throw;
         }
     }
 
