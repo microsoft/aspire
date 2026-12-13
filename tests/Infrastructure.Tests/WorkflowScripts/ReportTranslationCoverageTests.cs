@@ -103,7 +103,7 @@ public sealed class ReportTranslationCoverageTests : IDisposable
             {
               "command.add": "Add an integration",
               "command.unused": "Unused",
-              "aspire-vscode.strings.yesLabel": { "message": "Yes", "comment": ["Button label"] },
+              "aspire-vscode.strings.yes": { "message": "Yes", "comment": ["Button label"] },
               "aspire-vscode.strings.noLabel": "No",
               "aspire-vscode.strings.removed": "Removed"
             }
@@ -118,7 +118,7 @@ public sealed class ReportTranslationCoverageTests : IDisposable
         Write("extension/loc/xlf/aspire-vscode.de.xlf", """
             <xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2"><file original="package"><body>
               <trans-unit id="command.add"><source xml:lang="en">Add integration</source><target state="translated">Integration hinzufügen</target></trans-unit>
-              <trans-unit id="aspire-vscode.strings.yesLabel"><source xml:lang="en">Yes</source><target state="translated">Ja</target></trans-unit>
+              <trans-unit id="aspire-vscode.strings.yes"><source xml:lang="en">Yes</source><target state="translated">Ja</target></trans-unit>
               <trans-unit id="aspire-vscode.strings.removed"><source xml:lang="en">Removed</source><target>Entfernt</target></trans-unit>
             </body></file></xliff>
             """);

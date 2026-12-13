@@ -669,13 +669,36 @@ static class VsCodeCatalog
             report.Unused.Add(new UnusedEntry(manifestProduct.Name, Catalog, key, $"package.json doesn't reference %{key}%"));
         }
 
-        // Runtime strings are exported from strings.ts by the same name:
+        // Runtime messages are vscode.l10n.t calls in src/loc/strings.ts, matched to the catalog by English
+        // text because catalog IDs don't always follow export names. One export can hold several messages:
         //   export const noCsprojFound = vscode.l10n.t('No AppHost found in the current workspace.');
         //   export const errorMessage = (error: unknown) => vscode.l10n.t('Error: {0}', ...);
+        //   export const launchingWithDirectory = (path: string, debug: boolean) => debug
+        //       ? vscode.l10n.t('Launching Aspire debug session using directory {0}: ...', path)
+        //       : vscode.l10n.t('Launching Aspire run session using directory {0}: ...', path);
+        //   export const setUp = vscode.l10n.t({ message: 'Set Up', comment: 'Button label' });
         var stringsPath = Path.Combine(extension, "src", "loc", "strings.ts");
-        var exports = File.Exists(stringsPath)
-            ? Regex.Matches(File.ReadAllText(stringsPath), @"export\s+(?:const|function)\s+([A-Za-z_$][\w$]*)").Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal)
-            : [];
+        var ownersByMessage = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        if (File.Exists(stringsPath))
+        {
+            var text = File.ReadAllText(stringsPath);
+            var exports = Regex.Matches(text, @"^export\s+(?:const|function)\s+([A-Za-z_$][\w$]*)", RegexOptions.Multiline);
+            for (var i = 0; i < exports.Count; i++)
+            {
+                var end = i + 1 < exports.Count ? exports[i + 1].Index : text.Length;
+                foreach (Match call in s_l10nCall.Matches(text[exports[i].Index..end]))
+                {
+                    var message = Unescape(call.Groups["text"].Value);
+                    if (!ownersByMessage.TryGetValue(message, out var owners))
+                    {
+                        ownersByMessage[message] = owners = [];
+                    }
+
+                    owners.Add(exports[i].Groups[1].Value);
+                }
+            }
+        }
+
         // An export is only used if production code refers to it, for example strings.noCsprojFound or
         // `import { noCsprojFound } from './loc/strings'`. Tests and strings.ts itself don't count.
         var src = Path.Combine(extension, "src");
@@ -685,19 +708,33 @@ static class VsCodeCatalog
                 .SelectMany(f => Regex.Matches(File.ReadAllText(f), @"[A-Za-z_$][\w$]*").Select(m => m.Value))
                 .ToHashSet(StringComparer.Ordinal)
             : [];
-        foreach (var key in runtime.Keys.Order(StringComparer.Ordinal))
+        foreach (var (key, message) in runtime.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
-            var name = key[RuntimePrefix.Length..];
-            if (!exports.Contains(name))
+            if (!ownersByMessage.TryGetValue(message, out var owners))
             {
-                report.Unused.Add(new UnusedEntry(runtimeProduct.Name, Catalog, key, $"src/loc/strings.ts doesn't export {name}"));
+                report.Unused.Add(new UnusedEntry(runtimeProduct.Name, Catalog, key, "no vscode.l10n.t call in src/loc/strings.ts uses this message"));
             }
-            else if (!identifiers.Contains(name))
+            else if (!owners.Any(identifiers.Contains))
             {
-                report.Unused.Add(new UnusedEntry(runtimeProduct.Name, Catalog, key, $"no production code under src/ uses the {name} export"));
+                report.Unused.Add(new UnusedEntry(runtimeProduct.Name, Catalog, key, $"no production code under src/ uses {string.Join(" or ", owners.Distinct(StringComparer.Ordinal))}"));
             }
         }
     }
+
+    // Matches the message of vscode.l10n.t('...'), ("..."), (`...`), or ({ message: '...' }).
+    private static readonly Regex s_l10nCall = new(
+        @"l10n\.t\(\s*(?:\{\s*message\s*:\s*)?(?<quote>['""`])(?<text>(?:\\.|(?!\k<quote>)[^\\])*)\k<quote>",
+        RegexOptions.Compiled);
+
+    // Undo JavaScript string escapes: 'Don\'t' is "Don't" and '$(warning)\u200A' ends in a hair space.
+    private static string Unescape(string literal) =>
+        Regex.Replace(literal, @"\\(u[0-9A-Fa-f]{4}|.)", match => match.Groups[1].Value switch
+        {
+            "n" => "\n",
+            "t" => "\t",
+            ['u', .. var hex] when hex.Length == 4 => ((char)Convert.ToInt32(hex, 16)).ToString(),
+            var other => other,
+        });
 
     // package.nls.json values are either strings or objects with a translator comment:
     //   "command.add": "Add an integration",
