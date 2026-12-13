@@ -567,11 +567,13 @@ job's log in the failed attempt:
 - **Error messages**: distinct failed-test errors and verified job error
   excerpts, de-duplicated by text. An error shared by several tests or jobs is
   attributed to the first and counted as "and N others". Test errors include
-  the first stack frames and captured output when they fit.
+  the first stack frames and captured output when they fit; a test without an
+  error message is listed with "no error message" when it has a stack trace or
+  output to show.
 - **Failed jobs**: each job and its failed step, listed under its
   classification (for example "Flaky" or "Caused by this PR") and reason.
 - **Failed tests**: each test and its job, listed under its classification and
-  reason.
+  reason. The job is matched by ID because job names are not unique.
 - **Tracked causes**: for each previously tracked cause, a link to its issue
   and the most recent occurrences from its history, in the same table format as
   the cause issue.
@@ -605,8 +607,16 @@ The first identifies the run's comment, and only the bot's comment that starts
 with it is edited. The second records each attempt's outcome and verdict so the
 attempt links can be rebuilt; an attempt that is already recorded is not
 published again. Before any effect the publisher checks that the PR is open and
-unlocked, the run attempt is still current and a completed failure, and the PR
-head still matches the run; stale effects are skipped with a notice.
+unlocked, the run attempt is still current and a completed failure, the PR
+head still matches the run, and the commit has not already passed CI; stale
+effects are skipped with a notice.
+
+A commit that passed CI once is proven good, so a later failure of that commit
+can only come from a manual rerun of a passing run. Collection skips such a PR
+run as `commit-already-passed`, so it gets no analysis, retry or comment, and
+the comment keeps recording the passing retry. The commit has passed when an
+earlier attempt of the run succeeded, or when another `pull_request` run of the
+same workflow succeeded at the same head SHA.
 
 When a retried run passes, the `mark-pr-retry-passed` job in
 `auto-rerun-transient-ci-failures.yml` runs `workflow pr-retry-passed`. It
@@ -614,8 +624,9 @@ replaces the comment's heading with "Retry Passed" and a link to the passing
 attempt, keeping the earlier failure's details below, and ends the attempt
 links with the passed attempt. It acts only in enforce
 mode, for a completed successful `pull_request` run on attempt 2 or later whose
-open, unlocked PR already has an analysis comment for an earlier attempt. A
-newer push does not stop it, because the comment describes this run.
+open, unlocked PR already has an analysis comment for an earlier attempt that
+has not already recorded a passing attempt. A newer push does not stop it,
+because the comment describes this run.
 
 When a PR run in enforce mode has work but no published analysis decision, the
 `require-publication` job runs `workflow pr-fallback`, which hands the run back

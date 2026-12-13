@@ -31,11 +31,12 @@ internal sealed partial class PullRequestEffects(AnalysisGitHubClient github, An
 
     /// <summary>
     /// Returns why effects for <paramref name="run"/> would be stale, or <see langword="null"/> when the PR is open,
-    /// unlocked, still at the run's head commit, and the run attempt is the latest completed failed attempt.
+    /// unlocked, still at the run's head commit, the run attempt is the latest completed failed attempt, and the
+    /// commit has not already passed CI.
     /// </summary>
     /// <remarks>
-    /// A newer push, a manual or automatic rerun, or a closed PR all make a retry or report for this attempt
-    /// misleading, so effects are skipped rather than failed.
+    /// A newer push, a manual or automatic rerun, a closed PR, or a commit that already passed all make a retry or
+    /// report for this attempt misleading, so effects are skipped rather than failed.
     /// </remarks>
     internal async Task<string?> GetStaleReasonAsync(PullRequestRun run)
     {
@@ -62,6 +63,54 @@ internal sealed partial class PullRequestEffects(AnalysisGitHubClient github, An
         if (!string.Equals(prHead, runHead, StringComparison.OrdinalIgnoreCase))
         {
             return $"PR #{run.PrNumber} has newer commits than the analyzed run";
+        }
+        return await GetCommitPassedReasonAsync(github, run.Repository, current);
+    }
+
+    /// <summary>
+    /// Returns why the commit of a failed pull-request run already passed CI, or <see langword="null"/> when no earlier
+    /// attempt of the run and no other pull-request run of the same workflow passed at that commit.
+    /// </summary>
+    /// <remarks>
+    /// A commit that passed once is proven good, so a later failure comes from a manual rerun of a passing commit. The
+    /// person who reran it sees the result; analyzing, retrying, or reporting it would only replace the comment that
+    /// records the passing retry.
+    /// </remarks>
+    internal static async Task<string?> GetCommitPassedReasonAsync(AnalysisGitHubClient github, string repository, JsonObject run)
+    {
+        if (!GitHubJson.TryReadId(run["id"], out var runId) ||
+            run["run_attempt"] is not JsonValue attemptValue || !attemptValue.TryGetValue<int>(out var attempt) || attempt <= 0 ||
+            Text(run["head_sha"]) is not { Length: > 0 } headSha ||
+            !GitHubJson.TryReadId(run["workflow_id"], out var workflowId))
+        {
+            throw new ValidationException("Invalid workflow run metadata for the passed-commit check.");
+        }
+        var runIdText = runId.ToString(CultureInfo.InvariantCulture);
+        for (var earlier = 1; earlier < attempt; earlier++)
+        {
+            var earlierText = earlier.ToString(CultureInfo.InvariantCulture);
+            if (Text(Field(await github.GetAsync($"repos/{repository}/actions/runs/{runIdText}/attempts/{earlierText}"), "conclusion")) == "success")
+            {
+                return $"commit {headSha} already passed CI in attempt {earlierText} of run {runIdText}";
+            }
+        }
+        // The list reports each run's latest attempt. Earlier attempts of the analyzed run are checked above.
+        // https://docs.github.com/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
+        var runs = await github.GetAsync(
+            $"repos/{repository}/actions/workflows/{workflowId.ToString(CultureInfo.InvariantCulture)}/runs" +
+            $"?head_sha={Uri.EscapeDataString(headSha)}&event=pull_request&status=success&per_page=100");
+        if (Field(runs, "workflow_runs") is not JsonArray rows)
+        {
+            throw new ValidationException($"Invalid workflow runs for commit {headSha}.");
+        }
+        foreach (var row in rows)
+        {
+            if (string.Equals(Text(Field(row, "head_sha")), headSha, StringComparison.OrdinalIgnoreCase) &&
+                Text(Field(row, "conclusion")) == "success" &&
+                GitHubJson.TryReadId(Field(row, "id"), out var passedId) && passedId != runId)
+            {
+                return $"commit {headSha} already passed CI in run {passedId.ToString(CultureInfo.InvariantCulture)}";
+            }
         }
         return null;
     }
@@ -157,7 +206,8 @@ internal sealed partial class PullRequestEffects(AnalysisGitHubClient github, An
 
     /// <summary>
     /// Marks the run's comment when a retried attempt passed, keeping the earlier report below a "Retry Passed" heading.
-    /// Returns <see langword="false"/> without changes when the run has no comment or the comment already covers the attempt.
+    /// Returns <see langword="false"/> without changes when the run has no comment, the comment already covers the
+    /// attempt, or an earlier attempt already passed. A rerun of a passing run keeps the first passing retry.
     /// </summary>
     internal async Task<bool> MarkRetryPassedAsync(string repository, string prNumber, long runId, string runUrl, int attempt)
     {
@@ -166,7 +216,7 @@ internal sealed partial class PullRequestEffects(AnalysisGitHubClient github, An
             prNumber,
             runId,
             runUrl,
-            history => history.Length == 0 || history[^1].Attempt >= attempt
+            history => history.Length == 0 || history[^1].Attempt >= attempt || history.Any(record => record.Outcome == AttemptOutcome.Passed)
                 ? null
                 : (PullRequestComment.With(history, new AttemptRecord(attempt, AttemptOutcome.Passed)), null),
             createIfMissing: false);

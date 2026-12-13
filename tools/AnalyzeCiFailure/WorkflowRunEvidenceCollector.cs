@@ -145,6 +145,13 @@ internal sealed partial class WorkflowRunEvidenceCollector
             progress.HasRelevantFailures = false;
             return new(Run: null, HasRelevantFailures: false);
         }
+        if (runScope == RunScope.PullRequest && await PullRequestEffects.GetCommitPassedReasonAsync(gitHub, _repository, run) is { } passed)
+        {
+            progress.Diagnostics.Record("run-admission", "commit-already-passed", new { reason = passed });
+            Console.WriteLine($"::notice::Skipping analysis because {Display(passed)}.");
+            progress.HasRelevantFailures = false;
+            return new(Run: null, HasRelevantFailures: false);
+        }
 
         // Associate the subject PR and select actionable failures, excluding aggregation wrappers.
         progress.HeadSha = Text(run["head_sha"]);

@@ -90,6 +90,48 @@ public sealed class AnalyzeCiFailureTemplateTests
     ]);
 
     [Fact]
+    public async Task TestsLinkToTheirJobByIdAndKeepDiagnosticsWithoutAnErrorMessage()
+    {
+        var first = JsonSerializer.SerializeToElement(value: 1);
+        var second = JsonSerializer.SerializeToElement(value: 2);
+        var report = new AnalysisReport
+        {
+            Verdict = AnalysisVerdict.CodeIssue,
+            Jobs =
+            [
+                new AnalysisJob { Id = first, Classification = JobClassification.CodeIssue, Reason = "Test host crashed" },
+                new AnalysisJob { Id = second, Classification = JobClassification.CodeIssue, Reason = "Assertion failed" },
+            ],
+            Tests =
+            [
+                new AnalysisTest
+                {
+                    Name = "Aspire.Tests.SampleTests.Asserts", Job = "Tests", JobId = second, Classification = TestClassification.CodeIssue,
+                    Reason = "Assertion failed", Error = "Assert.Equal() Failure",
+                },
+                new AnalysisTest
+                {
+                    Name = "Aspire.Tests.SampleTests.Crashes", Job = "Tests", JobId = first, Classification = TestClassification.CodeIssue,
+                    Reason = "Test host crashed", Error = "", StackTrace = "at Aspire.Tests.SampleTests.Crashes()", StandardError = "Fatal error.",
+                },
+                new AnalysisTest
+                {
+                    Name = "Aspire.Tests.SampleTests.Silent", Job = "Tests", Classification = TestClassification.CodeIssue,
+                    Reason = "Test host crashed", Error = "",
+                },
+            ],
+        };
+
+        var body = PrCommentRenderer.RenderFinalReport(
+            report,
+            [new WorkflowJob { Id = first, Name = "Tests" }, new WorkflowJob { Id = second, Name = "Tests" }],
+            "https://github.com/microsoft/aspire/actions/runs/123",
+            new PrCommentDetails { Outcome = "**Not retried automatically**: code issue." });
+
+        await Verifier.Verify(body, "md").UseDirectory("Snapshots");
+    }
+
+    [Fact]
     public async Task AnalysisUnavailableCommentRetainsItsPublishedLayout()
     {
         var body = PrCommentRenderer.RenderAnalysisUnavailable(

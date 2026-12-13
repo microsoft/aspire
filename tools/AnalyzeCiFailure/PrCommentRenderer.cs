@@ -348,6 +348,13 @@ internal static class PrCommentRenderer
         {
             if (error.Trim().Length == 0)
             {
+                // A test can fail without a message, for example when the test host crashes, yet still have a stack
+                // trace or output that explains the failure. Only the Full tier shows those, and each such test is
+                // listed separately because their diagnostics differ.
+                if (level == DetailLevel.Full && test is not null && RenderTestDiagnostics(test).Length > 0)
+                {
+                    errors.Add(("", [source], test));
+                }
                 return;
             }
             if (indexes.TryGetValue(error, out var index))
@@ -378,26 +385,34 @@ internal static class PrCommentRenderer
             var others = entry.Sources.Count - 1;
             var text = "- " + entry.Sources[0] +
                 (others switch { 0 => "", 1 => " and 1 other", _ => $" and {others.ToString(CultureInfo.InvariantCulture)} others" }) +
-                ":\n\n" + MarkdownFormatting.Indent(entry.Error, spaces: 6);
+                (entry.Error.Length == 0 ? ": no error message" : ":\n\n" + MarkdownFormatting.Indent(entry.Error, spaces: 6));
             if (level == DetailLevel.Full && entry.Test is { } test)
             {
-                var stack = DiagnosticTextSanitizer.Sanitize(test.StackTrace ?? "", limit: 2000, multiline: true);
-                if (stack.Length > 0)
-                {
-                    text += "\n\n  - **Stack Trace** (first frames):\n\n" +
-                        MarkdownFormatting.Indent(string.Join('\n', stack.Split('\n').Take(MaximumStackFrames)), spaces: 8);
-                }
-                foreach (var (output, heading) in new[] { (test.StandardOutput, "Standard Output"), (test.StandardError, "Standard Error") })
-                {
-                    var diagnostic = DiagnosticTextSanitizer.Sanitize(output ?? "", limit: 4000, multiline: true);
-                    if (diagnostic.Length > 0)
-                    {
-                        text += $"\n\n  - **{heading}** (sensitive values redacted):\n\n" + MarkdownFormatting.Indent(diagnostic, spaces: 8);
-                    }
-                }
+                text += RenderTestDiagnostics(test);
             }
             return text;
         }).ToArray();
+    }
+
+    /// <summary>Renders a failed test's first stack frames and captured output as nested list items.</summary>
+    private static string RenderTestDiagnostics(AnalysisTest test)
+    {
+        var text = "";
+        var stack = DiagnosticTextSanitizer.Sanitize(test.StackTrace ?? "", limit: 2000, multiline: true);
+        if (stack.Length > 0)
+        {
+            text += "\n\n  - **Stack Trace** (first frames):\n\n" +
+                MarkdownFormatting.Indent(string.Join('\n', stack.Split('\n').Take(MaximumStackFrames)), spaces: 8);
+        }
+        foreach (var (output, heading) in new[] { (test.StandardOutput, "Standard Output"), (test.StandardError, "Standard Error") })
+        {
+            var diagnostic = DiagnosticTextSanitizer.Sanitize(output ?? "", limit: 4000, multiline: true);
+            if (diagnostic.Length > 0)
+            {
+                text += $"\n\n  - **{heading}** (sensitive values redacted):\n\n" + MarkdownFormatting.Indent(diagnostic, spaces: 8);
+            }
+        }
+        return text;
     }
 
     private static (string Group, string Entry)[] RenderJobs(AnalysisReport analysis, WorkflowJob[] jobs, string runUrl)
@@ -416,7 +431,7 @@ internal static class PrCommentRenderer
     private static (string Group, string Entry)[] RenderTests(AnalysisReport analysis, WorkflowJob[] jobs, string runUrl)
         => Grouped(analysis.Tests.Select(test =>
         {
-            var job = jobs.FirstOrDefault(j => j.Name == DiagnosticTextSanitizer.Sanitize(test.Job ?? "", limit: 500));
+            var job = FindTestJob(test, jobs);
             return (
                 ReasonGroup(ClassificationLabel(test.Classification), test.Reason),
                 "  - " + MarkdownFormatting.CodeSpan(DiagnosticTextSanitizer.Sanitize(test.Name ?? "", limit: 500)) +
@@ -475,6 +490,22 @@ internal static class PrCommentRenderer
             }
         }
         return null;
+    }
+
+    /// <summary>Finds the job a failed test ran in, or <see langword="null"/> when it cannot be identified.</summary>
+    /// <remarks>
+    /// Job names are not unique (matrix jobs can share a display name), so the job ID is authoritative. A test without
+    /// a job ID only links by name when exactly one job has that name.
+    /// </remarks>
+    private static WorkflowJob? FindTestJob(AnalysisTest test, WorkflowJob[] jobs)
+    {
+        if (test.NormalizedJobId is { } id)
+        {
+            return jobs.FirstOrDefault(job => CiFailureJson.AsNormalizedNumber(job.Id) == id);
+        }
+        var name = DiagnosticTextSanitizer.Sanitize(test.Job ?? "", limit: 500);
+        var matches = jobs.Where(job => job.Name == name).Take(2).ToArray();
+        return matches.Length == 1 ? matches[0] : null;
     }
 
     private static WorkflowJob[] Sanitize(IEnumerable<WorkflowJob> jobs)

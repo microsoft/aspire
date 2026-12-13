@@ -76,18 +76,31 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("advanced", "attempt advanced from 1 to 2")]
     [InlineData("in-progress", "no longer a completed failure")]
     [InlineData("new-commits", "newer commits")]
+    [InlineData("earlier-attempt-passed", "already passed CI in attempt 1 of run 123")]
+    [InlineData("other-run-passed", "already passed CI in run 456")]
+    [InlineData("unrelated-runs-passed", null)]
     public async Task PullRequestEffectsSkipStaleRunAttempts(string scenario, string? expected)
     {
+        var attempt = scenario is "advanced" or "earlier-attempt-passed" ? 2 : 1;
         var github = new FakePullRequestGitHub
         {
             PrState = scenario == "closed" ? "closed" : "open",
             PrLocked = scenario == "locked",
             PrHead = scenario == "new-commits" ? "b" : "a",
-            RunAttempt = scenario == "advanced" ? 2 : 1,
+            RunAttempt = attempt,
             RunStatus = scenario == "in-progress" ? "in_progress" : "completed",
+            PassedAttempts = scenario == "earlier-attempt-passed" ? [1] : [],
+            CommitRuns = scenario switch
+            {
+                "other-run-passed" => [CreateCommitRun(456, "A", "success")],
+                // The analyzed run itself, another commit, and an unfinished run never count as the commit passing.
+                "unrelated-runs-passed" => [CreateCommitRun(123, "A", "success"), CreateCommitRun(789, "B", "success"), CreateCommitRun(790, "A", null)],
+                _ => [],
+            },
         };
 
-        var reason = await github.CreateEffects().GetStaleReasonAsync(FakePullRequestGitHub.Run);
+        var reason = await github.CreateEffects().GetStaleReasonAsync(
+            FakePullRequestGitHub.Run with { Attempt = scenario == "earlier-attempt-passed" ? 2 : 1 });
 
         if (expected is null)
         {
@@ -206,6 +219,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("closed", "none")]
     [InlineData("no-comment", "none")]
     [InlineData("already-marked", "none")]
+    [InlineData("rerun-after-pass", "none")]
     public async Task PullRequestRetryPassedMarksOnlyAnalyzedRunsThatPassedOnALaterAttempt(string scenario, string expected)
     {
         const string runUrl = "https://github.com/microsoft/aspire/actions/runs/123";
@@ -213,6 +227,11 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         if (scenario == "already-marked")
         {
             history = PullRequestComment.With(history, new(3, AttemptOutcome.Passed));
+        }
+        if (scenario == "rerun-after-pass")
+        {
+            // Attempt 2 passed and was marked; a manual rerun of the passing run must not stack a second notice.
+            history = [new(1, AttemptOutcome.Retried, AnalysisVerdict.FlakyTest), new(2, AttemptOutcome.Passed)];
         }
         var github = new FakePullRequestGitHub
         {
@@ -250,6 +269,9 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
 
     private static JsonObject CreateComment(string body, string author)
         => new() { ["id"] = 7, ["body"] = body, ["user"] = new JsonObject { ["login"] = author } };
+
+    private static JsonObject CreateCommitRun(long id, string headSha, string? conclusion)
+        => new() { ["id"] = id, ["head_sha"] = headSha, ["conclusion"] = conclusion };
 
     [Fact]
     public void PlainTextNeutralizesMarkdownMentionsReferencesAndLinksInAgentText()
@@ -318,9 +340,11 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         {
             // An unknown PR is recovered from the live run and then revalidated like a known one.
             Assert.Equal(
-                ["GET /repos/microsoft/aspire/actions/runs/123", "GET /repos/microsoft/aspire/pulls/42", "GET /repos/microsoft/aspire/actions/runs/123",
-                    "GET /repos/microsoft/aspire/issues/42/comments"],
-                github.Requests.Take(4));
+                [
+                    "GET /repos/microsoft/aspire/actions/runs/123", "GET /repos/microsoft/aspire/pulls/42", "GET /repos/microsoft/aspire/actions/runs/123",
+                    .. FakePullRequestGitHub.CommitPassedRequests(attempt), "GET /repos/microsoft/aspire/issues/42/comments",
+                ],
+                github.Requests.Where(request => request.StartsWith("GET ", StringComparison.Ordinal)).Take(attempt + 4));
         }
     }
 
@@ -461,6 +485,13 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     {
         internal static PullRequestRun Run { get; } = new("microsoft/aspire", 123, 1, "https://github.com/microsoft/aspire/actions/runs/123", "42");
 
+        private const string AttemptsPath = "/repos/microsoft/aspire/actions/runs/123/attempts/";
+
+        /// <summary>Returns the requests that check whether the run's commit already passed CI.</summary>
+        internal static IEnumerable<string> CommitPassedRequests(int attempt)
+            => Enumerable.Range(1, attempt - 1).Select(earlier => $"GET {AttemptsPath}{earlier}")
+                .Append("GET /repos/microsoft/aspire/actions/workflows/7/runs");
+
         public string PrState { get; init; } = "open";
         public bool PrLocked { get; init; }
         public string PrHead { get; init; } = "a";
@@ -470,6 +501,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         public string RunEvent { get; init; } = "pull_request";
         public JsonArray RunPullRequests { get; init; } =
             [new JsonObject { ["number"] = 42, ["base"] = new JsonObject { ["repo"] = new JsonObject { ["url"] = "https://api.github.com/repos/microsoft/aspire" } } }];
+        public int[] PassedAttempts { get; init; } = [];
+        public JsonArray CommitRuns { get; init; } = [];
         public bool FailDispatch { get; init; }
         public JsonArray Comments { get; init; } = [];
         public List<string> Requests { get; } = [];
@@ -497,8 +530,17 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                     return GitHubHttpMessageHandler.Json(new JsonObject
                     {
                         ["id"] = 123, ["run_attempt"] = RunAttempt, ["status"] = RunStatus, ["conclusion"] = RunConclusion, ["head_sha"] = "A",
-                        ["event"] = RunEvent, ["pull_requests"] = RunPullRequests.DeepClone(),
+                        ["workflow_id"] = 7, ["event"] = RunEvent, ["pull_requests"] = RunPullRequests.DeepClone(),
                     }.ToJsonString());
+                case ("GET", _) when path.StartsWith(AttemptsPath, StringComparison.Ordinal):
+                    var earlier = int.Parse(path[AttemptsPath.Length..], CultureInfo.InvariantCulture);
+                    return GitHubHttpMessageHandler.Json(new JsonObject
+                    {
+                        ["id"] = 123, ["run_attempt"] = earlier, ["status"] = "completed", ["head_sha"] = "A",
+                        ["conclusion"] = PassedAttempts.Contains(earlier) ? "success" : "failure",
+                    }.ToJsonString());
+                case ("GET", "/repos/microsoft/aspire/actions/workflows/7/runs"):
+                    return GitHubHttpMessageHandler.Json(new JsonObject { ["workflow_runs"] = CommitRuns.DeepClone() }.ToJsonString());
                 case ("GET", "/repos/microsoft/aspire/commits/A/pulls"):
                     return GitHubHttpMessageHandler.Json("[]");
                 case ("POST", "/repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs"):
