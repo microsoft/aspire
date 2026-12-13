@@ -420,6 +420,10 @@ internal sealed class SliceResourceInfo
     /// <see cref="SliceBuildType.AtStartupShared"/>.
     /// </summary>
     public string? BuildSharedWith { get; init; }
+
+    // Resources hidden with HiddenBehavior.Always, such as project rebuilders. Older hosts don't send it.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Hidden { get; init; }
 }
 
 /// <summary>

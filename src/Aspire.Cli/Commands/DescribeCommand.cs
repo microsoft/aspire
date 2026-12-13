@@ -177,7 +177,6 @@ internal sealed class DescribeCommand : BaseCommand
                 (result.GetValue(s_resourceArgument) is not null ||
                  result.GetValue(s_followOption) ||
                  result.GetValue(s_formatOption) == ResourceOutputFormat.Mermaid ||
-                 result.GetValue(s_includeHiddenOption) ||
                  result.GetValue(s_includeDisabledCommandsOption)))
             {
                 result.AddError(DescribeCommandStrings.SlicesOptionsNotSupported);
@@ -233,7 +232,7 @@ internal sealed class DescribeCommand : BaseCommand
         if (slices)
         {
             // Read only the finalized startup plan, without subscribing to resource snapshots.
-            return await ExecuteSlicesAsync(connection, format, cancellationToken).ConfigureAwait(false);
+            return await ExecuteSlicesAsync(connection, format, includeHidden, cancellationToken).ConfigureAwait(false);
         }
 
         // Get dashboard info while the watcher loads initial snapshots. One read serves both the dashboard links
@@ -297,6 +296,7 @@ internal sealed class DescribeCommand : BaseCommand
     private async Task<CommandResult> ExecuteSlicesAsync(
         IAppHostAuxiliaryBackchannel connection,
         ResourceOutputFormat format,
+        bool includeHidden,
         CancellationToken cancellationToken)
     {
         if (!connection.SupportsSlicesV1)
@@ -310,7 +310,7 @@ internal sealed class DescribeCommand : BaseCommand
             return CommandResult.Failure(CliExitCodes.AppHostIncompatible, DescribeCommandStrings.SlicesNotSupported);
         }
 
-        var normalizedResponse = NormalizeSlicesResponse(response);
+        var normalizedResponse = NormalizeSlicesResponse(response, includeHidden);
         if (format == ResourceOutputFormat.Json)
         {
             var json = JsonSerializer.Serialize(normalizedResponse, SlicesCommandJsonContext.RelaxedEscaping.GetSlicesResponse);
@@ -387,7 +387,6 @@ internal sealed class DescribeCommand : BaseCommand
 
     private static string GetBuildDescription(SliceResourceInfo resource) => resource.BuildType switch
     {
-        // An em dash rather than the "-" used for empty cells: the value is known, Aspire just doesn't build this resource.
         SliceBuildType.NotCoordinated => "-",
         SliceBuildType.AtStartup => DescribeCommandStrings.BuildAtStartup,
         SliceBuildType.AtStartupPersistent => DescribeCommandStrings.BuildAtStartupPersistent,
@@ -398,7 +397,7 @@ internal sealed class DescribeCommand : BaseCommand
         _ => resource.BuildType.ToString()
     };
 
-    private static GetSlicesResponse NormalizeSlicesResponse(GetSlicesResponse response)
+    private static GetSlicesResponse NormalizeSlicesResponse(GetSlicesResponse response, bool includeHidden)
     {
         return new GetSlicesResponse
         {
@@ -406,7 +405,9 @@ internal sealed class DescribeCommand : BaseCommand
             SelectedSlices = response.SelectedSlices ?? [],
             Slices = OrderNames(response.Slices).ToArray(),
             SliceMetadata = response.SliceMetadata is { Length: > 0 } metadata ? metadata : null,
+            // Match ordinary describe: hidden helpers, such as project rebuilders, appear only with --include-hidden.
             Resources = response.Resources
+                .Where(resource => includeHidden || !resource.Hidden)
                 .OrderBy(resource => resource.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(resource => resource.Name, StringComparer.Ordinal)
                 .Select(resource => new SliceResourceInfo
@@ -417,7 +418,8 @@ internal sealed class DescribeCommand : BaseCommand
                     ExplicitStart = resource.ExplicitStart,
                     ExclusionReason = resource.ExclusionReason,
                     BuildType = resource.BuildType,
-                    BuildSharedWith = resource.BuildSharedWith
+                    BuildSharedWith = resource.BuildSharedWith,
+                    Hidden = resource.Hidden
                 })
                 .ToArray()
         };

@@ -199,7 +199,8 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
                     ExplicitStart = selection.ExplicitStart,
                     ExclusionReason = selection.ExclusionReason,
                     BuildType = build.Type,
-                    BuildSharedWith = build.SharedWith
+                    BuildSharedWith = build.SharedWith,
+                    Hidden = resource.Annotations.OfType<HiddenAnnotation>().Any(annotation => annotation.Behavior == HiddenBehavior.Always)
                 };
             })
             .ToArray();
