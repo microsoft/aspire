@@ -238,6 +238,20 @@ public class AppHostServerEnvironmentTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData(new[] { "--Aspire:Slice=catalog" }, "--slice")]
+    [InlineData(new[] { "/aspire:slice", "catalog" }, "--slice")]
+    [InlineData(new[] { "Aspire:CliSlice=catalog" }, "--slice")]
+    [InlineData(new[] { "--Aspire:Slice:0=" }, "--slice")]
+    [InlineData(new[] { "--Aspire:Slice=" }, null)]
+    [InlineData(new[] { "--other", "--Aspire:Slice=catalog" }, null)]
+    [InlineData(new[] { "Aspire:Slice", "catalog" }, null)]
+    [InlineData(new[] { "--environment", "Development" }, null)]
+    public void GetArgumentSliceOption_DetectsCommandLineConfigurationSelectors(string[] arguments, string? expected)
+    {
+        Assert.Equal(expected, AppHostServerEnvironment.GetArgumentSliceOption(arguments));
+    }
+
+    [Theory]
     [InlineData(false, "--slice")]
     [InlineData(true, null)]
     public void GetOverlaidSliceOption_MatchesNamesWithThePlatformCasing(bool windows, string? expected)
