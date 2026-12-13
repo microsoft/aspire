@@ -206,13 +206,13 @@ Either one lets the first command finish.
 ### Startup summary
 
 For a valid selection, the AppHost logs the finalized startup plan before resources
-start. The summary separates visible local execution resources eligible for automatic
-startup, excluded by the selected slice, or already configured for explicit start.
+start. It groups visible local execution resources by whether they start automatically,
+aren't in a selected slice, or need an explicit start. Empty groups are left out.
 
 For example, with three executable resources:
 
 ```text
-Selected slices 'frontend' (visible resources): eligible for automatic startup: frontend; excluded by slice: backend, manual; explicit start: manual.
+Slice 'frontend': starts automatically: frontend; not in slice: backend, manual; explicit start: manual.
 ```
 
 The summary reports decisions, not dependency activation. A required dependency that
@@ -253,12 +253,23 @@ aspire describe --slices
 aspire describe --slices --format json
 ```
 
-The table shows the selected slices, every known slice (including declared empty
-slices), and each resource's effective memberships, inheritance source, startup
-decision. Explicit startup and exclusion are independent: a resource can require
-an explicit Start and also be outside the selected slice.
-**Default startup** means the resource keeps its ordinary startup behavior, not
-that a passive child resource starts a process of its own.
+```text
+Selected slice: catalog
+All slices: catalog, empty, shared
+┌───────────┬─────────────────┬────────────────┬────────────────────────────────┐
+│ Resource  │ Slices          │ Inherited from │ Startup                        │
+├───────────┼─────────────────┼────────────────┼────────────────────────────────┤
+│ api       │ catalog, shared │ frontend       │ Automatic                      │
+│ cache     │ catalog         │ -              │ Explicit start; Not in slice   │
+│ database  │ shared          │ -              │ Not in slice                   │
+│ helper    │ -               │ -              │ Ignores slices                 │
+└───────────┴─────────────────┴────────────────┴────────────────────────────────┘
+```
+
+**All slices** includes declared empty slices. Explicit start and slice exclusion are
+independent, so `cache` needs both a manual Start and is outside the selection.
+**Automatic** means the resource keeps its ordinary startup behavior, not that a
+passive child resource starts a process of its own.
 
 This is the finalized startup plan, not live resource state. Starting an excluded
 resource later does not rewrite the plan. Use ordinary `aspire describe` to see

@@ -149,7 +149,7 @@ public class SliceMetadataTests
 
         Assert.Equal(
             [
-                "Selected slices 'frontend' (visible resources): eligible for automatic startup: frontend; excluded by slice: backend, manual; explicit start: manual."
+                "Slice 'frontend': starts automatically: frontend; not in slice: backend, manual; explicit start: manual."
             ],
             sink.Writes.Select(write => write.Message));
     }

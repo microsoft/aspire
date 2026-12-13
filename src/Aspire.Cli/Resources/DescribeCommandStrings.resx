@@ -137,10 +137,14 @@
   </data>
   <data name="SelectedSliceLabel" xml:space="preserve">
     <value>Selected slices:</value>
-    <comment>Label before the comma-separated names of the slices selected for this run. A slice is a named group of AppHost resources.</comment>
+    <comment>Label before the comma-separated names of the slices selected for this run, used when zero or several are selected. A slice is a named group of AppHost resources.</comment>
+  </data>
+  <data name="SelectedSliceLabelOne" xml:space="preserve">
+    <value>Selected slice:</value>
+    <comment>Label before the name of the one slice selected for this run. A slice is a named group of AppHost resources.</comment>
   </data>
   <data name="SlicesLabel" xml:space="preserve">
-    <value>Slices:</value>
+    <value>All slices:</value>
     <comment>Label before the comma-separated names of all slices declared by the AppHost. A slice is a named group of AppHost resources.</comment>
   </data>
   <data name="JsonOptionDescription" xml:space="preserve">
@@ -204,7 +208,7 @@
     <comment>Table column header describing whether a resource starts automatically in this run.</comment>
   </data>
   <data name="StartupAutomatic" xml:space="preserve">
-    <value>Default startup</value>
+    <value>Automatic</value>
     <comment>Table cell: the resource starts as it would with no slice selected.</comment>
   </data>
   <data name="StartupExplicitStart" xml:space="preserve">
@@ -212,7 +216,7 @@
     <comment>Table cell: the resource only starts when the user starts it manually.</comment>
   </data>
   <data name="StartupExcludedBySelectedSlice" xml:space="preserve">
-    <value>Not in the selected slices</value>
+    <value>Not in slice</value>
     <comment>Table cell: the resource doesn't start automatically because it isn't in any selected slice.</comment>
   </data>
   <data name="StartupExemptFromSelection" xml:space="preserve">
