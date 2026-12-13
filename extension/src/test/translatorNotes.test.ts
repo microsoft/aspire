@@ -125,6 +125,7 @@ suite('VS Code translator notes', () => {
         const base: Sources = {
             'extension/src/a.ts': "vscode.l10n.t({ message: 'Open', comment: 'Button label.' });",
             'extension/src/b.ts': "vscode.l10n.t('Close');",
+            'extension/src/c.ts': "vscode.l10n.t({ message: 'Save', comment: 'Old note.' });",
         };
         const head: Sources = {
             'extension/src/a.ts': [
@@ -135,10 +136,15 @@ suite('VS Code translator notes', () => {
                 "vscode.l10n.t({ message: 'Close', comment: 'Menu item.' });",
                 "vscode.l10n.t('Close');",
             ].join('\n'),
+            'extension/src/c.ts': [
+                "vscode.l10n.t('Save');",
+                "vscode.l10n.t({ message: 'Save', comment: 'New note.' });",
+            ].join('\n'),
         };
 
         assert.deepEqual(findRuntimeNoteIssues(base, head), [
             'extension/src/a.ts:1: missing translator context; add a "comment" to the vscode.l10n.t call.',
+            'extension/src/c.ts:1: missing translator context; add a "comment" to the vscode.l10n.t call.',
         ]);
     });
 

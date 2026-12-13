@@ -214,7 +214,9 @@ function findRuntimeNoteIssues(base, head) {
     // Each base call can account for one head call with the same English text, so moved calls and
     // note-only edits don't count, but a new call that reuses existing text does. Match unchanged
     // calls (same text and note) first, so a duplicate inserted before an existing call is the one
-    // checked. Then match the rest by text alone, which covers note edits.
+    // checked. Then match the rest by text alone, which covers note edits. Calls with a note go
+    // first there, so when a note edit and a new copy can't be told apart, the copy without a note
+    // is the one reported.
     const exact = new Map();
     const byMessage = new Map();
     for (const [path, text] of Object.entries(base)) {
@@ -232,11 +234,15 @@ function findRuntimeNoteIssues(base, head) {
         }
         return true;
     });
+    const hasNote = ({ note }) => note !== undefined && note.trim().length > 0;
+    const matched = new Set([...unmatched.filter(hasNote), ...unmatched.filter(call => !hasNote(call))]
+        .filter(({ message }) => take(byMessage, message)));
     const findings = [];
-    for (const { message, note, location } of unmatched) {
-        if (take(byMessage, message)) {
+    for (const call of unmatched) {
+        if (matched.has(call)) {
             continue;
         }
+        const { message, note, location } = call;
         if (note === undefined || note.trim().length === 0) {
             findings.push(`${location}: missing translator context; add a "comment" to the vscode.l10n.t call.`);
         } else if (/[\r\n]/.test(note)) {
