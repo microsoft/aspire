@@ -11,7 +11,7 @@ namespace Aspire.Localization.Analyzers;
 /// A matched sink: its display name, such as <c>CommandResults.Failure(errorMessage)</c>, and when it renders
 /// Spectre.Console markup.
 /// </summary>
-internal sealed class HardcodedTextSink(string name, bool alwaysRendersMarkup, string? markupParameter)
+internal sealed class HardcodedTextSink(string name, bool alwaysRendersMarkup, int markupParameterOrdinal)
 {
     public string Name { get; } = name;
 
@@ -21,9 +21,11 @@ internal sealed class HardcodedTextSink(string name, bool alwaysRendersMarkup, s
     public bool AlwaysRendersMarkup { get; } = alwaysRendersMarkup;
 
     /// <summary>
-    /// The name of a <see cref="bool"/> parameter, such as <c>allowMarkup</c>, that turns markup on for the call.
+    /// The position of a <see cref="bool"/> parameter, such as <c>allowMarkup</c>, that turns markup on for the call,
+    /// or -1 when there isn't one. It's a position rather than a name because implementations and overrides can
+    /// rename the parameter.
     /// </summary>
-    public string? MarkupParameter { get; } = markupParameter;
+    public int MarkupParameterOrdinal { get; } = markupParameterOrdinal;
 }
 
 /// <summary>
@@ -44,7 +46,7 @@ internal sealed class HardcodedTextSinkCatalog
         genericsOptions: SymbolDisplayGenericsOptions.None);
 
     // Stands in for "not a sink" because ConcurrentDictionary.GetOrAdd can't cache a null result.
-    private static readonly HardcodedTextSink s_notASink = new(string.Empty, alwaysRendersMarkup: false, markupParameter: null);
+    private static readonly HardcodedTextSink s_notASink = new(string.Empty, alwaysRendersMarkup: false, markupParameterOrdinal: -1);
 
     // Key: "<type>|<member>".
     private readonly Dictionary<string, Entry> _entries;
@@ -320,7 +322,8 @@ internal sealed class HardcodedTextSinkCatalog
             if (entry.Parameters.Contains(parameterName))
             {
                 var memberName = candidate.MethodKind == MethodKind.Constructor ? candidate.ContainingType.Name : candidate.ContainingType.Name + "." + candidate.Name;
-                return new HardcodedTextSink(memberName + "(" + parameterName + ")", entry.AlwaysRendersMarkup, entry.MarkupParameter);
+                var markupOrdinal = entry.MarkupParameter is null ? -1 : candidate.Parameters.FirstOrDefault(p => p.Name == entry.MarkupParameter)?.Ordinal ?? -1;
+                return new HardcodedTextSink(memberName + "(" + parameterName + ")", entry.AlwaysRendersMarkup, markupOrdinal);
             }
         }
 
@@ -333,7 +336,7 @@ internal sealed class HardcodedTextSinkCatalog
         {
             if (_entries.TryGetValue(GetKey(candidate), out var entry) && entry.Parameters is null)
             {
-                return new HardcodedTextSink(candidate.ContainingType.Name + "." + candidate.Name, entry.AlwaysRendersMarkup, entry.MarkupParameter);
+                return new HardcodedTextSink(candidate.ContainingType.Name + "." + candidate.Name, entry.AlwaysRendersMarkup, markupParameterOrdinal: -1);
             }
         }
 

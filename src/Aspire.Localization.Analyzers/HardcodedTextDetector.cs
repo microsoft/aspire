@@ -218,8 +218,10 @@ internal static class HardcodedTextDetector
         {
             switch (part)
             {
+                // Roslyn unescapes interpolated text, so $"{{0:Warning}} {name}" arrives as "{0:Warning} ". Escape
+                // literal braces again so they aren't mistaken for the generated placeholders and stripped.
                 case string text:
-                    builder.Append(text);
+                    AppendLiteral(text);
                     break;
 
                 // A concatenation inside an interpolation hole, such as $"{nameof(Ui) + "."}", is folded by the
@@ -236,7 +238,7 @@ internal static class HardcodedTextDetector
                 case IOperation partOperation when Unwrap(partOperation) is var unwrapped &&
                     unwrapped is not INameOfOperation and not IInterpolatedStringOperation &&
                     unwrapped.ConstantValue is { HasValue: true, Value: string constant }:
-                    builder.Append(constant);
+                    AppendLiteral(constant);
                     break;
 
                 case IOperation partOperation:
@@ -245,6 +247,8 @@ internal static class HardcodedTextDetector
                     break;
             }
         }
+
+        void AppendLiteral(string text) => builder.Append(text.Replace("{", "{{").Replace("}", "}}"));
     }
 
     private static List<object> FlattenConcatenation(IBinaryOperation binary)

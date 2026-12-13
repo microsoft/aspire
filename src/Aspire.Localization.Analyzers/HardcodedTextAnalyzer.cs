@@ -53,8 +53,9 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
     {
         var argument = (IArgumentOperation)context.Operation;
 
-        // Implicit default values and params arrays have no text written at this call site.
-        if (argument.ArgumentKind != ArgumentKind.Explicit || argument.Parameter is null)
+        // Implicit default values have no text written at this call site. Expanded params arguments, like
+        // AddColumns("Name", "Description"), arrive as a compiler-created array that the detector walks.
+        if (argument.ArgumentKind == ArgumentKind.DefaultValue || argument.Parameter is null)
         {
             return;
         }
@@ -90,7 +91,7 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
             return true;
         }
 
-        if (sink.MarkupParameter is null)
+        if (sink.MarkupParameterOrdinal < 0)
         {
             return false;
         }
@@ -104,7 +105,7 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
 
         foreach (var argument in arguments)
         {
-            if (argument.Parameter?.Name == sink.MarkupParameter)
+            if (argument.Parameter?.Ordinal == sink.MarkupParameterOrdinal)
             {
                 // Omitted arguments arrive as implicit default values, so `allowMarkup = false` is a constant here too.
                 // A value only known at run time might enable markup, so treat it as markup to avoid reporting tags.
