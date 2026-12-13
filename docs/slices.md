@@ -99,17 +99,16 @@ restarts and watch rebuilds.
 
 ### Project builds
 
-When slices are selected, .NET projects outside the selected slices normally
-build the first time you start them. Persistent resources and projects that share
-a startup build can still build at startup. The Dashboard shows when each
-coordinated project builds. If a build is deferred, the AppHost logs the plan:
+Unselected .NET projects normally build the first time you start them. Persistent
+resources and projects that share a build can still build at startup. The AppHost
+logs the plan:
 
 ```text
 Project builds: at startup: frontend; on first start: backend.
 ```
 
-MSBuild `ProjectReference` dependencies can still build as part of the AppHost
-build or a selected project's build. That doesn't start their resources.
+MSBuild `ProjectReference` dependencies can still build with the AppHost or a
+selected project. Building them does not start their resources.
 
 ## Inspecting slices in the Dashboard
 
