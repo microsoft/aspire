@@ -25,9 +25,9 @@ internal static class HardcodedTextDetector
     private static readonly Regex s_formatHole = new(@"\{[^{}]*\}", RegexOptions.CultureInvariant);
 
     // Spectre.Console markup tags such as "[bold]", "[/]", "[bold {1}]" or "[link=https://aka.ms/aspire]". Only
-    // stripped for sinks that render markup; plain-text sinks show "[Connection failed]" as written. Format holes
-    // are removed first, so "{0}[bold {1}]{2}[/]" has no words left. Escaped brackets ("[[DEBUG]]") lose only the
-    // inner tag-like token; the prose around them is still checked.
+    // stripped when the sink renders markup; otherwise "[Connection failed]" is shown as written. Format holes are
+    // removed first, so "{0}[bold {1}]{2}[/]" has no words left. Escaped brackets ("[[Warning]]" displays as
+    // "[Warning]") are replaced before tags are stripped, so their text is still checked.
     // See https://spectreconsole.net/markup.
     private static readonly Regex s_markupTag = new(@"\[[^\[\]]*\]", RegexOptions.CultureInvariant);
 
@@ -56,7 +56,7 @@ internal static class HardcodedTextDetector
         var stripped = s_formatHole.Replace(text, " ");
         if (rendersMarkup)
         {
-            stripped = s_markupTag.Replace(stripped, " ");
+            stripped = s_markupTag.Replace(stripped.Replace("[[", "(").Replace("]]", ")"), " ");
         }
 
         return s_word.IsMatch(stripped);
@@ -114,6 +114,39 @@ internal static class HardcodedTextDetector
 
                 return;
 
+            // Arrays and collection expressions passed to string.Join or Concat, such as new[] { "First", "Second" }.
+            case IArrayCreationOperation { Initializer: { } initializer }:
+                foreach (var element in initializer.ElementValues)
+                {
+                    Collect(element, rendersMarkup, results);
+                }
+
+                return;
+
+            // OperationKind.CollectionExpression is newer than the Roslyn version this analyzer builds against, so
+            // match it by name. Its children are the element values.
+            case { Kind: var kind } when kind.ToString() == "CollectionExpression":
+                foreach (var element in unwrapped.ChildOperations)
+                {
+                    Collect(element, rendersMarkup, results);
+                }
+
+                return;
+
+            // Wrappers built inline at the sink, such as IReportingStep.CreateTaskAsync(new MarkdownString("Deploying")),
+            // show their string constructor arguments. Wrappers built elsewhere aren't sinks, since the same type
+            // also carries text that isn't checked, like step logs.
+            case IObjectCreationOperation creation:
+                foreach (var argument in creation.Arguments)
+                {
+                    if (argument.ArgumentKind == ArgumentKind.Explicit && argument.Parameter?.Type.SpecialType == SpecialType.System_String)
+                    {
+                        Collect(argument.Value, rendersMarkup, results);
+                    }
+                }
+
+                return;
+
             case IInvocationOperation invocation when
                 invocation.TargetMethod.ContainingType?.SpecialType == SpecialType.System_String &&
                 invocation.TargetMethod.Name is "Format" or "Concat" or "Join":
@@ -126,16 +159,9 @@ internal static class HardcodedTextDetector
                     else if (argument.ArgumentKind != ArgumentKind.DefaultValue)
                     {
                         // string.Join(" ", "First", "Second") passes the trailing values through a compiler-created
-                        // params array or, for `params ReadOnlySpan<string>` overloads, a collection expression. The
-                        // ParamCollection argument kind is newer than the Roslyn version this analyzer builds
-                        // against, so read the elements from the operation tree instead of matching the kind.
-                        var elements = argument.Value is IArrayCreationOperation { Initializer: { } initializer }
-                            ? initializer.ElementValues
-                            : argument.Value.ChildOperations.ToImmutableArray();
-                        foreach (var element in elements)
-                        {
-                            Collect(element, rendersMarkup, results);
-                        }
+                        // params array or, for `params ReadOnlySpan<string>` overloads, a collection expression.
+                        // Both are handled above.
+                        Collect(argument.Value, rendersMarkup, results);
                     }
                 }
 

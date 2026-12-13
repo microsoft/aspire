@@ -62,7 +62,7 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
         var sink = catalog.GetSink(argument.Parameter);
         if (sink is not null)
         {
-            Report(context, argument.Value, sink);
+            Report(context, argument.Value, sink, RendersMarkup(sink, argument.Parent));
         }
     }
 
@@ -77,13 +77,47 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
         var sink = catalog.GetSink(propertyReference.Property);
         if (sink is not null)
         {
-            Report(context, assignment.Value, sink);
+            Report(context, assignment.Value, sink, sink.AlwaysRendersMarkup);
         }
     }
 
-    private static void Report(OperationAnalysisContext context, IOperation value, HardcodedTextSink sink)
+    // Sinks like the CLI's DisplayError(string errorMessage, bool allowMarkup = false) only render markup when the
+    // caller opts in. Without it, "[Connection failed]" is shown as written, so brackets must count as text.
+    private static bool RendersMarkup(HardcodedTextSink sink, IOperation? call)
     {
-        foreach (var (operation, text) in HardcodedTextDetector.FindHardcodedText(value, sink.RendersMarkup))
+        if (sink.AlwaysRendersMarkup)
+        {
+            return true;
+        }
+
+        if (sink.MarkupParameter is null)
+        {
+            return false;
+        }
+
+        var arguments = call switch
+        {
+            IInvocationOperation invocation => invocation.Arguments,
+            IObjectCreationOperation creation => creation.Arguments,
+            _ => ImmutableArray<IArgumentOperation>.Empty
+        };
+
+        foreach (var argument in arguments)
+        {
+            if (argument.Parameter?.Name == sink.MarkupParameter)
+            {
+                // Omitted arguments arrive as implicit default values, so `allowMarkup = false` is a constant here too.
+                // A value only known at run time might enable markup, so treat it as markup to avoid reporting tags.
+                return argument.Value.ConstantValue is not { HasValue: true, Value: false };
+            }
+        }
+
+        return false;
+    }
+
+    private static void Report(OperationAnalysisContext context, IOperation value, HardcodedTextSink sink, bool rendersMarkup)
+    {
+        foreach (var (operation, text) in HardcodedTextDetector.FindHardcodedText(value, rendersMarkup))
         {
             var properties = ImmutableDictionary<string, string?>.Empty
                 .Add(SinkPropertyName, sink.Name)

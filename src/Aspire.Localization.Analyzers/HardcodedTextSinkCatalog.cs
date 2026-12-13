@@ -8,14 +8,22 @@ using Microsoft.CodeAnalysis.Text;
 namespace Aspire.Localization.Analyzers;
 
 /// <summary>
-/// A matched sink: its display name, such as <c>CommandResults.Failure(errorMessage)</c>, and whether it renders
+/// A matched sink: its display name, such as <c>CommandResults.Failure(errorMessage)</c>, and when it renders
 /// Spectre.Console markup.
 /// </summary>
-internal sealed class HardcodedTextSink(string name, bool rendersMarkup)
+internal sealed class HardcodedTextSink(string name, bool alwaysRendersMarkup, string? markupParameter)
 {
     public string Name { get; } = name;
 
-    public bool RendersMarkup { get; } = rendersMarkup;
+    /// <summary>
+    /// The text is always rendered as markup.
+    /// </summary>
+    public bool AlwaysRendersMarkup { get; } = alwaysRendersMarkup;
+
+    /// <summary>
+    /// The name of a <see cref="bool"/> parameter, such as <c>allowMarkup</c>, that turns markup on for the call.
+    /// </summary>
+    public string? MarkupParameter { get; } = markupParameter;
 }
 
 /// <summary>
@@ -27,6 +35,7 @@ internal sealed class HardcodedTextSinkCatalog
     public const string FileName = "HardcodedTextSinks.txt";
 
     private const string MarkupOption = "markup";
+    private const string MarkupParameterOptionPrefix = "markup=";
 
     // Types are matched by their namespace-qualified name without generic arguments, for example
     // "Aspire.Hosting.ResourceBuilderExtensions" or "Aspire.Hosting.ApplicationModel.IResourceBuilder".
@@ -35,7 +44,7 @@ internal sealed class HardcodedTextSinkCatalog
         genericsOptions: SymbolDisplayGenericsOptions.None);
 
     // Stands in for "not a sink" because ConcurrentDictionary.GetOrAdd can't cache a null result.
-    private static readonly HardcodedTextSink s_notASink = new(string.Empty, rendersMarkup: false);
+    private static readonly HardcodedTextSink s_notASink = new(string.Empty, alwaysRendersMarkup: false, markupParameter: null);
 
     // Key: "<type>|<member>".
     private readonly Dictionary<string, Entry> _entries;
@@ -103,7 +112,9 @@ internal sealed class HardcodedTextSinkCatalog
     //   Aspire.Hosting.IInteractionService.PromptConfirmationAsync(title, message)  several parameters
     //   Aspire.Hosting.ApplicationModel.ResourceCommandAnnotation..ctor(displayName) constructor parameter
     //   Aspire.Hosting.ApplicationModel.CommandOptions.Description                  property assignment
-    //   Aspire.Cli.Interaction.IInteractionService.DisplayMarkupLine(markup); markup  renders Spectre markup
+    //   Aspire.Cli.Interaction.IInteractionService.DisplayMarkupLine(markup); markup  always renders Spectre markup
+    //   Aspire.Cli.Interaction.IInteractionService.DisplayError(errorMessage); markup=allowMarkup
+    //                                                     renders markup when the call passes allowMarkup: true
     // '#' starts a comment. Malformed lines are ignored rather than failing the build.
     private static void Parse(SourceText text, Dictionary<string, Entry> entries)
     {
@@ -116,13 +127,22 @@ internal sealed class HardcodedTextSinkCatalog
                 line = line.Substring(0, commentIndex);
             }
 
-            var rendersMarkup = false;
+            var alwaysRendersMarkup = false;
+            string? markupParameter = null;
             var optionsIndex = line.IndexOf(';');
             if (optionsIndex >= 0)
             {
-                foreach (var option in line.Substring(optionsIndex + 1).Split(','))
+                foreach (var rawOption in line.Substring(optionsIndex + 1).Split(','))
                 {
-                    rendersMarkup |= string.Equals(option.Trim(), MarkupOption, StringComparison.Ordinal);
+                    var option = rawOption.Trim();
+                    if (string.Equals(option, MarkupOption, StringComparison.Ordinal))
+                    {
+                        alwaysRendersMarkup = true;
+                    }
+                    else if (option.StartsWith(MarkupParameterOptionPrefix, StringComparison.Ordinal) && option.Length > MarkupParameterOptionPrefix.Length)
+                    {
+                        markupParameter = option.Substring(MarkupParameterOptionPrefix.Length).Trim();
+                    }
                 }
 
                 line = line.Substring(0, optionsIndex);
@@ -185,11 +205,12 @@ internal sealed class HardcodedTextSinkCatalog
             if (entries.TryGetValue(key, out var existing) && existing.Parameters is not null && parameters is not null)
             {
                 existing.Parameters.UnionWith(parameters);
-                existing.RendersMarkup |= rendersMarkup;
+                existing.AlwaysRendersMarkup |= alwaysRendersMarkup;
+                existing.MarkupParameter ??= markupParameter;
             }
             else
             {
-                entries[key] = new Entry(parameters, rendersMarkup);
+                entries[key] = new Entry(parameters, alwaysRendersMarkup, markupParameter);
             }
         }
     }
@@ -237,7 +258,7 @@ internal sealed class HardcodedTextSinkCatalog
             if (entry.Parameters.Contains(parameterName))
             {
                 var memberName = candidate.MethodKind == MethodKind.Constructor ? candidate.ContainingType.Name : candidate.ContainingType.Name + "." + candidate.Name;
-                return new HardcodedTextSink(memberName + "(" + parameterName + ")", entry.RendersMarkup);
+                return new HardcodedTextSink(memberName + "(" + parameterName + ")", entry.AlwaysRendersMarkup, entry.MarkupParameter);
             }
         }
 
@@ -250,7 +271,7 @@ internal sealed class HardcodedTextSinkCatalog
         {
             if (_entries.TryGetValue(GetKey(candidate), out var entry) && entry.Parameters is null)
             {
-                return new HardcodedTextSink(candidate.ContainingType.Name + "." + candidate.Name, entry.RendersMarkup);
+                return new HardcodedTextSink(candidate.ContainingType.Name + "." + candidate.Name, entry.AlwaysRendersMarkup, entry.MarkupParameter);
             }
         }
 
@@ -312,11 +333,13 @@ internal sealed class HardcodedTextSinkCatalog
 
     private static string GetKey(ISymbol member) => member.ContainingType.ToDisplayString(s_typeNameFormat) + "|" + member.Name;
 
-    private sealed class Entry(HashSet<string>? parameters, bool rendersMarkup)
+    private sealed class Entry(HashSet<string>? parameters, bool alwaysRendersMarkup, string? markupParameter)
     {
         // Parameter names for methods and constructors, or null for properties.
         public HashSet<string>? Parameters { get; } = parameters;
 
-        public bool RendersMarkup { get; set; } = rendersMarkup;
+        public bool AlwaysRendersMarkup { get; set; } = alwaysRendersMarkup;
+
+        public string? MarkupParameter { get; set; } = markupParameter;
     }
 }

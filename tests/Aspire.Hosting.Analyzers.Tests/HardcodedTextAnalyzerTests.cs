@@ -15,6 +15,8 @@ public class HardcodedTextAnalyzerTests
         Sample.Ui.Show(message)
         Sample.Ui.Prompt(title, message)
         Sample.Ui.Markup(markup); markup
+        Sample.Ui.Error(message); markup=allowMarkup
+        Sample.Ui.Step(text)
         Sample.IConsole.Write(text)
         Sample.UiExtensions.Toast(caption)
         Sample.BaseDialog.Open(header)
@@ -31,6 +33,13 @@ public class HardcodedTextAnalyzerTests
                 public static void Show(string message, string id = "") { }
                 public static void Prompt(string title, string? message) { }
                 public static void Markup(string markup) { }
+                public static void Error(string message, bool allowMarkup = false) { }
+                public static void Step(Text text) { }
+            }
+
+            public sealed class Text
+            {
+                public Text(string value) { }
             }
 
             public interface IConsole
@@ -153,6 +162,9 @@ public class HardcodedTextAnalyzerTests
             Ui.Show(args.Length switch { 0 => {|#7:"No arguments"|}, _ => name });
             Ui.Show(ok ? {|#8:"Old text"|} : {|#9:"New text"|});
             Ui.Show(string.Join(" ", {|#10:"First warning."|}, {|#11:"Second warning."|}));
+            Ui.Show(string.Join(" ", new[] { {|#12:"Third warning."|}, name }));
+            Ui.Show(string.Concat((string[])[{|#13:"Fourth warning."|}, name]));
+            Ui.Step(new Text({|#14:"Deploying the resource"|}));
             """,
             Expected(0, "Failed to start {0}.", "Ui.Show(message)"),
             Expected(1, "Started {0}", "Ui.Show(message)"),
@@ -165,7 +177,10 @@ public class HardcodedTextAnalyzerTests
             Expected(8, "Old text", "Ui.Show(message)"),
             Expected(9, "New text", "Ui.Show(message)"),
             Expected(10, "First warning.", "Ui.Show(message)"),
-            Expected(11, "Second warning.", "Ui.Show(message)"));
+            Expected(11, "Second warning.", "Ui.Show(message)"),
+            Expected(12, "Third warning.", "Ui.Show(message)"),
+            Expected(13, "Fourth warning.", "Ui.Show(message)"),
+            Expected(14, "Deploying the resource", "Ui.Step(text)"));
 
         await test.RunAsync();
     }
@@ -216,12 +231,22 @@ public class HardcodedTextAnalyzerTests
         var test = CreateTest("""
             using Sample;
 
+            var allowMarkup = args.Length > 0;
+
             Ui.Markup("[dim]{0}[/]");
             Ui.Markup({|#0:"[bold]Trace:[/] {0}"|});
             Ui.Show({|#1:"[Connection failed]"|});
+            Ui.Markup({|#2:"[[Warning]]"|});
+            Ui.Error({|#3:"[Connection failed]"|});
+            Ui.Error("[red]{0}[/]", allowMarkup: true);
+            Ui.Error("[red]{0}[/]", allowMarkup);
+            Ui.Error({|#4:"[red]{0}[/]"|}, false);
             """,
             Expected(0, "[bold]Trace:[/] {0}", "Ui.Markup(markup)"),
-            Expected(1, "[Connection failed]", "Ui.Show(message)"));
+            Expected(1, "[Connection failed]", "Ui.Show(message)"),
+            Expected(2, "[[Warning]]", "Ui.Markup(markup)"),
+            Expected(3, "[Connection failed]", "Ui.Error(message)"),
+            Expected(4, "[red]{0}[/]", "Ui.Error(message)"));
 
         await test.RunAsync();
     }

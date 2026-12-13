@@ -130,6 +130,12 @@
     {
       "file": "src/Aspire.Cli/Commands/PipelineCommandBase.cs",
       "sink": "IInteractionService.DisplaySubtleMessage(message)",
+      "text": "[[DEBUG]]   {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/PipelineCommandBase.cs",
+      "sink": "IInteractionService.DisplaySubtleMessage(message)",
       "text": "[[DEBUG]] Step {0}: {1}",
       "count": 1
     },
@@ -149,6 +155,12 @@
       "file": "src/Aspire.Cli/Commands/PipelineCommandBase.cs",
       "sink": "IInteractionService.DisplaySubtleMessage(message)",
       "text": "[[DEBUG]] Task {0} ({1}): {2} - {3}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/PipelineCommandBase.cs",
+      "sink": "IInteractionService.DisplaySubtleMessage(message)",
+      "text": "[[DEBUG]] {0}: {1} - {2}",
       "count": 1
     },
     {
@@ -1160,6 +1172,12 @@
       "count": 1
     },
     {
+      "file": "src/Aspire.Hosting.Azure.AppContainers/AzureContainerAppEnvironmentResource.cs",
+      "sink": "IReportingStep.CompleteAsync(completionText)",
+      "text": "Dashboard available at [{0}]({1})",
+      "count": 1
+    },
+    {
       "file": "src/Aspire.Hosting.Azure.AppService/AzureAppServiceEnvironmentResource.cs",
       "sink": "IReportingStep.CompleteAsync(completionText)",
       "text": "App Service configuration validated",
@@ -1169,6 +1187,24 @@
       "file": "src/Aspire.Hosting.Azure.AppService/AzureAppServiceEnvironmentResource.cs",
       "sink": "IReportingStep.CompleteAsync(completionText)",
       "text": "App Service configuration validation failed",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.AppService/AzureAppServiceEnvironmentResource.cs",
+      "sink": "IReportingStep.CompleteAsync(completionText)",
+      "text": "Dashboard available at [{0}]({1})",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.ContainerRegistry/AzureContainerRegistryHelpers.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Logging in to **{0}**",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.ContainerRegistry/AzureContainerRegistryHelpers.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Successfully logged in to **{0}**",
       "count": 1
     },
     {
@@ -1286,9 +1322,51 @@
       "count": 1
     },
     {
+      "file": "src/Aspire.Hosting.Azure.Sandboxes/AzureSandboxContainerDeployment.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Public URL: [{0}]({1})",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Sandboxes/AzureSandboxGroupResource.cs",
+      "sink": "IReportingStep.CompleteAsync(completionText)",
+      "text": "Sandbox dashboard available at [{0}]({1})",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzureBicepResource.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Deploying **{0}**",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzureBicepResource.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Failed to provision **{0}**: {1}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzureBicepResource.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Successfully provisioned **{0}**",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzureBicepResource.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Using existing deployment for **{0}**",
+      "count": 1
+    },
+    {
       "file": "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
       "sink": "IInteractionService.PromptNotificationAsync(title)",
       "text": "Destroy Azure resources",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
+      "sink": "IReportingStep.CompleteAsync(completionText)",
+      "text": "Azure authentication failed for token scope `{0}`. Please run `az login` or refresh the configured credential before deploying. Learn more at [Azure CLI documentation](https://learn.microsoft.com/cli/azure/authenticate-azure-cli).",
       "count": 1
     },
     {
@@ -1305,6 +1383,24 @@
     },
     {
       "file": "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
+      "sink": "IReportingStep.CompleteAsync(completionText)",
+      "text": "Resource group **{0}** not found (already deleted)",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Deleting resource group **{0}** ({1} resource(s))",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Discovering resources in **{0}**",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
       "sink": "IReportingTask.CompleteAsync(completionMessage)",
       "text": "Could not enumerate resources (will proceed with deletion)",
       "count": 1
@@ -1313,6 +1409,24 @@
       "file": "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
       "sink": "IReportingTask.CompleteAsync(completionMessage)",
       "text": "Failed to delete resource group '{0}': {1}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Found **{0}** resource(s) in **{1}**",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Resource group **{0}** deletion in progress. Monitor in the [Azure portal]({1}).",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Resource group **{0}** is empty",
       "count": 1
     },
     {
@@ -1461,6 +1575,18 @@
     },
     {
       "file": "src/Aspire.Hosting.Docker/DockerComposeEnvironmentResource.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Running compose down for **{0}** using **{1}**",
+      "count": 2
+    },
+    {
+      "file": "src/Aspire.Hosting.Docker/DockerComposeEnvironmentResource.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Running compose up for **{0}** using **{1}**",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Docker/DockerComposeEnvironmentResource.cs",
       "sink": "IReportingTask.CompleteAsync(completionMessage)",
       "text": "Compose deployment failed ({0}): {1}",
       "count": 1
@@ -1468,7 +1594,19 @@
     {
       "file": "src/Aspire.Hosting.Docker/DockerComposeEnvironmentResource.cs",
       "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Compose shutdown complete for **{0}** ({1})",
+      "count": 2
+    },
+    {
+      "file": "src/Aspire.Hosting.Docker/DockerComposeEnvironmentResource.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
       "text": "Compose shutdown failed ({0}): {1}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Docker/DockerComposeEnvironmentResource.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Service **{0}** is now running with Docker Compose locally (runtime: {1})",
       "count": 1
     },
     {
@@ -1779,6 +1917,24 @@
     },
     {
       "file": "src/Aspire.Hosting.Kubernetes/Deployment/HelmDeploymentEngine.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Deploying **{0}** to Kubernetes namespace **{1}** as Helm release **{2}**",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Kubernetes/Deployment/HelmDeploymentEngine.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Preparing Helm chart values for **{0}**",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Kubernetes/Deployment/HelmDeploymentEngine.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Uninstalling Helm release **{0}** from namespace **{1}**",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Kubernetes/Deployment/HelmDeploymentEngine.cs",
       "sink": "IReportingTask.CompleteAsync(completionMessage)",
       "text": "Failed to prepare Helm chart values: {0}",
       "count": 1
@@ -1786,7 +1942,25 @@
     {
       "file": "src/Aspire.Hosting.Kubernetes/Deployment/HelmDeploymentEngine.cs",
       "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Helm chart values prepared for **{0}**",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Kubernetes/Deployment/HelmDeploymentEngine.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
       "text": "Helm deployment failed: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Kubernetes/Deployment/HelmDeploymentEngine.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Helm release **{0}** deployed to namespace **{1}**",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Kubernetes/Deployment/HelmDeploymentEngine.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Helm release **{0}** uninstalled from namespace **{1}**",
       "count": 1
     },
     {
@@ -1997,6 +2171,42 @@
       "file": "src/Aspire.Hosting/Pipelines/DistributedApplicationPipeline.cs",
       "sink": "InteractionOptions.SecondaryButtonText",
       "text": "No",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/Pipelines/PipelineStepHelpers.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Pushing **{0}** to **{1}**",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/Pipelines/PipelineStepHelpers.cs",
+      "sink": "IReportingStep.CreateTaskAsync(statusText)",
+      "text": "Tagging **{0}** for local use",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/Pipelines/PipelineStepHelpers.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Failed to push **{0}**: {1}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/Pipelines/PipelineStepHelpers.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Failed to tag **{0}**: {1}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/Pipelines/PipelineStepHelpers.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Successfully pushed **{0}** to `{1}`",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/Pipelines/PipelineStepHelpers.cs",
+      "sink": "IReportingTask.CompleteAsync(completionMessage)",
+      "text": "Successfully tagged **{0}** as `{1}`",
       "count": 1
     },
     {
