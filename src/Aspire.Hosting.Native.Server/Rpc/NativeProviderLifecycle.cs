@@ -151,9 +151,10 @@ internal sealed partial class NativeProviderRegistry
             }
         }
         catch (Exception error) when (error is RpcFault { FaultCode: "PROVIDER_DISCONNECTED" } or IOException or ObjectDisposedException ||
-            error is OperationCanceledException && peer.Closed.IsCancellationRequested)
+            error is OperationCanceledException canceled && canceled.CancellationToken == peer.Closed && peer.Closed.IsCancellationRequested)
         {
-            // A transport write can fail before the receive loop signals closure.
+            // A transport write can fail before closure, and canceled requests
+            // must have been stopped by the peer rather than the release deadline.
             Disconnect(connection);
         }
         catch
