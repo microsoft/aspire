@@ -239,11 +239,13 @@ static class Xliff
     // stateWhenMissing applies to a <target> without a state attribute. XLIFF 1.2 leaves it undefined;
     // XliffTasks treats it as "new" (XElementExtensions.GetTargetState).
     // https://github.com/dotnet/arcade/blob/65c499e0d476a6fc4bc78cdca4df9f6e9308b6f2/src/Microsoft.DotNet.XliffTasks/Model/XElementExtensions.cs#L50-L55
-    public static Dictionary<string, Unit> Read(string path, string? stateWhenMissing)
+    // original limits the result to one <file original="..."> section; null reads every section.
+    public static Dictionary<string, Unit> Read(string path, string? stateWhenMissing, string? original = null)
     {
         var document = LoadXml(path);
         var units = new Dictionary<string, Unit>(StringComparer.Ordinal);
-        foreach (var unit in document.Descendants().Where(e => e.Name.LocalName == "trans-unit"))
+        var files = document.Descendants().Where(e => e.Name.LocalName == "file" && (original is null || (string?)e.Attribute("original") == original));
+        foreach (var unit in files.SelectMany(file => file.Descendants().Where(e => e.Name.LocalName == "trans-unit")))
         {
             var id = (string?)unit.Attribute("id");
             var source = unit.Elements().FirstOrDefault(e => e.Name.LocalName == "source");
@@ -631,6 +633,8 @@ static class VsCodeCatalog
 {
     private const string RuntimePrefix = "aspire-vscode.strings.";
     private const string Catalog = "extension/package.nls.json";
+    private const string PackageSection = "package";
+    private const string BundleSection = "bundle";
 
     public static void Collect(string root, Report report)
     {
@@ -643,26 +647,46 @@ static class VsCodeCatalog
 
         var english = ReadNls(nlsPath);
         var manifest = english.Where(pair => !pair.Key.StartsWith(RuntimePrefix, StringComparison.Ordinal)).ToDictionary(StringComparer.Ordinal);
-        var runtime = english.Where(pair => pair.Key.StartsWith(RuntimePrefix, StringComparison.Ordinal)).ToDictionary(StringComparer.Ordinal);
         var manifestProduct = new Product("VS Code manifest", "vscode-manifest", 4);
-        // vscode.l10n.t reads l10n/bundle.l10n.<lang>.json, but the OneLoc XLF files only carry the
-        // "package" file, so the import (gulpfile.js importL10n) never writes a runtime bundle and these
-        // strings show in English. The aspire-vscode.strings.* translations stay in package.nls.<lang>.json.
-        var runtimeProduct = new Product("VS Code runtime strings", "vscode-runtime", 5, "translated in the catalog but not loaded at runtime");
         var manifestCoverage = report.AddCatalog(manifestProduct, Catalog, Xliff.Translatable(manifest).Count());
-        var runtimeCoverage = report.AddCatalog(runtimeProduct, Catalog, Xliff.Translatable(runtime).Count());
+
+        // vscode.l10n.t reads l10n/bundle.l10n.<lang>.json, which the import (gulpfile.js importL10n) writes
+        // from a <file original="bundle"> section of the locale XLF. When the English reference has that
+        // section, count runtime strings from it; its unit IDs are l10n-dev hashes, so the English text
+        // comes from each unit's <source>:
+        //   <file original="bundle"><body>
+        //     <trans-unit id="++CODE++3f2a..."><source xml:lang="en">No AppHost found ...</source></trans-unit>
+        // Without it, the runtime strings only exist as the aspire-vscode.strings.* copy in package.nls.json.
+        // Nothing reads those translations at runtime, so the row is labeled to say so.
+        var referencePath = Path.Combine(extension, "loc", "aspire-vscode.xliff");
+        var bundle = File.Exists(referencePath) ? Xliff.Read(referencePath, stateWhenMissing: null, BundleSection) : [];
+        var fromBundle = bundle.Count > 0;
+        var runtime = fromBundle
+            ? bundle.ToDictionary(unit => unit.Key, unit => unit.Value.Source, StringComparer.Ordinal)
+            : english.Where(pair => pair.Key.StartsWith(RuntimePrefix, StringComparison.Ordinal)).ToDictionary(StringComparer.Ordinal);
+        var runtimeCatalog = fromBundle ? "extension/loc/aspire-vscode.xliff" : Catalog;
+        var runtimeProduct = fromBundle
+            ? new Product("VS Code runtime strings", "vscode-runtime", 5)
+            : new Product("VS Code runtime strings", "vscode-runtime", 5, "translated in the catalog but not loaded at runtime");
+        var runtimeCoverage = report.AddCatalog(runtimeProduct, runtimeCatalog, Xliff.Translatable(runtime).Count());
 
         foreach (var language in report.Languages)
         {
             var xlf = Path.Combine(extension, "loc", "xlf", $"aspire-vscode.{language}.xlf");
-            var units = File.Exists(xlf) ? Xliff.Read(xlf, stateWhenMissing: null) : null;
-            // Count each half against its own keys; orphans are counted once against all English keys.
-            Xliff.Count(report, manifestCoverage, Catalog, manifest, language, units?.Where(u => manifest.ContainsKey(u.Key)).ToDictionary(StringComparer.Ordinal));
-            Xliff.Count(report, runtimeCoverage, Catalog, runtime, language, units?.Where(u => runtime.ContainsKey(u.Key)).ToDictionary(StringComparer.Ordinal));
-            var orphaned = units?.Keys.Count(key => !english.ContainsKey(key)) ?? 0;
+            var catalog = $"extension/loc/xlf/aspire-vscode.{language}.xlf";
+            var package = File.Exists(xlf) ? Xliff.Read(xlf, stateWhenMissing: null, PackageSection) : null;
+            var runtimeUnits = !File.Exists(xlf) ? null
+                : fromBundle ? Xliff.Read(xlf, stateWhenMissing: null, BundleSection)
+                : package!.Where(u => runtime.ContainsKey(u.Key)).ToDictionary(StringComparer.Ordinal);
+            Xliff.Count(report, manifestCoverage, Catalog, manifest, language, package?.Where(u => manifest.ContainsKey(u.Key)).ToDictionary(StringComparer.Ordinal));
+            Xliff.Count(report, runtimeCoverage, runtimeCatalog, runtime, language, runtimeUnits);
+
+            // Package units are orphaned when package.nls.json no longer has their key. A leftover
+            // aspire-vscode.strings.* copy isn't loaded once the bundle section exists, so it counts too.
+            var orphaned = package?.Keys.Count(key => !english.ContainsKey(key) || (fromBundle && key.StartsWith(RuntimePrefix, StringComparison.Ordinal))) ?? 0;
             if (orphaned > 0)
             {
-                report.Orphaned.Add(new OrphanedTranslations("VS Code", $"extension/loc/xlf/aspire-vscode.{language}.xlf", language, orphaned));
+                report.Orphaned.Add(new OrphanedTranslations("VS Code", catalog, language, orphaned));
             }
         }
 
@@ -717,11 +741,11 @@ static class VsCodeCatalog
         {
             if (!ownersByMessage.TryGetValue(message, out var owners))
             {
-                report.Unused.Add(new UnusedEntry(runtimeProduct.Name, Catalog, key, "no vscode.l10n.t call in src/loc/strings.ts uses this message"));
+                report.Unused.Add(new UnusedEntry(runtimeProduct.Name, runtimeCatalog, key, "no vscode.l10n.t call in src/loc/strings.ts uses this message"));
             }
             else if (!owners.Any(identifiers.Contains))
             {
-                report.Unused.Add(new UnusedEntry(runtimeProduct.Name, Catalog, key, $"no production code under src/ uses {string.Join(" or ", owners.Distinct(StringComparer.Ordinal))}"));
+                report.Unused.Add(new UnusedEntry(runtimeProduct.Name, runtimeCatalog, key, $"no production code under src/ uses {string.Join(" or ", owners.Distinct(StringComparer.Ordinal))}"));
             }
         }
     }
@@ -880,7 +904,9 @@ static class Output
         builder.AppendLine("- **Missing:** no translation, an empty one, or one marked `new`.");
         builder.AppendLine("- **Unverified:** a translation exists without a translation state (project template strings, or a VS Code entry with no state), so it may still be English.");
         builder.AppendLine();
-        builder.AppendLine("VS Code runtime strings (`vscode.l10n.t` in `src/loc/strings.ts`) are mirrored in the manifest catalog (`package.nls.json`) as `aspire-vscode.strings.*`. The extension doesn't ship an `l10n/bundle.l10n.<lang>.json`, so `vscode.l10n.t` never reads those translations and every runtime string shows in English. Their row counts catalog translations only, not shipped coverage.");
+        builder.AppendLine(report.Products.Any(p => p.Product.Kind == "vscode-runtime" && p.Product.Caveat is not null)
+            ? "VS Code runtime strings (`vscode.l10n.t` in `src/loc/strings.ts`) are mirrored in the manifest catalog (`package.nls.json`) as `aspire-vscode.strings.*`. The XLF files have no `bundle` section, so the extension doesn't ship an `l10n/bundle.l10n.<lang>.json`, `vscode.l10n.t` never reads those translations, and every runtime string shows in English. Their row counts catalog translations only, not shipped coverage."
+            : "VS Code runtime strings (`vscode.l10n.t` in `src/loc/strings.ts`) are counted from the `bundle` section of the XLF files, which the build turns into `l10n/bundle.l10n.<lang>.json`.");
         builder.AppendLine();
 
         builder.AppendLine("## By product");

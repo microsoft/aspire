@@ -135,6 +135,50 @@ public sealed class ReportTranslationCoverageTests : IDisposable
     }
 
     [Fact]
+    public async Task CountsVsCodeRuntimeStringsFromTheBundleSectionWhenPresent()
+    {
+        Write("extension/package.nls.json", """{ "command.add": "Add an integration", "aspire-vscode.strings.yes": "Yes" }""");
+        Write("extension/package.json", """{ "contributes": { "commands": [{ "title": "%command.add%" }] } }""");
+        Write("extension/src/loc/strings.ts", """
+            export const yes = vscode.l10n.t('Yes');
+            export const no = vscode.l10n.t('No');
+            """);
+        Write("extension/src/prompt.ts", """import { yes, no } from './loc/strings';""");
+        Write("extension/loc/aspire-vscode.xliff", """
+            <xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+              <file original="package"><body>
+                <trans-unit id="command.add"><source xml:lang="en">Add an integration</source></trans-unit>
+              </body></file>
+              <file original="bundle"><body>
+                <trans-unit id="++CODE++a1"><source xml:lang="en">Yes</source></trans-unit>
+                <trans-unit id="++CODE++b2"><source xml:lang="en">No</source></trans-unit>
+              </body></file>
+            </xliff>
+            """);
+        Write("extension/loc/xlf/aspire-vscode.de.xlf", """
+            <xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+              <file original="package"><body>
+                <trans-unit id="command.add"><source xml:lang="en">Add an integration</source><target state="translated">Integration hinzufügen</target></trans-unit>
+                <trans-unit id="aspire-vscode.strings.yes"><source xml:lang="en">Yes</source><target state="translated">Ja</target></trans-unit>
+              </body></file>
+              <file original="bundle"><body>
+                <trans-unit id="++CODE++a1"><source xml:lang="en">Yes</source><target state="translated">Ja</target></trans-unit>
+              </body></file>
+            </xliff>
+            """);
+
+        var report = await RunJsonAsync();
+
+        var runtime = Product(report, "VS Code runtime strings");
+        Assert.Null(runtime["caveat"]);
+        Assert.Equal("""{"current":1,"provisional":0,"outdated":0,"missing":1,"unverified":0,"total":2,"signedOff":0}""", runtime["languages"]!["de"]!.ToJsonString());
+        Assert.Equal("""{"current":1,"provisional":0,"outdated":0,"missing":0,"unverified":0,"total":1,"signedOff":0}""", Product(report, "VS Code manifest")["languages"]!["de"]!.ToJsonString());
+        Assert.Equal(
+            """[{"product":"VS Code","catalog":"extension/loc/xlf/aspire-vscode.de.xlf","language":"de","entries":1}]""",
+            report["orphanedTranslations"]!.ToJsonString());
+    }
+
+    [Fact]
     public async Task ReportsTemplateStringsAsUnverifiedOrMissingAndSkipsEmptyAndLeftoverStrings()
     {
         const string Localize = "src/Aspire.ProjectTemplates/templates/aspire-starter/.template.config/localize";
