@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "The Spanish standalone dashboard Help → AI agents text no longer translates the CLI example, so the copied telemetry command runs as-is.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🇪🇸",
+  "firstMergedAt": "2026-12-12T23:02:23Z",
+  "lastMergedAt": "2026-12-12T23:02:23Z",
+  "name": "Runnable CLI command in Spanish dashboard help",
+  "owner": "adamint",
+  "prs": [
+    22993
+  ]
+}

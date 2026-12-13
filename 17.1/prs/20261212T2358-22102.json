@@ -1,0 +1,9 @@
+{
+  "author": "adamint",
+  "comment": "Surfaces template parser diagnostics",
+  "mergedAt": "2026-12-12T23:58:05Z",
+  "number": 22102,
+  "runDate": "2026-12-13T00:08:00Z",
+  "status": "included",
+  "title": "Preserve local template parser diagnostics"
+}

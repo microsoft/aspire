@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "Malformed local template configs now report the config path and parser errors instead of the generic \"No .NET templates were found\" message.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🩺",
+  "firstMergedAt": "2026-12-12T23:58:05Z",
+  "lastMergedAt": "2026-12-12T23:58:05Z",
+  "name": "Local template parser diagnostics",
+  "owner": "adamint",
+  "prs": [
+    22102
+  ]
+}
