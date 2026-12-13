@@ -369,15 +369,26 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
                 {
                     if (slice is not null)
                     {
-                        if (resource is IAzureComputeEnvironmentResource && resource is AzureProvisioningResource environment &&
-                            environment.ContainsEmbeddedCompute())
+                        var slices = FormatSlices(slice);
+                        var scope = slice.Slices.Count == 1 ? "the slice" : "the selected slices";
+                        var embeddedCompute = resource is IAzureComputeEnvironmentResource && resource is AzureProvisioningResource environment
+                            ? environment.GetEmbeddedCompute()
+                            : EmbeddedComputeKind.None;
+                        if (embeddedCompute == EmbeddedComputeKind.Other)
                         {
-                            throw new DistributedApplicationException($"Deploying {slice.Description} would redeploy the dashboard or other compute in Azure environment '{resource.Name}', which cannot be scoped to the slice. Run a full 'aspire deploy', or disable the dashboard with WithDashboard(false) and remove any other embedded compute.");
+                            throw new DistributedApplicationException($"Deploying {slices} would redeploy compute in Azure environment '{resource.Name}' other than the Aspire dashboard, which cannot be scoped to {scope}. Run a full 'aspire deploy', or remove the embedded compute from the environment.");
+                        }
+
+                        // The dashboard is environment infrastructure rather than an application workload, so it is
+                        // treated as an out-of-slice dependency even when the environment itself is in the slice.
+                        if (!slice.AllowDependencyChanges && embeddedCompute == EmbeddedComputeKind.DashboardOnly)
+                        {
+                            throw new DistributedApplicationException($"Deploying {slices} requires creating or updating the Aspire dashboard in Azure environment '{resource.Name}'. Re-run with --allow-dependency-changes to apply it, run a full 'aspire deploy', or disable the dashboard with WithDashboard(false).");
                         }
 
                         if (!slice.AllowDependencyChanges && !slice.Resources.Contains(resource))
                         {
-                            throw new DistributedApplicationException($"Deploying {slice.Description} requires changes to '{resource.Name}', which is outside the slice. Re-run with --allow-dependency-changes to apply them, or run a full 'aspire deploy'.");
+                            throw new DistributedApplicationException($"Deploying {slices} requires changes to '{resource.Name}', which is outside {scope}. Re-run with --allow-dependency-changes to apply them, or run a full 'aspire deploy'.");
                         }
                     }
 
@@ -408,6 +419,10 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
             }
         }
     }
+
+    // Matches the pipeline's format, for example "slice 'catalog'" or "slices 'catalog', 'orders'".
+    private static string FormatSlices(PipelineSliceSelection slice) =>
+        $"{(slice.Slices.Count == 1 ? "slice" : "slices")} {string.Join(", ", slice.Slices.Select(name => $"'{name}'"))}";
 #pragma warning restore ASPIRESLICES001
 
     /// <summary>

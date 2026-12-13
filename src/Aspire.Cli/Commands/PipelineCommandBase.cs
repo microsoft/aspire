@@ -183,7 +183,6 @@ internal abstract class PipelineCommandBase : BaseCommand
         {
             var name = token.Split('=', 2)[0];
             return name.Equals("--slice", StringComparison.OrdinalIgnoreCase) ||
-                   name.Equals("--slice-tag", StringComparison.OrdinalIgnoreCase) ||
                    name.Equals("--allow-dependency-changes", StringComparison.OrdinalIgnoreCase);
         }))
         {
@@ -765,7 +764,11 @@ internal abstract class PipelineCommandBase : BaseCommand
         {
             var step = steps[i];
 
-            _ansiConsole.MarkupLine($"[bold green]{i + 1}.[/] [cyan]{step.Name.EscapeMarkup()}[/]");
+            // A sliced deploy preview marks steps of resources outside the selected slices.
+            var sliceNote = step.SliceScope == PipelineStepInfo.SliceScopeDependency
+                ? $" [dim]({DeployCommandStrings.SliceStepDependencyNote.EscapeMarkup()})[/]"
+                : string.Empty;
+            _ansiConsole.MarkupLine($"[bold green]{i + 1}.[/] [cyan]{step.Name.EscapeMarkup()}[/]{sliceNote}");
 
             var hasDeps = step.DependsOn.Length > 0;
             var hasTags = step.Tags.Length > 0;

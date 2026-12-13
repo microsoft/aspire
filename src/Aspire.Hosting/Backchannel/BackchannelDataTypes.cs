@@ -1250,6 +1250,24 @@ internal sealed class PipelineStepInfo
     /// Gets the name of the resource this step is associated with, if any.
     /// </summary>
     public string? ResourceName { get; init; }
+
+    /// <summary>
+    /// Gets how the step relates to the selected slices when previewing a sliced deployment:
+    /// <see cref="SliceScopeSelected"/> for steps of the slices' own resources or of no resource, and
+    /// <see cref="SliceScopeDependency"/> for steps of resources outside the slices. Null when no slice is selected.
+    /// </summary>
+    public string? SliceScope { get; init; }
+
+    /// <summary>
+    /// The <see cref="SliceScope"/> of a step for the selected slices' own resources.
+    /// </summary>
+    public const string SliceScopeSelected = "selected";
+
+    /// <summary>
+    /// The <see cref="SliceScope"/> of a step for a resource outside the selected slices. A sliced
+    /// deployment reuses it as is, or applies changes only with --allow-dependency-changes.
+    /// </summary>
+    public const string SliceScopeDependency = "dependency";
 }
 
 /// <summary>

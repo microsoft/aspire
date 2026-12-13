@@ -4,6 +4,7 @@
 #pragma warning disable ASPIRESLICES001 // Tests the experimental slice APIs.
 #pragma warning disable ASPIREPIPELINES003 // Tests deploy image tagging.
 
+using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Testing;
 using Aspire.Hosting.Utils;
@@ -24,7 +25,7 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper, step: "inspect");
         builder.Services.AddSingleton<IPipelineActivityReporter>(new TestPipelineActivityReporter(outputHelper));
         builder.Configuration["Aspire:Slice"] = runDefault;
-        using var settings = new MemoryStream("""{"Pipeline":{"Slice":"catalog","SliceTag":"smoke","AllowDependencyChanges":true}}"""u8.ToArray());
+        using var settings = new MemoryStream("""{"Pipeline":{"Slice":"catalog","AllowDependencyChanges":true}}"""u8.ToArray());
         builder.Configuration.AddJsonStream(settings);
         builder.AddSlice("catalog");
         using var app = builder.Build();
@@ -87,7 +88,7 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
                 if (explicitSelection)
                 {
                     Assert.NotNull(selection);
-                    Assert.Equal("slice 'catalog'", selection.Description);
+                    Assert.Equal(["catalog"], selection.Slices);
                     Assert.False(selection.AllowDependencyChanges);
                 }
                 else
@@ -113,7 +114,7 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() =>
             new DistributedApplicationPipeline().ExecuteAsync(CreateContext(app)));
 
-        Assert.Equal("A scoped deployment requires --slice or --slice-tag.", exception.Message);
+        Assert.Equal("A scoped deployment requires --slice.", exception.Message);
     }
 
     [Fact]
@@ -145,9 +146,84 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         var selection = DistributedApplicationPipeline.ResolveSliceSelection(model, SliceDeploymentInvocation.Parse(["--slice", "catalog", "--allow-dependency-changes", "true"]));
 
         Assert.NotNull(selection);
-        Assert.Equal("slice 'catalog'", selection.Description);
+        Assert.Equal(["catalog"], selection.Slices);
         Assert.True(selection.AllowDependencyChanges);
         Assert.True(selection.Resources.SetEquals([selected.Resource, target]));
+    }
+
+    [Fact]
+    public void SelectionOfSeveralSlicesIsTheUnionOfTheirMembersWithDeclaredNames()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var catalog = builder.AddSlice("Catalog");
+        var orders = builder.AddSlice("orders");
+        var first = builder.AddContainer("first", "image").WithSlices(catalog);
+        var second = builder.AddContainer("second", "image").WithSlices(orders);
+        builder.AddContainer("unselected", "image");
+        using var app = builder.Build();
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        var selection = DistributedApplicationPipeline.ResolveSliceSelection(model, SliceDeploymentInvocation.Parse(["--slice", "catalog,ORDERS"]));
+
+        Assert.NotNull(selection);
+        Assert.Equal(["Catalog", "orders"], selection.Slices);
+        Assert.Equal("slices 'Catalog', 'orders'", DistributedApplicationPipeline.FormatSlices(selection));
+        Assert.True(selection.Resources.SetEquals([first.Resource, second.Resource]));
+    }
+
+    [Fact]
+    public async Task ListStepsPreviewsTheScopedPlanAndMarksOutOfSliceSteps()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper,
+            "--operation", "publish", "--step", "deploy-slice", "--slice", "catalog,orders");
+        var catalog = builder.AddSlice("catalog");
+        var orders = builder.AddSlice("orders");
+        var first = builder.AddContainer("first", "image").WithSlices(catalog).Resource;
+        var second = builder.AddContainer("second", "image").WithSlices(orders).Resource;
+        var shared = builder.AddResource(new TestInfrastructureResource("shared")).Resource;
+        var other = builder.AddContainer("other", "image").Resource;
+        builder.Pipeline.AddStep(new PipelineStep { Name = "shared-step", Resource = shared, Action = _ => Task.CompletedTask });
+        builder.Pipeline.AddStep(new PipelineStep { Name = "first-step", Resource = first, DependsOnSteps = ["shared-step"], Action = _ => Task.CompletedTask });
+        builder.Pipeline.AddStep(new PipelineStep { Name = "second-step", Resource = second, Action = _ => Task.CompletedTask });
+        builder.Pipeline.AddStep(new PipelineStep { Name = "other-step", Resource = other, Action = _ => Task.CompletedTask });
+        using var app = builder.Build();
+        var target = app.Services.GetRequiredService<AppHostRpcTarget>();
+
+        var response = await target.GetPipelineStepsAsync(new GetPipelineStepsRequest { Step = "deploy" }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            [("first-step", PipelineStepInfo.SliceScopeSelected), ("second-step", PipelineStepInfo.SliceScopeSelected), ("shared-step", PipelineStepInfo.SliceScopeDependency)],
+            response.Steps.Select(step => (step.Name, step.SliceScope)).OrderBy(step => step.Name));
+    }
+
+    [Fact]
+    public async Task ListStepsWithoutASliceDoesNotReportSliceScope()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper, "--operation", "publish", "--step", "deploy");
+        builder.AddSlice("catalog");
+        builder.Pipeline.AddStep("custom-step", _ => Task.CompletedTask);
+        using var app = builder.Build();
+        var target = app.Services.GetRequiredService<AppHostRpcTarget>();
+
+        var response = await target.GetPipelineStepsAsync(new GetPipelineStepsRequest(), TestContext.Current.CancellationToken);
+
+        Assert.All(response.Steps, step => Assert.Null(step.SliceScope));
+    }
+
+    [Fact]
+    public async Task ListStepsWithASliceThatHasNoDeployableResourcesFails()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper,
+            "--operation", "publish", "--step", "deploy-slice", "--slice", "catalog,orders");
+        builder.AddSlice("catalog");
+        builder.AddSlice("orders");
+        using var app = builder.Build();
+        var target = app.Services.GetRequiredService<AppHostRpcTarget>();
+
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() =>
+            target.GetPipelineStepsAsync(new GetPipelineStepsRequest(), TestContext.Current.CancellationToken));
+
+        Assert.Equal("Slices 'catalog', 'orders' have no deployable resources.", exception.Message);
     }
 
     [Fact]
@@ -334,7 +410,7 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
 
         var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => pipeline.ExecuteAsync(CreateContext(app)));
 
-        Assert.Equal($"Deploying slice 'catalog' requires deploying '{dependency.Name}', which is outside the slice. Add it to the slice or run a full 'aspire deploy'.", exception.Message);
+        Assert.Equal($"Deploying slice 'catalog' requires deploying '{dependency.Name}', which is outside the slice. Add it to a selected slice or run a full 'aspire deploy'.", exception.Message);
     }
 
     [Fact]
@@ -496,4 +572,6 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         TestContext.Current.CancellationToken);
 
     private sealed class TestComputeEnvironmentResource(string name) : Resource(name), IComputeEnvironmentResource;
+
+    private sealed class TestInfrastructureResource(string name) : Resource(name);
 }

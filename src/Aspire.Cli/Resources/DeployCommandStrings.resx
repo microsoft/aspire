@@ -137,29 +137,34 @@
   </data>
   <data name="AllowDependencyChangesOptionDescription" xml:space="preserve">
     <value>Allow a scoped deployment to change infrastructure dependencies outside the slice</value>
+    <comment>Help text for the 'aspire deploy --allow-dependency-changes' option. A scoped deployment deploys only the resources in the slices selected with --slice. Do not translate --slice.</comment>
   </data>
   <data name="AllowDependencyChangesRequiresSlice" xml:space="preserve">
-    <value>--allow-dependency-changes requires --slice or --slice-tag.</value>
+    <value>--allow-dependency-changes requires --slice.</value>
+    <comment>Error shown when 'aspire deploy' is given --allow-dependency-changes without selecting a slice. Do not translate the option names --allow-dependency-changes and --slice.</comment>
   </data>
   <data name="SliceCannotClearCache" xml:space="preserve">
     <value>A scoped deployment cannot use --clear-cache.</value>
-  </data>
-  <data name="SliceCannotListSteps" xml:space="preserve">
-    <value>A scoped deployment cannot use --list-steps.</value>
+    <comment>Error shown when 'aspire deploy --slice' is combined with --clear-cache. A scoped deployment deploys only the selected slices. Do not translate --clear-cache.</comment>
   </data>
   <data name="SliceCannotOverrideStep" xml:space="preserve">
     <value>The pipeline step cannot be overridden during a scoped deployment.</value>
+    <comment>Error shown when 'aspire deploy --slice' is combined with an argument that selects a different pipeline step.</comment>
   </data>
   <data name="SliceDeploymentRequiresSupportedAppHost" xml:space="preserve">
-    <value>This AppHost does not support scoped deployment. Update the AppHost's Aspire Hosting packages before using --slice or --slice-tag.</value>
+    <value>This AppHost does not support scoped deployment. Update the AppHost's Aspire Hosting packages before using --slice.</value>
+    <comment>Error shown when 'aspire deploy --slice' targets an AppHost built with an Aspire version that cannot deploy individual slices. "AppHost" and "Aspire Hosting" are product names. Do not translate --slice.</comment>
   </data>
   <data name="SliceOptionsRequireDeploy" xml:space="preserve">
     <value>Slice deployment options must be passed directly to 'aspire deploy'.</value>
+    <comment>Error shown when --slice or --allow-dependency-changes is forwarded to the AppHost as an extra argument instead of being given to the 'aspire deploy' command. Do not translate 'aspire deploy'.</comment>
   </data>
   <data name="SliceOptionDescription" xml:space="preserve">
-    <value>Deploy resources in the specified slice</value>
+    <value>Deploy only the resources in the specified slices. Separate several slice names with spaces or commas, or repeat the option</value>
+    <comment>Help text for the 'aspire deploy --slice' option. A slice is a named group of AppHost resources.</comment>
   </data>
-  <data name="SliceTagOptionDescription" xml:space="preserve">
-    <value>Deploy resources in slices with the specified tag</value>
+  <data name="SliceStepDependencyNote" xml:space="preserve">
+    <value>outside the slice: reused, or changed only with --allow-dependency-changes</value>
+    <comment>Note shown next to a pipeline step in 'aspire deploy --slice --list-steps' output when the step belongs to a resource that is not in the selected slices. Whether it needs changes is decided at deploy time. Do not translate --allow-dependency-changes.</comment>
   </data>
 </root>

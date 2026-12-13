@@ -179,15 +179,17 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
              .. (allowChanges ? new[] { "--allow-dependency-changes", "true" } : [])]);
 
     [Theory]
-    [InlineData(true, true, false)]
-    [InlineData(false, true, false)]
-    [InlineData(true, true, true)]
-    [InlineData(false, true, true)]
-    [InlineData(true, false, false)]
-    [InlineData(false, false, false)]
-    public async Task ScopedDeployNeverAppliesAnEnvironmentTemplateWithEmbeddedDashboard(bool appService, bool dashboard, bool cacheHit)
+    [InlineData(false, true, false, false)]
+    [InlineData(true, true, false, false)]
+    [InlineData(false, true, true, false)]
+    [InlineData(true, true, true, false)]
+    [InlineData(false, true, false, true)]
+    [InlineData(true, true, false, true)]
+    [InlineData(false, false, false, false)]
+    [InlineData(true, false, false, false)]
+    public async Task ScopedDeployAppliesAnEnvironmentWithEmbeddedDashboardOnlyWhenAllowed(bool appService, bool dashboard, bool allowChanges, bool cacheHit)
     {
-        using var builder = CreateScopedBuilder(allowChanges: true);
+        using var builder = CreateScopedBuilder(allowChanges);
         var reporter = new TestPipelineActivityReporter(testOutputHelper);
         var provisioner = new NoOpBicepProvisioner { CanReuse = resource => resource.Name != "env" || cacheHit };
         ConfigureTestServices(builder, activityReporter: reporter, bicepProvisioner: provisioner, deploymentStateManager: CreateSavedAzureDeployment());
@@ -204,18 +206,50 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         using var app = builder.Build();
         await app.RunAsync().DefaultTimeout();
 
-        if (dashboard && !cacheHit)
+        if (dashboard && !allowChanges && !cacheHit)
         {
             Assert.Equal(CompletionState.CompletedWithError, reporter.ResultCompletionState);
             Assert.Empty(provisioner.ProvisionedResources);
             Assert.Contains(reporter.CompletedTasks, task => task.CompletionState == CompletionState.CompletedWithError &&
-                task.CompletionMessage?.Contains("would redeploy the dashboard or other compute in Azure environment 'env'", StringComparison.Ordinal) == true);
+                task.CompletionMessage?.Contains("Deploying slice 'catalog' requires creating or updating the Aspire dashboard in Azure environment 'env'. Re-run with --allow-dependency-changes", StringComparison.Ordinal) == true);
         }
         else
         {
             Assert.NotEqual(CompletionState.CompletedWithError, reporter.ResultCompletionState);
             Assert.Equal(cacheHit ? [] : ["env"], provisioner.ProvisionedResources);
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ScopedDeployNeverAppliesAnEnvironmentTemplateWithOtherEmbeddedCompute(bool appService)
+    {
+        using var builder = CreateScopedBuilder(allowChanges: true);
+        var reporter = new TestPipelineActivityReporter(testOutputHelper);
+        var provisioner = new NoOpBicepProvisioner { CanReuse = resource => resource.Name != "env" };
+        ConfigureTestServices(builder, activityReporter: reporter, bicepProvisioner: provisioner, deploymentStateManager: CreateSavedAzureDeployment());
+        var slice = builder.AddSlice("catalog");
+        if (appService)
+        {
+            builder.AddAzureAppServiceEnvironment("env")
+                .ConfigureInfrastructure(infrastructure => infrastructure.Add(new global::Azure.Provisioning.AppService.WebSite("extra") { Kind = "app,linux" }))
+                .WithSlices(slice);
+        }
+        else
+        {
+            builder.AddAzureContainerAppEnvironment("env")
+                .ConfigureInfrastructure(infrastructure => infrastructure.Add(new global::Azure.Provisioning.AppContainers.ContainerApp("extra")))
+                .WithSlices(slice);
+        }
+
+        using var app = builder.Build();
+        await app.RunAsync().DefaultTimeout();
+
+        Assert.Equal(CompletionState.CompletedWithError, reporter.ResultCompletionState);
+        Assert.Empty(provisioner.ProvisionedResources);
+        Assert.Contains(reporter.CompletedTasks, task => task.CompletionState == CompletionState.CompletedWithError &&
+            task.CompletionMessage?.Contains("Deploying slice 'catalog' would redeploy compute in Azure environment 'env' other than the Aspire dashboard", StringComparison.Ordinal) == true);
     }
 
     [Theory]

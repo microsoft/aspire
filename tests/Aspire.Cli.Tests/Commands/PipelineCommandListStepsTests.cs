@@ -45,6 +45,21 @@ public partial class PipelineCommandListStepsTests(ITestOutputHelper outputHelpe
     }
 
     [Fact]
+    public void PrintPipelineSteps_WithSliceScope_MarksOnlyStepsOutsideTheSlice()
+    {
+        var (command, writer) = CreateCommandWithCapturedOutput();
+
+        command.PrintPipelineSteps([
+            new PipelineStepInfo { Name = "provision-cache", SliceScope = PipelineStepInfo.SliceScopeDependency },
+            new PipelineStepInfo { Name = "deploy-catalog", DependsOn = ["provision-cache"], SliceScope = PipelineStepInfo.SliceScopeSelected }
+        ]);
+
+        // The note can wrap at the console width, so compare with whitespace collapsed.
+        var output = string.Join(' ', StripAnsi(writer.ToString()).Split((char[])[' ', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries));
+        Assert.Contains("1. provision-cache (outside the slice: reused, or changed only with --allow-dependency-changes) └─ No dependencies 2. deploy-catalog └─ Depends on: provision-cache", output);
+    }
+
+    [Fact]
     public void PrintPipelineSteps_WithMultipleDependencies_ShowsAllDependencies()
     {
         var (command, writer) = CreateCommandWithCapturedOutput();

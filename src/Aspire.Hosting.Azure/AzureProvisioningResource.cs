@@ -99,8 +99,12 @@ public class AzureProvisioningResource(string name, Action<AzureResourceInfrastr
 
         if (this is IAzureComputeEnvironmentResource)
         {
-            _containsEmbeddedCompute = infrastructure.GetProvisionableResources().OfType<ProvisionableResource>().Any(resource =>
-                resource.IsExistingResource is not true && IsEmbeddedComputeType(resource.ResourceType.ToString()));
+            var embeddedCompute = infrastructure.GetProvisionableResources().OfType<ProvisionableResource>()
+                .Where(resource => resource.IsExistingResource is not true && IsEmbeddedComputeType(resource.ResourceType.ToString()))
+                .ToArray();
+            _embeddedCompute = embeddedCompute.Length == 0
+                ? EmbeddedComputeKind.None
+                : embeddedCompute.All(IsAspireDashboard) ? EmbeddedComputeKind.DashboardOnly : EmbeddedComputeKind.Other;
         }
 
         // Scope can change in a customization callback after role preparation. Keep the role
@@ -145,15 +149,42 @@ public class AzureProvisioningResource(string name, Action<AzureResourceInfrastr
     }
 
     private string? _generatedBicep;
-    private bool _containsEmbeddedCompute;
+    private EmbeddedComputeKind _embeddedCompute;
 
-    internal bool ContainsEmbeddedCompute()
+    internal EmbeddedComputeKind GetEmbeddedCompute()
     {
         // Inspect the generated environment, including infrastructure customizations, rather than
         // assuming a setting such as EnableDashboard always creates a resource in the template.
         _ = GetBicepTemplateString();
-        return _containsEmbeddedCompute;
+        return _embeddedCompute;
     }
+
+    // Identify the Aspire dashboard by the literal values the compute environments emit, so a
+    // customization that changes or replaces the dashboard is treated as other embedded compute:
+    //   Container Apps: Microsoft.App/managedEnvironments/dotNetComponents with componentType 'AspireDashboard'
+    //   App Service:    Microsoft.Web/sites with kind 'app,linux,aspiredashboard'
+    private static bool IsAspireDashboard(ProvisionableResource resource)
+    {
+        var resourceType = resource.ResourceType.ToString();
+        if (resourceType.Equals("Microsoft.App/managedEnvironments/dotNetComponents", StringComparison.OrdinalIgnoreCase))
+        {
+            return HasLiteralValue(resource, "ComponentType", value => value.Equals("AspireDashboard", StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (resourceType.Equals("Microsoft.Web/sites", StringComparison.OrdinalIgnoreCase))
+        {
+            return HasLiteralValue(resource, "Kind", value =>
+                value.Split(',', StringSplitOptions.TrimEntries).Contains("aspiredashboard", StringComparer.OrdinalIgnoreCase));
+        }
+
+        return false;
+    }
+
+    private static bool HasLiteralValue(ProvisionableResource resource, string propertyName, Func<string, bool> predicate) =>
+        resource.ProvisionableProperties.TryGetValue(propertyName, out var property) &&
+        property.Kind == BicepValueKind.Literal &&
+        property.LiteralValue?.ToString() is { } value &&
+        predicate(value);
 
     private static bool IsEmbeddedComputeType(string resourceType) =>
         resourceType.Equals("Microsoft.Web/sites", StringComparison.OrdinalIgnoreCase) ||
@@ -405,4 +436,11 @@ public class AzureProvisioningResource(string name, Action<AzureResourceInfrastr
             }
         }
     }
+}
+
+internal enum EmbeddedComputeKind
+{
+    None,
+    DashboardOnly,
+    Other
 }

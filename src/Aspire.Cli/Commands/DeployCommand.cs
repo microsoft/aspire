@@ -19,13 +19,11 @@ internal sealed class DeployCommand : PipelineCommandBase
     internal override HelpGroup HelpGroup => HelpGroup.Deployment;
 
     private readonly Option<bool> _clearCacheOption;
-    private readonly Option<string?> _sliceOption = new("--slice")
+    private readonly Option<string[]> _sliceOption = new("--slice")
     {
-        Description = DeployCommandStrings.SliceOptionDescription
-    };
-    private readonly Option<string?> _sliceTagOption = new("--slice-tag")
-    {
-        Description = DeployCommandStrings.SliceTagOptionDescription
+        Description = DeployCommandStrings.SliceOptionDescription,
+        Arity = ArgumentArity.OneOrMore,
+        AllowMultipleArgumentsPerToken = true
     };
     private readonly Option<bool> _allowDependencyChangesOption = new("--allow-dependency-changes")
     {
@@ -42,17 +40,13 @@ internal sealed class DeployCommand : PipelineCommandBase
         };
         Options.Add(_clearCacheOption);
         Options.Add(_allowDependencyChangesOption);
-        AppHostLauncher.AddSliceOptions(this, _sliceOption, _sliceTagOption);
+        AppHostLauncher.AddSliceOptions(this, _sliceOption);
         Validators.Add(result =>
         {
-            var hasSelection = result.GetValue(_sliceOption) is not null || result.GetValue(_sliceTagOption) is not null;
+            var hasSelection = result.GetResult(_sliceOption) is { Tokens.Count: > 0 };
             if (hasSelection && result.GetValue(_clearCacheOption))
             {
                 result.AddError(DeployCommandStrings.SliceCannotClearCache);
-            }
-            if (hasSelection && result.GetValue(s_listStepsOption))
-            {
-                result.AddError(DeployCommandStrings.SliceCannotListSteps);
             }
             if (!hasSelection && result.GetValue(_allowDependencyChangesOption))
             {
@@ -114,18 +108,15 @@ internal sealed class DeployCommand : PipelineCommandBase
     protected override string? GetTargetStepName(ParseResult parseResult) => "deploy";
 
     protected override bool RequiresSliceDeployment(ParseResult parseResult) =>
-        parseResult.GetValue(_sliceOption) is not null || parseResult.GetValue(_sliceTagOption) is not null;
+        AppHostLauncher.GetSlices(parseResult, _sliceOption).Count > 0;
 
     protected override string[] GetCommandArgs(ParseResult parseResult)
     {
         var args = new List<string>();
-        if (parseResult.GetValue(_sliceOption) is { } slice)
+        // The AppHost reads a single --slice value, so send every selected name in one comma-separated token.
+        if (AppHostLauncher.GetSlices(parseResult, _sliceOption) is { Count: > 0 } slices)
         {
-            args.AddRange(["--slice", slice]);
-        }
-        if (parseResult.GetValue(_sliceTagOption) is { } tag)
-        {
-            args.AddRange(["--slice-tag", tag]);
+            args.AddRange(["--slice", string.Join(',', slices)]);
         }
         if (parseResult.GetValue(_allowDependencyChangesOption))
         {

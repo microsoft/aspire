@@ -560,12 +560,12 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
 
     internal static PipelineSliceSelection? ResolveSliceSelection(DistributedApplicationModel model, SliceDeploymentInvocation? invocation)
     {
-        if (invocation is null || (invocation.Slice is null && invocation.SliceTag is null))
+        if (invocation is null || invocation.Slices.Count == 0)
         {
             return null;
         }
 
-        var selection = SliceMembership.ResolveMembership(model, invocation.Slice, invocation.SliceTag);
+        var selection = SliceMembership.ResolveMembership(model, invocation.Slices);
         var resources = new HashSet<IResource>(selection.Members, ReferenceEqualityComparer.Instance);
         foreach (var member in selection.Members)
         {
@@ -575,9 +575,27 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
             }
         }
 
-        var description = selection.Name is not null ? $"slice '{selection.Name}'" : $"slice tag '{selection.Tag}'";
-        return new PipelineSliceSelection(description, resources, invocation.AllowDependencyChanges);
+        // Report the declared casing so messages match the AppHost rather than the command line.
+        var declaredNames = model.Resources.OfType<SliceDefinitionResource>()
+            .Select(resource => resource.Definition.Name)
+            .DistinctBy(name => name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(name => name, StringComparer.OrdinalIgnoreCase);
+        var slices = selection.Names.Select(name => declaredNames.GetValueOrDefault(name, name)).ToArray();
+        return new PipelineSliceSelection(slices, resources, invocation.AllowDependencyChanges);
     }
+
+    /// <summary>
+    /// Formats the selected slices for diagnostics, for example <c>slice 'catalog'</c> or
+    /// <c>slices 'catalog', 'orders'</c>.
+    /// </summary>
+    internal static string FormatSlices(PipelineSliceSelection slice) =>
+        $"{(slice.Slices.Count == 1 ? "slice" : "slices")} {string.Join(", ", slice.Slices.Select(name => $"'{name}'"))}";
+
+    /// <summary>
+    /// Names the selection as a whole in diagnostics: <c>the slice</c> or <c>the selected slices</c>.
+    /// </summary>
+    internal static string FormatSliceScope(PipelineSliceSelection slice) =>
+        slice.Slices.Count == 1 ? "the slice" : "the selected slices";
 
     /// <summary>
     /// Executes a specific pipeline step and all its dependencies sequentially.
@@ -709,7 +727,7 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
         if (context.SliceSelection is { } slice)
         {
             var scopedSteps = FilterSliceSteps(allSteps, allStepsByName, context.Model, slice);
-            context.Logger.LogInformation("Deploying {Slice} with pipeline steps: {Steps}", slice.Description, string.Join(", ", scopedSteps.Select(step => step.Name)));
+            context.Logger.LogInformation("Deploying {Slices} with pipeline steps: {Steps}", FormatSlices(slice), string.Join(", ", scopedSteps.Select(step => step.Name)));
             return (scopedSteps, scopedSteps.ToDictionary(step => step.Name, StringComparer.Ordinal));
         }
 
@@ -749,7 +767,7 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
             if (invocation?.Step == SliceDeploymentInvocation.StepName || options?.Step == SliceDeploymentInvocation.StepName ||
                 invocation?.AllowDependencyChanges == true)
             {
-                throw new DistributedApplicationException("A scoped deployment requires --slice or --slice-tag.");
+                throw new DistributedApplicationException("A scoped deployment requires --slice.");
             }
 
             return;
@@ -765,6 +783,11 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
             throw new DistributedApplicationException("A scoped deployment cannot use --clear-cache.");
         }
 
+        ValidateSliceResources(slice);
+    }
+
+    internal static void ValidateSliceResources(PipelineSliceSelection slice)
+    {
         foreach (var resource in slice.Resources)
         {
             ValidateSliceEnvironment(resource as IComputeEnvironmentResource ?? resource.GetComputeEnvironment());
@@ -774,6 +797,13 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
             }
         }
     }
+
+    /// <summary>
+    /// Returns the topologically ordered steps a scoped deployment of <paramref name="slice"/> runs,
+    /// validating that every step can be scoped to the slice.
+    /// </summary>
+    internal static List<PipelineStep> GetSliceSteps(List<PipelineStep> allSteps, DistributedApplicationModel model, PipelineSliceSelection slice) =>
+        FilterSliceSteps(allSteps, allSteps.ToDictionary(step => step.Name, StringComparer.Ordinal), model, slice);
 
     private static void ValidateSliceEnvironment(IComputeEnvironmentResource? environment)
     {
@@ -793,7 +823,8 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
             (resource is not IComputeEnvironmentResource environment || IsAllowedEnvironmentStep(environment, step, preparing: false))).ToList();
         if (seeds.Count == 0)
         {
-            throw new DistributedApplicationException($"{char.ToUpperInvariant(slice.Description[0])}{slice.Description[1..]} has no deployable resources.");
+            var description = FormatSlices(slice);
+            throw new DistributedApplicationException($"{char.ToUpperInvariant(description[0])}{description[1..]} {(slice.Slices.Count == 1 ? "has" : "have")} no deployable resources.");
         }
 
         var steps = ComputeTransitiveDependencies(seeds, allStepsByName);
@@ -818,7 +849,7 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
                 step.Name.StartsWith("destroy", StringComparison.OrdinalIgnoreCase) ||
                 step.Name.StartsWith("publish", StringComparison.OrdinalIgnoreCase))
             {
-                throw new DistributedApplicationException($"Deploying {slice.Description} cannot run pipeline step '{step.Name}' because it is not scoped to the slice.");
+                throw new DistributedApplicationException($"Deploying {FormatSlices(slice)} cannot run pipeline step '{step.Name}' because it is not scoped to {FormatSliceScope(slice)}.");
             }
 
             if (step.Resource is not { } resource)
@@ -831,7 +862,7 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
                 ValidateSliceEnvironment(environment);
                 if (!IsAllowedEnvironmentStep(environment, step, preparing))
                 {
-                    throw new DistributedApplicationException($"Deploying {slice.Description} cannot run pipeline step '{step.Name}' owned by compute environment '{resource.Name}' because the step does not support scoped deployment.");
+                    throw new DistributedApplicationException($"Deploying {FormatSlices(slice)} cannot run pipeline step '{step.Name}' owned by compute environment '{resource.Name}' because the step does not support scoped deployment.");
                 }
             }
 
@@ -839,14 +870,14 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
                  (resource is IComputeResource || computeResources.Contains(resource) || deploymentTargets.Contains(resource))) ||
                 deploymentTargets[resource].Any(pair => !slice.Resources.Contains(pair.Owner)))
             {
-                throw new DistributedApplicationException($"Deploying {slice.Description} requires deploying '{resource.Name}', which is outside the slice. Add it to the slice or run a full 'aspire deploy'.");
+                throw new DistributedApplicationException($"Deploying {FormatSlices(slice)} requires deploying '{resource.Name}', which is outside {FormatSliceScope(slice)}. Add it to a selected slice or run a full 'aspire deploy'.");
             }
 
             foreach (var (_, target) in deploymentTargets[resource])
             {
                 if (preparing || target.ComputeEnvironment is null)
                 {
-                    throw new DistributedApplicationException($"Deploying {slice.Description} cannot run pipeline step '{step.Name}' owned by deployment target '{resource.Name}' during this phase or without a compute environment.");
+                    throw new DistributedApplicationException($"Deploying {FormatSlices(slice)} cannot run pipeline step '{step.Name}' owned by deployment target '{resource.Name}' during this phase or without a compute environment.");
                 }
                 ValidateSliceEnvironment(target.ComputeEnvironment);
             }

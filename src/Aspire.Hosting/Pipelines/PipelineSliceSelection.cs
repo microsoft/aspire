@@ -18,24 +18,24 @@ namespace Aspire.Hosting.Pipelines;
 /// <code>
 /// if (context.PipelineContext.SliceSelection is { } slice)
 /// {
-///     context.Logger.LogInformation("Deploying {Slice}", slice.Description);
+///     context.Logger.LogInformation("Deploying slices {Slices}", string.Join(", ", slice.Slices));
 /// }
 /// </code>
 /// </example>
 [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
 public sealed class PipelineSliceSelection
 {
-    internal PipelineSliceSelection(string description, IEnumerable<IResource> resources, bool allowDependencyChanges)
+    internal PipelineSliceSelection(IReadOnlyList<string> slices, IEnumerable<IResource> resources, bool allowDependencyChanges)
     {
-        Description = description;
+        Slices = slices;
         Resources = resources.ToFrozenSet<IResource>(ReferenceEqualityComparer.Instance);
         AllowDependencyChanges = allowDependencyChanges;
     }
 
     /// <summary>
-    /// Gets the display description of the selected slice or tag.
+    /// Gets the selected slice names in selection order, without duplicates.
     /// </summary>
-    public string Description { get; }
+    public IReadOnlyList<string> Slices { get; }
 
     /// <summary>
     /// Gets the slice members and their deployment targets, excluding out-of-slice dependencies.

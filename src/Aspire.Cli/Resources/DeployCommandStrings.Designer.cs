@@ -70,7 +70,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to --allow-dependency-changes requires --slice or --slice-tag..
+        ///   Looks up a localized string similar to --allow-dependency-changes requires --slice..
         /// </summary>
         internal static string AllowDependencyChangesRequiresSlice {
             get {
@@ -142,15 +142,6 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to A scoped deployment cannot use --list-steps..
-        /// </summary>
-        internal static string SliceCannotListSteps {
-            get {
-                return ResourceManager.GetString("SliceCannotListSteps", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to The pipeline step cannot be overridden during a scoped deployment..
         /// </summary>
         internal static string SliceCannotOverrideStep {
@@ -160,7 +151,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to This AppHost does not support scoped deployment. Update the AppHost's Aspire Hosting packages before using --slice or --slice-tag..
+        ///   Looks up a localized string similar to This AppHost does not support scoped deployment. Update the AppHost's Aspire Hosting packages before using --slice..
         /// </summary>
         internal static string SliceDeploymentRequiresSupportedAppHost {
             get {
@@ -169,7 +160,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Deploy resources in the specified slice.
+        ///   Looks up a localized string similar to Deploy only the resources in the specified slices. Separate several slice names with spaces or commas, or repeat the option.
         /// </summary>
         internal static string SliceOptionDescription {
             get {
@@ -187,11 +178,11 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Deploy resources in slices with the specified tag.
+        ///   Looks up a localized string similar to outside the slice: reused, or changed only with --allow-dependency-changes.
         /// </summary>
-        internal static string SliceTagOptionDescription {
+        internal static string SliceStepDependencyNote {
             get {
-                return ResourceManager.GetString("SliceTagOptionDescription", resourceCulture);
+                return ResourceManager.GetString("SliceStepDependencyNote", resourceCulture);
             }
         }
     }
