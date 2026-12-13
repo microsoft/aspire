@@ -144,6 +144,31 @@ public sealed class AppHostInfoResolverTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task GetAppHostInfoAsync_IncludesAllMsBuildErrorsAndSkipsWarnings()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var projectFile = CreateProjectFile(workspace);
+        const string warning = "AppHost.csproj(1,1): warning CS8618: Property 'Name': error state may be null";
+        const string firstError = "AppHost.csproj : error MSB4019: The imported project was not found.";
+        const string secondError = "AppHost.csproj : error : SDK resolver returned null.";
+        const string standardError = $"{warning}\n{firstError}\n{secondError}\nBuild failed.";
+        var runner = new TestDotNetCliRunner
+        {
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, options, _) =>
+            {
+                options.ProjectEvaluationFailureCallback?.Invoke(standardError);
+                return (1, null);
+            },
+        };
+        var resolver = new AppHostInfoResolver(runner, new NullAppHostInfoDiskCache());
+
+        var info = await resolver.GetAppHostInfoAsync(projectFile, CancellationToken.None).DefaultTimeout();
+
+        Assert.Equal(1, info.ExitCode);
+        Assert.Equal($"{firstError}{Environment.NewLine}{secondError}", info.EvaluationDiagnostic);
+    }
+
+    [Fact]
     public async Task GetAppHostInfoAsync_CoalescesConcurrentMsBuildEvaluationInMemory()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

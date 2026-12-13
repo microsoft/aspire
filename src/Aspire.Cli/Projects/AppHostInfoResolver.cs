@@ -4,6 +4,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Aspire.Cli.Caching;
 using Aspire.Cli.DotNet;
 
@@ -14,7 +15,7 @@ internal interface IAppHostInfoResolver
     Task<AppHostProjectInfo> GetAppHostInfoAsync(FileInfo projectFile, CancellationToken cancellationToken);
 }
 
-internal sealed class AppHostInfoResolver(IDotNetCliRunner runner, IAppHostInfoDiskCache diskCache) : IAppHostInfoResolver
+internal sealed partial class AppHostInfoResolver(IDotNetCliRunner runner, IAppHostInfoDiskCache diskCache) : IAppHostInfoResolver
 {
     private readonly ConcurrentDictionary<(string Path, DateTime LastWriteUtc), Task<AppHostProjectInfo>> _cache = new();
 
@@ -190,29 +191,36 @@ internal sealed class AppHostInfoResolver(IDotNetCliRunner runner, IAppHostInfoD
 
     private static string? GetEvaluationDiagnostic(string standardError)
     {
-        // MSBuild can write warnings before "AppHost.csproj(3,5): error MSB4019: ...",
-        // followed by a generic failure summary. The SDK resolver can instead emit a plain-text
-        // explanation with the missing SDK version on a subsequent line.
-        var diagnostic = standardError.AsSpan().Trim();
-        foreach (var line in diagnostic.EnumerateLines())
+        var errorLines = new List<string>();
+        foreach (var line in standardError.AsSpan().EnumerateLines())
         {
             var trimmed = line.Trim();
-            if (trimmed.Contains(": error ", StringComparison.OrdinalIgnoreCase))
+            var match = MSBuildDiagnosticCategoryRegex().Match(trimmed.ToString());
+            if (match.Success && match.Groups["category"].Value.Equals("error", StringComparison.OrdinalIgnoreCase))
             {
-                diagnostic = trimmed;
-                break;
+                errorLines.Add(trimmed.ToString());
             }
         }
+
+        // The category is not localized in MSBuild's diagnostic format. Keep all error lines:
+        // SDK resolution failures often explain the cause across multiple lines.
+        // https://learn.microsoft.com/visualstudio/msbuild/msbuild-diagnostic-format-for-tasks
+        var diagnostic = errorLines.Count > 0
+            ? string.Join(Environment.NewLine, errorLines)
+            : standardError.Trim();
 
         // Discovery can probe many candidates. Keep a single bounded excerpt per failed
         // project for the terminal; the runner already writes the full output to the CLI log.
         const int maxLength = 2048;
         if (diagnostic.Length > maxLength)
         {
-            return string.Concat(diagnostic[..maxLength], "…");
+            return string.Concat(diagnostic.AsSpan(0, maxLength), "…");
         }
-        return diagnostic.IsEmpty ? null : diagnostic.ToString();
+        return string.IsNullOrEmpty(diagnostic) ? null : diagnostic;
     }
+
+    [GeneratedRegex(@":\s*(?:[A-Za-z][A-Za-z ]*\s+)?(?<category>error|warning)(?:\s+[A-Z][A-Z0-9_-]*)?\s*:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex MSBuildDiagnosticCategoryRegex();
 
     internal static AppHostProjectInfo ParseAppHostInfo(AppHostProjectInspectionOutput? msbuildOutput, int exitCode)
     {
