@@ -44,10 +44,6 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         public Task? SubscriptionTask { get; set; }
         public string Status { get; set; } = nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsWatchingLogs);
         public bool Failed => Status == nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsErrorWatchingLogs);
-        public bool Finished => Status == nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsFinishedWatchingLogs);
-
-        // Accessed only by the log entry channel reader.
-        public bool ReplaceLogsOnNextBatch { get; set; }
         private long _cancelTimestamp;
 
         public CancellationToken CancellationToken { get; }
@@ -183,7 +179,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     private record struct LogEntryToWrite(LogEntry Entry, int? LineNumber);
 
     // Batches keep the subscription that read them so the reader can drop data queued before deselection.
-    private record struct LogBatchToWrite(ConsoleLogsSubscription Subscription, IReadOnlyList<LogEntryToWrite> Entries, bool IsRetry = false);
+    private record struct LogBatchToWrite(ConsoleLogsSubscription Subscription, IReadOnlyList<LogEntryToWrite> Entries);
 
     private readonly CancellationTokenSource _resourceSubscriptionCts = new();
     private readonly ConcurrentDictionary<string, ResourceViewModel> _resourceByName = new(StringComparers.ResourceName);
@@ -246,8 +242,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
             layout.ResourcesChanged += OnLayoutResourcesChanged;
         }
 
-        _consoleLogsFiltersChangedSubscription = ConsoleLogsManager.OnFiltersChanged(() => InvokeAsync(() =>
-            SubscribeAsync(IsAllSelected(), PageViewModel.SelectedResource.Id?.InstanceId, resetLogs: true)));
+        _consoleLogsFiltersChangedSubscription = ConsoleLogsManager.OnFiltersChanged(() => InvokeAsync(ReloadLogsAsync));
 
         var consoleSettingsTask = LocalStorage.GetUnprotectedAsync<ConsoleLogConsoleSettings>(BrowserStorageKeys.ConsoleLogConsoleSettings);
         var showHiddenResourcesTask = SessionStorage.GetAsync<bool>(BrowserStorageKeys.ResourcesShowHiddenResources);
@@ -330,9 +325,11 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                     {
                         var selectedResourceName = PageViewModel.SelectedResource?.Id?.InstanceId;
                         var needsRender = false;
+                        var isSnapshot = false;
 
                         foreach (var change in changes)
                         {
+                            isSnapshot |= change.IsSnapshot;
                             var (changeType, resource) = change;
                             // An upsert can add a resource or update one already visible in the picker.
                             var isNewResource = changeType == ResourceViewModelChangeType.Upsert &&
@@ -353,6 +350,15 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                                 SetSelectedResourceOption(resource);
                                 needsRender = true;
                             }
+                        }
+
+                        if (isSnapshot)
+                        {
+                            // The resource service sends a snapshot each time the dashboard connects. After a reconnect the
+                            // AppHost may be a new run, and every stream replays its history, so the logs reload from empty
+                            // instead of merging replays with the displayed rows.
+                            await ReloadLogsAsync();
+                            needsRender = true;
                         }
 
                         if (needsRender)
@@ -393,36 +399,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                     }
 
                     var resourceName = subscription.Resource.Name;
-                    if (logBatch.IsRetry)
-                    {
-                        subscription.ReplaceLogsOnNextBatch = true;
-                        continue;
-                    }
-
-                    var entries = logBatch.Entries;
-                    if (subscription.ReplaceLogsOnNextBatch && entries.Any(e => e.Entry.Type != LogEntryType.Pause))
-                    {
-                        _logEntries.InsertSortedRange(entriesToInsert);
-                        entriesToInsert.Clear();
-
-                        // A restarted stream has independently numbered replay. Replace this source only
-                        // when its first batch arrives, rather than guessing which old lines it repeats.
-                        // The replay is filtered by this source's pauses again, so their counts restart.
-                        //
-                        // Limitation: the replay can include lines that were already dropped at the console log limit.
-                        // In a full buffer, replayed lines without a timestamp are added at the end and push out other
-                        // sources' oldest rows. Timestamped lines sort back into place, so only later line numbers can
-                        // skip values. This needs a retried stream, several sources filling the buffer and untimestamped
-                        // lines, which is very unlikely because AppHost console logs are timestamped, and the impact is
-                        // limited to old rows.
-                        _logEntries.ResetPauseFilteredCounts(resourceName);
-                        _logEntries.RemoveEntries(
-                            e => e.Type != LogEntryType.Pause && StringComparers.ResourceName.Equals(e.SourceResourceName, resourceName),
-                            static _ => true);
-                        subscription.ReplaceLogsOnNextBatch = false;
-                    }
-
-                    foreach (var (logEntry, sourceLineNumber) in entries)
+                    foreach (var (logEntry, sourceLineNumber) in logBatch.Entries)
                     {
                         logEntry.SetResourcePrefix(subscription.ResourcePrefix);
                         logEntry.SourceResourceName = resourceName;
@@ -640,8 +617,9 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
             ? _resourceByName.Values.Where(IsIncludedInAllResources).ToArray()
             : selectedResource is not null ? [selectedResource] : [];
         var names = resources.Select(r => r.Name).ToHashSet(StringComparers.ResourceName);
+        // A failed stream restarts from empty when the selection is applied again.
         var retiring = _consoleLogsSubscriptions.Values
-            .Where(s => s.CancellationToken.IsCancellationRequested || !names.Contains(s.Resource.Name)).ToArray();
+            .Where(s => s.CancellationToken.IsCancellationRequested || s.Failed || !names.Contains(s.Resource.Name)).ToArray();
 
         _isSubscribedToAll = isAllSelected;
         _subscribedResourceName = isAllSelected ? null : IsMissingResourceSelected() ? ResourceName : selectedResourceName;
@@ -679,7 +657,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         var hasNewSubscription = false;
         foreach (var resource in resources)
         {
-            var started = SubscribeToSingleResource(resource, restartFinished: false);
+            var started = SubscribeToSingleResource(resource);
             hasNewSubscription |= started;
         }
 
@@ -911,35 +889,22 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     private static Task WaitForSubscriptionsAsync(IEnumerable<ConsoleLogsSubscription> subscriptions) =>
         Task.WhenAll(subscriptions.Select(s => s.WaitForCancellationAsync()));
 
-    private bool SubscribeToSingleResource(ResourceViewModel resource, bool restartFinished)
+    private Task ReloadLogsAsync() => SubscribeAsync(IsAllSelected(), PageViewModel.SelectedResource.Id?.InstanceId, resetLogs: true);
+
+    private bool SubscribeToSingleResource(ResourceViewModel resource)
     {
-        if (resource.IsParameter)
+        if (resource.IsParameter || _consoleLogsSubscriptions.ContainsKey(resource.Name))
         {
             return false;
         }
 
         var resourceName = resource.Name;
-
-        if (_consoleLogsSubscriptions.TryGetValue(resourceName, out var existing))
-        {
-            // A stream finishes when its AppHost stops. Only a snapshot restarts it, because the snapshot from a
-            // reconnect can be a new run with new logs. The retry replaces this source's rows with the new replay.
-            if (!(existing.Failed || restartFinished && existing.Finished) || existing.CancellationToken.IsCancellationRequested)
-            {
-                return false;
-            }
-
-            existing.Status = nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsWatchingLogs);
-            LoadLogsForResource(existing, isRetry: true);
-            return true;
-        }
-
         var subscription = new ConsoleLogsSubscription(resource, GetResourceName(resource), Logger);
 
         Logger.LogDebug("Creating new subscription {SubscriptionId} for resource {ResourceName}.", subscription.SubscriptionId, resourceName);
 
         _consoleLogsSubscriptions[resourceName] = subscription;
-        LoadLogsForResource(subscription, isRetry: false);
+        LoadLogsForResource(subscription);
         return true;
     }
 
@@ -1039,7 +1004,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         }
     }
 
-    private void LoadLogsForResource(ConsoleLogsSubscription subscription, bool isRetry)
+    private void LoadLogsForResource(ConsoleLogsSubscription subscription)
     {
         Logger.LogDebug("Starting log subscription {SubscriptionId}.", subscription.SubscriptionId);
         var consoleLogsTask = Task.Run(async () =>
@@ -1053,22 +1018,15 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
             {
                 lock (_updateLogsLock)
                 {
-                    if (isRetry)
-                    {
-                        _logEntryChannel.Writer.TryWrite(new LogBatchToWrite(subscription, [], IsRetry: true));
-                    }
-                    else
-                    {
-                        var pauseIntervals = PauseManager.ConsoleLogPauseIntervals;
-                        Logger.LogDebug("Adding {PauseIntervalsCount} pause intervals on initial logs load.", pauseIntervals.Length);
+                    var pauseIntervals = PauseManager.ConsoleLogPauseIntervals;
+                    Logger.LogDebug("Adding {PauseIntervalsCount} pause intervals on initial logs load.", pauseIntervals.Length);
 
-                        if (pauseIntervals.Length > 0)
-                        {
-                            var entries = pauseIntervals
-                                .Select(priorPause => new LogEntryToWrite(LogEntry.CreatePause(GetResourceName(subscription.Resource), priorPause.Start, priorPause.End), LineNumber: null))
-                                .ToArray();
-                            _logEntryChannel.Writer.TryWrite(new LogBatchToWrite(subscription, entries));
-                        }
+                    if (pauseIntervals.Length > 0)
+                    {
+                        var entries = pauseIntervals
+                            .Select(priorPause => new LogEntryToWrite(LogEntry.CreatePause(GetResourceName(subscription.Resource), priorPause.Start, priorPause.End), LineNumber: null))
+                            .ToArray();
+                        _logEntryChannel.Writer.TryWrite(new LogBatchToWrite(subscription, entries));
                     }
                 }
 
@@ -1145,8 +1103,9 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
             _resourceByName[resource.Name] = resource;
             UpdateResourcesList();
 
+            // After a snapshot, the page reloads every stream once all of its changes are applied.
             // If we're subscribed to all resources and this is a new resource, subscribe to it
-            if (_isSubscribedToAll && IsIncludedInAllResources(resource))
+            if (!isSnapshot && _isSubscribedToAll && IsIncludedInAllResources(resource))
             {
                 if (_consoleLogsSubscriptions.TryGetValue(resource.Name, out var existing) && existing.CancellationToken.IsCancellationRequested)
                 {
@@ -1166,7 +1125,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                             removedStaleRows = true;
                         }
                     }
-                    if (SubscribeToSingleResource(resource, restartFinished: isSnapshot))
+                    if (SubscribeToSingleResource(resource))
                     {
                         SetStatus(PageViewModel, nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsWatchingLogs));
                     }
@@ -1176,16 +1135,10 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                     }
                 }
             }
-            else if (StringComparers.ResourceName.Equals(_subscribedResourceName, resource.Name))
+            else if (!isSnapshot && StringComparers.ResourceName.Equals(_subscribedResourceName, resource.Name) &&
+                (!_consoleLogsSubscriptions.TryGetValue(resource.Name, out var current) || current.CancellationToken.IsCancellationRequested))
             {
-                if (!_consoleLogsSubscriptions.TryGetValue(resource.Name, out var current) || current.CancellationToken.IsCancellationRequested)
-                {
-                    await SubscribeAsync(isAllSelected: false, selectedResourceName: resource.Name, resetLogs: false);
-                }
-                else if (SubscribeToSingleResource(resource, restartFinished: isSnapshot))
-                {
-                    SetStatus(PageViewModel, current.Status);
-                }
+                await SubscribeAsync(isAllSelected: false, selectedResourceName: resource.Name, resetLogs: false);
             }
         }
         else if (changeType == ResourceViewModelChangeType.Delete)

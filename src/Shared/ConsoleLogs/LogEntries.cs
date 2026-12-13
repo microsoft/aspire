@@ -103,17 +103,6 @@ internal sealed class LogEntries(int maximumEntryCount)
         _logEntries = replacement;
     }
 
-    internal void ResetPauseFilteredCounts(string resourceName)
-    {
-        foreach (var pause in _pauseViewModels)
-        {
-            if (StringComparers.ResourceName.Equals(pause.SourceResourceName, resourceName))
-            {
-                pause.FilteredCount = 0;
-            }
-        }
-    }
-
     internal void EndActivePauses(DateTime endTime)
     {
         // A deleted resource's pause rows stay displayed after its pause filters are removed, so end both.
