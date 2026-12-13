@@ -137,12 +137,31 @@ function literalText(node) {
     return node !== undefined && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : undefined;
 }
 
-function isL10nT(callee) {
+// Local names bound to vscode's l10n namespace, for example loc in:
+//   import { l10n as loc } from 'vscode';
+function l10nNames(source) {
+    const names = new Set(['l10n']);
+    for (const statement of source.statements) {
+        const bindings = ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier) &&
+            statement.moduleSpecifier.text === 'vscode' ? statement.importClause?.namedBindings : undefined;
+        if (bindings !== undefined && ts.isNamedImports(bindings)) {
+            for (const element of bindings.elements) {
+                if ((element.propertyName ?? element.name).text === 'l10n') {
+                    names.add(element.name.text);
+                }
+            }
+        }
+    }
+    return names;
+}
+
+// Matches l10n.t, a local alias of l10n, or <expression>.l10n.t such as vscode.l10n.t.
+function isL10nT(callee, names) {
     if (!ts.isPropertyAccessExpression(callee) || callee.name.text !== 't') {
         return false;
     }
     const target = callee.expression;
-    return (ts.isIdentifier(target) && target.text === 'l10n') ||
+    return (ts.isIdentifier(target) && names.has(target.text)) ||
         (ts.isPropertyAccessExpression(target) && target.name.text === 'l10n');
 }
 
@@ -153,9 +172,10 @@ function isL10nT(callee) {
 // note must be one string, or an array that holds one string, with no line breaks.
 function runtimeCalls(path, text) {
     const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
+    const names = l10nNames(source);
     const calls = [];
     function visit(node) {
-        if (ts.isCallExpression(node) && isL10nT(node.expression) && node.arguments.length > 0) {
+        if (ts.isCallExpression(node) && isL10nT(node.expression, names) && node.arguments.length > 0) {
             const argument = node.arguments[0];
             let message = literalText(argument);
             let note;
@@ -182,32 +202,49 @@ function runtimeCalls(path, text) {
     return calls;
 }
 
+function take(counts, key) {
+    const remaining = counts.get(key) ?? 0;
+    if (remaining > 0) {
+        counts.set(key, remaining - 1);
+    }
+    return remaining > 0;
+}
+
 function findRuntimeNoteIssues(base, head) {
-    // Count base calls per English text. Each head call with that text uses up one, so moved calls
-    // and note-only edits don't count, but a new call that reuses existing text does.
-    const existing = new Map();
+    // Each base call can account for one head call with the same English text, so moved calls and
+    // note-only edits don't count, but a new call that reuses existing text does. Match unchanged
+    // calls (same text and note) first, so a duplicate inserted before an existing call is the one
+    // checked. Then match the rest by text alone, which covers note edits.
+    const exact = new Map();
+    const byMessage = new Map();
     for (const [path, text] of Object.entries(base)) {
-        for (const { message } of runtimeCalls(path, text)) {
-            existing.set(message, (existing.get(message) ?? 0) + 1);
+        for (const { message, note } of runtimeCalls(path, text)) {
+            const key = JSON.stringify([message, note ?? null]);
+            exact.set(key, (exact.get(key) ?? 0) + 1);
+            byMessage.set(message, (byMessage.get(message) ?? 0) + 1);
         }
     }
+    const calls = Object.keys(head).sort().flatMap(path => runtimeCalls(path, head[path]));
+    const unmatched = calls.filter(({ message, note }) => {
+        if (take(exact, JSON.stringify([message, note ?? null]))) {
+            take(byMessage, message);
+            return false;
+        }
+        return true;
+    });
     const findings = [];
-    for (const path of Object.keys(head).sort()) {
-        for (const { message, note, location } of runtimeCalls(path, head[path])) {
-            const remaining = existing.get(message) ?? 0;
-            if (remaining > 0) {
-                existing.set(message, remaining - 1);
-                continue;
-            }
-            if (note === undefined || note.trim().length === 0) {
-                findings.push(`${location}: missing translator context; add a "comment" to the vscode.l10n.t call.`);
-            } else if (/[\r\n]/.test(note)) {
-                findings.push(`${location}: translator note must be a single line.`);
-            } else {
-                const missing = missingPlaceholders(message, note, runtimePlaceholders);
-                if (missing.length > 0) {
-                    findings.push(`${location}: translator note does not mention ${missing.map(token => `{${token}}`).join(', ')}.`);
-                }
+    for (const { message, note, location } of unmatched) {
+        if (take(byMessage, message)) {
+            continue;
+        }
+        if (note === undefined || note.trim().length === 0) {
+            findings.push(`${location}: missing translator context; add a "comment" to the vscode.l10n.t call.`);
+        } else if (/[\r\n]/.test(note)) {
+            findings.push(`${location}: translator note must be a single line.`);
+        } else {
+            const missing = missingPlaceholders(message, note, runtimePlaceholders);
+            if (missing.length > 0) {
+                findings.push(`${location}: translator note does not mention ${missing.map(token => `{${token}}`).join(', ')}.`);
             }
         }
     }

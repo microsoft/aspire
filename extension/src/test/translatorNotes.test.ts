@@ -121,6 +121,44 @@ suite('VS Code translator notes', () => {
         ]);
     });
 
+    test('matches duplicate vscode.l10n.t text to unchanged calls before checking the rest', () => {
+        const base: Sources = {
+            'extension/src/a.ts': "vscode.l10n.t({ message: 'Open', comment: 'Button label.' });",
+            'extension/src/b.ts': "vscode.l10n.t('Close');",
+        };
+        const head: Sources = {
+            'extension/src/a.ts': [
+                "vscode.l10n.t('Open');",
+                "vscode.l10n.t({ message: 'Open', comment: 'Button label.' });",
+            ].join('\n'),
+            'extension/src/b.ts': [
+                "vscode.l10n.t({ message: 'Close', comment: 'Menu item.' });",
+                "vscode.l10n.t('Close');",
+            ].join('\n'),
+        };
+
+        assert.deepEqual(findRuntimeNoteIssues(base, head), [
+            'extension/src/a.ts:1: missing translator context; add a "comment" to the vscode.l10n.t call.',
+        ]);
+    });
+
+    test('follows aliased vscode l10n imports', () => {
+        const head: Sources = {
+            'extension/src/alias.ts': [
+                "import { l10n as loc } from 'vscode';",
+                "import * as code from 'vscode';",
+                "loc.t('Aliased');",
+                "code.l10n.t('Namespaced');",
+                "other.t('Not localized');",
+            ].join('\n'),
+        };
+
+        assert.deepEqual(findRuntimeNoteIssues({}, head), [
+            'extension/src/alias.ts:3: missing translator context; add a "comment" to the vscode.l10n.t call.',
+            'extension/src/alias.ts:4: missing translator context; add a "comment" to the vscode.l10n.t call.',
+        ]);
+    });
+
     test('requires single-line vscode.l10n.t notes that mention each placeholder', () => {
         const head: Sources = {
             'extension/src/loc/strings.ts': [
