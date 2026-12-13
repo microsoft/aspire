@@ -30,12 +30,19 @@ if (args.Contains("--install-browser"))
     return Microsoft.Playwright.Program.Main(["install", "chromium"]);
 }
 
+// LANG and LC_ALL don't set the process culture on Windows, so the AppHost culture cases can't run there.
+if (OperatingSystem.IsWindows())
+{
+    Console.Error.WriteLine("This script supports Linux and macOS only.");
+    return 1;
+}
+
 var repoRoot = FindRepoRoot();
 var output = Path.GetFullPath(GetOption("--output") ?? Path.Combine(repoRoot, "artifacts", "localization-captures", "dashboard"));
 var languages = SplitList(GetOption("--languages") ?? "en,pl,es,de,ja");
 var widths = SplitList(GetOption("--widths") ?? "1280,768").Select(int.Parse).ToArray();
 var appHostCultures = SplitList(GetOption("--apphost-cultures") ?? "en-US,pl-PL");
-var cli = GetOption("--cli") ?? Path.Combine(repoRoot, OperatingSystem.IsWindows() ? "run-aspire.cmd" : "run-aspire.sh");
+var cli = GetOption("--cli") ?? Path.Combine(repoRoot, "run-aspire.sh");
 var appHost = Path.Combine(repoRoot, "playground", "LocalizationCaptures", "apphost.cs");
 
 Directory.CreateDirectory(output);
@@ -48,9 +55,9 @@ for (var i = 0; i < appHostCultures.Length; i++)
 {
     var appHostCulture = appHostCultures[i];
     var dashboardLanguages = i == 0 ? languages : ["en"];
-    var dashboardUrl = await StartAppHostAsync(appHostCulture);
     try
     {
+        var dashboardUrl = await StartAppHostAsync(appHostCulture);
         foreach (var language in dashboardLanguages)
         {
             foreach (var width in widths)
@@ -61,7 +68,15 @@ for (var i = 0; i < appHostCultures.Length; i++)
     }
     finally
     {
-        await RunCliAsync(appHostCulture, "stop", "--apphost", appHost, "--non-interactive");
+        // Don't let a failed stop (for example, when start failed) hide the original error.
+        try
+        {
+            await RunCliAsync(appHostCulture, "stop", "--apphost", appHost, "--non-interactive");
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Failed to stop the AppHost: {ex.Message}");
+        }
     }
 }
 
@@ -168,8 +183,9 @@ async Task<string> StartAppHostAsync(string appHostCulture)
     // The source CLI wrapper can print build output before the JSON, which looks like:
     //   { "appHostPath": "...", "appHostPid": 34393, "dashboardUrl": "https://localhost:60272", ... }
     var start = json.IndexOf('{');
-    var result = JsonNode.Parse(json[start..])!;
-    return result["dashboardUrl"]!.GetValue<string>();
+    var result = start >= 0 ? JsonNode.Parse(json[start..]) : null;
+    return result?["dashboardUrl"]?.GetValue<string>()
+        ?? throw new InvalidOperationException($"The AppHost started without a dashboard URL:\n{json}");
 }
 
 async Task<string> RunCliAsync(string appHostCulture, params string[] arguments)
@@ -193,6 +209,7 @@ async Task<string> RunCliAsync(string appHostCulture, params string[] arguments)
     startInfo.Environment.Remove("DOTNET_CLI_UI_LANGUAGE");
     // Local capture only: the dashboard listens on loopback with a random port.
     startInfo.Environment["ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS"] = "true";
+    startInfo.Environment["ASPIRE_CLI_TELEMETRY_OPTOUT"] = "true";
     // Keep the CLI's own update notice out of the AppHost start output.
     startInfo.Environment["features__updateNotificationsEnabled"] = "false";
 

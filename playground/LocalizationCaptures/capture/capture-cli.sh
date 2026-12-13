@@ -51,7 +51,18 @@ hex1b() { (cd "$repo_root" && dotnet hex1b "$@"); }
 mkdir -p "$output"
 output="$(cd "$output" && pwd)"
 scratch="$(mktemp -d)"
-trap 'rm -rf "$scratch"' EXIT
+terminal=""
+
+cleanup() {
+  local status=$?
+  if [[ -n "$terminal" ]]; then
+    hex1b capture recording stop "$terminal" > /dev/null 2>&1 || true
+    hex1b terminal stop "$terminal" > /dev/null 2>&1 || true
+  fi
+  rm -rf "$scratch"
+  exit "$status"
+}
+trap cleanup EXIT
 
 # A nupkg is a zip with a .nuspec at its root. The update check only reads package metadata, so the
 # package needs nothing else.
@@ -73,10 +84,14 @@ cat > "$scratch/Aspire.Cli.nuspec" <<'EOF'
 EOF
 (cd "$scratch" && python3 -c "import zipfile; z = zipfile.ZipFile('feed/aspire.cli.99.0.0.nupkg', 'w'); z.write('Aspire.Cli.nuspec'); z.close()")
 
-mkdir -p "$scratch/bin"
-ln -s "$cli" "$scratch/bin/aspire"
+# Run a copy of the build output rather than the original. The CLI resolves its own path to find an
+# install sidecar, and an installed CLI would put the user's real Aspire home (and log paths) on screen.
+cp -R "$(cd "$(dirname "$cli")" && pwd)" "$scratch/bin"
+cli_name="$(basename "$cli")"
+if [[ "$cli_name" != "aspire" ]]; then
+  ln -s "$cli_name" "$scratch/bin/aspire"
+fi
 
-terminal=""
 step=0
 
 screen_text() { hex1b capture screenshot "$terminal" --format text; }
@@ -139,7 +154,7 @@ EOF
   # LANG and LC_ALL set the CLI's culture the same way a user's machine would.
   terminal="$(hex1b terminal start --json --width 120 --height 45 --cwd "$work" --record "$output/$locale.cast" -- \
     env -i HOME="$home" PATH="$scratch/bin:$dotnet_root:/usr/bin:/bin" DOTNET_ROOT="$dotnet_root" \
-    TERM=xterm-256color LANG="$posix_locale" LC_ALL="$posix_locale" PS1='[\#] $ ' \
+    ASPIRE_CLI_TELEMETRY_OPTOUT=true TERM=xterm-256color LANG="$posix_locale" LC_ALL="$posix_locale" PS1='[\#] $ ' \
     BASH_SILENCE_DEPRECATION_WARNING=1 bash --norc --noprofile | python3 -c "import json, sys; print(json.load(sys.stdin)['id'])")"
   step=0
   wait_for_prompt 30
@@ -174,6 +189,7 @@ EOF
 
   hex1b capture recording stop "$terminal" > /dev/null 2>&1 || true
   hex1b terminal stop "$terminal" > /dev/null
+  terminal=""
   echo "  $locale.cast"
 done
 

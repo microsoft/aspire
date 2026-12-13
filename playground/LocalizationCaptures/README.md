@@ -2,7 +2,7 @@
 
 This playground captures translated dashboard and CLI screens so we can see what users see and where each string comes from. Rerun it after a localization fix to compare against these baselines.
 
-Nothing here needs network access beyond what the repository build already uses. The dashboard captures run a small AppHost on loopback; the CLI captures use a local NuGet feed with a fake `Aspire.Cli` 99.0.0 package.
+The scripts run on macOS and Linux. Setup needs the usual restore, the Hex1b tool restore, and a one-time browser download. The captures themselves don't need the network: the dashboard captures run a small AppHost on loopback, the CLI captures use a local NuGet feed with a fake `Aspire.Cli` 99.0.0 package, and both opt out of CLI telemetry.
 
 Outputs go to `artifacts/localization-captures/`, which isn't committed.
 
