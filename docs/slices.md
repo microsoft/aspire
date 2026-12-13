@@ -278,9 +278,9 @@ on a slice blocker. JSON output and the MCP resource list include the blocker
 name, reason, and dependency path while the wait is pending. Inspection does not
 evaluate callbacks, start resources, or trigger builds.
 
-The inspection includes hidden helpers, so `--include-hidden` is unnecessary and
-cannot be combined with `--slices`. A resource name, `--follow`, Mermaid
-output, and `--include-disabled-commands` are also unsupported in this mode.
+Like ordinary `describe`, the inspection leaves out hidden helpers such as project
+rebuilders; add `--include-hidden` to list them. A resource name, `--follow`, Mermaid
+output, and `--include-disabled-commands` are unsupported in this mode.
 An older AppHost reports that slice inspection is unsupported rather than
 falling back to the ordinary resource list.
 

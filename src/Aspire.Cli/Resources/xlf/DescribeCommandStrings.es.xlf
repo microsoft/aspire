@@ -133,9 +133,9 @@
         <note>Help text for the 'aspire describe --slices' option. A slice is a named group of AppHost resources that can be started on its own. '--slices' is a command-line option and must not be translated.</note>
       </trans-unit>
       <trans-unit id="SlicesOptionsNotSupported">
-        <source>--slices cannot be combined with a resource name, --follow, Mermaid output, --include-hidden, or --include-disabled-commands.</source>
-        <target state="new">--slices cannot be combined with a resource name, --follow, Mermaid output, --include-hidden, or --include-disabled-commands.</target>
-        <note>Validation error. '--slices', '--follow', '--include-hidden' and '--include-disabled-commands' are command-line options and 'Mermaid' is a diagram format name; do not translate them.</note>
+        <source>--slices cannot be combined with a resource name, --follow, Mermaid output, or --include-disabled-commands.</source>
+        <target state="new">--slices cannot be combined with a resource name, --follow, Mermaid output, or --include-disabled-commands.</target>
+        <note>Validation error. '--slices', '--follow' and '--include-disabled-commands' are command-line options and 'Mermaid' is a diagram format name; do not translate them.</note>
       </trans-unit>
       <trans-unit id="StartupAutomatic">
         <source>Automatic</source>

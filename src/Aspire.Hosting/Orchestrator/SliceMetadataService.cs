@@ -59,7 +59,8 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
                     Slices = [.. selection.Slices.Select(slice => slice.Name)],
                     InheritedFrom = selection.InheritedFrom,
                     ExplicitStart = selection.ExplicitStart,
-                    ExclusionReason = selection.ExclusionReason
+                    ExclusionReason = selection.ExclusionReason,
+                    Hidden = resource.Annotations.OfType<HiddenAnnotation>().Any(annotation => annotation.Behavior == HiddenBehavior.Always)
                 };
             })
             .ToArray();
