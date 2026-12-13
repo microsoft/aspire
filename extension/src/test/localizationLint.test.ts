@@ -223,7 +223,7 @@ suite('VS Code localization lint', () => {
 
     test('reports missing manifest label references and unused catalog keys', () => {
         const { findManifestIssues }: {
-            findManifestIssues(manifest: object, catalog: Record<string, string>, sources: Record<string, string>, knownUnused: string[]): string[];
+            findManifestIssues(manifest: object, catalog: Record<string, string | { message: string; comment: string[] }>, sources: Record<string, string>, knownUnused: string[]): string[];
         } = require(join(extensionRoot, 'scripts', 'localization-lint.cjs'));
         const manifest = {
             contributes: {
@@ -233,7 +233,7 @@ suite('VS Code localization lint', () => {
         };
         const catalog = {
             'command.title': 'Start',
-            'enum.first': 'Local',
+            'enum.first': { message: '[Local](command:aspire-vscode.local)', comment: ['Keep the command link target unchanged.'] },
             'aspire-vscode.strings.error': 'Error: {0}',
             'aspire-vscode.strings.stopLabel': 'Stop',
             'aspire-vscode.strings.startLabel': 'Start',

@@ -270,7 +270,16 @@ For extension runtime text in `extension/src/loc/strings.ts`, keep the plain `vs
 }
 ```
 
-Don't use the commented form of `vscode.l10n.t` here. A `comment` changes the runtime lookup key, but the [OneLoc export and import](../extension/gulpfile.js) only round-trip `package.nls.json`, so no runtime bundle would have a translation for that key and the string would fall back to English.
+A `comment` on the `vscode.l10n.t` call doesn't reach translators yet. `yarn run localize` builds the XLF catalogs only from `extension/package.nls.json`, and no `l10n/bundle.l10n.<lang>.json` is generated or shipped, so every runtime `vscode.l10n.t` string falls back to English today, with or without a comment. The `aspire-vscode.strings.*` entries are copies of those strings so translators can see them, which is why the note goes on the copy for now. Once runtime bundles are generated, notes will move to commented `vscode.l10n.t` calls ([#22630](https://github.com/microsoft/aspire/issues/22630)).
+
+Like the RESX check below, PR CI checks `extension/package.nls.json`: each new entry, and each entry whose English `message` changed, needs a non-empty `comment` array that mentions every placeholder. That includes the `aspire-vscode.strings.*` copies. Keys used by top-level manifest fields such as `extension.description` are skipped and listed, since they must stay plain strings. Formatting, key order, note-only edits, and switching an unchanged string to the object form don't count as changes. From the repository root, run it against the merge base with your PR's target branch:
+
+```bash
+target=origin/main  # use origin/release/X.Y for a PR targeting a release branch
+node extension/scripts/check-translator-notes.cjs --base "$(git merge-base "$target" HEAD)"
+```
+
+It checks your working tree by default. Pass `--head HEAD` to check only committed changes.
 
 PR CI runs the RESX check when source `.resx` files or the checker change. From the repository root, run it locally against the merge base with your PR's target branch, such as `main` or `release/13.3`:
 

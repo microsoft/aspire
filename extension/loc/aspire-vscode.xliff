@@ -999,6 +999,7 @@
     </trans-unit>
     <trans-unit id="aspire-vscode.strings.debuggerSetupAction">
       <source xml:lang="en">Set Up</source>
+      <note>Button label; &quot;Set Up&quot; is an imperative verb.</note>
     </trans-unit>
     <trans-unit id="command.createWithAspire">
       <source xml:lang="en">Set up Aspire</source>
@@ -1242,6 +1243,7 @@
     </trans-unit>
     <trans-unit id="aspire-vscode.strings.updateAspireCliAction">
       <source xml:lang="en">Update Aspire CLI</source>
+      <note>Button label that updates the installed Aspire CLI.</note>
     </trans-unit>
     <trans-unit id="command.updateSelf">
       <source xml:lang="en">Update Aspire CLI</source>

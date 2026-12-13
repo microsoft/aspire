@@ -266,6 +266,9 @@ reference from production code; declaring it in `strings.ts` alone doesn't count
 Existing findings are listed in `scripts/localization-lint-baseline.json`; remove an entry when
 you fix it rather than adding new exceptions.
 
+Every new or changed `package.nls.json` entry also needs a translator note. CI checks this on pull
+requests; see [Translator notes](../docs/contributing.md#translator-notes) for the format and the local command.
+
 After editing `package.nls.json` or `strings.ts`, run `yarn run localize` and commit the generated catalog
 changes. `loc/aspire-vscode.xliff` is the English reference exported from `package.nls.json`. Each
 `loc/xlf/aspire-vscode.<locale>.xlf` carries the same English source keys so OneLoc can seed its input
