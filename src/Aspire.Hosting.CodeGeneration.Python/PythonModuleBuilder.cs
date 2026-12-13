@@ -1861,9 +1861,15 @@ internal sealed class PythonModuleBuilder
                 return _validate_dict_types(arg, expected_type)
             origin = typing.get_origin(expected_type)
             if origin is _SEQUENCE_TYPE:
+                if isinstance(arg, AspireList):
+                    # Handle-backed collections are sent by reference and the server checks their items.
+                    # Reading them here would call the server for every item.
+                    return True
                 item_type = typing.get_args(expected_type)[0]
                 return _is_sequence(arg) and all(_validate_type(item, item_type) for item in arg)
             if origin is _MAPPING_TYPE:
+                if isinstance(arg, AspireDict):
+                    return True
                 key_type, value_type = typing.get_args(expected_type)
                 return isinstance(arg, typing.Mapping) and all(
                     _validate_type(key, key_type) and _validate_type(value, value_type) for key, value in arg.items()
