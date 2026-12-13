@@ -4,7 +4,6 @@
 #pragma warning disable ASPIRESLICES001 // Tests the experimental slice APIs.
 #pragma warning disable ASPIREPIPELINES003 // Tests deploy image tagging.
 
-using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Testing;
 using Aspire.Hosting.Utils;
@@ -25,7 +24,7 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper, step: "inspect");
         builder.Services.AddSingleton<IPipelineActivityReporter>(new TestPipelineActivityReporter(outputHelper));
         builder.Configuration["Aspire:Slice"] = runDefault;
-        using var settings = new MemoryStream("""{"Pipeline":{"Slice":"catalog","AllowDependencyChanges":true}}"""u8.ToArray());
+        using var settings = new MemoryStream("""{"Pipeline":{"Slice":"catalog"}}"""u8.ToArray());
         builder.Configuration.AddJsonStream(settings);
         builder.AddSlice("catalog");
         using var app = builder.Build();
@@ -43,7 +42,7 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public async Task AmbientConfigurationDoesNotSelectOrAuthorizeASlice(bool explicitSelection, bool useAppSettings)
+    public async Task AmbientConfigurationDoesNotSelectADeploymentSlice(bool explicitSelection, bool useAppSettings)
     {
         using var builder = explicitSelection
             ? CreateScopedBuilder()
@@ -54,14 +53,13 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         }
         if (useAppSettings)
         {
-            using var settings = new MemoryStream("""{"Pipeline":{"Slice":"unexpected","AllowDependencyChanges":true}}"""u8.ToArray());
+            using var settings = new MemoryStream("""{"Pipeline":{"Slice":"unexpected"}}"""u8.ToArray());
             builder.Configuration.AddJsonStream(settings);
         }
         else
         {
             var prefix = $"AspireTest_{Guid.NewGuid():N}_";
             Environment.SetEnvironmentVariable($"{prefix}Pipeline__Slice", "unexpected");
-            Environment.SetEnvironmentVariable($"{prefix}Pipeline__AllowDependencyChanges", "true");
             try
             {
                 builder.Configuration.AddEnvironmentVariables(prefix);
@@ -69,7 +67,6 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
             finally
             {
                 Environment.SetEnvironmentVariable($"{prefix}Pipeline__Slice", null);
-                Environment.SetEnvironmentVariable($"{prefix}Pipeline__AllowDependencyChanges", null);
             }
         }
 
@@ -90,7 +87,6 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
                 {
                     Assert.NotNull(selection);
                     Assert.Equal(["catalog"], selection.Slices);
-                    Assert.False(selection.AllowDependencyChanges);
                 }
                 else
                 {
@@ -144,11 +140,10 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         using var app = builder.Build();
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
 
-        var selection = DistributedApplicationPipeline.ResolveSliceSelection(model, SliceDeploymentInvocation.Parse(["--slice", "catalog", "--allow-dependency-changes", "true"]));
+        var selection = DistributedApplicationPipeline.ResolveSliceSelection(model, SliceDeploymentInvocation.Parse(["--slice", "catalog"]));
 
         Assert.NotNull(selection);
         Assert.Equal(["catalog"], selection.Slices);
-        Assert.True(selection.AllowDependencyChanges);
         Assert.True(selection.Resources.SetEquals([selected.Resource, target]));
     }
 
@@ -170,64 +165,6 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         Assert.Equal(["Catalog", "orders"], selection.Slices);
         Assert.Equal("slices 'Catalog', 'orders'", DistributedApplicationPipeline.FormatSlices(selection));
         Assert.True(selection.Resources.SetEquals([first.Resource, second.Resource]));
-    }
-
-    [Fact]
-    public async Task ListStepsPreviewsTheScopedPlanAndMarksOutOfSliceSteps()
-    {
-        using var builder = TestDistributedApplicationBuilder.Create(outputHelper,
-            "--operation", "publish", "--step", "deploy-slice", "--slice", "catalog,orders");
-        var catalog = builder.AddSlice("catalog");
-        var orders = builder.AddSlice("orders");
-        var first = builder.AddContainer("first", "image").WithSlices(catalog).Resource;
-        var second = builder.AddContainer("second", "image").WithSlices(orders).Resource;
-        var shared = builder.AddResource(new TestInfrastructureResource("shared")).Resource;
-        var other = builder.AddContainer("other", "image").Resource;
-        builder.Pipeline.AddStep(new PipelineStep { Name = "shared-step", RequiredBySteps = [WellKnownPipelineSteps.Deploy], Resource = shared, Action = _ => Task.CompletedTask });
-        builder.Pipeline.AddStep(new PipelineStep { Name = "first-step", RequiredBySteps = [WellKnownPipelineSteps.Deploy], Resource = first, DependsOnSteps = ["shared-step"], Action = _ => Task.CompletedTask });
-        builder.Pipeline.AddStep(new PipelineStep { Name = "second-step", RequiredBySteps = [WellKnownPipelineSteps.Deploy], Resource = second, Action = _ => Task.CompletedTask });
-        builder.Pipeline.AddStep(new PipelineStep { Name = "other-step", RequiredBySteps = [WellKnownPipelineSteps.Deploy], Resource = other, Action = _ => Task.CompletedTask });
-        first.Annotations.Add(new PipelineStepAnnotation(context => context.PipelineContext.SliceSelection is null
-            ? []
-            : [new PipelineStep { Name = "first-scoped-step", RequiredBySteps = [WellKnownPipelineSteps.Deploy], Resource = first, Action = _ => Task.CompletedTask }]));
-        using var app = builder.Build();
-        var target = app.Services.GetRequiredService<AppHostRpcTarget>();
-
-        var response = await target.GetPipelineStepsAsync(new GetPipelineStepsRequest { Step = "deploy" }, TestContext.Current.CancellationToken);
-
-        Assert.Equal(
-            [("first-scoped-step", PipelineStepInfo.SliceScopeSelected), ("first-step", PipelineStepInfo.SliceScopeSelected), ("second-step", PipelineStepInfo.SliceScopeSelected), ("shared-step", PipelineStepInfo.SliceScopeDependency)],
-            response.Steps.Select(step => (step.Name, step.SliceScope)).OrderBy(step => step.Name));
-    }
-
-    [Fact]
-    public async Task ListStepsWithoutASliceDoesNotReportSliceScope()
-    {
-        using var builder = TestDistributedApplicationBuilder.Create(outputHelper, "--operation", "publish", "--step", "deploy");
-        builder.AddSlice("catalog");
-        builder.Pipeline.AddStep("custom-step", _ => Task.CompletedTask);
-        using var app = builder.Build();
-        var target = app.Services.GetRequiredService<AppHostRpcTarget>();
-
-        var response = await target.GetPipelineStepsAsync(new GetPipelineStepsRequest(), TestContext.Current.CancellationToken);
-
-        Assert.All(response.Steps, step => Assert.Null(step.SliceScope));
-    }
-
-    [Fact]
-    public async Task ListStepsWithASliceThatHasNoDeployableResourcesFails()
-    {
-        using var builder = TestDistributedApplicationBuilder.Create(outputHelper,
-            "--operation", "publish", "--step", "deploy-slice", "--slice", "catalog,orders");
-        builder.AddSlice("catalog");
-        builder.AddSlice("orders");
-        using var app = builder.Build();
-        var target = app.Services.GetRequiredService<AppHostRpcTarget>();
-
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() =>
-            target.GetPipelineStepsAsync(new GetPipelineStepsRequest(), TestContext.Current.CancellationToken));
-
-        Assert.Equal("Slices 'catalog', 'orders' have no deployable resources.", exception.Message);
     }
 
     [Fact]
@@ -389,7 +326,7 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
     [InlineData(true, true)]
     public async Task ScopedDeployNeverRedeploysOutOfSliceCompute(bool useDeploymentTarget, bool selectTargetDirectly)
     {
-        using var builder = CreateScopedBuilder(allowChanges: true);
+        using var builder = CreateScopedBuilder();
         var slice = builder.AddSlice("catalog");
         var selected = builder.AddContainer("selected", "image").WithSlices(slice).Resource;
         var other = builder.AddContainer("other", "image").Resource;
@@ -444,7 +381,7 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
     [InlineData(true)]
     public async Task ScopedDeployRejectsEnvironmentOwnedTeardownBeforeScheduling(bool environmentOptedIn)
     {
-        using var builder = CreateScopedBuilder(allowChanges: true);
+        using var builder = CreateScopedBuilder();
         var selected = builder.AddContainer("selected", "image").WithSlices(builder.AddSlice("catalog")).Resource;
         var environment = builder.AddResource(new TestComputeEnvironmentResource("compose")).Resource;
         if (environmentOptedIn)
@@ -603,11 +540,10 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         return resource;
     }
 
-    private IDistributedApplicationTestingBuilder CreateScopedBuilder(string step = "deploy-slice", bool allowChanges = false)
+    private IDistributedApplicationTestingBuilder CreateScopedBuilder(string step = "deploy-slice")
     {
         var builder = TestDistributedApplicationBuilder.Create(outputHelper,
-            ["--operation", "publish", "--step", step, "--slice", "catalog",
-             .. (allowChanges ? new[] { "--allow-dependency-changes", "true" } : [])]);
+            ["--operation", "publish", "--step", step, "--slice", "catalog"]);
         builder.Services.AddSingleton<IPipelineActivityReporter>(new TestPipelineActivityReporter(outputHelper));
         return builder;
     }
@@ -620,6 +556,4 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         TestContext.Current.CancellationToken);
 
     private sealed class TestComputeEnvironmentResource(string name) : Resource(name), IComputeEnvironmentResource;
-
-    private sealed class TestInfrastructureResource(string name) : Resource(name);
 }

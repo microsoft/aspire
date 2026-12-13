@@ -61,20 +61,11 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Let a --slice deployment change resources outside the slice.
+        ///   Looks up a localized string similar to --list-steps cannot be used with --slice..
         /// </summary>
-        internal static string AllowDependencyChangesOptionDescription {
+        internal static string SliceCannotListSteps {
             get {
-                return ResourceManager.GetString("AllowDependencyChangesOptionDescription", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to --allow-dependency-changes requires --slice..
-        /// </summary>
-        internal static string AllowDependencyChangesRequiresSlice {
-            get {
-                return ResourceManager.GetString("AllowDependencyChangesRequiresSlice", resourceCulture);
+                return ResourceManager.GetString("SliceCannotListSteps", resourceCulture);
             }
         }
 
@@ -177,13 +168,5 @@ namespace Aspire.Cli.Resources {
             }
         }
 
-        /// <summary>
-        ///   Looks up a localized string similar to outside slice; changes need --allow-dependency-changes.
-        /// </summary>
-        internal static string SliceStepDependencyNote {
-            get {
-                return ResourceManager.GetString("SliceStepDependencyNote", resourceCulture);
-            }
-        }
     }
 }

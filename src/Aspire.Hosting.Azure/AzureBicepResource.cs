@@ -354,9 +354,12 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
             try
             {
                 var slice = context.PipelineContext.SliceSelection;
-                var reuse = slice is null
-                    ? await bicepProvisioner.ConfigureResourceAsync(resource, context.CancellationToken).ConfigureAwait(false)
-                    : await bicepProvisioner.ConfigureScopedResourceAsync(resource, provisioningContext, context.CancellationToken).ConfigureAwait(false);
+                var outsideSlice = slice is not null && !slice.Resources.Contains(resource);
+                // The checksum covers the template, not its module files. Conservatively reject raw
+                // templates containing a module token, for example: module storage './storage.bicep' = { ... }.
+                var reuse = !(outsideSlice && resource is not AzureProvisioningResource &&
+                    resource.GetBicepTemplateString().Split([' ', '\t', '\r', '\n', '/', '*'], StringSplitOptions.RemoveEmptyEntries).Contains("module", StringComparer.Ordinal)) &&
+                    await bicepProvisioner.ConfigureResourceAsync(resource, context.CancellationToken).ConfigureAwait(false);
                 if (reuse)
                 {
                     resource.ProvisioningTaskCompletionSource?.TrySetResult();
@@ -367,37 +370,9 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
                 }
                 else
                 {
-                    if (slice is not null)
+                    if (outsideSlice)
                     {
-                        var slices = FormatSlices(slice);
-                        var scope = slice.Slices.Count == 1 ? "the slice" : "the selected slices";
-                        var embeddedCompute = resource is IAzureComputeEnvironmentResource && resource is AzureProvisioningResource environment
-                            ? environment.GetEmbeddedCompute()
-                            : EmbeddedComputeKind.None;
-                        if (embeddedCompute == EmbeddedComputeKind.Other)
-                        {
-                            throw new DistributedApplicationException($"Deploying {slices} would redeploy compute in Azure environment '{resource.Name}' other than the Aspire dashboard, which cannot be scoped to {scope}. Run a full 'aspire deploy', or remove the embedded compute from the environment.");
-                        }
-
-                        // The dashboard is environment infrastructure rather than an application workload, so it is
-                        // treated as an out-of-slice dependency even when the environment itself is in the slice.
-                        if (!slice.AllowDependencyChanges && embeddedCompute == EmbeddedComputeKind.DashboardOnly)
-                        {
-                            throw new DistributedApplicationException($"Deploying {slices} requires creating or updating the Aspire dashboard in Azure environment '{resource.Name}'. Re-run with --allow-dependency-changes to apply it, run a full 'aspire deploy', or disable the dashboard with WithDashboard(false).");
-                        }
-
-                        // Generated provisioning resources are typed, but a raw Bicep template can declare anything.
-                        // Allowing dependency changes must not redeploy an application outside the slice through one.
-                        if (!slice.Resources.Contains(resource) && resource is not AzureProvisioningResource &&
-                            BicepUtilities.GetScopedDeploymentRejection(resource) is { } rejection)
-                        {
-                            throw new DistributedApplicationException($"Deploying {slices} requires changes to Bicep template '{resource.Name}', which is outside {scope} and {rejection}. Run a full 'aspire deploy'.");
-                        }
-
-                        if (!slice.AllowDependencyChanges && !slice.Resources.Contains(resource))
-                        {
-                            throw new DistributedApplicationException($"Deploying {slices} requires changes to '{resource.Name}', which is outside {scope}. Re-run with --allow-dependency-changes to apply them, or run a full 'aspire deploy'.");
-                        }
+                        throw new DistributedApplicationException(AzureEnvironmentResource.ScopedDeploymentRequiresFullDeployMessage);
                     }
 
                     await bicepProvisioner.GetOrCreateResourceAsync(
@@ -428,9 +403,6 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
         }
     }
 
-    // Matches the pipeline's format, for example "slice 'catalog'" or "slices 'catalog', 'orders'".
-    private static string FormatSlices(PipelineSliceSelection slice) =>
-        $"{(slice.Slices.Count == 1 ? "slice" : "slices")} {string.Join(", ", slice.Slices.Select(name => $"'{name}'"))}";
 #pragma warning restore ASPIRESLICES001
 
     /// <summary>

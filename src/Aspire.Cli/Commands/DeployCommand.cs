@@ -25,10 +25,6 @@ internal sealed class DeployCommand : PipelineCommandBase
         Arity = ArgumentArity.OneOrMore,
         AllowMultipleArgumentsPerToken = true
     };
-    private readonly Option<bool> _allowDependencyChangesOption = new("--allow-dependency-changes")
-    {
-        Description = DeployCommandStrings.AllowDependencyChangesOptionDescription
-    };
 
     public DeployCommand(IDotNetCliRunner runner, IProjectLocator projectLocator, IFeatures features, ICliHostEnvironment hostEnvironment, IAppHostProjectFactory projectFactory, IConfiguration configuration, IEnvironment environment, AspireSecretsStoreResolver aspireSecretsStoreResolver, ILogger<DeployCommand> logger, IAnsiConsole ansiConsole,
         CommonCommandServices services)
@@ -39,7 +35,6 @@ internal sealed class DeployCommand : PipelineCommandBase
             Description = DeployCommandStrings.ClearCacheOptionDescription
         };
         Options.Add(_clearCacheOption);
-        Options.Add(_allowDependencyChangesOption);
         AppHostLauncher.AddSliceOptions(this, _sliceOption);
         Validators.Add(result =>
         {
@@ -48,9 +43,9 @@ internal sealed class DeployCommand : PipelineCommandBase
             {
                 result.AddError(DeployCommandStrings.SliceCannotClearCache);
             }
-            if (!hasSelection && result.GetValue(_allowDependencyChangesOption))
+            if (hasSelection && result.GetValue(s_listStepsOption))
             {
-                result.AddError(DeployCommandStrings.AllowDependencyChangesRequiresSlice);
+                result.AddError(DeployCommandStrings.SliceCannotListSteps);
             }
         });
     }
@@ -118,11 +113,6 @@ internal sealed class DeployCommand : PipelineCommandBase
         {
             args.AddRange(["--slice", string.Join(',', slices)]);
         }
-        if (parseResult.GetValue(_allowDependencyChangesOption))
-        {
-            args.AddRange(["--allow-dependency-changes", "true"]);
-        }
-
         return [.. args];
     }
 

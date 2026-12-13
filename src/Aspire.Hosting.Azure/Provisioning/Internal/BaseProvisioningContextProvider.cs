@@ -101,7 +101,7 @@ internal abstract partial class BaseProvisioningContextProvider(
 
         if (string.IsNullOrWhiteSpace(resourceGroup) || string.IsNullOrWhiteSpace(subscriptionId) || string.IsNullOrWhiteSpace(location))
         {
-            throw new DistributedApplicationException("The Azure environment has not been deployed yet. Run a full 'aspire deploy' first or pass --allow-dependency-changes.");
+            throw new DistributedApplicationException(AzureEnvironmentResource.ScopedDeploymentRequiresFullDeployMessage);
         }
 
         ValidateSavedScope(state);
@@ -117,12 +117,6 @@ internal abstract partial class BaseProvisioningContextProvider(
         return state;
     }
 
-    internal async Task ValidateSavedScopeAsync(CancellationToken cancellationToken)
-    {
-        var state = await _deploymentStateManager.AcquireSectionAsync("Azure", cancellationToken).ConfigureAwait(false);
-        ValidateSavedScope(state);
-    }
-
     private void ValidateSavedScope(DeploymentStateSection state)
     {
         if (Differs(_options.ResourceGroup, state.Data[ResourceGroupName]?.GetValue<string>()) ||
@@ -130,7 +124,7 @@ internal abstract partial class BaseProvisioningContextProvider(
             Differs(_options.Location, state.Data[LocationName]?.GetValue<string>()) ||
             Differs(_options.TenantId, state.Data["TenantId"]?.GetValue<string>()))
         {
-            throw new DistributedApplicationException("The Azure configuration does not match the saved deployment. Run a full 'aspire deploy' to change the deployment target.");
+            throw new DistributedApplicationException(AzureEnvironmentResource.ScopedDeploymentRequiresFullDeployMessage);
         }
 
         static bool Differs(string? configured, string? saved) =>

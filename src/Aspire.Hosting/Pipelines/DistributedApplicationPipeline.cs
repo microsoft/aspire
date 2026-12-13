@@ -581,7 +581,7 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
             .DistinctBy(name => name, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(name => name, StringComparer.OrdinalIgnoreCase);
         var slices = selection.Names.Select(name => declaredNames.GetValueOrDefault(name, name)).ToArray();
-        return new PipelineSliceSelection(slices, resources, invocation.AllowDependencyChanges);
+        return new PipelineSliceSelection(slices, resources);
     }
 
     /// <summary>
@@ -594,7 +594,7 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
     /// <summary>
     /// Names the selection as a whole in diagnostics: <c>the slice</c> or <c>the selected slices</c>.
     /// </summary>
-    internal static string FormatSliceScope(PipelineSliceSelection slice) =>
+    private static string FormatSelectionScope(PipelineSliceSelection slice) =>
         slice.Slices.Count == 1 ? "the slice" : "the selected slices";
 
     /// <summary>
@@ -764,8 +764,7 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
         context.SliceSelection = ResolveSliceSelection(context.Model, invocation);
         if (context.SliceSelection is not { } slice)
         {
-            if (invocation?.Step == SliceDeploymentInvocation.StepName || options?.Step == SliceDeploymentInvocation.StepName ||
-                invocation?.AllowDependencyChanges == true)
+            if (invocation?.Step == SliceDeploymentInvocation.StepName || options?.Step == SliceDeploymentInvocation.StepName)
             {
                 throw new DistributedApplicationException("A scoped deployment requires --slice.");
             }
@@ -797,13 +796,6 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
             }
         }
     }
-
-    /// <summary>
-    /// Returns the topologically ordered steps a scoped deployment of <paramref name="slice"/> runs,
-    /// validating that every step can be scoped to the slice.
-    /// </summary>
-    internal static List<PipelineStep> GetSliceSteps(List<PipelineStep> allSteps, DistributedApplicationModel model, PipelineSliceSelection slice) =>
-        FilterSliceSteps(allSteps, allSteps.ToDictionary(step => step.Name, StringComparer.Ordinal), model, slice);
 
     private static void ValidateSliceEnvironment(IComputeEnvironmentResource? environment)
     {
@@ -855,7 +847,7 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
                 step.Name.StartsWith("destroy", StringComparison.OrdinalIgnoreCase) ||
                 step.Name.StartsWith("publish", StringComparison.OrdinalIgnoreCase))
             {
-                throw new DistributedApplicationException($"Deploying {FormatSlices(slice)} cannot run pipeline step '{step.Name}' because it is not scoped to {FormatSliceScope(slice)}.");
+                throw new DistributedApplicationException($"Deploying {FormatSlices(slice)} cannot run pipeline step '{step.Name}' because it is not scoped to {FormatSelectionScope(slice)}.");
             }
 
             if (step.Resource is not { } resource)
@@ -876,7 +868,7 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
                  (resource is IComputeResource || computeResources.Contains(resource) || deploymentTargets.Contains(resource))) ||
                 deploymentTargets[resource].Any(pair => !slice.Resources.Contains(pair.Owner)))
             {
-                throw new DistributedApplicationException($"Deploying {FormatSlices(slice)} requires deploying '{resource.Name}', which is outside {FormatSliceScope(slice)}. Add it to a selected slice or run a full 'aspire deploy'.");
+                throw new DistributedApplicationException($"Deploying {FormatSlices(slice)} requires deploying '{resource.Name}', which is outside {FormatSelectionScope(slice)}. Add it to a selected slice or run a full 'aspire deploy'.");
             }
 
             foreach (var (_, target) in deploymentTargets[resource])

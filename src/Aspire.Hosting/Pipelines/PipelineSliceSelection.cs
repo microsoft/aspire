@@ -25,11 +25,10 @@ namespace Aspire.Hosting.Pipelines;
 [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
 public sealed class PipelineSliceSelection
 {
-    internal PipelineSliceSelection(IReadOnlyList<string> slices, IEnumerable<IResource> resources, bool allowDependencyChanges)
+    internal PipelineSliceSelection(IReadOnlyList<string> slices, IEnumerable<IResource> resources)
     {
         Slices = slices;
         Resources = resources.ToFrozenSet<IResource>(ReferenceEqualityComparer.Instance);
-        AllowDependencyChanges = allowDependencyChanges;
     }
 
     /// <summary>
@@ -41,12 +40,4 @@ public sealed class PipelineSliceSelection
     /// Gets the slice members and their deployment targets, excluding out-of-slice dependencies.
     /// </summary>
     public IReadOnlySet<IResource> Resources { get; }
-
-    /// <summary>
-    /// Gets whether infrastructure dependencies outside the slice can be changed.
-    /// </summary>
-    /// <remarks>
-    /// This does not allow redeploying compute resources outside the slice.
-    /// </remarks>
-    public bool AllowDependencyChanges { get; }
 }

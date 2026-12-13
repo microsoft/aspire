@@ -973,7 +973,7 @@ public class GuestAppHostProjectTests : IDisposable
             contextEnvironmentVariables: new Dictionary<string, string>(),
             launchProfileEnvironmentVariables: null,
             inheritedEnvironmentVariables: new Dictionary<string, string?>(),
-            args: ["--output-path", "out\n--allow-dependency-changes\ntrue"]));
+            args: ["--output-path", "out\n--step\ndeploy"]));
 
         Assert.Equal(ErrorStrings.AppHostArgumentContainsLineBreak, exception.Message);
     }

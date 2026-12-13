@@ -338,25 +338,10 @@ internal class AppHostRpcTarget(
 
         var pipelineContext = new PipelineContext(model, executionContext, serviceProvider, logger, cancellationToken);
 
-#pragma warning disable ASPIRESLICES001 // Type is for evaluation purposes only and is subject to change or removal in future updates.
-        // A sliced deploy previews the scoped plan instead of the transitive dependencies of the
-        // 'deploy-slice' step. The plan is resolved and validated the same way a deploy would, but
-        // nothing runs, so whether an out-of-slice dependency needs changes is only known at deploy time.
-        // Like a deploy, step factories see the selection, so steps they add only for a scoped
-        // deploy appear in the preview.
-        var slice = DistributedApplicationPipeline.ResolveSliceSelection(model, serviceProvider.GetService<SliceDeploymentInvocation>());
-        pipelineContext.SliceSelection = slice;
-
         var resolvedSteps = await pipeline.ResolveStepsAsync(pipelineContext).ConfigureAwait(false);
 
-        if (slice is not null)
+        if (!string.IsNullOrEmpty(request?.Step))
         {
-            DistributedApplicationPipeline.ValidateSliceResources(slice);
-            resolvedSteps = DistributedApplicationPipeline.GetSliceSteps(resolvedSteps, model, slice);
-        }
-        else if (!string.IsNullOrEmpty(request?.Step))
-        {
-            // If a target step is specified, filter to its transitive dependencies
             var stepsByName = resolvedSteps.ToDictionary(s => s.Name, StringComparer.Ordinal);
             if (stepsByName.TryGetValue(request.Step, out var targetStep))
             {
@@ -380,15 +365,8 @@ internal class AppHostRpcTarget(
                 Description = step.Description,
                 DependsOn = [.. step.DependsOnSteps],
                 Tags = [.. step.Tags],
-                ResourceName = step.Resource?.Name,
-                SliceScope = slice is null ? null : GetSliceScope(step, slice)
+                ResourceName = step.Resource?.Name
             }).ToArray()
         };
     }
-
-    private static string GetSliceScope(PipelineStep step, PipelineSliceSelection slice) =>
-        step.Resource is { } resource && !slice.Resources.Contains(resource)
-            ? PipelineStepInfo.SliceScopeDependency
-            : PipelineStepInfo.SliceScopeSelected;
-#pragma warning restore ASPIRESLICES001
 }

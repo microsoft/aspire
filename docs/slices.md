@@ -109,87 +109,26 @@ Apps or Azure App Service, or to deploy plain Azure Bicep resources:
 
 ```shell
 aspire deploy --slice catalog
-aspire deploy --slice catalog orders
-aspire deploy --slice catalog,orders
 ```
+
+Only the selected apps deploy. Infrastructure outside the slices is reused only
+when its checksum matches saved deployment state. If it changed, was never deployed,
+or the resource group, subscription, or location differs, run a full `aspire deploy`.
+Raw `AddBicepTemplate` dependencies containing modules also require a full deploy:
+the checksum does not cover their module files. This is not a live Azure drift check.
 
 Select several slices with spaces, commas, or a repeated `--slice`. The deployment
-covers the union of their members. Slice names match case-insensitively, and an
-unknown name fails before anything deploys.
+covers their union and prompts only for parameters used by those resources and their
+dependencies. The `Aspire:Slice` run default does not scope a deployment. An older
+AppHost fails rather than silently deploying the full application.
 
-Only an explicit `--slice` scopes a deployment. The `Aspire:Slice` run default does
-not apply. App settings, user secrets, and environment variables cannot select a
-deployment slice or grant permission to change its dependencies. If the AppHost does
-not support scoped deployment, the CLI stops rather than deploying the full
-application. For .NET AppHosts, a scoped deploy launches the verified AppHost
-assembly directly instead of using MSBuild `RunCommand` or `RunArguments`
-overrides. The CLI owns this launch even when you run the command from VS Code.
+Azure Container Apps and App Service support scoped deployment. Docker Compose and
+Kubernetes do not. `--slice` cannot be combined with `aspire publish`, `aspire destroy`,
+`--clear-cache`, or `--list-steps`.
 
-A scoped deployment runs the pipeline steps for the selected resources and the
-steps they depend on, limited to steps a full `aspire deploy` runs. Steps that run
-only for other operations, such as teardown steps for `aspire destroy`, are skipped. It prompts only for parameters used by those resources
-and their dependencies, or for parameters explicitly included in the slice.
-
-Preview the scoped plan without deploying:
-
-```shell
-aspire deploy --slice catalog --list-steps
-aspire deploy --slice catalog --list-steps --format json
-```
-
-The preview lists the steps a scoped deployment would run. Steps for resources
-outside the selected slices are marked as dependencies; a scoped deployment reuses
-them, or changes their infrastructure only with `--allow-dependency-changes`. In
-JSON output, each step has a `sliceScope` of `selected` or `dependency`. Like other
-`--list-steps` output, the preview runs the AppHost in inspection mode, so it does
-not compare against saved deployment state and does not include steps added at
-startup.
-
-The initial .NET AppHost build still follows MSBuild `ProjectReference` entries,
-including references to projects outside the slice. A compile error in one of
-those projects can stop deployment before the scoped pipeline starts.
-
-Scoped deployment checks the current Bicep inputs against saved
-deployment state before reusing infrastructure outside the slice. For a template
-added with `AddBicepTemplate`, that includes the local module files it references.
-If those modules weren't recorded at the last deployment, the template counts as changed. This is not a live
-Azure drift check. If infrastructure needs changes, or the Azure
-environment has not been deployed yet, run a full `aspire deploy` or opt in to
-infrastructure changes:
-
-```shell
-aspire deploy --slice catalog --allow-dependency-changes
-```
-
-That flag never redeploys an app outside the slice. A Bicep template outside the
-slice that declares a container app, job, web app, or container group, or uses a
-registry module that can't be inspected, can't be changed by a scoped deploy; run a
-full `aspire deploy` instead. If your slice references
-another app, the other app is assumed to be deployed already. If the pipeline
-requires deploying it, add it to the slice or run a full deployment.
-Changes to shared infrastructure can still affect apps that use it.
-
-Azure Container Apps and App Service environments include an embedded Aspire
-dashboard by default. The dashboard is the one piece of compute a scoped deploy
-can create or update, and only with `--allow-dependency-changes`, even when the
-environment itself is in the slice. Without the flag, a scoped deploy that would
-change an environment with a dashboard stops and asks you to re-run with the flag,
-run a full `aspire deploy`, or use `WithDashboard(false)`. Any other compute
-embedded in the environment template, such as a container app or web app added
-with `ConfigureInfrastructure`, still blocks a scoped deploy when the environment
-needs changes; run a full `aspire deploy` for that. To change the Azure target
-when the configured resource group, subscription, or location differs from the
-saved deployment, run a full deployment.
-
-Azure Container Apps still prepares every app in the environment before a scoped
-deploy, because references between apps need their definitions. Only selected apps
-are deployed, but configuration for every app, such as `WithEnvironment` callbacks,
-has to succeed.
-
-Docker Compose and Kubernetes do not support scoped deployment. `--slice` cannot
-be used with `aspire publish`, `aspire destroy`, or `--clear-cache`. A scoped
-deployment also rejects environment-owned pipeline steps that the environment has
-not explicitly allowed for startup or deployment.
+The initial AppHost build still follows MSBuild `ProjectReference` entries.
+Container Apps prepares every app's configuration for cross-app references,
+but builds and deploys only the selected apps.
 
 ## Startup behavior
 

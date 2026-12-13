@@ -37,9 +37,6 @@ Most JSON output uses camel-case property names. Properties whose values are not
 | `dependsOn` | Names of direct dependencies. |
 | `tags` | Tags associated with the step. |
 | `resourceName` | Name of the associated resource, when applicable. |
-| `sliceScope` | Present only for `aspire deploy --slice <names> --list-steps`. `selected` means the step belongs to a resource in a selected slice or has no associated resource. `dependency` means the step belongs to a resource outside the selected slices, which a scoped deployment reuses or changes only with `--allow-dependency-changes`. |
-
-`aspire deploy --slice <names> --list-steps` previews the scoped deployment plan without deploying. It lists the steps for the selected slices and the steps they depend on, and ignores the usual target step.
 
 ## AppHost discovery and lifecycle
 

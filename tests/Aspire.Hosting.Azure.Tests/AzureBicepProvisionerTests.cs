@@ -93,16 +93,16 @@ public class AzureBicepProvisionerTests(ITestOutputHelper testOutputHelper)
     }
 
     [Theory]
-    [InlineData(true, "westus2", true)]
-    [InlineData(false, "westus2", false)]
-    [InlineData(true, "eastus2", false)]
-    public async Task ConfigureScopedResourceAsync_ReusesOnlyTheCurrentParameterPayload(bool keepOverride, string location, bool expectedReuse)
+    [InlineData(true, false, false, true)]
+    [InlineData(false, false, false, false)]
+    [InlineData(true, true, false, false)]
+    [InlineData(true, false, true, false)]
+    public async Task ConfigureResourceAsync_ReusesOnlyMatchingDeploymentState(bool saveState, bool changeParameter, bool changeTemplate, bool expectedReuse)
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
         var deploymentState = ProvisioningTestHelpers.CreateUserSecretsManager();
         builder.Services.AddSingleton<IDeploymentStateManager>(deploymentState);
         var dependency = builder.AddBicepTemplateString("dependency", """
-            param location string
             param flavor string = 'default'
             output value string = flavor
             """)
@@ -110,77 +110,29 @@ public class AzureBicepProvisionerTests(ITestOutputHelper testOutputHelper)
         using var app = builder.Build();
         var resource = dependency.Resource;
         var cached = await deploymentState.AcquireSectionAsync("Azure:Deployments:dependency");
-        var parameters = JsonNode.Parse("""{"location":{"value":"westus2"},"flavor":{"value":"custom"}}""")!.AsObject();
-        cached.Data[BicepUtilities.DeploymentStateParametersKey] = parameters.ToJsonString();
-        cached.Data[BicepUtilities.DeploymentStateChecksumKey] = BicepUtilities.GetChecksum(resource, parameters, scope: null);
-        cached.Data[BicepUtilities.DeploymentStateOutputsKey] = """{"value":{"value":"custom"}}""";
-        await deploymentState.SaveSectionAsync(cached);
-
-        if (!keepOverride)
+        if (saveState)
         {
-            resource.Parameters.Remove("flavor");
+            var parameters = JsonNode.Parse("""{"flavor":{"value":"custom"}}""")!.AsObject();
+            cached.Data[BicepUtilities.DeploymentStateParametersKey] = parameters.ToJsonString();
+            cached.Data[BicepUtilities.DeploymentStateChecksumKey] = BicepUtilities.GetChecksum(resource, parameters, scope: null);
+            cached.Data[BicepUtilities.DeploymentStateOutputsKey] = """{"value":{"value":"custom"}}""";
+            await deploymentState.SaveSectionAsync(cached);
         }
 
-        var context = ProvisioningTestHelpers.CreateTestProvisioningContext(location: new AzureLocation(location));
+        if (changeParameter)
+        {
+            resource.Parameters["flavor"] = "changed";
+        }
+        if (changeTemplate)
+        {
+            resource.TemplateString += "\noutput extra string = 'changed'";
+        }
+
         var provisioner = app.Services.GetRequiredService<IBicepProvisioner>();
-        var reused = await provisioner.ConfigureScopedResourceAsync(resource, context, TestContext.Current.CancellationToken);
+        var reused = await provisioner.ConfigureResourceAsync(resource, TestContext.Current.CancellationToken);
 
         Assert.Equal(expectedReuse, reused);
         Assert.Equal(expectedReuse ? "custom" : null, resource.Outputs.GetValueOrDefault("value"));
-    }
-
-    [Theory]
-    [InlineData(false, false, false)]
-    [InlineData(true, false, true)]
-    [InlineData(true, true, false)]
-    public async Task ConfigureScopedResourceAsync_ReusesOnlyWhenModulesMatchTheLastDeployment(bool saveModulesChecksum, bool changeModule, bool expectedReuse)
-    {
-        var directory = Directory.CreateTempSubdirectory("aspire-bicep-modules");
-        try
-        {
-            var templatePath = Path.Combine(directory.FullName, "main.bicep");
-            await File.WriteAllTextAsync(templatePath, """
-                module network './modules/network.bicep' = {
-                  name: 'network'
-                }
-                output value string = 'test'
-                """, TestContext.Current.CancellationToken);
-            Directory.CreateDirectory(Path.Combine(directory.FullName, "modules"));
-            var modulePath = Path.Combine(directory.FullName, "modules", "network.bicep");
-            await File.WriteAllTextAsync(modulePath, "param allowedIp string = '10.0.0.1'", TestContext.Current.CancellationToken);
-
-            using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
-            var deploymentState = ProvisioningTestHelpers.CreateUserSecretsManager();
-            builder.Services.AddSingleton<IDeploymentStateManager>(deploymentState);
-            var dependency = builder.AddBicepTemplate("dependency", templatePath);
-            using var app = builder.Build();
-            var resource = dependency.Resource;
-            var cached = await deploymentState.AcquireSectionAsync("Azure:Deployments:dependency");
-            var parameters = JsonNode.Parse("""{"location":{"value":"westus2"}}""")!.AsObject();
-            cached.Data[BicepUtilities.DeploymentStateParametersKey] = parameters.ToJsonString();
-            cached.Data[BicepUtilities.DeploymentStateChecksumKey] = BicepUtilities.GetChecksum(resource, parameters, scope: null);
-            cached.Data[BicepUtilities.DeploymentStateOutputsKey] = """{"value":{"value":"test"}}""";
-            if (saveModulesChecksum)
-            {
-                cached.Data[BicepUtilities.DeploymentStateModulesChecksumKey] = BicepUtilities.GetModulesChecksum(resource);
-            }
-            await deploymentState.SaveSectionAsync(cached);
-
-            if (changeModule)
-            {
-                await File.WriteAllTextAsync(modulePath, "param allowedIp string = '0.0.0.0'", TestContext.Current.CancellationToken);
-            }
-
-            var context = ProvisioningTestHelpers.CreateTestProvisioningContext(location: new AzureLocation("westus2"));
-            var provisioner = app.Services.GetRequiredService<IBicepProvisioner>();
-            var reused = await provisioner.ConfigureScopedResourceAsync(resource, context, TestContext.Current.CancellationToken);
-
-            Assert.Equal(expectedReuse, reused);
-        }
-        finally
-        {
-            directory.Delete(recursive: true);
-        }
     }
 
     [Theory]

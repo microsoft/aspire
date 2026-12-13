@@ -2,16 +2,6 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
   <file datatype="xml" source-language="en" target-language="it" original="../DeployCommandStrings.resx">
     <body>
-      <trans-unit id="AllowDependencyChangesOptionDescription">
-        <source>Let a --slice deployment change resources outside the slice</source>
-        <target state="new">Let a --slice deployment change resources outside the slice</target>
-        <note>Help text for the 'aspire deploy --allow-dependency-changes' option. A --slice deployment deploys only the resources in the selected slices. Do not translate --slice.</note>
-      </trans-unit>
-      <trans-unit id="AllowDependencyChangesRequiresSlice">
-        <source>--allow-dependency-changes requires --slice.</source>
-        <target state="new">--allow-dependency-changes requires --slice.</target>
-        <note>Error shown when 'aspire deploy' is given --allow-dependency-changes without selecting a slice. Do not translate the option names --allow-dependency-changes and --slice.</note>
-      </trans-unit>
       <trans-unit id="ClearCacheOptionDescription">
         <source>Clear the deployment cache associated with the current environment and do not save deployment state</source>
         <target state="translated">Svuota la cache di distribuzione associata all'ambiente corrente senza salvare lo stato della distribuzione</target>
@@ -47,6 +37,11 @@
         <target state="new">A scoped deployment cannot use --clear-cache.</target>
         <note>Error shown when 'aspire deploy --slice' is combined with --clear-cache. A scoped deployment deploys only the selected slices. Do not translate --clear-cache.</note>
       </trans-unit>
+      <trans-unit id="SliceCannotListSteps">
+        <source>--list-steps cannot be used with --slice.</source>
+        <target state="new">--list-steps cannot be used with --slice.</target>
+        <note>Error shown when 'aspire deploy --slice' is combined with --list-steps. Do not translate the option names.</note>
+      </trans-unit>
       <trans-unit id="SliceCannotOverrideStep">
         <source>The pipeline step cannot be overridden during a scoped deployment.</source>
         <target state="new">The pipeline step cannot be overridden during a scoped deployment.</target>
@@ -65,12 +60,7 @@
       <trans-unit id="SliceOptionsRequireDeploy">
         <source>Slice deployment options must be passed directly to 'aspire deploy'.</source>
         <target state="new">Slice deployment options must be passed directly to 'aspire deploy'.</target>
-        <note>Error shown when --slice or --allow-dependency-changes is forwarded to the AppHost as an extra argument instead of being given to the 'aspire deploy' command. Do not translate 'aspire deploy'.</note>
-      </trans-unit>
-      <trans-unit id="SliceStepDependencyNote">
-        <source>outside slice; changes need --allow-dependency-changes</source>
-        <target state="new">outside slice; changes need --allow-dependency-changes</target>
-        <note>Note shown next to a pipeline step in 'aspire deploy --slice --list-steps' output when the step belongs to a resource that is not in the selected slices. Whether it needs changes is decided at deploy time. Do not translate --allow-dependency-changes.</note>
+        <note>Error shown when --slice is forwarded to the AppHost as an extra argument instead of being given to the 'aspire deploy' command. Do not translate 'aspire deploy'.</note>
       </trans-unit>
     </body>
   </file>
