@@ -7333,13 +7333,16 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             releaseMaterialization.Wait(TestContext.Current.CancellationToken);
             return default;
         });
-        // Materialization resolves the slice build reporter before it reaches the
-        // lifetime barrier, so forward the app's real reporter into the isolated provider.
+        // Materialization resolves the slice selection and build reporter before it reaches the
+        // lifetime barrier, so forward the app's real delegates into the isolated provider.
         const string buildPlanReporterKey = "Aspire.Hosting.Slices.BuildPlanReporter";
+        const string hasSelectionKey = "Aspire.Hosting.Slices.HasSelection";
         var reportBuild = app.Services.GetRequiredKeyedService<Action<IResource, bool, bool, bool, string?>>(buildPlanReporterKey);
+        var hasSelection = app.Services.GetRequiredKeyedService<Func<bool>>(hasSelectionKey);
         using var services = new ServiceCollection()
             .AddSingleton<IHostApplicationLifetime>(lifetime)
             .AddKeyedSingleton(buildPlanReporterKey, reportBuild)
+            .AddKeyedSingleton(hasSelectionKey, hasSelection)
             .BuildServiceProvider();
 
         Task? firstAttempt = null;
