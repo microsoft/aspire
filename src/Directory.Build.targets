@@ -49,10 +49,14 @@
   </PropertyGroup>
 
   <ItemGroup Condition="'$(_AspireHardcodedTextAnalyzerEnabled)' == 'true'">
+    <!-- RID-specific and AOT publishes (the native CLI bundle) would otherwise build the analyzer again with
+         their RuntimeIdentifier/SelfContained/PublishAot, and those builds race other builds of it on the same
+         netstandard2.0 output files. The analyzer is RID-agnostic, so build it once. -->
     <ProjectReference Include="$(MSBuildThisFileDirectory)Aspire.Localization.Analyzers\Aspire.Localization.Analyzers.csproj"
                       PrivateAssets="all"
                       ReferenceOutputAssembly="false"
-                      OutputItemType="Analyzer" />
+                      OutputItemType="Analyzer"
+                      GlobalPropertiesToRemove="PublishAot;RuntimeIdentifier;SelfContained" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)HardcodedTextSinks.txt" />
   </ItemGroup>
 
