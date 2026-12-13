@@ -7,12 +7,12 @@ const extensionRoot = resolve(__dirname, '..', '..');
 const { syncLocaleXlf }: {
     syncLocaleXlf(reference: string, locale: string, localeName: string): Promise<string>;
 } = require(join(extensionRoot, 'scripts', 'sync-locale-xlf.cjs'));
-const { restoreCatalogLinkTargets }: {
+const { helpers: { restoreCatalogLinkTargets } }: { helpers: {
     restoreCatalogLinkTargets(
         englishMessages: Record<string, unknown>,
         localizedMessages: Record<string, string>,
         onDropped?: (key: string) => void): Record<string, string>;
-} = require(join(extensionRoot, 'scripts', 'restore-link-targets.cjs'));
+} } = require(join(extensionRoot, 'gulpfile.js'));
 const markdownLink = /\[[^\]\n]*\]\([^)\s]+\)/;
 const linkTranslatorNote = "Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).";
 
