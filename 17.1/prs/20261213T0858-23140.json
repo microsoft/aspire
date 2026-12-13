@@ -1,0 +1,9 @@
+{
+  "author": "Gabriel-Silva-7",
+  "comment": "Clearer self-update download errors",
+  "mergedAt": "2026-12-13T08:58:00Z",
+  "number": 23140,
+  "runDate": "2026-12-13T12:10:00Z",
+  "status": "included",
+  "title": "fix(cli): report interrupted self-update downloads and keep cancellation"
+}

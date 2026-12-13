@@ -1,0 +1,9 @@
+{
+  "author": "gabisonia",
+  "comment": "AppHost discovery MSBuild diagnostics",
+  "mergedAt": "2026-12-13T09:07:00Z",
+  "number": 23169,
+  "runDate": "2026-12-13T12:10:00Z",
+  "status": "included",
+  "title": "Show MSBuild diagnostics when AppHost discovery finds no buildable project"
+}

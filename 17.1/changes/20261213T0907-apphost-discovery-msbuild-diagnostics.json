@@ -1,0 +1,21 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [
+    "@gabisonia"
+  ],
+  "description": "When AppHost discovery finds no buildable project, the CLI now includes the underlying MSBuild evaluation error so users can identify and fix the failing project.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🩺",
+  "firstMergedAt": "2026-12-13T09:07:24Z",
+  "lastMergedAt": "2026-12-13T09:07:24Z",
+  "name": "MSBuild diagnostics on AppHost discovery failure",
+  "owner": "JamesNK",
+  "prs": [
+    23169
+  ]
+}

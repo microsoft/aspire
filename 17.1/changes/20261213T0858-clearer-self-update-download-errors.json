@@ -1,0 +1,21 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@Gabriel-Silva-7"
+  ],
+  "description": "Interrupted `aspire update --self` downloads now report which transfer (archive or checksum) failed, with the file and channel, and suggest a retry. Cancellation is preserved instead of reported as an error.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🔄",
+  "firstMergedAt": "2026-12-13T08:58:32Z",
+  "lastMergedAt": "2026-12-13T08:58:32Z",
+  "name": "Clearer self-update download errors",
+  "owner": "JamesNK",
+  "prs": [
+    23140
+  ]
+}
