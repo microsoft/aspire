@@ -39,8 +39,7 @@
                             <ResourceStateValue Resource="@appResource"
                                                 Value="@property.Text"
                                                 HighlightText=""
-                                                ShowCustomProgress="true"
-                                                ShowSliceBlockerReason="true" />
+                                                ShowCustomProgress="true" />
                             break;
                         case StatusPropertyKind.HealthState:
                             <ResourceHealthStateValue Resource="@appResource" Value="@property.Text" HighlightText="" />
@@ -80,10 +79,14 @@
         <div class="overview-slice-blocker">
             <h3>@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewSliceBlockerTitle)]</h3>
             <p>@GetSliceBlockerReason(blocker)</p>
-            <dl>
-                <dt>@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewSliceBlockerPath)]</dt>
-                <dd>@blocker.DisplayPath</dd>
-            </dl>
+            @* A direct blocker's path only repeats the two names, so show it for indirect blockers only. *@
+            @if (blocker.Via is not null)
+            {
+                <dl>
+                    <dt>@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewSliceBlockerPath)]</dt>
+                    <dd>@blocker.DisplayPath</dd>
+                </dl>
+            }
             @if (startCommand is not null && blockerResource is not null)
             {
                 <FluentButton Appearance="ButtonAppearance.Default"

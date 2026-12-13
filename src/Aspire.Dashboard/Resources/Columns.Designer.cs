@@ -143,7 +143,7 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Not in the selected slices.
+        ///   Looks up a localized string similar to Not in slice.
         /// </summary>
         public static string StateColumnResourceNotInSelectedSlices {
             get {
@@ -170,7 +170,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to not in the selected slices.
+        ///   Looks up a localized string similar to not in slice.
         /// </summary>
         public static string StateColumnSliceBlockerNotInSelectedSlices {
             get {
@@ -179,7 +179,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to must be started explicitly.
+        ///   Looks up a localized string similar to needs explicit start.
         /// </summary>
         public static string StateColumnSliceBlockerMustStartExplicitly {
             get {

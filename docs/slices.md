@@ -287,7 +287,8 @@ falling back to the ordinary resource list.
 ## Inspecting slices in the Dashboard
 
 The Dashboard Resources page shows a banner with the selected slices, the number
-of resources outside those slices, and a **Show** toggle. Parameters outside the
+of other resources, and a **Show** toggle, for example
+**Slice: Catalog · 17 other resources · Show**. Parameters outside the
 slices still resolve and show as running. The slice description appears when one slice is selected.
 Resources outside the selected slices are hidden until you select **Show**; then
 they're marked **Not in slice**. **Show hidden resources** doesn't reveal them.
@@ -301,18 +302,18 @@ memberships, or **None**). Hover over or focus a slice to see its members,
 including resources that inherit membership. Hidden members appear when
 **Show hidden resources** is enabled. Status also shows **Inherited from** and
 **Explicit start** when they apply. For a resource that didn't start because
-it's outside the selected slices, **State details** says **Not in the selected
-slices**. Resources that use `ExcludeFromSlices()` show only their membership.
+it's outside the selected slices, **State details** says **Not in slice**. Resources that use `ExcludeFromSlices()` show only their membership.
 
 The Dashboard reads these facts from each resource's properties, so a resource
 added after startup isn't treated as outside the selected slices. A read-only
 Dashboard and historical runs don't have the current selection, so they show
 every resource without the banner.
 
-When a selected resource is waiting on a blocker, its state reads
-**Waiting for messaging (not in the selected slices)** or
-**Waiting for messaging (must be started explicitly)**. The overview shows
-**Blocked by** with the reason and dependency path. Use the blocker's **Start**
+When a selected resource is waiting on a blocker, the resource list's tooltip and
+full-width view read **Waiting for messaging (not in slice)** or
+**Waiting for messaging (needs explicit start)**. The overview shows
+**Blocked by** with the reason, such as **messaging isn't in a selected slice.**,
+and the dependency path when the blocker is indirect. Use the blocker's **Start**
 action (for example, **Start messaging**) to start just that resource. For a
 replicated blocker, Start targets one replica at a time. If Start isn't
 available, **View** opens the blocker's details. The dependent resumes when its

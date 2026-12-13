@@ -87,9 +87,10 @@ public partial class OverviewStatusCard
         _properties = [CreateDisplayNameProperty(resource.DisplayName)];
         if (!string.IsNullOrWhiteSpace(resource.State))
         {
-            var stateText = ResourceStateViewModel.GetStateViewModel(resource, ColumnsLoc, showSliceBlockerReason: true).Text;
+            var stateText = ResourceStateViewModel.GetStateViewModel(resource, ColumnsLoc).Text;
             _properties.Add(new(KnownProperties.Resource.State, Loc[nameof(ResourceStrings.ResourcesDetailsStateProperty)], stateText, StatusPropertyKind.State));
-            var description = ResourceStateViewModel.GetResourceStateTooltip(resource, ColumnsLoc, Resources);
+            // The Blocked by section already explains a slice blocker, so don't repeat it as a state description.
+            var description = _sliceBlocker is null ? ResourceStateViewModel.GetResourceStateTooltip(resource, ColumnsLoc, Resources) : null;
             if (!string.IsNullOrWhiteSpace(description) && !string.Equals(description, stateText, StringComparison.Ordinal))
             {
                 _properties.Add(new(StateDescriptionPropertyKey, ControlsLoc[nameof(ControlsStrings.ResourceDetailsStateDescriptionHeader)], description));

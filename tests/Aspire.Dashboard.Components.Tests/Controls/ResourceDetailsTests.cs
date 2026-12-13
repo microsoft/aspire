@@ -489,7 +489,7 @@ public class ResourceDetailsTests : DashboardTestContext
         Assert.Equal("Web, Shared", properties["Slices"]);
         Assert.Equal("parent", properties["Inherited from"]);
         Assert.Equal("Yes", properties["Explicit start"]);
-        Assert.Equal("Not in the selected slices", properties["State details"]);
+        Assert.Equal("Not in slice", properties["State details"]);
 
         cut.WaitForAssertion(() =>
         {

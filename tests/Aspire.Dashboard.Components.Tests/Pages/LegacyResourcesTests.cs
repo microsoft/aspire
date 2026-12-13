@@ -72,7 +72,7 @@ public class LegacyResourcesTests : DashboardTestContext
             {
                 Assert.Equal(["api", "worker"], cut.Instance.GetFilteredResources().Select(resource => resource.Name).Order(StringComparer.Ordinal));
                 Assert.Equal("Web, Data", cut.Find(".resource-slice-name").TextContent);
-                Assert.Equal("1 resource not in these slices", cut.Find(".resource-slice-count").TextContent);
+                Assert.Equal("1 other resource", cut.Find(".resource-slice-count").TextContent);
                 Assert.Equal("false", cut.Find(".resource-slice-toggle").GetAttribute("aria-pressed"));
             });
 

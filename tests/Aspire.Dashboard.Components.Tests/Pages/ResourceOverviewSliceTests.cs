@@ -63,7 +63,7 @@ public class ResourceOverviewSliceTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var status = GetStatusValues(cut);
-            Assert.Equal("Not in the selected slices", status["State details"]);
+            Assert.Equal("Not in slice", status["State details"]);
             Assert.Equal(
                 ["Display name", "State", "State details", "Type", "Start time", "Stop time", "Slices"],
                 status.Keys);
@@ -83,7 +83,7 @@ public class ResourceOverviewSliceTests : DashboardTestContext
             resourceChannel: channel);
 
         cut.WaitForAssertion(() =>
-            Assert.Equal("Not in the selected slices", GetStatusValues(cut)["State details"]));
+            Assert.Equal("Not in slice", GetStatusValues(cut)["State details"]));
 
         foreach (var state in new[] { KnownResourceState.Running, KnownResourceState.FailedToStart, KnownResourceState.Exited })
         {
@@ -161,7 +161,7 @@ public class ResourceOverviewSliceTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             var status = GetStatusValues(cut);
-            Assert.Equal("Waiting for setup (must be started explicitly)", status["State"]);
+            Assert.Equal("Waiting", status["State"]);
             Assert.False(status.ContainsKey("State details"));
             var blockerSection = cut.Find(".overview-slice-blocker");
             Assert.Equal("Blocked by", blockerSection.QuerySelector("h3")!.TextContent.Trim());
@@ -202,6 +202,9 @@ public class ResourceOverviewSliceTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
+            Assert.Contains("setup isn't in a selected slice.", cut.Find(".overview-slice-blocker").TextContent, StringComparison.Ordinal);
+            Assert.Empty(cut.FindAll(".overview-slice-blocker dl"));
+            Assert.False(GetStatusValues(cut).ContainsKey("State details"));
             var link = cut.Find(".overview-slice-blocker a");
             Assert.Equal("View", link.TextContent.Trim());
             Assert.Equal("/resources/setup", link.GetAttribute("href"));
