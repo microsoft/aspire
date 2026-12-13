@@ -1,12 +1,12 @@
-﻿Selected slices: catalog
-Slices: catalog, empty, shared
-┌───────────┬─────────────────┬────────────────┬────────────────────────────────────────────┬──────────────────────────────┐
-│ Resource  │ Slices          │ Inherited from │ Startup                                    │ Build                        │
-├───────────┼─────────────────┼────────────────┼────────────────────────────────────────────┼──────────────────────────────┤
-│ api       │ catalog, shared │ frontend       │ Default startup                            │ At startup                   │
-│ cache     │ catalog         │ -              │ Explicit start; Not in the selected slices │ At startup (persistent)      │
-│ database  │ shared          │ -              │ Not in the selected slices                 │ At startup (shared with api) │
-│ helper    │ -               │ -              │ Ignores slices                             │ —                            │
-│ migration │ catalog         │ -              │ Explicit start; Ignores slices             │ At startup (shared build)    │
-│ worker    │ shared          │ -              │ Default startup                            │ On first start               │
-└───────────┴─────────────────┴────────────────┴────────────────────────────────────────────┴──────────────────────────────┘
+﻿Selected slice: catalog
+All slices: catalog, empty, shared
+┌───────────┬─────────────────┬────────────────┬────────────────────────────────┬──────────────────────────────┐
+│ Resource  │ Slices          │ Inherited from │ Startup                        │ Build                        │
+├───────────┼─────────────────┼────────────────┼────────────────────────────────┼──────────────────────────────┤
+│ api       │ catalog, shared │ frontend       │ Automatic                      │ At startup                   │
+│ cache     │ catalog         │ -              │ Explicit start; Not in slice   │ At startup (persistent)      │
+│ database  │ shared          │ -              │ Not in slice                   │ At startup (shared with api) │
+│ helper    │ -               │ -              │ Ignores slices                 │ -                            │
+│ migration │ catalog         │ -              │ Explicit start; Ignores slices │ At startup (shared build)    │
+│ worker    │ shared          │ -              │ Automatic                      │ On first start               │
+└───────────┴─────────────────┴────────────────┴────────────────────────────────┴──────────────────────────────┘

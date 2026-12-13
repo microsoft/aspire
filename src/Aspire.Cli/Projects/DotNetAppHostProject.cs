@@ -1639,6 +1639,15 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
         env = launchEnvironment;
 
+        // Both launch paths also forward MSBuild RunArguments to the AppHost.
+        var runApplicationArguments = GetRunApplicationArguments(appHostInfo);
+        if (context.Slices.Count > 0 && AppHostServerEnvironment.SetsCliSlice(runApplicationArguments))
+        {
+            return RejectCliSliceArgument(context);
+        }
+
+        selectorOption ??= AppHostServerEnvironment.GetArgumentSliceOption(runApplicationArguments);
+
         if (selectorOption is not null && (profileUnverified || !SupportsSliceLaunch(effectiveAppHostFile, appHostInfo, isSingleFileAppHost)))
         {
             return RejectSliceLaunch(context, selectorOption);
@@ -1858,6 +1867,19 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         return (name, profile?.EnvironmentVariables, selectorOption,
             unverified || profile is not null && !IsProjectLaunchProfile(profile),
             context.Slices.Count > 0 && AppHostServerEnvironment.SetsCliSlice(arguments));
+    }
+
+    // RunArguments for a framework-dependent AppHost without an apphost executable start with the
+    // muxer's own arguments, which the AppHost doesn't see:
+    //   exec "<TargetPath>" [StartArguments...]
+    private static IReadOnlyList<string> GetRunApplicationArguments(AppHostProjectInfo info)
+    {
+        var arguments = ParseArguments(info.RunArguments);
+        return info.RunCommand is { } runCommand &&
+            IsDotNetMuxerCommand(CommandPathResolver.NormalizeRunCommand(runCommand)) &&
+            arguments.Count >= 2 && string.Equals(arguments[0], "exec", StringComparison.Ordinal)
+            ? arguments[2..]
+            : arguments;
     }
 
     // dotnet run and direct launch both forward the profile's commandLineArgs only when no

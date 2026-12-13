@@ -231,27 +231,38 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
                 .Where(resource => !resource.Annotations.OfType<HiddenAnnotation>().Any(annotation => annotation.Behavior == HiddenBehavior.Always))
                 .Select(resource => resources.Single(info => info.Name == resource.Name))
                 .ToArray();
-            logger.LogInformation(
-                "Selected slices {Slices} (visible resources): eligible for automatic startup: {Eligible}; excluded by slice: {Excluded}; explicit start: {Explicit}.",
-                string.Join(", ", _selectedSlices.Select(slice => $"'{slice}'")),
-                FormatNames(localResources.Where(resource => !resource.ExplicitStart && resource.ExclusionReason != SliceExclusionReason.NotInSelectedSlice &&
+            // Example: Slice 'catalog': starts automatically: api, db; not in slice: web; explicit start: tools.
+            // Empty groups are left out.
+            var groups = string.Join("; ", new[]
+            {
+                FormatGroup("starts automatically", localResources.Where(resource => !resource.ExplicitStart && resource.ExclusionReason != SliceExclusionReason.NotInSelectedSlice &&
                     resource.BuildType is not SliceBuildType.OnFirstStart)),
-                FormatNames(localResources.Where(resource => resource.ExclusionReason == SliceExclusionReason.NotInSelectedSlice)),
-                FormatNames(localResources.Where(resource => resource.ExplicitStart)));
+                FormatGroup("not in slice", localResources.Where(resource => resource.ExclusionReason == SliceExclusionReason.NotInSelectedSlice)),
+                FormatGroup("explicit start", localResources.Where(resource => resource.ExplicitStart))
+            }.OfType<string>());
+            logger.LogInformation(
+                "{SliceLabel} {Slices}: {Groups}.",
+                _selectedSlices.Count == 1 ? "Slice" : "Slices",
+                string.Join(", ", _selectedSlices.Select(slice => $"'{slice}'")),
+                groups.Length > 0 ? groups : "no local resources");
             // The build plan only differs from a normal run when something waits for its first start.
+            // Example: Project builds: at startup: api; on first start: web, worker.
             if (localResources.Any(resource => resource.BuildType is SliceBuildType.OnFirstStart))
             {
                 logger.LogInformation(
-                    "Project builds: at startup: {AtStartup}; at startup (persistent): {Persistent}; at startup (shared build): {Shared}; on first start: {OnFirstStart}. Projects that the AppHost project references may also build at startup.",
-                    FormatNames(localResources.Where(resource => resource.BuildType is SliceBuildType.AtStartup)),
-                    FormatNames(localResources.Where(resource => resource.BuildType is SliceBuildType.AtStartupPersistent)),
-                    FormatNames(localResources.Where(resource => resource.BuildType is SliceBuildType.AtStartupShared)),
-                    FormatNames(localResources.Where(resource => resource.BuildType is SliceBuildType.OnFirstStart)));
+                    "Project builds: {Builds}.",
+                    string.Join("; ", new[]
+                    {
+                        FormatGroup("at startup", localResources.Where(resource => resource.BuildType is SliceBuildType.AtStartup)),
+                        FormatGroup("at startup (persistent)", localResources.Where(resource => resource.BuildType is SliceBuildType.AtStartupPersistent)),
+                        FormatGroup("at startup (shared build)", localResources.Where(resource => resource.BuildType is SliceBuildType.AtStartupShared)),
+                        FormatGroup("on first start", localResources.Where(resource => resource.BuildType is SliceBuildType.OnFirstStart))
+                    }.OfType<string>()));
             }
         }
         else if (slices.Length > 0)
         {
-            logger.LogInformation("No slice is selected; normal automatic startup applies.");
+            logger.LogInformation("No slice selected; all resources start normally.");
         }
     }
 
@@ -266,10 +277,10 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
         .ThenBy(slice => slice, StringComparer.Ordinal)
         .ToArray();
 
-    private static string FormatNames(IEnumerable<SliceResourceInfo> resources)
+    private static string? FormatGroup(string label, IEnumerable<SliceResourceInfo> resources)
     {
         var names = resources.Select(resource => resource.Name).ToArray();
-        return names.Length == 0 ? "(none)" : string.Join(", ", names);
+        return names.Length == 0 ? null : $"{label}: {string.Join(", ", names)}";
     }
 
     private sealed record ResourceSelection(

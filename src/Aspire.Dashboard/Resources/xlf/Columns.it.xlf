@@ -50,8 +50,8 @@ Per altre informazioni, vedere https://aka.ms/aspire/container-runtime-unhealthy
         <note>{0} is a resource type</note>
       </trans-unit>
       <trans-unit id="StateColumnResourceNotInSelectedSlices">
-        <source>Not in the selected slices</source>
-        <target state="new">Not in the selected slices</target>
+        <source>Not in slice</source>
+        <target state="new">Not in slice</target>
         <note>Resource state shown when the resource didn't start because it isn't in any slice selected for this AppHost run. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</note>
       </trans-unit>
       <trans-unit id="StateColumnResourceNotStarted">
@@ -85,13 +85,13 @@ Per altre informazioni, vedere https://aka.ms/aspire/container-runtime-unhealthy
         <note>{0} is a comma-separated list of unresolved parameter resource names.</note>
       </trans-unit>
       <trans-unit id="StateColumnSliceBlockerMustStartExplicitly">
-        <source>must be started explicitly</source>
-        <target state="new">must be started explicitly</target>
+        <source>needs explicit start</source>
+        <target state="new">needs explicit start</target>
         <note>Lowercase reason inserted as {1} in "Waiting for {0} ({1})". It means the blocking resource is excluded from slice selection, so a user has to start it manually. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</note>
       </trans-unit>
       <trans-unit id="StateColumnSliceBlockerNotInSelectedSlices">
-        <source>not in the selected slices</source>
-        <target state="new">not in the selected slices</target>
+        <source>not in slice</source>
+        <target state="new">not in slice</target>
         <note>Lowercase reason inserted as {1} in "Waiting for {0} ({1})". It means the blocking resource isn't in any slice selected for this AppHost run. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</note>
       </trans-unit>
       <trans-unit id="UnknownStateLabel">

@@ -140,11 +140,16 @@
       <trans-unit id="SelectedSliceLabel">
         <source>Selected slices:</source>
         <target state="new">Selected slices:</target>
-        <note>Label before the comma-separated names of the slices selected for this run. A slice is a named group of AppHost resources.</note>
+        <note>Label before the comma-separated names of the slices selected for this run, used when zero or several are selected. A slice is a named group of AppHost resources.</note>
+      </trans-unit>
+      <trans-unit id="SelectedSliceLabelOne">
+        <source>Selected slice:</source>
+        <target state="new">Selected slice:</target>
+        <note>Label before the name of the one slice selected for this run. A slice is a named group of AppHost resources.</note>
       </trans-unit>
       <trans-unit id="SlicesLabel">
-        <source>Slices:</source>
-        <target state="new">Slices:</target>
+        <source>All slices:</source>
+        <target state="new">All slices:</target>
         <note>Label before the comma-separated names of all slices declared by the AppHost. A slice is a named group of AppHost resources.</note>
       </trans-unit>
       <trans-unit id="SlicesNotSupported">
@@ -163,13 +168,13 @@
         <note>Validation error. '--slices', '--follow', '--include-hidden' and '--include-disabled-commands' are command-line options and 'Mermaid' is a diagram format name; do not translate them.</note>
       </trans-unit>
       <trans-unit id="StartupAutomatic">
-        <source>Default startup</source>
-        <target state="new">Default startup</target>
+        <source>Automatic</source>
+        <target state="new">Automatic</target>
         <note>Table cell: the resource starts as it would with no slice selected.</note>
       </trans-unit>
       <trans-unit id="StartupExcludedBySelectedSlice">
-        <source>Not in the selected slices</source>
-        <target state="new">Not in the selected slices</target>
+        <source>Not in slice</source>
+        <target state="new">Not in slice</target>
         <note>Table cell: the resource doesn't start automatically because it isn't in any selected slice.</note>
       </trans-unit>
       <trans-unit id="StartupExemptFromSelection">
