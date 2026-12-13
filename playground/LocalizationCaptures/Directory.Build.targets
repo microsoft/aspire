@@ -1,0 +1,15 @@
+<Project>
+  <ItemGroup Condition="'$(IsAspireHost)' == 'true'">
+    <!-- Build the file-based AppHost against the repository hosting projects, so captures show
+         the strings in this checkout rather than a released package. -->
+    <PackageReference Remove="Aspire.Hosting.AppHost" />
+    <AspireProjectOrPackageReference Include="Aspire.Hosting.AppHost" />
+    <AspireProjectOrPackageReference Include="Aspire.Hosting.Dotnet" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(IsAspireHost)' == 'true'">
+    <Compile Include="$([MSBuild]::GetPathOfFileAbove('KnownResourceNames.cs', '$(MSBuildThisFileDirectory)../'))" Link="KnownResourceNames.cs" />
+  </ItemGroup>
+
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.targets', '$(MSBuildThisFileDirectory)../'))" />
+</Project>
