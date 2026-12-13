@@ -89,6 +89,7 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
             <PauseWarning CaptureType="@Loc[nameof(ConsoleLogs.ConsoleLogsHeader)]" />
             <TotalItemsFooter PauseCaptureType="@Loc[nameof(Traces.TracesHeader)]" />
             <MarkdownRenderer Markdown="@Description" />
+            <FluentIconSwitch CheckedTitle="@Loc[nameof(Layout.Pause)]" UncheckedTitle="@Loc[nameof(Layout.Resume)]" />
             <meta content="Not a label" />
             <a href="/example" aria-label="https://example.com/docs">@link</a>
             <span>stderr</span>
@@ -126,6 +127,8 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
             <PauseWarning CaptureType="Console logs" />
             <TotalItemsFooter PauseCaptureType="Traces" />
             <MarkdownRenderer Markdown="Read the **docs**" />
+            <FluentIconSwitch CheckedTitle="Pause" UncheckedTitle="Resume" />
+            <GridValue PreCopyToolTip="Copy" PostCopyToolTip="Copied" />
             """);
 
         var result = await RunAsync(workspace);
@@ -147,7 +150,11 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
                 $"{path}:9:28: CaptureType: \"Console logs\"",
                 $"{path}:10:37: PauseCaptureType: \"Traces\"",
                 $"{path}:11:29: Markdown: \"Read the **docs**\"",
-                "13 candidate(s) in 1 of 1 Razor file(s).",
+                $"{path}:12:33: CheckedTitle: \"Pause\"",
+                $"{path}:12:56: UncheckedTitle: \"Resume\"",
+                $"{path}:13:28: PreCopyToolTip: \"Copy\"",
+                $"{path}:13:51: PostCopyToolTip: \"Copied\"",
+                "17 candidate(s) in 1 of 1 Razor file(s).",
             ],
             result.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
     }
