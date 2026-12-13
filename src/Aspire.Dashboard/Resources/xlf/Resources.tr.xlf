@@ -853,14 +853,14 @@
         <note>Short status shown next to a resource row when the resource isn't in any selected slice. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</note>
       </trans-unit>
       <trans-unit id="ResourceSlicesNotRunningMany">
-        <source>{0} resources not running in these slices</source>
-        <target state="new">{0} resources not running in these slices</target>
-        <note>Count shown at the top of the resources page. {0} is the number (2 or more) of resources that aren't in the selected slices and so weren't started. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</note>
+        <source>{0} resources not in these slices</source>
+        <target state="new">{0} resources not in these slices</target>
+        <note>Count shown at the top of the resources page. {0} is the number (2 or more) of resources that aren't in the selected slices. Resources outside the slices usually aren't started, but parameters still resolve. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</note>
       </trans-unit>
       <trans-unit id="ResourceSlicesNotRunningOne">
-        <source>1 resource not running in these slices</source>
-        <target state="new">1 resource not running in these slices</target>
-        <note>Count shown at the top of the resources page when exactly one resource isn't in the selected slices and so wasn't started. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</note>
+        <source>1 resource not in these slices</source>
+        <target state="new">1 resource not in these slices</target>
+        <note>Count shown at the top of the resources page when exactly one resource isn't in the selected slices. Resources outside the slices usually aren't started, but parameters still resolve. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</note>
       </trans-unit>
       <trans-unit id="ResourceSlicesSelected">
         <source>Selected slices:</source>

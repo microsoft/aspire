@@ -49,7 +49,7 @@
       </trans-unit>
       <trans-unit id="BuildingUpstreamMavenModules">
         <source>Building upstream Maven modules</source>
-        <target state="new">Building upstream Maven modules</target>
+        <target state="translated">正在生成上游 Maven 模块</target>
         <note />
       </trans-unit>
       <trans-unit id="CheckingCertificates">
@@ -69,12 +69,12 @@
       </trans-unit>
       <trans-unit id="CommandDisplayNameStatusFormat">
         <source>{0}...</source>
-        <target state="new">{0}...</target>
+        <target state="translated">{0}...</target>
         <note>{0} is a description of a long-running step, such as "Installing npm packages".</note>
       </trans-unit>
       <trans-unit id="CompilingAppHost">
         <source>Compiling AppHost</source>
-        <target state="new">Compiling AppHost</target>
+        <target state="translated">正在编译 AppHost</target>
         <note />
       </trans-unit>
       <trans-unit id="CreatedSettingsFile">
@@ -109,27 +109,27 @@
       </trans-unit>
       <trans-unit id="GeneratingAppHostSdk">
         <source>Generating AppHost SDK...</source>
-        <target state="new">Generating AppHost SDK...</target>
+        <target state="translated">正在生成 AppHost SDK...</target>
         <note />
       </trans-unit>
       <trans-unit id="InitializingAppHostEnvironment">
         <source>Initializing AppHost environment...</source>
-        <target state="new">Initializing AppHost environment...</target>
+        <target state="translated">正在初始化 AppHost 环境...</target>
         <note />
       </trans-unit>
       <trans-unit id="InstallingDependencies">
         <source>Installing dependencies...</source>
-        <target state="new">Installing dependencies...</target>
+        <target state="translated">正在安装依赖项...</target>
         <note />
       </trans-unit>
       <trans-unit id="InstallingIntegrationHostPackagesFormat">
         <source>Installing packages for integration host '{0}'...</source>
-        <target state="new">Installing packages for integration host '{0}'...</target>
+        <target state="translated">正在为集成主机“{0}”安装包...</target>
         <note>{0} is the integration host name.</note>
       </trans-unit>
       <trans-unit id="InstallingPackagesWithToolFormat">
         <source>Installing {0} packages</source>
-        <target state="new">Installing {0} packages</target>
+        <target state="translated">正在安装 {0} 包</target>
         <note>{0} is the package manager name, such as npm, pnpm, yarn or bun.</note>
       </trans-unit>
       <trans-unit id="InteractiveInputNotSupported">
@@ -179,7 +179,7 @@
       </trans-unit>
       <trans-unit id="NonInteractiveRequiredInputNotProvided">
         <source>Required input {0} was not provided in non-interactive mode.</source>
-        <target state="new">Required input {0} was not provided in non-interactive mode.</target>
+        <target state="translated">在非交互模式下未提供必需的输入 {0}。</target>
         <note>{0} is the name of the required input, such as '--publisher' or 'template'.</note>
       </trans-unit>
       <trans-unit id="OpenAppHostLog">
@@ -199,32 +199,32 @@
       </trans-unit>
       <trans-unit id="PipelineAppHostBuildFailed">
         <source>The AppHost could not be built. Review the build output for details.</source>
-        <target state="new">The AppHost could not be built. Review the build output for details.</target>
+        <target state="translated">无法生成 AppHost。查看生成输出以了解详细信息。</target>
         <note />
       </trans-unit>
       <trans-unit id="PipelineAppHostConnectionTimedOut">
         <source>Timed out waiting for the AppHost to connect to the CLI. Review the AppHost output and the CLI log for details.</source>
-        <target state="new">Timed out waiting for the AppHost to connect to the CLI. Review the AppHost output and the CLI log for details.</target>
+        <target state="translated">等待 AppHost 连接到 CLI 时超时。查看 AppHost 输出和 CLI 日志以了解详细信息。</target>
         <note />
       </trans-unit>
       <trans-unit id="PipelineAppHostDependencyInstallFailed">
         <source>The AppHost dependencies could not be installed. Review the output and the CLI log for details.</source>
-        <target state="new">The AppHost dependencies could not be installed. Review the output and the CLI log for details.</target>
+        <target state="translated">无法安装 AppHost 依赖项。查看输出和 CLI 日志以了解详细信息。</target>
         <note />
       </trans-unit>
       <trans-unit id="PipelineAppHostExited">
         <source>The AppHost exited before the CLI could connect to it. Review the AppHost output for details.</source>
-        <target state="new">The AppHost exited before the CLI could connect to it. Review the AppHost output for details.</target>
+        <target state="translated">AppHost 已在 CLI 可以连接到它之前退出。查看 AppHost 输出以了解详细信息。</target>
         <note />
       </trans-unit>
       <trans-unit id="PipelineAppHostExitedWithExitCode">
         <source>The AppHost exited with code {0} before the CLI could connect to it. Review the AppHost output for details.</source>
-        <target state="new">The AppHost exited with code {0} before the CLI could connect to it. Review the AppHost output for details.</target>
+        <target state="translated">AppHost 在 CLI 可以连接到它之前已退出，退出代码为 {0}。查看 AppHost 输出以了解详细信息。</target>
         <note>{0} is the AppHost process exit code.</note>
       </trans-unit>
       <trans-unit id="PreparingAppHost">
         <source>Preparing AppHost...</source>
-        <target state="new">Preparing AppHost...</target>
+        <target state="translated">正在准备 AppHost...</target>
         <note />
       </trans-unit>
       <trans-unit id="ProjectCouldNotBeBuilt">
@@ -269,17 +269,17 @@
       </trans-unit>
       <trans-unit id="ResolvingJavaDependencies">
         <source>Resolving Java dependencies</source>
-        <target state="new">Resolving Java dependencies</target>
+        <target state="translated">正在解析 Java 依赖项</target>
         <note />
       </trans-unit>
       <trans-unit id="RestoringAndBuildingAppHost">
         <source>Restoring and building AppHost...</source>
-        <target state="new">Restoring and building AppHost...</target>
+        <target state="translated">正在还原并生成 AppHost...</target>
         <note />
       </trans-unit>
       <trans-unit id="RestoringAppHostPackages">
         <source>Restoring AppHost packages...</source>
-        <target state="new">Restoring AppHost packages...</target>
+        <target state="translated">正在还原 AppHost 包...</target>
         <note />
       </trans-unit>
       <trans-unit id="SearchingProjects">
@@ -299,7 +299,7 @@
       </trans-unit>
       <trans-unit id="SelectAppHostLanguage">
         <source>Which language would you like to use?</source>
-        <target state="new">Which language would you like to use?</target>
+        <target state="translated">你希望使用哪种语言?</target>
         <note />
       </trans-unit>
       <trans-unit id="SelectAppHostToUse">
@@ -310,15 +310,15 @@
       <trans-unit id="SelectionPromptUnavailableForChoice">
         <source>Cannot show the selection prompt: {0}
 Rerun in an interactive terminal with ANSI support.</source>
-        <target state="new">Cannot show the selection prompt: {0}
-Rerun in an interactive terminal with ANSI support.</target>
+        <target state="translated">无法显示选择提示: {0}
+在支持 ANSI 的交互式终端中重新运行。</target>
         <note>{0} is the text of the selection prompt that could not be shown.</note>
       </trans-unit>
       <trans-unit id="SelectionPromptUnavailableWithAlternative">
         <source>Cannot show the selection prompt: {0}
 Use {1} or rerun in an interactive terminal with ANSI support.</source>
-        <target state="new">Cannot show the selection prompt: {0}
-Use {1} or rerun in an interactive terminal with ANSI support.</target>
+        <target state="translated">无法显示选择提示: {0}
+使用 {1}，或在支持 ANSI 的交互式终端中重新运行。</target>
         <note>{0} is the text of the selection prompt. {1} is a command-line example that skips the prompt and should not be translated.</note>
       </trans-unit>
       <trans-unit id="SpecifiedProjectFileNotAppHostProject">
@@ -328,7 +328,7 @@ Use {1} or rerun in an interactive terminal with ANSI support.</target>
       </trans-unit>
       <trans-unit id="StartingAspireServer">
         <source>Starting Aspire server...</source>
-        <target state="new">Starting Aspire server...</target>
+        <target state="translated">正在启动 Aspire 服务器...</target>
         <note />
       </trans-unit>
       <trans-unit id="StoppingAspire">
@@ -348,7 +348,7 @@ Use {1} or rerun in an interactive terminal with ANSI support.</target>
       </trans-unit>
       <trans-unit id="TypeCheckingAppHost">
         <source>Type-checking AppHost</source>
-        <target state="new">Type-checking AppHost</target>
+        <target state="translated">正在对 AppHost 进行类型检查</target>
         <note />
       </trans-unit>
       <trans-unit id="UnbuildableAppHostsDetected">

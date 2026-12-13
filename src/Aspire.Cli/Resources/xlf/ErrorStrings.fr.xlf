@@ -244,7 +244,7 @@
       </trans-unit>
       <trans-unit id="InvalidLogFileOption">
         <source>Specify --log-file once with a file path. For a path that starts with a dash, use --log-file=PATH.</source>
-        <target state="new">Specify --log-file once with a file path. For a path that starts with a dash, use --log-file=PATH.</target>
+        <target state="translated">Spécifiez --log-file une seule fois avec un chemin d’accès au de fichier. Pour un chemin d’accès qui commence par un tiret, utilisez --log-file=PATH.</target>
         <note>Do not translate --log-file. PATH is a placeholder.</note>
       </trans-unit>
       <trans-unit id="InvalidSocketPath">
@@ -329,7 +329,7 @@
       </trans-unit>
       <trans-unit id="ReservedLogFilePath">
         <source>The --log-file path '{0}' is reserved. Choose a path outside the Aspire home's logs and cli directories.</source>
-        <target state="new">The --log-file path '{0}' is reserved. Choose a path outside the Aspire home's logs and cli directories.</target>
+        <target state="translated">Le chemin d’accès au fichier journal « {0} » est réservé. Choisissez un chemin d’accès en dehors des répertoires cli et journaux d’activité de l’accueil Aspire.</target>
         <note>{0} is the rejected log file path. Do not translate --log-file.</note>
       </trans-unit>
       <trans-unit id="SdkExportGeneratorPackageNotExportable">
