@@ -51,6 +51,8 @@ Each locale runs its own copy of the CLI with `env -i`, an isolated `HOME`, and 
 ./dotnet.sh hex1b capture recording playback --file artifacts/localization-captures/cli/pl-PL.cast
 ```
 
+The update check that step 5 relies on runs in the background and keeps its result in memory, so the script can't tell when it's done. It leaves `aspire init` waiting for 10 seconds before cancelling. English is the control: if its notice is missing, the run fails. On a slow machine, pass a longer `--update-check-wait <seconds>`. Use `--locales`, `--cli`, and `--output` to change what's captured.
+
 ## Where the strings come from
 
 This is what `main` showed when the captures were added.
@@ -92,3 +94,11 @@ This is what `main` showed when the captures were added.
 | (Type to search) | Spectre.Console selection prompt default. Not localized. |
 | The operation was canceled. | `src/Aspire.Cli/Resources/InteractionServiceStrings.resx`: `OperationCancelled` |
 | Update notice | `src/Aspire.Cli/Resources/InteractionServiceStrings.resx`: `NewCliVersionAvailable`, `ToUpdateRunCommand`, `MoreInfoNewCliVersion`. In Spanish and Polish the translations also translate the Spectre markup tags (`[amarillo]`, `[żółty]`, `[przygaszone]`), so rendering throws and `BaseCommand` swallows the error: the notice silently doesn't appear. |
+
+## Limitations
+
+- The scripts don't run on Windows. `LANG` and `LC_ALL` don't set the .NET process culture there, so the AppHost culture and CLI locale can't be controlled the same way.
+- Setup uses the network: the repository restore, the Hex1b tool restore, the browser download, and the AppHost build. Only the captures themselves run offline.
+- No CI job runs the harness. Run it by hand after a localization fix and compare the outputs.
+- The update notice step waits a fixed time for the background update check (see [CLI](#cli)).
+- The dashboard and CLI captures cover the Resources action menu, a confirmation dialog, and the `aspire update` and help flows. Other screens aren't captured.

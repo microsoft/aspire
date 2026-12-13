@@ -5,11 +5,15 @@
 # Records translated Aspire CLI update and help flows in a real (Hex1b) terminal. See README.md.
 #
 #   playground/LocalizationCaptures/capture/capture-cli.sh [--output <dir>] [--locales <list>] [--cli <path>]
+#                                                       [--update-check-wait <seconds>]
 #
 #   --output   Where .cast recordings, PNG screenshots, and text captures go.
 #              Default: artifacts/localization-captures/cli
 #   --locales  POSIX-style cultures to record. Default: en-US,es-ES,pl-PL
 #   --cli      The Aspire CLI to record. Default: the Debug build under artifacts/bin/Aspire.Cli
+#   --update-check-wait
+#              Seconds to leave `aspire init` waiting so the background update check can finish.
+#              Default: 10
 #
 # Each locale runs in a fresh terminal with an isolated HOME, so the first-run banner and telemetry
 # notice appear and no personal configuration, logs, or tokens are recorded. The working directory has a
@@ -24,15 +28,22 @@ repo_root="$(cd "$script_dir/../../.." && pwd)"
 output="$repo_root/artifacts/localization-captures/cli"
 locales="en-US,es-ES,pl-PL"
 cli=""
+update_check_wait=10
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --output) output="$2"; shift 2 ;;
     --locales) locales="$2"; shift 2 ;;
     --cli) cli="$2"; shift 2 ;;
+    --update-check-wait) update_check_wait="$2"; shift 2 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
 done
+
+if [[ ! "$update_check_wait" =~ ^[0-9]+$ ]]; then
+  echo "--update-check-wait must be a whole number of seconds." >&2
+  exit 2
+fi
 
 if [[ -z "$cli" ]]; then
   cli="$(ls -d "$repo_root"/artifacts/bin/Aspire.Cli/Debug/*/aspire 2>/dev/null | head -n 1 || true)"
@@ -179,17 +190,18 @@ EOF
 
   # Commands print the update notice when they finish, using the result of a background update check
   # that isn't awaited. `aspire init` waits at its language prompt long enough for that check to finish;
-  # cancelling it then shows the notice. The choice names aren't localized.
+  # cancelling it then shows the notice. The check's result is only kept in memory, so there's nothing
+  # to poll and the wait is a fixed time. The choice names aren't localized.
   run "clear; aspire init"
   wait_for_text "C# (.NET)"
-  sleep 10
+  sleep "$update_check_wait"
   hex1b keys "$terminal" --key C --ctrl > /dev/null
   wait_for_prompt
   capture "$locale-05-update-notice"
   # English is the control: if its notice is missing, the update check didn't finish in time and the
   # other locales' captures can't be trusted either.
   if [[ "$locale" == en-* ]] && ! grep -q "99.0.0" "$output/$locale-05-update-notice.txt"; then
-    echo "The $locale update notice is missing. The background update check may not have finished." >&2
+    echo "The $locale update notice is missing. The background update check may not have finished; try a longer --update-check-wait." >&2
     exit 1
   fi
 
