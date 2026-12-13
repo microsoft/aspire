@@ -121,15 +121,21 @@ public sealed class ReportTranslationCoverageTests : IDisposable
     }
 
     [Fact]
-    public async Task ReportsTemplateStringsAsUnverifiedOrMissing()
+    public async Task ReportsTemplateStringsAsUnverifiedOrMissingAndSkipsEmptyAndLeftoverStrings()
     {
         const string Localize = "src/Aspire.ProjectTemplates/templates/aspire-starter/.template.config/localize";
-        Write($"{Localize}/templatestrings.en.json", """{ "name": "Starter", "description": "A starter app" }""");
-        Write($"{Localize}/templatestrings.de.json", """{ "name": "Starter", "description": "" }""");
+        Write($"{Localize}/templatestrings.en.json", """{ "name": "Starter", "description": "A starter app", "postActions/run/text": "" }""");
+        Write($"{Localize}/templatestrings.de.json", """{ "name": "Starter", "description": "", "postActions/run/text": "" }""");
+        // A localize folder without templatestrings.en.json belongs to no template.
+        Write("src/Aspire.ProjectTemplates/templates/removed/.template.config/localize/templatestrings.fr.json", """{ "name": "Ancien" }""");
 
         var report = await RunJsonAsync();
 
         var templates = Product(report, "Project templates");
+        Assert.Equal(2, (int)templates["keys"]!);
+        Assert.Equal(
+            """[{"product":"Project templates","catalog":"src/Aspire.ProjectTemplates/templates/removed/.template.config/localize/templatestrings.fr.json","language":"fr","entries":1}]""",
+            report["orphanedTranslations"]!.ToJsonString());
         Assert.Equal("""{"current":0,"provisional":0,"outdated":0,"missing":1,"unverified":1,"total":2,"fluentReviewed":0}""", templates["languages"]!["de"]!.ToJsonString());
         Assert.Equal("""{"current":0,"provisional":0,"outdated":0,"missing":2,"unverified":0,"total":2,"fluentReviewed":0}""", templates["languages"]!["ja"]!.ToJsonString());
     }

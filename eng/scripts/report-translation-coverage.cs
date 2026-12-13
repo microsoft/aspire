@@ -277,6 +277,11 @@ static class Xliff
     public static bool IsReviewed(State state, Unit? unit) =>
         state == State.Current && unit?.State is "final" or "signed-off";
 
+    // Empty English strings, such as a template post-action with no manual instructions, have nothing
+    // to translate. They are left out of the totals but still count as known keys for orphan checks.
+    public static IEnumerable<KeyValuePair<string, string>> Translatable(IEnumerable<KeyValuePair<string, string>> english) =>
+        english.Where(pair => pair.Value.Length > 0);
+
     public static string Normalize(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);
 
     public static XDocument LoadXml(string path)
@@ -295,7 +300,7 @@ static class Xliff
     public static void Count(Report report, ProductCoverage coverage, string catalog, IReadOnlyDictionary<string, string> english, string language, Dictionary<string, Unit>? units)
     {
         var counts = coverage.Languages[language];
-        foreach (var (key, value) in english)
+        foreach (var (key, value) in Translatable(english))
         {
             Unit? unit = null;
             units?.TryGetValue(key, out unit);
@@ -370,7 +375,7 @@ static class ResxCatalogs
             var relative = Relative(root, resx);
             var product = ProductFor(relative);
             var english = ReadResx(resx);
-            var coverage = report.AddCatalog(product, relative, english.Count);
+            var coverage = report.AddCatalog(product, relative, Xliff.Translatable(english).Count());
             xlfByCatalog.TryGetValue(resx, out var locales);
             foreach (var language in report.Languages)
             {
@@ -609,8 +614,8 @@ static class VsCodeCatalog
         var runtime = english.Where(pair => pair.Key.StartsWith(RuntimePrefix, StringComparison.Ordinal)).ToDictionary(StringComparer.Ordinal);
         var manifestProduct = new Product("VS Code manifest", "vscode-manifest", 4);
         var runtimeProduct = new Product("VS Code runtime strings", "vscode-runtime", 5);
-        var manifestCoverage = report.AddCatalog(manifestProduct, Catalog, manifest.Count);
-        var runtimeCoverage = report.AddCatalog(runtimeProduct, Catalog, runtime.Count);
+        var manifestCoverage = report.AddCatalog(manifestProduct, Catalog, Xliff.Translatable(manifest).Count());
+        var runtimeCoverage = report.AddCatalog(runtimeProduct, Catalog, Xliff.Translatable(runtime).Count());
 
         foreach (var language in report.Languages)
         {
@@ -698,25 +703,33 @@ static class TemplateCatalogs
             .Order(StringComparer.Ordinal);
         foreach (var directory in directories)
         {
-            // templatestrings.en.json lists the English strings. Without it, the English lives only in
-            // template.json, so use the keys the language files share; values aren't compared anyway.
             var source = Path.Combine(directory, "templatestrings.en.json");
             var relative = ResxCatalogs.Relative(root, source);
-            var english = File.Exists(source)
-                ? Read(source)
-                : new SortedDictionary<string, string>(report.Languages
-                    .Select(language => Path.Combine(directory, $"templatestrings.{language}.json"))
-                    .Where(File.Exists)
-                    .SelectMany(path => Read(path).Keys)
-                    .Distinct(StringComparer.Ordinal)
-                    .ToDictionary(key => key, _ => ""), StringComparer.Ordinal);
-            var coverage = report.AddCatalog(ResxCatalogs.ProductFor(relative), relative, english.Count);
+            if (!File.Exists(source))
+            {
+                // Without an English catalog there's no template to translate; the language files are
+                // leftovers, for example after a template is removed but its localize folder isn't.
+                foreach (var language in report.Languages)
+                {
+                    var leftover = Path.Combine(directory, $"templatestrings.{language}.json");
+                    var count = File.Exists(leftover) ? Read(leftover).Count : 0;
+                    if (count > 0)
+                    {
+                        report.Orphaned.Add(new OrphanedTranslations(ResxCatalogs.ProductFor(relative).Name, ResxCatalogs.Relative(root, leftover), language, count));
+                    }
+                }
+
+                continue;
+            }
+
+            var english = Read(source);
+            var coverage = report.AddCatalog(ResxCatalogs.ProductFor(relative), relative, Xliff.Translatable(english).Count());
             foreach (var language in report.Languages)
             {
                 var path = Path.Combine(directory, $"templatestrings.{language}.json");
                 var translated = File.Exists(path) ? Read(path) : new SortedDictionary<string, string>(StringComparer.Ordinal);
                 var counts = coverage.Languages[language];
-                foreach (var key in english.Keys)
+                foreach (var (key, _) in Xliff.Translatable(english))
                 {
                     var state = translated.TryGetValue(key, out var value) && value.Length > 0 ? State.Unverified : State.Missing;
                     counts.States[(int)state]++;
