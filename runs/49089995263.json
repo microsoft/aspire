@@ -1,0 +1,68 @@
+{
+  "run_id": 49089995263,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/49089995263",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-13T09:30:40Z",
+  "verdict": "flaky-test",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23140,
+    "title": "fix(cli): report interrupted self-update downloads and keep cancellation",
+    "author": "Gabriel-Silva-7",
+    "state": "closed",
+    "head_branch": "fix/23104-interrupted-self-update-download",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23140",
+    "merged_at": "2026-12-13T08:58:32Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "4588ab8d1e6ebf5128404ae3aef6ebcfef0e6dca",
+    "failed_sha": "52450c2189513ee310ddce2094cfef9a5e731139",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "52450c2189513ee310ddce2094cfef9a5e731139",
+        "message": "fix(cli): report interrupted self-update downloads and keep cancellation (#23140) Fixes #23104. ## Problem When the archive or the checksum download of `aspire update --self` failed in the middle, the command reported a generic error that did not say which transfer failed or what to do. A cancelled run was also at risk of being reported as an error instead of a cancellation. ## Change `CliDownloadException` now names the transfer (archive or checksum), the file and the channel, keeps the origina",
+        "html_url": "https://github.com/microsoft/aspire/commit/52450c2189513ee310ddce2094cfef9a5e731139",
+        "pull_request": {
+          "number": 23140,
+          "title": "fix(cli): report interrupted self-update downloads and keep cancellation",
+          "url": "https://github.com/microsoft/aspire/pull/23140",
+          "merged_at": "2026-12-13T08:58:32Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Windows, resource-debug-tools)",
+      "id": 151008159939,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49089995263/job/151008159939",
+      "classification": "flaky-test",
+      "reason": "Go resource E2E failed applying control command after first traffic attempt timed out; matches known intermittent Windows mechanism",
+      "failed_steps": [
+        "Run extension E2E tests"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire resource debug language model tool E2E attaches to a Go resource launched with Run Without Debugging, hits a breakpoint, and detaches",
+      "job": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Windows, resource-debug-tools)",
+      "error": "Failed to apply E2E control revision 1797153402926: E2E control command failed.",
+      "stack_trace": "Error: Failed to apply E2E control revision 1797153402926: E2E control command failed.\n    at applyE2eControl (out\\test-e2e\\test-e2e\\helpers\\assertions.js:395:15)\n    at async executeE2eControlCommand (out\\test-e2e\\test-e2e\\helpers\\fixtures.js:171:12)\n    at async Context.<anonymous> (out\\test-e2e\\test-e2e\\resourceDebugTools.e2e.test.js:376:24)",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "Same control-command failure following traffic TimeoutError as recorded intermittent cause",
+      "job_id": 151008159939,
+      "result_file": "00001.json",
+      "result_format": "mocha"
+    }
+  ],
+  "causes": [
+    "vscode-e2e-resource-debug-go-control-command-timeout"
+  ]
+}
