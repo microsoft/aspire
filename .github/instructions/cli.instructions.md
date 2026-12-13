@@ -20,8 +20,8 @@ applyTo: "src/Aspire.Cli/**/*.cs"
 
 ## Localized text
 
-- Text the CLI shows people must come from a `Resources/*Strings.resx` entry with a [translator note](../../docs/contributing.md#translator-notes). That includes messages, prompts, status text, help descriptions and table headers, text that reaches output through variables or helpers, exception messages shown through `DisplayError(ex.Message)` or the `BaseCommand` catch-all, and Spectre prompt defaults such as `MoreChoicesText`, `SearchPlaceholderText` and `InstructionsText`.
-- Exempt: logs, telemetry, IDs, command and option names, JSON and other machine output, and commands shown for people to run. Pass a runnable command into a resource string as a placeholder instead of translating it.
+- Aspire-authored text the CLI shows people must come from a `Resources/*Strings.resx` entry. That includes messages, prompts, status text, help descriptions and table headers, text that reaches output through variables or helpers, Aspire-authored exception messages shown through `DisplayError(ex.Message)` or the `BaseCommand` catch-all, and Spectre prompt defaults such as `MoreChoicesText`, `SearchPlaceholderText` and `InstructionsText`. Add or update a [translator note](../../docs/contributing.md#translator-notes) when the English value is added or changed.
+- Exempt: logs, telemetry, IDs, JSON and other machine output, and contract tokens such as command and option names, accepted values and outcome values shared with JSON, even when shown in help or tables. Also exempt text from outside Aspire, such as OS, library, RPC and tool error messages or template-source descriptions; show it unchanged, inside localized surrounding text if needed. Pass a runnable command into a resource string as a placeholder instead of translating it.
 
 ## Long-running `--follow` commands
 
