@@ -136,7 +136,7 @@ internal sealed partial class NativeProviderRegistry
         {
             callback.Dispose();
         }
-        if (peer is null || peer.Closed.IsCancellationRequested)
+        if (peer is null || connection is null || peer.Closed.IsCancellationRequested)
         {
             return;
         }
@@ -150,14 +150,17 @@ internal sealed partial class NativeProviderRegistry
                 throw RpcFault.ProviderDisposalFailed("The provider did not release its retired object.");
             }
         }
+        catch (Exception error) when (error is RpcFault { FaultCode: "PROVIDER_DISCONNECTED" } ||
+            (error is OperationCanceledException or IOException or ObjectDisposedException) && peer.Closed.IsCancellationRequested)
+        {
+            // A disconnect during release is equivalent to an already disconnected provider.
+            Disconnect(connection);
+        }
         catch
         {
             // A provider that cannot honor release loses its connection, so no
             // callable objects or phase authorities remain registered locally.
-            if (connection is not null)
-            {
-                Disconnect(connection);
-            }
+            Disconnect(connection);
             throw RpcFault.ProviderDisposalFailed("The provider object release did not complete.");
         }
     }
