@@ -1512,7 +1512,8 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         // AppHost that currently fails to build.
         return new AppHostValidationResult(
             IsValid: false,
-            IsPossiblyUnbuildable: true);
+            IsPossiblyUnbuildable: true,
+            Message: information.EvaluationDiagnostic);
     }
 
     /// <inheritdoc />

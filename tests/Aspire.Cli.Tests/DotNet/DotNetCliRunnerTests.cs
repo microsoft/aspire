@@ -2727,13 +2727,14 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             exitCode: 1,
             logger: logger);
 
-        var (exitCode, output) = await runner.GetProjectItemsAndPropertiesAsync(
+        var result = await runner.GetProjectItemsAndPropertiesAsync(
             projectFile, items: [], properties: ["RestoreSources"], targets: [],
             new ProcessInvocationOptions { SuppressLogging = suppressLogging },
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(1, exitCode);
-        Assert.Null(output);
+        Assert.Equal(1, result.ExitCode);
+        Assert.Null(result.Output);
+        Assert.Equal(suppressLogging ? null : stderr + Environment.NewLine, result.FailureStandardError);
         var error = Assert.Single(logger.Collector.GetSnapshot(), record => record.Level == LogLevel.Error);
         Assert.Equal(
             $"Failed to get items and properties from project. Exit code was: 1. See debug logs for more details. Stderr: {(suppressLogging ? string.Empty : stderr + Environment.NewLine)}, Stdout: {(suppressLogging ? string.Empty : stdout + Environment.NewLine)}",
