@@ -659,7 +659,9 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 return CliExitCodes.FailedToDotnetRunAppHost;
             }
 
-            var selectorOption = AppHostServerEnvironment.GetSliceOption(launchSettingsEnvVars, _environment);
+            // Selectors after "--" reach the builder too, so an older server would ignore them as well.
+            var selectorOption = AppHostServerEnvironment.GetSliceOption(launchSettingsEnvVars, _environment) ??
+                AppHostServerEnvironment.GetArgumentSliceOption(context.UnmatchedTokens);
             if (selectorOption is not null && !appHostServerProject.SupportsSlices)
             {
                 _interactionService.DisplayError(string.Format(CultureInfo.CurrentCulture,
