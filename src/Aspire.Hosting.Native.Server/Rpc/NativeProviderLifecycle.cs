@@ -150,10 +150,10 @@ internal sealed partial class NativeProviderRegistry
                 throw RpcFault.ProviderDisposalFailed("The provider did not release its retired object.");
             }
         }
-        catch (Exception error) when (error is RpcFault { FaultCode: "PROVIDER_DISCONNECTED" } ||
-            (error is OperationCanceledException or IOException or ObjectDisposedException) && peer.Closed.IsCancellationRequested)
+        catch (Exception error) when (error is RpcFault { FaultCode: "PROVIDER_DISCONNECTED" } or IOException or ObjectDisposedException ||
+            error is OperationCanceledException && peer.Closed.IsCancellationRequested)
         {
-            // A disconnect during release is equivalent to an already disconnected provider.
+            // A transport write can fail before the receive loop signals closure.
             Disconnect(connection);
         }
         catch

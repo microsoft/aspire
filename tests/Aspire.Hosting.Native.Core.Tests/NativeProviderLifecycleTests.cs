@@ -253,6 +253,88 @@ public class NativeProviderLifecycleTests
             definition with { Metadata = JsonSerializer.SerializeToElement(manifest) }, CancellationToken.None));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GenerationRetirementSucceedsWhenPendingProviderReleaseLosesItsTransport(bool transportDisposed)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var entered = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var failWrite = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var options = new NativeServerOptions();
+        await using var host = await NativeClientTestHost.StartWithOptionsAsync(options, new ResourceReleaseTestPeerFactory(options, async (peer, token) =>
+        {
+            entered.SetResult(peer.Closed);
+            await failWrite.Task.WaitAsync(token);
+            // A write can fail before the receive loop observes the disconnect.
+            throw transportDisposed ? new ObjectDisposedException("Provider transport") : new IOException("Provider transport disconnected during release.");
+        }));
+        await using var app = await ConnectAsync(host);
+        await using var provider = await ConnectAsync(host);
+        await RegisterAsync(app, provider, new LifecycleProviderTestIntegration());
+        var session = await app.Server.OpenApplicationAsync();
+        var revision = await session.StartGenerationAsync();
+        await LifecycleProviderTestIntegration.AddAsync(revision,
+            await revision.AddSecretParameterAsync("password", "private"), "generic/service:1");
+        var retirement = session.RetireGenerationAsync(revision, cancellationToken);
+        try
+        {
+            var peerClosed = await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+            Assert.False(peerClosed.IsCancellationRequested);
+            Assert.False(retirement.IsCompleted);
+        }
+        finally
+        {
+            failWrite.TrySetResult();
+        }
+
+        await retirement.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+        Assert.Equal("HANDLE_NOT_FOUND",
+            (await Assert.ThrowsAsync<NativeCapabilityException>(() => revision.InspectAsync())).Code);
+        Assert.Equal(0, (await app.GetIntegrationCapabilitiesAsync(cancellationToken))
+            .GetProperty("capabilities").GetArrayLength());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GenerationRetirementReportsProviderDisposalFailureWhenReleaseIsRejectedOrTimesOut(bool timeOut)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var clock = new AdjustableFakeTimeProvider();
+        var options = new NativeServerOptions { TimeProvider = clock };
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var host = await NativeClientTestHost.StartWithOptionsAsync(options, new ResourceReleaseTestPeerFactory(options, async (_, token) =>
+        {
+            entered.SetResult();
+            if (timeOut)
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            }
+
+            return JsonValue.Create(false);
+        }));
+        await using var app = await ConnectAsync(host);
+        await using var provider = await ConnectAsync(host);
+        await RegisterAsync(app, provider, new LifecycleProviderTestIntegration());
+        var session = await app.Server.OpenApplicationAsync();
+        var revision = await session.StartGenerationAsync();
+        await LifecycleProviderTestIntegration.AddAsync(revision,
+            await revision.AddSecretParameterAsync("password", "private"), "generic/service:1");
+        var retirement = session.RetireGenerationAsync(revision, cancellationToken);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+        if (timeOut)
+        {
+            clock.Advance(options.ProviderInvocationTimeout);
+        }
+
+        var failure = await Assert.ThrowsAsync<NativeCapabilityException>(() =>
+            retirement.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken));
+        Assert.Equal("PROVIDER_DISPOSAL_FAILED", failure.Code);
+        Assert.Equal(0, (await app.GetIntegrationCapabilitiesAsync(cancellationToken))
+            .GetProperty("capabilities").GetArrayLength());
+    }
+
     [Fact]
     public async Task ScopedPhasesConsumeNativeSecretsAfterPublicRevocationAndReleaseExactlyOnce()
     {
