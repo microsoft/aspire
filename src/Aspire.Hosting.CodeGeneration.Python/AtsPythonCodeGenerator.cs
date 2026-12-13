@@ -1286,7 +1286,8 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
                 // TODO: Replace this with handling for a CancelCallback exception.
                 // or maybe a cancel() method.
                 sb.AppendLine(CultureInfo.InvariantCulture, $"    def cancel(self) -> None:");
-                AppendCapabilityDocstring(sb, "        ", getter, "Cancel the operation.");
+                // The getter describes the token, but cancel() cancels the operation.
+                AppendCapabilityDocstring(sb, "        ", getter, summary: "Cancel the operation.");
                 if (isInterface)
                 {
                     return;
@@ -2855,9 +2856,10 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         StringBuilder sb,
         string indent,
         AtsCapabilityInfo capability,
-        string? fallbackDescription = null)
+        string? fallbackDescription = null,
+        string? summary = null)
     {
-        var description = string.IsNullOrEmpty(capability.Description) ? fallbackDescription : capability.Description;
+        var description = summary ?? (string.IsNullOrEmpty(capability.Description) ? fallbackDescription : capability.Description);
         var isExperimental = AtsTypeSystemCompatibility.IsExperimental(capability);
         if (!isExperimental)
         {

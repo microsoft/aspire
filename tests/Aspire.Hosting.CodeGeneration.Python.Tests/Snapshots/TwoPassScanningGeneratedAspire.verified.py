@@ -4034,7 +4034,7 @@ class ContainerBuildOptionsCallbackContext:
         return typing.cast(AbstractLogger, result)
 
     def cancel(self) -> None:
-        """Gets the cancellation token.
+        """Cancel the operation.
 
         Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
         """
@@ -4396,7 +4396,7 @@ class ContainerImagePushOptionsCallbackContext:
         return typing.cast(AbstractResource, result)
 
     def cancel(self) -> None:
-        """Gets the cancellation token to observe while configuring image push options.
+        """Cancel the operation.
 
         Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
         """
@@ -4801,7 +4801,7 @@ class DockerfileBuilderCallbackContext:
         return typing.cast(AbstractServiceProvider, result)
 
     def cancel(self) -> None:
-        """Gets the cancellation token to observe while waiting for the task to complete."""
+        """Cancel the operation."""
         token: CancellationToken = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/DockerfileBuilderCallbackContext.cancellationToken',
             {'context': self._handle}
@@ -5545,7 +5545,7 @@ class EventingSubscriberRegistrationContext:
         return typing.cast(DistributedApplicationExecutionContext, result)
 
     def cancel(self) -> None:
-        """The cancellation token associated with the subscriber registration."""
+        """Cancel the operation."""
         token: CancellationToken = self._client.invoke_capability(
             'Aspire.Hosting.Ats/EventingSubscriberRegistrationContext.cancellationToken',
             {'context': self._handle}
@@ -5627,7 +5627,7 @@ class ExecuteCommandContext:
         return typing.cast(str, result)
 
     def cancel(self) -> None:
-        """The cancellation token."""
+        """Cancel the operation."""
         token: CancellationToken = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/ExecuteCommandContext.cancellationToken',
             {'context': self._handle}
@@ -5687,7 +5687,7 @@ class HttpCommandPrepareRequestContext:
         return typing.cast(EndpointReference, result)
 
     def cancel(self) -> None:
-        """The cancellation token."""
+        """Cancel the operation."""
         token: CancellationToken = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/HttpCommandPrepareRequestContext.cancellationToken',
             {'context': self._handle}
@@ -5792,7 +5792,7 @@ class HttpsCertificateConfigurationCallbackAnnotationContext:
         return typing.cast(ReferenceExpression, result)
 
     def cancel(self) -> None:
-        """Gets the `CancellationToken` that can be used to cancel the operation.
+        """Cancel the operation.
 
         Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
         """
@@ -5879,7 +5879,7 @@ class HttpsEndpointUpdateCallbackContext:
         return typing.cast(DistributedApplicationModel, result)
 
     def cancel(self) -> None:
-        """Gets the `CancellationToken` for the operation.
+        """Cancel the operation.
 
         Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
         """
@@ -5976,7 +5976,7 @@ class InputsDialogValidationContext:
         return typing.cast(InteractionInputCollection, result)
 
     def cancel(self) -> None:
-        """Gets the cancellation token for the validation operation."""
+        """Cancel the operation."""
         token: CancellationToken = self._client.invoke_capability(
             'Aspire.Hosting/InputsDialogValidationContext.cancellationToken',
             {'context': self._handle}
@@ -6370,7 +6370,7 @@ class PipelineContext:
         return typing.cast(AbstractLogger, result)
 
     def cancel(self) -> None:
-        """Gets the cancellation token for the pipeline operation."""
+        """Cancel the operation."""
         token: CancellationToken = self._client.invoke_capability(
             'Aspire.Hosting.Pipelines/PipelineContext.cancellationToken',
             {'context': self._handle}
@@ -6580,7 +6580,7 @@ class PipelineStepContext:
         return typing.cast(AbstractLogger, result)
 
     def cancel(self) -> None:
-        """Gets the cancellation token for the pipeline operation."""
+        """Cancel the operation."""
         token: CancellationToken = self._client.invoke_capability(
             'Aspire.Hosting.Pipelines/PipelineStepContext.cancellationToken',
             {'context': self._handle}
@@ -6683,7 +6683,7 @@ class ProgressContext:
         return self._handle
 
     def cancel(self) -> None:
-        """Gets the `CancellationToken` that is triggered when the user clicks the cancel button or the operation is externally canceled.
+        """Cancel the operation.
 
         Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
         """
@@ -6860,7 +6860,7 @@ class RequiredCommandValidationContext:
         return typing.cast(AbstractServiceProvider, result)
 
     def cancel(self) -> None:
-        """Gets a cancellation token that can be used to cancel the validation."""
+        """Cancel the operation."""
         token: CancellationToken = self._client.invoke_capability(
             'Aspire.Hosting.ApplicationModel/RequiredCommandValidationContext.cancellationToken',
             {'context': self._handle}
@@ -7220,7 +7220,7 @@ class ResourceTestingContext:
         return typing.cast(str, result)
 
     def cancel(self) -> None:
-        """Gets the token used to cancel collection.
+        """Cancel the operation.
 
         Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
         """
@@ -7417,7 +7417,7 @@ class TestCallbackContext:
         )
 
     def cancel(self) -> None:
-        """CancellationToken is supported by ATS."""
+        """Cancel the operation."""
         token: CancellationToken = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestCallbackContext.cancellationToken',
             {'context': self._handle}

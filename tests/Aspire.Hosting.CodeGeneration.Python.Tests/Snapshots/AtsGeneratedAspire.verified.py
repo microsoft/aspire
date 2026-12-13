@@ -1768,7 +1768,7 @@ class TestCallbackContext:
         )
 
     def cancel(self) -> None:
-        """CancellationToken is supported by ATS."""
+        """Cancel the operation."""
         token: CancellationToken = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestCallbackContext.cancellationToken',
             {'context': self._handle}
