@@ -262,6 +262,40 @@ public class HardcodedTextAnalyzerTests
     }
 
     [Fact]
+    public async Task SkipsExcludedFilesAndText()
+    {
+        var test = AnalyzerTest.Create<HardcodedTextAnalyzer>("""
+            using Sample;
+
+            var name = args.Length > 0 ? args[0] : string.Empty;
+
+            Ui.Show("  nix profile upgrade aspire-cli");
+            Ui.Show($"[[DEBUG]] Step {name}");
+            Ui.Show({|#0:"nix profile upgrade aspire-cli now"|});
+            Ui.Show({|#1:"Before [[DEBUG]]"|});
+            """ + "\n" + TestApis,
+            [
+                Expected(0, "nix profile upgrade aspire-cli now", "Ui.Show(message)"),
+                Expected(1, "Before [[DEBUG]]", "Ui.Show(message)")
+            ],
+            includeAspireHostingReference: false);
+        test.TestState.Sources.Add(("Tools/SampleOutput.cs", """
+            static class SampleOutput
+            {
+                public static void Run() => Sample.Ui.Show("Sample text for a smoke test.");
+            }
+            """));
+        test.TestState.AdditionalFiles.Add((HardcodedTextSinkCatalog.FileName, TestSinks + """
+
+            !file Tools/SampleOutput.cs
+            !text nix profile upgrade aspire-cli  # a shell command
+            !text-prefix [[DEBUG]]
+            """));
+
+        await test.RunAsync();
+    }
+
+    [Fact]
     public async Task ReportsNothingWithoutSinkFile()
     {
         var test = AnalyzerTest.Create<HardcodedTextAnalyzer>("""

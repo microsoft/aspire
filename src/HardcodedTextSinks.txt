@@ -11,6 +11,11 @@
 # aren't treated as words. Use "; markup=<parameter>" when a bool parameter such as allowMarkup turns markup on
 # for the call. Other calls show brackets as written, so "[Connection failed]" is still reported there.
 #
+# Lines starting with "!" exclude findings that aren't text people need translated. Give each one a reason:
+#   !file <path>          every finding in that file, matched by path suffix
+#   !text <text>          findings whose text is exactly this, ignoring surrounding spaces
+#   !text-prefix <text>   findings whose text starts with this
+#
 # Overrides and implementations of a listed member are matched too. Generic types are written without type
 # arguments. Only list members whose text is shown to people; IDs, machine output and logs don't belong here.
 
@@ -88,3 +93,12 @@ System.CommandLine.Symbol.Description
 System.CommandLine.Command..ctor(description)
 System.CommandLine.Parsing.SymbolResult.AddError(errorMessage)
 Aspire.Cli.Commands.BaseCommand..ctor(description)
+
+# Exclusions.
+# A hidden smoke-test command ("aspire render") whose output is sample text for checking console rendering.
+!file src/Aspire.Cli/Commands/RenderCommand.cs
+# Pipeline step traces printed only in debug mode.
+!text-prefix [[DEBUG]]
+# Shell commands shown for the user to run; they must stay as written.
+!text nix profile upgrade aspire-cli
+!text nix flake update <input-name>

@@ -53,9 +53,12 @@ internal sealed class HardcodedTextSinkCatalog
     // Sink lookups repeat for every call site of the same API, so cache the answer per symbol.
     private readonly ConcurrentDictionary<ISymbol, HardcodedTextSink> _cache = new(SymbolEqualityComparer.Default);
 
-    private HardcodedTextSinkCatalog(Dictionary<string, Entry> entries)
+    private readonly Exclusions _exclusions;
+
+    private HardcodedTextSinkCatalog(Dictionary<string, Entry> entries, Exclusions exclusions)
     {
         _entries = entries;
+        _exclusions = exclusions;
         _memberNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var key in entries.Keys)
         {
@@ -83,6 +86,7 @@ internal sealed class HardcodedTextSinkCatalog
     public static HardcodedTextSinkCatalog Load(IEnumerable<AdditionalText> additionalFiles, CancellationToken cancellationToken)
     {
         var entries = new Dictionary<string, Entry>(StringComparer.Ordinal);
+        var exclusions = new Exclusions();
         foreach (var file in additionalFiles)
         {
             if (!string.Equals(Path.GetFileName(file.Path), FileName, StringComparison.OrdinalIgnoreCase))
@@ -93,18 +97,65 @@ internal sealed class HardcodedTextSinkCatalog
             var text = file.GetText(cancellationToken);
             if (text is not null)
             {
-                Parse(text, entries);
+                Parse(text, entries, exclusions);
             }
         }
 
-        return new HardcodedTextSinkCatalog(entries);
+        return new HardcodedTextSinkCatalog(entries, exclusions);
     }
 
     public static HardcodedTextSinkCatalog Parse(string text)
     {
         var entries = new Dictionary<string, Entry>(StringComparer.Ordinal);
-        Parse(SourceText.From(text), entries);
-        return new HardcodedTextSinkCatalog(entries);
+        var exclusions = new Exclusions();
+        Parse(SourceText.From(text), entries, exclusions);
+        return new HardcodedTextSinkCatalog(entries, exclusions);
+    }
+
+    /// <summary>
+    /// Whether a source file is excluded by a <c>!file</c> line. Paths are compared by suffix with '/' separators,
+    /// so <c>src/Aspire.Cli/Commands/RenderCommand.cs</c> matches wherever the repository is checked out.
+    /// </summary>
+    public bool IsExcludedFile(string? filePath)
+    {
+        if (string.IsNullOrEmpty(filePath) || _exclusions.Files.Count == 0)
+        {
+            return false;
+        }
+
+        var normalized = filePath!.Replace('\\', '/');
+        foreach (var file in _exclusions.Files)
+        {
+            if (normalized.EndsWith("/" + file, StringComparison.OrdinalIgnoreCase) || string.Equals(normalized, file, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether reported text is excluded by a <c>!text</c> or <c>!text-prefix</c> line. Leading and trailing
+    /// whitespace is ignored, so indented command examples match.
+    /// </summary>
+    public bool IsExcludedText(string text)
+    {
+        var trimmed = text.Trim();
+        if (_exclusions.Texts.Contains(trimmed))
+        {
+            return true;
+        }
+
+        foreach (var prefix in _exclusions.TextPrefixes)
+        {
+            if (trimmed.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Each non-comment line names one sink. Examples:
@@ -115,8 +166,12 @@ internal sealed class HardcodedTextSinkCatalog
     //   Aspire.Cli.Interaction.IInteractionService.DisplayMarkupLine(markup); markup  always renders Spectre markup
     //   Aspire.Cli.Interaction.IInteractionService.DisplayError(errorMessage); markup=allowMarkup
     //                                                     renders markup when the call passes allowMarkup: true
+    // Lines starting with '!' exclude findings that aren't text people need translated:
+    //   !file src/Aspire.Cli/Commands/RenderCommand.cs   every finding in a file
+    //   !text nix profile upgrade aspire-cli              reported text equal to this, ignoring surrounding spaces
+    //   !text-prefix [[DEBUG]]                            reported text starting with this
     // '#' starts a comment. Malformed lines are ignored rather than failing the build.
-    private static void Parse(SourceText text, Dictionary<string, Entry> entries)
+    private static void Parse(SourceText text, Dictionary<string, Entry> entries, Exclusions exclusions)
     {
         foreach (var textLine in text.Lines)
         {
@@ -125,6 +180,13 @@ internal sealed class HardcodedTextSinkCatalog
             if (commentIndex >= 0)
             {
                 line = line.Substring(0, commentIndex);
+            }
+
+            var trimmedLine = line.Trim();
+            if (trimmedLine.StartsWith("!", StringComparison.Ordinal))
+            {
+                exclusions.Add(trimmedLine);
+                continue;
             }
 
             var alwaysRendersMarkup = false;
@@ -332,6 +394,43 @@ internal sealed class HardcodedTextSinkCatalog
     }
 
     private static string GetKey(ISymbol member) => member.ContainingType.ToDisplayString(s_typeNameFormat) + "|" + member.Name;
+
+    private sealed class Exclusions
+    {
+        public List<string> Files { get; } = [];
+
+        public HashSet<string> Texts { get; } = new(StringComparer.Ordinal);
+
+        public List<string> TextPrefixes { get; } = [];
+
+        public void Add(string line)
+        {
+            var separator = line.IndexOf(' ');
+            if (separator < 0)
+            {
+                return;
+            }
+
+            var value = line.Substring(separator + 1).Trim();
+            if (value.Length == 0)
+            {
+                return;
+            }
+
+            switch (line.Substring(0, separator))
+            {
+                case "!file":
+                    Files.Add(value.Replace('\\', '/').TrimStart('/'));
+                    break;
+                case "!text":
+                    Texts.Add(value);
+                    break;
+                case "!text-prefix":
+                    TextPrefixes.Add(value);
+                    break;
+            }
+        }
+    }
 
     private sealed class Entry(HashSet<string>? parameters, bool alwaysRendersMarkup, string? markupParameter)
     {

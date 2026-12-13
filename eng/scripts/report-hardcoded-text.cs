@@ -219,9 +219,11 @@ static List<Finding> ReadFindings(string sarifDirectory, string repoRoot)
                 var properties = result["properties"]?["customProperties"];
                 var sink = properties?["Sink"]?.GetValue<string>();
                 var text = properties?["Text"]?.GetValue<string>();
+                // Every ASPIRELOC001 diagnostic has a source location and both properties. Skipping an incomplete
+                // result would undercount and could shrink the baseline.
                 if (uri is null || sink is null || text is null)
                 {
-                    continue;
+                    throw new InvalidDataException($"'{path}' has an {RuleId} result without a location, \"Sink\" or \"Text\".");
                 }
 
                 var file = Path.GetRelativePath(repoRoot, new Uri(uri).LocalPath).Replace('\\', '/');

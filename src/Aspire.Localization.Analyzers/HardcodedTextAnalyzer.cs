@@ -62,7 +62,7 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
         var sink = catalog.GetSink(argument.Parameter);
         if (sink is not null)
         {
-            Report(context, argument.Value, sink, RendersMarkup(sink, argument.Parent));
+            Report(context, catalog, argument.Value, sink, RendersMarkup(sink, argument.Parent));
         }
     }
 
@@ -77,7 +77,7 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
         var sink = catalog.GetSink(propertyReference.Property);
         if (sink is not null)
         {
-            Report(context, assignment.Value, sink, sink.AlwaysRendersMarkup);
+            Report(context, catalog, assignment.Value, sink, sink.AlwaysRendersMarkup);
         }
     }
 
@@ -115,10 +115,20 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    private static void Report(OperationAnalysisContext context, IOperation value, HardcodedTextSink sink, bool rendersMarkup)
+    private static void Report(OperationAnalysisContext context, HardcodedTextSinkCatalog catalog, IOperation value, HardcodedTextSink sink, bool rendersMarkup)
     {
+        if (catalog.IsExcludedFile(value.Syntax.SyntaxTree.FilePath))
+        {
+            return;
+        }
+
         foreach (var (operation, text) in HardcodedTextDetector.FindHardcodedText(value, rendersMarkup))
         {
+            if (catalog.IsExcludedText(text))
+            {
+                continue;
+            }
+
             var properties = ImmutableDictionary<string, string?>.Empty
                 .Add(SinkPropertyName, sink.Name)
                 .Add(TextPropertyName, text);

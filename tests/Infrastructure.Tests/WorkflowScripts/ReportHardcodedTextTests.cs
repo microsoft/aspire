@@ -166,10 +166,12 @@ public sealed class ReportHardcodedTextTests : IDisposable
         Assert.Contains("isn't a valid baseline", invalid.StandardError, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task EmptySarifLogFailsWithoutOverwritingBaseline()
+    [Theory]
+    [InlineData("{}", "has no \"runs\" array")]
+    [InlineData("""{"runs":[{"results":[{"ruleId":"ASPIRELOC001"}]}]}""", "without a location")]
+    public async Task IncompleteSarifLogFailsWithoutOverwritingBaseline(string sarif, string error)
     {
-        File.WriteAllText(Path.Combine(_sarifDirectory, "App.net10.0.sarif"), "{}");
+        File.WriteAllText(Path.Combine(_sarifDirectory, "App.net10.0.sarif"), sarif);
         var baselinePath = Path.Combine(_workspace.Path, "baseline.json");
         WriteBaseline(baselinePath, ("src/App/X.cs", "Hello", 1));
         var original = File.ReadAllText(baselinePath);
@@ -177,7 +179,7 @@ public sealed class ReportHardcodedTextTests : IDisposable
         var result = await RunToolAsync(_sarifDirectory, "--write-baseline", baselinePath);
 
         Assert.Equal(2, result.ExitCode);
-        Assert.Contains("has no \"runs\" array", result.StandardError, StringComparison.Ordinal);
+        Assert.Contains(error, result.StandardError, StringComparison.Ordinal);
         Assert.Equal(original, File.ReadAllText(baselinePath));
     }
 
