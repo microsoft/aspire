@@ -241,6 +241,8 @@ The report lists the file, line, and column of literal text in Dashboard `.razor
 
 The command exits with code `2` if it can't finish the scan. Files with Razor parse errors are skipped and the report is marked incomplete.
 
+This report covers Razor markup only. For hardcoded text in C#, see [Report hardcoded C# text](#report-hardcoded-c-text).
+
 #### Translator notes
 
 Add or update the translator note when you add or change English text. Say where the text appears and, if a label is ambiguous, whether it names an action or describes a state. For each placeholder, use its index (for example, `{0}` even if formatted as `{0:N2}`) and describe what it contains with an example. Identify literal commands, flags, URLs, or other tokens that must stay unchanged. Where possible, pass executable text as a placeholder instead of embedding it in the translation.
