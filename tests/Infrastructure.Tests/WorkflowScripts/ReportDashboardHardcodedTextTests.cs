@@ -33,6 +33,7 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
             <FluentSearch title="Console logs filter" />
             <span>No logs found</span>
             <TotalItemsFooter PluralText="Showing 0 parameters" />
+            <p>https://example.com/docs is unavailable</p>
             """);
 
         var result = await RunAsync(workspace);
@@ -58,7 +59,8 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
                 $"{path}:16:22: title: \"Console logs filter\"",
                 $"{path}:17:7: text: \"No logs found\"",
                 $"{path}:18:31: PluralText: \"Showing 0 parameters\"",
-                "16 candidate(s) in 1 of 1 Razor file(s).",
+                $"{path}:19:4: text: \"https://example.com/docs is unavailable\"",
+                "17 candidate(s) in 1 of 1 Razor file(s).",
             ],
             result.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
     }
@@ -143,6 +145,45 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
                 $"{path}:9:28: CaptureType: \"Console logs\"",
                 $"{path}:10:37: PauseCaptureType: \"Traces\"",
                 "12 candidate(s) in 1 of 1 Razor file(s).",
+            ],
+            result.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [Fact]
+    public async Task IgnoresRenderModeDirectiveButReportsTextOnNextLine()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        const string path = $"{Dashboard}/Example.razor";
+        Write(workspace, path, """
+            @rendermode RenderMode.InteractiveServer
+            Continue to details
+            """);
+
+        var result = await RunAsync(workspace);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("", result.StandardError);
+        Assert.Equal(
+            [$"{path}:2:1: text: \"Continue to details\"", "1 candidate(s) in 1 of 1 Razor file(s)."],
+            result.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [Fact]
+    public async Task ReportsAnIncompleteScanWhenRazorIsMalformed()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        Write(workspace, $"{Dashboard}/Broken.razor", "<p>Incomplete file</p>\n@(true");
+        const string validPath = $"{Dashboard}/Valid.razor";
+        Write(workspace, validPath, "<p>Save changes</p>");
+
+        var result = await RunAsync(workspace);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.StartsWith($"{Dashboard}/Broken.razor(2,2): Error RZ1006:", result.StandardError);
+        Assert.Equal(
+            [
+                $"{validPath}:1:4: text: \"Save changes\"",
+                "Incomplete report: 1 candidate(s) in 1 of 1 successfully parsed Razor file(s); 1 skipped due to parse errors.",
             ],
             result.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
     }

@@ -239,6 +239,8 @@ dotnet run eng/scripts/report-dashboard-hardcoded-text.cs
 
 The report lists the file, line, and column of literal text in Dashboard `.razor` markup and attributes like `Title`, `Placeholder`, `AriaLabel`, and `TooltipText`. It ignores component IDs, classes, `data-*` attributes, and known invariant values. It doesn't evaluate C# expressions or check code-behind. Review the candidates before treating them as localization bugs. Findings don't change the exit code or block the build or CI.
 
+The command exits with code `2` if it can't finish the scan. Files with Razor parse errors are skipped and the report is marked incomplete.
+
 #### Translator notes
 
 Add or update the translator note when you add or change English text. Say where the text appears and, if a label is ambiguous, whether it names an action or describes a state. For each placeholder, use its index (for example, `{0}` even if formatted as `{0:N2}`) and describe what it contains with an example. Identify literal commands, flags, URLs, or other tokens that must stay unchanged. Where possible, pass executable text as a placeholder instead of embedding it in the translation.

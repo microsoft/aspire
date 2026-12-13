@@ -55,6 +55,7 @@ static int Report(string dashboard)
         "Tooltip", "TooltipText", "ValueColumnTitle", "ValueDescription"
     };
     var fileCount = 0;
+    var filesWithParseErrors = 0;
     var filesWithFindings = 0;
     var findingCount = 0;
     foreach (var file in FindRazorFiles(dashboard).Order(StringComparer.Ordinal))
@@ -62,9 +63,16 @@ static int Report(string dashboard)
         var path = Path.GetRelativePath(Directory.GetCurrentDirectory(), file).Replace(Path.DirectorySeparatorChar, '/');
         var source = File.ReadAllText(file);
         var document = engine.Process(RazorSourceDocument.Create(source, path), FileKinds.GetFileKindFromFilePath(path), [], []);
-        foreach (var diagnostic in document.GetSyntaxTree().Diagnostics.Where(d => d.Severity == RazorDiagnosticSeverity.Error))
+        var errors = document.GetSyntaxTree().Diagnostics.Where(d => d.Severity == RazorDiagnosticSeverity.Error).ToArray();
+        if (errors.Length != 0)
         {
-            Console.Error.WriteLine(diagnostic);
+            foreach (var error in errors)
+            {
+                Console.Error.WriteLine(error);
+            }
+
+            filesWithParseErrors++;
+            continue;
         }
 
         var findings = new List<Finding>();
@@ -136,6 +144,16 @@ static int Report(string dashboard)
         {
             var raw = source.AsSpan(span.AbsoluteIndex, length ?? span.Length);
             var trimmed = raw.TrimStart();
+            // Razor 6 treats the argument in `@rendermode RenderMode.InteractiveServer` as markup.
+            // Skip the directive's line without losing visible text or shifting source locations.
+            // https://learn.microsoft.com/aspnet/core/blazor/components/render-modes
+            if (kind == "text" && raw is [' ' or '\t', ..]
+                && source.AsSpan(span.AbsoluteIndex - span.CharacterIndex, span.CharacterIndex).TrimStart().SequenceEqual("@rendermode"))
+            {
+                var newline = raw.IndexOfAny('\r', '\n');
+                trimmed = newline < 0 ? [] : raw[newline..].TrimStart();
+            }
+
             var text = Regex.Replace(WebUtility.HtmlDecode(trimmed.ToString()), @"\s+", " ").Trim();
             if (!IsCandidate(text))
             {
@@ -170,13 +188,19 @@ static int Report(string dashboard)
         }
     }
 
+    if (filesWithParseErrors != 0)
+    {
+        Console.WriteLine($"Incomplete report: {findingCount} candidate(s) in {filesWithFindings} of {fileCount} successfully parsed Razor file(s); {filesWithParseErrors} skipped due to parse errors.");
+        return 2;
+    }
+
     Console.WriteLine($"{findingCount} candidate(s) in {filesWithFindings} of {fileCount} Razor file(s).");
     return 0;
 }
 
 static IEnumerable<string> FindRazorFiles(string directory)
 {
-    var options = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint };
+    var options = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
     foreach (var file in Directory.EnumerateFiles(directory, "*.razor", options))
     {
         yield return file;
@@ -196,13 +220,15 @@ static IEnumerable<string> FindRazorFiles(string directory)
 
 static bool IsCandidate(string value)
 {
+    var isSingleToken = !value.Contains(' ');
+
     return value.Any(char.IsLetter)
         && value is not ("stdout" or "stderr" or "true" or "false")
         // Percentile and function-key notation, such as P50 and F6, is not English prose.
         && !Regex.IsMatch(value, @"\A(?:P(?:100|[0-9]{1,2})|F(?:[1-9]|1[0-9]|2[0-4]))\z")
         && !value.StartsWith("<!DOCTYPE ", StringComparison.OrdinalIgnoreCase)
-        && !(value.StartsWith('/') && !value.Contains(' '))
-        && !(Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto" or "tel");
+        && !(isSingleToken && value.StartsWith('/'))
+        && !(isSingleToken && Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto" or "tel");
 }
 
 file readonly record struct Finding(int Position, int Line, int Column, string Kind, string Text);
