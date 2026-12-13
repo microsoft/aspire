@@ -236,9 +236,7 @@
             <div class="resource-tab-body" data-resource-tab="@CurrentTab">
                 <CascadingValue Value="this" IsFixed="true">
                     <CascadingValue Name="@nameof(ShowHiddenResources)" Value="@ShowHiddenResources">
-                        <CascadingValue Name="@nameof(ShowResourcesNotInSlices)" Value="@ShowResourcesNotInSlices">
-                            @Body
-                        </CascadingValue>
+                        @Body
                     </CascadingValue>
                 </CascadingValue>
             </div>
@@ -823,10 +821,7 @@
         public IReadOnlyList<bool>? TreeGuides { get; } = treeGuides;
         public string Name { get; } = layout.GetResourceName(resource);
         public bool IsSelected { get; } = layout.IsSelected(layout.GetResourceName(resource));
-        public ResourceStateViewModel State { get; } = ResourceStateViewModel.GetStateViewModel(
-            resource,
-            layout.ColumnsLoc,
-            showSliceBlockerReason: layout._isPaneFullCanvas);
+        public ResourceStateViewModel State { get; } = ResourceStateViewModel.GetStateViewModel(resource, layout.ColumnsLoc);
         public int ErrorCount { get; } = layout.GetUnviewedErrorCount(resource);
         public int Depth { get; } = row?.Depth ?? 0;
         public List<DisplayedUrl> Urls { get; } = ResourceUrlHelpers.GetUrls(resource, includeInternalUrls: false, includeNonEndpointUrls: true);
@@ -1045,7 +1040,6 @@
             item.Resource.IsParameter ? "resource-row-kind-parameter" : "resource-row-kind-resource",
             item.IsSelected ? "selected" : null,
             item.IsHidden ? "resource-row-hidden" : null,
-            item.IsExcludedFromSelection ? "resource-row-out-of-slice" : null,
             item.UnavailableReason is not null ? "resource-row-unavailable" : null
         }.Where(c => c is not null));
 
@@ -1170,43 +1164,20 @@
 
     private void RenderSliceBanner(RenderTreeBuilder __builder)
     {
-        var selectedSlices = DashboardClient.Slices is { } slices ? slices.SelectedSliceDisplayNames.ToList() : [];
-        var notInSlicesCount = GetResourcesNotInSlicesCount();
-        if (selectedSlices.Count == 0 && notInSlicesCount == 0)
+        if (DashboardClient.Slices is not { SelectedSlices.Length: > 0 } slices)
         {
             return;
         }
 
         <div class="resource-slice-banner">
-            @if (selectedSlices.Count > 0)
-            {
-                <span class="resource-slice-label">@ResourcesLoc[selectedSlices.Count == 1 ? nameof(Dashboard.Resources.Resources.ResourceSlicesSelectedOne) : nameof(Dashboard.Resources.Resources.ResourceSlicesSelected)]</span>
-                <span class="resource-slice-name">@string.Join(", ", selectedSlices)</span>
-            }
-            @if (notInSlicesCount > 0)
-            {
-                @if (selectedSlices.Count > 0)
-                {
-                    <span class="resource-slice-separator" aria-hidden="true">·</span>
-                }
-                <span class="resource-slice-count">@GetResourcesNotInSlicesText(notInSlicesCount)</span>
-                <button type="button"
-                        class="resource-slice-toggle"
-                        aria-pressed="@(_showResourcesNotInSlices ? "true" : "false")"
-                        @onclick="ToggleShowResourcesNotInSlices">
-                    @ResourcesLoc[_showResourcesNotInSlices ? nameof(Dashboard.Resources.Resources.ResourceSlicesHideNotRunning) : nameof(Dashboard.Resources.Resources.ResourceSlicesShowNotRunning)]
-                </button>
-            }
-            @if (DashboardClient.Slices?.SelectedSliceDescription is { Length: > 0 } description)
+            <span class="resource-slice-label">@ResourcesLoc[slices.SelectedSlices.Length == 1 ? nameof(Dashboard.Resources.Resources.ResourceSlicesSelectedOne) : nameof(Dashboard.Resources.Resources.ResourceSlicesSelected)]</span>
+            <span class="resource-slice-name">@string.Join(", ", slices.SelectedSliceDisplayNames)</span>
+            @if (slices.SelectedSliceDescription is { Length: > 0 } description)
             {
                 <span class="resource-slice-description">@description</span>
             }
         </div>
     }
-
-    private string GetResourcesNotInSlicesText(int count) => count == 1
-        ? ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourceSlicesNotRunningOne)]
-        : ResourcesLoc.GetString(nameof(Dashboard.Resources.Resources.ResourceSlicesNotRunningMany), count);
 
     private void RenderRowSliceStatus(RenderTreeBuilder __builder, ResourceRowContext item)
     {

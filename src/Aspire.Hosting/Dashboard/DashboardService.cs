@@ -23,7 +23,7 @@ using AppHostTerminalChange = Aspire.Hosting.ApplicationModel.TerminalChange;
 using AppHostTerminalChangeType = Aspire.Hosting.ApplicationModel.TerminalChangeType;
 using AppHostTerminalDescriptor = Aspire.Hosting.ApplicationModel.TerminalDescriptor;
 using AppHostTerminalSnapshot = Aspire.Hosting.ApplicationModel.TerminalSnapshot;
-using SliceMetadataService = Aspire.Hosting.Orchestrator.SliceMetadataService;
+using SliceService = Aspire.Hosting.Orchestrator.SliceService;
 using TerminalService = Aspire.Hosting.ApplicationModel.TerminalService;
 
 namespace Aspire.Hosting.Dashboard;
@@ -41,7 +41,7 @@ namespace Aspire.Hosting.Dashboard;
 /// counterparts, and importing both namespaces would make every bare use ambiguous.
 /// </remarks>
 [Authorize(Policy = ResourceServiceApiKeyAuthorization.PolicyName)]
-internal sealed partial class DashboardService(DashboardServiceData serviceData, IHostEnvironment hostEnvironment, IHostApplicationLifetime hostApplicationLifetime, IConfiguration configuration, ILogger<DashboardService> logger, IInteractionFileUploadStore fileUploadStore, TerminalService terminalService, SliceMetadataService sliceMetadata)
+internal sealed partial class DashboardService(DashboardServiceData serviceData, IHostEnvironment hostEnvironment, IHostApplicationLifetime hostApplicationLifetime, IConfiguration configuration, ILogger<DashboardService> logger, IInteractionFileUploadStore fileUploadStore, TerminalService terminalService, SliceService sliceService)
     : Aspire.DashboardService.Proto.V1.DashboardService.DashboardServiceBase
 {
     // gRPC has a maximum receive size of 4MB. Force logs into batches to avoid exceeding receive size.
@@ -72,36 +72,9 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
         var response = new ApplicationInformationResponse
         {
             ApplicationName = GetDashboardApplicationName(applicationName),
-            MinDashboardVersion = MinRequiredDashboardVersion
+            MinDashboardVersion = MinRequiredDashboardVersion,
+            Slices = sliceService.DashboardSliceInformation
         };
-
-        // Inspect mode does not produce a startup plan because it skips before-start hooks.
-        if (sliceMetadata.GetInformationOrDefault() is not { } metadata)
-        {
-            return Task.FromResult(response);
-        }
-
-        var slices = new SliceInformation();
-        slices.SelectedSlices.AddRange(metadata.SelectedSlices);
-        foreach (var metadataItem in metadata.SliceMetadata ?? [])
-        {
-            var item = new SliceMetadata
-            {
-                Name = metadataItem.Name,
-                Id = metadataItem.Id
-            };
-            if (metadataItem.DisplayName is not null)
-            {
-                item.DisplayName = metadataItem.DisplayName;
-            }
-            if (metadataItem.Description is not null)
-            {
-                item.Description = metadataItem.Description;
-            }
-            slices.SliceMetadata.Add(item);
-        }
-
-        response.Slices = slices;
         return Task.FromResult(response);
     }
 

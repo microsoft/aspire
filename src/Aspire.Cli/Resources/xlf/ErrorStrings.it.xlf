@@ -12,20 +12,10 @@
         <target state="new">AppHost arguments can't contain line breaks.</target>
         <note>Error shown when an argument passed to a non-.NET AppHost, such as an output path, contains a line break.</note>
       </trans-unit>
-      <trans-unit id="AppHostArgumentsSetCliSlice">
-        <source>The AppHost arguments set Aspire:CliSlice, which overrides --slice. Remove it from the arguments or launch profile, or use Aspire:Slice for a default selection.</source>
-        <target state="new">The AppHost arguments set Aspire:CliSlice, which overrides --slice. Remove it from the arguments or launch profile, or use Aspire:Slice for a default selection.</target>
-        <note>Error shown when AppHost arguments would override the slices passed with --slice. 'Aspire:CliSlice', 'Aspire:Slice' and '--slice' are literal configuration keys and options; do not translate them.</note>
-      </trans-unit>
       <trans-unit id="AppHostIncompatibleWithCli">
         <source>AppHost is incompatible with the CLI. The AppHost must be updated to a version that supports the {0} capability.</source>
         <target state="translated">AppHost non è compatibile con l'interfaccia della riga di comando. AppHost deve essere aggiornato a una versione che supporta la funzionalità {0}.</target>
         <note />
-      </trans-unit>
-      <trans-unit id="AppHostProfileArgumentsUseMSBuildProperties">
-        <source>The launch profile's commandLineArgs use MSBuild properties, so they can't be checked against --slice. Pass AppHost arguments after '--' instead.</source>
-        <target state="new">The launch profile's commandLineArgs use MSBuild properties, so they can't be checked against --slice. Pass AppHost arguments after '--' instead.</target>
-        <note>Error shown when --slice is used with launch profile arguments such as '$(SliceArgs)' that dotnet run expands later. 'commandLineArgs', '--slice' and '--' are literal names; do not translate them.</note>
       </trans-unit>
       <trans-unit id="AppHostSliceLaunchNotVerified">
         <source>Could not verify that the AppHost launch target supports {0}. Use a Project launch profile with the default .NET run command, update Aspire.Hosting to a version that supports slices, and rebuild.</source>

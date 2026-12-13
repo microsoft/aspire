@@ -153,7 +153,7 @@
   </data>
   <data name="ResourceSlicesNotInSelected" xml:space="preserve">
     <value>Not in slice</value>
-    <comment>Short status shown next to a resource row when the resource isn't in any selected slice. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
+    <comment>Short status shown next to a resource name when the resource isn't in any selected slice. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
   </data>
   <data name="ResourceSlicesInheritedFrom" xml:space="preserve">
     <value>Inherited from</value>
@@ -170,22 +170,6 @@
   <data name="ResourceSlicesYes" xml:space="preserve">
     <value>Yes</value>
     <comment>Value for the "Explicit start" property in resource details.</comment>
-  </data>
-  <data name="ResourceSlicesNotRunningOne" xml:space="preserve">
-    <value>1 other resource</value>
-    <comment>Count shown at the top of the resources page when exactly one resource isn't in the selected slices. Resources outside the slices usually aren't started, but parameters still resolve. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
-  </data>
-  <data name="ResourceSlicesNotRunningMany" xml:space="preserve">
-    <value>{0} other resources</value>
-    <comment>Count shown at the top of the resources page. {0} is the number (2 or more) of resources that aren't in the selected slices. Resources outside the slices usually aren't started, but parameters still resolve. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
-  </data>
-  <data name="ResourceSlicesShowNotRunning" xml:space="preserve">
-    <value>Show</value>
-    <comment>Button that shows the resources that aren't in the selected slices. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
-  </data>
-  <data name="ResourceSlicesHideNotRunning" xml:space="preserve">
-    <value>Hide</value>
-    <comment>Button that hides the resources that aren't in the selected slices. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
   </data>
   <data name="ResourcesStateColumnHeader" xml:space="preserve">
     <value>State</value>
@@ -505,29 +489,13 @@
   <data name="ResourceOverviewViewAll" xml:space="preserve">
     <value>View all</value>
   </data>
-  <data name="ResourceOverviewSliceBlockerTitle" xml:space="preserve">
-    <value>Blocked by</value>
-    <comment>Heading of the resource details card that names the resource preventing this resource from starting.</comment>
+  <data name="ResourceOverviewWaitingFor" xml:space="preserve">
+    <value>Waiting for</value>
+    <comment>Label for the list of resources that this resource is waiting for.</comment>
   </data>
-  <data name="ResourceOverviewSliceBlockerNotInSlice" xml:space="preserve">
-    <value>{0} isn't in a selected slice.</value>
-    <comment>Explains why the blocking resource didn't start. {0} is a resource name and must not be translated. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
-  </data>
-  <data name="ResourceOverviewSliceBlockerExplicitStart" xml:space="preserve">
-    <value>{0} needs explicit start.</value>
-    <comment>Explains why the blocking resource didn't start: it starts only when a user starts it, even when it's in a selected slice. {0} is a resource name and must not be translated. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
-  </data>
-  <data name="ResourceOverviewSliceBlockerUnknown" xml:space="preserve">
-    <value>{0} hasn't started.</value>
-    <comment>Explains that this resource is waiting for another resource that has not started. {0} is a resource name and must not be translated.</comment>
-  </data>
-  <data name="ResourceOverviewSliceBlockerPath" xml:space="preserve">
-    <value>Dependency path</value>
-    <comment>Label for the chain of resource dependencies between this resource and the resource blocking its startup. Resource and relationship names in the path aren't translated.</comment>
-  </data>
-  <data name="ResourceOverviewSliceBlockerStartAction" xml:space="preserve">
-    <value>Start {0}</value>
-    <comment>Button that starts the blocking resource. {0} is a resource name and must not be translated.</comment>
+  <data name="ResourceOverviewNeedsExplicitStart" xml:space="preserve">
+    <value>Needs explicit start</value>
+    <comment>Short status shown next to a dependency that needs to be started manually.</comment>
   </data>
   <data name="ResourceOverviewNoTelemetry" xml:space="preserve">
     <value>This resource hasn't sent telemetry</value>

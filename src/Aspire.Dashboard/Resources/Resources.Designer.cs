@@ -1060,42 +1060,6 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to 1 other resource.
-        /// </summary>
-        public static string ResourceSlicesNotRunningOne {
-            get {
-                return ResourceManager.GetString("ResourceSlicesNotRunningOne", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to {0} other resources.
-        /// </summary>
-        public static string ResourceSlicesNotRunningMany {
-            get {
-                return ResourceManager.GetString("ResourceSlicesNotRunningMany", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Show.
-        /// </summary>
-        public static string ResourceSlicesShowNotRunning {
-            get {
-                return ResourceManager.GetString("ResourceSlicesShowNotRunning", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Hide.
-        /// </summary>
-        public static string ResourceSlicesHideNotRunning {
-            get {
-                return ResourceManager.GetString("ResourceSlicesHideNotRunning", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Browse meters.
         /// </summary>
         public static string ResourceOverviewBrowseMeters {
@@ -1456,56 +1420,20 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to {0} needs explicit start..
+        ///   Looks up a localized string similar to Needs explicit start.
         /// </summary>
-        public static string ResourceOverviewSliceBlockerExplicitStart {
+        public static string ResourceOverviewNeedsExplicitStart {
             get {
-                return ResourceManager.GetString("ResourceOverviewSliceBlockerExplicitStart", resourceCulture);
+                return ResourceManager.GetString("ResourceOverviewNeedsExplicitStart", resourceCulture);
             }
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to {0} isn&apos;t in a selected slice..
+        ///   Looks up a localized string similar to Waiting for.
         /// </summary>
-        public static string ResourceOverviewSliceBlockerNotInSlice {
+        public static string ResourceOverviewWaitingFor {
             get {
-                return ResourceManager.GetString("ResourceOverviewSliceBlockerNotInSlice", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Dependency path.
-        /// </summary>
-        public static string ResourceOverviewSliceBlockerPath {
-            get {
-                return ResourceManager.GetString("ResourceOverviewSliceBlockerPath", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Start {0}.
-        /// </summary>
-        public static string ResourceOverviewSliceBlockerStartAction {
-            get {
-                return ResourceManager.GetString("ResourceOverviewSliceBlockerStartAction", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Blocked by.
-        /// </summary>
-        public static string ResourceOverviewSliceBlockerTitle {
-            get {
-                return ResourceManager.GetString("ResourceOverviewSliceBlockerTitle", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to {0} hasn&apos;t started..
-        /// </summary>
-        public static string ResourceOverviewSliceBlockerUnknown {
-            get {
-                return ResourceManager.GetString("ResourceOverviewSliceBlockerUnknown", resourceCulture);
+                return ResourceManager.GetString("ResourceOverviewWaitingFor", resourceCulture);
             }
         }
 

@@ -3,7 +3,6 @@
 
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
-using System.Text.RegularExpressions;
 using Aspire.Dashboard.Utils;
 
 namespace Aspire.Dashboard.Model;
@@ -131,73 +130,9 @@ internal static class ResourceViewModelExtensions
         return resource.TryGetCustomDataStringArray(KnownProperties.Resource.WaitingFor, out dependencies) && dependencies.Length > 0;
     }
 
-    internal static bool TryGetSliceBlockers(this ResourceViewModel resource, out ImmutableArray<SliceBlockerViewModel> blockers)
-    {
-        if (!resource.TryGetCustomDataStringArray(KnownProperties.Resource.SliceBlockedBy, out var names) ||
-            !resource.TryGetCustomDataStringArray(KnownProperties.Resource.SliceBlockedByReason, out var reasons) ||
-            !resource.TryGetCustomDataStringArray(KnownProperties.Resource.SliceBlockedByPath, out var paths))
-        {
-            blockers = default;
-            return false;
-        }
-
-        var count = Math.Min(names.Length, Math.Min(reasons.Length, paths.Length));
-        if (count == 0)
-        {
-            blockers = default;
-            return false;
-        }
-
-        var builder = ImmutableArray.CreateBuilder<SliceBlockerViewModel>(count);
-        for (var i = 0; i < count; i++)
-        {
-            builder.Add(SliceBlockerViewModel.Create(names[i], reasons[i], paths[i]));
-        }
-
-        blockers = builder.MoveToImmutable();
-        return true;
-    }
-
     public static bool TryGetUnresolvedParameters(this ResourceViewModel resource, out ImmutableArray<string> parameters)
     {
         return resource.TryGetCustomDataStringArray(KnownProperties.Resource.UnresolvedParameters, out parameters) && parameters.Length > 0;
-    }
-
-    internal sealed record SliceBlockerViewModel(
-        string Name,
-        string Reason,
-        string Path,
-        string DisplayPath,
-        string? Via)
-    {
-        private static readonly Regex s_pathEdge = new(@"\s+--(?<relationship>[^>]+)-->\s+", RegexOptions.CultureInvariant);
-        private static readonly Regex s_pathSeparator = new(@"\s+--[^>]+-->\s+", RegexOptions.CultureInvariant);
-
-        internal const string NotInSliceReason = "not-in-slice";
-        internal const string ExplicitStartReason = "explicit-start";
-
-        internal static SliceBlockerViewModel Create(string name, string reason, string path)
-        {
-            // Hosting emits paths in this shape:
-            //   web --reference--> api --wait-for-completion--> setup
-            // Keep each relationship on the displayed edge so users can distinguish why every hop blocks startup.
-            var relationships = s_pathEdge.Matches(path)
-                .Select(match => match.Groups["relationship"].Value.Trim())
-                .ToArray();
-            var resources = s_pathSeparator
-                .Split(path)
-                .Where(static value => !string.IsNullOrWhiteSpace(value))
-                .Select(static value => value.Trim())
-                .ToArray();
-            var via = resources.Length > 2 ? resources[^2] : null;
-            var displayPath = resources.Length > 0 ? resources[0] : path;
-            for (var i = 0; i < relationships.Length && i + 1 < resources.Length; i++)
-            {
-                displayPath += $" \u2014 {relationships[i]} \u2192 {resources[i + 1]}";
-            }
-
-            return new SliceBlockerViewModel(name, reason, path, displayPath, via);
-        }
     }
 
     public static bool TryGetResolvedWaitingForDependencies(

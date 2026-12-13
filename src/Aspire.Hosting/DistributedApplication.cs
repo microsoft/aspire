@@ -739,7 +739,6 @@ public class DistributedApplication : IHost, IAsyncDisposable
             {
                 // Final actions can still add resources and relationships, so select only after the complete pipeline.
                 _host.Services.GetRequiredService<SliceService>().Configure(appModel);
-                _host.Services.GetRequiredService<SliceMetadataService>().FinalizeModel(appModel);
             }
 
             if (execContext.IsRunMode && configuration[KnownConfigNames.TestOutputPath] is not null)

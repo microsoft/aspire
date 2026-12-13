@@ -179,20 +179,4 @@ For more information, see https://aka.ms/aspire/container-runtime-unhealthy.</va
     <value>Not in slice</value>
     <comment>Resource state shown when the resource didn't start because it isn't in any slice selected for this AppHost run. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
   </data>
-  <data name="StateColumnResourceWaitingForBlocker" xml:space="preserve">
-    <value>Waiting for {0}</value>
-    <comment>Resource state shown when this resource is waiting for another resource to start. {0} is a resource name and must not be translated.</comment>
-  </data>
-  <data name="StateColumnResourceWaitingForBlockerWithReason" xml:space="preserve">
-    <value>Waiting for {0} ({1})</value>
-    <comment>Resource state shown when this resource is waiting for another resource to start. {0} is a resource name and must not be translated. {1} is the reason the blocking resource hasn't started, using the StateColumnSliceBlockerNotInSelectedSlices or StateColumnSliceBlockerMustStartExplicitly text. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
-  </data>
-  <data name="StateColumnSliceBlockerNotInSelectedSlices" xml:space="preserve">
-    <value>not in slice</value>
-    <comment>Lowercase reason inserted as {1} in "Waiting for {0} ({1})". It means the blocking resource isn't in any slice selected for this AppHost run. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
-  </data>
-  <data name="StateColumnSliceBlockerMustStartExplicitly" xml:space="preserve">
-    <value>needs explicit start</value>
-    <comment>Lowercase reason inserted as {1} in "Waiting for {0} ({1})". It means the blocking resource is configured to start only when a user starts it, even when it's in a selected slice. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
-  </data>
 </root>

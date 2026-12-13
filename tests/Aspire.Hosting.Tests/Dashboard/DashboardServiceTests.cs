@@ -974,16 +974,8 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
     [Fact]
     public async Task GetApplicationInformation_SucceedsWithoutFinalizedSliceMetadata()
     {
-        var metadata = new SliceMetadataService(NullLogger<SliceMetadataService>.Instance);
-        var dashboardService = new DashboardServiceImpl(
-            CreateDashboardServiceData(),
-            new TestHostEnvironment { ApplicationName = "InspectApp" },
-            new TestHostApplicationLifetime(),
-            new ConfigurationBuilder().Build(),
-            NullLogger<DashboardServiceImpl>.Instance,
-            new TestInteractionFileUploadStore(),
-            TestTerminalService.Create(),
-            metadata);
+        using var serviceData = CreateDashboardServiceData();
+        var dashboardService = CreateDashboardService(serviceData, hostEnvironment: new TestHostEnvironment { ApplicationName = "InspectApp" });
 
         var response = await dashboardService.GetApplicationInformation(
             new ApplicationInformationRequest(),
@@ -1012,7 +1004,7 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
             NullLogger<DashboardServiceImpl>.Instance,
             new TestInteractionFileUploadStore(),
             TestTerminalService.Create(),
-            app.Services.GetRequiredService<SliceMetadataService>());
+            app.Services.GetRequiredService<SliceService>());
 
         var response = await dashboardService.GetApplicationInformation(
             new ApplicationInformationRequest(),
@@ -2037,18 +2029,18 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
         IInteractionFileUploadStore? fileUploadStore = null,
         TerminalService? terminalService = null)
     {
-        var sliceMetadata = new SliceMetadataService(NullLogger<SliceMetadataService>.Instance);
-        sliceMetadata.FinalizeModel(new Aspire.Hosting.ApplicationModel.DistributedApplicationModel(
-            Enumerable.Empty<Aspire.Hosting.ApplicationModel.IResource>()));
+        configuration ??= new ConfigurationBuilder().Build();
+        var sliceService = new SliceService(configuration, new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            NullLogger<SliceService>.Instance);
         return new DashboardServiceImpl(
             dashboardServiceData,
             hostEnvironment ?? new TestHostEnvironment(),
             new TestHostApplicationLifetime(),
-            configuration ?? new ConfigurationBuilder().Build(),
+            configuration,
             logger ?? NullLogger<DashboardServiceImpl>.Instance,
             fileUploadStore ?? new TestInteractionFileUploadStore(),
             terminalService ?? TestTerminalService.Create(),
-            sliceMetadata);
+            sliceService);
     }
 
     private static DashboardServiceData CreateDashboardServiceData(

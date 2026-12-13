@@ -152,42 +152,6 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Waiting for {0}.
-        /// </summary>
-        public static string StateColumnResourceWaitingForBlocker {
-            get {
-                return ResourceManager.GetString("StateColumnResourceWaitingForBlocker", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Waiting for {0} ({1}).
-        /// </summary>
-        public static string StateColumnResourceWaitingForBlockerWithReason {
-            get {
-                return ResourceManager.GetString("StateColumnResourceWaitingForBlockerWithReason", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to not in slice.
-        /// </summary>
-        public static string StateColumnSliceBlockerNotInSelectedSlices {
-            get {
-                return ResourceManager.GetString("StateColumnSliceBlockerNotInSelectedSlices", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to needs explicit start.
-        /// </summary>
-        public static string StateColumnSliceBlockerMustStartExplicitly {
-            get {
-                return ResourceManager.GetString("StateColumnSliceBlockerMustStartExplicitly", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Resource is waiting for dependencies..
         /// </summary>
         public static string StateColumnResourceWaiting {

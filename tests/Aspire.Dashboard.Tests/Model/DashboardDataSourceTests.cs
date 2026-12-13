@@ -376,7 +376,7 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    public async Task SelectedClient_HistoricalRunDoesNotUseCurrentSliceSelection()
+    public async Task SelectedClient_HistoricalRunKeepsSnapshotExclusionWithoutCurrentSliceSelection()
     {
         using var workspace = TemporaryWorkspace.Create(testOutputHelper);
         var options = CreateOptions(workspace);
@@ -393,7 +393,16 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
                     Name = "frontend-replica-0",
                     DisplayName = "frontend-replica",
                     ResourceType = "Project",
-                    CreatedAt = Timestamp.FromDateTime(DateTime.UnixEpoch)
+                    CreatedAt = Timestamp.FromDateTime(DateTime.UnixEpoch),
+                    State = nameof(KnownResourceState.NotStarted),
+                    Properties =
+                    {
+                        new ResourceProperty
+                        {
+                            Name = KnownProperties.Resource.SliceExclusion,
+                            Value = Value.ForString(ResourceSliceViewModel.NotInSelectedSlices)
+                        }
+                    }
                 }
             ]);
             historicalRunStore.PublishRun();
@@ -419,7 +428,9 @@ public sealed class DashboardDataSourceTests(ITestOutputHelper testOutputHelper)
         dataSource.SelectRun(historicalRunId);
         var (snapshot, _) = await selectedClient.SubscribeResourcesAsync(CancellationToken.None);
 
-        Assert.Equal("frontend-replica-0", Assert.Single(snapshot).Name);
+        var replica = Assert.Single(snapshot);
+        Assert.Equal("frontend-replica-0", replica.Name);
+        Assert.True(SliceInformationViewModel.IsExcludedFromSelection(replica));
         Assert.True(selectedClient.IsReadOnly);
         Assert.Null(selectedClient.Slices);
         Assert.Equal(["frontend"], liveClient.Slices?.SelectedSlices);

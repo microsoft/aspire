@@ -69,7 +69,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private ResourcePaneGrouping _grouping;
     private readonly CancellationTokenSource _cts = new();
     private readonly ResourceFilter _filter = new();
-    private bool _showResourcesNotInSlices;
     private (ResourceTab Tab, SelectionUrlProvider Provider)? _selectionUrlProvider;
     private readonly string _tabOverflowRegistrationId = Guid.NewGuid().ToString("N");
     // Registered with the main layout, which lists these views in the narrow layout's navigation menu. It's created
@@ -486,7 +485,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             UpsertResource(resource);
         }
         UpdateResourceTagFilters();
-        UpdateShowResourcesNotInSlices();
 
         _isLoaded = true;
         UpdateTelemetryOnlyResources();
@@ -514,7 +512,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 await InvokeAsync(async () =>
                 {
                     UpdateResourceTagFilters();
-                    UpdateShowResourcesNotInSlices();
                     UpdateTelemetryOnlyResources();
                     // After the telemetry sources are refreshed, so both kinds of row handlers are pruned against
                     // the current rows.
@@ -1428,10 +1425,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     internal IEnumerable<ResourceGridViewModel> GetPaneRows()
     {
         var filteredResources = DisplayStore.OrderResources(GetOrderableResources())
-            .Where(resource => _filter.Matches(
-                resource,
-                _filter.TextFilter,
-                includeExcludedFromSelection: IsSelected(GetResourceName(resource))))
+            .Where(_filter.Matches)
             .Select(r => new ResourceGridViewModel { Resource = r })
             .ToList();
 
@@ -1442,8 +1436,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private List<ResourceViewModel> GetParameterPaneRows() =>
         _resourceByName.Values
-            .Where(r => r.IsParameter && IsResourceVisibleInPane(r) &&
-                _filter.Matches(r, _filter.TextFilter, includeExcludedFromSelection: IsSelected(GetResourceName(r))))
+            .Where(r => r.IsParameter && _filter.Matches(r))
             .OrderBy(r => r.HasMissingParameterValueState() ? 0 : 1)
             .ThenBy(r => r, ResourceViewModelNameComparer.Instance)
             .ToList();
@@ -1533,10 +1526,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 var textFilter = group.Value is not null && GetGroupName(group.Value).Contains(_filter.TextFilter, StringComparisons.UserTextSearch)
                     ? string.Empty
                     : _filter.TextFilter;
-                return new ResourceGroup(group.Value, group.Resources.Where(r => _filter.Matches(
-                    r,
-                    textFilter,
-                    includeExcludedFromSelection: IsSelected(GetResourceName(r)))).ToList());
+                return new ResourceGroup(group.Value, group.Resources.Where(r => _filter.Matches(r, textFilter)).ToList());
             })
             .Where(group => group.Resources.Count > 0)
             .ToList();
@@ -1939,39 +1929,13 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     });
 
     internal bool ShowHiddenResources => _filter.ShowHiddenResources;
-    internal bool ShowResourcesNotInSlices => _filter.ShowResourcesNotInSlices;
 
     internal EventCallback<bool> ShowHiddenResourcesChanged => EventCallback.Factory.Create<bool>(this, SetShowHiddenResources);
 
     private int GetHiddenResourceCount() => _resourceByName.Values.Count(r => r.IsResourceHidden(showHiddenResources: false));
 
-    // Counts by display name so replicas of one resource count once, matching how the banner describes resources.
-    // Without slice information (a read-only data source) every resource is shown, so there's nothing to toggle.
-    internal int GetResourcesNotInSlicesCount() => DashboardClient.Slices is null ? 0 : _resourceByName.Values
-        .Where(r => !r.IsResourceHidden(_filter.ShowHiddenResources) && SliceInformationViewModel.IsExcludedFromSelection(r))
-        .Select(r => r.DisplayName)
-        .Distinct(StringComparers.ResourceName)
-        .Count();
-
-    // Resources that aren't in the selected slices are hidden until the banner's toggle shows them. A resource the
-    // user selected or navigated to stays visible so its details remain reachable.
     private bool IsResourceVisibleInPane(ResourceViewModel resource) =>
-        !resource.IsResourceHidden(_filter.ShowHiddenResources) &&
-        (_filter.ShowResourcesNotInSlices ||
-            !SliceInformationViewModel.IsExcludedFromSelection(resource) ||
-            IsSelected(GetResourceName(resource)));
-
-    private void ToggleShowResourcesNotInSlices()
-    {
-        _showResourcesNotInSlices = !_showResourcesNotInSlices;
-        UpdateShowResourcesNotInSlices();
-        ResourcesChanged?.Invoke();
-    }
-
-    // Read-only historical runs report no slice information, so there's no banner to show these resources from.
-    // Show them instead of hiding them with no way to reveal them.
-    private void UpdateShowResourcesNotInSlices() =>
-        _filter.ShowResourcesNotInSlices = _showResourcesNotInSlices || DashboardClient.Slices is null;
+        !resource.IsResourceHidden(_filter.ShowHiddenResources);
 
     // The setting is shared with the pages' own show hidden resources option, so it's saved to the same session key.
     private async Task SetShowHiddenResourcesFromFilterAsync(bool value)
@@ -2253,9 +2217,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
         return DashboardCommandExecutor.ExecuteAsync(resource, command, GetResourceName);
     }
-
-    internal bool IsResourceCommandExecuting(ResourceViewModel resource, CommandViewModel command) =>
-        DashboardCommandExecutor.IsExecuting(resource.Name, command.Name);
 
     internal string GetResourceName(ResourceViewModel resource) =>
         IsReplica(resource) ? resource.Name : resource.DisplayName;

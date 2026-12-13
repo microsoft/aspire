@@ -293,28 +293,6 @@
     font-weight: var(--aspire-font-weight-semibold);
 }
 
-.resource-slice-separator {
-    color: var(--colorNeutralForeground3);
-}
-
-.resource-slice-toggle {
-    padding: 0;
-    border: none;
-    background: none;
-    color: var(--colorBrandForegroundLink);
-    font: inherit;
-    cursor: pointer;
-}
-
-.resource-slice-toggle:hover {
-    text-decoration: underline;
-}
-
-.resource-slice-toggle:focus-visible {
-    outline: 2px solid var(--colorStrokeFocus2);
-    outline-offset: 2px;
-}
-
 .resource-slice-description {
     flex-basis: 100%;
 }
@@ -654,10 +632,6 @@
 
 .resource-row-unavailable .resource-row-icon {
     background: light-dark(var(--colorNeutralBackground3), var(--aspire-page-background));
-}
-
-.resource-row-out-of-slice {
-    opacity: 0.65;
 }
 
 .resource-row-slice-status {

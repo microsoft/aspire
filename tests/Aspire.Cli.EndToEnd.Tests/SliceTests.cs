@@ -50,18 +50,18 @@ public sealed class SliceTests(ITestOutputHelper output)
         await auto.RunCommandAsync(
             """
             for i in $(seq 1 30); do aspire describe --format json --non-interactive > resources.json &&
-              jq -e 'any(.resources[]; .displayName == "catalog" and .state == "Waiting" and .blockedBy.resource == "basket")' resources.json > /dev/null && break;
+              jq -e 'any(.resources[]; .displayName == "catalog" and .state == "Waiting" and .waitingFor == ["basket"])' resources.json > /dev/null && break;
               sleep 1;
             done;
-            jq -e '.resources | map(select(.displayName == "catalog" or .displayName == "basket" or .displayName == "ungrouped") | {displayName, state, blockedBy}) | sort_by(.displayName) |
-              . == [{displayName: "basket", state: "NotStarted", blockedBy: null},
-                    {displayName: "catalog", state: "Waiting", blockedBy: {resource: "basket", reason: "not-in-slice", path: "catalog --health wait--> basket"}},
-                    {displayName: "ungrouped", state: "NotStarted", blockedBy: null}]' resources.json
+            jq -e '.resources | map(select(.displayName == "catalog" or .displayName == "basket" or .displayName == "ungrouped") | {displayName, state, waitingFor}) | sort_by(.displayName) |
+              . == [{displayName: "basket", state: "NotStarted", waitingFor: null},
+                    {displayName: "catalog", state: "Waiting", waitingFor: ["basket"]},
+                    {displayName: "ungrouped", state: "NotStarted", waitingFor: null}]' resources.json
             """.ReplaceLineEndings(" "), counter, TimeSpan.FromMinutes(2));
         await auto.RunCommandAsync("aspire resource basket start --non-interactive", counter);
         await auto.RunCommandAsync("aspire wait basket catalog --status up --timeout 60 --non-interactive", counter);
         await auto.RunCommandAsync(
-            """aspire describe --format json --non-interactive | jq -e 'any(.resources[]; .displayName == "catalog" and .state == "Running" and .blockedBy == null)'""",
+            """aspire describe --format json --non-interactive | jq -e 'any(.resources[]; .displayName == "catalog" and .state == "Running" and .waitingFor == null)'""",
             counter);
         await auto.AspireStopAsync(counter);
     }
