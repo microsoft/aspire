@@ -34,6 +34,11 @@ internal static class AtsTypeSystemCompatibility
         return s_isExperimentalProperty?.GetValue(capability) is true;
     }
 
+    public static void SetIsExperimental(AtsCapabilityInfo capability, bool isExperimental)
+    {
+        s_isExperimentalProperty?.SetValue(capability, isExperimental);
+    }
+
     public static bool IsObsolete(AtsTypeInfo type) =>
         ReadObsolete(s_handleIsObsoleteProperty, type, type.ClrType);
 

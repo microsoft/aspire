@@ -431,6 +431,10 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
                 ExpandedTargetTypes = shortest.ExpandedTargetTypes
             };
 
+            AtsTypeSystemCompatibility.SetIsExperimental(
+                merged,
+                items.Any(AtsTypeSystemCompatibility.IsExperimental));
+
             // Track the alternate dispatch so GenerateBuilderMethod can emit conditional logic
             if (!string.Equals(baseCapabilityId, alternateCapabilityId, StringComparison.Ordinal))
             {
@@ -1282,7 +1286,7 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
                 // TODO: Replace this with handling for a CancelCallback exception.
                 // or maybe a cancel() method.
                 sb.AppendLine(CultureInfo.InvariantCulture, $"    def cancel(self) -> None:");
-                sb.AppendLine(CultureInfo.InvariantCulture, $"        \"\"\"Cancel the operation.\"\"\"");
+                AppendCapabilityDocstring(sb, "        ", getter, "Cancel the operation.");
                 if (isInterface)
                 {
                     return;
@@ -1297,18 +1301,9 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
             }
             var returnType = MapTypeRefToPython(getter.ReturnType);
             var propertyType = setter != null ? "@_uncached_property" : "@_cached_property";
-            if (!string.IsNullOrEmpty(getter.Description))
-            {
-                sb.AppendLine(CultureInfo.InvariantCulture, $"    {propertyType}");
-                sb.AppendLine(CultureInfo.InvariantCulture, $"    def {snakeName}(self) -> {returnType}:");
-                sb.AppendLine(CultureInfo.InvariantCulture, $"        \"\"\"{getter.Description}\"\"\"");
-            }
-            else
-            {
-                sb.AppendLine(CultureInfo.InvariantCulture, $"    {propertyType}");
-                sb.AppendLine(CultureInfo.InvariantCulture, $"    def {snakeName}(self) -> {returnType}:");
-                sb.AppendLine(CultureInfo.InvariantCulture, $"        \"\"\"{propertyName}\"\"\"");
-            }
+            sb.AppendLine(CultureInfo.InvariantCulture, $"    {propertyType}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"    def {snakeName}(self) -> {returnType}:");
+            AppendCapabilityDocstring(sb, "        ", getter, propertyName);
             if (!isInterface)
             {
                 sb.AppendLine(CultureInfo.InvariantCulture, $"        result = self._client.invoke_capability(");
@@ -1329,18 +1324,9 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
             {
                 var valueType = MapTypeRefToPython(valueParam.Type);
 
-                if (!string.IsNullOrEmpty(setter.Description))
-                {
-                    sb.AppendLine(CultureInfo.InvariantCulture, $"    @{snakeName}.setter");
-                    sb.AppendLine(CultureInfo.InvariantCulture, $"    def {snakeName}(self, value: {valueType}) -> None:");
-                    sb.AppendLine(CultureInfo.InvariantCulture, $"        \"\"\"{setter.Description}\"\"\"");
-                }
-                else
-                {
-                    sb.AppendLine(CultureInfo.InvariantCulture, $"    @{snakeName}.setter");
-                    sb.AppendLine(CultureInfo.InvariantCulture, $"    def {snakeName}(self, value: {valueType}) -> None:");
-                    sb.AppendLine(CultureInfo.InvariantCulture, $"        \"\"\"Set {propertyName}\"\"\"");
-                }
+                sb.AppendLine(CultureInfo.InvariantCulture, $"    @{snakeName}.setter");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"    def {snakeName}(self, value: {valueType}) -> None:");
+                AppendCapabilityDocstring(sb, "        ", setter, $"Set {propertyName}");
                 if (!isInterface)
                 {
                     sb.AppendLine(CultureInfo.InvariantCulture, $"        self._client.invoke_capability(");
@@ -2865,22 +2851,27 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
 
     // Mirrors the experimental notice in the TypeScript (@experimental) and Go (# Experimental)
     // SDKs, so every language flags APIs marked [Experimental] in .NET.
-    private static void AppendCapabilityDocstring(StringBuilder sb, string indent, AtsCapabilityInfo capability)
+    private static void AppendCapabilityDocstring(
+        StringBuilder sb,
+        string indent,
+        AtsCapabilityInfo capability,
+        string? fallbackDescription = null)
     {
+        var description = string.IsNullOrEmpty(capability.Description) ? fallbackDescription : capability.Description;
         var isExperimental = AtsTypeSystemCompatibility.IsExperimental(capability);
         if (!isExperimental)
         {
-            if (!string.IsNullOrEmpty(capability.Description))
+            if (!string.IsNullOrEmpty(description))
             {
-                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}\"\"\"{capability.Description}\"\"\"");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}\"\"\"{description}\"\"\"");
             }
             return;
         }
 
         sb.Append(CultureInfo.InvariantCulture, $"{indent}\"\"\"");
-        if (!string.IsNullOrEmpty(capability.Description))
+        if (!string.IsNullOrEmpty(description))
         {
-            sb.AppendLine(capability.Description);
+            sb.AppendLine(description);
             sb.AppendLine();
             sb.Append(indent);
         }

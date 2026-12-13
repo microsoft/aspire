@@ -2388,6 +2388,10 @@ impl CSharpAppResource {
     }
 
     /// Configures the resource to use the specified container registry for container image operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_container_registry(&self, registry: &IResource) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -2975,6 +2979,10 @@ impl CSharpAppResource {
     }
 
     /// Adds a command to the resource that starts a local process created by a callback when invoked.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_process_command_factory(&self, command_name: &str, display_name: &str, create_process_spec: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, options: Option<ProcessCommandResultExportOptions>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -3059,6 +3067,10 @@ impl CSharpAppResource {
     }
 
     /// Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_https_certificate_configuration(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResourceWithEnvironment, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -3070,6 +3082,10 @@ impl CSharpAppResource {
     }
 
     /// Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn subscribe_https_endpoints_update(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -3209,6 +3225,10 @@ impl CSharpAppResource {
     }
 
     /// Adds an asynchronous callback to configure container image push options for the resource.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_image_push_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IComputeResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -3220,6 +3240,10 @@ impl CSharpAppResource {
     }
 
     /// Sets the remote image name (without registry endpoint or tag) for container push operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_remote_image_name(&self, remote_image_name: &str) -> Result<IComputeResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -3230,6 +3254,10 @@ impl CSharpAppResource {
     }
 
     /// Sets the remote image tag for container push operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_remote_image_tag(&self, remote_image_tag: &str) -> Result<IComputeResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -3240,6 +3268,10 @@ impl CSharpAppResource {
     }
 
     /// Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_trait(&self, name: &str, value: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -3251,6 +3283,10 @@ impl CSharpAppResource {
     }
 
     /// Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_tags(&self, tags: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -3261,6 +3297,10 @@ impl CSharpAppResource {
     }
 
     /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -3282,6 +3322,10 @@ impl CSharpAppResource {
     }
 
     /// Marks a resource for testing with an optional runtime result collector.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -3293,6 +3337,10 @@ impl CSharpAppResource {
     }
 
     /// Configures the runtime result collector deadline for an existing test resource.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -3435,6 +3483,10 @@ impl CSharpAppResource {
     }
 
     /// Configures container build options for a compute resource using an async callback.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_container_build_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -3894,6 +3946,10 @@ impl ContainerBuildOptionsCallbackContext {
     }
 
     /// Gets the resource being built.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn resource(&self) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -3903,6 +3959,10 @@ impl ContainerBuildOptionsCallbackContext {
     }
 
     /// Gets the service provider.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn services(&self) -> Result<IServiceProvider, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -3912,6 +3972,10 @@ impl ContainerBuildOptionsCallbackContext {
     }
 
     /// Gets the logger instance.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn logger(&self) -> Result<ILogger, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -3921,6 +3985,10 @@ impl ContainerBuildOptionsCallbackContext {
     }
 
     /// Gets the cancellation token.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn cancellation_token(&self) -> Result<CancellationToken, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -3930,6 +3998,10 @@ impl ContainerBuildOptionsCallbackContext {
     }
 
     /// Gets the distributed application execution context.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn execution_context(&self) -> Result<DistributedApplicationExecutionContext, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -3939,6 +4011,10 @@ impl ContainerBuildOptionsCallbackContext {
     }
 
     /// Gets or sets the destination for the container image.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn destination(&self) -> Result<Option<ContainerImageDestination>, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -3947,6 +4023,10 @@ impl ContainerBuildOptionsCallbackContext {
     }
 
     /// Sets the Destination property
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn set_destination(&self, value: Option<ContainerImageDestination>) -> Result<ContainerBuildOptionsCallbackContext, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -3957,6 +4037,10 @@ impl ContainerBuildOptionsCallbackContext {
     }
 
     /// Gets or sets the output path for the container archive.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn output_path(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -3965,6 +4049,10 @@ impl ContainerBuildOptionsCallbackContext {
     }
 
     /// Sets the OutputPath property
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn set_output_path(&self, value: Option<&str>) -> Result<ContainerBuildOptionsCallbackContext, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -3975,6 +4063,10 @@ impl ContainerBuildOptionsCallbackContext {
     }
 
     /// Gets or sets the container image format.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn image_format(&self) -> Result<Option<ContainerImageFormat>, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -3983,6 +4075,10 @@ impl ContainerBuildOptionsCallbackContext {
     }
 
     /// Sets the ImageFormat property
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn set_image_format(&self, value: Option<ContainerImageFormat>) -> Result<ContainerBuildOptionsCallbackContext, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -3993,6 +4089,10 @@ impl ContainerBuildOptionsCallbackContext {
     }
 
     /// Gets or sets the target platform for the container.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn target_platform(&self) -> Result<Option<ContainerTargetPlatform>, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -4001,6 +4101,10 @@ impl ContainerBuildOptionsCallbackContext {
     }
 
     /// Sets the TargetPlatform property
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn set_target_platform(&self, value: Option<ContainerTargetPlatform>) -> Result<ContainerBuildOptionsCallbackContext, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -4011,6 +4115,10 @@ impl ContainerBuildOptionsCallbackContext {
     }
 
     /// Gets or sets the local image name for the built container.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn local_image_name(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -4019,6 +4127,10 @@ impl ContainerBuildOptionsCallbackContext {
     }
 
     /// Sets the LocalImageName property
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn set_local_image_name(&self, value: Option<&str>) -> Result<ContainerBuildOptionsCallbackContext, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -4029,6 +4141,10 @@ impl ContainerBuildOptionsCallbackContext {
     }
 
     /// Gets or sets the local image tag for the built container.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn local_image_tag(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -4037,6 +4153,10 @@ impl ContainerBuildOptionsCallbackContext {
     }
 
     /// Sets the LocalImageTag property
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn set_local_image_tag(&self, value: Option<&str>) -> Result<ContainerBuildOptionsCallbackContext, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -4220,6 +4340,10 @@ impl ContainerImagePushOptions {
     }
 
     /// Gets or sets the remote image name (repository path without registry endpoint or tag).
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn remote_image_name(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -4228,6 +4352,10 @@ impl ContainerImagePushOptions {
     }
 
     /// Sets the RemoteImageName property
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn set_remote_image_name(&self, value: Option<&str>) -> Result<ContainerImagePushOptions, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -4238,6 +4366,10 @@ impl ContainerImagePushOptions {
     }
 
     /// Gets or sets the remote image tag.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn remote_image_tag(&self) -> Result<Option<String>, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -4246,6 +4378,10 @@ impl ContainerImagePushOptions {
     }
 
     /// Sets the RemoteImageTag property
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn set_remote_image_tag(&self, value: Option<&str>) -> Result<ContainerImagePushOptions, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -4282,6 +4418,10 @@ impl ContainerImagePushOptionsCallbackContext {
     }
 
     /// Gets the resource being configured for container image push operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn resource(&self) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -4291,6 +4431,10 @@ impl ContainerImagePushOptionsCallbackContext {
     }
 
     /// Gets the cancellation token to observe while configuring image push options.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn cancellation_token(&self) -> Result<CancellationToken, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -4300,6 +4444,10 @@ impl ContainerImagePushOptionsCallbackContext {
     }
 
     /// Gets the container image push options that can be modified by the callback.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn options(&self) -> Result<ContainerImagePushOptions, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -4479,6 +4627,10 @@ impl ContainerRegistryResource {
     }
 
     /// Configures the resource to use the specified container registry for container image operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_container_registry(&self, registry: &IResource) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -4691,6 +4843,10 @@ impl ContainerRegistryResource {
     }
 
     /// Adds a command to the resource that starts a local process created by a callback when invoked.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_process_command_factory(&self, command_name: &str, display_name: &str, create_process_spec: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, options: Option<ProcessCommandResultExportOptions>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -4707,6 +4863,10 @@ impl ContainerRegistryResource {
     }
 
     /// Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn subscribe_https_endpoints_update(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -4805,6 +4965,10 @@ impl ContainerRegistryResource {
     }
 
     /// Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_trait(&self, name: &str, value: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -4816,6 +4980,10 @@ impl ContainerRegistryResource {
     }
 
     /// Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_tags(&self, tags: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -4826,6 +4994,10 @@ impl ContainerRegistryResource {
     }
 
     /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -4847,6 +5019,10 @@ impl ContainerRegistryResource {
     }
 
     /// Marks a resource for testing with an optional runtime result collector.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -4858,6 +5034,10 @@ impl ContainerRegistryResource {
     }
 
     /// Configures the runtime result collector deadline for an existing test resource.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -4964,6 +5144,10 @@ impl ContainerRegistryResource {
     }
 
     /// Configures container build options for a compute resource using an async callback.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_container_build_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -5253,6 +5437,10 @@ impl ContainerResource {
     }
 
     /// Configures the resource to use the specified container registry for container image operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_container_registry(&self, registry: &IResource) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -6049,6 +6237,10 @@ impl ContainerResource {
     }
 
     /// Adds a command to the resource that starts a local process created by a callback when invoked.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_process_command_factory(&self, command_name: &str, display_name: &str, create_process_spec: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, options: Option<ProcessCommandResultExportOptions>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -6133,6 +6325,10 @@ impl ContainerResource {
     }
 
     /// Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_https_certificate_configuration(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResourceWithEnvironment, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -6144,6 +6340,10 @@ impl ContainerResource {
     }
 
     /// Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn subscribe_https_endpoints_update(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -6283,6 +6483,10 @@ impl ContainerResource {
     }
 
     /// Adds an asynchronous callback to configure container image push options for the resource.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_image_push_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IComputeResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -6294,6 +6498,10 @@ impl ContainerResource {
     }
 
     /// Sets the remote image name (without registry endpoint or tag) for container push operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_remote_image_name(&self, remote_image_name: &str) -> Result<IComputeResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -6304,6 +6512,10 @@ impl ContainerResource {
     }
 
     /// Sets the remote image tag for container push operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_remote_image_tag(&self, remote_image_tag: &str) -> Result<IComputeResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -6314,6 +6526,10 @@ impl ContainerResource {
     }
 
     /// Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_trait(&self, name: &str, value: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -6325,6 +6541,10 @@ impl ContainerResource {
     }
 
     /// Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_tags(&self, tags: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -6335,6 +6555,10 @@ impl ContainerResource {
     }
 
     /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -6356,6 +6580,10 @@ impl ContainerResource {
     }
 
     /// Marks a resource for testing with an optional runtime result collector.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -6367,6 +6595,10 @@ impl ContainerResource {
     }
 
     /// Configures the runtime result collector deadline for an existing test resource.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -6500,6 +6732,10 @@ impl ContainerResource {
     }
 
     /// Configures container build options for a compute resource using an async callback.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_container_build_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -6900,6 +7136,10 @@ impl DistributedApplicationExecutionContext {
     }
 
     /// Describes how the AppHost is being run. Only meaningful when `Operation` is `Run`; otherwise every aspect holds its default value.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn run_configuration(&self) -> Result<RunConfiguration, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -7410,6 +7650,10 @@ impl DotnetToolResource {
     }
 
     /// Configures the resource to use the specified container registry for container image operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_container_registry(&self, registry: &IResource) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -7435,6 +7679,10 @@ impl DotnetToolResource {
     }
 
     /// Sets the package identifier for the tool configuration associated with the resource builder.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_tool_package(&self, package_id: &str) -> Result<DotnetToolResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -7445,6 +7693,10 @@ impl DotnetToolResource {
     }
 
     /// Sets the package version for a tool to use.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_tool_version(&self, version: &str) -> Result<DotnetToolResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -7455,6 +7707,10 @@ impl DotnetToolResource {
     }
 
     /// Allows prerelease versions of the tool to be used
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_tool_prerelease(&self) -> Result<DotnetToolResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -7464,6 +7720,10 @@ impl DotnetToolResource {
     }
 
     /// Adds a NuGet package source for tool acquisition.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_tool_source(&self, source: &str) -> Result<DotnetToolResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -7474,6 +7734,10 @@ impl DotnetToolResource {
     }
 
     /// Configures the tool to use only the specified package sources, ignoring existing NuGet configuration.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_tool_ignore_existing_feeds(&self) -> Result<DotnetToolResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -7483,6 +7747,10 @@ impl DotnetToolResource {
     }
 
     /// Configures the resource to treat package source failures as warnings.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_tool_ignore_failed_sources(&self) -> Result<DotnetToolResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -8044,6 +8312,10 @@ impl DotnetToolResource {
     }
 
     /// Adds a command to the resource that starts a local process created by a callback when invoked.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_process_command_factory(&self, command_name: &str, display_name: &str, create_process_spec: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, options: Option<ProcessCommandResultExportOptions>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -8128,6 +8400,10 @@ impl DotnetToolResource {
     }
 
     /// Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_https_certificate_configuration(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResourceWithEnvironment, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -8139,6 +8415,10 @@ impl DotnetToolResource {
     }
 
     /// Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn subscribe_https_endpoints_update(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -8295,6 +8575,10 @@ impl DotnetToolResource {
     }
 
     /// Adds an asynchronous callback to configure container image push options for the resource.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_image_push_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IComputeResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -8306,6 +8590,10 @@ impl DotnetToolResource {
     }
 
     /// Sets the remote image name (without registry endpoint or tag) for container push operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_remote_image_name(&self, remote_image_name: &str) -> Result<IComputeResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -8316,6 +8604,10 @@ impl DotnetToolResource {
     }
 
     /// Sets the remote image tag for container push operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_remote_image_tag(&self, remote_image_tag: &str) -> Result<IComputeResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -8326,6 +8618,10 @@ impl DotnetToolResource {
     }
 
     /// Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_trait(&self, name: &str, value: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -8337,6 +8633,10 @@ impl DotnetToolResource {
     }
 
     /// Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_tags(&self, tags: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -8347,6 +8647,10 @@ impl DotnetToolResource {
     }
 
     /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -8368,6 +8672,10 @@ impl DotnetToolResource {
     }
 
     /// Marks a resource for testing with an optional runtime result collector.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -8379,6 +8687,10 @@ impl DotnetToolResource {
     }
 
     /// Configures the runtime result collector deadline for an existing test resource.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -8511,6 +8823,10 @@ impl DotnetToolResource {
     }
 
     /// Configures container build options for a compute resource using an async callback.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_container_build_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -9469,6 +9785,10 @@ impl ExecutableResource {
     }
 
     /// Configures the resource to use the specified container registry for container image operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_container_registry(&self, registry: &IResource) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -10046,6 +10366,10 @@ impl ExecutableResource {
     }
 
     /// Adds a command to the resource that starts a local process created by a callback when invoked.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_process_command_factory(&self, command_name: &str, display_name: &str, create_process_spec: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, options: Option<ProcessCommandResultExportOptions>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -10130,6 +10454,10 @@ impl ExecutableResource {
     }
 
     /// Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_https_certificate_configuration(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResourceWithEnvironment, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -10141,6 +10469,10 @@ impl ExecutableResource {
     }
 
     /// Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn subscribe_https_endpoints_update(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -10297,6 +10629,10 @@ impl ExecutableResource {
     }
 
     /// Adds an asynchronous callback to configure container image push options for the resource.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_image_push_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IComputeResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -10308,6 +10644,10 @@ impl ExecutableResource {
     }
 
     /// Sets the remote image name (without registry endpoint or tag) for container push operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_remote_image_name(&self, remote_image_name: &str) -> Result<IComputeResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -10318,6 +10658,10 @@ impl ExecutableResource {
     }
 
     /// Sets the remote image tag for container push operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_remote_image_tag(&self, remote_image_tag: &str) -> Result<IComputeResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -10328,6 +10672,10 @@ impl ExecutableResource {
     }
 
     /// Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_trait(&self, name: &str, value: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -10339,6 +10687,10 @@ impl ExecutableResource {
     }
 
     /// Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_tags(&self, tags: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -10349,6 +10701,10 @@ impl ExecutableResource {
     }
 
     /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -10370,6 +10726,10 @@ impl ExecutableResource {
     }
 
     /// Marks a resource for testing with an optional runtime result collector.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -10381,6 +10741,10 @@ impl ExecutableResource {
     }
 
     /// Configures the runtime result collector deadline for an existing test resource.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -10513,6 +10877,10 @@ impl ExecutableResource {
     }
 
     /// Configures container build options for a compute resource using an async callback.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_container_build_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -10893,6 +11261,10 @@ impl ExternalServiceResource {
     }
 
     /// Configures the resource to use the specified container registry for container image operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_container_registry(&self, registry: &IResource) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -11123,6 +11495,10 @@ impl ExternalServiceResource {
     }
 
     /// Adds a command to the resource that starts a local process created by a callback when invoked.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_process_command_factory(&self, command_name: &str, display_name: &str, create_process_spec: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, options: Option<ProcessCommandResultExportOptions>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -11139,6 +11515,10 @@ impl ExternalServiceResource {
     }
 
     /// Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn subscribe_https_endpoints_update(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -11237,6 +11617,10 @@ impl ExternalServiceResource {
     }
 
     /// Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_trait(&self, name: &str, value: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -11248,6 +11632,10 @@ impl ExternalServiceResource {
     }
 
     /// Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_tags(&self, tags: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -11258,6 +11646,10 @@ impl ExternalServiceResource {
     }
 
     /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -11279,6 +11671,10 @@ impl ExternalServiceResource {
     }
 
     /// Marks a resource for testing with an optional runtime result collector.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -11290,6 +11686,10 @@ impl ExternalServiceResource {
     }
 
     /// Configures the runtime result collector deadline for an existing test resource.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -11396,6 +11796,10 @@ impl ExternalServiceResource {
     }
 
     /// Configures container build options for a compute resource using an async callback.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_container_build_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -11746,6 +12150,10 @@ impl HttpsCertificateConfigurationCallbackAnnotationContext {
     }
 
     /// Gets the `DistributedApplicationExecutionContext` for this session.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn execution_context(&self) -> Result<DistributedApplicationExecutionContext, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -11755,6 +12163,10 @@ impl HttpsCertificateConfigurationCallbackAnnotationContext {
     }
 
     /// Gets the resource to which the annotation is applied.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn resource(&self) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -11764,6 +12176,10 @@ impl HttpsCertificateConfigurationCallbackAnnotationContext {
     }
 
     /// A value provider that will resolve to a path to the certificate file.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn certificate_path(&self) -> Result<ReferenceExpression, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -11772,6 +12188,10 @@ impl HttpsCertificateConfigurationCallbackAnnotationContext {
     }
 
     /// A value provider that will resolve to a path to the private key for the certificate.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn key_path(&self) -> Result<ReferenceExpression, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -11780,6 +12200,10 @@ impl HttpsCertificateConfigurationCallbackAnnotationContext {
     }
 
     /// A value provider that will resolve to a path to the certificate and key concatenated together in PEM format.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn certificate_with_key_path(&self) -> Result<ReferenceExpression, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -11788,6 +12212,10 @@ impl HttpsCertificateConfigurationCallbackAnnotationContext {
     }
 
     /// A value provider that will resolve to a path to a PFX file for the key pair.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn pfx_path(&self) -> Result<ReferenceExpression, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -11796,6 +12224,10 @@ impl HttpsCertificateConfigurationCallbackAnnotationContext {
     }
 
     /// Gets the `CancellationToken` that can be used to cancel the operation.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn cancellation_token(&self) -> Result<CancellationToken, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -11805,6 +12237,10 @@ impl HttpsCertificateConfigurationCallbackAnnotationContext {
     }
 
     /// Gets the editor used to manipulate the command-line arguments in polyglot callbacks.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn arguments(&self) -> Result<CommandLineArgsEditor, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -11814,6 +12250,10 @@ impl HttpsCertificateConfigurationCallbackAnnotationContext {
     }
 
     /// Gets the editor used to set environment variables in polyglot callbacks.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn environment(&self) -> Result<EnvironmentEditor, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -11849,6 +12289,10 @@ impl HttpsEndpointUpdateCallbackContext {
     }
 
     /// Gets the `IServiceProvider` instance from the application.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn services(&self) -> Result<IServiceProvider, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -11858,6 +12302,10 @@ impl HttpsEndpointUpdateCallbackContext {
     }
 
     /// Gets the `IResource` that is being configured for HTTPS.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn resource(&self) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -11867,6 +12315,10 @@ impl HttpsEndpointUpdateCallbackContext {
     }
 
     /// Gets the `DistributedApplicationModel` instance.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn model(&self) -> Result<DistributedApplicationModel, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -11876,6 +12328,10 @@ impl HttpsEndpointUpdateCallbackContext {
     }
 
     /// Gets the `CancellationToken` for the operation.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn cancellation_token(&self) -> Result<CancellationToken, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -12165,6 +12621,10 @@ impl IDistributedApplicationBuilder {
     }
 
     /// Adds a container registry resource
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn add_container_registry(&self, name: &str, endpoint: Value, repository: Option<Value>) -> Result<ContainerRegistryResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -12239,6 +12699,10 @@ impl IDistributedApplicationBuilder {
     }
 
     /// Adds a .NET tool resource to the application model.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn add_dotnet_tool(&self, name: &str, package_id: &str) -> Result<DotnetToolResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -12399,6 +12863,10 @@ impl IDistributedApplicationBuilder {
     }
 
     /// Adds an opt-in target that checks for stale generated pipeline output.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_output_diffing(&self, target_step: Option<&str>, diff_step_name: Option<&str>, description: Option<&str>) -> Result<IDistributedApplicationBuilder, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -12799,6 +13267,10 @@ impl IExecutionConfigurationBuilder {
     }
 
     /// Adds a certificate trust configuration gatherer to the builder.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_certificate_trust_config(&self, config_context_factory: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IExecutionConfigurationBuilder, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -14541,6 +15013,10 @@ impl ParameterResource {
     }
 
     /// Configures the resource to use the specified container registry for container image operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_container_registry(&self, registry: &IResource) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -14794,6 +15270,10 @@ impl ParameterResource {
     }
 
     /// Adds a command to the resource that starts a local process created by a callback when invoked.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_process_command_factory(&self, command_name: &str, display_name: &str, create_process_spec: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, options: Option<ProcessCommandResultExportOptions>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -14810,6 +15290,10 @@ impl ParameterResource {
     }
 
     /// Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn subscribe_https_endpoints_update(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -14908,6 +15392,10 @@ impl ParameterResource {
     }
 
     /// Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_trait(&self, name: &str, value: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -14919,6 +15407,10 @@ impl ParameterResource {
     }
 
     /// Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_tags(&self, tags: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -14929,6 +15421,10 @@ impl ParameterResource {
     }
 
     /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -14950,6 +15446,10 @@ impl ParameterResource {
     }
 
     /// Marks a resource for testing with an optional runtime result collector.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -14961,6 +15461,10 @@ impl ParameterResource {
     }
 
     /// Configures the runtime result collector deadline for an existing test resource.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -15090,6 +15594,10 @@ impl ParameterResource {
     }
 
     /// Configures container build options for a compute resource using an async callback.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_container_build_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -15843,6 +16351,10 @@ impl ProgressContext {
     }
 
     /// Gets the `CancellationToken` that is triggered when the user clicks the cancel button or the operation is externally canceled.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn cancellation_token(&self) -> Result<CancellationToken, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -15878,6 +16390,10 @@ impl ProjectResource {
     }
 
     /// Configures the resource to use the specified container registry for container image operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_container_registry(&self, registry: &IResource) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -16465,6 +16981,10 @@ impl ProjectResource {
     }
 
     /// Adds a command to the resource that starts a local process created by a callback when invoked.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_process_command_factory(&self, command_name: &str, display_name: &str, create_process_spec: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, options: Option<ProcessCommandResultExportOptions>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -16549,6 +17069,10 @@ impl ProjectResource {
     }
 
     /// Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_https_certificate_configuration(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResourceWithEnvironment, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -16560,6 +17084,10 @@ impl ProjectResource {
     }
 
     /// Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn subscribe_https_endpoints_update(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -16699,6 +17227,10 @@ impl ProjectResource {
     }
 
     /// Adds an asynchronous callback to configure container image push options for the resource.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_image_push_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IComputeResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -16710,6 +17242,10 @@ impl ProjectResource {
     }
 
     /// Sets the remote image name (without registry endpoint or tag) for container push operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_remote_image_name(&self, remote_image_name: &str) -> Result<IComputeResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -16720,6 +17256,10 @@ impl ProjectResource {
     }
 
     /// Sets the remote image tag for container push operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_remote_image_tag(&self, remote_image_tag: &str) -> Result<IComputeResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -16730,6 +17270,10 @@ impl ProjectResource {
     }
 
     /// Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_trait(&self, name: &str, value: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -16741,6 +17285,10 @@ impl ProjectResource {
     }
 
     /// Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_tags(&self, tags: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -16751,6 +17299,10 @@ impl ProjectResource {
     }
 
     /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -16772,6 +17324,10 @@ impl ProjectResource {
     }
 
     /// Marks a resource for testing with an optional runtime result collector.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -16783,6 +17339,10 @@ impl ProjectResource {
     }
 
     /// Configures the runtime result collector deadline for an existing test resource.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -16925,6 +17485,10 @@ impl ProjectResource {
     }
 
     /// Configures container build options for a compute resource using an async callback.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_container_build_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -17812,6 +18376,10 @@ impl ResourceTestingContext {
     }
 
     /// Gets the context for the containing testing invocation.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn testing_context(&self) -> Result<TestingContext, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -17821,6 +18389,10 @@ impl ResourceTestingContext {
     }
 
     /// Gets the logical resource name associated with every result published through this context.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn resource_name(&self) -> Result<String, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -17829,6 +18401,10 @@ impl ResourceTestingContext {
     }
 
     /// Gets the absolute host path to this resource's private output directory.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn output_path(&self) -> Result<String, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -17837,6 +18413,10 @@ impl ResourceTestingContext {
     }
 
     /// Gets the token used to cancel collection.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn cancellation_token(&self) -> Result<CancellationToken, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -17846,6 +18426,10 @@ impl ResourceTestingContext {
     }
 
     /// Waits until every replica of this resource has reached an authoritative terminal outcome.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn wait_for_completion_async(&self, cancellation_token: Option<&CancellationToken>) -> Result<bool, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -17858,6 +18442,10 @@ impl ResourceTestingContext {
     }
 
     /// Publishes an observed test result for this resource.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn publish_result(&self, result: TestResult) -> Result<(), Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
@@ -18145,6 +18733,10 @@ impl TestDatabaseResource {
     }
 
     /// Configures the resource to use the specified container registry for container image operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_container_registry(&self, registry: &IResource) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -18941,6 +19533,10 @@ impl TestDatabaseResource {
     }
 
     /// Adds a command to the resource that starts a local process created by a callback when invoked.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_process_command_factory(&self, command_name: &str, display_name: &str, create_process_spec: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, options: Option<ProcessCommandResultExportOptions>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -19025,6 +19621,10 @@ impl TestDatabaseResource {
     }
 
     /// Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_https_certificate_configuration(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResourceWithEnvironment, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -19036,6 +19636,10 @@ impl TestDatabaseResource {
     }
 
     /// Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn subscribe_https_endpoints_update(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -19175,6 +19779,10 @@ impl TestDatabaseResource {
     }
 
     /// Adds an asynchronous callback to configure container image push options for the resource.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_image_push_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IComputeResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -19186,6 +19794,10 @@ impl TestDatabaseResource {
     }
 
     /// Sets the remote image name (without registry endpoint or tag) for container push operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_remote_image_name(&self, remote_image_name: &str) -> Result<IComputeResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -19196,6 +19808,10 @@ impl TestDatabaseResource {
     }
 
     /// Sets the remote image tag for container push operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_remote_image_tag(&self, remote_image_tag: &str) -> Result<IComputeResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -19206,6 +19822,10 @@ impl TestDatabaseResource {
     }
 
     /// Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_trait(&self, name: &str, value: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -19217,6 +19837,10 @@ impl TestDatabaseResource {
     }
 
     /// Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_tags(&self, tags: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -19227,6 +19851,10 @@ impl TestDatabaseResource {
     }
 
     /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -19248,6 +19876,10 @@ impl TestDatabaseResource {
     }
 
     /// Marks a resource for testing with an optional runtime result collector.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -19259,6 +19891,10 @@ impl TestDatabaseResource {
     }
 
     /// Configures the runtime result collector deadline for an existing test resource.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -19392,6 +20028,10 @@ impl TestDatabaseResource {
     }
 
     /// Configures container build options for a compute resource using an async callback.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_container_build_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -19838,6 +20478,10 @@ impl TestRedisResource {
     }
 
     /// Configures the resource to use the specified container registry for container image operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_container_registry(&self, registry: &IResource) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -20654,6 +21298,10 @@ impl TestRedisResource {
     }
 
     /// Adds a command to the resource that starts a local process created by a callback when invoked.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_process_command_factory(&self, command_name: &str, display_name: &str, create_process_spec: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, options: Option<ProcessCommandResultExportOptions>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -20738,6 +21386,10 @@ impl TestRedisResource {
     }
 
     /// Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_https_certificate_configuration(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResourceWithEnvironment, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -20749,6 +21401,10 @@ impl TestRedisResource {
     }
 
     /// Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn subscribe_https_endpoints_update(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -20888,6 +21544,10 @@ impl TestRedisResource {
     }
 
     /// Adds an asynchronous callback to configure container image push options for the resource.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_image_push_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IComputeResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -20899,6 +21559,10 @@ impl TestRedisResource {
     }
 
     /// Sets the remote image name (without registry endpoint or tag) for container push operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_remote_image_name(&self, remote_image_name: &str) -> Result<IComputeResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -20909,6 +21573,10 @@ impl TestRedisResource {
     }
 
     /// Sets the remote image tag for container push operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_remote_image_tag(&self, remote_image_tag: &str) -> Result<IComputeResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -20919,6 +21587,10 @@ impl TestRedisResource {
     }
 
     /// Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_trait(&self, name: &str, value: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -20930,6 +21602,10 @@ impl TestRedisResource {
     }
 
     /// Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_tags(&self, tags: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -20940,6 +21616,10 @@ impl TestRedisResource {
     }
 
     /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -20961,6 +21641,10 @@ impl TestRedisResource {
     }
 
     /// Marks a resource for testing with an optional runtime result collector.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -20972,6 +21656,10 @@ impl TestRedisResource {
     }
 
     /// Configures the runtime result collector deadline for an existing test resource.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -21116,6 +21804,10 @@ impl TestRedisResource {
     }
 
     /// Configures container build options for a compute resource using an async callback.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_container_build_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -21791,6 +22483,10 @@ impl TestVaultResource {
     }
 
     /// Configures the resource to use the specified container registry for container image operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_container_registry(&self, registry: &IResource) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -22587,6 +23283,10 @@ impl TestVaultResource {
     }
 
     /// Adds a command to the resource that starts a local process created by a callback when invoked.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_process_command_factory(&self, command_name: &str, display_name: &str, create_process_spec: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static, options: Option<ProcessCommandResultExportOptions>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -22671,6 +23371,10 @@ impl TestVaultResource {
     }
 
     /// Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_https_certificate_configuration(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResourceWithEnvironment, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -22682,6 +23386,10 @@ impl TestVaultResource {
     }
 
     /// Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn subscribe_https_endpoints_update(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -22821,6 +23529,10 @@ impl TestVaultResource {
     }
 
     /// Adds an asynchronous callback to configure container image push options for the resource.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_image_push_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IComputeResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -22832,6 +23544,10 @@ impl TestVaultResource {
     }
 
     /// Sets the remote image name (without registry endpoint or tag) for container push operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_remote_image_name(&self, remote_image_name: &str) -> Result<IComputeResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -22842,6 +23558,10 @@ impl TestVaultResource {
     }
 
     /// Sets the remote image tag for container push operations.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_remote_image_tag(&self, remote_image_tag: &str) -> Result<IComputeResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -22852,6 +23572,10 @@ impl TestVaultResource {
     }
 
     /// Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_trait(&self, name: &str, value: &str) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -22863,6 +23587,10 @@ impl TestVaultResource {
     }
 
     /// Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_tags(&self, tags: Vec<String>) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -22873,6 +23601,10 @@ impl TestVaultResource {
     }
 
     /// Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_display_order(&self, order: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -22894,6 +23626,10 @@ impl TestVaultResource {
     }
 
     /// Marks a resource for testing with an optional runtime result collector.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_testing(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -22905,6 +23641,10 @@ impl TestVaultResource {
     }
 
     /// Configures the runtime result collector deadline for an existing test resource.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_testing_timeout(&self, timeout: f64) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -23038,6 +23778,10 @@ impl TestVaultResource {
     }
 
     /// Configures container build options for a compute resource using an async callback.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn with_container_build_options(&self, callback: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("builder".to_string(), self.handle.to_json());
@@ -23358,6 +24102,10 @@ impl TestingContext {
     }
 
     /// Gets the absolute host path to the unique output directory for this invocation.
+    ///
+    /// # Experimental
+    ///
+    /// Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
     pub fn output_path(&self) -> Result<String, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
         args.insert("context".to_string(), self.handle.to_json());
