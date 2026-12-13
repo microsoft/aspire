@@ -1177,20 +1177,38 @@ function hasExplicitCliSlice(runSessionEnvironment: EnvVar[]): boolean {
     return slice != null && slice.trim() !== '';
 }
 
-// Matches the key in every .NET command-line configuration form, for example
-// --Aspire:CliSlice=x, /aspire__clislice x, or Aspire:CliSlice=x. The key is folded the way
-// .NET configuration folds it: case-insensitive, with '__' as an alias for ':'.
+// Mirrors the CLI's AppHostServerEnvironment.ReadConfigurationArguments, which follows the .NET
+// command-line configuration provider. A key is "--key=value", "/key=value", "key=value", or
+// "--key value" / "/key value", where the next token is the value rather than another key. So in
+// ['--message', '--Aspire:CliSlice=basket'] the second token is the value of 'message'.
 // https://learn.microsoft.com/dotnet/core/extensions/configuration-providers#command-line-configuration-provider
-const cliSliceArgumentPattern = /(?:^|[\s"'])(?:--|\/)?aspire(?::|__)clislice(?=$|[=\s"'])/i;
-
+// Keys fold case and treat '__' as ':'; indexed children such as Aspire:CliSlice:0 count too.
 export function argumentsSetCliSlice(args: DebugConfigurationArguments | undefined): boolean {
     if (args === undefined) {
         return false;
     }
 
-    return Array.isArray(args)
-        ? args.some(arg => cliSliceArgumentPattern.test(arg))
-        : cliSliceArgumentPattern.test(args);
+    const tokens = Array.isArray(args) ? args : parseSdkSerializedArguments(args);
+    for (let i = 0; i < tokens.length; i++) {
+        const argument = tokens[i];
+        const hasPrefix = argument.startsWith('--') || argument.startsWith('/');
+        let key = argument.startsWith('--') ? argument.slice(2) : hasPrefix ? argument.slice(1) : argument;
+        const separator = key.indexOf('=');
+        if (separator >= 0) {
+            key = key.slice(0, separator);
+        } else if (hasPrefix && i + 1 < tokens.length) {
+            i++;
+        } else {
+            continue;
+        }
+
+        const normalized = key.replace(/__/g, ':').toLowerCase();
+        if (normalized === 'aspire:clislice' || normalized.startsWith('aspire:clislice:')) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 function applyExplicitSliceEnvironment(environment: NodeJS.ProcessEnv, runSessionEnvironment: EnvVar[]): void {
