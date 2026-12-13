@@ -92,6 +92,11 @@
         <target state="translated">Nach verfügbaren Hostingintegrationen für Aspire suchen</target>
         <note />
       </trans-unit>
+      <trans-unit id="IntegrationSearchIncomplete">
+        <source>The integration search was incomplete and returned no packages. Resolve the search warnings and try again.</source>
+        <target state="new">The integration search was incomplete and returned no packages. Resolve the search warnings and try again.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="IntegrationSearchQueryArgumentDescription">
         <source>The integration search query.</source>
         <target state="translated">Die Suchabfrage für Integrationen.</target>
@@ -103,8 +108,8 @@
         <note />
       </trans-unit>
       <trans-unit id="NoIntegrationPackagesFound">
-        <source>No integration packages were found. Please check your internet connection or NuGet source configuration.</source>
-        <target state="translated">Es wurden keine Integrationspakete gefunden. Überprüfen Sie Ihre Internetverbindung oder NuGet-Quellkonfiguration.</target>
+        <source>No integration packages were found. Check your integration sources and package patterns.</source>
+        <target state="needs-review-translation">Es wurden keine Integrationspakete gefunden. Überprüfen Sie Ihre Internetverbindung oder NuGet-Quellkonfiguration.</target>
         <note />
       </trans-unit>
       <trans-unit id="NoIntegrationPackagesMatchedSearchTerm">

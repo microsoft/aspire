@@ -178,7 +178,10 @@
     <comment>{0} is the package name, {1} is the requested version.</comment>
   </data>
   <data name="NoIntegrationPackagesFound" xml:space="preserve">
-    <value>No integration packages were found. Please check your internet connection or NuGet source configuration.</value>
+    <value>No integration packages were found. Check your integration sources and package patterns.</value>
+  </data>
+  <data name="IntegrationSearchIncomplete" xml:space="preserve">
+    <value>The integration search was incomplete and returned no packages. Resolve the search warnings and try again.</value>
   </data>
   <data name="NoPackagesFound" xml:space="preserve">
     <value>No packages found.</value>

@@ -92,6 +92,11 @@
         <target state="translated">搜尋可用的 Aspire 主機整合</target>
         <note />
       </trans-unit>
+      <trans-unit id="IntegrationSearchIncomplete">
+        <source>The integration search was incomplete and returned no packages. Resolve the search warnings and try again.</source>
+        <target state="new">The integration search was incomplete and returned no packages. Resolve the search warnings and try again.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="IntegrationSearchQueryArgumentDescription">
         <source>The integration search query.</source>
         <target state="translated">整合搜尋查詢。</target>
@@ -103,8 +108,8 @@
         <note />
       </trans-unit>
       <trans-unit id="NoIntegrationPackagesFound">
-        <source>No integration packages were found. Please check your internet connection or NuGet source configuration.</source>
-        <target state="translated">找不到整合套件。請檢查您的網際網路連線或 NuGet 來源設定。</target>
+        <source>No integration packages were found. Check your integration sources and package patterns.</source>
+        <target state="needs-review-translation">找不到整合套件。請檢查您的網際網路連線或 NuGet 來源設定。</target>
         <note />
       </trans-unit>
       <trans-unit id="NoIntegrationPackagesMatchedSearchTerm">
