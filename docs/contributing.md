@@ -231,7 +231,7 @@ The `*.Designer.cs` files are checked in with the matching `*.resx` files. If yo
 
 #### Report hardcoded C# text
 
-`ASPIRELOC001` reports English written directly in C# and passed to an API whose text people see, like a resource command name, a CLI error or an interaction prompt. That text can't be localized until it moves to a resource. For Razor markup, see [Report hardcoded Dashboard text](#report-hardcoded-dashboard-text).
+`ASPIRELOC001` reports English written directly in C# and passed to an API whose text people see, like a resource command name, a CLI error or an interaction prompt. That text can't be localized until it moves to a resource. For Dashboard Razor markup, use the Dashboard text report (`eng/scripts/report-dashboard-hardcoded-text.cs`), which prints the same line format.
 
 The analyzer is in `src/Aspire.Localization.Analyzers`. It's report-only: an `Info` diagnostic that never fails a build, and ordinary builds don't load it. Build in report mode with an empty directory, then run the report from the repository root:
 
