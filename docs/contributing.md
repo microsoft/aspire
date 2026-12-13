@@ -289,7 +289,7 @@ To see how much of each product is translated, run the coverage report from the 
 dotnet run eng/scripts/report-translation-coverage.cs -- --markdown coverage.md --json coverage.json
 ```
 
-It counts current, provisional, outdated, and missing translations by product and language across the CLI, dashboard, Hosting, integration packages, VS Code, and project templates. It also lists English entries with no reference in source and translations left behind after their English entry was removed. These are source counts: they don't prove the wording is right or that a product loads the translations at runtime.
+It counts current, provisional, outdated, and missing translations by product and language across the CLI, dashboard, Hosting, integration packages, VS Code, and project templates. It also lists English entries with no reference in source and translations left behind after their English entry was removed. These are source counts: they don't prove the wording is right or that a product loads the translations at runtime. Hardcoded text isn't counted; the dashboard Razor report (`eng/scripts/report-dashboard-hardcoded-text.cs`, [#23200](https://github.com/microsoft/aspire/pull/23200)) and the C# report (`eng/scripts/report-hardcoded-text.cs`, [#23204](https://github.com/microsoft/aspire/pull/23204)) cover it separately.
 
 ### Integrations
 
