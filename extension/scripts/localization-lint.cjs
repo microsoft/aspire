@@ -1,5 +1,5 @@
 const { readFileSync } = require('node:fs');
-const { join, relative, sep } = require('node:path');
+const { join, posix, relative, sep } = require('node:path');
 const ts = require('typescript');
 
 const notificationApis = new Set(['showErrorMessage', 'showWarningMessage', 'showInformationMessage']);
@@ -164,7 +164,45 @@ function createPromptRule(extensionRoot) {
                 }
             }
 
-            function checkField(expression, field, target) {
+            function assignedOption(expression, field) {
+                if (expression?.type !== 'Identifier') {
+                    return;
+                }
+                const def = definition(expression);
+                const declaration = def?.parent;
+                const block = declaration?.parent;
+                if (def?.type !== 'Variable' || declaration.kind !== 'const' || !['BlockStatement', 'Program'].includes(block?.type)) {
+                    return;
+                }
+                let statement = expression;
+                while (statement.parent && statement.parent !== block) {
+                    if (['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration'].includes(statement.type)) {
+                        return;
+                    }
+                    statement = statement.parent;
+                }
+                if (statement.parent !== block) {
+                    return;
+                }
+
+                // Only track direct, unconditional writes between the declaration and use.
+                for (let index = block.body.indexOf(statement) - 1; index > block.body.indexOf(declaration); index--) {
+                    const candidate = block.body[index];
+                    const assignment = candidate.type === 'ExpressionStatement' ? candidate.expression : undefined;
+                    if (assignment?.type === 'AssignmentExpression' && assignment.operator === '=' &&
+                        assignment.left.type === 'MemberExpression' && assignment.left.object.type === 'Identifier' &&
+                        assignment.left.object.name === expression.name && propertyName(assignment.left) === field) {
+                        return assignment.right;
+                    }
+                }
+            }
+
+            function checkField(expression, field, target, checkValue = checkText) {
+                const assigned = assignedOption(expression, field);
+                if (assigned) {
+                    checkValue(assigned, target);
+                    return true;
+                }
                 return visitLocalValue(expression, node => {
                     if (node.type !== 'ObjectExpression') {
                         return false;
@@ -172,16 +210,49 @@ function createPromptRule(extensionRoot) {
                     // Later properties win, but an unknown spread may leave the earlier value intact.
                     for (const property of node.properties.toReversed()) {
                         if (property.type === 'SpreadElement') {
-                            if (checkField(property.argument, field, target)) {
+                            if (checkField(property.argument, field, target, checkValue)) {
                                 return true;
                             }
                         } else if (propertyName(property) === field) {
-                            checkText(property.value, target);
+                            checkValue(property.value, target);
                             return true;
                         }
                     }
                     return false;
                 });
+            }
+
+            function checkCallback(expression, checkValue) {
+                visitLocalValue(expression, node => {
+                    if (!['ArrowFunctionExpression', 'FunctionExpression'].includes(node.type)) {
+                        return;
+                    }
+                    if (node.body.type !== 'BlockStatement') {
+                        checkValue(node.body);
+                        return;
+                    }
+                    function visitStatement(statement) {
+                        if (statement.type === 'ReturnStatement') {
+                            checkValue(statement.argument);
+                        } else if (!['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration',
+                            'ClassDeclaration', 'ClassExpression'].includes(statement.type)) {
+                            for (const key of source.visitorKeys[statement.type] ?? []) {
+                                const child = statement[key];
+                                if (Array.isArray(child)) {
+                                    child.filter(Boolean).forEach(visitStatement);
+                                } else if (child) {
+                                    visitStatement(child);
+                                }
+                            }
+                        }
+                    }
+                    visitStatement(node.body);
+                });
+            }
+
+            function checkValidation(expression, target) {
+                checkText(expression, target);
+                checkField(expression, 'message', `${target}.message`);
             }
 
             function checkItems(expression, visit) {
@@ -194,6 +265,9 @@ function createPromptRule(extensionRoot) {
                                 visit(item);
                             }
                         }
+                    } else if (node.type === 'CallExpression' && node.callee.type === 'MemberExpression' &&
+                        propertyName(node.callee) === 'map') {
+                        checkCallback(node.arguments[0], visit);
                     }
                 });
             }
@@ -226,6 +300,10 @@ function createPromptRule(extensionRoot) {
                         checkQuickPickItems(node.arguments[0], `${api} item`);
                     } else if (Object.hasOwn(optionFields, api)) {
                         checkFields(node.arguments[0], optionFields[api], `${api} options`);
+                        if (api === 'showInputBox') {
+                            checkField(node.arguments[0], 'validateInput', `${api} options.validateInput`, (callback, target) =>
+                                checkCallback(callback, value => checkValidation(value, target)));
+                        }
                     } else if (api === 'setStatusBarMessage' || api === 'createOutputChannel') {
                         checkText(node.arguments[0], `${api} label`);
                     }
@@ -242,9 +320,7 @@ function createPromptRule(extensionRoot) {
                         } else if (api === 'createQuickPick' && field === 'items') {
                             checkQuickPickItems(node.right, `${api} item`);
                         } else if (api === 'createInputBox' && field === 'validationMessage') {
-                            const target = `${api}.${field}`;
-                            checkText(node.right, target);
-                            checkField(node.right, 'message', `${target}.message`);
+                            checkValidation(node.right, `${api}.${field}`);
                         }
                     });
                 },
@@ -279,11 +355,41 @@ function findManifestIssues(manifest, catalog, sources, knownUnused = []) {
     visitManifest(manifest, '');
 
     const runtimeExports = new Set();
+    const runtimeReferences = new Set();
     for (const [file, text] of Object.entries(sources)) {
         const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
+        const namespaces = new Set();
+        for (const statement of source.statements) {
+            if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) ||
+                !statement.moduleSpecifier.text.startsWith('.') ||
+                posix.resolve('/', posix.dirname(file), statement.moduleSpecifier.text.replace(/\.js$/, '')) !== '/src/loc/strings') {
+                continue;
+            }
+            const clause = statement.importClause;
+            const bindings = clause?.namedBindings;
+            if (!clause?.isTypeOnly && bindings) {
+                if (ts.isNamespaceImport(bindings)) {
+                    namespaces.add(bindings.name.text);
+                } else {
+                    for (const specifier of bindings.elements) {
+                        if (!specifier.isTypeOnly) {
+                            runtimeReferences.add((specifier.propertyName ?? specifier.name).text);
+                        }
+                    }
+                }
+            }
+        }
+
         function visitSource(node) {
-            if (ts.isStringLiteralLike(node) && Object.hasOwn(catalog, node.text)) {
-                used.add(node.text);
+            if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression) && namespaces.has(node.expression.text)) {
+                runtimeReferences.add(node.name.text);
+            } else if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression)) {
+                const key = node.argumentExpression.text;
+                if (ts.isIdentifier(node.expression) && namespaces.has(node.expression.text)) {
+                    runtimeReferences.add(key);
+                } else if (Object.hasOwn(catalog, key)) {
+                    used.add(key);
+                }
             }
             ts.forEachChild(node, visitSource);
         }
@@ -301,11 +407,13 @@ function findManifestIssues(manifest, catalog, sources, knownUnused = []) {
             }
         }
     }
-    for (const name of runtimeExports) {
-        used.add(runtimeKeyPrefix + name);
+    for (const name of runtimeReferences) {
+        if (runtimeExports.has(name)) {
+            used.add(runtimeKeyPrefix + name);
+        }
     }
     for (const [key, name] of Object.entries(runtimeKeyAliases)) {
-        if (runtimeExports.has(name)) {
+        if (runtimeExports.has(name) && runtimeReferences.has(name)) {
             used.add(runtimeKeyPrefix + key);
         }
     }

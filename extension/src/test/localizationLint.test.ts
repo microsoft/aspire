@@ -130,6 +130,43 @@ suite('VS Code localization lint', () => {
         assert.deepEqual(messages.map(({ line }) => line), [3, 4]);
     });
 
+    test('checks showInputBox validation callbacks and ignores unrelated returns', async () => {
+        const messages = await lintPrompts([
+            "import { window } from 'vscode';",
+            "const validate = value => value ? undefined : 'Enter a name';",
+            'window.showInputBox({ validateInput: validate });',
+            'window.showInputBox({ async validateInput(value) {',
+            "    const getValue = () => 'Not a validation message';",
+            "    if (value === getValue()) { return { message: 'Name is reserved', severity: 2 }; }",
+            '    return localizedValidation;',
+            '} });',
+        ].join('\n'));
+
+        assert.deepEqual(messages.map(({ line }) => line), [2, 6]);
+    });
+
+    test('checks labels returned from quick-pick array maps', async () => {
+        const messages = await lintPrompts([
+            "import { window } from 'vscode';",
+            "window.showQuickPick(environments.map(env => ({ label: env.name, detail: 'An environment' })));",
+            "window.showQuickPick(environments.map(env => `${env.name}`));",
+        ].join('\n'));
+
+        assert.deepEqual(messages.map(({ line }) => line), [2]);
+    });
+
+    test('checks the value passed after a direct option assignment', async () => {
+        const messages = await lintPrompts([
+            "import { window } from 'vscode';",
+            "const options = { title: 'Never shown', placeHolder: localizedPlaceholder };",
+            'options.title = localizedTitle;',
+            "options.placeHolder = 'New placeholder';",
+            'window.showInputBox(options);',
+        ].join('\n'));
+
+        assert.deepEqual(messages.map(({ line }) => line), [4]);
+    });
+
     test('grandfathers an existing occurrence without hiding a new one', async () => {
         const messages = await lintPrompts([
             "import { window } from 'vscode';",
@@ -147,6 +184,18 @@ suite('VS Code localization lint', () => {
         assert.deepEqual(messages.map(({ line }) => line), [3, 4]);
     });
 
+    test('runs the manifest catalog rule in the default ESLint configuration', async () => {
+        const eslint = new ESLint({ cwd: extensionRoot });
+        const [result] = await eslint.lintText("export const yesLabel = 'Yes';", {
+            filePath: join(extensionRoot, 'src/loc/strings.ts'),
+        });
+
+        assert.equal(result.fatalErrorCount, 0, JSON.stringify(result.messages));
+        assert.ok(result.messages.some(({ ruleId, severity, message }) =>
+            ruleId === 'localization/manifest-catalog' && severity === 2 &&
+            message === 'Unused package.nls.json key "aspire-vscode.strings.no".'));
+    });
+
     test('reports missing manifest label references and unused catalog keys', () => {
         const { findManifestIssues }: {
             findManifestIssues(manifest: object, catalog: Record<string, string>, sources: Record<string, string>, knownUnused: string[]): string[];
@@ -162,6 +211,9 @@ suite('VS Code localization lint', () => {
             'enum.first': 'Local',
             'aspire-vscode.strings.error': 'Error: {0}',
             'aspire-vscode.strings.stopLabel': 'Stop',
+            'aspire-vscode.strings.startLabel': 'Start',
+            'aspire-vscode.strings.unusedLabel': 'Not imported',
+            dotnet: 'No catalog lookup uses this key',
             'used.by.code': 'Open',
             'unused.same.text': 'Stop',
             'unused.in.comment': 'Unused',
@@ -171,8 +223,14 @@ suite('VS Code localization lint', () => {
             'src/loc/strings.ts': [
                 "export const errorMessage = (error: string) => vscode.l10n.t('Error: {0}', error);",
                 "export const stopLabel = vscode.l10n.t('Stop');",
+                "export const startLabel = vscode.l10n.t('Start');",
+                "export const unusedLabel = vscode.l10n.t('Not imported');",
             ].join('\n'),
             'src/prompts.ts': [
+                "import { errorMessage, stopLabel as stop } from './loc/strings';",
+                "import * as messages from './loc/strings';",
+                "const runtime = 'dotnet';",
+                'showMessage(errorMessage(error), stop, messages.startLabel);',
                 "const label = labels['used.by.code'];",
                 "// Don't count 'unused.in.comment'.",
             ].join('\n'),
@@ -181,6 +239,8 @@ suite('VS Code localization lint', () => {
         assert.deepEqual(findManifestIssues(manifest, catalog, sources, ['obsolete.but.baselined', 'missing']), [
             'package.json contributes.commands[0].category references missing package.nls.json key "missing".',
             'package.json contributes.commands[1].title references missing package.nls.json key "constructor".',
+            'Unused package.nls.json key "aspire-vscode.strings.unusedLabel".',
+            'Unused package.nls.json key "dotnet".',
             'Unused package.nls.json key "unused.in.comment".',
             'Unused package.nls.json key "unused.same.text".',
         ]);
