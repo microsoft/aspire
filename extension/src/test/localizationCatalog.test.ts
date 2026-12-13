@@ -174,12 +174,20 @@ suite('VS Code localization catalogs', () => {
             'views.appHosts.globalWelcome': 'Aucun AppHost.\n[Actualiser](commande:aspire-vscode.globalRefreshAppHosts)\n[Actualiser](commande:aspire-vscode.globalRefreshAppHosts)',
             'views.appHosts.genericErrorWelcome': 'Erreur.\n[](commande:aspire-vscode.globalRefreshAppHosts)',
             'views.appHosts.welcome': 'Aucun AppHost.\n[Configurer](voir la documentation:aspire-vscode.createWithAspire)',
+            'walkthrough.getStarted.dashboard.description': 'Suivez le tableau de bord.\n\n[Ouvrir](commande:aspire-vscode.openDashboard)\n\n[Mettre à jour](command:aspire-vscode.updateSelf)',
+            'walkthrough.getStarted.installCli.description': '[CLI をインストール［F5］](コマンド：aspire-vscode.installCli)',
         }, key => dropped.push(key));
 
         assert.deepStrictEqual(restored, {
             'walkthrough.getStarted.runApp.description': 'Appuyez sur [F5] (ou cliquez sur [Déboguer](command:aspire-vscode.debugAppHostCommand)) et [Exécuter](command:aspire-vscode.runAppHostCommand).',
+            'walkthrough.getStarted.installCli.description': '[CLI をインストール［F5］](command:aspire-vscode.installCli)',
         });
-        assert.deepStrictEqual(dropped, ['views.appHosts.globalWelcome', 'views.appHosts.genericErrorWelcome', 'views.appHosts.welcome']);
+        assert.deepStrictEqual(dropped, [
+            'views.appHosts.globalWelcome',
+            'views.appHosts.genericErrorWelcome',
+            'views.appHosts.welcome',
+            'walkthrough.getStarted.dashboard.description',
+        ]);
     });
 
     test('every package.nls Markdown link has a translator note', () => {

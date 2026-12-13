@@ -13,7 +13,13 @@ const englishLink = /\[([^\]\n]*)\]\(((?:command:|https?:\/\/)[^)\s]+)\)/g;
 // recognized. Targets can't contain brackets or parentheses, so a link nested inside bracketed prose
 // such as "[F5] (or click [Debug](command:...))" is still found on its own. Candidates that don't
 // resolve to an English target (for example "[F5] (debug)") are ordinary prose and stay untouched.
-const translatedLink = /[[［]([^\[\]［］\n]*)[\]］]\s*[(（]([^()（）[\]\n]*)[)）]/g;
+const translatedLink = /[[［]([^\[\]\n]*?)[\]］]\s*[(（]([^()（）[\]\n]*)[)）]/g;
+
+// A translated link to one of our commands or to a web page, which must correspond to an English link.
+function looksLikeLink(candidate) {
+    const normalized = candidate.replace(/[\s：]/g, match => match === '：' ? ':' : '');
+    return /^https?:\/\//.test(normalized) || /^[\p{L}\p{M}-]+:aspire-vscode\./u.test(normalized);
+}
 
 function matchesTarget(candidate, target) {
     const normalized = candidate.replace(/[\s：]/g, match => match === '：' ? ':' : '');
@@ -43,6 +49,8 @@ function restoreLinkTargets(source, translation) {
     let extraLink = false;
     const restored = translation.replace(translatedLink, (link, text, candidate) => {
         if (!targets.some(target => matchesTarget(candidate, target))) {
+            // A stale translation can still carry a link that the English source no longer has.
+            extraLink ||= looksLikeLink(candidate);
             return link;
         }
 
