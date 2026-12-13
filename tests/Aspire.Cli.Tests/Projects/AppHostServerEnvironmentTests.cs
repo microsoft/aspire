@@ -252,6 +252,17 @@ public class AppHostServerEnvironmentTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData(new[] { "--Aspire:CliSlice=basket" }, true)]
+    [InlineData(new[] { "/ASPIRE:CLISLICE", "" }, true)]
+    [InlineData(new[] { "Aspire:CliSlice:0=basket" }, true)]
+    [InlineData(new[] { "--Aspire:Slice=basket" }, false)]
+    [InlineData(new[] { "--other", "--Aspire:CliSlice=basket" }, false)]
+    public void SetsCliSlice_DetectsAnyCliSliceArgument(string[] arguments, bool expected)
+    {
+        Assert.Equal(expected, AppHostServerEnvironment.SetsCliSlice(arguments));
+    }
+
+    [Theory]
     [InlineData(false, "--slice")]
     [InlineData(true, null)]
     public void GetOverlaidSliceOption_MatchesNamesWithThePlatformCasing(bool windows, string? expected)

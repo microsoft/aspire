@@ -1585,8 +1585,13 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         }
 
         var launchEnvironment = GetLaunchEnvironment();
-        var (launchProfile, launchProfileEnvironment, selectorOption, profileUnverified) =
+        var (launchProfile, launchProfileEnvironment, selectorOption, profileUnverified, argumentsSetCliSlice) =
             GetSliceLaunchSettings(context, effectiveAppHostFile, launchEnvironment);
+        if (argumentsSetCliSlice)
+        {
+            return RejectCliSliceArgument(context);
+        }
+
         if (selectorOption is not null && profileUnverified)
         {
             return RejectSliceLaunch(context, selectorOption);
@@ -1624,8 +1629,12 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             // MSBuild can generate launch settings. Check the profile the launcher will see,
             // not just the profile used to decide who owns the build.
             launchEnvironment = GetLaunchEnvironment();
-            (launchProfile, launchProfileEnvironment, selectorOption, profileUnverified) =
+            (launchProfile, launchProfileEnvironment, selectorOption, profileUnverified, argumentsSetCliSlice) =
                 GetSliceLaunchSettings(context, effectiveAppHostFile, launchEnvironment);
+            if (argumentsSetCliSlice)
+            {
+                return RejectCliSliceArgument(context);
+            }
         }
 
         env = launchEnvironment;
@@ -1813,7 +1822,14 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         return CliExitCodes.FailedToDotnetRunAppHost;
     }
 
-    private (string? Name, IReadOnlyDictionary<string, string>? Environment, string? SelectorOption, bool Unverified) GetSliceLaunchSettings(
+    private int RejectCliSliceArgument(AppHostProjectContext context)
+    {
+        _interactionService.DisplayError(ErrorStrings.AppHostArgumentsSetCliSlice);
+        context.BuildCompletionSource?.TrySetResult(false);
+        return CliExitCodes.FailedToDotnetRunAppHost;
+    }
+
+    private (string? Name, IReadOnlyDictionary<string, string>? Environment, string? SelectorOption, bool Unverified, bool ArgumentsSetCliSlice) GetSliceLaunchSettings(
         AppHostProjectContext context, FileInfo appHostFile, Dictionary<string, string> env)
     {
         var name = context.LaunchProfile ?? GetEffectiveEnvironmentValue(env, "DOTNET_LAUNCH_PROFILE");
@@ -1833,13 +1849,15 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         // Both launch paths overlay variables one at a time on the inherited environment. A direct
         // launch applies the profile before the CLI environment, while dotnet run receives the CLI
         // environment as its process environment and then applies the profile on top.
+        var arguments = GetEffectiveAppHostArguments(context, profile);
         var selectorOption =
             AppHostServerEnvironment.GetOverlaidSliceOption(_environment, profileSelectors, env) ??
             AppHostServerEnvironment.GetOverlaidSliceOption(_environment, env, profileSelectors) ??
-            AppHostServerEnvironment.GetArgumentSliceOption(GetEffectiveAppHostArguments(context, profile));
+            AppHostServerEnvironment.GetArgumentSliceOption(arguments);
 
         return (name, profile?.EnvironmentVariables, selectorOption,
-            unverified || profile is not null && !IsProjectLaunchProfile(profile));
+            unverified || profile is not null && !IsProjectLaunchProfile(profile),
+            context.Slices.Count > 0 && AppHostServerEnvironment.SetsCliSlice(arguments));
     }
 
     // dotnet run and direct launch both forward the profile's commandLineArgs only when no

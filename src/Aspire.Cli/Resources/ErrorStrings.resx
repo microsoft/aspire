@@ -166,6 +166,10 @@
     <value>Could not verify that the AppHost launch target supports {0}. Use a Project launch profile with the default .NET run command, update Aspire.Hosting to a version that supports slices, and rebuild.</value>
     <comment>Error shown when the CLI can't confirm the AppHost honors a slice selection. {0} is a command-line option such as '--slice'. 'Project', '.NET' and 'Aspire.Hosting' are product terms; do not translate them.</comment>
   </data>
+  <data name="AppHostArgumentsSetCliSlice" xml:space="preserve">
+    <value>The AppHost arguments set Aspire:CliSlice, which would replace --slice. Remove Aspire:CliSlice from the launch profile's commandLineArgs or the arguments after '--', or use Aspire:Slice to set a default selection.</value>
+    <comment>Error shown when AppHost arguments would override the slices passed with --slice. 'Aspire:CliSlice', 'Aspire:Slice', '--slice', 'commandLineArgs' and '--' are literal configuration keys and options; do not translate them.</comment>
+  </data>
   <data name="ExtensionIncompatibleWithCli" xml:space="preserve">
     <value>Aspire Extension is incompatible with the CLI. The Extension must be updated to a version that supports the {0} capability.</value>
   </data>
