@@ -45607,6 +45607,11 @@ type SliceHandle interface {
 
 	// WithDescription sets the description.
 	//
+	// Parameters:
+	//   - description: A short description shown with the slice in the Dashboard.
+	//
+	// Returns: This handle, for chaining.
+	//
 	// # Experimental
 	//
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
@@ -45614,6 +45619,11 @@ type SliceHandle interface {
 	WithDescription(description string) SliceHandle
 
 	// WithDisplayName sets the display name.
+	//
+	// Parameters:
+	//   - displayName: The name shown in the Dashboard instead of Name.
+	//
+	// Returns: This handle, for chaining.
 	//
 	// # Experimental
 	//

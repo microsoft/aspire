@@ -9153,11 +9153,15 @@ export interface SliceHandle {
     name(): Promise<string>;
     /**
      * Sets the display name.
+     * @param displayName The name shown in the Dashboard instead of `Name`.
+     * @returns This handle, for chaining.
      * @experimental
      */
     withDisplayName(displayName: string): SliceHandlePromise;
     /**
      * Sets the description.
+     * @param description A short description shown with the slice in the Dashboard.
+     * @returns This handle, for chaining.
      * @experimental
      */
     withDescription(description: string): SliceHandlePromise;
@@ -9171,11 +9175,15 @@ export interface SliceHandlePromise extends PromiseLike<SliceHandle> {
     name(): Promise<string>;
     /**
      * Sets the display name.
+     * @param displayName The name shown in the Dashboard instead of `Name`.
+     * @returns This handle, for chaining.
      * @experimental
      */
     withDisplayName(displayName: string): SliceHandlePromise;
     /**
      * Sets the description.
+     * @param description A short description shown with the slice in the Dashboard.
+     * @returns This handle, for chaining.
      * @experimental
      */
     withDescription(description: string): SliceHandlePromise;
@@ -9211,6 +9219,8 @@ class SliceHandleImpl implements SliceHandle {
 
     /**
      * Sets the display name.
+     * @param displayName The name shown in the Dashboard instead of `Name`.
+     * @returns This handle, for chaining.
      * @experimental
      */
     withDisplayName(displayName: string): SliceHandlePromise {
@@ -9229,6 +9239,8 @@ class SliceHandleImpl implements SliceHandle {
 
     /**
      * Sets the description.
+     * @param description A short description shown with the slice in the Dashboard.
+     * @returns This handle, for chaining.
      * @experimental
      */
     withDescription(description: string): SliceHandlePromise {
