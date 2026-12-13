@@ -25,6 +25,32 @@ public static class SliceExtensions
     /// <exception cref="ArgumentNullException">The builder, name, or members are null.</exception>
     /// <exception cref="ArgumentException">The name is invalid or a member belongs to another application.</exception>
     /// <exception cref="DistributedApplicationException">A slice with this name is already declared.</exception>
+    /// <remarks>
+    /// <para>
+    /// Slice names are unique ignoring case, and can't contain whitespace, <c>,</c>, or <c>;</c> because
+    /// selections are lists such as <c>aspire run --slice "catalog basket"</c>. Add more members later with
+    /// <c>WithSlices</c>. Children inherit their parent's slices.
+    /// </para>
+    /// <para>
+    /// Selecting a slice starts its members automatically. Other resources stay in the model and wait for an
+    /// explicit start, except resources marked with <c>ExcludeFromSlices</c>, which always keep their ordinary
+    /// startup behavior.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// Declare a slice and run only it with <c>aspire run --slice catalog</c>:
+    /// <code lang="csharp">
+    /// var catalog = builder.AddSlice("catalog")
+    ///     .WithDisplayName("Catalog")
+    ///     .WithDescription("Catalog API and its database");
+    ///
+    /// var db = builder.AddPostgres("postgres").WithSlices(catalog).AddDatabase("catalogdb");
+    /// builder.AddProject&lt;Projects.Catalog&gt;("catalog-api")
+    ///     .WithSlices(catalog)
+    ///     .WithReference(db)
+    ///     .WaitFor(db);
+    /// </code>
+    /// </example>
     [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public static SliceHandle AddSlice(
         this IDistributedApplicationBuilder builder,

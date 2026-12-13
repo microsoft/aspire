@@ -7,6 +7,11 @@
         <target state="translated">Déjà connecté au backchannel AppHost.</target>
         <note />
       </trans-unit>
+      <trans-unit id="AppHostArgumentContainsLineBreak">
+        <source>AppHost arguments can't contain line breaks.</source>
+        <target state="new">AppHost arguments can't contain line breaks.</target>
+        <note>Error shown when an argument passed to a non-.NET AppHost, such as an output path, contains a line break.</note>
+      </trans-unit>
       <trans-unit id="AppHostArgumentsSetCliSlice">
         <source>The AppHost arguments set Aspire:CliSlice, which overrides --slice. Remove it from the arguments or launch profile, or use Aspire:Slice for a default selection.</source>
         <target state="new">The AppHost arguments set Aspire:CliSlice, which overrides --slice. Remove it from the arguments or launch profile, or use Aspire:Slice for a default selection.</target>

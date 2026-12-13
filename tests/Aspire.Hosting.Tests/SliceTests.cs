@@ -407,6 +407,53 @@ public class SliceTests(ITestOutputHelper outputHelper)
             e.Snapshot.Properties.FirstOrDefault(p => p.Name == KnownProperties.Resource.SliceBlockedByPath)?.Value as string[] ?? [];
     }
 
+    [Fact]
+    public async Task SliceBlockersFollowTheReplicaThatIsStillWaiting()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        builder.Configuration["Aspire:Slice"] = "selected";
+        const WaitBehavior wait = WaitBehavior.WaitOnResourceUnavailable;
+        var database = builder.AddExecutable("database", "unused", ".").WithExplicitStart();
+        var service = builder.AddExecutable("service", "unused", ".").WithExplicitStart().WaitForStart(database, wait)
+            .WithAnnotation(new DcpInstancesAnnotation([
+                new DcpInstance("service-aaaa", "aaaa", 0),
+                new DcpInstance("service-bbbb", "bbbb", 1)
+            ]));
+        var root = builder.AddExecutable("root", "unused", ".").WaitForStart(service, wait);
+        builder.AddSlice("selected", root, service);
+
+        await using var app = builder.Build();
+        using var timeout = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        await app.ExecuteBeforeStartHooksAsync(timeout.Token);
+        var notifications = app.ResourceNotifications;
+        var serviceWait = notifications.WaitForDependenciesAsync(service.Resource, timeout.Token);
+        var rootWait = notifications.WaitForDependenciesAsync(root.Resource, timeout.Token);
+        try
+        {
+            // The service was started manually. One replica is running, so only the other replica
+            // still waits for the database, which is the real blocker.
+            await notifications.PublishUpdateAsync(service.Resource, "service-aaaa", s => s with
+            {
+                State = KnownResourceStates.Running,
+                PendingDependencyWaits = null,
+                Properties = s.Properties.RemoveResourceProperty(KnownProperties.Resource.WaitingFor)
+            });
+
+            var state = await notifications.WaitForResourceAsync(root.Resource.Name, e =>
+                e.Snapshot.State?.Text == KnownResourceStates.Waiting &&
+                (e.Snapshot.Properties.FirstOrDefault(p => p.Name == KnownProperties.Resource.SliceBlockedBy)?.Value as string[] ?? [])
+                    .SequenceEqual(["database"]), timeout.Token);
+            Assert.Equal(["root --wait--> service --wait--> database"],
+                state.Snapshot.Properties.Single(p => p.Name == KnownProperties.Resource.SliceBlockedByPath).Value as string[] ?? []);
+        }
+        finally
+        {
+            await notifications.PublishUpdateAsync(database.Resource, s => s with { State = KnownResourceStates.Running });
+            await notifications.PublishUpdateAsync(service.Resource, s => s with { State = KnownResourceStates.Running });
+            await Task.WhenAll(serviceWait, rootWait);
+        }
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
