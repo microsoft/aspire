@@ -170,6 +170,10 @@
   <data name="HeaderState" xml:space="preserve">
     <value>State</value>
   </data>
+  <data name="StateBuildFailed" xml:space="preserve">
+    <value>{0} (build failed, see {1})</value>
+    <comment>{0} is the resource state; {1} is the name of the resource that ran the failed .NET build and has the compiler output.</comment>
+  </data>
   <data name="StateWithExitCode" xml:space="preserve">
     <value>{0} (exit code: {1})</value>
     <comment>{0} is the resource state; {1} is the process exit code.</comment>

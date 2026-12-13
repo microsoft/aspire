@@ -143,7 +143,8 @@ internal static class SliceDisplayHelpers
         KnownProperties.Resource.SliceExplicitStart or
         KnownProperties.Resource.SliceExclusion or
         KnownProperties.Resource.SliceBuild or
-        KnownProperties.Resource.SliceBuildSharedWith;
+        KnownProperties.Resource.SliceBuildSharedWith or
+        KnownProperties.Resource.SliceBuildFailedIn;
 
     internal static string MembershipPropertyKey => KnownProperties.Resource.TraitPrefix + KnownResourceTraits.Slice;
 

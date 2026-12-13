@@ -125,6 +125,15 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Build failed. See {0} for compiler output..
+        /// </summary>
+        public static string StateColumnResourceBuildFailed {
+            get {
+                return ResourceManager.GetString("StateColumnResourceBuildFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to {0} failed to start..
         /// </summary>
         public static string StateColumnResourceFailedToStart {

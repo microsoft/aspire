@@ -1808,7 +1808,24 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             () => orchestrator.StartResourceAsync(workerInstances[0].Name, timeout.Token));
         Assert.Contains("coordinated .NET build failed with exit code 1", failure.Message);
         Assert.Contains("error CS", failure.Message, StringComparison.Ordinal);
-        await app.ResourceNotifications.WaitForResourceAsync("worker", KnownResourceStates.FailedToStart, timeout.Token);
+        var failedEvent = await app.ResourceNotifications.WaitForResourceAsync(
+            "worker",
+            resourceEvent => resourceEvent.Snapshot.State?.Text == KnownResourceStates.FailedToStart &&
+                resourceEvent.Snapshot.Properties.Any(property => property.Name == KnownProperties.Resource.SliceBuildFailedIn),
+            timeout.Token);
+        var buildFailedIn = Assert.IsType<string>(
+            failedEvent.Snapshot.Properties.Single(property => property.Name == KnownProperties.Resource.SliceBuildFailedIn).Value);
+        Assert.Contains($"See resource '{buildFailedIn}' for build output.", failure.Message, StringComparison.Ordinal);
+        var workerLogs = new List<LogLine>();
+        await foreach (var batch in app.Services.GetRequiredService<ResourceLoggerService>().WatchAsync(workerInstances[0].Name).WithCancellation(timeout.Token))
+        {
+            workerLogs.AddRange(batch);
+            if (workerLogs.Any(line => line.Content.Contains("error CS", StringComparison.Ordinal)))
+            {
+                break;
+            }
+        }
+        Assert.Contains(workerLogs, line => line.Content.Contains($"Build failed. See {buildFailedIn} for compiler output:", StringComparison.Ordinal));
         Assert.False(File.Exists(workerSentinel));
 
         // A retry can fail before creating a replacement DCP resource.
@@ -1822,6 +1839,8 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
 
         Assert.Equal("shared", File.ReadAllText(workerSentinel));
         Assert.Equal(2, File.ReadAllLines(GetBuildCountPath(workerProject)).Length);
+        Assert.True(app.ResourceNotifications.TryGetCurrentState("worker", out var repairedEvent));
+        Assert.Null(repairedEvent.Snapshot.Properties.SingleOrDefault(property => property.Name == KnownProperties.Resource.SliceBuildFailedIn));
 
         await app.StopAsync(timeout.Token);
     }

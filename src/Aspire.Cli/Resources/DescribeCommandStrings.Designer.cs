@@ -341,6 +341,15 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to {0} (build failed, see {1}).
+        /// </summary>
+        internal static string StateBuildFailed {
+            get {
+                return ResourceManager.GetString("StateBuildFailed", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to {0} (exit code: {1}).
         /// </summary>
         internal static string StateWithExitCode {

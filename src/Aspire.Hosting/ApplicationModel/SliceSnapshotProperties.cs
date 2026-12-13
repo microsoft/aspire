@@ -19,7 +19,7 @@ internal sealed class SliceSnapshotAnnotation(
     internal const string NotInSelectedSlices = "not-in-selected-slices";
     internal const string ExcludedFromSlices = "excluded-from-slices";
 
-    // Values of the resource.sliceBuild property. They match the JSON names used by `aspire describe --slices`.
+    // Values of the resource.sliceBuild property.
     internal const string BuildAtStartup = "at-startup";
     internal const string BuildAtStartupPersistent = "at-startup-persistent";
     internal const string BuildAtStartupShared = "at-startup-shared";

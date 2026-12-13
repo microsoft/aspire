@@ -121,6 +121,19 @@ public class ResourceStateViewModelTests
         Assert.Equal($"Localized:{nameof(Columns.StateColumnResourceNotInSelectedSlices)}", tooltip);
     }
 
+    [Fact]
+    public void FailedToStartResourceTooltipNamesFailedBuild()
+    {
+        var properties = ModelTestHelpers.CreateSliceProperties(slices: ["orders"]);
+        properties[KnownProperties.Resource.SliceBuildFailedIn] = new ResourcePropertyViewModel(
+            KnownProperties.Resource.SliceBuildFailedIn, Value.ForString("__dotnet-project-build"), isValueSensitive: false, knownProperty: null, sortOrder: 0, displayName: null, isHighlighted: false);
+        var resource = ModelTestHelpers.CreateResource(state: KnownResourceState.FailedToStart, properties: properties);
+
+        var tooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, new TestStringLocalizer<Columns>());
+
+        Assert.Equal($"Localized:{nameof(Columns.StateColumnResourceBuildFailed)}:__dotnet-project-build", tooltip);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData(ResourceSliceViewModel.ExcludedFromSlices)]

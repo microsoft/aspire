@@ -51,6 +51,21 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("FailedToStart", "[red]FailedToStart (build failed, see __dotnet-project-build)[/]")]
+    [InlineData("Running", "[green]Running[/]")]
+    public void GetSnapshotStateMarkup_NamesFailedBuild(string state, string expectedMarkup)
+    {
+        var snapshot = new ResourceSnapshot
+        {
+            Name = "worker",
+            State = state,
+            Properties = new() { [KnownProperties.Resource.SliceBuildFailedIn] = JsonValue.Create("__dotnet-project-build") }
+        };
+
+        Assert.Equal(expectedMarkup, DescribeCommand.GetSnapshotStateMarkup(snapshot));
+    }
+
+    [Theory]
     [InlineData("describe")]
     [InlineData("describe finished-negative")]
     public async Task DescribeCommand_DefaultTable_IncludesExitCodes(string commandLine)

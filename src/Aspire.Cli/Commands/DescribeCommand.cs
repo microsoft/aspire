@@ -718,7 +718,20 @@ internal sealed class DescribeCommand : BaseCommand
     private string ColorResourceName(string name, string displayMarkup) =>
         $"[{_resourceColorMap.GetColor(name)}]{displayMarkup}[/]";
 
-    internal static string GetSnapshotStateMarkup(ResourceSnapshot snapshot) => GetStateMarkup(snapshot.State, snapshot.ExitCode);
+    internal static string GetSnapshotStateMarkup(ResourceSnapshot snapshot)
+    {
+        // A deferred .NET build failed before the resource could start. Name the resource that has the compiler output.
+        if (snapshot.State?.ToUpperInvariant() is "FAILEDTOSTART" &&
+            snapshot.Properties.GetValueOrDefault(KnownProperties.Resource.SliceBuildFailedIn) is JsonValue buildFailedIn &&
+            buildFailedIn.TryGetValue<string>(out var buildResource) &&
+            !string.IsNullOrEmpty(buildResource))
+        {
+            var text = string.Format(CultureInfo.CurrentCulture, DescribeCommandStrings.StateBuildFailed, snapshot.State, buildResource).EscapeMarkup();
+            return $"[red]{text}[/]";
+        }
+
+        return GetStateMarkup(snapshot.State, snapshot.ExitCode);
+    }
 
     internal static string GetStateMarkup(string? state, int? exitCode)
     {

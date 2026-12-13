@@ -46,6 +46,7 @@ internal static class KnownProperties
         public const string SliceExclusion = "resource.sliceExclusion";
         public const string SliceBuild = "resource.sliceBuild";
         public const string SliceBuildSharedWith = "resource.sliceBuildSharedWith";
+        public const string SliceBuildFailedIn = "resource.sliceBuildFailedIn";
         public const string UnresolvedParameters = "resource.unresolvedParameters";
         public const string TraitPrefix = "resource.trait.";
         public const string DisplayOrder = "resource.displayOrder";

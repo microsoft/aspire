@@ -182,6 +182,11 @@
         <target state="new">Explicit start</target>
         <note>Table cell: the resource only starts when the user starts it manually.</note>
       </trans-unit>
+      <trans-unit id="StateBuildFailed">
+        <source>{0} (build failed, see {1})</source>
+        <target state="new">{0} (build failed, see {1})</target>
+        <note>{0} is the resource state; {1} is the name of the resource that ran the failed .NET build and has the compiler output.</note>
+      </trans-unit>
       <trans-unit id="StateWithExitCode">
         <source>{0} (exit code: {1})</source>
         <target state="translated">{0} (kod zakończenia: {1})</target>

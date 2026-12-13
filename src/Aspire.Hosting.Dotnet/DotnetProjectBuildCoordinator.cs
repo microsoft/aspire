@@ -5,10 +5,12 @@
 #pragma warning disable ASPIRESLICES001 // Deferred build resources retain their completion state during selection.
 #pragma warning disable ASPIREPERSISTENCE001 // Mirrors internal lifetime resolution for deferred build selection.
 
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Text.RegularExpressions;
+using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Utils;
@@ -27,9 +29,14 @@ internal static partial class DotnetProjectBuildCoordinator
 {
     private const int MaxReportedBuildOutputLines = 20;
     private const int MaxReportedBuildOutputLineLength = 1000;
+    private const int MaxAppResourceBuildErrorLines = 5;
     private static readonly TimeSpan s_buildLogProbeInterval = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan s_buildOutputReadTimeout = TimeSpan.FromSeconds(10);
     private static readonly ConditionalWeakTable<IResource, BuildFailureState> s_buildFailures = new();
+    // App resources whose snapshot currently names a failed build, so the next start can clear it.
+    private static readonly ConditionalWeakTable<IResource, object> s_appResourcesWithBuildFailure = new();
+    // Callers catch DistributedApplicationException, so the failure details travel beside the exception instead of in a subclass.
+    private static readonly ConditionalWeakTable<Exception, BuildFailure> s_buildFailureDetails = new();
 
     private static readonly ConditionalWeakTable<IDistributedApplicationBuilder, CoordinatorState> s_states = new();
 
@@ -267,7 +274,7 @@ internal static partial class DotnetProjectBuildCoordinator
         var subscription = builder.Eventing.Subscribe<BeforeResourceStartedEvent>(
             resource,
             (@event, cancellationToken) =>
-                state.WaitForBuildCompletionAsync(resource, @event.Services, cancellationToken));
+                WaitForBuildAndReportFailureAsync(state, resource, @event.Services, cancellationToken));
 
         return () =>
         {
@@ -316,13 +323,83 @@ internal static partial class DotnetProjectBuildCoordinator
         var subscription = builder.Eventing.Subscribe<BeforeResourceStartedEvent>(
             resource,
             (@event, cancellationToken) =>
-                state.WaitForBuildCompletionAsync(resource, @event.Services, cancellationToken));
+                WaitForBuildAndReportFailureAsync(state, resource, @event.Services, cancellationToken));
 
         return () =>
         {
             builder.Eventing.Unsubscribe(subscription);
             resource.Annotations.Remove(annotation);
         };
+    }
+
+    private static async Task WaitForBuildAndReportFailureAsync(
+        CoordinatorState state,
+        DotnetProjectResource resource,
+        IServiceProvider services,
+        CancellationToken cancellationToken)
+    {
+        await ClearBuildFailureAsync(services, resource).ConfigureAwait(false);
+        try
+        {
+            await state.WaitForBuildCompletionAsync(resource, services, cancellationToken).ConfigureAwait(false);
+        }
+        catch (DistributedApplicationException ex) when (s_buildFailureDetails.TryGetValue(ex, out var failure))
+        {
+            await ReportBuildFailureOnAppResourceAsync(services, resource, failure).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    // The build helper's console has the full compiler output, but people look at the resource that failed to start.
+    // Name the helper on the app resource and copy the first compiler errors into its console, for example:
+    //   Build failed. See __dotnet-project-build for compiler output:
+    //   /src/Worker/Program.cs(1,1): error CS0116: A namespace cannot directly contain members such as fields...
+    private static async Task ReportBuildFailureOnAppResourceAsync(
+        IServiceProvider services,
+        IResource resource,
+        BuildFailure failure)
+    {
+        var logger = services.GetRequiredService<ResourceLoggerService>().GetLogger(resource);
+        if (failure.CompilerErrors.Count == 0)
+        {
+            logger.LogError("Build failed. See {BuildResource} for compiler output.", failure.BuildResourceName);
+        }
+        else
+        {
+            logger.LogError("Build failed. See {BuildResource} for compiler output:", failure.BuildResourceName);
+            foreach (var error in failure.CompilerErrors.Take(MaxAppResourceBuildErrorLines))
+            {
+                logger.LogError("{CompilerError}", error);
+            }
+        }
+
+        s_appResourcesWithBuildFailure.AddOrUpdate(resource, new object());
+        await services.GetRequiredService<ResourceNotificationService>().PublishUpdateAsync(
+            resource,
+            snapshot => snapshot with
+            {
+                Properties = snapshot.Properties
+                    .Where(property => property.Name != KnownProperties.Resource.SliceBuildFailedIn)
+                    .Append(new ResourcePropertySnapshot(KnownProperties.Resource.SliceBuildFailedIn, failure.BuildResourceName))
+                    .ToImmutableArray()
+            }).ConfigureAwait(false);
+    }
+
+    private static async Task ClearBuildFailureAsync(IServiceProvider services, IResource resource)
+    {
+        if (!s_appResourcesWithBuildFailure.Remove(resource))
+        {
+            return;
+        }
+
+        await services.GetRequiredService<ResourceNotificationService>().PublishUpdateAsync(
+            resource,
+            snapshot => snapshot with
+            {
+                Properties = snapshot.Properties
+                    .Where(property => property.Name != KnownProperties.Resource.SliceBuildFailedIn)
+                    .ToImmutableArray()
+            }).ConfigureAwait(false);
     }
 
     private static async Task WaitForSuccessfulBuildAsync(
@@ -357,8 +434,10 @@ internal static partial class DotnetProjectBuildCoordinator
                 continue;
             }
 
-            var message = await messageTask.WaitAsync(cancellationToken).ConfigureAwait(false);
-            throw new DistributedApplicationException(message);
+            var failure = await messageTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+            var exception = new DistributedApplicationException(failure.Message);
+            s_buildFailureDetails.AddOrUpdate(exception, failure);
+            throw exception;
         }
     }
 
@@ -400,7 +479,7 @@ internal static partial class DotnetProjectBuildCoordinator
             });
     }
 
-    private static async Task<string> ReportBuildFailureAsync(
+    private static async Task<BuildFailure> ReportBuildFailureAsync(
         IServiceProvider services,
         IResource buildResource,
         CustomResourceSnapshot snapshot)
@@ -408,7 +487,7 @@ internal static partial class DotnetProjectBuildCoordinator
         var exitCode = snapshot.ExitCode?.ToString(CultureInfo.InvariantCulture) ?? "unavailable";
         var termination = snapshot.State?.Text == TerminatedBuildState ? " The build process was terminated." : "";
         var message = $"The coordinated .NET build failed with exit code {exitCode}.{termination} See resource '{buildResource.Name}' for build output.";
-        var buildOutput = await GetBuildFailureOutputAsync(services, buildResource).ConfigureAwait(false);
+        var (buildOutput, outputIsErrors) = await GetBuildFailureOutputAsync(services, buildResource).ConfigureAwait(false);
         if (buildOutput.Count > 0)
         {
             message += Environment.NewLine + string.Join(Environment.NewLine, buildOutput);
@@ -417,17 +496,18 @@ internal static partial class DotnetProjectBuildCoordinator
         services.GetService<ILoggerFactory>()?
             .CreateLogger(typeof(DotnetProjectBuildCoordinator))
             .LogError("{Message}", message);
-        return message;
+        return new BuildFailure(message, buildResource.Name, outputIsErrors ? buildOutput : []);
     }
 
-    private static async Task<IReadOnlyList<string>> GetBuildFailureOutputAsync(
+    // Returns the compiler error lines when the output has any, otherwise the last lines of output.
+    private static async Task<(IReadOnlyList<string> Lines, bool AreErrors)> GetBuildFailureOutputAsync(
         IServiceProvider services,
         IResource buildResource)
     {
         var resourceLoggerService = services.GetService<ResourceLoggerService>();
         if (resourceLoggerService is null)
         {
-            return [];
+            return ([], false);
         }
 
         var errors = new List<string>();
@@ -497,7 +577,7 @@ internal static partial class DotnetProjectBuildCoordinator
                 .LogDebug(ex, "Failed to read the output of .NET build resource '{ResourceName}'.", buildResource.Name);
         }
 
-        return errors.Count > 0 ? errors : [.. tail.Select(static line => line.Content)];
+        return errors.Count > 0 ? (errors, true) : ([.. tail.Select(static line => line.Content)], false);
     }
 
     // Matches MSBuild canonical error lines such as "File.cs(1,2): error CS1002: ..." or "MSBUILD : error MSB1009: ...".
@@ -2474,11 +2554,13 @@ internal static partial class DotnetProjectBuildCoordinator
             Timestamp.CompareTo(other.Timestamp) is var result and not 0 ? result : Sequence.CompareTo(other.Sequence);
     }
 
+    private sealed record BuildFailure(string Message, string BuildResourceName, IReadOnlyList<string> CompilerErrors);
+
     private sealed class BuildFailureState
     {
         private readonly object _lock = new();
         private long _attempt;
-        private Lazy<Task<string>>? _message;
+        private Lazy<Task<BuildFailure>>? _message;
 
         public long Attempt
         {
@@ -2508,7 +2590,7 @@ internal static partial class DotnetProjectBuildCoordinator
             }
         }
 
-        public Task<string>? GetFailureMessage(
+        public Task<BuildFailure>? GetFailureMessage(
             long attempt,
             IServiceProvider services,
             IResource resource,
