@@ -7,7 +7,7 @@ const extensionRoot = resolve(__dirname, '..', '..');
 const { syncLocaleXlf }: {
     syncLocaleXlf(reference: string, locale: string, localeName: string): Promise<string>;
 } = require(join(extensionRoot, 'scripts', 'sync-locale-xlf.cjs'));
-const { helpers: { restoreCatalogLinkTargets, filterBundleMessages, englishCatalog: fullEnglishCatalog, vscodeLanguageId } }: { helpers: {
+const { helpers: { restoreCatalogLinkTargets, filterBundleMessages, englishCatalog: fullEnglishCatalog, vscodeLanguageId, readLocaleCatalog } }: { helpers: {
     restoreCatalogLinkTargets(
         englishMessages: Record<string, unknown>,
         localizedMessages: Record<string, string>,
@@ -18,6 +18,7 @@ const { helpers: { restoreCatalogLinkTargets, filterBundleMessages, englishCatal
         onDropped?: (key: string) => void): Record<string, string>;
     englishCatalog(packageNls: Record<string, unknown>, bundle: Record<string, unknown>): string;
     vscodeLanguageId(language: string): string;
+    readLocaleCatalog(xml: string): Promise<{ name: string; language: string; messages: Record<string, string> }[]>;
 } } = require(join(extensionRoot, 'gulpfile.js'));
 const markdownLink = /\[[^\]\n]*\]\([^)\s]+\)/;
 const linkTranslatorNote = "Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).";
@@ -172,6 +173,16 @@ suite('VS Code localization catalogs', () => {
         const synced = await syncLocaleXlf(englishCatalog({ manifest: 'Open' }), withBundle, 'fr');
         assert.doesNotMatch(synced, /original="bundle"/);
         assert.match(synced, /<file original="package"[^>]*target-language="fr">/);
+    });
+
+    test('imports multi-line runtime translations from a CRLF catalog', async () => {
+        const bundle = { 'First line\nSecond line': 'First line\nSecond line' };
+        const synced = await syncLocaleXlf(fullEnglishCatalog({ manifest: 'Open' }, bundle), localeCatalog('').replace(/\n/g, '\r\n'), 'fr');
+        const translated = synced.replace(/(<source xml:lang="en">First line\r\nSecond line<\/source>)/, '$1<target state="translated">Première ligne\r\nDeuxième ligne</target>');
+        assert.notEqual(translated, synced);
+
+        const bundleMessages = (await readLocaleCatalog(translated)).find(file => file.name === 'bundle')!.messages;
+        assert.deepStrictEqual(filterBundleMessages(bundle, bundleMessages), { 'First line\nSecond line': 'Première ligne\nDeuxième ligne' });
     });
 
     test('names localized files after the VS Code display language', () => {

@@ -40,7 +40,7 @@ export const installCliDailyBuild = vscode.l10n.t('Daily build (dev)');
 export const installCliDailyBuildDescription = vscode.l10n.t('Latest build from main via the install script');
 export const terminalCommandArgumentControlCharacters = vscode.l10n.t('Aspire terminal command arguments cannot contain control characters.');
 export const terminalCommandUnsafeLiteral = vscode.l10n.t('Aspire terminal command syntax can only contain command names and flags.');
-export const cmdShimPercentArgument = vscode.l10n.t('Arguments containing %NAME% cannot be forwarded through a Windows .cmd or .bat shim, because cmd.exe expands them before the Aspire CLI receives the value. Configure aspire.aspireCliExecutablePath to point at aspire.exe instead of the .cmd shim and try again.');
+export const cmdShimPercentArgument = vscode.l10n.t({ message: 'Arguments containing %NAME% cannot be forwarded through a Windows .cmd or .bat shim, because cmd.exe expands them before the Aspire CLI receives the value. Configure {0} to point at aspire.exe instead of the .cmd shim and try again.', args: ['aspire.aspireCliExecutablePath'], comment: '{0} is the ID of a VS Code setting.' });
 export const azureFunctionsUnsupportedTaskShell = vscode.l10n.t('The configured VS Code task shell is not supported for Azure Functions launch arguments. Configure terminal.integrated.automationProfile to use PowerShell, Command Prompt, bash, zsh, fish, or WSL.');
 export const azureFunctionsCmdPercentArgument = vscode.l10n.t('Azure Functions launch arguments containing "%" are not supported by cmd.exe. Configure terminal.integrated.automationProfile.windows to use PowerShell and try again.');
 export const azureFunctionsCmdDelayedExpansion = vscode.l10n.t('Azure Functions launch arguments containing "!" are not supported by cmd.exe because delayed environment variable expansion may change them. Configure terminal.integrated.automationProfile.windows to use PowerShell and try again.');
@@ -89,8 +89,10 @@ export const noWorkspaceFolder = vscode.l10n.t('No workspace folder found.');
 export const selectWorkspaceFolderForAspireCommand = vscode.l10n.t('Select the workspace folder for the Aspire command');
 export const aspireConfigExists = vscode.l10n.t('Aspire launch configuration already exists in launch.json.');
 export const failedToConfigureLaunchJson = (error: any) => vscode.l10n.t('Failed to configure launch.json: {0}.', error);
-export const defaultConfigurationName = vscode.l10n.t('Aspire: Launch default AppHost');
-export const defaultConfigurationNameForWorkspaceFolder = (workspaceFolderName: string, workspaceFolderUri: string) => vscode.l10n.t('Aspire: Launch default AppHost ({0}: {1})', workspaceFolderName, workspaceFolderUri);
+// Debug configuration names aren't translated. VS Code remembers the selected configuration by name and
+// restores it by exact match, so a translated name stops resolving when the display language changes.
+export const defaultConfigurationName = 'Aspire: Launch default AppHost';
+export const defaultConfigurationNameForWorkspaceFolder = (workspaceFolderName: string, workspaceFolderUri: string) => `Aspire: Launch default AppHost (${workspaceFolderName}: ${workspaceFolderUri})`;
 export const debugSessionAlreadyExists = (id: string) => vscode.l10n.t('A debug session is already active for id {0}.', id);
 export const selectDashboardLaunchBehavior = vscode.l10n.t('Select what should happen with the Aspire Dashboard when this launch configuration starts');
 export const dashboardLaunchNoneLabel = vscode.l10n.t('Do not open the dashboard');
@@ -138,7 +140,7 @@ export const resourceCommandLoadingDynamicInputs = vscode.l10n.t('Updating comma
 export const resourceCommandSecretWarning = vscode.l10n.t('This command has secret arguments. Values are masked while you enter them, but they are passed to the Aspire CLI as command-line arguments and may briefly be visible to other processes on this machine.');
 export const resourceCommandContinue = vscode.l10n.t('Continue');
 export const resourceCommandDontShowAgain = vscode.l10n.t("Don't show again");
-export const resourceCommandInvalidNumber = vscode.l10n.t('Enter a number using invariant culture, for example 1, -1.5, or 1e3.');
+export const resourceCommandInvalidNumber = vscode.l10n.t({ message: 'Enter a number using invariant culture, for example {0}, {1}, or {2}.', args: ['1', '-1.5', '1e3'], comment: '{0}, {1}, and {2} are example numbers that the input accepts, such as -1.5 with a period.' });
 export const resourceCommandMaxLength = (length: number) => vscode.l10n.t('Value must be {0} characters or fewer.', length);
 export const resourceCommandDisabledDescription = vscode.l10n.t('(disabled)');
 export const resourceCommandRunning = (command: string, resource: string) => vscode.l10n.t("Running '{0}' on '{1}'...", command, resource);
@@ -222,7 +224,7 @@ export const csharpExtensionMissingForBlazorDebugging = (extensionId: string, mi
 export const csharpExtensionOutdatedForBlazorDebugging = (extensionId: string, installedVersion: string, minimumVersion: string) => vscode.l10n.t('Debugging this Blazor client requires {0} version {2} or later. Installed version: {1}. Update the C# extension, then start debugging again.', extensionId, installedVersion, minimumVersion);
 export const missingBlazorClientProject = (projectPath: string) => vscode.l10n.t("The Blazor client project '{0}' does not exist. Restore or rebuild the AppHost, then start debugging again.", projectPath);
 export const goDisplayName = (program: string) => vscode.l10n.t('Go: {0}', program);
-export const goLabel = vscode.l10n.t('Go');
+export const goLabel = vscode.l10n.t({ message: 'Go', comment: 'Name of the Go programming language, not the verb.' });
 export const goDebuggerExtensionNotInstalled = (extensionId: string) => vscode.l10n.t('Go AppHosts require Go debugger support. Set up {0} in the Extensions view, then start the AppHost again.', extensionId);
 export const goAppHostCommandNotRecognized = () => vscode.l10n.t('The Go AppHost launch command was not recognized and cannot be debugged.');
 export const rustDisplayName = (program: string) => vscode.l10n.t('Rust: {0}', program);
@@ -273,9 +275,9 @@ export const resolvedRunCommandDisablesDebugger = (outputPath: string, projectPa
 export const failedToGetProjectRunProperties = (project: string, error: string) => vscode.l10n.t('Failed to resolve the run command for project {0}: {1}', project, error);
 export const invalidMsBuildRunCommandResponse = vscode.l10n.t('dotnet msbuild returned an invalid run-command response.');
 export const dotNetRunFileBasedExecutableProfileFallback = (profileName: string, projectPath: string) => vscode.l10n.t('The default launch profile \'{0}\' is an Executable profile, so dotnet run-api does not return the file-based app {1}; launching it with dotnet run without debugger attach. Breakpoints will not be hit for this resource.', profileName, projectPath);
-export const executableLaunchProfileMissingExecutablePath = (profileName: string) => vscode.l10n.t('Launch profile \'{0}\' uses commandName \'Executable\' but does not specify an executablePath. Add an executablePath to the launch profile.', profileName);
+export const executableLaunchProfileMissingExecutablePath = (profileName: string) => vscode.l10n.t({ message: "Launch profile '{0}' uses commandName '{1}' but does not specify an executablePath. Add an executablePath to the launch profile.", args: [profileName, 'Executable'], comment: '{0} is the launch profile name. {1} is a commandName value. commandName and executablePath are launchSettings.json property names.' });
 export const explicitLaunchProfileNotResolved = (profileName: string) => vscode.l10n.t('Launch profile \'{0}\' could not be uniquely resolved from the project launch settings.', profileName);
-export const launchProfileUnsupportedCommandName = (profileName: string) => vscode.l10n.t('Launch profile \'{0}\' uses a commandName that dotnet run does not support. Use \'Project\' or \'Executable\'.', profileName);
+export const launchProfileUnsupportedCommandName = (profileName: string) => vscode.l10n.t({ message: "Launch profile '{0}' uses a commandName that dotnet run does not support. Use '{1}' or '{2}'.", args: [profileName, 'Project', 'Executable'], comment: '{0} is the launch profile name. {1} and {2} are commandName values. commandName is a launchSettings.json property name.' });
 export const launchProfileHasInvalidProperties = (profileName: string) => vscode.l10n.t('Launch profile \'{0}\' contains property values that dotnet run does not support.', profileName);
 export const lookingForDevkitBuildTask = vscode.l10n.t('C# Dev Kit is installed, looking for C# Dev Kit build task...');
 export const javaDebuggerExtensionNotInstalled = (extensionId: string) => vscode.l10n.t('Java AppHosts require Java debugger support. Set up {0} in the Extensions view, then start the AppHost again.', extensionId);

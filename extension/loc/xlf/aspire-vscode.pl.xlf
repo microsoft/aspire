@@ -45,10 +45,6 @@
         <source xml:lang="en">AppHost path copied to clipboard.</source>
         <target state="translated">Ścieżka hosta aplikacji została skopiowana do schowka.</target>
       </trans-unit>
-      <trans-unit id="++CODE++deb087346c9a87caeb19d1c03788acc270130c2b6ca2aaf117b3b12f29c634f6">
-        <source xml:lang="en">Arguments containing %NAME% cannot be forwarded through a Windows .cmd or .bat shim, because cmd.exe expands them before the Aspire CLI receives the value. Configure aspire.aspireCliExecutablePath to point at aspire.exe instead of the .cmd shim and try again.</source>
-        <target state="translated">Argumenty zawierające parametr %NAME% nie mogą być przekazywane za pośrednictwem pliku .cmd lub .bat w systemie Windows, ponieważ polecenie cmd.exe rozwija je, zanim interfejs wiersza polecenia środowiska Aspire otrzyma tę wartość. Skonfiguruj ustawienie aspire.aspireCliExecutablePath tak, aby wskazywało plik aspire.exe zamiast pliku .cmd, a następnie spróbuj ponownie.</target>
-      </trans-unit>
       <trans-unit id="++CODE++f55822d926e245fa8c51be248be7c3e7f2ea454da01ad18d047f2de715d7e81f">
         <source xml:lang="en">Aspire CLI Version: {0}.</source>
         <target state="translated">Wersja interfejsu wiersza polecenia platformy Aspire: {0}.</target>
@@ -118,13 +114,6 @@
       <trans-unit id="++CODE++4d79806d6b4fffea20d3eb2b50bdc23ea2acfedff880442567a98160102958d2">
         <source xml:lang="en">Aspire terminal process failed to start.</source>
         <target state="translated">Nie można uruchomić procesu terminala środowiska Aspire.</target>
-      </trans-unit>
-      <trans-unit id="++CODE++4fcb9dd47b51b1ad08c06a0c8cba887a92382af54934c4220db9992b403bd21d">
-        <source xml:lang="en">Aspire: Launch default AppHost</source>
-      </trans-unit>
-      <trans-unit id="++CODE++ef6fdd81e93c71b27b51553278232e0b13b951c0cba77bcf9b245dbd7747b4e1">
-        <source xml:lang="en">Aspire: Launch default AppHost ({0}: {1})</source>
-        <target state="translated">Środowisko Aspire: uruchom domyślny host aplikacji ({0}: {1})</target>
       </trans-unit>
       <trans-unit id="++CODE++fb5c89c5749f740a19192379632d7b77e15c809e820f1b2ae3b5da9fd81d929c">
         <source xml:lang="en">Attach debugger to Aspire resource</source>
@@ -410,10 +399,6 @@
       <trans-unit id="++CODE++611fef2574dae0e39de49789159afb8c47dac571ae7ff6be84e6275f8eabea3d">
         <source xml:lang="en">Endpoints:</source>
       </trans-unit>
-      <trans-unit id="++CODE++01daf273ae83937068771bdd0013ce4107afffeb0d8c587ead5a3d33509b85ed">
-        <source xml:lang="en">Enter a number using invariant culture, for example 1, -1.5, or 1e3.</source>
-        <target state="translated">Wprowadź liczbę, używając kultury niezmiennej, na przykład 1, -1,5 lub 1e3.</target>
-      </trans-unit>
       <trans-unit id="++CODE++e33e2078d7889759dac955e3510a11705bc75adda2419600d87c1a25e613449c">
         <source xml:lang="en">Enter a pipeline step name.</source>
         <target state="translated">Wprowadź nazwę kroku potoku.</target>
@@ -535,10 +520,6 @@
         <source xml:lang="en">Forwards aspire.aspireCliExecutablePath as AspireCliPath so MSBuild bundle resolution and integrated terminals use the configured Aspire CLI.</source>
         <target state="translated">Przekazuje wartość polecenia aspire.aspireCliExecutablePath jako AspireCliPath, aby rozpoznawanie pakietów MSBuild i zintegrowane terminale korzystały ze skonfigurowanego interfejsu wiersza polecenia środowiska Aspire.</target>
       </trans-unit>
-      <trans-unit id="++CODE++6cc8519b91584e8bd435d63341e0838a99721948718b1c9c1e9c358c64ba992a">
-        <source xml:lang="en">Go</source>
-        <target state="translated">Uruchom</target>
-      </trans-unit>
       <trans-unit id="++CODE++21550583390e8417ea0c53f70ea6269dc28183e57bb890027379daec0d7735c6">
         <source xml:lang="en">Go AppHosts require Go debugger support. Set up {0} in the Extensions view, then start the AppHost again.</source>
         <target state="translated">Hosty aplikacji Go wymagają obsługi debugera Go. Skonfiguruj element {0} w widoku Rozszerzenia, a następnie ponownie uruchom host aplikacji.</target>
@@ -623,14 +604,6 @@
       <trans-unit id="++CODE++977bc0e8a7770dc847329304ba88ed64d266ad7f7bce072e43a23ccd07b2eeb6">
         <source xml:lang="en">Launch profile '{0}' could not be uniquely resolved from the project launch settings.</source>
         <target state="translated">Nie można jednoznacznie rozpoznać profilu uruchamiania '{0}' z poziomu ustawień uruchamiania projektu.</target>
-      </trans-unit>
-      <trans-unit id="++CODE++3bf5c7716364ce4c7ac901b6b06634ae449fe14beb15244e9f670b1ac64951ab">
-        <source xml:lang="en">Launch profile '{0}' uses a commandName that dotnet run does not support. Use 'Project' or 'Executable'.</source>
-        <target state="translated">Profil uruchamiania „{0}” używa wartości commandName, której polecenie dotnet run nie obsługuje. Użyj wartości „Projekt” lub „Plik wykonywalny”.</target>
-      </trans-unit>
-      <trans-unit id="++CODE++886ce6c302232f4a72bfdc80f4ff58cf38d465d8feec2dc9a3bc4593ee998c94">
-        <source xml:lang="en">Launch profile '{0}' uses commandName 'Executable' but does not specify an executablePath. Add an executablePath to the launch profile.</source>
-        <target state="translated">Profil uruchamiania „{0}” używa wartości commandName „Executable”, ale nie określa wartości executablePath. Dodaj wartość executablePath do profilu uruchamiania.</target>
       </trans-unit>
       <trans-unit id="++CODE++72dd20cb9d12786591b713c04e8a5ffde5d8a2cfb7008cb6d71032d63ab77910">
         <source xml:lang="en">Launch profiles are only supported for the run command.</source>
@@ -1395,6 +1368,26 @@
       <trans-unit id="++CODE++4176b1bbe30d9cba922a0b478fd113f0d395bbf6b8146667ca0b3a09ca81b293">
         <source xml:lang="en">⚠️ Set up {0} debugger</source>
         <target state="translated">⚠️ Skonfiguruj debuger dla {0}</target>
+      </trans-unit>
+      <trans-unit id="++CODE++b4ee7edfcba62da38930013c02af295b25c577c65a0af303aa60ed4f271bb7ca">
+        <source xml:lang="en">Arguments containing %NAME% cannot be forwarded through a Windows .cmd or .bat shim, because cmd.exe expands them before the Aspire CLI receives the value. Configure {0} to point at aspire.exe instead of the .cmd shim and try again.</source>
+        <note>{0} is the ID of a VS Code setting.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++5434b6aaf15e2376bbfd3a29848fd4c73fba695285faa970c9c1b68b6b4630e8">
+        <source xml:lang="en">Enter a number using invariant culture, for example {0}, {1}, or {2}.</source>
+        <note>{0}, {1}, and {2} are example numbers that the input accepts, such as -1.5 with a period.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++63e6c51323e1bdcd80aff12373dfc5f27baa9499f7055aa82eb0bfb34a0fd620">
+        <source xml:lang="en">Go</source>
+        <note>Name of the Go programming language, not the verb.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++d8a8bda77b852665e8994795f709a2e750a702bd6ce632451a3e325da5069d42">
+        <source xml:lang="en">Launch profile '{0}' uses a commandName that dotnet run does not support. Use '{1}' or '{2}'.</source>
+        <note>{0} is the launch profile name. {1} and {2} are commandName values. commandName is a launchSettings.json property name.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++7f7b98b081dbccf18cfa1c29f80bb870662a93e572e307e6b1ec6332396d3760">
+        <source xml:lang="en">Launch profile '{0}' uses commandName '{1}' but does not specify an executablePath. Add an executablePath to the launch profile.</source>
+        <note>{0} is the launch profile name. {1} is a commandName value. commandName and executablePath are launchSettings.json property names.</note>
       </trans-unit>
     </body>
   </file>

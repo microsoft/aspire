@@ -182,6 +182,12 @@ function filterBundleMessages(bundle, localizedMessages, onDropped) {
 	return result;
 }
 
+// Runtime keys contain the English source text. A catalog checked out with CRLF line endings would put
+// "\r\n" into multi-line keys, which then never match the "\n" keys in bundle.l10n.json.
+function readLocaleCatalog(xml) {
+	return getL10nFilesFromXlf(xml.replace(/\r\n/g, '\n'));
+}
+
 // Import translations from the locale XLF files and generate package.nls.<lang>.json and
 // l10n/bundle.l10n.<lang>.json.
 const importL10n = async (done) => {
@@ -192,7 +198,7 @@ const importL10n = async (done) => {
 		for (const language of languages) {
 			const xlfPath = path.join(xlfDir, `aspire-vscode.${language}.xlf`);
 			console.log(`Importing translations for ${language}...`);
-			const details = await getL10nFilesFromXlf(fs.readFileSync(xlfPath, 'utf8'));
+			const details = await readLocaleCatalog(fs.readFileSync(xlfPath, 'utf8'));
 			const languageId = vscodeLanguageId(details[0]?.language ?? language.toLowerCase());
 			const messagesByName = new Map(details.map(detail => [detail.name, detail.messages]));
 			const unexpected = [...messagesByName.keys()].filter(name => name !== 'package' && name !== 'bundle');
@@ -235,4 +241,4 @@ const generateAllLocalizationFiles = gulp.series(importL10n);
 module.exports.prepare = prepareLocFiles;
 module.exports.localizationBundle = generateAllLocalizationFiles;
 // An object rather than a function, so gulp doesn't register it as a task. Used by the unit tests.
-module.exports.helpers = { restoreCatalogLinkTargets, filterBundleMessages, englishCatalog, vscodeLanguageId };
+module.exports.helpers = { restoreCatalogLinkTargets, filterBundleMessages, englishCatalog, vscodeLanguageId, readLocaleCatalog };
