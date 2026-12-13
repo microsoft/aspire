@@ -38,7 +38,10 @@
   <ItemGroup>
     <Compile Remove="Integration\Playwright\Fixtures\Slices\**\*.cs" />
     <None Remove="Integration\Playwright\Fixtures\Slices\**\*" />
+    <!-- Building a fixture in place leaves outputs (including DeferredProject's build.marker,
+         which the tests use to detect builds) that must not be copied into a test workspace. -->
     <Content Include="Integration\Playwright\Fixtures\Slices\**\*"
+             Exclude="Integration\Playwright\Fixtures\Slices\**\bin\**;Integration\Playwright\Fixtures\Slices\**\obj\**;Integration\Playwright\Fixtures\Slices\**\build.marker"
              CopyToOutputDirectory="PreserveNewest"
              TargetPath="Fixtures\Slices\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>

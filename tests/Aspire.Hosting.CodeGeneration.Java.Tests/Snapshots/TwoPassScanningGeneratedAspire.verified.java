@@ -2289,7 +2289,11 @@ public class CSharpAppResource extends ProjectResource {
         super(handle, client);
     }
 
-    /** Configures the resource to use the specified container registry for container image operations. */
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withContainerRegistry(IResource registry) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3175,7 +3179,11 @@ public class CSharpAppResource extends ProjectResource {
         return withProcessCommandFactory(commandName, displayName, createProcessSpec, null);
     }
 
-    /** Adds a command to the resource that starts a local process created by a callback when invoked. */
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec, ProcessCommandResultExportOptions options) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3269,7 +3277,11 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication. */
+    /**
+     * Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withHttpsCertificateConfiguration(AspireAction1<HttpsCertificateConfigurationCallbackAnnotationContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3287,7 +3299,11 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup. */
+    /**
+     * Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource subscribeHttpsEndpointsUpdate(AspireAction1<HttpsEndpointUpdateCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3470,7 +3486,11 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Adds an asynchronous callback to configure container image push options for the resource. */
+    /**
+     * Adds an asynchronous callback to configure container image push options for the resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withImagePushOptions(AspireAction1<ContainerImagePushOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3488,7 +3508,11 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Sets the remote image name (without registry endpoint or tag) for container push operations. */
+    /**
+     * Sets the remote image name (without registry endpoint or tag) for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withRemoteImageName(String remoteImageName) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3497,7 +3521,11 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Sets the remote image tag for container push operations. */
+    /**
+     * Sets the remote image tag for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withRemoteImageTag(String remoteImageTag) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3506,7 +3534,11 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values. */
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withTrait(String name, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3516,7 +3548,11 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags. */
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withTags(String[] tags) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3525,7 +3561,11 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3534,7 +3574,11 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Adds a resource to one or more declared slices. */
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withSlices(SliceHandle[] slices) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3543,7 +3587,11 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Keeps a resource's normal startup behavior when a slice is selected. */
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource excludeFromSlices() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3577,7 +3625,11 @@ public class CSharpAppResource extends ProjectResource {
         return withTesting(null);
     }
 
-    /** Marks a resource for testing with an optional runtime result collector. */
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withTesting(AspireAction1<ResourceTestingContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3595,7 +3647,11 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
-    /** Configures the runtime result collector deadline for an existing test resource. */
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withTestingTimeout(double timeout) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -3799,7 +3855,11 @@ public class CSharpAppResource extends ProjectResource {
         return (IExecutionConfigurationBuilder) result;
     }
 
-    /** Configures container build options for a compute resource using an async callback. */
+    /**
+     * Configures container build options for a compute resource using an async callback.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CSharpAppResource withContainerBuildOptions(AspireAction1<ContainerBuildOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -4909,7 +4969,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         super(handle, client);
     }
 
-    /** Gets the resource being built. */
+    /**
+     * Gets the resource being built.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public IResource resource() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -4917,7 +4981,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return (IResource) result;
     }
 
-    /** Gets the service provider. */
+    /**
+     * Gets the service provider.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public IServiceProvider services() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -4925,7 +4993,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return (IServiceProvider) result;
     }
 
-    /** Gets the logger instance. */
+    /**
+     * Gets the logger instance.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ILogger logger() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -4933,7 +5005,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return (ILogger) result;
     }
 
-    /** Gets the cancellation token. */
+    /**
+     * Gets the cancellation token.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CancellationToken cancellationToken() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -4941,7 +5017,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return (CancellationToken) result;
     }
 
-    /** Gets the distributed application execution context. */
+    /**
+     * Gets the distributed application execution context.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DistributedApplicationExecutionContext executionContext() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -4949,7 +5029,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return (DistributedApplicationExecutionContext) result;
     }
 
-    /** Gets or sets the destination for the container image. */
+    /**
+     * Gets or sets the destination for the container image.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerImageDestination destination() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -4957,7 +5041,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return result == null ? null : ContainerImageDestination.fromValue((String) result);
     }
 
-    /** Sets the Destination property */
+    /**
+     * Sets the Destination property
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerBuildOptionsCallbackContext setDestination(ContainerImageDestination value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -4966,7 +5054,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return (ContainerBuildOptionsCallbackContext) result;
     }
 
-    /** Gets or sets the output path for the container archive. */
+    /**
+     * Gets or sets the output path for the container archive.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public String outputPath() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -4974,7 +5066,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return result == null ? null : (String) result;
     }
 
-    /** Sets the OutputPath property */
+    /**
+     * Sets the OutputPath property
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerBuildOptionsCallbackContext setOutputPath(String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -4983,7 +5079,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return (ContainerBuildOptionsCallbackContext) result;
     }
 
-    /** Gets or sets the container image format. */
+    /**
+     * Gets or sets the container image format.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerImageFormat imageFormat() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -4991,7 +5091,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return result == null ? null : ContainerImageFormat.fromValue((String) result);
     }
 
-    /** Sets the ImageFormat property */
+    /**
+     * Sets the ImageFormat property
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerBuildOptionsCallbackContext setImageFormat(ContainerImageFormat value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5000,7 +5104,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return (ContainerBuildOptionsCallbackContext) result;
     }
 
-    /** Gets or sets the target platform for the container. */
+    /**
+     * Gets or sets the target platform for the container.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerTargetPlatform targetPlatform() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5008,7 +5116,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return result == null ? null : ContainerTargetPlatform.fromValue((String) result);
     }
 
-    /** Sets the TargetPlatform property */
+    /**
+     * Sets the TargetPlatform property
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerBuildOptionsCallbackContext setTargetPlatform(ContainerTargetPlatform value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5017,7 +5129,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return (ContainerBuildOptionsCallbackContext) result;
     }
 
-    /** Gets or sets the local image name for the built container. */
+    /**
+     * Gets or sets the local image name for the built container.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public String localImageName() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5025,7 +5141,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return result == null ? null : (String) result;
     }
 
-    /** Sets the LocalImageName property */
+    /**
+     * Sets the LocalImageName property
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerBuildOptionsCallbackContext setLocalImageName(String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5034,7 +5154,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return (ContainerBuildOptionsCallbackContext) result;
     }
 
-    /** Gets or sets the local image tag for the built container. */
+    /**
+     * Gets or sets the local image tag for the built container.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public String localImageTag() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5042,7 +5166,11 @@ public class ContainerBuildOptionsCallbackContext extends HandleWrapperBase {
         return result == null ? null : (String) result;
     }
 
-    /** Sets the LocalImageTag property */
+    /**
+     * Sets the LocalImageTag property
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerBuildOptionsCallbackContext setLocalImageTag(String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5327,7 +5455,11 @@ public class ContainerImagePushOptions extends HandleWrapperBase {
         super(handle, client);
     }
 
-    /** Gets or sets the remote image name (repository path without registry endpoint or tag). */
+    /**
+     * Gets or sets the remote image name (repository path without registry endpoint or tag).
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public String remoteImageName() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5335,7 +5467,11 @@ public class ContainerImagePushOptions extends HandleWrapperBase {
         return result == null ? null : (String) result;
     }
 
-    /** Sets the RemoteImageName property */
+    /**
+     * Sets the RemoteImageName property
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerImagePushOptions setRemoteImageName(String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5344,7 +5480,11 @@ public class ContainerImagePushOptions extends HandleWrapperBase {
         return (ContainerImagePushOptions) result;
     }
 
-    /** Gets or sets the remote image tag. */
+    /**
+     * Gets or sets the remote image tag.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public String remoteImageTag() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5352,7 +5492,11 @@ public class ContainerImagePushOptions extends HandleWrapperBase {
         return result == null ? null : (String) result;
     }
 
-    /** Sets the RemoteImageTag property */
+    /**
+     * Sets the RemoteImageTag property
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerImagePushOptions setRemoteImageTag(String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5378,7 +5522,11 @@ public class ContainerImagePushOptionsCallbackContext extends HandleWrapperBase 
         super(handle, client);
     }
 
-    /** Gets the resource being configured for container image push operations. */
+    /**
+     * Gets the resource being configured for container image push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public IResource resource() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5386,7 +5534,11 @@ public class ContainerImagePushOptionsCallbackContext extends HandleWrapperBase 
         return (IResource) result;
     }
 
-    /** Gets the cancellation token to observe while configuring image push options. */
+    /**
+     * Gets the cancellation token to observe while configuring image push options.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CancellationToken cancellationToken() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5394,7 +5546,11 @@ public class ContainerImagePushOptionsCallbackContext extends HandleWrapperBase 
         return (CancellationToken) result;
     }
 
-    /** Gets the container image push options that can be modified by the callback. */
+    /**
+     * Gets the container image push options that can be modified by the callback.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerImagePushOptions options() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -5588,7 +5744,11 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         super(handle, client);
     }
 
-    /** Configures the resource to use the specified container registry for container image operations. */
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource withContainerRegistry(IResource registry) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -5856,7 +6016,11 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return withProcessCommandFactory(commandName, displayName, createProcessSpec, null);
     }
 
-    /** Adds a command to the resource that starts a local process created by a callback when invoked. */
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec, ProcessCommandResultExportOptions options) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -5876,7 +6040,11 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup. */
+    /**
+     * Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource subscribeHttpsEndpointsUpdate(AspireAction1<HttpsEndpointUpdateCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -6000,7 +6168,11 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values. */
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource withTrait(String name, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -6010,7 +6182,11 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags. */
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource withTags(String[] tags) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -6019,7 +6195,11 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -6028,7 +6208,11 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds a resource to one or more declared slices. */
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource withSlices(SliceHandle[] slices) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -6037,7 +6221,11 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Keeps a resource's normal startup behavior when a slice is selected. */
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource excludeFromSlices() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -6071,7 +6259,11 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return withTesting(null);
     }
 
-    /** Marks a resource for testing with an optional runtime result collector. */
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource withTesting(AspireAction1<ResourceTestingContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -6089,7 +6281,11 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Configures the runtime result collector deadline for an existing test resource. */
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource withTestingTimeout(double timeout) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -6248,7 +6444,11 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return (IExecutionConfigurationBuilder) result;
     }
 
-    /** Configures container build options for a compute resource using an async callback. */
+    /**
+     * Configures container build options for a compute resource using an async callback.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource withContainerBuildOptions(AspireAction1<ContainerBuildOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -6592,7 +6792,11 @@ public class ContainerResource extends ResourceBuilderBase {
         super(handle, client);
     }
 
-    /** Configures the resource to use the specified container registry for container image operations. */
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withContainerRegistry(IResource registry) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -7728,7 +7932,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return withProcessCommandFactory(commandName, displayName, createProcessSpec, null);
     }
 
-    /** Adds a command to the resource that starts a local process created by a callback when invoked. */
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec, ProcessCommandResultExportOptions options) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -7822,7 +8030,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication. */
+    /**
+     * Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withHttpsCertificateConfiguration(AspireAction1<HttpsCertificateConfigurationCallbackAnnotationContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -7840,7 +8052,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup. */
+    /**
+     * Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource subscribeHttpsEndpointsUpdate(AspireAction1<HttpsEndpointUpdateCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -8023,7 +8239,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds an asynchronous callback to configure container image push options for the resource. */
+    /**
+     * Adds an asynchronous callback to configure container image push options for the resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withImagePushOptions(AspireAction1<ContainerImagePushOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -8041,7 +8261,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the remote image name (without registry endpoint or tag) for container push operations. */
+    /**
+     * Sets the remote image name (without registry endpoint or tag) for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withRemoteImageName(String remoteImageName) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -8050,7 +8274,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the remote image tag for container push operations. */
+    /**
+     * Sets the remote image tag for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withRemoteImageTag(String remoteImageTag) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -8059,7 +8287,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values. */
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withTrait(String name, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -8069,7 +8301,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags. */
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withTags(String[] tags) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -8078,7 +8314,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -8087,7 +8327,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds a resource to one or more declared slices. */
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withSlices(SliceHandle[] slices) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -8096,7 +8340,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Keeps a resource's normal startup behavior when a slice is selected. */
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource excludeFromSlices() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -8130,7 +8378,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return withTesting(null);
     }
 
-    /** Marks a resource for testing with an optional runtime result collector. */
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withTesting(AspireAction1<ResourceTestingContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -8148,7 +8400,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Configures the runtime result collector deadline for an existing test resource. */
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withTestingTimeout(double timeout) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -8351,7 +8607,11 @@ public class ContainerResource extends ResourceBuilderBase {
         return (IExecutionConfigurationBuilder) result;
     }
 
-    /** Configures container build options for a compute resource using an async callback. */
+    /**
+     * Configures container build options for a compute resource using an async callback.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerResource withContainerBuildOptions(AspireAction1<ContainerBuildOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -9175,7 +9435,11 @@ public class DistributedApplicationExecutionContext extends HandleWrapperBase {
         return DistributedApplicationOperation.fromValue((String) result);
     }
 
-    /** Describes how the AppHost is being run. Only meaningful when `Operation` is `Run`; otherwise every aspect holds its default value. */
+    /**
+     * Describes how the AppHost is being run. Only meaningful when `Operation` is `Run`; otherwise every aspect holds its default value.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public RunConfiguration runConfiguration() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -9669,7 +9933,11 @@ public class DotnetToolResource extends ExecutableResource {
         super(handle, client);
     }
 
-    /** Configures the resource to use the specified container registry for container image operations. */
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withContainerRegistry(IResource registry) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -9707,7 +9975,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Sets the package identifier for the tool configuration associated with the resource builder. */
+    /**
+     * Sets the package identifier for the tool configuration associated with the resource builder.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withToolPackage(String packageId) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -9716,7 +9988,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Sets the package version for a tool to use. */
+    /**
+     * Sets the package version for a tool to use.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withToolVersion(String version) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -9725,7 +10001,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Allows prerelease versions of the tool to be used */
+    /**
+     * Allows prerelease versions of the tool to be used
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withToolPrerelease() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -9733,7 +10013,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Adds a NuGet package source for tool acquisition. */
+    /**
+     * Adds a NuGet package source for tool acquisition.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withToolSource(String source) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -9742,7 +10026,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Configures the tool to use only the specified package sources, ignoring existing NuGet configuration. */
+    /**
+     * Configures the tool to use only the specified package sources, ignoring existing NuGet configuration.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withToolIgnoreExistingFeeds() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -9750,7 +10038,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Configures the resource to treat package source failures as warnings. */
+    /**
+     * Configures the resource to treat package source failures as warnings.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withToolIgnoreFailedSources() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -10589,7 +10881,11 @@ public class DotnetToolResource extends ExecutableResource {
         return withProcessCommandFactory(commandName, displayName, createProcessSpec, null);
     }
 
-    /** Adds a command to the resource that starts a local process created by a callback when invoked. */
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec, ProcessCommandResultExportOptions options) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -10683,7 +10979,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication. */
+    /**
+     * Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withHttpsCertificateConfiguration(AspireAction1<HttpsCertificateConfigurationCallbackAnnotationContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -10701,7 +11001,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup. */
+    /**
+     * Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource subscribeHttpsEndpointsUpdate(AspireAction1<HttpsEndpointUpdateCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -10911,7 +11215,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Adds an asynchronous callback to configure container image push options for the resource. */
+    /**
+     * Adds an asynchronous callback to configure container image push options for the resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withImagePushOptions(AspireAction1<ContainerImagePushOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -10929,7 +11237,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Sets the remote image name (without registry endpoint or tag) for container push operations. */
+    /**
+     * Sets the remote image name (without registry endpoint or tag) for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withRemoteImageName(String remoteImageName) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -10938,7 +11250,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Sets the remote image tag for container push operations. */
+    /**
+     * Sets the remote image tag for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withRemoteImageTag(String remoteImageTag) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -10947,7 +11263,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values. */
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withTrait(String name, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -10957,7 +11277,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags. */
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withTags(String[] tags) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -10966,7 +11290,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -10975,7 +11303,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Adds a resource to one or more declared slices. */
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withSlices(SliceHandle[] slices) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -10984,7 +11316,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Keeps a resource's normal startup behavior when a slice is selected. */
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource excludeFromSlices() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -11018,7 +11354,11 @@ public class DotnetToolResource extends ExecutableResource {
         return withTesting(null);
     }
 
-    /** Marks a resource for testing with an optional runtime result collector. */
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withTesting(AspireAction1<ResourceTestingContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -11036,7 +11376,11 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
-    /** Configures the runtime result collector deadline for an existing test resource. */
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withTestingTimeout(double timeout) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -11231,7 +11575,11 @@ public class DotnetToolResource extends ExecutableResource {
         return (IExecutionConfigurationBuilder) result;
     }
 
-    /** Configures container build options for a compute resource using an async callback. */
+    /**
+     * Configures container build options for a compute resource using an async callback.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource withContainerBuildOptions(AspireAction1<ContainerBuildOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -12309,7 +12657,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         super(handle, client);
     }
 
-    /** Configures the resource to use the specified container registry for container image operations. */
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withContainerRegistry(IResource registry) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13178,7 +13530,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return withProcessCommandFactory(commandName, displayName, createProcessSpec, null);
     }
 
-    /** Adds a command to the resource that starts a local process created by a callback when invoked. */
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec, ProcessCommandResultExportOptions options) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13272,7 +13628,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication. */
+    /**
+     * Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withHttpsCertificateConfiguration(AspireAction1<HttpsCertificateConfigurationCallbackAnnotationContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13290,7 +13650,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup. */
+    /**
+     * Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource subscribeHttpsEndpointsUpdate(AspireAction1<HttpsEndpointUpdateCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13500,7 +13864,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds an asynchronous callback to configure container image push options for the resource. */
+    /**
+     * Adds an asynchronous callback to configure container image push options for the resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withImagePushOptions(AspireAction1<ContainerImagePushOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13518,7 +13886,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the remote image name (without registry endpoint or tag) for container push operations. */
+    /**
+     * Sets the remote image name (without registry endpoint or tag) for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withRemoteImageName(String remoteImageName) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13527,7 +13899,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the remote image tag for container push operations. */
+    /**
+     * Sets the remote image tag for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withRemoteImageTag(String remoteImageTag) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13536,7 +13912,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values. */
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withTrait(String name, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13546,7 +13926,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags. */
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withTags(String[] tags) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13555,7 +13939,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13564,7 +13952,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds a resource to one or more declared slices. */
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withSlices(SliceHandle[] slices) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13573,7 +13965,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Keeps a resource's normal startup behavior when a slice is selected. */
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource excludeFromSlices() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13607,7 +14003,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return withTesting(null);
     }
 
-    /** Marks a resource for testing with an optional runtime result collector. */
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withTesting(AspireAction1<ResourceTestingContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13625,7 +14025,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Configures the runtime result collector deadline for an existing test resource. */
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withTestingTimeout(double timeout) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -13820,7 +14224,11 @@ public class ExecutableResource extends ResourceBuilderBase {
         return (IExecutionConfigurationBuilder) result;
     }
 
-    /** Configures container build options for a compute resource using an async callback. */
+    /**
+     * Configures container build options for a compute resource using an async callback.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExecutableResource withContainerBuildOptions(AspireAction1<ContainerBuildOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -14329,7 +14737,11 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         super(handle, client);
     }
 
-    /** Configures the resource to use the specified container registry for container image operations. */
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExternalServiceResource withContainerRegistry(IResource registry) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -14626,7 +15038,11 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return withProcessCommandFactory(commandName, displayName, createProcessSpec, null);
     }
 
-    /** Adds a command to the resource that starts a local process created by a callback when invoked. */
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExternalServiceResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec, ProcessCommandResultExportOptions options) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -14646,7 +15062,11 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup. */
+    /**
+     * Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExternalServiceResource subscribeHttpsEndpointsUpdate(AspireAction1<HttpsEndpointUpdateCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -14770,7 +15190,11 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values. */
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExternalServiceResource withTrait(String name, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -14780,7 +15204,11 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags. */
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExternalServiceResource withTags(String[] tags) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -14789,7 +15217,11 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExternalServiceResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -14798,7 +15230,11 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds a resource to one or more declared slices. */
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExternalServiceResource withSlices(SliceHandle[] slices) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -14807,7 +15243,11 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Keeps a resource's normal startup behavior when a slice is selected. */
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExternalServiceResource excludeFromSlices() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -14841,7 +15281,11 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return withTesting(null);
     }
 
-    /** Marks a resource for testing with an optional runtime result collector. */
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExternalServiceResource withTesting(AspireAction1<ResourceTestingContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -14859,7 +15303,11 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Configures the runtime result collector deadline for an existing test resource. */
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExternalServiceResource withTestingTimeout(double timeout) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -15018,7 +15466,11 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         return (IExecutionConfigurationBuilder) result;
     }
 
-    /** Configures container build options for a compute resource using an async callback. */
+    /**
+     * Configures container build options for a compute resource using an async callback.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ExternalServiceResource withContainerBuildOptions(AspireAction1<ContainerBuildOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -15795,7 +16247,11 @@ public class HttpsCertificateConfigurationCallbackAnnotationContext extends Hand
         super(handle, client);
     }
 
-    /** Gets the `DistributedApplicationExecutionContext` for this session. */
+    /**
+     * Gets the `DistributedApplicationExecutionContext` for this session.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DistributedApplicationExecutionContext executionContext() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -15803,7 +16259,11 @@ public class HttpsCertificateConfigurationCallbackAnnotationContext extends Hand
         return (DistributedApplicationExecutionContext) result;
     }
 
-    /** Gets the resource to which the annotation is applied. */
+    /**
+     * Gets the resource to which the annotation is applied.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public IResource resource() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -15811,7 +16271,11 @@ public class HttpsCertificateConfigurationCallbackAnnotationContext extends Hand
         return (IResource) result;
     }
 
-    /** A value provider that will resolve to a path to the certificate file. */
+    /**
+     * A value provider that will resolve to a path to the certificate file.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ReferenceExpression certificatePath() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -15819,7 +16283,11 @@ public class HttpsCertificateConfigurationCallbackAnnotationContext extends Hand
         return (ReferenceExpression) result;
     }
 
-    /** A value provider that will resolve to a path to the private key for the certificate. */
+    /**
+     * A value provider that will resolve to a path to the private key for the certificate.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ReferenceExpression keyPath() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -15827,7 +16295,11 @@ public class HttpsCertificateConfigurationCallbackAnnotationContext extends Hand
         return (ReferenceExpression) result;
     }
 
-    /** A value provider that will resolve to a path to the certificate and key concatenated together in PEM format. */
+    /**
+     * A value provider that will resolve to a path to the certificate and key concatenated together in PEM format.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ReferenceExpression certificateWithKeyPath() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -15835,7 +16307,11 @@ public class HttpsCertificateConfigurationCallbackAnnotationContext extends Hand
         return (ReferenceExpression) result;
     }
 
-    /** A value provider that will resolve to a path to a PFX file for the key pair. */
+    /**
+     * A value provider that will resolve to a path to a PFX file for the key pair.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ReferenceExpression pfxPath() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -15843,7 +16319,11 @@ public class HttpsCertificateConfigurationCallbackAnnotationContext extends Hand
         return (ReferenceExpression) result;
     }
 
-    /** Gets the `CancellationToken` that can be used to cancel the operation. */
+    /**
+     * Gets the `CancellationToken` that can be used to cancel the operation.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CancellationToken cancellationToken() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -15851,7 +16331,11 @@ public class HttpsCertificateConfigurationCallbackAnnotationContext extends Hand
         return (CancellationToken) result;
     }
 
-    /** Gets the editor used to manipulate the command-line arguments in polyglot callbacks. */
+    /**
+     * Gets the editor used to manipulate the command-line arguments in polyglot callbacks.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CommandLineArgsEditor arguments() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -15859,7 +16343,11 @@ public class HttpsCertificateConfigurationCallbackAnnotationContext extends Hand
         return (CommandLineArgsEditor) result;
     }
 
-    /** Gets the editor used to set environment variables in polyglot callbacks. */
+    /**
+     * Gets the editor used to set environment variables in polyglot callbacks.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public EnvironmentEditor environment() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -16049,7 +16537,11 @@ public class HttpsEndpointUpdateCallbackContext extends HandleWrapperBase {
         super(handle, client);
     }
 
-    /** Gets the `IServiceProvider` instance from the application. */
+    /**
+     * Gets the `IServiceProvider` instance from the application.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public IServiceProvider services() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -16057,7 +16549,11 @@ public class HttpsEndpointUpdateCallbackContext extends HandleWrapperBase {
         return (IServiceProvider) result;
     }
 
-    /** Gets the `IResource` that is being configured for HTTPS. */
+    /**
+     * Gets the `IResource` that is being configured for HTTPS.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public IResource resource() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -16065,7 +16561,11 @@ public class HttpsEndpointUpdateCallbackContext extends HandleWrapperBase {
         return (IResource) result;
     }
 
-    /** Gets the `DistributedApplicationModel` instance. */
+    /**
+     * Gets the `DistributedApplicationModel` instance.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DistributedApplicationModel model() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -16073,7 +16573,11 @@ public class HttpsEndpointUpdateCallbackContext extends HandleWrapperBase {
         return (DistributedApplicationModel) result;
     }
 
-    /** Gets the `CancellationToken` for the operation. */
+    /**
+     * Gets the `CancellationToken` for the operation.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CancellationToken cancellationToken() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -16306,7 +16810,11 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         return addContainerRegistry(name, endpoint, (AspireUnion) null);
     }
 
-    /** Adds a container registry resource */
+    /**
+     * Adds a container registry resource
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ContainerRegistryResource addContainerRegistry(String name, AspireUnion endpoint, AspireUnion repository) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -16415,7 +16923,11 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         return (ContainerResource) result;
     }
 
-    /** Adds a .NET tool resource to the application model. */
+    /**
+     * Adds a .NET tool resource to the application model.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public DotnetToolResource addDotnetTool(String name, String packageId) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -16609,7 +17121,11 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         return (IResourceWithConnectionString) result;
     }
 
-    /** Adds an opt-in target that checks for stale generated pipeline output. */
+    /**
+     * Adds an opt-in target that checks for stale generated pipeline output.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public IDistributedApplicationBuilder withOutputDiffing(WithOutputDiffingOptions optionsBag) {
         var targetStep = optionsBag == null ? null : optionsBag.getTargetStep();
         var diffStepName = optionsBag == null ? null : optionsBag.getDiffStepName();
@@ -16621,7 +17137,11 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         return withOutputDiffing(null);
     }
 
-    /** Adds an opt-in target that checks for stale generated pipeline output. */
+    /**
+     * Adds an opt-in target that checks for stale generated pipeline output.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     private IDistributedApplicationBuilder withOutputDiffingImpl(String targetStep, String diffStepName, String description) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -16680,7 +17200,11 @@ public class IDistributedApplicationBuilder extends HandleWrapperBase {
         return (CSharpAppResource) result;
     }
 
-    /** Declares a named slice for a polyglot AppHost. */
+    /**
+     * Declares a named slice for a polyglot AppHost.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public SliceHandle addSlice(String name) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -17060,7 +17584,11 @@ public class IExecutionConfigurationBuilder extends HandleWrapperBase {
         return (IExecutionConfigurationBuilder) result;
     }
 
-    /** Adds a certificate trust configuration gatherer to the builder. */
+    /**
+     * Adds a certificate trust configuration gatherer to the builder.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public IExecutionConfigurationBuilder withCertificateTrustConfig(AspireFunc1<CertificateTrustScope, CertificateTrustExecutionConfigurationContext> configContextFactory) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -19306,7 +19834,11 @@ public class ParameterResource extends ResourceBuilderBase {
         super(handle, client);
     }
 
-    /** Configures the resource to use the specified container registry for container image operations. */
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ParameterResource withContainerRegistry(IResource registry) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -19615,7 +20147,11 @@ public class ParameterResource extends ResourceBuilderBase {
         return withProcessCommandFactory(commandName, displayName, createProcessSpec, null);
     }
 
-    /** Adds a command to the resource that starts a local process created by a callback when invoked. */
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ParameterResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec, ProcessCommandResultExportOptions options) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -19635,7 +20171,11 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup. */
+    /**
+     * Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ParameterResource subscribeHttpsEndpointsUpdate(AspireAction1<HttpsEndpointUpdateCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -19759,7 +20299,11 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values. */
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ParameterResource withTrait(String name, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -19769,7 +20313,11 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags. */
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ParameterResource withTags(String[] tags) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -19778,7 +20326,11 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ParameterResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -19787,7 +20339,11 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds a resource to one or more declared slices. */
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ParameterResource withSlices(SliceHandle[] slices) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -19796,7 +20352,11 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Keeps a resource's normal startup behavior when a slice is selected. */
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ParameterResource excludeFromSlices() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -19830,7 +20390,11 @@ public class ParameterResource extends ResourceBuilderBase {
         return withTesting(null);
     }
 
-    /** Marks a resource for testing with an optional runtime result collector. */
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ParameterResource withTesting(AspireAction1<ResourceTestingContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -19848,7 +20412,11 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Configures the runtime result collector deadline for an existing test resource. */
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ParameterResource withTestingTimeout(double timeout) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -20039,7 +20607,11 @@ public class ParameterResource extends ResourceBuilderBase {
         getClient().invokeCapability("Aspire.Hosting.ApplicationModel/ParameterResource.setValueAsync", reqArgs);
     }
 
-    /** Configures container build options for a compute resource using an async callback. */
+    /**
+     * Configures container build options for a compute resource using an async callback.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ParameterResource withContainerBuildOptions(AspireAction1<ContainerBuildOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -21010,7 +21582,11 @@ public class ProgressContext extends HandleWrapperBase {
         super(handle, client);
     }
 
-    /** Gets the `CancellationToken` that is triggered when the user clicks the cancel button or the operation is externally canceled. */
+    /**
+     * Gets the `CancellationToken` that is triggered when the user clicks the cancel button or the operation is externally canceled.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CancellationToken cancellationToken() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -21036,7 +21612,11 @@ public class ProjectResource extends ResourceBuilderBase {
         super(handle, client);
     }
 
-    /** Configures the resource to use the specified container registry for container image operations. */
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withContainerRegistry(IResource registry) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -21922,7 +22502,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return withProcessCommandFactory(commandName, displayName, createProcessSpec, null);
     }
 
-    /** Adds a command to the resource that starts a local process created by a callback when invoked. */
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec, ProcessCommandResultExportOptions options) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -22016,7 +22600,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication. */
+    /**
+     * Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withHttpsCertificateConfiguration(AspireAction1<HttpsCertificateConfigurationCallbackAnnotationContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -22034,7 +22622,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup. */
+    /**
+     * Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource subscribeHttpsEndpointsUpdate(AspireAction1<HttpsEndpointUpdateCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -22217,7 +22809,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds an asynchronous callback to configure container image push options for the resource. */
+    /**
+     * Adds an asynchronous callback to configure container image push options for the resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withImagePushOptions(AspireAction1<ContainerImagePushOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -22235,7 +22831,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the remote image name (without registry endpoint or tag) for container push operations. */
+    /**
+     * Sets the remote image name (without registry endpoint or tag) for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withRemoteImageName(String remoteImageName) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -22244,7 +22844,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the remote image tag for container push operations. */
+    /**
+     * Sets the remote image tag for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withRemoteImageTag(String remoteImageTag) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -22253,7 +22857,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values. */
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withTrait(String name, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -22263,7 +22871,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags. */
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withTags(String[] tags) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -22272,7 +22884,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -22281,7 +22897,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Adds a resource to one or more declared slices. */
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withSlices(SliceHandle[] slices) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -22290,7 +22910,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Keeps a resource's normal startup behavior when a slice is selected. */
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource excludeFromSlices() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -22324,7 +22948,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return withTesting(null);
     }
 
-    /** Marks a resource for testing with an optional runtime result collector. */
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withTesting(AspireAction1<ResourceTestingContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -22342,7 +22970,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
-    /** Configures the runtime result collector deadline for an existing test resource. */
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withTestingTimeout(double timeout) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -22546,7 +23178,11 @@ public class ProjectResource extends ResourceBuilderBase {
         return (IExecutionConfigurationBuilder) result;
     }
 
-    /** Configures container build options for a compute resource using an async callback. */
+    /**
+     * Configures container build options for a compute resource using an async callback.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public ProjectResource withContainerBuildOptions(AspireAction1<ContainerBuildOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -23993,7 +24629,11 @@ public class ResourceTestingContext extends HandleWrapperBase {
         super(handle, client);
     }
 
-    /** Gets the context for the containing testing invocation. */
+    /**
+     * Gets the context for the containing testing invocation.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestingContext testingContext() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -24001,7 +24641,11 @@ public class ResourceTestingContext extends HandleWrapperBase {
         return (TestingContext) result;
     }
 
-    /** Gets the logical resource name associated with every result published through this context. */
+    /**
+     * Gets the logical resource name associated with every result published through this context.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public String resourceName() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -24009,7 +24653,11 @@ public class ResourceTestingContext extends HandleWrapperBase {
         return (String) result;
     }
 
-    /** Gets the absolute host path to this resource's private output directory. */
+    /**
+     * Gets the absolute host path to this resource's private output directory.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public String outputPath() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -24017,7 +24665,11 @@ public class ResourceTestingContext extends HandleWrapperBase {
         return (String) result;
     }
 
-    /** Gets the token used to cancel collection. */
+    /**
+     * Gets the token used to cancel collection.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public CancellationToken cancellationToken() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -24029,7 +24681,11 @@ public class ResourceTestingContext extends HandleWrapperBase {
         return waitForCompletionAsync(null);
     }
 
-    /** Waits until every replica of this resource has reached an authoritative terminal outcome. */
+    /**
+     * Waits until every replica of this resource has reached an authoritative terminal outcome.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public boolean waitForCompletionAsync(CancellationToken cancellationToken) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -24040,7 +24696,11 @@ public class ResourceTestingContext extends HandleWrapperBase {
         return (Boolean) result;
     }
 
-    /** Publishes an observed test result for this resource. */
+    /**
+     * Publishes an observed test result for this resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public void publishResult(TestResult result) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -24306,7 +24966,11 @@ public class SliceHandle extends HandleWrapperBase {
         super(handle, client);
     }
 
-    /** Gets the slice name. */
+    /**
+     * Gets the slice name.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public String name() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -24314,7 +24978,11 @@ public class SliceHandle extends HandleWrapperBase {
         return (String) result;
     }
 
-    /** Sets the display name. */
+    /**
+     * Sets the display name.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public SliceHandle withDisplayName(String displayName) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -24323,7 +24991,11 @@ public class SliceHandle extends HandleWrapperBase {
         return (SliceHandle) result;
     }
 
-    /** Sets the description. */
+    /**
+     * Sets the description.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public SliceHandle withDescription(String description) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
@@ -24564,7 +25236,11 @@ public class TestDatabaseResource extends ContainerResource {
         super(handle, client);
     }
 
-    /** Configures the resource to use the specified container registry for container image operations. */
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withContainerRegistry(IResource registry) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -25700,7 +26376,11 @@ public class TestDatabaseResource extends ContainerResource {
         return withProcessCommandFactory(commandName, displayName, createProcessSpec, null);
     }
 
-    /** Adds a command to the resource that starts a local process created by a callback when invoked. */
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec, ProcessCommandResultExportOptions options) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -25794,7 +26474,11 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication. */
+    /**
+     * Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withHttpsCertificateConfiguration(AspireAction1<HttpsCertificateConfigurationCallbackAnnotationContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -25812,7 +26496,11 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup. */
+    /**
+     * Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource subscribeHttpsEndpointsUpdate(AspireAction1<HttpsEndpointUpdateCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -25995,7 +26683,11 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Adds an asynchronous callback to configure container image push options for the resource. */
+    /**
+     * Adds an asynchronous callback to configure container image push options for the resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withImagePushOptions(AspireAction1<ContainerImagePushOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -26013,7 +26705,11 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Sets the remote image name (without registry endpoint or tag) for container push operations. */
+    /**
+     * Sets the remote image name (without registry endpoint or tag) for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withRemoteImageName(String remoteImageName) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -26022,7 +26718,11 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Sets the remote image tag for container push operations. */
+    /**
+     * Sets the remote image tag for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withRemoteImageTag(String remoteImageTag) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -26031,7 +26731,11 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values. */
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withTrait(String name, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -26041,7 +26745,11 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags. */
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withTags(String[] tags) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -26050,7 +26758,11 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -26059,7 +26771,11 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Adds a resource to one or more declared slices. */
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withSlices(SliceHandle[] slices) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -26068,7 +26784,11 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Keeps a resource's normal startup behavior when a slice is selected. */
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource excludeFromSlices() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -26102,7 +26822,11 @@ public class TestDatabaseResource extends ContainerResource {
         return withTesting(null);
     }
 
-    /** Marks a resource for testing with an optional runtime result collector. */
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withTesting(AspireAction1<ResourceTestingContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -26120,7 +26844,11 @@ public class TestDatabaseResource extends ContainerResource {
         return this;
     }
 
-    /** Configures the runtime result collector deadline for an existing test resource. */
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withTestingTimeout(double timeout) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -26323,7 +27051,11 @@ public class TestDatabaseResource extends ContainerResource {
         return (IExecutionConfigurationBuilder) result;
     }
 
-    /** Configures container build options for a compute resource using an async callback. */
+    /**
+     * Configures container build options for a compute resource using an async callback.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestDatabaseResource withContainerBuildOptions(AspireAction1<ContainerBuildOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -26963,7 +27695,11 @@ public class TestRedisResource extends ContainerResource {
         super(handle, client);
     }
 
-    /** Configures the resource to use the specified container registry for container image operations. */
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withContainerRegistry(IResource registry) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28126,7 +28862,11 @@ public class TestRedisResource extends ContainerResource {
         return withProcessCommandFactory(commandName, displayName, createProcessSpec, null);
     }
 
-    /** Adds a command to the resource that starts a local process created by a callback when invoked. */
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec, ProcessCommandResultExportOptions options) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28220,7 +28960,11 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication. */
+    /**
+     * Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withHttpsCertificateConfiguration(AspireAction1<HttpsCertificateConfigurationCallbackAnnotationContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28238,7 +28982,11 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup. */
+    /**
+     * Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource subscribeHttpsEndpointsUpdate(AspireAction1<HttpsEndpointUpdateCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28421,7 +29169,11 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Adds an asynchronous callback to configure container image push options for the resource. */
+    /**
+     * Adds an asynchronous callback to configure container image push options for the resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withImagePushOptions(AspireAction1<ContainerImagePushOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28439,7 +29191,11 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Sets the remote image name (without registry endpoint or tag) for container push operations. */
+    /**
+     * Sets the remote image name (without registry endpoint or tag) for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withRemoteImageName(String remoteImageName) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28448,7 +29204,11 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Sets the remote image tag for container push operations. */
+    /**
+     * Sets the remote image tag for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withRemoteImageTag(String remoteImageTag) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28457,7 +29217,11 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values. */
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withTrait(String name, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28467,7 +29231,11 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags. */
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withTags(String[] tags) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28476,7 +29244,11 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28485,7 +29257,11 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Adds a resource to one or more declared slices. */
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withSlices(SliceHandle[] slices) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28494,7 +29270,11 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Keeps a resource's normal startup behavior when a slice is selected. */
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource excludeFromSlices() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28528,7 +29308,11 @@ public class TestRedisResource extends ContainerResource {
         return withTesting(null);
     }
 
-    /** Marks a resource for testing with an optional runtime result collector. */
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withTesting(AspireAction1<ResourceTestingContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28546,7 +29330,11 @@ public class TestRedisResource extends ContainerResource {
         return this;
     }
 
-    /** Configures the runtime result collector deadline for an existing test resource. */
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withTestingTimeout(double timeout) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -28767,7 +29555,11 @@ public class TestRedisResource extends ContainerResource {
         return (IExecutionConfigurationBuilder) result;
     }
 
-    /** Configures container build options for a compute resource using an async callback. */
+    /**
+     * Configures container build options for a compute resource using an async callback.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestRedisResource withContainerBuildOptions(AspireAction1<ContainerBuildOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -29617,7 +30409,11 @@ public class TestVaultResource extends ContainerResource {
         super(handle, client);
     }
 
-    /** Configures the resource to use the specified container registry for container image operations. */
+    /**
+     * Configures the resource to use the specified container registry for container image operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withContainerRegistry(IResource registry) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -30753,7 +31549,11 @@ public class TestVaultResource extends ContainerResource {
         return withProcessCommandFactory(commandName, displayName, createProcessSpec, null);
     }
 
-    /** Adds a command to the resource that starts a local process created by a callback when invoked. */
+    /**
+     * Adds a command to the resource that starts a local process created by a callback when invoked.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withProcessCommandFactory(String commandName, String displayName, AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> createProcessSpec, ProcessCommandResultExportOptions options) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -30847,7 +31647,11 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
-    /** Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication. */
+    /**
+     * Adds a callback that allows configuring the resource to use a specific HTTPS/TLS certificate key pair for server authentication.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withHttpsCertificateConfiguration(AspireAction1<HttpsCertificateConfigurationCallbackAnnotationContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -30865,7 +31669,11 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
-    /** Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup. */
+    /**
+     * Subscribes to the `BeforeStartEvent` and invokes the specified callback when an HTTPS certificate is determined to be available for the resource. This is used to conditionally update endpoint URI schemes or perform other HTTPS-related configuration at startup.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource subscribeHttpsEndpointsUpdate(AspireAction1<HttpsEndpointUpdateCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -31048,7 +31856,11 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
-    /** Adds an asynchronous callback to configure container image push options for the resource. */
+    /**
+     * Adds an asynchronous callback to configure container image push options for the resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withImagePushOptions(AspireAction1<ContainerImagePushOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -31066,7 +31878,11 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
-    /** Sets the remote image name (without registry endpoint or tag) for container push operations. */
+    /**
+     * Sets the remote image name (without registry endpoint or tag) for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withRemoteImageName(String remoteImageName) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -31075,7 +31891,11 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
-    /** Sets the remote image tag for container push operations. */
+    /**
+     * Sets the remote image tag for container push operations.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withRemoteImageTag(String remoteImageTag) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -31084,7 +31904,11 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
-    /** Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values. */
+    /**
+     * Adds immutable, non-sensitive metadata to a resource. Repeated names add multiple values.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withTrait(String name, String value) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -31094,7 +31918,11 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
-    /** Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags. */
+    /**
+     * Adds AppHost-defined dashboard tags that users cannot remove. Repeated calls add tags.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withTags(String[] tags) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -31103,7 +31931,11 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
-    /** Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order. */
+    /**
+     * Sets the default display order of the resource in lists of resources, such as the dashboard's. A saved ordering takes precedence. Repeated calls replace the order.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withDisplayOrder(double order) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -31112,7 +31944,11 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
-    /** Adds a resource to one or more declared slices. */
+    /**
+     * Adds a resource to one or more declared slices.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withSlices(SliceHandle[] slices) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -31121,7 +31957,11 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
-    /** Keeps a resource's normal startup behavior when a slice is selected. */
+    /**
+     * Keeps a resource's normal startup behavior when a slice is selected.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource excludeFromSlices() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -31155,7 +31995,11 @@ public class TestVaultResource extends ContainerResource {
         return withTesting(null);
     }
 
-    /** Marks a resource for testing with an optional runtime result collector. */
+    /**
+     * Marks a resource for testing with an optional runtime result collector.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withTesting(AspireAction1<ResourceTestingContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -31173,7 +32017,11 @@ public class TestVaultResource extends ContainerResource {
         return this;
     }
 
-    /** Configures the runtime result collector deadline for an existing test resource. */
+    /**
+     * Configures the runtime result collector deadline for an existing test resource.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withTestingTimeout(double timeout) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -31376,7 +32224,11 @@ public class TestVaultResource extends ContainerResource {
         return (IExecutionConfigurationBuilder) result;
     }
 
-    /** Configures container build options for a compute resource using an async callback. */
+    /**
+     * Configures container build options for a compute resource using an async callback.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public TestVaultResource withContainerBuildOptions(AspireAction1<ContainerBuildOptionsCallbackContext> callback) {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
@@ -31755,7 +32607,11 @@ public class TestingContext extends HandleWrapperBase {
         super(handle, client);
     }
 
-    /** Gets the absolute host path to the unique output directory for this invocation. */
+    /**
+     * Gets the absolute host path to the unique output directory for this invocation.
+     *
+     * <p>Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.
+     */
     public String outputPath() {
         Map<String, Object> reqArgs = new HashMap<>();
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));

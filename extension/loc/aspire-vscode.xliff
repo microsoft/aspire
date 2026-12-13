@@ -1096,6 +1096,9 @@
     <trans-unit id="aspire-vscode.strings.testRunSessionManagerNotInitialized">
       <source xml:lang="en">Test run session manager has not been initialized with DCP server connection information.</source>
     </trans-unit>
+    <trans-unit id="aspire-vscode.strings.appHostArgumentsSetCliSlice">
+      <source xml:lang="en">The AppHost arguments set Aspire:CliSlice, which overrides --slice. Remove it from the arguments or launch profile.</source>
+    </trans-unit>
     <trans-unit id="aspire-vscode.strings.incompatibleAppHostError">
       <source xml:lang="en">The AppHost is not compatible. Consider upgrading the AppHost or Aspire CLI.</source>
     </trans-unit>

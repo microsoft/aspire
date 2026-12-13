@@ -165,7 +165,7 @@ public class ResourceOverviewSliceTests : DashboardTestContext
             Assert.False(status.ContainsKey("State details"));
             var blockerSection = cut.Find(".overview-slice-blocker");
             Assert.Equal("Blocked by", blockerSection.QuerySelector("h3")!.TextContent.Trim());
-            Assert.Contains("setup must be started explicitly.", blockerSection.TextContent, StringComparison.Ordinal);
+            Assert.Contains("setup needs explicit start.", blockerSection.TextContent, StringComparison.Ordinal);
             Assert.Contains("web — wait → api — wait-for-completion → setup", blockerSection.TextContent, StringComparison.Ordinal);
             Assert.Equal("Start setup", blockerSection.QuerySelector("fluent-button")!.TextContent.Trim());
             Assert.DoesNotContain(
