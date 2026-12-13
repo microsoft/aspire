@@ -43,7 +43,7 @@ internal sealed class SliceService(
         foreach (var resource in model.Resources)
         {
             if (resource is not SliceDefinitionResource &&
-                !resource.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>() &&
+                !SliceMembership.IsExcludedFromSelection(resource) &&
                 !resource.HasAnnotationOfType<ExplicitStartupAnnotation>() &&
                 !selection.Members.Contains(resource))
             {
@@ -124,7 +124,7 @@ internal sealed class SliceService(
     }
 
     private static bool IsExcluded(IResource resource, IReadOnlySet<IResource> members) =>
-        !members.Contains(resource) && !resource.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>();
+        !members.Contains(resource) && !SliceMembership.IsExcludedFromSelection(resource);
 
     private static bool DependsOnByWait(IResource resource, IResource dependency)
     {

@@ -76,7 +76,7 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
                 continue;
             }
 
-            var excludedFromSelection = resource.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>();
+            var excludedFromSelection = SliceMembership.IsExcludedFromSelection(resource);
             var exclusionReason = excludedFromSelection
                 ? SliceExclusionReason.ExemptFromSelection
                 : !selection.Members.Contains(resource)
@@ -100,7 +100,7 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
         }
 
         var membership = _memberships?.GetValueOrDefault(resource) ?? SliceMembership.GetMembership(resource);
-        var excludedFromSelection = resource.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>();
+        var excludedFromSelection = SliceMembership.IsExcludedFromSelection(resource);
         _selection.Add(resource, new ResourceSelection(
             Slices: [.. membership.Slices.OrderBy(slice => slice.Name, StringComparer.OrdinalIgnoreCase)],
             InheritedFrom: membership.InheritedFrom,

@@ -168,6 +168,41 @@ internal static class SliceMembership
 
         return new EffectiveSliceMembership(slices, inheritedFrom);
     }
+
+    // ExcludeFromSlices() flows down the same structural and display parents as slice membership,
+    // so helpers such as a JavaScript app's installer start automatically with their exempt parent.
+    internal static bool IsExcludedFromSelection(IResource resource)
+    {
+        var visited = new HashSet<IResource>(ReferenceEqualityComparer.Instance);
+        var pending = new Queue<IResource>();
+        pending.Enqueue(resource);
+        while (pending.TryDequeue(out var source))
+        {
+            if (!visited.Add(source))
+            {
+                continue;
+            }
+
+            if (source.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>())
+            {
+                return true;
+            }
+
+            if (source is IResourceWithParent structuralChild)
+            {
+                pending.Enqueue(structuralChild.Parent);
+            }
+
+            var displayParent = source.Annotations.OfType<ResourceRelationshipAnnotation>()
+                .LastOrDefault(relationship => relationship.Type == KnownRelationshipTypes.Parent);
+            if (displayParent is not null)
+            {
+                pending.Enqueue(displayParent.Resource);
+            }
+        }
+
+        return false;
+    }
 }
 
 internal sealed record EffectiveSliceMembership(IReadOnlySet<SliceHandle> Slices, string? InheritedFrom);
