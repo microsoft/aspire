@@ -1,0 +1,74 @@
+{
+  "run_id": 49064694551,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/49064694551",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-13T05:03:54Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23194,
+    "title": "Fix localized CLI update notices",
+    "author": "adamint",
+    "state": "closed",
+    "head_branch": "adamint-fix-spanish-cli-update-notice",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23194",
+    "merged_at": "2026-12-13T04:03:53Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "5c72fe79ccef1419fb04ee2c1a3527499687a58b",
+    "failed_sha": "4588ab8d1e6ebf5128404ae3aef6ebcfef0e6dca",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "895b4f56c180bfb460e71591a3ed85e9dbc3dab1",
+        "message": "Preserve local template parser diagnostics (#22102) ## Description Malformed local template configs currently look like empty template sources. This preserves the template engine's parser diagnostics so users see the config path and parser details instead of the generic \"No .NET templates were found\" message. The CLI captures only `Error` entries from the template engine's `RunnableProjectGenerator` category. Other engine categories are excluded because they can log resolved environment-bound va",
+        "html_url": "https://github.com/microsoft/aspire/commit/895b4f56c180bfb460e71591a3ed85e9dbc3dab1",
+        "pull_request": {
+          "number": 22102,
+          "title": "Preserve local template parser diagnostics",
+          "url": "https://github.com/microsoft/aspire/pull/22102",
+          "merged_at": "2026-12-12T23:58:05Z"
+        }
+      },
+      {
+        "sha": "e9bfed9dc9ad860ad1c5da33280663df77c8b0d5",
+        "message": "Localized file check-in by OneLocBuild Task: Build definition ID 1602: Build ID 3159719 (#23154) This is the pull request automatically created by the OneLocBuild task in the build process to check-in localized files generated based upon translation source files (.lcl files) handed-back from the downstream localization pipeline. If there are issues in translations, visit https://aka.ms/icxLocBug and log bugs for fixes. The OneLocBuild wiki is https://aka.ms/onelocbuild and the localization proce",
+        "html_url": "https://github.com/microsoft/aspire/commit/e9bfed9dc9ad860ad1c5da33280663df77c8b0d5",
+        "pull_request": {
+          "number": 23154,
+          "title": "Localized file check-in by OneLocBuild Task: Build definition ID 1602: Build ID 3159719",
+          "url": "https://github.com/microsoft/aspire/pull/23154",
+          "merged_at": "2026-12-13T00:53:34Z"
+        }
+      },
+      {
+        "sha": "4588ab8d1e6ebf5128404ae3aef6ebcfef0e6dca",
+        "message": "Fix localized CLI update notices (#23194) ## Description The CLI update notice crashes when a translation changes a Spectre style name, including `[amarillo]` in Spanish. The same issue affects Polish and Brazilian Portuguese version notices and German, Korean, and Polish documentation hints. Move yellow/dim styling into code and keep only prose and placeholders in the three resources. Preserve the existing translated prose across all 13 locales, add translator notes, and escape localized text b",
+        "html_url": "https://github.com/microsoft/aspire/commit/4588ab8d1e6ebf5128404ae3aef6ebcfef0e6dca",
+        "pull_request": {
+          "number": 23194,
+          "title": "Fix localized CLI update notices",
+          "url": "https://github.com/microsoft/aspire/pull/23194",
+          "merged_at": "2026-12-13T04:03:53Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "id": 150924715932,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49064694551/job/150924715932",
+      "classification": "transient-infra",
+      "reason": "Hosted runner lost communication with the server; no test results observed and logs unavailable (HTTP 404)",
+      "failed_steps": []
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "hosted-runner-lost-communication-windows-template-tests"
+  ]
+}
