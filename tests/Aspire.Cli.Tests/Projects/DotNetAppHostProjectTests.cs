@@ -1905,6 +1905,72 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task RunAsync_ProfileArgumentSelectorRejectsOlderHosting(bool sdkLaunch, bool hasApplicationArguments)
+    {
+        var appHostFile = CreateProjectAppHost();
+        var appHostCommand = CreateBuiltAppHostCommand(OperatingSystem.IsWindows() ? "AppHost.exe" : "AppHost");
+        Directory.CreateDirectory(Path.Combine(appHostFile.DirectoryName!, "Properties"));
+        File.WriteAllText(Path.Combine(appHostFile.DirectoryName!, "Properties", "launchSettings.json"), """
+            {
+              "profiles": {
+                "E2E": { "commandName": "Project", "commandLineArgs": "--Aspire:Slice=catalog" }
+              }
+            }
+            """);
+        if (sdkLaunch)
+        {
+            WriteAspireConfigJson(appHostFile.DirectoryName!, """{ "dotnetAppHostDirectLaunchDisabled": "true" }""");
+        }
+
+        var targetPath = CreateSliceHostingOutput(false, appHostCommand);
+        var launchCount = 0;
+        var runner = new TestDotNetCliRunner
+        {
+            BuildAsyncCallback = (_, _, _, _) => 0,
+            RunAppHostCommandAsyncCallback = (_, _, _, _, _, _, _, _) =>
+            {
+                launchCount++;
+                return Task.FromResult(0);
+            },
+            RunAsyncCallback = (_, _, _, _, _, _, _, _, _) =>
+            {
+                launchCount++;
+                return Task.FromResult(0);
+            }
+        };
+        var resolver = new TestAppHostInfoResolver
+        {
+            GetAppHostInfoAsyncCallback = (_, _) => Task.FromResult(new AppHostProjectInfo(
+                ExitCode: 0,
+                IsAspireHost: true,
+                AspireHostingVersion: "13.6.0",
+                IsUsingCliBundle: false,
+                UserSecretsId: null,
+                RunCommand: appHostCommand.FullName,
+                TargetPath: targetPath,
+                RunWorkingDirectory: null,
+                RunArguments: null,
+                TargetFramework: "net10.0",
+                TargetFrameworks: null))
+        };
+        var project = CreateDotNetAppHostProject(runner, appHostInfoResolver: resolver);
+
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = appHostFile,
+            UnmatchedTokens = hasApplicationArguments ? ["--environment", "Development"] : [],
+            BuildCompletionSource = new TaskCompletionSource<bool>(),
+            WorkingDirectory = _workspace.WorkspaceRoot
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(hasApplicationArguments ? 0 : CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+        Assert.Equal(hasApplicationArguments ? 1 : 0, launchCount);
+    }
+
+    [Theory]
     [InlineData("Aspire__Slice__0", "catalog", false, false)]
     [InlineData("Aspire__Slice__0", "catalog", true, false)]
     [InlineData("ASPIRE:SLICE:1", "catalog", false, false)]
