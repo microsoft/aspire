@@ -166,6 +166,22 @@ suite('VS Code localization catalogs', () => {
         });
     });
 
+    test('falls back to English when translated links do not match the English links one-to-one', () => {
+        const packageNls = JSON.parse(readFileSync(join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, unknown>;
+        const dropped: string[] = [];
+        const restored = restoreCatalogLinkTargets(packageNls, {
+            'walkthrough.getStarted.runApp.description': 'Appuyez sur [F5] (ou cliquez sur [Déboguer](commande:aspire-vscode.debugAppHostCommand)) et [Exécuter](command:aspire-vscode.runAppHostCommand).',
+            'views.appHosts.globalWelcome': 'Aucun AppHost.\n[Actualiser](commande:aspire-vscode.globalRefreshAppHosts)\n[Actualiser](commande:aspire-vscode.globalRefreshAppHosts)',
+            'views.appHosts.genericErrorWelcome': 'Erreur.\n[](commande:aspire-vscode.globalRefreshAppHosts)',
+            'views.appHosts.welcome': 'Aucun AppHost.\n[Configurer](voir la documentation:aspire-vscode.createWithAspire)',
+        }, key => dropped.push(key));
+
+        assert.deepStrictEqual(restored, {
+            'walkthrough.getStarted.runApp.description': 'Appuyez sur [F5] (ou cliquez sur [Déboguer](command:aspire-vscode.debugAppHostCommand)) et [Exécuter](command:aspire-vscode.runAppHostCommand).',
+        });
+        assert.deepStrictEqual(dropped, ['views.appHosts.globalWelcome', 'views.appHosts.genericErrorWelcome', 'views.appHosts.welcome']);
+    });
+
     test('every package.nls Markdown link has a translator note', () => {
         const packageNls = JSON.parse(readFileSync(join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string | { message: string; comment: string[] }>;
         const linked = Object.entries(packageNls).filter(([, value]) => markdownLink.test(typeof value === 'string' ? value : value.message));

@@ -10,37 +10,46 @@
 const englishLink = /\[([^\]\n]*)\]\(((?:command:|https?:\/\/)[^)\s]+)\)/g;
 
 // Also accept full-width brackets and whitespace between ']' and '(' so a reformatted link is still
-// recognized. Candidates that don't resolve to an English target (for example "[F5] (debug)") are
-// ordinary prose and stay untouched.
-const translatedLink = /[[［]([^\]］\n]*)[\]］]\s*[(（]([^)）\n]*)[)）]/g;
-
-function normalizeTarget(target) {
-    return target.replace(/[\s：]/g, match => match === '：' ? ':' : '');
-}
+// recognized. Targets can't contain brackets or parentheses, so a link nested inside bracketed prose
+// such as "[F5] (or click [Debug](command:...))" is still found on its own. Candidates that don't
+// resolve to an English target (for example "[F5] (debug)") are ordinary prose and stay untouched.
+const translatedLink = /[[［]([^\[\]［］\n]*)[\]］]\s*[(（]([^()（）[\]\n]*)[)）]/g;
 
 function matchesTarget(candidate, target) {
-    const normalized = normalizeTarget(candidate);
+    const normalized = candidate.replace(/[\s：]/g, match => match === '：' ? ':' : '');
     if (normalized === target) {
         return true;
     }
 
-    // A translated scheme such as "polecenie:" still ends with ":<command ID>".
-    return target.startsWith('command:') && normalized.endsWith(`:${target.slice('command:'.length)}`);
+    // A translated or reformatted scheme ("polecenie:", "command\u00a0:", "command：") followed by the
+    // exact command ID.
+    return target.startsWith('command:')
+        && /^\s*[\p{L}\p{M}-]+\s*[:：]/u.test(candidate)
+        && normalized.slice(normalized.indexOf(':') + 1) === target.slice('command:'.length);
 }
 
 /**
  * Returns the translation with each Markdown link target replaced by its English target, or undefined
- * when the English links can't all be found (the caller should then fall back to the English source).
+ * when the translated links don't correspond one-to-one with the English links (the caller should then
+ * fall back to the English source).
  */
 function restoreLinkTargets(source, translation) {
-    const remaining = [...source.matchAll(englishLink)].map(match => match[2]);
-    if (remaining.length === 0) {
+    const targets = [...source.matchAll(englishLink)].map(match => match[2]);
+    if (targets.length === 0) {
         return translation;
     }
 
+    const remaining = [...targets];
+    let extraLink = false;
     const restored = translation.replace(translatedLink, (link, text, candidate) => {
+        if (!targets.some(target => matchesTarget(candidate, target))) {
+            return link;
+        }
+
         const index = remaining.findIndex(target => matchesTarget(candidate, target));
-        if (index === -1) {
+        // VS Code ignores links with an empty label, so they can't stand in for an English link.
+        if (index === -1 || text.trim() === '') {
+            extraLink = true;
             return link;
         }
 
@@ -48,7 +57,7 @@ function restoreLinkTargets(source, translation) {
         return `[${text}](${target})`;
     });
 
-    return remaining.length === 0 ? restored : undefined;
+    return remaining.length === 0 && !extraLink ? restored : undefined;
 }
 
 /**
