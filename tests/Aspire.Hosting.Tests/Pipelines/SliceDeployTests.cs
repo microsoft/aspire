@@ -80,6 +80,7 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         pipeline.AddStep(new PipelineStep
         {
             Name = "inspect",
+            RequiredBySteps = [WellKnownPipelineSteps.Deploy],
             Resource = resource,
             Action = context =>
             {
@@ -182,17 +183,20 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         var second = builder.AddContainer("second", "image").WithSlices(orders).Resource;
         var shared = builder.AddResource(new TestInfrastructureResource("shared")).Resource;
         var other = builder.AddContainer("other", "image").Resource;
-        builder.Pipeline.AddStep(new PipelineStep { Name = "shared-step", Resource = shared, Action = _ => Task.CompletedTask });
-        builder.Pipeline.AddStep(new PipelineStep { Name = "first-step", Resource = first, DependsOnSteps = ["shared-step"], Action = _ => Task.CompletedTask });
-        builder.Pipeline.AddStep(new PipelineStep { Name = "second-step", Resource = second, Action = _ => Task.CompletedTask });
-        builder.Pipeline.AddStep(new PipelineStep { Name = "other-step", Resource = other, Action = _ => Task.CompletedTask });
+        builder.Pipeline.AddStep(new PipelineStep { Name = "shared-step", RequiredBySteps = [WellKnownPipelineSteps.Deploy], Resource = shared, Action = _ => Task.CompletedTask });
+        builder.Pipeline.AddStep(new PipelineStep { Name = "first-step", RequiredBySteps = [WellKnownPipelineSteps.Deploy], Resource = first, DependsOnSteps = ["shared-step"], Action = _ => Task.CompletedTask });
+        builder.Pipeline.AddStep(new PipelineStep { Name = "second-step", RequiredBySteps = [WellKnownPipelineSteps.Deploy], Resource = second, Action = _ => Task.CompletedTask });
+        builder.Pipeline.AddStep(new PipelineStep { Name = "other-step", RequiredBySteps = [WellKnownPipelineSteps.Deploy], Resource = other, Action = _ => Task.CompletedTask });
+        first.Annotations.Add(new PipelineStepAnnotation(context => context.PipelineContext.SliceSelection is null
+            ? []
+            : [new PipelineStep { Name = "first-scoped-step", RequiredBySteps = [WellKnownPipelineSteps.Deploy], Resource = first, Action = _ => Task.CompletedTask }]));
         using var app = builder.Build();
         var target = app.Services.GetRequiredService<AppHostRpcTarget>();
 
         var response = await target.GetPipelineStepsAsync(new GetPipelineStepsRequest { Step = "deploy" }, TestContext.Current.CancellationToken);
 
         Assert.Equal(
-            [("first-step", PipelineStepInfo.SliceScopeSelected), ("second-step", PipelineStepInfo.SliceScopeSelected), ("shared-step", PipelineStepInfo.SliceScopeDependency)],
+            [("first-scoped-step", PipelineStepInfo.SliceScopeSelected), ("first-step", PipelineStepInfo.SliceScopeSelected), ("second-step", PipelineStepInfo.SliceScopeSelected), ("shared-step", PipelineStepInfo.SliceScopeDependency)],
             response.Steps.Select(step => (step.Name, step.SliceScope)).OrderBy(step => step.Name));
     }
 
@@ -240,6 +244,7 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         pipeline.AddStep(new PipelineStep
         {
             Name = "selected-step",
+            RequiredBySteps = [WellKnownPipelineSteps.Deploy],
             Resource = selected,
             DependsOnSteps = ["second"],
             Action = context =>
@@ -252,6 +257,7 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         pipeline.AddStep(new PipelineStep
         {
             Name = "other-step",
+            RequiredBySteps = [WellKnownPipelineSteps.Deploy],
             Resource = other,
             Action = _ => throw new InvalidOperationException("An unselected step executed.")
         });
@@ -292,6 +298,7 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         pipeline.AddStep(new PipelineStep
         {
             Name = "prerequisite-step",
+            RequiredBySteps = [WellKnownPipelineSteps.Deploy],
             Resource = prerequisite.Resource,
             DependsOnSteps = [WellKnownPipelineSteps.ProcessParameters],
             Action = _ => Task.CompletedTask,
@@ -299,6 +306,7 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         pipeline.AddStep(new PipelineStep
         {
             Name = "selected-step",
+            RequiredBySteps = [WellKnownPipelineSteps.Deploy],
             Resource = selected.Resource,
             DependsOnSteps = ["prerequisite-step"],
             Action = _ => Task.CompletedTask,
@@ -345,7 +353,6 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("deploy")]
     [InlineData("build")]
     [InlineData("push")]
     [InlineData("publish")]
@@ -367,6 +374,7 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
             Name = "selected-step",
             Resource = selected,
             DependsOnSteps = [dependency],
+            RequiredBySteps = [WellKnownPipelineSteps.Deploy],
             Action = _ => throw new InvalidOperationException("The selected step ran despite its unscoped dependency.")
         });
 
@@ -397,12 +405,14 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         pipeline.AddStep(new PipelineStep
         {
             Name = "dependency-step",
+            RequiredBySteps = [WellKnownPipelineSteps.Deploy],
             Resource = dependency,
             Action = _ => throw new InvalidOperationException("Out-of-slice compute was redeployed.")
         });
         pipeline.AddStep(new PipelineStep
         {
             Name = "selected-step",
+            RequiredBySteps = [WellKnownPipelineSteps.Deploy],
             Resource = selected,
             DependsOnSteps = ["dependency-step"],
             Action = _ => Task.CompletedTask
@@ -458,6 +468,7 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         pipeline.AddStep(new PipelineStep
         {
             Name = "selected-step",
+            RequiredBySteps = [WellKnownPipelineSteps.Deploy],
             Resource = selected,
             DependsOnSteps = [teardownStep],
             Action = _ =>
@@ -501,6 +512,41 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ScopedDeployRunsOnlySelectedStepsThatAFullDeployRuns()
+    {
+        using var builder = CreateScopedBuilder();
+        var selected = builder.AddContainer("selected", "image").WithSlices(builder.AddSlice("catalog")).Resource;
+        using var app = builder.Build();
+        var pipeline = new DistributedApplicationPipeline();
+        pipeline.AddStep(new PipelineStep
+        {
+            Name = "selected-step",
+            Resource = selected,
+            RequiredBySteps = [WellKnownPipelineSteps.Deploy],
+            Action = _ => Task.CompletedTask
+        });
+        pipeline.AddStep(new PipelineStep
+        {
+            Name = "purge-cache",
+            Resource = selected,
+            RequiredBySteps = [WellKnownPipelineSteps.Destroy],
+            Action = _ => throw new InvalidOperationException("A teardown-only step ran during a scoped deploy.")
+        });
+        pipeline.AddStep(new PipelineStep
+        {
+            Name = "after-deploy",
+            Resource = selected,
+            DependsOnSteps = [WellKnownPipelineSteps.Deploy],
+            Action = _ => throw new InvalidOperationException("A step outside the deploy closure ran during a scoped deploy.")
+        });
+
+        var context = CreateContext(app);
+        await pipeline.ExecuteAsync(context);
+
+        Assert.Equal(["selected-step"], context.SelectedSteps.Where(step => step.Resource == selected).Select(step => step.Name));
+    }
+
+    [Fact]
     public async Task PushPrerequisiteIgnoresUnselectedBuildableResourcesWithoutARegistry()
     {
         using var builder = CreateScopedBuilder();
@@ -511,6 +557,7 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         pipeline.AddStep(new PipelineStep
         {
             Name = "selected-step",
+            RequiredBySteps = [WellKnownPipelineSteps.Deploy],
             Resource = selected,
             DependsOnSteps = [WellKnownPipelineSteps.PushPrereq],
             Action = _ => Task.CompletedTask
@@ -537,6 +584,7 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         pipeline.AddStep(new PipelineStep
         {
             Name = "target-step",
+            RequiredBySteps = [WellKnownPipelineSteps.Deploy],
             Resource = target,
             DependsOnSteps = [WellKnownPipelineSteps.DeployPrereq],
             Action = _ => Task.CompletedTask

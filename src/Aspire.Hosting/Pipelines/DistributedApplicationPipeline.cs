@@ -819,7 +819,13 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
         DistributedApplicationModel model,
         PipelineSliceSelection slice)
     {
-        var seeds = allSteps.Where(step => step.Resource is { } resource && slice.Resources.Contains(resource) &&
+        // Seed only from steps a full deploy would run. A selected resource can also own steps that
+        // only destroy or publish require, and ownership alone mustn't pull those into a deploy.
+        var deploySteps = allStepsByName.TryGetValue(WellKnownPipelineSteps.Deploy, out var deployStep)
+            ? ComputeTransitiveDependencies(deployStep, allStepsByName).Select(step => step.Name).ToHashSet(StringComparer.Ordinal)
+            : [];
+        var seeds = allSteps.Where(step => deploySteps.Contains(step.Name) &&
+            step.Resource is { } resource && slice.Resources.Contains(resource) &&
             (resource is not IComputeEnvironmentResource environment || IsAllowedEnvironmentStep(environment, step, preparing: false))).ToList();
         if (seeds.Count == 0)
         {

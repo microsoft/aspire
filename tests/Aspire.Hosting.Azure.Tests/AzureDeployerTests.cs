@@ -168,7 +168,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         await app.RunAsync().DefaultTimeout();
 
         Assert.NotEqual(CompletionState.CompletedWithError, reporter.ResultCompletionState);
-        Assert.Contains("deploy-api", reporter.CreatedSteps);
+        Assert.Contains("provision-api-containerapp", reporter.CreatedSteps);
+        Assert.Contains("print-api-summary", reporter.CreatedSteps);
         Assert.All(reporter.CreatedSteps, step => Assert.DoesNotContain("other", step, StringComparison.Ordinal));
         Assert.Empty(other.Resource.Annotations.OfType<ContainerImagePushOptionsCallbackAnnotation>());
     }
