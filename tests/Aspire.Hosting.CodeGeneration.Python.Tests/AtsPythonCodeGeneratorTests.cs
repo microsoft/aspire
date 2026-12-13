@@ -665,6 +665,18 @@ public class AtsPythonCodeGeneratorTests
     public Task GeneratedCode_PreservesUnicodeWithLegacyStdinEncodingOnWindows()
         => GeneratedCode_PreservesUnicodeWithLegacyStdinEncoding("python");
 
+    [Fact]
+    [RequiresTools(["python3"])]
+    [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
+    public Task GeneratedBuilder_NormalizesOptionsOnEnterOnUnix()
+        => GeneratedBuilder_NormalizesOptionsOnEnter("python3");
+
+    [Fact]
+    [RequiresTools(["python"])]
+    [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
+    public Task GeneratedBuilder_NormalizesOptionsOnEnterOnWindows()
+        => GeneratedBuilder_NormalizesOptionsOnEnter("python");
+
     private Task GeneratedCollectionParameters_PreserveJsonShape(string pythonExecutable, string scenario)
     {
         var context = CreateContextWithCollectionCapabilities();
@@ -993,6 +1005,32 @@ public class AtsPythonCodeGeneratorTests
                 assert capability == "Aspire.Hosting/withArgs", calls
                 assert payload["builder"] == handle.to_json(), payload
                 assert payload["args"] == ([0, 1] if scenario == "range" else items), payload
+            """);
+    }
+
+    private Task GeneratedBuilder_NormalizesOptionsOnEnter(string pythonExecutable)
+    {
+        // The single-assembly output has no CreateBuilderOptions DTO, so the builder can't depend on it.
+        var files = _generator.GenerateDistributedApplication(CreateContextFromTestAssembly());
+        return ExecuteGeneratedPythonAsync(pythonExecutable, files["aspire_app.py"],
+            """
+            import collections
+            import json
+            import aspire_app
+
+            client = aspire_app.AspireClient("unused")
+            calls = []
+            client.invoke_capability = lambda capability_id, args, kwargs=None: calls.append((capability_id, args)) or "builder"
+            aspire_app.DistributedApplicationBuilder(client, {"args": ["--help"]}).__enter__()
+            aspire_app.DistributedApplicationBuilder(client, {"args": collections.UserList(["--help"])}).__enter__()
+            assert calls == [("Aspire.Hosting/createBuilder", {"argsOrOptions": {"args": ["--help"]}})] * 2, calls
+            json.dumps(calls)
+            try:
+                aspire_app.DistributedApplicationBuilder(client, {"args": (arg for arg in ["--help"])}).__enter__()
+            except TypeError as error:
+                assert str(error) == "'options' expects a sequence such as a list or tuple, not a generator", error
+            else:
+                raise AssertionError("a generator should be rejected")
             """);
     }
 

@@ -2483,7 +2483,7 @@ class DistributedApplicationBuilder:
     def __enter__(self) -> DistributedApplicationBuilder:
         self._handle = self._client.invoke_capability(
             'Aspire.Hosting/createBuilder',
-            {'argsOrOptions': _normalize_argument(self._options, CreateBuilderOptions, 'options')}
+            {'argsOrOptions': _normalize_argument(self._options, typing.Any, 'options')}
         )
         return self
 
@@ -13844,7 +13844,7 @@ def _get_client(*, debug: bool, heartbeat_interval: int | None) -> AspireClient:
 
 def create_builder(
     *,
-    args: typing.Iterable[str] | None = None,
+    args: typing.Sequence[str] | None = None,
     project_directory: str | None = None,
     app_host_file_path: str | None = None,
     container_registry_override: str | None = None,
@@ -13861,7 +13861,7 @@ def create_builder(
     This is the entry point for building Aspire applications.
 
     Args:
-        args (Iterable[str]): Command-line arguments to pass to the AppHost. By default, this will be set to any additional arguments
+        args (Sequence[str]): Command-line arguments to pass to the AppHost. By default, this will be set to any additional arguments
             passed to the Aspire command line (arguments specified after '--'). Specifying them here will override that default.
         project_directory (str): The directory containing the AppHost project file. By default, this will  use the ASPIRE_PROJECT_DIRECTORY
             environment variable if set, otherwise it will use the current working directory.
