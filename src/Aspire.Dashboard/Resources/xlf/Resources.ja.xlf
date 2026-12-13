@@ -369,38 +369,38 @@
       </trans-unit>
       <trans-unit id="ResourceActionCommandsText">
         <source>Commands</source>
-        <target state="translated">コマンド</target>
-        <note />
+        <target state="needs-review-translation">コマンド</target>
+        <note>Submenu label in a resource's actions menu. Opening it lists the resource's commands, such as Restart. Noun (plural).</note>
       </trans-unit>
       <trans-unit id="ResourceActionConsoleLogsText">
         <source>Console logs</source>
-        <target state="translated">コンソール ログ</target>
-        <note />
+        <target state="needs-review-translation">コンソール ログ</target>
+        <note>Menu item in a resource's actions menu that opens the Console logs page for that resource. Noun phrase naming the page, not a command.</note>
       </trans-unit>
       <trans-unit id="ResourceActionMetricsText">
         <source>Metrics</source>
-        <target state="translated">メトリック</target>
-        <note />
+        <target state="needs-review-translation">メトリック</target>
+        <note>Menu item and tooltip in a resource's actions menu that opens the Metrics page for that resource. Noun (plural), naming the page.</note>
       </trans-unit>
       <trans-unit id="ResourceActionStructuredLogsText">
         <source>Structured logs</source>
-        <target state="translated">構造化ログ</target>
-        <note />
+        <target state="needs-review-translation">構造化ログ</target>
+        <note>Menu item and tooltip in a resource's actions menu that opens the Structured logs page filtered to that resource. Noun phrase naming the page.</note>
       </trans-unit>
       <trans-unit id="ResourceActionTracesText">
         <source>Traces</source>
-        <target state="translated">トレース</target>
-        <note />
+        <target state="needs-review-translation">トレース</target>
+        <note>Menu item and tooltip in a resource's actions menu that opens the Traces page filtered to that resource. Noun (plural), naming the page.</note>
       </trans-unit>
       <trans-unit id="ResourceActionUrlsText">
         <source>URLs</source>
-        <target state="translated">URL</target>
-        <note />
+        <target state="needs-review-translation">URL</target>
+        <note>Submenu label in a resource's actions menu. Opening it lists the resource's URLs as links. Shown when a resource has more than five URLs.</note>
       </trans-unit>
       <trans-unit id="ResourceCollapseAllChildren">
         <source>Collapse child resources</source>
-        <target state="translated">子リソースを折りたたむ</target>
-        <note />
+        <target state="needs-review-translation">子リソースを折りたたむ</target>
+        <note>Menu item under the "Child resources" heading in the resource list options menu. Imperative: collapses every parent resource so its child resources are hidden.</note>
       </trans-unit>
       <trans-unit id="ResourceCommandAppHostDisconnected">
         <source>The AppHost disconnected while executing the command. Restart the AppHost and try again.</source>
@@ -409,8 +409,8 @@
       </trans-unit>
       <trans-unit id="ResourceCommandCancel">
         <source>Cancel</source>
-        <target state="translated">キャンセル</target>
-        <note />
+        <target state="needs-review-translation">キャンセル</target>
+        <note>Button on the toast and notification shown while a resource command is running. Imperative verb: stops the running command.</note>
       </trans-unit>
       <trans-unit id="ResourceCommandCanceled">
         <source>"{0}" canceled</source>
@@ -439,13 +439,13 @@
       </trans-unit>
       <trans-unit id="ResourceCommandToastViewLogs">
         <source>View console logs</source>
-        <target state="translated">コンソール ログの表示</target>
-        <note />
+        <target state="needs-review-translation">コンソール ログの表示</target>
+        <note>Button on the error toast shown when a resource command fails. Imperative: opens the Console logs page for that resource.</note>
       </trans-unit>
       <trans-unit id="ResourceCommandViewResponse">
         <source>View response</source>
-        <target state="translated">応答を表示する</target>
-        <note />
+        <target state="needs-review-translation">応答を表示する</target>
+        <note>Button on the toast or notification shown after a resource command finishes and returns a result. Imperative: opens a dialog that shows the command's response.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsViewConsoleLogs">
         <source>View console logs</source>
@@ -459,8 +459,8 @@
       </trans-unit>
       <trans-unit id="ResourceExpandAllChildren">
         <source>Expand child resources</source>
-        <target state="translated">子リソースの展開</target>
-        <note />
+        <target state="needs-review-translation">子リソースの展開</target>
+        <note>Menu item under the "Child resources" heading in the resource list options menu. Imperative: expands every parent resource so its child resources are visible.</note>
       </trans-unit>
       <trans-unit id="ResourceFilterOptionEmpty">
         <source>(Unset)</source>

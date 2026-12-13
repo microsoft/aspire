@@ -369,38 +369,38 @@
       </trans-unit>
       <trans-unit id="ResourceActionCommandsText">
         <source>Commands</source>
-        <target state="translated">Commandes</target>
-        <note />
+        <target state="needs-review-translation">Commandes</target>
+        <note>Submenu label in a resource's actions menu. Opening it lists the resource's commands, such as Restart. Noun (plural).</note>
       </trans-unit>
       <trans-unit id="ResourceActionConsoleLogsText">
         <source>Console logs</source>
-        <target state="translated">Journaux de console</target>
-        <note />
+        <target state="needs-review-translation">Journaux de console</target>
+        <note>Menu item in a resource's actions menu that opens the Console logs page for that resource. Noun phrase naming the page, not a command.</note>
       </trans-unit>
       <trans-unit id="ResourceActionMetricsText">
         <source>Metrics</source>
-        <target state="translated">Métriques</target>
-        <note />
+        <target state="needs-review-translation">Métriques</target>
+        <note>Menu item and tooltip in a resource's actions menu that opens the Metrics page for that resource. Noun (plural), naming the page.</note>
       </trans-unit>
       <trans-unit id="ResourceActionStructuredLogsText">
         <source>Structured logs</source>
-        <target state="translated">Journaux structurés</target>
-        <note />
+        <target state="needs-review-translation">Journaux structurés</target>
+        <note>Menu item and tooltip in a resource's actions menu that opens the Structured logs page filtered to that resource. Noun phrase naming the page.</note>
       </trans-unit>
       <trans-unit id="ResourceActionTracesText">
         <source>Traces</source>
-        <target state="translated">Traces</target>
-        <note />
+        <target state="needs-review-translation">Traces</target>
+        <note>Menu item and tooltip in a resource's actions menu that opens the Traces page filtered to that resource. Noun (plural), naming the page.</note>
       </trans-unit>
       <trans-unit id="ResourceActionUrlsText">
         <source>URLs</source>
-        <target state="translated">URL</target>
-        <note />
+        <target state="needs-review-translation">URL</target>
+        <note>Submenu label in a resource's actions menu. Opening it lists the resource's URLs as links. Shown when a resource has more than five URLs.</note>
       </trans-unit>
       <trans-unit id="ResourceCollapseAllChildren">
         <source>Collapse child resources</source>
-        <target state="translated">Réduire les ressources enfants</target>
-        <note />
+        <target state="needs-review-translation">Réduire les ressources enfants</target>
+        <note>Menu item under the "Child resources" heading in the resource list options menu. Imperative: collapses every parent resource so its child resources are hidden.</note>
       </trans-unit>
       <trans-unit id="ResourceCommandAppHostDisconnected">
         <source>The AppHost disconnected while executing the command. Restart the AppHost and try again.</source>
@@ -409,8 +409,8 @@
       </trans-unit>
       <trans-unit id="ResourceCommandCancel">
         <source>Cancel</source>
-        <target state="translated">Annuler</target>
-        <note />
+        <target state="needs-review-translation">Annuler</target>
+        <note>Button on the toast and notification shown while a resource command is running. Imperative verb: stops the running command.</note>
       </trans-unit>
       <trans-unit id="ResourceCommandCanceled">
         <source>"{0}" canceled</source>
@@ -439,13 +439,13 @@
       </trans-unit>
       <trans-unit id="ResourceCommandToastViewLogs">
         <source>View console logs</source>
-        <target state="translated">Afficher les journaux de console</target>
-        <note />
+        <target state="needs-review-translation">Afficher les journaux de console</target>
+        <note>Button on the error toast shown when a resource command fails. Imperative: opens the Console logs page for that resource.</note>
       </trans-unit>
       <trans-unit id="ResourceCommandViewResponse">
         <source>View response</source>
-        <target state="translated">Afficher la réponse</target>
-        <note />
+        <target state="needs-review-translation">Afficher la réponse</target>
+        <note>Button on the toast or notification shown after a resource command finishes and returns a result. Imperative: opens a dialog that shows the command's response.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsViewConsoleLogs">
         <source>View console logs</source>
@@ -459,8 +459,8 @@
       </trans-unit>
       <trans-unit id="ResourceExpandAllChildren">
         <source>Expand child resources</source>
-        <target state="translated">Développer les ressources enfants</target>
-        <note />
+        <target state="needs-review-translation">Développer les ressources enfants</target>
+        <note>Menu item under the "Child resources" heading in the resource list options menu. Imperative: expands every parent resource so its child resources are visible.</note>
       </trans-unit>
       <trans-unit id="ResourceFilterOptionEmpty">
         <source>(Unset)</source>

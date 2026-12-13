@@ -230,6 +230,7 @@
   </data>
   <data name="ResourceCommandCancel" xml:space="preserve">
     <value>Cancel</value>
+    <comment>Button on the toast and notification shown while a resource command is running. Imperative verb: stops the running command.</comment>
   </data>
   <data name="ResourceCommandCanceling" xml:space="preserve">
     <value>"{0}" canceling...</value>
@@ -245,15 +246,18 @@
   </data>
   <data name="ResourceCommandToastViewLogs" xml:space="preserve">
     <value>View console logs</value>
+    <comment>Button on the error toast shown when a resource command fails. Imperative: opens the Console logs page for that resource.</comment>
   </data>
   <data name="ResourceCommandViewResponse" xml:space="preserve">
     <value>View response</value>
+    <comment>Button on the toast or notification shown after a resource command finishes and returns a result. Imperative: opens a dialog that shows the command's response.</comment>
   </data>
   <data name="ResourcesActionsColumnHeader" xml:space="preserve">
     <value>Actions</value>
   </data>
   <data name="ResourceActionConsoleLogsText" xml:space="preserve">
     <value>Console logs</value>
+    <comment>Menu item in a resource's actions menu that opens the Console logs page for that resource. Noun phrase naming the page, not a command.</comment>
   </data>
   <data name="ResourceDetailsViewConsoleLogs" xml:space="preserve">
     <value>View console logs</value>
@@ -273,12 +277,15 @@
   </data>
   <data name="ResourceActionTracesText" xml:space="preserve">
     <value>Traces</value>
+    <comment>Menu item and tooltip in a resource's actions menu that opens the Traces page filtered to that resource. Noun (plural), naming the page.</comment>
   </data>
   <data name="ResourceActionStructuredLogsText" xml:space="preserve">
     <value>Structured logs</value>
+    <comment>Menu item and tooltip in a resource's actions menu that opens the Structured logs page filtered to that resource. Noun phrase naming the page.</comment>
   </data>
   <data name="ResourceActionMetricsText" xml:space="preserve">
     <value>Metrics</value>
+    <comment>Menu item and tooltip in a resource's actions menu that opens the Metrics page for that resource. Noun (plural), naming the page.</comment>
   </data>
   <data name="HealthCheckStatusWithTimeFormat" xml:space="preserve">
     <value>{0} ({1} ago)</value>
@@ -302,9 +309,11 @@
   </data>
   <data name="ResourceCollapseAllChildren" xml:space="preserve">
     <value>Collapse child resources</value>
+    <comment>Menu item under the "Child resources" heading in the resource list options menu. Imperative: collapses every parent resource so its child resources are hidden.</comment>
   </data>
   <data name="ResourceExpandAllChildren" xml:space="preserve">
     <value>Expand child resources</value>
+    <comment>Menu item under the "Child resources" heading in the resource list options menu. Imperative: expands every parent resource so its child resources are visible.</comment>
   </data>
   <data name="ResourcesChangeViewOptions" xml:space="preserve">
     <value>View options</value>
@@ -405,9 +414,11 @@
   </data>
   <data name="ResourceActionCommandsText" xml:space="preserve">
     <value>Commands</value>
+    <comment>Submenu label in a resource's actions menu. Opening it lists the resource's commands, such as Restart. Noun (plural).</comment>
   </data>
   <data name="ResourceActionUrlsText" xml:space="preserve">
     <value>URLs</value>
+    <comment>Submenu label in a resource's actions menu. Opening it lists the resource's URLs as links. Shown when a resource has more than five URLs.</comment>
   </data>
   <data name="ResourceOverviewPageTitle" xml:space="preserve">
     <value>Resource overview</value>

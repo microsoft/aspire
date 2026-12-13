@@ -128,9 +128,11 @@
   </data>
   <data name="MainLayoutHelp" xml:space="preserve">
     <value>Help</value>
+    <comment>Tooltip and accessible name of the header button that opens the help dialog, and its item in the mobile navigation menu. Noun.</comment>
   </data>
   <data name="MainLayoutLaunchSettings" xml:space="preserve">
     <value>Settings</value>
+    <comment>Tooltip and accessible name of the header button that opens the settings dialog, and its item in the mobile navigation menu. Noun (plural).</comment>
   </data>
   <data name="MainLayoutUnhandledErrorMessage" xml:space="preserve">
     <value>An unhandled error has occurred.</value>
@@ -146,6 +148,7 @@
   </data>
   <data name="MainLayoutLaunchNotifications" xml:space="preserve">
     <value>Notifications</value>
+    <comment>Tooltip and accessible name of the header button that opens the notification center, and its item in the mobile navigation menu. Noun (plural).</comment>
   </data>
   <data name="MainLayoutNotificationCenterTitle" xml:space="preserve">
     <value>Notifications</value>
@@ -191,6 +194,7 @@
   </data>
   <data name="MainLayoutLaunchAIAgents" xml:space="preserve">
     <value>AI agents</value>
+    <comment>Tooltip and accessible name of the header button that opens a dialog about using AI coding agents with the dashboard. Noun phrase. "AI" is an abbreviation for artificial intelligence.</comment>
   </data>
   <data name="DashboardRunMenuTitle" xml:space="preserve">
     <value>Select dashboard run</value>
@@ -327,6 +331,7 @@
   </data>
   <data name="ResourcePaneResourceActions" xml:space="preserve">
     <value>Actions for {0}</value>
+    <comment>Tooltip and accessible name of the "..." button that opens an actions menu in the resource list. {0} is a resource name (for example, apiservice) or the name of a resource group (for example, Running).</comment>
   </data>
   <data name="ResourcePaneUnviewedErrors" xml:space="preserve">
     <value>{0} unviewed error logs</value>

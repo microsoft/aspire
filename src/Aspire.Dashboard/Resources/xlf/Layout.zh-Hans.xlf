@@ -149,8 +149,8 @@
       </trans-unit>
       <trans-unit id="MainLayoutHelp">
         <source>Help</source>
-        <target state="translated">帮助</target>
-        <note />
+        <target state="needs-review-translation">帮助</target>
+        <note>Tooltip and accessible name of the header button that opens the help dialog, and its item in the mobile navigation menu. Noun.</note>
       </trans-unit>
       <trans-unit id="MainLayoutKeyboardShortcuts">
         <source>Keyboard shortcuts</source>
@@ -159,18 +159,18 @@
       </trans-unit>
       <trans-unit id="MainLayoutLaunchAIAgents">
         <source>AI agents</source>
-        <target state="translated">AI 智能体</target>
-        <note />
+        <target state="needs-review-translation">AI 智能体</target>
+        <note>Tooltip and accessible name of the header button that opens a dialog about using AI coding agents with the dashboard. Noun phrase. "AI" is an abbreviation for artificial intelligence.</note>
       </trans-unit>
       <trans-unit id="MainLayoutLaunchNotifications">
         <source>Notifications</source>
-        <target state="translated">通知</target>
-        <note />
+        <target state="needs-review-translation">通知</target>
+        <note>Tooltip and accessible name of the header button that opens the notification center, and its item in the mobile navigation menu. Noun (plural).</note>
       </trans-unit>
       <trans-unit id="MainLayoutLaunchSettings">
         <source>Settings</source>
-        <target state="translated">设置</target>
-        <note />
+        <target state="needs-review-translation">设置</target>
+        <note>Tooltip and accessible name of the header button that opens the settings dialog, and its item in the mobile navigation menu. Noun (plural).</note>
       </trans-unit>
       <trans-unit id="MainLayoutNotificationCenterTitle">
         <source>Notifications</source>
@@ -549,8 +549,8 @@
       </trans-unit>
       <trans-unit id="ResourcePaneResourceActions">
         <source>Actions for {0}</source>
-        <target state="translated">针对 {0} 的操作</target>
-        <note />
+        <target state="needs-review-translation">针对 {0} 的操作</target>
+        <note>Tooltip and accessible name of the "..." button that opens an actions menu in the resource list. {0} is a resource name (for example, apiservice) or the name of a resource group (for example, Running).</note>
       </trans-unit>
       <trans-unit id="ResourcePaneTagGroupLabel">
         <source>{0}, {1}</source>

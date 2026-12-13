@@ -427,12 +427,15 @@
   </data>
   <data name="ActionViewDetailsText" xml:space="preserve">
     <value>View details</value>
+    <comment>Menu item in the actions menu of a resource, trace, span or log entry. Imperative: opens the details view for that item.</comment>
   </data>
   <data name="ActionsButtonText" xml:space="preserve">
     <value>Actions</value>
+    <comment>Tooltip and label of the button that opens the actions menu on the trace details page and in span and log entry details. Noun (plural).</comment>
   </data>
   <data name="ActionStructuredLogsText" xml:space="preserve">
     <value>Structured logs</value>
+    <comment>Menu item in a trace or span actions menu that opens the Structured logs page filtered to that trace or span. Noun phrase naming the page.</comment>
   </data>
   <data name="ResourceDetailsTypeHeader" xml:space="preserve">
     <value>Type</value>
@@ -460,6 +463,7 @@
   </data>
   <data name="ClearAllResources" xml:space="preserve">
     <value>Remove all telemetry</value>
+    <comment>Menu item in the "Remove data" menu. Imperative: removes collected telemetry for all resources, not the resources themselves.</comment>
   </data>
   <data name="ClearSelectedResource" xml:space="preserve">
     <value>Remove telemetry for {0}</value>
@@ -489,12 +493,15 @@
   </data>
   <data name="PauseButtonTitle" xml:space="preserve">
     <value>Pause incoming data</value>
+    <comment>Tooltip and accessible name of the toolbar button that pauses incoming telemetry or console logs. Imperative. Pair of "Resume incoming data".</comment>
   </data>
   <data name="ResumeButtonTitle" xml:space="preserve">
     <value>Resume incoming data</value>
+    <comment>Tooltip and accessible name of the toolbar button that resumes incoming telemetry or console logs after they were paused. Imperative. Pair of "Pause incoming data".</comment>
   </data>
   <data name="ClearSignalsButtonTitle" xml:space="preserve">
     <value>Remove data</value>
+    <comment>Tooltip of the toolbar menu button on log, trace and metrics pages. Imperative: opens a menu of options to remove collected data.</comment>
   </data>
   <data name="PauseWarningText" xml:space="preserve">
     <value>{0} capture paused</value>
@@ -523,6 +530,7 @@
   </data>
   <data name="ResourceActions" xml:space="preserve">
     <value>Resource actions</value>
+    <comment>Label and tooltip of the menu button with the selected resource's commands, shown on the Console logs and Terminals page toolbars. Noun phrase.</comment>
   </data>
   <data name="PlotlyChartExemplar" xml:space="preserve">
     <value>Exemplar</value>
@@ -556,9 +564,11 @@
   </data>
   <data name="ExportEnv" xml:space="preserve">
     <value>Export .env</value>
+    <comment>Menu item in a resource's actions menu. Imperative: opens a dialog with the resource's environment variables in .env file format. Keep ".env" unchanged; it is a file name.</comment>
   </data>
   <data name="Download" xml:space="preserve">
     <value>Download</value>
+    <comment>Button in the text viewer dialog. Imperative verb: saves the shown text to a file.</comment>
   </data>
   <data name="ChartContainerShowChangePerIntervalLabel" xml:space="preserve">
     <value>Show change per interval</value>

@@ -4,18 +4,18 @@
     <body>
       <trans-unit id="ActionStructuredLogsText">
         <source>Structured logs</source>
-        <target state="translated">Dzienniki strukturalne</target>
-        <note />
+        <target state="needs-review-translation">Dzienniki strukturalne</target>
+        <note>Menu item in a trace or span actions menu that opens the Structured logs page filtered to that trace or span. Noun phrase naming the page.</note>
       </trans-unit>
       <trans-unit id="ActionViewDetailsText">
         <source>View details</source>
-        <target state="translated">Wyświetl szczegóły</target>
-        <note />
+        <target state="needs-review-translation">Wyświetl szczegóły</target>
+        <note>Menu item in the actions menu of a resource, trace, span or log entry. Imperative: opens the details view for that item.</note>
       </trans-unit>
       <trans-unit id="ActionsButtonText">
         <source>Actions</source>
-        <target state="translated">Akcje</target>
-        <note />
+        <target state="needs-review-translation">Akcje</target>
+        <note>Tooltip and label of the button that opens the actions menu on the trace details page and in span and log entry details. Noun (plural).</note>
       </trans-unit>
       <trans-unit id="ActionsColumnHeader">
         <source>Actions</source>
@@ -104,8 +104,8 @@
       </trans-unit>
       <trans-unit id="ClearAllResources">
         <source>Remove all telemetry</source>
-        <target state="translated">Usuń wszystkie dane telemetryczne</target>
-        <note />
+        <target state="needs-review-translation">Usuń wszystkie dane telemetryczne</target>
+        <note>Menu item in the "Remove data" menu. Imperative: removes collected telemetry for all resources, not the resources themselves.</note>
       </trans-unit>
       <trans-unit id="ClearPendingSelectedResource">
         <source>Remove telemetry for resource</source>
@@ -119,8 +119,8 @@
       </trans-unit>
       <trans-unit id="ClearSignalsButtonTitle">
         <source>Remove data</source>
-        <target state="translated">Usuń dane</target>
-        <note />
+        <target state="needs-review-translation">Usuń dane</target>
+        <note>Tooltip of the toolbar menu button on log, trace and metrics pages. Imperative: opens a menu of options to remove collected data.</note>
       </trans-unit>
       <trans-unit id="CollapseAllSpansText">
         <source>Collapse all</source>
@@ -134,8 +134,8 @@
       </trans-unit>
       <trans-unit id="Download">
         <source>Download</source>
-        <target state="translated">Pobierz</target>
-        <note />
+        <target state="needs-review-translation">Pobierz</target>
+        <note>Button in the text viewer dialog. Imperative verb: saves the shown text to a file.</note>
       </trans-unit>
       <trans-unit id="DurationColumnHeader">
         <source>Duration</source>
@@ -164,8 +164,8 @@
       </trans-unit>
       <trans-unit id="ExportEnv">
         <source>Export .env</source>
-        <target state="translated">Eksportuj .env</target>
-        <note />
+        <target state="needs-review-translation">Eksportuj .env</target>
+        <note>Menu item in a resource's actions menu. Imperative: opens a dialog with the resource's environment variables in .env file format. Keep ".env" unchanged; it is a file name.</note>
       </trans-unit>
       <trans-unit id="OverviewGraphAccessibleLabel">
         <source>Resource graph. The resource list shows the same resources in an accessible format</source>
@@ -434,8 +434,8 @@
       </trans-unit>
       <trans-unit id="PauseButtonTitle">
         <source>Pause incoming data</source>
-        <target state="translated">Wstrzymaj dane przychodzące</target>
-        <note />
+        <target state="needs-review-translation">Wstrzymaj dane przychodzące</target>
+        <note>Tooltip and accessible name of the toolbar button that pauses incoming telemetry or console logs. Imperative. Pair of "Resume incoming data".</note>
       </trans-unit>
       <trans-unit id="PlotlyChartCount">
         <source>Count</source>
@@ -479,8 +479,8 @@
       </trans-unit>
       <trans-unit id="ResourceActions">
         <source>Resource actions</source>
-        <target state="translated">Akcje zasobów</target>
-        <note />
+        <target state="needs-review-translation">Akcje zasobów</target>
+        <note>Label and tooltip of the menu button with the selected resource's commands, shown on the Console logs and Terminals page toolbars. Noun phrase.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsBackReferences">
         <source>Back references</source>
@@ -544,8 +544,8 @@
       </trans-unit>
       <trans-unit id="ResumeButtonTitle">
         <source>Resume incoming data</source>
-        <target state="translated">Wznów dane przychodzące</target>
-        <note />
+        <target state="needs-review-translation">Wznów dane przychodzące</target>
+        <note>Tooltip and accessible name of the toolbar button that resumes incoming telemetry or console logs after they were paused. Imperative. Pair of "Pause incoming data".</note>
       </trans-unit>
       <trans-unit id="SelectAResource">
         <source>Select a resource</source>
