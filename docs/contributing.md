@@ -214,6 +214,16 @@ Make sure you [build the repo](#build-the-repo) from command line at least once 
 
 Shared metadata in `Directory.Build.targets` automatically configures resource/designer pairs in each project's `Resources` and `Properties` directories. Add a neutral resource as `Name.resx` with its matching `Name.Designer.cs`; both files must exist before the shared generator metadata applies, and no per-file project entries are needed. Dotted neutral names such as `Errors.Validation.resx` are supported. Resource classes use `ResXFileCodeGenerator` (internal) by default. The Dashboard sets `ResxCodeGenerator` to `PublicResXFileCodeGenerator` to keep its resource classes public. Culture-specific files such as `Name.fr.resx` should not have checked-in designers and are not configured for designer generation. Unrelated designers such as `Settings.Designer.cs` and linked resources outside these project-local directories are unchanged. This is still Visual Studio custom-tool generation, not build-time source generation: keep the checked-in designer file synchronized with the neutral resource file.
 
+#### Translation coverage report
+
+To see how much of each product is translated, run the coverage report from the repository root:
+
+```bash
+dotnet run eng/scripts/report-translation-coverage.cs -- --markdown coverage.md --json coverage.json
+```
+
+It counts current, provisional, outdated, and missing translations by product and language across the CLI, dashboard, Hosting, integration packages, VS Code, and project templates. It also lists English entries with no reference in source and translations left behind after their English entry was removed. These are source counts: they don't prove the wording is right or that a product loads the translations at runtime. Hardcoded text isn't counted; the dashboard Razor report (`eng/scripts/report-dashboard-hardcoded-text.cs`, [#23200](https://github.com/microsoft/aspire/pull/23200)) and the C# report (`eng/scripts/report-hardcoded-text.cs`, [#23204](https://github.com/microsoft/aspire/pull/23204)) cover it separately.
+
 If you are contributing to Aspire.Dashboard, please ensure that all strings are localized. If necessary,
 create a new resx file under `src/Aspire.Dashboard/Resources`. To reference a string, ensure the `IStringLocalizer` for the resx file is
 injected. An example is below:
@@ -282,14 +292,6 @@ dotnet run eng/scripts/check-resx-translator-notes.cs -- --base "$(git merge-bas
 Comparing against a different branch can report strings that are already on your target branch.
 
 By default it checks your working tree. Stage renamed RESX files (`git add`) so the check pairs them with their original paths instead of treating every entry as new. Pass `--head HEAD` to check only committed changes. The check uses the matching designer to identify neutral source RESX under `src/` and lists any changed RESX it skips because it has no designer. It checks new keys and changes to decoded English values, not XML formatting, key order, or note-only edits. It verifies that a note is present and mentions each placeholder; reviewers still check whether the note is useful.
-
-To see how much of each product is translated, run the coverage report from the repository root:
-
-```bash
-dotnet run eng/scripts/report-translation-coverage.cs -- --markdown coverage.md --json coverage.json
-```
-
-It counts current, provisional, outdated, and missing translations by product and language across the CLI, dashboard, Hosting, integration packages, VS Code, and project templates. It also lists English entries with no reference in source and translations left behind after their English entry was removed. These are source counts: they don't prove the wording is right or that a product loads the translations at runtime. Hardcoded text isn't counted; the dashboard Razor report (`eng/scripts/report-dashboard-hardcoded-text.cs`, [#23200](https://github.com/microsoft/aspire/pull/23200)) and the C# report (`eng/scripts/report-hardcoded-text.cs`, [#23204](https://github.com/microsoft/aspire/pull/23204)) cover it separately.
 
 ### Integrations
 
