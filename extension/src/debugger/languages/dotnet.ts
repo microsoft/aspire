@@ -1182,15 +1182,13 @@ function applyExplicitSliceEnvironment(environment: NodeJS.ProcessEnv, runSessio
         return;
     }
 
-    // .NET configuration folds case on all platforms and treats ':' and '__' as aliases.
-    // Overwrite scalar aliases with the selection and blank array entries such as
-    // Aspire:CliSlice:0, which would otherwise add profile slices to the CLI selection.
+    // .NET configuration folds case on all platforms and treats ':' and '__' as aliases, so
+    // overwrite every scalar spelling with the selection. Indexed entries such as
+    // Aspire:CliSlice:0 are left alone: Hosting rejects slice arrays at startup, the same as
+    // for a CLI-owned launch, rather than the extension silently dropping them.
     for (const name of Object.keys(environment)) {
-        const normalized = name.toLowerCase().replace(/__/g, ':');
-        if (normalized === 'aspire:clislice') {
+        if (name.toLowerCase().replace(/__/g, ':') === 'aspire:clislice') {
             environment[name] = slice;
-        } else if (normalized.startsWith('aspire:clislice:')) {
-            environment[name] = '';
         }
     }
     setEnvironmentVariable(environment, sliceKey, slice);
