@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Xunit;
 
@@ -13,6 +12,8 @@ namespace Infrastructure.Tests;
 public sealed class HardcodedTextReportToolTests : IDisposable
 {
     private const string Sink = "Ui.Show(message)";
+
+    private static readonly string s_appPath = Path.Combine(RepoRoot.Path, "tools", "scripts", "HardcodedTextReport.cs");
 
     private readonly TemporaryWorkspace _workspace;
     private readonly ITestOutputHelper _output;
@@ -59,7 +60,7 @@ public sealed class HardcodedTextReportToolTests : IDisposable
                 $"  src/App/X.cs(20,1): \"Hello\" -> {Sink}",
                 $"Wrote baseline to {newBaselinePath}."
             ],
-            Lines(result.Output));
+            Lines(result.StandardOutput));
         Assert.Equal(
             """
             {
@@ -91,7 +92,7 @@ public sealed class HardcodedTextReportToolTests : IDisposable
                 "ASPIRELOC001: 3 hardcoded user-facing strings in 2 files.",
                 "0 not in the baseline; 0 baseline entries can be lowered or removed."
             ],
-            Lines(roundTrip.Output));
+            Lines(roundTrip.StandardOutput));
     }
 
     [Fact]
@@ -104,7 +105,7 @@ public sealed class HardcodedTextReportToolTests : IDisposable
         var result = await RunToolAsync(_sarifDirectory, "--write-baseline", baselinePath);
 
         Assert.Equal(1, result.ExitCode);
-        Assert.Contains("No SARIF logs found", result.Error, StringComparison.Ordinal);
+        Assert.Contains("No SARIF logs found", result.StandardError, StringComparison.Ordinal);
         Assert.Equal(original, File.ReadAllText(baselinePath));
     }
 
@@ -152,52 +153,10 @@ public sealed class HardcodedTextReportToolTests : IDisposable
     private static string[] Lines(string output) =>
         output.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
-    private async Task<ReportResult> RunToolAsync(params string[] args)
+    private Task<ProcessResult> RunToolAsync(params string[] args)
     {
-        ProcessStartInfo processStartInfo = new()
-        {
-            FileName = Path.Combine(RepoRoot.Path, OperatingSystem.IsWindows() ? "dotnet.cmd" : "dotnet.sh"),
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WorkingDirectory = _workspace.Path
-        };
-
-        processStartInfo.ArgumentList.Add("run");
-        processStartInfo.ArgumentList.Add(Path.Combine(RepoRoot.Path, "tools", "scripts", "HardcodedTextReport.cs"));
-        processStartInfo.ArgumentList.Add("--");
-        foreach (var arg in args)
-        {
-            processStartInfo.ArgumentList.Add(arg);
-        }
-
-        using var process = new Process { StartInfo = processStartInfo };
-        process.Start();
-
-        // Read both streams concurrently so a full pipe buffer can't deadlock the tool.
-        var stdoutTask = process.StandardOutput.ReadToEndAsync();
-        var stderrTask = process.StandardError.ReadToEndAsync();
-
-        // The first run compiles the file-based app, which can take a while on a cold machine.
-        using var cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-        try
-        {
-            await process.WaitForExitAsync(cancellationTokenSource.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            process.Kill(entireProcessTree: true);
-            throw;
-        }
-
-        var stdout = await stdoutTask.ConfigureAwait(false);
-        var stderr = await stderrTask.ConfigureAwait(false);
-        _output.WriteLine(stdout);
-        _output.WriteLine(stderr);
-
-        return new ReportResult(process.ExitCode, stdout, stderr);
+        // Use the repository SDK that runs this test so the file-based app builds with the pinned SDK.
+        var dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
+        return TestProcessRunner.RunAsync(_output, dotnet, ["run", s_appPath, "--", .. args], _workspace.Path);
     }
-
-    private sealed record ReportResult(int ExitCode, string Output, string Error);
 }
