@@ -103,6 +103,43 @@ public class AtsJavaCodeGeneratorTests
     }
 
     [Fact]
+    public async Task GeneratedJava_KeepsExistingOptionsClassNamesWhenACollisionLoserIsRetained()
+    {
+        var context = AtsCapabilityScanner.ScanAssembly(CreateOptionsNameCollisionAssembly()).ToAtsContext();
+        using var workspace = await CreateJavaProbeWorkspaceAsync(
+            context,
+            "aspire/WithOptsOptions.java",
+            "aspire/WithOpts1Options.java",
+            "aspire/OptsOnlyOne.java",
+            "aspire/OptsOnlyTwo.java");
+        workspace.WriteSource(
+            "external/OptionsProbe.java",
+            """
+            package external;
+
+            import aspire.OptsOnlyOne;
+            import aspire.OptsOnlyTwo;
+            import aspire.WithOptsOptions;
+            import aspire.WithOpts1Options;
+
+            class OptionsProbe {
+                // Written against the SDK as it was before the collision loser was retained: the only
+                // withOpts export was aOptsOne, whose options type is WithOptsOptions.
+                double existingCaller(OptsOnlyOne target) {
+                    return target.withOpts(new WithOptsOptions().alpha(1).beta(2));
+                }
+
+                // The newly exposed receiver is callable with whatever options type it was given.
+                double newlyExposedCaller(OptsOnlyTwo target) {
+                    return target.withOpts(new WithOpts1Options().gamma("a").delta("b"));
+                }
+            }
+            """);
+
+        await workspace.CompileAsync();
+    }
+
+    [Fact]
     public async Task GeneratedEnums_ReserveNaturalNamesWhenDisambiguatingMembers()
     {
         var context = new AtsContext
@@ -4110,6 +4147,53 @@ public class AtsJavaCodeGeneratorTests
                 ["getValue"]));
             var il = method.GetILGenerator();
             il.Emit(loadValue);
+            il.Emit(OpCodes.Ret);
+        }
+    }
+
+    private static Assembly CreateOptionsNameCollisionAssembly()
+    {
+        var assembly = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("OptionsNameCollision"), AssemblyBuilderAccess.RunAndCollect);
+        var module = assembly.DefineDynamicModule("Exports");
+        var exportType = new CustomAttributeBuilder(typeof(AspireExportAttribute).GetConstructor(Type.EmptyTypes)!, []);
+
+        var optsOne = DefineHandle("IOptsOne", TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract);
+        var optsTwo = DefineHandle("IOptsTwo", TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract);
+        _ = DefineHandle("OptsTarget", TypeAttributes.Public, null, [optsOne, optsTwo]);
+        _ = DefineHandle("OptsOnlyOne", TypeAttributes.Public, null, [optsOne]);
+        _ = DefineHandle("OptsOnlyTwo", TypeAttributes.Public, null, [optsTwo]);
+
+        var exports = module.DefineType("OptsExports", TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed);
+        // zOptsTwo is defined first, so it is first in scan order. It loses to aOptsOne on OptsTarget and is
+        // only kept on OptsOnlyTwo because the collision is scoped to the colliding target. Before it was
+        // retained, aOptsOne was the only withOpts export and owned the unsuffixed WithOptsOptions.
+        DefineExport("zOptsTwo", optsTwo, typeof(string), "gamma", "delta");
+        DefineExport("aOptsOne", optsOne, typeof(int), "alpha", "beta");
+        _ = exports.CreateType();
+
+        return assembly;
+
+        Type DefineHandle(string name, TypeAttributes attributes, Type? parent = null, Type[]? interfaces = null)
+        {
+            var type = module.DefineType(name, attributes, parent, interfaces);
+            type.SetCustomAttribute(exportType);
+            return type.CreateType()!;
+        }
+
+        void DefineExport(string id, Type receiver, Type optionType, string first, string second)
+        {
+            var method = exports.DefineMethod(id, MethodAttributes.Public | MethodAttributes.Static, typeof(int), [receiver, optionType, optionType]);
+            method.DefineParameter(1, ParameterAttributes.None, "value");
+            object? defaultValue = optionType == typeof(string) ? null : 0;
+            method.DefineParameter(2, ParameterAttributes.Optional | ParameterAttributes.HasDefault, first).SetConstant(defaultValue);
+            method.DefineParameter(3, ParameterAttributes.Optional | ParameterAttributes.HasDefault, second).SetConstant(defaultValue);
+            method.SetCustomAttribute(new CustomAttributeBuilder(
+                typeof(AspireExportAttribute).GetConstructor([typeof(string)])!,
+                [id],
+                [typeof(AspireExportAttribute).GetProperty(nameof(AspireExportAttribute.MethodName))!],
+                ["withOpts"]));
+            var il = method.GetILGenerator();
+            il.Emit(OpCodes.Ldc_I4_0);
             il.Emit(OpCodes.Ret);
         }
     }

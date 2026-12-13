@@ -1044,6 +1044,7 @@ public static class AtsCapabilityScanner
         }
 
         var expandedTargetsToRemove = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var ambiguousLoserIds = new HashSet<string>(StringComparer.Ordinal);
 
         void RemoveFromTarget(string capabilityId, string targetTypeId)
         {
@@ -1102,6 +1103,7 @@ public static class AtsCapabilityScanner
 
                 var loser = collidingCapabilities.First(c => string.Equals(c.CapabilityId, capId, StringComparison.Ordinal));
                 RemoveFromTarget(capId, targetTypeId);
+                ambiguousLoserIds.Add(capId);
 
                 var removedFromBaseTypes = new List<string>();
                 if (baseTypeIdsByTypeId.TryGetValue(targetTypeId, out var baseTypeIds))
@@ -1141,6 +1143,20 @@ public static class AtsCapabilityScanner
 
         // A capability is dropped only once it has no remaining targets.
         capabilities.RemoveAll(c => c.TargetTypeId is not null && c.ExpandedTargetTypes.Count == 0);
+
+        // Capabilities that lost an ambiguous collision used to be removed from every target, so they are
+        // new to the generated SDK wherever they are kept. Generators that allocate public names in list
+        // order (for example Java options classes) must let the capabilities that already existed keep
+        // those names, so the newly retained ones are listed last and can only take suffixed names.
+        if (ambiguousLoserIds.Count > 0)
+        {
+            var retainedAfterCollision = capabilities.Where(c => ambiguousLoserIds.Contains(c.CapabilityId)).ToList();
+            if (retainedAfterCollision.Count > 0)
+            {
+                capabilities.RemoveAll(c => ambiguousLoserIds.Contains(c.CapabilityId));
+                capabilities.AddRange(retainedAfterCollision);
+            }
+        }
     }
 
     /// <summary>
