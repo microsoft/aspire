@@ -8,7 +8,7 @@
 // --write-baseline  Writes the current findings as a new baseline.
 // --summary         Writes a markdown summary grouped by sink, project and file.
 //
-// The check is report-only: it always exits 0 unless the arguments are invalid.
+// The check is report-only: it always exits 0 unless the arguments are invalid or there are no SARIF logs.
 // See docs/localization/hardcoded-text-analyzer.md.
 
 using System.Globalization;
@@ -64,7 +64,16 @@ if (!Directory.Exists(sarifDirectory))
 // would leak into the report. Logs from one build are written within minutes of each other, so a wide spread
 // in write times means old logs are mixed in.
 var sarifWriteTimes = Directory.EnumerateFiles(sarifDirectory, "*.sarif").Select(File.GetLastWriteTimeUtc).ToList();
-if (sarifWriteTimes.Count > 0 && sarifWriteTimes.Max() - sarifWriteTimes.Min() > TimeSpan.FromHours(1))
+
+// No logs means the build didn't run in report mode. Treating that as a clean scan would report every baseline
+// entry as removable, and --write-baseline would replace the baseline with an empty one.
+if (sarifWriteTimes.Count == 0)
+{
+    Console.Error.WriteLine($"No SARIF logs found in '{sarifDirectory}'. Build with /p:AspireHardcodedTextReportDir=<dir> first.");
+    return 1;
+}
+
+if (sarifWriteTimes.Max() - sarifWriteTimes.Min() > TimeSpan.FromHours(1))
 {
     Console.Error.WriteLine($"warning: SARIF logs in '{sarifDirectory}' were written more than an hour apart. Delete the directory and rebuild so old logs don't add stale findings.");
 }

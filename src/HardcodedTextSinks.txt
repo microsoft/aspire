@@ -53,17 +53,26 @@ Aspire.Hosting.Pipelines.IReportingStep.CreateTaskAsync(statusText)
 Aspire.Hosting.Pipelines.IReportingStep.CompleteAsync(completionText)
 Aspire.Hosting.Pipelines.IReportingTask.UpdateAsync(statusText)
 Aspire.Hosting.Pipelines.IReportingTask.CompleteAsync(completionMessage)
+Aspire.Hosting.Pipelines.PublishingExtensions.SucceedAsync(message)
+Aspire.Hosting.Pipelines.PublishingExtensions.WarnAsync(message)
+Aspire.Hosting.Pipelines.PublishingExtensions.FailAsync(errorMessage)
+Aspire.Hosting.Pipelines.PublishingExtensions.UpdateStatusAsync(statusText)
+Aspire.Hosting.Pipelines.PublishCompletionOptions.CompletionMessage
+# Summary labels shown after deploy. Values are usually resource names and URLs, so only the key is listed.
+Aspire.Hosting.Pipelines.PipelineSummary.Add(key)
 
 # Aspire CLI console output and prompts. DisplayRawText, DisplayLines and WriteConsoleLog carry machine
 # output or process logs and aren't listed.
 Aspire.Cli.Interaction.IInteractionService.ShowStatusAsync(statusText); markup=allowMarkup
 Aspire.Cli.Interaction.IInteractionService.ShowStatus(statusText); markup=allowMarkup
 Aspire.Cli.Interaction.IInteractionService.ShowDynamicStatusAsync(initialStatusText)
-Aspire.Cli.Interaction.IInteractionService.PromptForStringAsync(promptText)
-Aspire.Cli.Interaction.IInteractionService.PromptForFilePathAsync(promptText)
-Aspire.Cli.Interaction.IInteractionService.PromptConfirmAsync(promptText)
-Aspire.Cli.Interaction.IInteractionService.PromptForSelectionAsync(promptText)
-Aspire.Cli.Interaction.IInteractionService.PromptForSelectionsAsync(promptText)
+# Spectre prompts render their prompt text as markup.
+Aspire.Cli.Interaction.IInteractionService.PromptForStringAsync(promptText); markup
+Aspire.Cli.Interaction.IInteractionService.PromptForFilePathAsync(promptText); markup
+Aspire.Cli.Interaction.IInteractionService.PromptConfirmAsync(promptText); markup
+Aspire.Cli.Interaction.IInteractionService.PromptForSelectionAsync(promptText); markup
+Aspire.Cli.Interaction.IInteractionService.PromptForSelectionsAsync(promptText); markup
+Spectre.Console.ValidationResult.Error(message)
 Aspire.Cli.Interaction.IInteractionService.DisplayError(errorMessage); markup=allowMarkup
 Aspire.Cli.Interaction.IInteractionService.DisplayWarning(message); markup=allowMarkup
 Aspire.Cli.Interaction.IInteractionService.DisplayMessage(message); markup=allowMarkup
@@ -74,6 +83,8 @@ Aspire.Cli.Interaction.IInteractionService.DisplaySuccess(message); markup=allow
 Aspire.Cli.Interaction.IInteractionService.DisplaySubtleMessage(message); markup=allowMarkup
 Aspire.Cli.Interaction.IInteractionService.DisplayCancellationMessage(message)
 
-# Command-line help text.
+# Command-line help text and parse errors.
 System.CommandLine.Symbol.Description
 System.CommandLine.Command..ctor(description)
+System.CommandLine.Parsing.SymbolResult.AddError(errorMessage)
+Aspire.Cli.Commands.BaseCommand..ctor(description)

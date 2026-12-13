@@ -37,15 +37,17 @@
 
   <!-- Hardcoded user-facing text report (ASPIRELOC001).
        Reports English written in C# and passed to the user-facing APIs listed in HardcodedTextSinks.txt. It's
-       report-only: the rule is Info severity, so it shows up as an IDE suggestion and never fails a build.
+       report-only, so it's opt-in: build with /p:AspireHardcodedTextReportDir=<dir> to write a SARIF log per
+       project for tools/scripts/HardcodedTextReport.cs, or set EnableAspireHardcodedTextAnalyzer=true to see
+       the Info diagnostics in the IDE. Keeping it out of ordinary builds means editing the sink list or the
+       analyzer doesn't make every src project (and nearly every PR test) look affected.
        This is deliberately separate from SkipAspireIntegrationAnalyzersReference, which only covers
        Aspire.Hosting* projects and is tied to polyglot export checks. Roslyn components are skipped because
        they're loaded by the compiler, and non-C# projects have nothing to analyze.
-       Build with /p:AspireHardcodedTextReportDir=<dir> to write a SARIF log per project for
-       tools/scripts/HardcodedTextReport.cs; see docs/localization/hardcoded-text-analyzer.md. -->
+       See docs/localization/hardcoded-text-analyzer.md. -->
   <PropertyGroup>
     <_AspireHardcodedTextAnalyzerEnabled>false</_AspireHardcodedTextAnalyzerEnabled>
-    <_AspireHardcodedTextAnalyzerEnabled Condition="'$(EnableAspireHardcodedTextAnalyzer)' != 'false' And '$(Language)' == 'C#' And '$(IsRoslynComponent)' != 'true'">true</_AspireHardcodedTextAnalyzerEnabled>
+    <_AspireHardcodedTextAnalyzerEnabled Condition="('$(EnableAspireHardcodedTextAnalyzer)' == 'true' Or '$(AspireHardcodedTextReportDir)' != '') And '$(EnableAspireHardcodedTextAnalyzer)' != 'false' And '$(Language)' == 'C#' And '$(IsRoslynComponent)' != 'true'">true</_AspireHardcodedTextAnalyzerEnabled>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(_AspireHardcodedTextAnalyzerEnabled)' == 'true'">

@@ -20,36 +20,6 @@
       "count": 1
     },
     {
-      "file": "src/Aspire.Cli/Commands/AgentInitCommand.cs",
-      "sink": "IInteractionService.DisplayError(errorMessage)",
-      "text": "all",
-      "count": 1
-    },
-    {
-      "file": "src/Aspire.Cli/Commands/AgentInitCommand.cs",
-      "sink": "IInteractionService.DisplayError(errorMessage)",
-      "text": "none",
-      "count": 1
-    },
-    {
-      "file": "src/Aspire.Cli/Commands/AgentInitCommand.cs",
-      "sink": "Symbol.Description",
-      "text": "all",
-      "count": 2
-    },
-    {
-      "file": "src/Aspire.Cli/Commands/AgentInitCommand.cs",
-      "sink": "Symbol.Description",
-      "text": "none",
-      "count": 2
-    },
-    {
-      "file": "src/Aspire.Cli/Commands/AppHostStartupTimeout.cs",
-      "sink": "IInteractionService.DisplayError(errorMessage)",
-      "text": "ASPIRE_CLI_START_TIMEOUT",
-      "count": 1
-    },
-    {
       "file": "src/Aspire.Cli/Commands/ConfigCommand.cs",
       "sink": "IInteractionService.DisplayMarkupLine(markup)",
       "text": "  [cyan]{0}[/] - {1} [dim](default: {2})[/]",
@@ -68,33 +38,27 @@
       "count": 1
     },
     {
-      "file": "src/Aspire.Cli/Commands/InitCommand.cs",
-      "sink": "IInteractionService.DisplayError(errorMessage)",
-      "text": "aspire.config.json",
+      "file": "src/Aspire.Cli/Commands/DescribeCommand.cs",
+      "sink": "SymbolResult.AddError(errorMessage)",
+      "text": "--apphost-pid must be a positive process ID.",
       "count": 1
     },
     {
-      "file": "src/Aspire.Cli/Commands/InitCommand.cs",
-      "sink": "IInteractionService.DisplayMessage(message)",
-      "text": "apphost.cs",
-      "count": 2
-    },
-    {
-      "file": "src/Aspire.Cli/Commands/InitCommand.cs",
-      "sink": "IInteractionService.DisplayMessage(message)",
-      "text": "apphost.run.json",
+      "file": "src/Aspire.Cli/Commands/DescribeCommand.cs",
+      "sink": "SymbolResult.AddError(errorMessage)",
+      "text": "--apphost-pid requires --apphost.",
       "count": 1
     },
     {
-      "file": "src/Aspire.Cli/Commands/InitCommand.cs",
-      "sink": "IInteractionService.DisplayMessage(message)",
-      "text": "aspire.config.json",
+      "file": "src/Aspire.Cli/Commands/ExtensionInternalCommand.cs",
+      "sink": "BaseCommand(description)",
+      "text": "Get AppHosts in the specified directory",
       "count": 1
     },
     {
-      "file": "src/Aspire.Cli/Commands/InitCommand.cs",
-      "sink": "IInteractionService.DisplayWarning(message)",
-      "text": "aspire.config.json",
+      "file": "src/Aspire.Cli/Commands/ExtensionInternalCommand.cs",
+      "sink": "BaseCommand(description)",
+      "text": "Hidden command for extension integration",
       "count": 1
     },
     {
@@ -161,6 +125,48 @@
       "file": "src/Aspire.Cli/Commands/PipelineCommandBase.cs",
       "sink": "IInteractionService.DisplaySubtleMessage(message)",
       "text": "[[DEBUG]] {0}: {1} - {2}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/PipelineCommandBase.cs",
+      "sink": "SymbolResult.AddError(errorMessage)",
+      "text": "The --format option requires either 'table' or 'json'.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/PipelineCommandBase.cs",
+      "sink": "ValidationResult.Error(message)",
+      "text": "'{0}' does not match the accepted file types ({1}).",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/PipelineCommandBase.cs",
+      "sink": "ValidationResult.Error(message)",
+      "text": "'{0}' exceeds the maximum size of {1}.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/PipelineCommandBase.cs",
+      "sink": "ValidationResult.Error(message)",
+      "text": "File does not exist.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/PipelineCommandBase.cs",
+      "sink": "ValidationResult.Error(message)",
+      "text": "Please enter a valid file path.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/PipelineCommandBase.cs",
+      "sink": "ValidationResult.Error(message)",
+      "text": "Please enter a valid number.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/RenderCommand.cs",
+      "sink": "BaseCommand(description)",
+      "text": "Smoke test CLI rendering",
       "count": 1
     },
     {
@@ -434,6 +440,30 @@
       "count": 1
     },
     {
+      "file": "src/Aspire.Cli/Commands/ResourceCommand.cs",
+      "sink": "SymbolResult.AddError(errorMessage)",
+      "text": "Option '--{0}' is disabled.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/ResourceCommand.cs",
+      "sink": "SymbolResult.AddError(errorMessage)",
+      "text": "Option '--{0}' only accepts the following values: {1}.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/ResourceCommand.cs",
+      "sink": "SymbolResult.AddError(errorMessage)",
+      "text": "Required option '{0}' was not provided.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/ResourceCommand.cs",
+      "sink": "SymbolResult.AddError(errorMessage)",
+      "text": "Required options were not provided: {0}.",
+      "count": 1
+    },
+    {
       "file": "src/Aspire.Cli/Commands/ResourceCommandHelper.cs",
       "sink": "IInteractionService.DisplayError(errorMessage)",
       "text": "Failed to execute command '{0}' on resource '{1}': {2}",
@@ -488,15 +518,15 @@
       "count": 1
     },
     {
-      "file": "src/Aspire.Cli/Commands/RestoreCommand.cs",
-      "sink": "IInteractionService.DisplaySuccess(message)",
-      "text": "aspire.config.json",
-      "count": 1
-    },
-    {
       "file": "src/Aspire.Cli/Commands/RunCommand.cs",
       "sink": "IInteractionService.DisplayWarning(message)",
       "text": "No longer receiving logs from AppHost.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/Sdk/SdkDumpCommand.cs",
+      "sink": "BaseCommand(description)",
+      "text": "Dump ATS capabilities from Aspire integration libraries.",
       "count": 1
     },
     {
@@ -549,6 +579,12 @@
     },
     {
       "file": "src/Aspire.Cli/Commands/Sdk/SdkExportCommand.cs",
+      "sink": "BaseCommand(description)",
+      "text": "Export a canonical package API reference.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/Sdk/SdkExportCommand.cs",
       "sink": "IInteractionService.DisplayError(errorMessage)",
       "text": "Failed to build the API export scanner.",
       "count": 1
@@ -563,6 +599,12 @@
       "file": "src/Aspire.Cli/Commands/Sdk/SdkExportCommand.cs",
       "sink": "Symbol.Description",
       "text": "Target language for the API export (e.g., typescript, go).",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/Sdk/SdkGenerateCommand.cs",
+      "sink": "BaseCommand(description)",
+      "text": "Generate typed SDKs from an Aspire integration library for use in other languages.",
       "count": 1
     },
     {
@@ -599,6 +641,12 @@
       "file": "src/Aspire.Cli/Commands/Sdk/SdkGenerateCommand.cs",
       "sink": "Symbol.Description",
       "text": "Target language for SDK generation (e.g., typescript)",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/SetupCommand.cs",
+      "sink": "BaseCommand(description)",
+      "text": "Extract the embedded bundle to set up the Aspire CLI runtime",
       "count": 1
     },
     {
@@ -687,6 +735,12 @@
     },
     {
       "file": "src/Aspire.Cli/Commands/TerminalAttachCommand.cs",
+      "sink": "BaseCommand(description)",
+      "text": "Attach the local terminal to an interactive PTY session for a resource.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalAttachCommand.cs",
       "sink": "IInteractionService.DisplayError(errorMessage)",
       "text": "Could not connect to terminal session for '{0}' (replica {1}). Is the AppHost still running?",
       "count": 1
@@ -717,14 +771,20 @@
     },
     {
       "file": "src/Aspire.Cli/Commands/TerminalAttachCommand.cs",
-      "sink": "IInteractionService.DisplayWarning(message)",
-      "text": "unknown",
+      "sink": "Symbol.Description",
+      "text": "Connect as a viewer (secondary) instead of taking primary control. Viewers see the terminal output but do not drive its dimensions. Useful when another peer (e.g., the dashboard) is currently driving the session.",
       "count": 1
     },
     {
-      "file": "src/Aspire.Cli/Commands/TerminalAttachCommand.cs",
-      "sink": "Symbol.Description",
-      "text": "Connect as a viewer (secondary) instead of taking primary control. Viewers see the terminal output but do not drive its dimensions. Useful when another peer (e.g., the dashboard) is currently driving the session.",
+      "file": "src/Aspire.Cli/Commands/TerminalCommand.cs",
+      "sink": "BaseCommand(description)",
+      "text": "Manage interactive terminal sessions for resources.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalPsCommand.cs",
+      "sink": "BaseCommand(description)",
+      "text": "List interactive terminal sessions in the connected AppHost.",
       "count": 1
     },
     {
@@ -935,18 +995,6 @@
       "file": "src/Aspire.Cli/Projects/LanguageService.cs",
       "sink": "IInteractionService.DisplayMessage(message)",
       "text": "Language preference saved to local configuration: {0}",
-      "count": 1
-    },
-    {
-      "file": "src/Aspire.Cli/Projects/RepositoryToolUpdater.cs",
-      "sink": "IInteractionService.DisplayMessage(message)",
-      "text": "dotnet tool restore",
-      "count": 1
-    },
-    {
-      "file": "src/Aspire.Cli/Projects/RepositoryToolUpdater.cs",
-      "sink": "IInteractionService.DisplayMessage(message)",
-      "text": "npm install",
       "count": 1
     },
     {
@@ -1178,6 +1226,12 @@
       "count": 1
     },
     {
+      "file": "src/Aspire.Hosting.Azure.AppContainers/AzureContainerAppEnvironmentResource.cs",
+      "sink": "PipelineSummary.Add(key)",
+      "text": "\uD83D\uDCCA Dashboard",
+      "count": 1
+    },
+    {
       "file": "src/Aspire.Hosting.Azure.AppService/AzureAppServiceEnvironmentResource.cs",
       "sink": "IReportingStep.CompleteAsync(completionText)",
       "text": "App Service configuration validated",
@@ -1196,6 +1250,12 @@
       "count": 1
     },
     {
+      "file": "src/Aspire.Hosting.Azure.AppService/AzureAppServiceEnvironmentResource.cs",
+      "sink": "PipelineSummary.Add(key)",
+      "text": "\uD83D\uDCCA Dashboard",
+      "count": 1
+    },
+    {
       "file": "src/Aspire.Hosting.Azure.ContainerRegistry/AzureContainerRegistryHelpers.cs",
       "sink": "IReportingStep.CreateTaskAsync(statusText)",
       "text": "Logging in to **{0}**",
@@ -1208,6 +1268,12 @@
       "count": 1
     },
     {
+      "file": "src/Aspire.Hosting.Azure.ContainerRegistry/AzureContainerRegistryHelpers.cs",
+      "sink": "PublishingExtensions.FailAsync(errorMessage)",
+      "text": "Login to ACR **{0}** failed: {1}",
+      "count": 1
+    },
+    {
       "file": "src/Aspire.Hosting.Azure.Kubernetes/AzureKubernetesEnvironmentResource.AksPipeline.cs",
       "sink": "IReportingStep.CreateTaskAsync(statusText)",
       "text": "Applying AGC ApplicationLoadBalancer CR for {0}",
@@ -1217,6 +1283,54 @@
       "file": "src/Aspire.Hosting.Azure.Kubernetes/AzureKubernetesEnvironmentResource.AksPipeline.cs",
       "sink": "IReportingStep.CreateTaskAsync(statusText)",
       "text": "Fetching AKS credentials for {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Kubernetes/AzureKubernetesEnvironmentResource.AksPipeline.cs",
+      "sink": "PipelineSummary.Add(key)",
+      "text": "☸ AKS Cluster",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Kubernetes/AzureKubernetesEnvironmentResource.AksPipeline.cs",
+      "sink": "PipelineSummary.Add(key)",
+      "text": "☸ ALB {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Kubernetes/AzureKubernetesEnvironmentResource.AksPipeline.cs",
+      "sink": "PipelineSummary.Add(key)",
+      "text": "\uD83D\uDD11 Connect to cluster",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Kubernetes/AzureKubernetesEnvironmentResource.AksPipeline.cs",
+      "sink": "PublishingExtensions.FailAsync(errorMessage)",
+      "text": "Failed to apply AGC ApplicationLoadBalancer for {0}: {1}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Kubernetes/AzureKubernetesEnvironmentResource.AksPipeline.cs",
+      "sink": "PublishingExtensions.FailAsync(errorMessage)",
+      "text": "Failed to fetch AKS credentials: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Kubernetes/AzureKubernetesEnvironmentResource.AksPipeline.cs",
+      "sink": "PublishingExtensions.SucceedAsync(message)",
+      "text": "AGC ApplicationLoadBalancer '{0}' applied",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Kubernetes/AzureKubernetesEnvironmentResource.AksPipeline.cs",
+      "sink": "PublishingExtensions.SucceedAsync(message)",
+      "text": "AKS cluster {0} no longer exists; cluster cleanup will be skipped",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Kubernetes/AzureKubernetesEnvironmentResource.AksPipeline.cs",
+      "sink": "PublishingExtensions.SucceedAsync(message)",
+      "text": "AKS credentials fetched for cluster {0}",
       "count": 1
     },
     {
@@ -1334,6 +1448,12 @@
       "count": 1
     },
     {
+      "file": "src/Aspire.Hosting.Azure.Sandboxes/AzureSandboxGroupResource.cs",
+      "sink": "PipelineSummary.Add(key)",
+      "text": "{0} sandbox dashboard",
+      "count": 1
+    },
+    {
       "file": "src/Aspire.Hosting.Azure/AzureBicepResource.cs",
       "sink": "IReportingStep.CreateTaskAsync(statusText)",
       "text": "Deploying **{0}**",
@@ -1442,6 +1562,48 @@
       "count": 1
     },
     {
+      "file": "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
+      "sink": "PipelineSummary.Add(key)",
+      "text": "⏳ Status",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
+      "sink": "PipelineSummary.Add(key)",
+      "text": "☁️ Target",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
+      "sink": "PipelineSummary.Add(key)",
+      "text": "\uD83C\uDF10 Location",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
+      "sink": "PipelineSummary.Add(key)",
+      "text": "\uD83D\uDCDC Deployments",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
+      "sink": "PipelineSummary.Add(key)",
+      "text": "\uD83D\uDCE6 Resource Group",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
+      "sink": "PipelineSummary.Add(key)",
+      "text": "\uD83D\uDD11 Subscription",
+      "count": 2
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
+      "sink": "PipelineSummary.Add(key)",
+      "text": "\uD83D\uDDD1️ Resource Group",
+      "count": 1
+    },
+    {
       "file": "src/Aspire.Hosting.Azure/AzurePublishingContext.cs",
       "sink": "IReportingStep.CreateTaskAsync(statusText)",
       "text": "Analyzing model for compute environments.",
@@ -1463,6 +1625,30 @@
       "file": "src/Aspire.Hosting.Azure/AzurePublishingContext.cs",
       "sink": "IReportingStep.CreateTaskAsync(statusText)",
       "text": "Writing Azure Bicep templates",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzurePublishingContext.cs",
+      "sink": "PublishingExtensions.FailAsync(errorMessage)",
+      "text": "Failed to write Azure Bicep templates: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzurePublishingContext.cs",
+      "sink": "PublishingExtensions.SucceedAsync(message)",
+      "text": "Azure Bicep templates written successfully to {0}.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzurePublishingContext.cs",
+      "sink": "PublishingExtensions.SucceedAsync(message)",
+      "text": "Wrote bicep module for deployment target {0} to {1}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/AzurePublishingContext.cs",
+      "sink": "PublishingExtensions.SucceedAsync(message)",
+      "text": "Wrote bicep module for resource {0} to {1}",
       "count": 1
     },
     {
@@ -1511,6 +1697,78 @@
       "file": "src/Aspire.Hosting.Azure/Provisioning/Internal/PublishModeProvisioningContextProvider.cs",
       "sink": "IReportingStep.CreateTaskAsync(statusText)",
       "text": "Fetching supported regions",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/Provisioning/Internal/PublishModeProvisioningContextProvider.cs",
+      "sink": "PublishingExtensions.FailAsync(errorMessage)",
+      "text": "Failed to retrieve region information: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/Provisioning/Internal/PublishModeProvisioningContextProvider.cs",
+      "sink": "PublishingExtensions.FailAsync(errorMessage)",
+      "text": "Failed to retrieve resource group information: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/Provisioning/Internal/PublishModeProvisioningContextProvider.cs",
+      "sink": "PublishingExtensions.FailAsync(errorMessage)",
+      "text": "Failed to retrieve subscription information: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/Provisioning/Internal/PublishModeProvisioningContextProvider.cs",
+      "sink": "PublishingExtensions.FailAsync(errorMessage)",
+      "text": "Failed to retrieve tenant information: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/Provisioning/Internal/PublishModeProvisioningContextProvider.cs",
+      "sink": "PublishingExtensions.SucceedAsync(message)",
+      "text": "Found {0} available subscription(s)",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/Provisioning/Internal/PublishModeProvisioningContextProvider.cs",
+      "sink": "PublishingExtensions.SucceedAsync(message)",
+      "text": "Found {0} available tenant(s)",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/Provisioning/Internal/PublishModeProvisioningContextProvider.cs",
+      "sink": "PublishingExtensions.SucceedAsync(message)",
+      "text": "Found {0} region(s)",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/Provisioning/Internal/PublishModeProvisioningContextProvider.cs",
+      "sink": "PublishingExtensions.SucceedAsync(message)",
+      "text": "Found {0} resource group(s)",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/Provisioning/Internal/PublishModeProvisioningContextProvider.cs",
+      "sink": "PublishingExtensions.WarnAsync(message)",
+      "text": "Failed to fetch regions, falling back to manual entry",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/Provisioning/Internal/PublishModeProvisioningContextProvider.cs",
+      "sink": "PublishingExtensions.WarnAsync(message)",
+      "text": "Failed to fetch resource groups",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/Provisioning/Internal/PublishModeProvisioningContextProvider.cs",
+      "sink": "PublishingExtensions.WarnAsync(message)",
+      "text": "Failed to fetch subscriptions, falling back to manual entry",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure/Provisioning/Internal/PublishModeProvisioningContextProvider.cs",
+      "sink": "PublishingExtensions.WarnAsync(message)",
+      "text": "Failed to fetch tenants, falling back to manual entry",
       "count": 1
     },
     {
@@ -1622,9 +1880,21 @@
       "count": 1
     },
     {
+      "file": "src/Aspire.Hosting.Docker/DockerComposeEnvironmentResource.cs",
+      "sink": "PipelineSummary.Add(key)",
+      "text": "\uD83D\uDDD1️ Compose",
+      "count": 1
+    },
+    {
       "file": "src/Aspire.Hosting.Docker/DockerComposePublishingContext.cs",
       "sink": "IReportingStep.CreateTaskAsync(statusText)",
       "text": "Writing the Docker Compose file to the output path.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Docker/DockerComposePublishingContext.cs",
+      "sink": "PublishingExtensions.SucceedAsync(message)",
+      "text": "Docker Compose file written successfully to {0}.",
       "count": 1
     },
     {
@@ -1982,6 +2252,48 @@
       "count": 1
     },
     {
+      "file": "src/Aspire.Hosting.Kubernetes/Deployment/HelmDeploymentEngine.cs",
+      "sink": "PipelineSummary.Add(key)",
+      "text": "☸️ Namespace",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Kubernetes/Deployment/HelmDeploymentEngine.cs",
+      "sink": "PipelineSummary.Add(key)",
+      "text": "\uD83D\uDCCA Dashboard",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Kubernetes/Deployment/HelmDeploymentEngine.cs",
+      "sink": "PipelineSummary.Add(key)",
+      "text": "\uD83D\uDCCB Release status",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Kubernetes/Deployment/HelmDeploymentEngine.cs",
+      "sink": "PipelineSummary.Add(key)",
+      "text": "\uD83D\uDCE6 View resources",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Kubernetes/Deployment/HelmDeploymentEngine.cs",
+      "sink": "PipelineSummary.Add(key)",
+      "text": "\uD83D\uDD11 Dashboard login",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Kubernetes/Deployment/HelmDeploymentEngine.cs",
+      "sink": "PipelineSummary.Add(key)",
+      "text": "\uD83D\uDDD1️ Helm Release",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Kubernetes/Deployment/HelmDeploymentEngine.cs",
+      "sink": "PipelineSummary.Add(key)",
+      "text": "\uD83D\uDDD1️ Uninstall",
+      "count": 1
+    },
+    {
       "file": "src/Aspire.Hosting.Maui/Lifecycle/MauiBuildQueueEventSubscriber.cs",
       "sink": "ResourceCommandAnnotation(displayName)",
       "text": "Stop",
@@ -2231,6 +2543,24 @@
       "file": "src/Aspire.Hosting/ResourceBuilderExtensions.cs",
       "sink": "ExecuteCommandResult.Message",
       "text": "Endpoints are not yet allocated.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.TerminalHost/TerminalHostArgs.cs",
+      "sink": "SymbolResult.AddError(errorMessage)",
+      "text": "--columns must be >= 1.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.TerminalHost/TerminalHostArgs.cs",
+      "sink": "SymbolResult.AddError(errorMessage)",
+      "text": "--rows must be >= 1.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.TerminalHost/TerminalHostArgs.cs",
+      "sink": "SymbolResult.AddError(errorMessage)",
+      "text": "{0} may only be specified once.",
       "count": 1
     },
     {
