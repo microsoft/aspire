@@ -379,7 +379,7 @@ name, reason, and dependency path while the wait is pending. Inspection does not
 evaluate callbacks, start resources, or trigger builds.
 
 Like ordinary `describe`, the inspection leaves out hidden helpers such as project
-rebuilders; add `--include-hidden` to list them. A resource name, `--follow`, Mermaid
+rebuilders, terminal hosts, and generated project builds; add `--include-hidden` to list them. A resource name, `--follow`, Mermaid
 output, and `--include-disabled-commands` are unsupported in this mode.
 An older AppHost reports that slice inspection is unsupported rather than
 falling back to the ordinary resource list.

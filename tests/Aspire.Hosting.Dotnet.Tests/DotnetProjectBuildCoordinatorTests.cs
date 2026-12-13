@@ -116,6 +116,11 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         var resources = app.Services.GetRequiredService<SliceMetadataService>().GetInformation().Resources;
 
         Assert.Equal(SliceBuildType.AtStartup, Assert.Single(resources, resource => resource.Name == "selected").BuildType);
+        Assert.All(
+            resources.Where(resource => resource.Name.StartsWith(DotnetProjectBuildCoordinator.BuildResourceName, StringComparison.Ordinal)),
+            resource => Assert.True(resource.Hidden));
+        Assert.Contains(resources, resource => resource.Name.StartsWith(DotnetProjectBuildCoordinator.BuildResourceName, StringComparison.Ordinal));
+        Assert.False(Assert.Single(resources, resource => resource.Name == "selected").Hidden);
         var shared = Assert.Single(resources, resource => resource.Name == "shared");
         Assert.Equal(SliceBuildType.AtStartupShared, shared.BuildType);
         Assert.Equal("selected", shared.BuildSharedWith);
