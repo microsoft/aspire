@@ -170,7 +170,7 @@ public class ResourceOverviewSliceTests : DashboardTestContext
             Assert.Equal("Start setup", blockerSection.QuerySelector("fluent-button")!.TextContent.Trim());
             Assert.DoesNotContain(
                 GetPropertyValues(cut),
-                property => property.Name is KnownProperties.Resource.SliceBlockedBy or KnownProperties.Resource.SliceBlockedByReason or KnownProperties.Resource.SliceBlockedByPath);
+                property => property.Name is KnownProperties.Resource.SliceBlockedBy or KnownProperties.Resource.SliceBlockedByReason or KnownProperties.Resource.SliceBlockedByPath or KnownProperties.Resource.SliceBlockedByHops);
         });
 
         var click = cut.InvokeAsync(() => cut.Find(".overview-slice-blocker fluent-button").ClickAsync(new()));
@@ -332,7 +332,8 @@ public class ResourceOverviewSliceTests : DashboardTestContext
         {
             [KnownProperties.Resource.SliceBlockedBy] = CreateStringArrayProperty(KnownProperties.Resource.SliceBlockedBy, blocker),
             [KnownProperties.Resource.SliceBlockedByReason] = CreateStringArrayProperty(KnownProperties.Resource.SliceBlockedByReason, reason),
-            [KnownProperties.Resource.SliceBlockedByPath] = CreateStringArrayProperty(KnownProperties.Resource.SliceBlockedByPath, path)
+            [KnownProperties.Resource.SliceBlockedByPath] = CreateStringArrayProperty(KnownProperties.Resource.SliceBlockedByPath, path),
+            [KnownProperties.Resource.SliceBlockedByHops] = CreateStringArrayProperty(KnownProperties.Resource.SliceBlockedByHops, path)
         };
 
     private static ResourcePropertyViewModel CreateStringArrayProperty(string name, params string[] values) =>
