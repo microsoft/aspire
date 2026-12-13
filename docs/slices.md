@@ -82,7 +82,10 @@ aspire run --slice catalog basket -- --my-apphost-arg
 `--slice` accepts several names, separated by spaces or commas or by repeating the
 option. Put AppHost arguments after `--` so they aren't read as slice names.
 
-An explicit CLI selection takes precedence over `Aspire:Slice` defaults from environment variables, JSON, and launch profiles. Without a CLI
+An explicit CLI selection takes precedence over `Aspire:Slice` defaults from environment variables, JSON, and launch profiles. The CLI
+passes it as `Aspire:CliSlice`, so AppHost arguments that set that key, such as
+`"commandLineArgs": "--Aspire:CliSlice=basket"`, would replace `--slice`. The CLI
+rejects that launch. Use `Aspire:Slice` for a default selection. Without a CLI
 selection, standard AppHost configuration still applies:
 
 ```powershell

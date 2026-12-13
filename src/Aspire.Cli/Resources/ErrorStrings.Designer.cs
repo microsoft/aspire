@@ -79,6 +79,15 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The AppHost arguments set Aspire:CliSlice, which would replace --slice. Remove Aspire:CliSlice from the launch profile&apos;s commandLineArgs or the arguments after &apos;--&apos;, or use Aspire:Slice to set a default selection..
+        /// </summary>
+        internal static string AppHostArgumentsSetCliSlice {
+            get {
+                return ResourceManager.GetString("AppHostArgumentsSetCliSlice", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Could not verify that the AppHost launch target supports {0}. Use a Project launch profile with the default .NET run command, update Aspire.Hosting to a version that supports slices, and rebuild..
         /// </summary>
         internal static string AppHostSliceLaunchNotVerified {

@@ -122,7 +122,17 @@ internal static class AppHostServerEnvironment
     //   --Aspire:Slice catalog  /Aspire:Slice catalog  --Aspire:Slice:0=catalog
     // See https://learn.microsoft.com/dotnet/core/extensions/configuration-providers#command-line-configuration-provider.
     // An argument can't remove an environment selection, so callers check both sources.
-    internal static string? GetArgumentSliceOption(IReadOnlyList<string> arguments)
+    internal static string? GetArgumentSliceOption(IReadOnlyList<string> arguments) =>
+        ReadConfigurationArguments(arguments).Any(pair => IsSliceSelectionVariable(pair.Key) && IsSelector(pair.Key, pair.Value))
+            ? "--slice"
+            : null;
+
+    // Aspire:CliSlice belongs to the CLI. Command-line configuration overrides the environment, so
+    // any spelling of it in the AppHost arguments, even an empty one, would replace --slice.
+    internal static bool SetsCliSlice(IReadOnlyList<string> arguments) =>
+        ReadConfigurationArguments(arguments).Any(pair => IsCliSliceNameVariable(pair.Key));
+
+    private static IEnumerable<KeyValuePair<string, string>> ReadConfigurationArguments(IReadOnlyList<string> arguments)
     {
         for (var i = 0; i < arguments.Count; i++)
         {
@@ -130,28 +140,15 @@ internal static class AppHostServerEnvironment
             var hasPrefix = argument.StartsWith("--", StringComparison.Ordinal) || argument.StartsWith('/');
             var key = argument.StartsWith("--", StringComparison.Ordinal) ? argument[2..] : hasPrefix ? argument[1..] : argument;
             var separator = key.IndexOf('=');
-            string? value;
             if (separator >= 0)
             {
-                value = key[(separator + 1)..];
-                key = key[..separator];
+                yield return new(key[..separator], key[(separator + 1)..]);
             }
             else if (hasPrefix && i + 1 < arguments.Count)
             {
-                value = arguments[++i];
-            }
-            else
-            {
-                continue;
-            }
-
-            if (IsSliceSelectionVariable(key) && IsSelector(key, value))
-            {
-                return "--slice";
+                yield return new(key, arguments[++i]);
             }
         }
-
-        return null;
     }
 
     // A scalar selects slices only when it contains names. Any indexed key, such as
