@@ -155,14 +155,15 @@ public sealed class ReportTranslationCoverageTests : IDisposable
               </body></file>
             </xliff>
             """);
+        // l10n-dev writes the bundle section before package; sections are matched by name, not position.
         Write("extension/loc/xlf/aspire-vscode.de.xlf", """
             <xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+              <file original="bundle"><body>
+                <trans-unit id="++CODE++a1"><source xml:lang="en">Yes</source><target state="translated">Ja</target></trans-unit>
+              </body></file>
               <file original="package"><body>
                 <trans-unit id="command.add"><source xml:lang="en">Add an integration</source><target state="translated">Integration hinzufügen</target></trans-unit>
                 <trans-unit id="aspire-vscode.strings.yes"><source xml:lang="en">Yes</source><target state="translated">Ja</target></trans-unit>
-              </body></file>
-              <file original="bundle"><body>
-                <trans-unit id="++CODE++a1"><source xml:lang="en">Yes</source><target state="translated">Ja</target></trans-unit>
               </body></file>
             </xliff>
             """);
