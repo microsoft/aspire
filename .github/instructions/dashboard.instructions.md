@@ -22,6 +22,8 @@ applyTo: "src/Aspire.Dashboard/**/*.{cs,razor,js}"
 - For bounded channels feeding one consumer, prefer `BoundedChannelFullMode.DropOldest` and set `SingleReader = true`.
 - Use `FormatHelpers` for culture-aware date/time/number display. Reserve invariant formatting for intentionally fixed diagnostic formats.
 - Localize user-visible dashboard text with resource-backed localizers. Prefer typed localizers and `nameof` keys when practical, but existing model/helpers also generate localized UI text.
+  - This includes text set in code-behind, view models and helpers (labels, titles, tooltips, filter options, enum `ToString()` shown in the UI), fallback text in `wwwroot/js` (pass localized text from Razor, for example through a `data-` attribute), and FluentUI defaults such as `ShowConfirmationAsync`'s "Yes"/"No" buttons. Pass localized labels instead of relying on library English.
+  - New or changed resource entries need a [translator note](../../docs/contributing.md#translator-notes). Exempt: logs, `console.*` messages, IDs, telemetry names and values from apps, and API or other machine output.
 
 ### Blazor components
 
