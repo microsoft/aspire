@@ -908,62 +908,95 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         Assert.Empty(interactionService.DisplayedErrors);
     }
 
-    [Fact]
-    public async Task RunCommand_DetachedChild_WhenLauncherDiesBeforeReadiness_CancelsRun()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RunCommand_DirectAppHostWait_PreservesCancellationAndProcessExitCode(bool cancel)
     {
-        // End-to-end coverage for the detached launcher-death wiring: a detached child CLI
-        // (ASPIRE_CLI_RUN_DETACHED) must watch the foreground launcher (ASPIRE_LAUNCHER_PID/STARTED) and,
-        // if the launcher dies before the AppHost reaches readiness, cancel the run so the AppHost tree is
-        // torn down instead of leaking. This exercises IsDetachedStartChild() ->
-        // LauncherLivenessMonitor.StartIfConfigured -> run cancellation that the isolated monitor unit
-        // tests do not cover.
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var runCancellationObserved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var buildCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        var appHostDir = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
-        var appHostFile = new FileInfo(Path.Combine(appHostDir.FullName, "AppHost.csproj"));
-        await File.WriteAllTextAsync(appHostFile.FullName, "<Project />", TestContext.Current.CancellationToken);
-
-        var projectLocator = new TestProjectLocator
-        {
-            UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (_, _, _, _) =>
-                Task.FromResult(new AppHostProjectSearchResult(appHostFile, [appHostFile]))
-        };
-
-        var projectFactory = new TestAppHostProjectFactory
-        {
-            RunAsyncCallback = async (context, ct) =>
-            {
-                context.BuildCompletionSource?.TrySetResult(true);
-                buildCompleted.SetResult();
-
-                try
-                {
-                    // Block during startup without ever signaling the backchannel, so the only thing that
-                    // can end the run is the launcher-death watchdog cancelling the run token.
-                    await Task.Delay(Timeout.InfiniteTimeSpan, ct);
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                {
-                    runCancellationObserved.SetResult();
-                    throw;
-                }
-
-                return 0;
-            }
-        };
-
-        // A real, short-lived process stands in for the foreground launcher that spawned this detached
-        // child. The child watches it via ASPIRE_LAUNCHER_PID/STARTED and must react to its death.
-        outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Starting foreground launcher stand-in.");
-        using var launcher = TestProcesses.StartLongRunning();
-        outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Foreground launcher PID={launcher.Id}.");
-
+        using var caller = new CancellationTokenSource();
+        var appHostFile = CreateAppHostFile(workspace);
+        var interaction = new TestInteractionService();
+        var telemetrySink = new TestSink();
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var exit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var processFactory = CreateDirectAppHostProcessFactory(appHostFile, exit.Task.WaitAsync);
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
-            options.ProjectLocatorFactory = _ => projectLocator;
-            options.AppHostProjectFactory = _ => projectFactory;
+            options.DotNetCliExecutionFactoryFactory = _ => processFactory;
+            options.AppHostBackchannelFactory = _ => new TestAppHostBackchannel
+            {
+                NotifyAppHostReadyAsyncCalled = ready,
+                GetDashboardUrlsAsyncCallback = _ => Task.FromResult(new DashboardUrlsState { DashboardHealthy = true })
+            };
+            options.InteractionServiceFactory = _ => interaction;
+            options.TelemetryFactory = _ => TestTelemetryHelper.CreateInitializedTelemetry(telemetrySink);
+        });
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var pendingRun = command.Parse(["run", "--no-build", "--apphost", appHostFile.FullName]).InvokeAsync(cancellationToken: caller.Token);
+
+        try
+        {
+            await ready.Task.DefaultTimeout();
+            if (cancel)
+            {
+                caller.Cancel();
+            }
+            else
+            {
+                exit.SetResult(42);
+            }
+
+            Assert.Equal(cancel ? CliExitCodes.Success : 42, await pendingRun.DefaultTimeout());
+            Assert.Equal("AppHost.exe", Path.GetFileName(processFactory.LastFileName));
+            Assert.Empty(interaction.DisplayedErrors);
+            Assert.Empty(TestTelemetryHelper.GetRecordedErrors(telemetrySink));
+        }
+        finally
+        {
+            exit.TrySetResult(0);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunCommand_DetachedChild_WhenLauncherDiesBeforeReadiness_CancelsRun(bool unrelatedCancellation)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = CreateAppHostFile(workspace);
+        var interaction = new TestInteractionService();
+        var telemetrySink = new TestSink();
+        var waitStarted = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var processFactory = CreateDirectAppHostProcessFactory(appHostFile, async token =>
+        {
+            waitStarted.SetResult(token);
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            }
+            catch (OperationCanceledException) when (unrelatedCancellation)
+            {
+                // A separate operation can time out while the launcher is shutting down.
+                throw new OperationCanceledException("Unrelated timeout", new CancellationToken(canceled: true));
+            }
+
+            return 0;
+        });
+
+        using var launcher = TestProcesses.StartLongRunning();
+        outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Foreground launcher PID={launcher.Id}.");
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.TelemetryFactory = _ => TestTelemetryHelper.CreateInitializedTelemetry(telemetrySink);
+            options.InteractionServiceFactory = _ => interaction;
+            options.DotNetCliExecutionFactoryFactory = _ => processFactory;
+            options.AppHostBackchannelFactory = _ => new TestAppHostBackchannel
+            {
+                // Connecting would disarm the launcher monitor before the process wait is canceled.
+                ConnectAsyncCallback = (_, _) => throw new SocketException((int)SocketError.ConnectionRefused)
+            };
             options.ConfigurationCallback += config =>
             {
                 config[KnownConfigNames.CliRunDetached] = "true";
@@ -974,28 +1007,59 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
-        var result = command.Parse($"run --apphost {appHostFile.FullName}");
-
+        var result = command.Parse(["run", "--no-build", "--apphost", appHostFile.FullName]);
         var pendingRun = result.InvokeAsync(cancellationToken: TestContext.Current.CancellationToken);
-        outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Detached run invoked; waiting for build completion.");
-
-        // Once build completes the child is in the startup window with the launcher watchdog armed.
-        // Killing the launcher now must cancel the run rather than leak the AppHost.
-        await buildCompleted.Task.DefaultTimeout();
-        outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Build completed; killing foreground launcher tree {launcher.Id}.");
-        launcher.Kill(entireProcessTree: true);
-        outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Launcher Kill returned; waiting for PID {launcher.Id} to exit.");
-        launcher.WaitForExit();
-        outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Launcher exited; waiting for run cancellation.");
+        CancellationToken runToken;
+        try
+        {
+            runToken = await waitStarted.Task.DefaultTimeout();
+            Assert.False(runToken.IsCancellationRequested);
+        }
+        finally
+        {
+            outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Killing foreground launcher tree {launcher.Id}.");
+            launcher.Kill(entireProcessTree: true);
+            await launcher.WaitForExitAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+            outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Launcher exited; waiting for run cancellation.");
+        }
 
         // The monitor polls roughly once a second; allow generous margin for CI contention.
-        await runCancellationObserved.Task.WaitAsync(TimeSpan.FromSeconds(30));
-        outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Run cancellation observed; waiting for command completion.");
-        var exitCode = await pendingRun.DefaultTimeout();
-        outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Detached run completed with exit code {exitCode}.");
-
-        Assert.True(runCancellationObserved.Task.IsCompletedSuccessfully);
+        var exitCode = await pendingRun.DefaultTimeout(TimeSpan.FromSeconds(30));
+        Assert.True(runToken.IsCancellationRequested);
+        Assert.Equal("AppHost.exe", Path.GetFileName(processFactory.LastFileName));
         Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+        string[] expectedErrors = unrelatedCancellation
+            ? [string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.UnexpectedErrorOccurred, "Unrelated timeout")]
+            : [];
+        Assert.Equal(expectedErrors, TestTelemetryHelper.GetRecordedErrors(telemetrySink));
+        Assert.Equal(expectedErrors, interaction.DisplayedErrors);
+    }
+
+    private static TestProcessExecutionFactory CreateDirectAppHostProcessFactory(FileInfo appHostFile, Func<CancellationToken, Task<int>> waitForExit)
+    {
+        // Supply the MSBuild inspection result so the real .NET project and runner launch
+        // the AppHost directly and forward the run token to the simulated process wait.
+        File.WriteAllText(Path.Combine(appHostFile.DirectoryName!, "AppHost.exe"), string.Empty);
+        return new TestProcessExecutionFactory
+        {
+            AsyncAttemptCallback = async (_, options, token) =>
+            {
+                if (options.Lifetime == Aspire.Shared.ChildProcessLifetime.AppHost)
+                {
+                    return (await waitForExit(token), null);
+                }
+
+                return (0, $$"""
+                    {
+                      "Properties": {
+                        "IsAspireHost": "true",
+                        "AspireHostingSDKVersion": "{{VersionHelper.GetDefaultTemplateVersion()}}",
+                        "RunCommand": "AppHost.exe"
+                      }
+                    }
+                    """);
+            }
+        };
     }
 
     [Fact]
