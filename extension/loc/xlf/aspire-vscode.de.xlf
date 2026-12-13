@@ -274,19 +274,6 @@
         <source xml:lang="en">Add an AppHost and Aspire configuration alongside applications already in this workspace.</source>
         <target state="translated">Fügen Sie neben den bereits in diesem Arbeitsbereich vorhandenen Anwendungen einen AppHost und eine Aspire-Konfiguration hinzu.</target>
       </trans-unit>
-      <trans-unit id="walkthrough.getStarted.nextSteps.description">
-        <source xml:lang="en">Add integrations, get ready for production, or go deeper in the Aspire docs.
-
-[Add an integration](command:aspire-vscode.add)
-
-[Open Aspire docs](https://aspire.dev/docs/)</source>
-        <target state="needs-review-translation">Integrationen hinzufügen, die App für den Produktionseinsatz vorbereiten oder die Aspire-Dokumentation ausführlicher lesen.
-
-[Integration hinzufügen](command:aspire-vscode.add)
-
-[Aspire-Dokumentation öffnen](https://aspire.dev/docs/)</target>
-        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
-      </trans-unit>
       <trans-unit id="extension.debug.args">
         <source xml:lang="en">Additional arguments to pass to the Aspire CLI command</source>
         <target state="translated">Zusätzliche Argumente, die an den Aspire CLI-Befehl übergeben werden sollen</target>
@@ -470,24 +457,6 @@
       <trans-unit id="aspire-vscode.strings.changelogLabel">
         <source xml:lang="en">Changelog</source>
         <target state="translated">Änderungsprotokoll</target>
-      </trans-unit>
-      <trans-unit id="walkthrough.getStarted.installCli.description">
-        <source xml:lang="en">Pick a package manager, install the Aspire CLI, and get ready to run your first app.
-
-[Install the Aspire CLI](command:aspire-vscode.installCli)</source>
-        <target state="needs-review-translation">Einen Paket-Manager auswählen, die Aspire CLI installieren und die erste App ausführen.
-
-[Aspire CLI installieren](command:aspire-vscode.installCli)</target>
-        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
-      </trans-unit>
-      <trans-unit id="walkthrough.getStarted.createProject.description">
-        <source xml:lang="en">Pick a starter for your stack, or start with an empty AppHost.
-
-[Create a new Aspire project](command:aspire-vscode.new)</source>
-        <target state="needs-review-translation">Einen Ausgangspunkt für den Technologie-Stack auswählen oder mit einem leeren AppHost beginnen.
-
-[Neues Aspire-Projekt erstellen](command:aspire-vscode.new)</target>
-        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.createWithAspirePlaceholder">
         <source xml:lang="en">Choose how to set up Aspire</source>
@@ -833,15 +802,6 @@
         <source xml:lang="en">Failed to stop the previous AppHost watcher: {0}</source>
         <target state="translated">Fehler beim Beenden des vorherigen AppHost-Watchers: {0}</target>
       </trans-unit>
-      <trans-unit id="walkthrough.getStarted.dashboard.description">
-        <source xml:lang="en">Follow resources, endpoints, logs, traces, and metrics in one dashboard.
-
-[Open dashboard](command:aspire-vscode.openDashboard)</source>
-        <target state="needs-review-translation">Ressourcen, Endpunkte, Protokolle, Ablaufverfolgungen und Metriken in einem einzigen Dashboard überwachen.
-
-[Dashboard öffnen](command:aspire-vscode.openDashboard)</target>
-        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
-      </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireCliPathEnvironmentDescription">
         <source xml:lang="en">Forwards aspire.aspireCliExecutablePath as AspireCliPath so MSBuild bundle resolution and integrated terminals use the configured Aspire CLI.</source>
         <target state="translated">Leitet aspire.aspireCliExecutablePath als AspireCliPath weiter, damit die MSBuild-Bundleauflösung und integrierte Terminals die konfigurierte Aspire CLI verwenden.</target>
@@ -1026,13 +986,6 @@
         <source xml:lang="en">No AppHost found in the Aspire settings file.</source>
         <target state="translated">In der Aspire-Einstellungsdatei wurde kein AppHost gefunden.</target>
       </trans-unit>
-      <trans-unit id="views.appHosts.welcome">
-        <source xml:lang="en">No Aspire AppHosts were found in this workspace.
-[Set up Aspire](command:aspire-vscode.createWithAspire)</source>
-        <target state="needs-review-translation">In diesem Arbeitsbereich wurden keine Aspire-AppHosts erkannt.
-[Aspire einrichten](command:aspire-vscode.createWithAspire)</target>
-        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
-      </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardUrlNotFound">
         <source xml:lang="en">No Aspire Dashboard URL is available. Start an AppHost and try again.</source>
         <target state="translated">Es ist keine Aspire-Dashboard-URL verfügbar. Starten Sie einen AppHost, und versuchen Sie es erneut.</target>
@@ -1044,13 +997,6 @@
       <trans-unit id="aspire-vscode.strings.noPipelineStepsFound">
         <source xml:lang="en">No pipeline steps were found.</source>
         <target state="translated">Keine Pipelineschritte gefunden.</target>
-      </trans-unit>
-      <trans-unit id="views.appHosts.globalWelcome">
-        <source xml:lang="en">No running Aspire AppHosts were found on this machine.
-[Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
-        <target state="needs-review-translation">Auf diesem Computer wurden keine ausgeführten Aspire-AppHosts erkannt.
-[Aktualisieren](command:aspire-vscode.globalRefreshAppHosts)</target>
-        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDescribeMayNotBeSupported">
         <source xml:lang="en">No workspace resources were returned. Workspace resources require the AppHost to reference Aspire.Hosting {0} or newer.</source>
@@ -1279,19 +1225,6 @@
       <trans-unit id="command.runAppHost">
         <source xml:lang="en">Run AppHost</source>
         <target state="translated">AppHost ausführen</target>
-      </trans-unit>
-      <trans-unit id="walkthrough.getStarted.runApp.description">
-        <source xml:lang="en">Run or debug your AppHost, and Aspire starts every resource in the right order.
-
-[Run AppHost](command:aspire-vscode.runAppHostCommand)
-
-[Debug AppHost](command:aspire-vscode.debugAppHostCommand)</source>
-        <target state="needs-review-translation">Den AppHost ausführen oder debuggen und Aspire jede Ressource in der richtigen Reihenfolge starten lassen.
-
-[AppHost ausführen](command:aspire-vscode.runAppHostCommand)
-
-[AppHost debuggen](command:aspire-vscode.debugAppHostCommand)</target>
-        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostRunPipelineStepActionLabel">
         <source xml:lang="en">Run pipeline step</source>
@@ -1548,22 +1481,6 @@
       <trans-unit id="aspire-vscode.strings.rustLaunchConfigurationMissingExecutable">
         <source xml:lang="en">The Aspire app host did not report which executable the Rust app in {0} produces, so there is nothing to debug.</source>
         <target state="translated">Der Aspire-AppHost hat nicht gemeldet, welche ausführbare Datei die Rust-App in {0} erzeugt. Daher gibt es nichts zu debuggen.</target>
-      </trans-unit>
-      <trans-unit id="views.appHosts.genericErrorWelcome">
-        <source xml:lang="en">The Aspire panel couldn't load AppHost data right now. For details, see the Aspire Extension output.
-[Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
-        <target state="needs-review-translation">Das Aspire-Panel konnte die AppHost-Daten derzeit nicht laden. Weitere Informationen finden Sie in der Ausgabe der Aspire-Erweiterung.
-[Aktualisieren](command:aspire-vscode.globalRefreshAppHosts)</target>
-        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
-      </trans-unit>
-      <trans-unit id="views.appHosts.errorWelcome">
-        <source xml:lang="en">The Aspire panel workspace view requires Aspire CLI 13.2.0 or newer and an AppHost that references Aspire.Hosting 13.2.0 or newer. To get started, install or update the Aspire CLI and update your AppHost package.
-[Update Aspire CLI](command:aspire-vscode.updateSelf)
-[Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
-        <target state="needs-review-translation">Die Arbeitsbereichsansicht des Aspire-Panels erfordert Aspire CLI 13.2.0 oder höher sowie einen AppHost, der auf Aspire.Hosting 13.2.0 oder höher verweist. Installieren oder aktualisieren Sie die Aspire CLI und aktualisieren Sie das AppHost-Paket, um zu beginnen.
-[Aspire CLI aktualisieren](command:aspire-vscode.updateSelf)
-[Aktualisieren](command:aspire-vscode.globalRefreshAppHosts)</target>
-        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.missingBlazorClientProject">
         <source xml:lang="en">The Blazor client project '{0}' does not exist. Restore or rebuild the AppHost, then start debugging again.</source>
@@ -1928,6 +1845,61 @@
       <trans-unit id="aspire-vscode.strings.codeLensSetUpDebugger">
         <source xml:lang="en">⚠️ Set up {0} debugger</source>
         <target state="translated">⚠️ {0} Debugger einrichten</target>
+      </trans-unit>
+      <trans-unit id="walkthrough.getStarted.nextSteps.descriptionV2">
+        <source xml:lang="en">Add integrations, move toward production, or go deeper in the Aspire docs.
+
+[Add an integration](command:aspire-vscode.add)
+
+[Open Aspire docs](https://aspire.dev/docs/)</source>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
+      </trans-unit>
+      <trans-unit id="walkthrough.getStarted.installCli.descriptionV2">
+        <source xml:lang="en">Choose a package manager, install the Aspire CLI, and get ready to run your first app.
+
+[Install the Aspire CLI](command:aspire-vscode.installCli)</source>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
+      </trans-unit>
+      <trans-unit id="walkthrough.getStarted.createProject.descriptionV2">
+        <source xml:lang="en">Choose a starter for your stack, or begin with an empty AppHost.
+
+[Create a new Aspire project](command:aspire-vscode.new)</source>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
+      </trans-unit>
+      <trans-unit id="walkthrough.getStarted.dashboard.descriptionV2">
+        <source xml:lang="en">Follow resources, endpoints, logs, traces, and metrics from one dashboard.
+
+[Open dashboard](command:aspire-vscode.openDashboard)</source>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
+      </trans-unit>
+      <trans-unit id="views.appHosts.welcomeV2">
+        <source xml:lang="en">No Aspire AppHosts detected in this workspace.
+[Set up Aspire](command:aspire-vscode.createWithAspire)</source>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
+      </trans-unit>
+      <trans-unit id="views.appHosts.globalWelcomeV2">
+        <source xml:lang="en">No running Aspire AppHosts detected on this machine.
+[Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
+      </trans-unit>
+      <trans-unit id="walkthrough.getStarted.runApp.descriptionV2">
+        <source xml:lang="en">Run or debug your AppHost and let Aspire start every resource in the right order.
+
+[Run AppHost](command:aspire-vscode.runAppHostCommand)
+
+[Debug AppHost](command:aspire-vscode.debugAppHostCommand)</source>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
+      </trans-unit>
+      <trans-unit id="views.appHosts.genericErrorWelcomeV2">
+        <source xml:lang="en">The Aspire panel couldn't load AppHost data right now. See Aspire Extension output for details.
+[Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
+      </trans-unit>
+      <trans-unit id="views.appHosts.errorWelcomeV2">
+        <source xml:lang="en">The Aspire panel workspace view requires Aspire CLI 13.2.0 or newer and an AppHost that references Aspire.Hosting 13.2.0 or newer. Install or update the Aspire CLI and update your AppHost package to get started.
+[Update Aspire CLI](command:aspire-vscode.updateSelf)
+[Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
+        <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
     </body>
   </file>

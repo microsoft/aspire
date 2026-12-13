@@ -186,7 +186,7 @@ suite('Aspire workspace discovery and configuration E2E', function () {
                 60000);
             assert.deepStrictEqual(emptyWorkspace.state.workspaceAppHostCandidatePaths, []);
 
-            await waitForWorkbenchText('No Aspire AppHosts were found in this workspace.', 30000);
+            await waitForWorkbenchText('No Aspire AppHosts detected in this workspace.', 30000);
         } catch (error) {
             failures.push(error);
         } finally {

@@ -253,26 +253,26 @@
   "viewsContainers.aspirePanel.title": "Aspire",
   "views.appHosts.name": "AppHosts",
   "views.appHosts.loading": "Searching for AppHosts...",
-  "views.appHosts.welcome": {
-    "message": "No Aspire AppHosts were found in this workspace.\n[Set up Aspire](command:aspire-vscode.createWithAspire)",
+  "views.appHosts.welcomeV2": {
+    "message": "No Aspire AppHosts detected in this workspace.\n[Set up Aspire](command:aspire-vscode.createWithAspire)",
     "comment": [
       "Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...)."
     ]
   },
-  "views.appHosts.globalWelcome": {
-    "message": "No running Aspire AppHosts were found on this machine.\n[Refresh](command:aspire-vscode.globalRefreshAppHosts)",
+  "views.appHosts.globalWelcomeV2": {
+    "message": "No running Aspire AppHosts detected on this machine.\n[Refresh](command:aspire-vscode.globalRefreshAppHosts)",
     "comment": [
       "Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...)."
     ]
   },
-  "views.appHosts.errorWelcome": {
-    "message": "The Aspire panel workspace view requires Aspire CLI 13.2.0 or newer and an AppHost that references Aspire.Hosting 13.2.0 or newer. To get started, install or update the Aspire CLI and update your AppHost package.\n[Update Aspire CLI](command:aspire-vscode.updateSelf)\n[Refresh](command:aspire-vscode.globalRefreshAppHosts)",
+  "views.appHosts.errorWelcomeV2": {
+    "message": "The Aspire panel workspace view requires Aspire CLI 13.2.0 or newer and an AppHost that references Aspire.Hosting 13.2.0 or newer. Install or update the Aspire CLI and update your AppHost package to get started.\n[Update Aspire CLI](command:aspire-vscode.updateSelf)\n[Refresh](command:aspire-vscode.globalRefreshAppHosts)",
     "comment": [
       "Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...)."
     ]
   },
-  "views.appHosts.genericErrorWelcome": {
-    "message": "The Aspire panel couldn't load AppHost data right now. For details, see the Aspire Extension output.\n[Refresh](command:aspire-vscode.globalRefreshAppHosts)",
+  "views.appHosts.genericErrorWelcomeV2": {
+    "message": "The Aspire panel couldn't load AppHost data right now. See Aspire Extension output for details.\n[Refresh](command:aspire-vscode.globalRefreshAppHosts)",
     "comment": [
       "Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...)."
     ]
@@ -318,36 +318,36 @@
   "walkthrough.getStarted.welcome.title": "Your whole app, one F5 away",
   "walkthrough.getStarted.welcome.description": "Define your distributed app in code, run it from VS Code, and see the whole system in the Aspire Dashboard.",
   "walkthrough.getStarted.installCli.title": "Install the Aspire CLI",
-  "walkthrough.getStarted.installCli.description": {
-    "message": "Pick a package manager, install the Aspire CLI, and get ready to run your first app.\n\n[Install the Aspire CLI](command:aspire-vscode.installCli)",
+  "walkthrough.getStarted.installCli.descriptionV2": {
+    "message": "Choose a package manager, install the Aspire CLI, and get ready to run your first app.\n\n[Install the Aspire CLI](command:aspire-vscode.installCli)",
     "comment": [
       "Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...)."
     ]
   },
   "walkthrough.getStarted.createProject.title": "Create your first Aspire app",
-  "walkthrough.getStarted.createProject.description": {
-    "message": "Pick a starter for your stack, or start with an empty AppHost.\n\n[Create a new Aspire project](command:aspire-vscode.new)",
+  "walkthrough.getStarted.createProject.descriptionV2": {
+    "message": "Choose a starter for your stack, or begin with an empty AppHost.\n\n[Create a new Aspire project](command:aspire-vscode.new)",
     "comment": [
       "Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...)."
     ]
   },
   "walkthrough.getStarted.runApp.title": "Debug AppHost",
-  "walkthrough.getStarted.runApp.description": {
-    "message": "Run or debug your AppHost, and Aspire starts every resource in the right order.\n\n[Run AppHost](command:aspire-vscode.runAppHostCommand)\n\n[Debug AppHost](command:aspire-vscode.debugAppHostCommand)",
+  "walkthrough.getStarted.runApp.descriptionV2": {
+    "message": "Run or debug your AppHost and let Aspire start every resource in the right order.\n\n[Run AppHost](command:aspire-vscode.runAppHostCommand)\n\n[Debug AppHost](command:aspire-vscode.debugAppHostCommand)",
     "comment": [
       "Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...)."
     ]
   },
   "walkthrough.getStarted.dashboard.title": "See the whole system",
-  "walkthrough.getStarted.dashboard.description": {
-    "message": "Follow resources, endpoints, logs, traces, and metrics in one dashboard.\n\n[Open dashboard](command:aspire-vscode.openDashboard)",
+  "walkthrough.getStarted.dashboard.descriptionV2": {
+    "message": "Follow resources, endpoints, logs, traces, and metrics from one dashboard.\n\n[Open dashboard](command:aspire-vscode.openDashboard)",
     "comment": [
       "Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...)."
     ]
   },
   "walkthrough.getStarted.nextSteps.title": "Keep building",
-  "walkthrough.getStarted.nextSteps.description": {
-    "message": "Add integrations, get ready for production, or go deeper in the Aspire docs.\n\n[Add an integration](command:aspire-vscode.add)\n\n[Open Aspire docs](https://aspire.dev/docs/)",
+  "walkthrough.getStarted.nextSteps.descriptionV2": {
+    "message": "Add integrations, move toward production, or go deeper in the Aspire docs.\n\n[Add an integration](command:aspire-vscode.add)\n\n[Open Aspire docs](https://aspire.dev/docs/)",
     "comment": [
       "Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...)."
     ]

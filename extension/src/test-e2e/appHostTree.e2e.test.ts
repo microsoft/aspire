@@ -466,7 +466,7 @@ suite('Aspire AppHost tree E2E', function () {
         assert.strictEqual(loadingState.state.isRepositoryLoading, true);
 
         const loadingText = await waitForWorkbenchText('Searching for AppHosts...', 30000);
-        assert.ok(!loadingText.includes('No Aspire AppHosts were found in this workspace.'));
+        assert.ok(!loadingText.includes('No Aspire AppHosts detected in this workspace.'));
     }
 
     test('workspace view return clears stale stopped AppHost after returning to Aspire view', async () => {

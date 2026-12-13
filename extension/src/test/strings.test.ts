@@ -248,8 +248,8 @@ suite('utils/strings tests', () => {
 
         assert.strictEqual(packageNls['command.createWithAspire'], 'Set up Aspire');
         assert.strictEqual(
-            (packageNls['views.appHosts.welcome'] as unknown as { message: string }).message,
-            'No Aspire AppHosts were found in this workspace.\n[Set up Aspire](command:aspire-vscode.createWithAspire)');
+            (packageNls['views.appHosts.welcomeV2'] as unknown as { message: string }).message,
+            'No Aspire AppHosts detected in this workspace.\n[Set up Aspire](command:aspire-vscode.createWithAspire)');
     });
 
     test('Rust loc strings are present in package.nls.json and the generated XLF catalog', () => {
