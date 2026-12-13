@@ -66,6 +66,7 @@ public class BackchannelContractTests
         typeof(ResourceSnapshotMcpServer),
         typeof(ResourceLogLine),
         typeof(ResourceLogBatch),
+        typeof(ConsoleLogSnapshotOptions),
     ];
 
     /// <summary>
@@ -106,6 +107,7 @@ public class BackchannelContractTests
                 type.Name != "McpToolContentItem" &&
                 type.Name != "ResourceLogLine" &&
                 type.Name != "ResourceLogBatch" &&
+                type.Name != "ConsoleLogSnapshotOptions" &&
                 type.Name != "TerminalReplicaInfo" &&
                 type.Name != "TerminalPeerInfo" &&
                 type.Name != "TerminalSummary")
@@ -373,6 +375,16 @@ public class BackchannelContractTests
         if (property.PropertyType == typeof(Dictionary<string, string>))
         {
             return new Dictionary<string, string> { ["property"] = propertyName };
+        }
+
+        if (propertyType == typeof(ConsoleLogSnapshotOptions))
+        {
+            return new ConsoleLogSnapshotOptions
+            {
+                Direction = ConsoleLogSnapshotDirection.Tail,
+                Limit = 42,
+                ResourceLabels = new() { ["property"] = propertyName }
+            };
         }
 
         throw new NotSupportedException($"{requestType.Name}.{property.Name} has unsupported test value type {property.PropertyType}.");
