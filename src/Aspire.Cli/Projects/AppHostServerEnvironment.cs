@@ -116,6 +116,44 @@ internal static class AppHostServerEnvironment
         return effective.Any(pair => IsSelector(pair.Key, pair.Value)) ? "--slice" : null;
     }
 
+    // Detects a selection passed as AppHost arguments, which the command-line configuration provider
+    // reads after environment variables. It accepts these forms:
+    //   Aspire:Slice=catalog  --Aspire:Slice=catalog  /Aspire:Slice=catalog
+    //   --Aspire:Slice catalog  /Aspire:Slice catalog  --Aspire:Slice:0=catalog
+    // See https://learn.microsoft.com/dotnet/core/extensions/configuration-providers#command-line-configuration-provider.
+    // An argument can't remove an environment selection, so callers check both sources.
+    internal static string? GetArgumentSliceOption(IReadOnlyList<string> arguments)
+    {
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            var argument = arguments[i];
+            var hasPrefix = argument.StartsWith("--", StringComparison.Ordinal) || argument.StartsWith('/');
+            var key = argument.StartsWith("--", StringComparison.Ordinal) ? argument[2..] : hasPrefix ? argument[1..] : argument;
+            var separator = key.IndexOf('=');
+            string? value;
+            if (separator >= 0)
+            {
+                value = key[(separator + 1)..];
+                key = key[..separator];
+            }
+            else if (hasPrefix && i + 1 < arguments.Count)
+            {
+                value = arguments[++i];
+            }
+            else
+            {
+                continue;
+            }
+
+            if (IsSliceSelectionVariable(key) && IsSelector(key, value))
+            {
+                return "--slice";
+            }
+        }
+
+        return null;
+    }
+
     // A scalar selects slices only when it contains names. Any indexed key, such as
     // Aspire__Slice__0, counts as a selection even when empty: slice-aware Hosting rejects it,
     // and an AppHost that predates slices must not silently start every resource.

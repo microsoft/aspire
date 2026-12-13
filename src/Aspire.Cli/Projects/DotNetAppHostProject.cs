@@ -1835,11 +1835,19 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         // environment as its process environment and then applies the profile on top.
         var selectorOption =
             AppHostServerEnvironment.GetOverlaidSliceOption(_environment, profileSelectors, env) ??
-            AppHostServerEnvironment.GetOverlaidSliceOption(_environment, env, profileSelectors);
+            AppHostServerEnvironment.GetOverlaidSliceOption(_environment, env, profileSelectors) ??
+            AppHostServerEnvironment.GetArgumentSliceOption(GetEffectiveAppHostArguments(context, profile));
 
         return (name, profile?.EnvironmentVariables, selectorOption,
             unverified || profile is not null && !IsProjectLaunchProfile(profile));
     }
+
+    // dotnet run and direct launch both forward the profile's commandLineArgs only when no
+    // application arguments were supplied after "--".
+    private static IReadOnlyList<string> GetEffectiveAppHostArguments(AppHostProjectContext context, AppHostLaunchProfile? profile) =>
+        context.UnmatchedTokens.Length > 0 || string.IsNullOrEmpty(profile?.CommandLineArgs)
+            ? context.UnmatchedTokens
+            : CommandLineArgsParser.Parse(Environment.ExpandEnvironmentVariables(profile.CommandLineArgs));
 
     private bool SupportsSliceLaunch(FileInfo project, AppHostProjectInfo info, bool isSingleFileAppHost)
     {
