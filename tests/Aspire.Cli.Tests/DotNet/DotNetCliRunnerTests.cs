@@ -1634,9 +1634,9 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("catalog", "")]
-    [InlineData("", "backend")]
-    public async Task RunAsyncKeepsExtensionLaunchedAppHostAliveUntilBackchannelDisconnects(string slice, string tag)
+    [InlineData("catalog")]
+    [InlineData("catalog basket")]
+    public async Task RunAsyncKeepsExtensionLaunchedAppHostAliveUntilBackchannelDisconnects(string slice)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var projectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
@@ -1688,8 +1688,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             env: new Dictionary<string, string>
             {
                 [KnownConfigNames.UnixSocketPath] = Path.Combine(workspace.WorkspaceRoot.FullName, "cli.sock"),
-                ["Aspire__CliSlice"] = slice,
-                ["Aspire__CliSliceTag"] = tag
+                ["Aspire__CliSlice"] = slice
             },
             backchannelCompletionSource,
             options: new ProcessInvocationOptions
@@ -1705,7 +1704,6 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         await launchAppHostStarted.Task.DefaultTimeout();
         var launchEnvironment = Assert.IsType<List<EnvVar>>(testExtensionInteractionService?.LaunchAppHostEnvironment);
         Assert.Equal(slice, Assert.Single(launchEnvironment, entry => entry.Name == "Aspire__CliSlice").Value);
-        Assert.Equal(tag, Assert.Single(launchEnvironment, entry => entry.Name == "Aspire__CliSliceTag").Value);
         Assert.False(extensionLaunchCompleted.Task.IsCompleted);
         Assert.False(backchannel.ConnectAsyncCalled.Task.IsCompleted);
 
@@ -2465,7 +2463,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
                 var separator = Array.IndexOf(args, "--");
                 Assert.Equal(watch ? "watch" : "run", args[0]);
                 Assert.Contains("--launch-profile=E2E", args[..separator]);
-                Assert.Equal(["Aspire__CliSlice=catalog", "ASPIRE:CLISLICETAG="],
+                Assert.Equal(["Aspire__CliSlice=catalog basket", "ASPIRE:CLISLICE:0="],
                     args[..separator].Zip(args[1..separator]).Where(pair => pair.First == "--environment").Select(pair => pair.Second));
                 Assert.Equal(["--app-flag"], args[(separator + 1)..]);
             },
@@ -2477,8 +2475,8 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
                 LaunchProfile = "E2E",
                 SdkRunEnvironmentOverrides = new Dictionary<string, string>
                 {
-                    ["Aspire__CliSlice"] = "catalog",
-                    ["ASPIRE:CLISLICETAG"] = ""
+                    ["Aspire__CliSlice"] = "catalog basket",
+                    ["ASPIRE:CLISLICE:0"] = ""
                 }
             }, TestContext.Current.CancellationToken).DefaultTimeout();
 

@@ -22,23 +22,23 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
     internal const string BuildPlanReporterKey = "Aspire.Hosting.Slices.BuildPlanReporter";
     internal const string BuildPlanFinalizerKey = "Aspire.Hosting.Slices.BuildPlanFinalizer";
     internal const string BuildPlanStartupKey = "Aspire.Hosting.Slices.BuildPlanStartup";
+    internal const string ModelUsesSlicesKey = "Aspire.Hosting.Slices.ModelUsesSlices";
+    internal const string HasSelectionKey = "Aspire.Hosting.Slices.HasSelection";
 
     private readonly Dictionary<IResource, ResourceSelection> _selection = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IResource, SliceBuildType> _builds = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<IResource> _generatedBuilds = new(ReferenceEqualityComparer.Instance);
-    private string? _selectedSlice;
+    private IReadOnlyList<string> _selectedSlices = [];
     private string[]? _slices;
     private GetSlicesResponse? _information;
-    private string? _selectedTag;
     private IReadOnlySet<IResource>? _selectedMembers;
     private IReadOnlyDictionary<IResource, EffectiveSliceMembership>? _memberships;
 
-    internal bool HasSelection => _selectedSlice is not null || _selectedTag is not null;
+    internal bool HasSelection => _selectedSlices.Count > 0;
 
     internal void CaptureSelection(IEnumerable<IResource> resources, SliceSelection selection)
     {
-        _selectedSlice = selection.Name;
-        _selectedTag = selection.Tag;
+        _selectedSlices = selection.Names;
         _selectedMembers = selection.Members;
         _memberships = selection.Memberships;
         _slices = SortSlices(selection.DefinedNames);
@@ -56,12 +56,12 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
             return;
         }
 
-        if (!StringComparer.OrdinalIgnoreCase.Equals(_selectedSlice, selection.Name) ||
-            !StringComparer.OrdinalIgnoreCase.Equals(_selectedTag, selection.Tag))
+        // Slice names are matched case-insensitively, and their order doesn't change membership.
+        if (!_selectedSlices.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(selection.Names))
         {
             throw new DistributedApplicationException(
                 "The slice selection changed after the coordinated .NET build plan was materialized. " +
-                "Set Aspire:Slice or Aspire:SliceTag before the before-start pipeline runs.");
+                "Set Aspire:Slice before the before-start pipeline runs.");
         }
 
         if (!HasSelection)
@@ -139,15 +139,31 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
         foreach (var resource in model.Resources)
         {
             CaptureResource(resource);
-            var oldTraits = resource.Annotations.OfType<TraitAnnotation>()
-                .Where(trait => trait.Name == KnownResourceTraits.Slice).ToArray();
-            foreach (var trait in oldTraits)
+            // FinalizeModel can run again for the same model, so replace earlier snapshot annotations.
+            var oldAnnotations = resource.Annotations
+                .Where(annotation => annotation is SliceSnapshotAnnotation or TraitAnnotation { Name: KnownResourceTraits.Slice })
+                .ToArray();
+            foreach (var annotation in oldAnnotations)
             {
-                resource.Annotations.Remove(trait);
+                resource.Annotations.Remove(annotation);
             }
-            foreach (var slice in _selection[resource].Slices)
+
+            var selection = _selection[resource];
+            // Trait values are slice names, which are unique and match the selected slice names.
+            foreach (var slice in selection.Slices)
             {
-                resource.Annotations.Add(new TraitAnnotation(KnownResourceTraits.Slice, slice.Id));
+                resource.Annotations.Add(new TraitAnnotation(KnownResourceTraits.Slice, slice.Name));
+            }
+
+            var exclusion = selection.ExclusionReason switch
+            {
+                SliceExclusionReason.NotInSelectedSlice => SliceSnapshotAnnotation.NotInSelectedSlices,
+                SliceExclusionReason.ExemptFromSelection => SliceSnapshotAnnotation.ExcludedFromSlices,
+                _ => null
+            };
+            if (selection.InheritedFrom is not null || selection.ExplicitStart || exclusion is not null)
+            {
+                resource.Annotations.Add(new SliceSnapshotAnnotation(selection.InheritedFrom, selection.ExplicitStart, exclusion));
             }
         }
 
@@ -173,8 +189,7 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
 
         _information = new GetSlicesResponse
         {
-            SelectedSlice = _selectedSlice,
-            SelectedTag = _selectedTag,
+            SelectedSlices = [.. _selectedSlices],
             Slices = slices,
             SliceMetadata = definitions
                 .Select(handle => new SliceMetadataInfo
@@ -182,8 +197,7 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
                     Name = handle.Name,
                     Id = handle.Id,
                     DisplayName = handle.DisplayName,
-                    Description = handle.Description,
-                    Tags = handle.Tags.ToArray()
+                    Description = handle.Description
                 })
                 .ToArray() is { Length: > 0 } sliceMetadata
                     ? sliceMetadata
@@ -201,18 +215,22 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
                 .Select(resource => resources.Single(info => info.Name == resource.Name))
                 .ToArray();
             logger.LogInformation(
-                "Slice '{Slice}' (visible resources): eligible for automatic startup: {Eligible}; excluded by slice: {Excluded}; explicit start: {Explicit}.",
-                _selectedSlice ?? _selectedTag,
+                "Selected slices {Slices} (visible resources): eligible for automatic startup: {Eligible}; excluded by slice: {Excluded}; explicit start: {Explicit}.",
+                string.Join(", ", _selectedSlices.Select(slice => $"'{slice}'")),
                 FormatNames(localResources.Where(resource => !resource.ExplicitStart && resource.ExclusionReason != SliceExclusionReason.NotInSelectedSlice &&
                     resource.BuildType is not SliceBuildType.Deferred)),
                 FormatNames(localResources.Where(resource => resource.ExclusionReason == SliceExclusionReason.NotInSelectedSlice)),
                 FormatNames(localResources.Where(resource => resource.ExplicitStart)));
-            logger.LogInformation(
-                "Coordinated builds: initial: {Initial}; eager for persistent resources: {Persistent}; shared with initial builds: {Shared}; deferred: {Deferred}. AppHost project-reference builds may also run eagerly.",
-                FormatNames(localResources.Where(resource => resource.BuildType is SliceBuildType.Initial)),
-                FormatNames(localResources.Where(resource => resource.BuildType is SliceBuildType.InitialPersistent)),
-                FormatNames(localResources.Where(resource => resource.BuildType is SliceBuildType.InitialShared)),
-                FormatNames(localResources.Where(resource => resource.BuildType is SliceBuildType.Deferred)));
+            // The build plan only differs from a normal run when something waits for its first start.
+            if (localResources.Any(resource => resource.BuildType is SliceBuildType.Deferred))
+            {
+                logger.LogInformation(
+                    "Coordinated builds: initial: {Initial}; eager for persistent resources: {Persistent}; shared with initial builds: {Shared}; deferred: {Deferred}. AppHost project-reference builds may also run eagerly.",
+                    FormatNames(localResources.Where(resource => resource.BuildType is SliceBuildType.Initial)),
+                    FormatNames(localResources.Where(resource => resource.BuildType is SliceBuildType.InitialPersistent)),
+                    FormatNames(localResources.Where(resource => resource.BuildType is SliceBuildType.InitialShared)),
+                    FormatNames(localResources.Where(resource => resource.BuildType is SliceBuildType.Deferred)));
+            }
         }
         else if (slices.Length > 0)
         {

@@ -50,6 +50,7 @@ jobs:
       run_nix_package: ${{ fromJSON(steps.select_tests.outputs.selection).run_nix_package }}
       run_cli_starter_validation: ${{ fromJSON(steps.select_tests.outputs.selection).run_cli_starter_validation }}
       run_native_dashboard_validation: ${{ fromJSON(steps.select_tests.outputs.selection).run_native_dashboard_validation }}
+      run_resx_translator_notes: ${{ fromJSON(steps.select_tests.outputs.selection).run_resx_translator_notes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         # This job runs PR-authored code; don't leave the checkout's GITHUB_TOKEN persisted in
@@ -844,6 +845,29 @@ jobs:
     if: ${{ needs.setup_for_tests.outputs.run_typescript_api_compat == 'true' }}
     uses: ./.github/workflows/typescript-api-compat.yml
 
+  resx_translator_notes:
+    name: RESX Translator Notes
+    needs: [setup_for_tests]
+    if: ${{ github.event_name == 'pull_request' && needs.setup_for_tests.outputs.run_resx_translator_notes == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check changed English RESX entries
+        shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          comparison_base=$(bash eng/github-ci/resolve-comparison-base.sh "$PR_BASE_SHA" "$PR_HEAD_SHA")
+          merge_base=$(git merge-base "$comparison_base" "$PR_HEAD_SHA")
+          ./dotnet.sh run eng/scripts/check-resx-translator-notes.cs -- --base "$merge_base" --head "$PR_HEAD_SHA"
+
   results:
     if: ${{ always() && github.repository == 'microsoft/aspire' }}
     runs-on: ubuntu-latest
@@ -878,6 +902,7 @@ jobs:
       native_dashboard_validation_macos_arm64,
       typescript_sdk_tests,
       typescript_api_compat,
+      resx_translator_notes,
       tests_no_nugets,
       tests_requires_nugets_linux,
       tests_requires_nugets_windows,
@@ -957,6 +982,7 @@ jobs:
         #   non-selecting PR, or any other workflow event).
         # - native_dashboard_validation_*: these jobs run when the selector routes the change to
         #   job:native-dashboard-validation and are expected to be skipped otherwise.
+        # - resx_translator_notes: this job runs only for PRs selected for job:resx-translator-notes.
         # - extension_e2e_tests: this job only runs when the PR/push changes the VS Code extension,
         #   Aspire CLI, or the extension E2E workflow wiring.
         # - polyglot_validation: this job runs for pull requests and main branch builds; it is
@@ -988,6 +1014,8 @@ jobs:
                   (needs.setup_for_tests.outputs.run_typescript_sdk == 'true')) ||
                  (needs.typescript_api_compat.result == 'skipped' &&
                   (needs.setup_for_tests.outputs.run_typescript_api_compat == 'true')) ||
+                 (needs.resx_translator_notes.result == 'skipped' &&
+                  needs.setup_for_tests.outputs.run_resx_translator_notes == 'true') ||
                  needs.build_cli_archive_macos_x64.result == 'skipped' ||
                  (needs.prepare_winget_installer_artifacts.result == 'skipped' && (needs.setup_for_tests.outputs.run_winget_installer == 'true')) ||
                  (needs.prepare_homebrew_installer_artifacts.result == 'skipped' && (needs.setup_for_tests.outputs.run_homebrew_installer == 'true')) ||

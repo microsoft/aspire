@@ -42,6 +42,8 @@ internal static partial class DotnetProjectBuildCoordinator
     private const string TerminatedBuildState = "Terminated";
     // Matches the Hosting-internal keyed delegate used to report finalized build decisions.
     private const string BuildPlanReporterKey = "Aspire.Hosting.Slices.BuildPlanReporter";
+    private const string ModelUsesSlicesKey = "Aspire.Hosting.Slices.ModelUsesSlices";
+    private const string HasSliceSelectionKey = "Aspire.Hosting.Slices.HasSelection";
     private const string BuildPlanFinalizerKey = "Aspire.Hosting.Slices.BuildPlanFinalizer";
     private const string BuildPlanStartupKey = "Aspire.Hosting.Slices.BuildPlanStartup";
 
@@ -124,8 +126,11 @@ internal static partial class DotnetProjectBuildCoordinator
         buildResource.SetBuildConfiguration(configuration);
         buildResource.Annotations.Add(NameValidationPolicyAnnotation.None);
 
+        // Selected projects still need their shared startup build to run and complete.
+#pragma warning disable ASPIRESLICES001
         builder.AddResource(buildResource)
-            .WithAnnotation(new ExcludeFromSliceSelectionAnnotation())
+            .ExcludeFromSlices()
+#pragma warning restore ASPIRESLICES001
             .WithArgs(async context =>
             {
                 var buildTargetPath = await buildResource.GetBuildTargetPathAsync(
@@ -603,10 +608,8 @@ internal static partial class DotnetProjectBuildCoordinator
                     // Group membership and dependencies can change in later final actions.
                     // Keep the existing timing for AppHosts that do not use slices.
                     if (builder.Configuration.GetSection("Aspire:Slice").Exists() ||
-                        builder.Configuration.GetSection("Aspire:SliceTag").Exists() ||
                         builder.Configuration.GetSection("Aspire:CliSlice").Exists() ||
-                        builder.Configuration.GetSection("Aspire:CliSliceTag").Exists() ||
-                        stepContext.Model.Resources.Any(resource => resource.HasAnnotationOfType<SliceHandle>()))
+                        stepContext.Services.GetRequiredKeyedService<Func<DistributedApplicationModel, bool>>(ModelUsesSlicesKey)(stepContext.Model))
                     {
                         return Task.CompletedTask;
                     }
@@ -1177,10 +1180,9 @@ internal static partial class DotnetProjectBuildCoordinator
                 }
 
                 ValidateBuildEntries(buildEntries);
-                var hasSelectedSlice = !string.IsNullOrEmpty(_builder.Configuration["Aspire:Slice"]) ||
-                    !string.IsNullOrEmpty(_builder.Configuration["Aspire:SliceTag"]) ||
-                    !string.IsNullOrEmpty(_builder.Configuration["Aspire:CliSlice"]) ||
-                    !string.IsNullOrEmpty(_builder.Configuration["Aspire:CliSliceTag"]);
+                // Hosting resolves the selection before this late materialization runs, so ask it rather than
+                // re-reading Aspire:Slice and Aspire:CliSlice with different precedence or parsing rules.
+                var hasSelectedSlice = services.GetRequiredKeyedService<Func<bool>>(HasSliceSelectionKey)();
                 var initialBuildEntries = GetInitialBuildEntries(buildEntries, hasSelectedSlice);
                 var initialBuildRegistrations = initialBuildEntries
                     .Select(entry => entry.Registration)

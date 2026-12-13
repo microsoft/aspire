@@ -37,7 +37,7 @@ public class AtsJavaCodeGeneratorTests
         Assert.Contains("withSlices(SliceHandle[] slices)", source);
         Assert.Contains("Aspire.Hosting.ApplicationModel/SliceHandle.withDisplayName", source);
         Assert.Contains("Aspire.Hosting.ApplicationModel/SliceHandle.withDescription", source);
-        Assert.Contains("Aspire.Hosting.ApplicationModel/SliceHandle.withTags", source);
+        Assert.Contains("Aspire.Hosting/excludeFromSlices", source);
     }
 
     [Fact]

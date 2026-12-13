@@ -1,5 +1,4 @@
-﻿Selected slice: -
-Selected slice tag: backend
+﻿Selected slices: -
 Slices: empty
 ┌──────────┬────────┬────────────────┬─────────┬───────┐
 │ Resource │ Slices │ Inherited from │ Startup │ Build │

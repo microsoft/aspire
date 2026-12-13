@@ -326,16 +326,14 @@ internal sealed class DescribeCommand : BaseCommand
 
     private void DisplaySlicesTable(GetSlicesResponse response)
     {
-        var selectedSlice = response.SelectedSlice?.EscapeMarkup() ?? "-";
+        var selectedSlices = response.SelectedSlices is { Length: > 0 } selected
+            ? string.Join(", ", selected.Select(slice => slice.EscapeMarkup()))
+            : "-";
         var groups = response.Slices.Length == 0
             ? "-"
             : string.Join(", ", response.Slices.Select(group => group.EscapeMarkup()));
 
-        InteractionService.DisplayMarkupLine($"[bold]{DescribeCommandStrings.SelectedSliceLabel.EscapeMarkup()}[/] {selectedSlice}");
-        if (response.SelectedTag is { } selectedTag)
-        {
-            InteractionService.DisplayMarkupLine($"[bold]{DescribeCommandStrings.SelectedSliceTagLabel.EscapeMarkup()}[/] {selectedTag.EscapeMarkup()}");
-        }
+        InteractionService.DisplayMarkupLine($"[bold]{DescribeCommandStrings.SelectedSliceLabel.EscapeMarkup()}[/] {selectedSlices}");
         InteractionService.DisplayMarkupLine($"[bold]{DescribeCommandStrings.SlicesLabel.EscapeMarkup()}[/] {groups}");
 
         var table = new Table();
@@ -399,8 +397,8 @@ internal sealed class DescribeCommand : BaseCommand
     {
         return new GetSlicesResponse
         {
-            SelectedSlice = response.SelectedSlice,
-            SelectedTag = response.SelectedTag,
+            // Keep the selection order: it is the order the user passed to --slice.
+            SelectedSlices = response.SelectedSlices ?? [],
             Slices = OrderNames(response.Slices).ToArray(),
             SliceMetadata = response.SliceMetadata is { Length: > 0 } metadata ? metadata : null,
             Resources = response.Resources
@@ -614,7 +612,7 @@ internal sealed class DescribeCommand : BaseCommand
         table.AddBoldColumn(DescribeCommandStrings.HeaderURLs);
         if (showBlockers)
         {
-            table.AddBoldColumn("Blocked by");
+            table.AddBoldColumn(DescribeCommandStrings.HeaderBlockedBy);
         }
 
         foreach (var (snapshot, displayName, blockers) in orderedItems)

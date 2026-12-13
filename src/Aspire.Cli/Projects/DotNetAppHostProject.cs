@@ -1650,7 +1650,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             activity.AddAppHostBuildReadyEvent();
         }
 
-        var hasExplicitSlice = context.Slice is not null || context.SliceTag is not null;
+        var hasExplicitSlice = context.Slices.Count > 0;
         // Older extensions can replace the CLI selectors with launch-profile values.
         var useCliForSliceLaunch = hasExplicitSlice && isExtensionHost && extensionBackchannel is not null &&
             !await extensionBackchannel.HasCapabilityAsync(KnownCapabilities.AppHostSliceEnvironment, cancellationToken);
@@ -1818,24 +1818,26 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
     {
         var name = context.LaunchProfile ?? GetEffectiveEnvironmentValue(env, "DOTNET_LAUNCH_PROFILE");
         var (profile, unverified) = ReadSelectedLaunchProfile(appHostFile, name);
-        var selectorEnvironment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var profileSelectors = new Dictionary<string, string>(StringComparer.Ordinal);
         if (profile?.EnvironmentVariables is { } profileEnvironment)
         {
             foreach (var (key, value) in profileEnvironment)
             {
                 if (value is not null && AppHostServerEnvironment.IsSliceSelectionVariable(key))
                 {
-                    selectorEnvironment[key] = Environment.ExpandEnvironmentVariables(value);
+                    profileSelectors[key] = Environment.ExpandEnvironmentVariables(value);
                 }
             }
         }
 
-        foreach (var (key, value) in env)
-        {
-            selectorEnvironment[key] = value;
-        }
+        // Both launch paths overlay variables one at a time on the inherited environment. A direct
+        // launch applies the profile before the CLI environment, while dotnet run receives the CLI
+        // environment as its process environment and then applies the profile on top.
+        var selectorOption =
+            AppHostServerEnvironment.GetOverlaidSliceOption(_environment, profileSelectors, env) ??
+            AppHostServerEnvironment.GetOverlaidSliceOption(_environment, env, profileSelectors);
 
-        return (name, profile?.EnvironmentVariables, AppHostServerEnvironment.GetSliceOption(selectorEnvironment, _environment),
+        return (name, profile?.EnvironmentVariables, selectorOption,
             unverified || profile is not null && !IsProjectLaunchProfile(profile));
     }
 

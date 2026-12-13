@@ -71,7 +71,7 @@ public class AppHostAuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
 
         Assert.True(backchannel.SupportsSlicesV1);
         Assert.NotNull(response);
-        Assert.Equal("catalog", response.SelectedSlice);
+        Assert.Equal(["catalog"], response.SelectedSlices);
         Assert.Equal(["catalog", "empty"], response.Slices);
         var resource = Assert.Single(response.Resources);
         Assert.Equal("api", resource.Name);
@@ -330,7 +330,7 @@ public class AppHostAuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
 
             return Task.FromResult(new GetSlicesResponse
             {
-                SelectedSlice = "catalog",
+                SelectedSlices = ["catalog"],
                 Slices = ["catalog", "empty"],
                 Resources =
                 [

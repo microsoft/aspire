@@ -1,5 +1,7 @@
 ﻿{
-  "selectedSlice": "catalog",
+  "selectedSlices": [
+    "catalog"
+  ],
   "slices": [
     "catalog",
     "empty",

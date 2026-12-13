@@ -42,6 +42,11 @@
         <target state="translated">Průběžné streamování změn stavu prostředků</target>
         <note />
       </trans-unit>
+      <trans-unit id="HeaderBlockedBy">
+        <source>Blocked by</source>
+        <target state="new">Blocked by</target>
+        <note>Table column header listing the resources and dependency paths that keep a resource from starting, for example "not-in-slice: web --wait--&gt; inventory".</note>
+      </trans-unit>
       <trans-unit id="HeaderBuild">
         <source>Build</source>
         <target state="new">Build</target>
@@ -55,7 +60,7 @@
       <trans-unit id="HeaderInheritedFrom">
         <source>Inherited from</source>
         <target state="new">Inherited from</target>
-        <note />
+        <note>Table column header naming the parent resource a resource inherits its slice membership from.</note>
       </trans-unit>
       <trans-unit id="HeaderName">
         <source>Name</source>
@@ -65,17 +70,17 @@
       <trans-unit id="HeaderSliceResource">
         <source>Resource</source>
         <target state="new">Resource</target>
-        <note />
+        <note>Table column header for the resource name in 'aspire describe --slices' output.</note>
       </trans-unit>
       <trans-unit id="HeaderSlices">
         <source>Slices</source>
         <target state="new">Slices</target>
-        <note />
+        <note>Table column header listing the slices (named groups of resources) a resource belongs to.</note>
       </trans-unit>
       <trans-unit id="HeaderStartup">
         <source>Startup</source>
         <target state="new">Startup</target>
-        <note />
+        <note>Table column header describing whether a resource starts automatically in this run.</note>
       </trans-unit>
       <trans-unit id="HeaderState">
         <source>State</source>
@@ -138,54 +143,49 @@
         <note />
       </trans-unit>
       <trans-unit id="SelectedSliceLabel">
-        <source>Selected slice:</source>
-        <target state="new">Selected slice:</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="SelectedSliceTagLabel">
-        <source>Selected slice tag:</source>
-        <target state="new">Selected slice tag:</target>
-        <note />
+        <source>Selected slices:</source>
+        <target state="new">Selected slices:</target>
+        <note>Label before the comma-separated names of the slices selected for this run. A slice is a named group of AppHost resources.</note>
       </trans-unit>
       <trans-unit id="SlicesLabel">
         <source>Slices:</source>
         <target state="new">Slices:</target>
-        <note />
+        <note>Label before the comma-separated names of all slices declared by the AppHost. A slice is a named group of AppHost resources.</note>
       </trans-unit>
       <trans-unit id="SlicesNotSupported">
         <source>The running AppHost does not support slice inspection. Update the AppHost's Aspire.Hosting.AppHost package and restart it.</source>
         <target state="new">The running AppHost does not support slice inspection. Update the AppHost's Aspire.Hosting.AppHost package and restart it.</target>
-        <note />
+        <note>Error shown when the running AppHost is too old to report slices. 'AppHost' and 'Aspire.Hosting.AppHost' are product and package names; do not translate them.</note>
       </trans-unit>
       <trans-unit id="SlicesOptionDescription">
         <source>Describe slices and resource startup decisions</source>
         <target state="new">Describe slices and resource startup decisions</target>
-        <note />
+        <note>Help text for the 'aspire describe --slices' option. A slice is a named group of AppHost resources that can be started on its own. '--slices' is a command-line option and must not be translated.</note>
       </trans-unit>
       <trans-unit id="SlicesOptionsNotSupported">
         <source>--slices cannot be combined with a resource name, --follow, Mermaid output, --include-hidden, or --include-disabled-commands.</source>
         <target state="new">--slices cannot be combined with a resource name, --follow, Mermaid output, --include-hidden, or --include-disabled-commands.</target>
-        <note />
+        <note>Validation error. '--slices', '--follow', '--include-hidden' and '--include-disabled-commands' are command-line options and 'Mermaid' is a diagram format name; do not translate them.</note>
       </trans-unit>
       <trans-unit id="StartupAutomatic">
         <source>Default startup</source>
         <target state="new">Default startup</target>
-        <note />
+        <note>Table cell: the resource starts as it would with no slice selected.</note>
       </trans-unit>
       <trans-unit id="StartupExcludedBySelectedSlice">
-        <source>Excluded by selected slice</source>
-        <target state="new">Excluded by selected slice</target>
-        <note />
+        <source>Not in the selected slices</source>
+        <target state="new">Not in the selected slices</target>
+        <note>Table cell: the resource doesn't start automatically because it isn't in any selected slice.</note>
       </trans-unit>
       <trans-unit id="StartupExemptFromSelection">
-        <source>Exempt from selection</source>
-        <target state="new">Exempt from selection</target>
-        <note />
+        <source>Ignores slices</source>
+        <target state="new">Ignores slices</target>
+        <note>Table cell: the resource ignores slice selection and starts as it would in a full run.</note>
       </trans-unit>
       <trans-unit id="StartupExplicitStart">
         <source>Explicit start</source>
         <target state="new">Explicit start</target>
-        <note />
+        <note>Table cell: the resource only starts when the user starts it manually.</note>
       </trans-unit>
       <trans-unit id="StateWithExitCode">
         <source>{0} (exit code: {1})</source>

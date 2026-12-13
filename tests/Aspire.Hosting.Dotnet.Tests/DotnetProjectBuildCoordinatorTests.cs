@@ -84,19 +84,19 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task SliceMetadataReportsActualCoordinatedBuildDecisions(bool selectByTag)
+    public async Task SliceMetadataReportsActualCoordinatedBuildDecisions(bool selectFromCli)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
         var otherSlice = builder.AddSlice("other");
-        builder.Configuration[selectByTag ? "Aspire:SliceTag" : "Aspire:Slice"] = "selected";
+        builder.Configuration[selectFromCli ? "Aspire:CliSlice" : "Aspire:Slice"] = "selected";
         var sharedPath = CreateProject(workspace.Path, "Shared", "Shared.csproj");
         var deferredPath = CreateProject(workspace.Path, "Deferred", "Deferred.csproj");
         var persistentPath = CreateProject(workspace.Path, "Persistent", "Persistent.csproj");
         var selected = builder.AddDotnetProject("selected", sharedPath, options => options.ExcludeLaunchProfile = true);
-        builder.AddSlice("selected", selected).WithTags("selected");
+        builder.AddSlice("selected", selected);
         builder.AddDotnetProject("shared", sharedPath, options => options.ExcludeLaunchProfile = true)
             .WithSlices(otherSlice);
         builder.AddDotnetProject("deferred", deferredPath, options => options.ExcludeLaunchProfile = true)
@@ -275,7 +275,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             WellKnownPipelineSteps.BeforeStart,
             _ =>
             {
-                var previous = Assert.Single(project.Resource.Annotations.OfType<SliceHandle>());
+                var previous = Assert.Single(project.Resource.Annotations.OfType<SliceMembershipAnnotation>());
                 project.Resource.Annotations.Remove(previous);
                 project.WithSlices(finalGroup == "selected" ? selectedSlice : otherSlice);
                 return Task.CompletedTask;
@@ -340,7 +340,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
 
         if (initialGroup != finalGroup)
         {
-            var membership = Assert.Single(project.Resource.Annotations.OfType<SliceHandle>());
+            var membership = Assert.Single(project.Resource.Annotations.OfType<SliceMembershipAnnotation>());
             project.Resource.Annotations.Remove(membership);
             project.WithSlices(finalGroup == "selected" ? selectedSlice : otherSlice);
         }
@@ -356,7 +356,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
                 project.Resource.Annotations.Remove(explicitStart);
             }
         }
-        var memberships = project.Resource.Annotations.OfType<SliceHandle>().ToArray();
+        var memberships = project.Resource.Annotations.OfType<SliceMembershipAnnotation>().ToArray();
         var projectStarts = project.Resource.Annotations.OfType<ExplicitStartupAnnotation>().ToArray();
         var buildStarts = build.Annotations.OfType<ExplicitStartupAnnotation>().ToArray();
 
@@ -365,7 +365,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
 
         Assert.Contains("worker", exception.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("build plan", exception.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(memberships, project.Resource.Annotations.OfType<SliceHandle>());
+        Assert.Equal(memberships, project.Resource.Annotations.OfType<SliceMembershipAnnotation>());
         Assert.Equal(projectStarts, project.Resource.Annotations.OfType<ExplicitStartupAnnotation>());
         Assert.Equal(buildStarts, build.Annotations.OfType<ExplicitStartupAnnotation>());
         Assert.Same(build, Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>()));
@@ -412,8 +412,8 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         }
         else
         {
-            first.Resource.Annotations.Remove(Assert.Single(first.Resource.Annotations.OfType<SliceHandle>()));
-            second.Resource.Annotations.Remove(Assert.Single(second.Resource.Annotations.OfType<SliceHandle>()));
+            first.Resource.Annotations.Remove(Assert.Single(first.Resource.Annotations.OfType<SliceMembershipAnnotation>()));
+            second.Resource.Annotations.Remove(Assert.Single(second.Resource.Annotations.OfType<SliceMembershipAnnotation>()));
             first.WithSlices(secondSlice);
             second.WithSlices(firstSlice);
         }
@@ -431,7 +431,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         AssertBuildDependency(first.Resource, firstBuild);
         AssertBuildDependency(second.Resource, secondBuild);
         var information = app.Services.GetRequiredService<SliceMetadataService>().GetInformation();
-        Assert.Equal(changeSelection ? "second" : "first", information.SelectedSlice);
+        Assert.Equal([changeSelection ? "second" : "first"], information.SelectedSlices);
         var firstInfo = Assert.Single(information.Resources, resource => resource.Name == "first");
         var secondInfo = Assert.Single(information.Resources, resource => resource.Name == "second");
         Assert.Equal(SliceBuildType.Deferred, firstInfo.BuildType);

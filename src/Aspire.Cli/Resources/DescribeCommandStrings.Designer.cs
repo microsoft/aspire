@@ -214,6 +214,15 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Blocked by.
+        /// </summary>
+        internal static string HeaderBlockedBy {
+            get {
+                return ResourceManager.GetString("HeaderBlockedBy", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to URLs.
         /// </summary>
         internal static string HeaderURLs {
@@ -340,7 +349,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Selected slice:.
+        ///   Looks up a localized string similar to Selected slices:.
         /// </summary>
         internal static string SelectedSliceLabel {
             get {
@@ -348,14 +357,6 @@ namespace Aspire.Cli.Resources {
             }
         }
 
-        /// <summary>
-        ///   Looks up a localized string similar to Selected slice tag:.
-        /// </summary>
-        internal static string SelectedSliceTagLabel {
-            get {
-                return ResourceManager.GetString("SelectedSliceTagLabel", resourceCulture);
-            }
-        }
 
         /// <summary>
         ///   Looks up a localized string similar to Default startup.
@@ -367,7 +368,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Excluded by selected slice.
+        ///   Looks up a localized string similar to Not in the selected slices.
         /// </summary>
         internal static string StartupExcludedBySelectedSlice {
             get {
@@ -376,7 +377,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Exempt from selection.
+        ///   Looks up a localized string similar to Ignores slices.
         /// </summary>
         internal static string StartupExemptFromSelection {
             get {

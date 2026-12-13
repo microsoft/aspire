@@ -164,22 +164,6 @@ For more information, see https://aka.ms/aspire/container-runtime-unhealthy.</va
   <data name="StateColumnResourceNotStarted" xml:space="preserve">
     <value>Resource is not configured to start automatically.</value>
   </data>
-  <data name="StateColumnResourceNotInSlice" xml:space="preserve">
-    <value>Not in active slice '{0}'</value>
-    <comment>{0} is the AppHost's selected slice name.</comment>
-  </data>
-  <data name="StateColumnResourceNotInSliceDeferred" xml:space="preserve">
-    <value>Not in active slice '{0}', deferred build</value>
-    <comment>{0} is the AppHost's selected slice name. The resource's project will be built when manually started.</comment>
-  </data>
-  <data name="StateColumnResourceNotInSliceTag" xml:space="preserve">
-    <value>Not in any slice tagged '{0}'</value>
-    <comment>{0} is the AppHost's selected slice tag.</comment>
-  </data>
-  <data name="StateColumnResourceNotInSliceTagDeferred" xml:space="preserve">
-    <value>Not in any slice tagged '{0}', deferred build</value>
-    <comment>{0} is the AppHost's selected slice tag. The resource's project will be built when manually started.</comment>
-  </data>
   <data name="StateColumnResourceWaiting" xml:space="preserve">
     <value>Resource is waiting for dependencies.</value>
   </data>
@@ -191,52 +175,24 @@ For more information, see https://aka.ms/aspire/container-runtime-unhealthy.</va
     <value>Waiting for parameters: {0}</value>
     <comment>{0} is a comma-separated list of unresolved parameter resource names.</comment>
   </data>
-  <data name="StateColumnResourceWaitingForSliceBlocker" xml:space="preserve">
-    <value>Waiting for {0}.</value>
-    <comment>{0} is the name of the resource blocking startup.</comment>
+  <data name="StateColumnResourceNotInSelectedSlices" xml:space="preserve">
+    <value>Not in the selected slices</value>
+    <comment>Resource state shown when the resource didn't start because it isn't in any slice selected for this AppHost run. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
   </data>
-  <data name="StateColumnResourceWaitingForSliceBlockerVia" xml:space="preserve">
-    <value>Waiting for {0} via {1}.</value>
-    <comment>{0} is the name of the resource blocking startup. {1} is the resource immediately before it in the dependency path.</comment>
+  <data name="StateColumnResourceWaitingForBlocker" xml:space="preserve">
+    <value>Waiting for {0}</value>
+    <comment>Resource state shown when this resource is waiting for another resource to start. {0} is a resource name and must not be translated.</comment>
   </data>
-  <data name="StateColumnResourceWaitingForSliceBlockerNotInSlice" xml:space="preserve">
-    <value>Waiting for {0}, which isn't in the selected slice.</value>
-    <comment>{0} is the name of the resource blocking startup.</comment>
+  <data name="StateColumnResourceWaitingForBlockerWithReason" xml:space="preserve">
+    <value>Waiting for {0} ({1})</value>
+    <comment>Resource state shown when this resource is waiting for another resource to start. {0} is a resource name and must not be translated. {1} is the reason the blocking resource hasn't started, using the StateColumnSliceBlockerNotInSelectedSlices or StateColumnSliceBlockerMustStartExplicitly text. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
   </data>
-  <data name="StateColumnResourceWaitingForSliceBlockerNotInSliceVia" xml:space="preserve">
-    <value>Waiting for {0}, which isn't in the selected slice, via {1}.</value>
-    <comment>{0} is the name of the resource blocking startup. {1} is the resource immediately before it in the dependency path.</comment>
+  <data name="StateColumnSliceBlockerNotInSelectedSlices" xml:space="preserve">
+    <value>not in the selected slices</value>
+    <comment>Lowercase reason inserted as {1} in "Waiting for {0} ({1})". It means the blocking resource isn't in any slice selected for this AppHost run. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
   </data>
-  <data name="StateColumnResourceWaitingForSliceBlockerExplicitStart" xml:space="preserve">
-    <value>Waiting for {0}, which must be started explicitly.</value>
-    <comment>{0} is the name of the resource blocking startup.</comment>
-  </data>
-  <data name="StateColumnResourceWaitingForSliceBlockerExplicitStartVia" xml:space="preserve">
-    <value>Waiting for {0}, which must be started explicitly, via {1}.</value>
-    <comment>{0} is the name of the resource blocking startup. {1} is the resource immediately before it in the dependency path.</comment>
-  </data>
-  <data name="StateColumnResourceWaitingSliceBlocker" xml:space="preserve">
-    <value>Waiting: {0}</value>
-    <comment>{0} is the name of the resource blocking startup.</comment>
-  </data>
-  <data name="StateColumnResourceWaitingSliceBlockerVia" xml:space="preserve">
-    <value>Waiting: {0}, via {1}</value>
-    <comment>{0} is the name of the resource blocking startup. {1} is the resource immediately before it in the dependency path.</comment>
-  </data>
-  <data name="StateColumnResourceWaitingSliceBlockerNotInSlice" xml:space="preserve">
-    <value>Waiting: {0} isn't in the selected slice</value>
-    <comment>{0} is the name of the resource blocking startup.</comment>
-  </data>
-  <data name="StateColumnResourceWaitingSliceBlockerNotInSliceVia" xml:space="preserve">
-    <value>Waiting: {0} isn't in the selected slice, via {1}</value>
-    <comment>{0} is the name of the resource blocking startup. {1} is the resource immediately before it in the dependency path.</comment>
-  </data>
-  <data name="StateColumnResourceWaitingSliceBlockerExplicitStart" xml:space="preserve">
-    <value>Waiting: {0} must be started explicitly</value>
-    <comment>{0} is the name of the resource blocking startup.</comment>
-  </data>
-  <data name="StateColumnResourceWaitingSliceBlockerExplicitStartVia" xml:space="preserve">
-    <value>Waiting: {0} must be started explicitly, via {1}</value>
-    <comment>{0} is the name of the resource blocking startup. {1} is the resource immediately before it in the dependency path.</comment>
+  <data name="StateColumnSliceBlockerMustStartExplicitly" xml:space="preserve">
+    <value>must be started explicitly</value>
+    <comment>Lowercase reason inserted as {1} in "Waiting for {0} ({1})". It means the blocking resource is excluded from slice selection, so a user has to start it manually. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
   </data>
 </root>

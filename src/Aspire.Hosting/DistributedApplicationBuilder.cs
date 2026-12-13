@@ -421,6 +421,12 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
         _innerBuilder.Services.AddKeyedSingleton<Action<IResource, bool?, bool, bool>>(
             SliceMetadataService.BuildPlanReporterKey,
             (services, _) => services.GetRequiredService<SliceMetadataService>().RecordBuild);
+        _innerBuilder.Services.AddKeyedSingleton<Func<DistributedApplicationModel, bool>>(
+            SliceMetadataService.ModelUsesSlicesKey,
+            (_, _) => static model => model.Resources.OfType<SliceDefinitionResource>().Any());
+        _innerBuilder.Services.AddKeyedSingleton<Func<bool>>(
+            SliceMetadataService.HasSelectionKey,
+            (services, _) => () => services.GetRequiredService<SliceMetadataService>().HasSelection);
         _innerBuilder.Services.AddSingleton<PipelineExecutor>();
         _innerBuilder.Services.AddHostedService<PipelineExecutor>(sp => sp.GetRequiredService<PipelineExecutor>());
         _innerBuilder.Services.AddSingleton<DistributedApplicationLifecycle>();

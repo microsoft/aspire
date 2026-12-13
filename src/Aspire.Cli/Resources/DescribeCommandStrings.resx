@@ -125,21 +125,23 @@
   </data>
   <data name="SlicesOptionDescription" xml:space="preserve">
     <value>Describe slices and resource startup decisions</value>
+    <comment>Help text for the 'aspire describe --slices' option. A slice is a named group of AppHost resources that can be started on its own. '--slices' is a command-line option and must not be translated.</comment>
   </data>
   <data name="SlicesOptionsNotSupported" xml:space="preserve">
     <value>--slices cannot be combined with a resource name, --follow, Mermaid output, --include-hidden, or --include-disabled-commands.</value>
+    <comment>Validation error. '--slices', '--follow', '--include-hidden' and '--include-disabled-commands' are command-line options and 'Mermaid' is a diagram format name; do not translate them.</comment>
   </data>
   <data name="SlicesNotSupported" xml:space="preserve">
     <value>The running AppHost does not support slice inspection. Update the AppHost's Aspire.Hosting.AppHost package and restart it.</value>
+    <comment>Error shown when the running AppHost is too old to report slices. 'AppHost' and 'Aspire.Hosting.AppHost' are product and package names; do not translate them.</comment>
   </data>
   <data name="SelectedSliceLabel" xml:space="preserve">
-    <value>Selected slice:</value>
-  </data>
-  <data name="SelectedSliceTagLabel" xml:space="preserve">
-    <value>Selected slice tag:</value>
+    <value>Selected slices:</value>
+    <comment>Label before the comma-separated names of the slices selected for this run. A slice is a named group of AppHost resources.</comment>
   </data>
   <data name="SlicesLabel" xml:space="preserve">
     <value>Slices:</value>
+    <comment>Label before the comma-separated names of all slices declared by the AppHost. A slice is a named group of AppHost resources.</comment>
   </data>
   <data name="JsonOptionDescription" xml:space="preserve">
     <value>Output format (Table, Json, or Mermaid)</value>
@@ -181,32 +183,44 @@
   <data name="HeaderURLs" xml:space="preserve">
     <value>URLs</value>
   </data>
+  <data name="HeaderBlockedBy" xml:space="preserve">
+    <value>Blocked by</value>
+    <comment>Table column header listing the resources and dependency paths that keep a resource from starting, for example "not-in-slice: web --wait--&gt; inventory".</comment>
+  </data>
   <data name="HeaderSliceResource" xml:space="preserve">
     <value>Resource</value>
+    <comment>Table column header for the resource name in 'aspire describe --slices' output.</comment>
   </data>
   <data name="HeaderSlices" xml:space="preserve">
     <value>Slices</value>
+    <comment>Table column header listing the slices (named groups of resources) a resource belongs to.</comment>
   </data>
   <data name="HeaderInheritedFrom" xml:space="preserve">
     <value>Inherited from</value>
+    <comment>Table column header naming the parent resource a resource inherits its slice membership from.</comment>
   </data>
   <data name="HeaderStartup" xml:space="preserve">
     <value>Startup</value>
+    <comment>Table column header describing whether a resource starts automatically in this run.</comment>
   </data>
   <data name="HeaderBuild" xml:space="preserve">
     <value>Build</value>
   </data>
   <data name="StartupAutomatic" xml:space="preserve">
     <value>Default startup</value>
+    <comment>Table cell: the resource starts as it would with no slice selected.</comment>
   </data>
   <data name="StartupExplicitStart" xml:space="preserve">
     <value>Explicit start</value>
+    <comment>Table cell: the resource only starts when the user starts it manually.</comment>
   </data>
   <data name="StartupExcludedBySelectedSlice" xml:space="preserve">
-    <value>Excluded by selected slice</value>
+    <value>Not in the selected slices</value>
+    <comment>Table cell: the resource doesn't start automatically because it isn't in any selected slice.</comment>
   </data>
   <data name="StartupExemptFromSelection" xml:space="preserve">
-    <value>Exempt from selection</value>
+    <value>Ignores slices</value>
+    <comment>Table cell: the resource ignores slice selection and starts as it would in a full run.</comment>
   </data>
   <data name="BuildNotCoordinated" xml:space="preserve">
     <value>Not coordinated</value>

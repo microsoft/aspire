@@ -98,18 +98,17 @@ public static class ResourceGraphMapper
 
     private static ImmutableArray<ResourceSliceDto> GetSliceGroups(ResourceViewModel resource, SliceInformationViewModel? slices)
     {
-        var ids = resource.GetTraitValues(KnownResourceTraits.Slice);
-        if (slices is null || ids.Count == 0)
+        if (slices is null || resource.Slice is not { Slices.IsEmpty: false } slice)
         {
             return [];
         }
 
-        return [.. slices.Metadata.Values
-            .Where(slice => ids.Contains(slice.Id, StringComparer.Ordinal))
-            .OrderBy(slice => slice.Id, StringComparer.Ordinal)
-            .Select(slice => new ResourceSliceDto(slice.Id,
-                string.Format(CultureInfo.CurrentCulture, ControlsStrings.ResourceGraphSliceLabel, slice.DisplayName ?? slice.Name),
-                ColorGenerator.TagInstance.GetColorVariableByKey(slice.Id)))];
+        return [.. slice.Slices
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .Select(name => slices.Metadata.GetValueOrDefault(name) ?? new SliceMetadataViewModel(name, $"slice:{name}", null, null))
+            .Select(metadata => new ResourceSliceDto(metadata.Id,
+                string.Format(CultureInfo.CurrentCulture, ControlsStrings.ResourceGraphSliceLabel, metadata.DisplayName ?? metadata.Name),
+                ColorGenerator.TagInstance.GetColorVariableByKey(metadata.Id)))];
     }
 
     private static string ResolvedEndpointText(DisplayedUrl? endpoint)

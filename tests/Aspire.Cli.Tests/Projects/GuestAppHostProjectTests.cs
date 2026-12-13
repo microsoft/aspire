@@ -2049,9 +2049,9 @@ public class GuestAppHostProjectTests : IDisposable
     }
 
     [Theory]
-    [InlineData("catalog", null, "--slice")]
-    [InlineData(null, "catalog", "--slice-tag")]
-    public async Task RunAsync_SliceRejectsServerWithoutArtifactMarkerBeforeStartingIt(string? slice, string? sliceTag, string option)
+    [InlineData("catalog")]
+    [InlineData("catalog basket")]
+    public async Task RunAsync_SliceRejectsServerWithoutArtifactMarkerBeforeStartingIt(string slice)
     {
         var directory = _workspace.WorkspaceRoot;
         var appHostPath = Path.Combine(directory.FullName, "apphost.mts");
@@ -2075,8 +2075,7 @@ public class GuestAppHostProjectTests : IDisposable
         var exitCode = await project.RunAsync(new AppHostProjectContext
         {
             AppHostFile = new FileInfo(appHostPath),
-            Slice = slice,
-            SliceTag = sliceTag,
+            Slices = slice.Split(' '),
             WorkingDirectory = directory,
             BuildCompletionSource = buildCompletion
         }, TestContext.Current.CancellationToken);
@@ -2084,7 +2083,7 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
         Assert.False(await buildCompletion.Task.DefaultTimeout());
         Assert.False(serverSession.StartAsyncCalled);
-        Assert.Equal(string.Format(CultureInfo.CurrentCulture, ErrorStrings.AppHostIncompatibleWithCli, option),
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, ErrorStrings.AppHostIncompatibleWithCli, "--slice"),
             Assert.Single(interactionService.DisplayedErrors));
     }
 
@@ -2152,7 +2151,7 @@ public class GuestAppHostProjectTests : IDisposable
         var context = new AppHostProjectContext
         {
             AppHostFile = appHostFile,
-            Slice = slice,
+            Slices = slice is null ? [] : [slice],
             WorkingDirectory = _workspace.WorkspaceRoot,
             Isolated = true,
             EnvironmentVariables = new Dictionary<string, string>()
