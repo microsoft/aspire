@@ -1,0 +1,12 @@
+{
+  "hardcodedPrompts": {
+    "src/utils/pipelineStep.ts": {
+      "showInputBox options.placeHolder: deploy": 1
+    }
+  },
+  "unusedCatalogKeys": [
+    "aspire-vscode.strings.workspaceViewSelectedSingleAppHostWithLanguage",
+    "extension.title",
+    "mcpServerDefinitionProviders.aspire.label"
+  ]
+}

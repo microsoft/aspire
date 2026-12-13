@@ -260,6 +260,11 @@ All user-facing text must be localized:
 - Strings shown from extension code: add to **both** `src/loc/strings.ts` and `package.nls.json`.
 - `package.json` contribution strings (command titles, setting descriptions, …): use a `%placeholder%` key defined in `package.nls.json`.
 
+`yarn lint` checks VS Code notifications, prompts, and related UI calls for hardcoded text. It also
+checks for missing manifest labels and unused keys in `package.nls.json`. Existing findings are
+listed in `scripts/localization-lint-baseline.json`; remove an entry when you fix it rather than
+adding new exceptions.
+
 After editing `package.nls.json` or `strings.ts`, run `yarn run localize` and commit the generated catalog
 changes. `loc/aspire-vscode.xliff` is the English reference exported from `package.nls.json`. Each
 `loc/xlf/aspire-vscode.<locale>.xlf` carries the same English source keys so OneLoc can seed its input
