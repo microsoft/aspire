@@ -32,11 +32,13 @@ const xlfDir = path.join(rootDir, 'loc', 'xlf')
 // https://github.com/microsoft/vscode/blob/main/src/vs/base/common/linkedText.ts
 const vscodeLink = /\[([^\]]+)\]\(((?:https?:\/\/|command:|file:)[^\)\s]+)(?: (["'])(.+?)(\3))?\)/gi;
 
-// Candidates for repair: also accept full-width brackets, and whitespace between ']' and '('. Targets
+// Candidates for repair: also accept full-width brackets, and whitespace between ']' and '('. A label
+// can contain a balanced "［F5］" but no other bracket, so a candidate never starts in earlier bracketed
+// prose such as "［F5］を押すか、[...](command:...)" and swallows the next link's label. Targets
 // can't contain brackets or parentheses, so a link nested inside bracketed prose such as
 // "[F5] (or click [Debug](command:...))" is still found on its own. Candidates whose target isn't one
 // of the English targets (for example "[F5] (debug)") are left as they are.
-const candidateLink = /[[［]([^\]\n]*?)[\]］]\s*[(（]([^()（）[\]\n]*)[)）]/g;
+const candidateLink = /[[［]((?:[^[\]［］\n]|［[^[\]［］\n]*］)*?)[\]］]\s*[(（]([^()（）[\]\n]*)[)）]/g;
 
 // VS Code parses each line separately, so a label split across lines renders no link. A label that is
 // only whitespace renders a blank button, so it doesn't count as the translated link either.

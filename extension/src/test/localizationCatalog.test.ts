@@ -195,6 +195,12 @@ suite('VS Code localization catalogs', () => {
             'walkthrough.getStarted.nextSteps.description',
         ]);
 
+        // Bracketed prose before a valid link stays prose.
+        const japanese = '［F5］を押すか、[ダッシュボードを開く](command:aspire-vscode.openDashboard)';
+        assert.deepStrictEqual(restoreCatalogLinkTargets(packageNls, {
+            'walkthrough.getStarted.dashboard.description': japanese,
+        }), { 'walkthrough.getStarted.dashboard.description': japanese });
+
         // An extra link that VS Code renders (here with a tooltip), a label split across lines, and a
         // blank label all fall back to English.
         assert.deepStrictEqual(restoreCatalogLinkTargets(packageNls, {
