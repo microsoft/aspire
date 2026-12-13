@@ -109,6 +109,7 @@ suite('VS Code translator notes', () => {
                 "export const added = vscode.l10n.t(`Added`);",
                 "export const noted = vscode.l10n.t({ message: 'Noted', comment: 'Button label.' });",
                 "export const dynamic = vscode.l10n.t(message);",
+                "export const reopen = vscode.l10n.t('Open');",
             ].join('\n'),
             'extension/src/new.ts': "const moved = l10n.t('Moved');\nconst other = foo.t('Not localized');",
         };
@@ -116,19 +117,22 @@ suite('VS Code translator notes', () => {
         assert.deepEqual(findRuntimeNoteIssues(base, head), [
             'extension/src/loc/strings.ts:1: missing translator context; add a "comment" to the vscode.l10n.t call.',
             'extension/src/loc/strings.ts:4: missing translator context; add a "comment" to the vscode.l10n.t call.',
+            'extension/src/loc/strings.ts:7: missing translator context; add a "comment" to the vscode.l10n.t call.',
         ]);
     });
 
     test('requires single-line vscode.l10n.t notes that mention each placeholder', () => {
         const head: Sources = {
             'extension/src/loc/strings.ts': [
-                "vscode.l10n.t({ message: 'Started {0} of {1}', comment: 'Status text. {0} is the started count.' }, a, b);",
-                "vscode.l10n.t({ message: 'Open {name}', comment: 'Command text.' }, { name });",
-                "vscode.l10n.t({ message: 'Open {path}', comment: ['Command text. {path} is a folder path.'] }, { path });",
+                "vscode.l10n.t({ message: 'Started {0} of {1}', comment: 'Status text. {0} is the started count.', args: [a, b] });",
+                "vscode.l10n.t({ message: 'Open {name}', comment: 'Command text.', args: { name } });",
+                "vscode.l10n.t({ message: 'Open {path}', comment: ['Command text. {path} is a folder path.'], args: { path } });",
                 "vscode.l10n.t({ message: 'Two lines', comment: ['First line.', 'Second line.'] });",
                 "vscode.l10n.t({ message: 'Broken', comment: 'First line.\\nSecond line.' });",
                 "vscode.l10n.t({ message: 'Blank', comment: ' ' });",
                 "vscode.l10n.t({ message: 'Dynamic', comment: note });",
+                "vscode.l10n.t({ message: 'Open {resource-name}', comment: 'Command text.', args: { 'resource-name': name } });",
+                "vscode.l10n.t({ message: 'Item {01}', comment: 'List text. {1} is the item.', args: { '01': item } });",
             ].join('\n'),
         };
 
@@ -139,6 +143,8 @@ suite('VS Code translator notes', () => {
             'extension/src/loc/strings.ts:5: translator note must be a single line.',
             'extension/src/loc/strings.ts:6: missing translator context; add a "comment" to the vscode.l10n.t call.',
             'extension/src/loc/strings.ts:7: missing translator context; add a "comment" to the vscode.l10n.t call.',
+            'extension/src/loc/strings.ts:8: translator note does not mention {resource-name}.',
+            'extension/src/loc/strings.ts:9: translator note does not mention {01}.',
         ]);
     });
 
@@ -164,6 +170,7 @@ suite('VS Code translator notes', () => {
             writeCatalog({ 'extension.description': 'Aspire', 'command.start': 'Start' });
             write('extension/src/loc/strings.ts', "export const yes = vscode.l10n.t('Yes');\n");
             write('extension/src/test/fixture.ts', "vscode.l10n.t('Test only');\n");
+            write('extension/src/old/removed.ts', "vscode.l10n.t('Removed');\n");
             git('add', '.');
             git('-c', 'commit.gpgsign=false', 'commit', '-qm', 'base');
             const base = git('rev-parse', 'HEAD');
@@ -171,26 +178,36 @@ suite('VS Code translator notes', () => {
             writeCatalog({ 'extension.description': 'Aspire tools', 'command.start': 'Start', 'command.stop': 'Stop' });
             write('extension/src/loc/strings.ts', "export const yes = vscode.l10n.t('Yes');\nexport const no = vscode.l10n.t('No');\n");
             write('extension/src/test/fixture.ts', "vscode.l10n.t('Changed test only');\n");
-            const workingTree = check('--base', base);
-            assert.equal(workingTree.status, 1, workingTree.stderr);
-            assert.equal(workingTree.stderr.trim(), [
-                'extension/package.nls.json:command.stop: missing translator context; add a non-empty "comment" array.',
-                'extension/src/loc/strings.ts:2: missing translator context; add a "comment" to the vscode.l10n.t call.',
-            ].join('\n'));
-            assert.match(workingTree.stdout, /Skipped extension\/package\.nls\.json:extension\.description:/);
-
             git('add', '.');
             git('-c', 'commit.gpgsign=false', 'commit', '-qm', 'head');
+            const expected = [
+                'extension/package.nls.json:command.stop: missing translator context; add a non-empty "comment" array.',
+                'extension/src/loc/strings.ts:2: missing translator context; add a "comment" to the vscode.l10n.t call.',
+            ].join('\n');
+
+            const committed = check('--base', base, '--head', 'HEAD');
+            assert.equal(committed.status, 1, committed.stderr);
+            assert.equal(committed.stderr.trim(), expected);
+            assert.match(committed.stdout, /Skipped extension\/package\.nls\.json:extension\.description:/);
+
+            // Replacing a tracked file's folder with a file makes the old path unreadable, not missing.
+            rmSync(join(repo, 'extension', 'src', 'old'), { recursive: true });
+            write('extension/src/old', '');
+            const workingTree = check('--base', base);
+            assert.equal(workingTree.status, 1, workingTree.stderr);
+            assert.equal(workingTree.stderr.trim(), expected);
+
             writeCatalog({ 'extension.description': 'Aspire tools', 'command.start': 'Start', 'command.stop': { message: 'Stop', comment: ['Command.'] } });
             write('extension/src/loc/strings.ts', "export const yes = vscode.l10n.t('Yes');\nexport const no = vscode.l10n.t({ message: 'No', comment: 'Button label.' });\n");
-            assert.equal(check('--base', base, '--head', 'HEAD').status, 1);
             assert.equal(check('--base', base).status, 0);
+            assert.equal(check('--base', base, '--head', 'HEAD').status, 1);
             assert.equal(check('--base', 'missing-commit').status, 2);
 
             write('extension/package.nls.json', '{');
             assert.equal(check('--base', base).status, 2);
         } finally {
-            rmSync(repo, { recursive: true, force: true });
+            // Windows can briefly hold handles on files git just wrote, failing removal with EPERM or EBUSY.
+            rmSync(repo, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
         }
     });
 });

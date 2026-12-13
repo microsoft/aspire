@@ -278,7 +278,8 @@ Like the RESX check below, PR CI checks new and changed VS Code strings for tran
 export const startedResources = (count: number) => vscode.l10n.t({
     message: 'Started {0} resources',
     comment: 'Notification text. {0} is the number of resources that started.',
-}, count);
+    args: [count],
+});
 ```
 
 New or changed `extension/package.nls.json` entries need a non-empty `comment` array that mentions every `{0}` placeholder, for example `"command.restart": { "message": "Restart", "comment": ["Command Palette action."] }`. Keys used by top-level manifest fields such as `extension.description` must stay plain strings, so the check lists them without requiring a note and fails if one is converted to the object form. The `aspire-vscode.strings.*` copies of runtime text aren't checked. Formatting, key order, moved calls, note-only edits, and switching unchanged text to the object form don't count as changes. From the repository root, after `yarn install` in `extension/`, run it against the merge base with your PR's target branch:

@@ -29,15 +29,17 @@ class CheckError extends Error {}
 // escaped opening braces first: {{0}} is literal, while {{{1}}} contains an item for index 1.
 const formatItem = /\{\{|\{([0-9]+) *(?:, *-?[0-9]+ *)?(?::[^{}]*)?\}/g;
 
-// vscode.l10n.t takes positional {0} arguments or named {name} arguments from an object:
+// vscode.l10n.t fills {0} from positional arguments and {name} from an object, looking up the text
+// between the braces as an exact key:
 //   vscode.l10n.t('Started {0} of {1}', started, total)
-//   vscode.l10n.t('Open {path}', { path })
-// See https://code.visualstudio.com/api/references/vscode-api#l10n. Manifest text isn't formatted,
-// so only the RESX-style numeric items count there: {debugSessionId} in a setting description is literal.
-const runtimePlaceholder = /\{([0-9]+|[A-Za-z_][A-Za-z0-9_]*)\}/g;
+//   vscode.l10n.t({ message: 'Open {resource-name}', comment: '...', args: { 'resource-name': name } })
+// This matches VS Code's format regex, /{([^}]+)}/g, in src/vs/base/common/strings.ts. Manifest text
+// isn't formatted, so only the RESX-style numeric items count there: {debugSessionId} in a setting
+// description is literal.
+const runtimePlaceholder = /\{([^}]+)\}/g;
 
 function runtimePlaceholders(text) {
-    return new Set([...text.matchAll(runtimePlaceholder)].map(match => match[1].replace(/^0+(?=.)/, '')));
+    return new Set([...text.matchAll(runtimePlaceholder)].map(match => match[1]));
 }
 
 function missingPlaceholders(message, note, placeholders) {
@@ -181,12 +183,20 @@ function runtimeCalls(path, text) {
 }
 
 function findRuntimeNoteIssues(base, head) {
-    // Compare English text against every base call, so moved calls and note-only edits don't count.
-    const existing = new Set(Object.entries(base).flatMap(([path, text]) => runtimeCalls(path, text).map(call => call.message)));
+    // Count base calls per English text. Each head call with that text uses up one, so moved calls
+    // and note-only edits don't count, but a new call that reuses existing text does.
+    const existing = new Map();
+    for (const [path, text] of Object.entries(base)) {
+        for (const { message } of runtimeCalls(path, text)) {
+            existing.set(message, (existing.get(message) ?? 0) + 1);
+        }
+    }
     const findings = [];
     for (const path of Object.keys(head).sort()) {
         for (const { message, note, location } of runtimeCalls(path, head[path])) {
-            if (existing.has(message)) {
+            const remaining = existing.get(message) ?? 0;
+            if (remaining > 0) {
+                existing.set(message, remaining - 1);
                 continue;
             }
             if (note === undefined || note.trim().length === 0) {
@@ -211,13 +221,10 @@ function isProductionSource(path) {
 
 // Reads production sources from a commit, or tracked and untracked files in the working tree.
 function readSources(workspace, commit) {
-    const listing = commit === undefined
-        ? gitOutput(workspace, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', sourceRoot])
-        : gitOutput(workspace, ['ls-tree', '-r', '-z', '--name-only', commit, '--', sourceRoot]);
-    const paths = [...new Set(listing.split('\0'))].filter(isProductionSource);
     const sources = {};
     if (commit === undefined) {
-        for (const path of paths) {
+        const listing = gitOutput(workspace, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', sourceRoot]);
+        for (const path of new Set(listing.split('\0').filter(isProductionSource))) {
             const text = readAt(workspace, commit, path);
             if (text !== undefined) {
                 sources[path] = text;
@@ -225,23 +232,30 @@ function readSources(workspace, commit) {
         }
         return sources;
     }
+    // ls-tree -z prints NUL-terminated "<mode> <type> <oid>\t<path>" records. Request blobs by object
+    // ID so paths never go through cat-file's line-based input.
+    const blobs = gitOutput(workspace, ['ls-tree', '-r', '-z', commit, '--', sourceRoot]).split('\0')
+        .map(record => /^\d+ blob ([0-9a-f]+)\t(.*)$/s.exec(record))
+        .filter(match => match !== null && isProductionSource(match[2]))
+        .map(([, oid, path]) => ({ oid, path }));
     // Read every blob in one git process. Each object comes back as a header and its content:
     //   <oid> blob <size>\n<content>\n
-    const result = git(workspace, ['cat-file', '--batch'], paths.map(path => `${commit}:${path}\n`).join(''), 'buffer');
+    const result = git(workspace, ['cat-file', '--batch'], blobs.map(({ oid }) => `${oid}\n`).join(''), 'buffer');
     if (result.status !== 0) {
         throw new CheckError(`git cat-file --batch exited with ${result.status}: ${result.stderr.toString().trim()}`);
     }
     const output = result.stdout;
     let offset = 0;
-    for (const path of paths) {
+    for (const { oid, path } of blobs) {
         const headerEnd = output.indexOf(0x0a, offset);
-        const header = output.toString('utf8', offset, headerEnd).split(' ');
-        if (headerEnd < 0 || header[1] !== 'blob') {
+        const header = headerEnd < 0 ? [] : output.toString('utf8', offset, headerEnd).split(' ');
+        const size = Number(header[2]);
+        const end = headerEnd + 1 + size;
+        if (header.length !== 3 || header[0] !== oid || header[1] !== 'blob' || !Number.isSafeInteger(size) || end >= output.length) {
             throw new CheckError(`${path}: could not read from ${commit}`);
         }
-        const size = Number(header[2]);
-        sources[path] = output.toString('utf8', headerEnd + 1, headerEnd + 1 + size);
-        offset = headerEnd + 1 + size + 1;
+        sources[path] = output.toString('utf8', headerEnd + 1, end);
+        offset = end + 1;
     }
     return sources;
 }
@@ -274,7 +288,8 @@ function readAt(workspace, commit, path) {
         try {
             return readFileSync(join(workspace, path), 'utf8');
         } catch (error) {
-            if (error.code === 'ENOENT') {
+            // ENOTDIR: a parent folder of a tracked path was replaced by a file.
+            if (error.code === 'ENOENT' || error.code === 'ENOTDIR') {
                 return undefined;
             }
             throw new CheckError(`${path}: ${error.message}`);

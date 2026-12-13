@@ -362,9 +362,16 @@ function findManifestIssues(manifest, catalog, sources, knownUnused = []) {
 
     for (const [file, text] of Object.entries(sources)) {
         const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
+        // strings['yesLabel'] reads a strings.ts export, not a manifest label, so it doesn't count.
+        const runtimeNamespaces = new Set(source.statements
+            .filter(statement => ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier) &&
+                /(^|\/)loc\/strings$/.test(statement.moduleSpecifier.text) &&
+                statement.importClause?.namedBindings !== undefined && ts.isNamespaceImport(statement.importClause.namedBindings))
+            .map(statement => statement.importClause.namedBindings.name.text));
         function visitSource(node) {
             // Code can look up a manifest label directly, for example labels['command.title'].
             if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) &&
+                !(ts.isIdentifier(node.expression) && runtimeNamespaces.has(node.expression.text)) &&
                 Object.hasOwn(catalog, node.argumentExpression.text)) {
                 used.add(node.argumentExpression.text);
             }

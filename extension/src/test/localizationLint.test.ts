@@ -1,4 +1,5 @@
 import * as assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { ESLint } from 'eslint';
 
@@ -210,6 +211,10 @@ suite('VS Code localization lint', () => {
     });
 
     test('runs the manifest catalog rule in the default ESLint configuration', async () => {
+        const baseline = JSON.parse(readFileSync(join(extensionRoot, 'scripts', 'localization-lint-baseline.json'), 'utf8'));
+        const config = await new ESLint({ cwd: extensionRoot }).calculateConfigForFile(join(extensionRoot, 'src/loc/strings.ts'));
+        assert.deepEqual(config?.rules?.['localization/manifest-catalog'], [2, baseline.unusedCatalogKeys]);
+
         const eslint = new ESLint({ cwd: extensionRoot, overrideConfig: {
             files: ['src/loc/strings.ts'],
             rules: { 'localization/manifest-catalog': ['error', []] },
@@ -248,7 +253,9 @@ suite('VS Code localization lint', () => {
         };
         const sources = {
             'src/prompts.ts': [
+                "import * as strings from './loc/strings';",
                 "const label = labels['used.by.code'];",
+                "const runtime = strings['unused.same.text'];",
                 "// Don't count 'unused.in.comment'.",
             ].join('\n'),
         };
