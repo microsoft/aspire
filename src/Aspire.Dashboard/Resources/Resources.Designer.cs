@@ -1051,7 +1051,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to 1 resource not running in these slices.
+        ///   Looks up a localized string similar to 1 resource not in these slices.
         /// </summary>
         public static string ResourceSlicesNotRunningOne {
             get {
@@ -1060,7 +1060,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to {0} resources not running in these slices.
+        ///   Looks up a localized string similar to {0} resources not in these slices.
         /// </summary>
         public static string ResourceSlicesNotRunningMany {
             get {
