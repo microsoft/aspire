@@ -493,9 +493,9 @@
     <value>Waiting for</value>
     <comment>Label for the list of resources that this resource is waiting for.</comment>
   </data>
-  <data name="ResourceOverviewNeedsExplicitStart" xml:space="preserve">
-    <value>Needs explicit start</value>
-    <comment>Short status shown next to a dependency that needs to be started manually.</comment>
+  <data name="ResourceOverviewNotStarted" xml:space="preserve">
+    <value>Not started</value>
+    <comment>Short status shown next to a dependency that hasn't started yet.</comment>
   </data>
   <data name="ResourceOverviewNoTelemetry" xml:space="preserve">
     <value>This resource hasn't sent telemetry</value>

@@ -14,7 +14,9 @@ internal static class DcpEnvironmentVariables
         "DOTNET_LAUNCH_PROFILE",
         KnownAspNetCoreConfigNames.Environment,
         KnownAspNetCoreConfigNames.DotNetEnvironment,
-        KnownConfigNames.AspireLogLevel
+        KnownConfigNames.AspireLogLevel,
+        // The selection applies to this AppHost only; a nested AppHost started as a resource must not inherit it.
+        KnownConfigNames.SliceSelection
     ];
 
     public static bool IsExcluded(string name) =>
