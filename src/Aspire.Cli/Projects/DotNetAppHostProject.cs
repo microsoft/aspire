@@ -1639,8 +1639,10 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
         env = launchEnvironment;
 
-        // Both launch paths also forward MSBuild RunArguments to the AppHost.
-        var runApplicationArguments = GetRunApplicationArguments(appHostInfo);
+        // Both launch paths also forward MSBuild RunArguments to the AppHost, followed by the arguments
+        // after "--". Check them as one list: RunArguments ending in "--Aspire:CliSlice" followed by
+        // "-- basket" sets the key even though neither part does on its own.
+        IReadOnlyList<string> runApplicationArguments = [.. GetRunApplicationArguments(appHostInfo), .. context.UnmatchedTokens];
         if (context.Slices.Count > 0 && AppHostServerEnvironment.SetsCliSlice(runApplicationArguments))
         {
             return RejectSliceArguments(context, ErrorStrings.AppHostArgumentsSetCliSlice);

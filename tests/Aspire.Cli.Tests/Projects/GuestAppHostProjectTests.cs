@@ -2100,6 +2100,41 @@ public class GuestAppHostProjectTests : IDisposable
     }
 
     [Fact]
+    public async Task RunAsync_ArgumentSliceSelectorRejectsServerWithoutArtifactMarker()
+    {
+        var directory = _workspace.WorkspaceRoot;
+        var appHostPath = Path.Combine(directory.FullName, "apphost.mts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost", TestContext.Current.CancellationToken);
+        new AspireConfigFile { SdkVersion = "17.1.0" }.Save(directory.FullName);
+
+        var interactionService = new TestInteractionService();
+        var projectFactory = new TestAppHostServerProjectFactory
+        {
+            CreateAsyncCallback = (path, _) => Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path))
+        };
+        var serverSession = new FakeAppHostServerSession();
+        var project = CreateGuestAppHostProject(
+            interactionService: interactionService,
+            appHostServerProjectFactory: projectFactory,
+            serverSessionFactory: new FakeAppHostServerSessionFactory { Session = serverSession },
+            identityVersion: "17.1.0");
+
+        // aspire run -- --Aspire:Slice=catalog: an older server would ignore the selector and start everything.
+        var exitCode = await project.RunAsync(new AppHostProjectContext
+        {
+            AppHostFile = new FileInfo(appHostPath),
+            UnmatchedTokens = ["--Aspire:Slice=catalog"],
+            WorkingDirectory = directory,
+            BuildCompletionSource = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously)
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+        Assert.False(serverSession.StartAsyncCalled);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, ErrorStrings.AppHostIncompatibleWithCli, "--slice"),
+            Assert.Single(interactionService.DisplayedErrors));
+    }
+
+    [Fact]
     public async Task RunAsync_SliceRejectsAppHostArgumentsThatSetCliSlice()
     {
         var directory = _workspace.WorkspaceRoot;
