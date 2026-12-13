@@ -27,7 +27,7 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
         foreach (var resource in resources)
         {
             var membership = selection.Memberships.GetValueOrDefault(resource) ?? SliceMembership.GetMembership(resource);
-            var excludedFromSelection = resource.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>();
+            var excludedFromSelection = SliceMembership.IsExcludedFromSelection(resource);
             _selection.Add(resource, new ResourceSelection(
                 Slices: [.. membership.Slices.OrderBy(slice => slice.Name, StringComparer.OrdinalIgnoreCase)],
                 InheritedFrom: membership.InheritedFrom,

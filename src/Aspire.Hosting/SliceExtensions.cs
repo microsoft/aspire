@@ -124,7 +124,8 @@ public static class SliceExtensions
     /// <returns>The resource builder.</returns>
     /// <remarks>
     /// Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
-    /// does not defer the resource even when it is not a member. This does not override
+    /// does not defer the resource even when it is not a member. Child resources inherit this the same way they
+    /// inherit slice membership. This does not override
     /// <see cref="ResourceBuilderExtensions.WithExplicitStart{T}(IResourceBuilder{T})"/>; a resource that is
     /// explicitly started still waits for a manual start.
     /// </remarks>
