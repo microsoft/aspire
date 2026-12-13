@@ -81,7 +81,7 @@ internal sealed partial class NativeProviderRegistry
             NativeProviderValueProtocol.ValidatePrimitive(result, metadataProjection.ReturnType);
             logger.LogDebug("Native provider lifecycle {Phase} completed.", authority.Phase);
         }
-        catch (Exception)
+        catch (Exception error)
         {
             // Revocation precedes cancellation acknowledgement: an in-flight
             // callback cannot keep executing native work after its phase ends.
@@ -101,7 +101,8 @@ internal sealed partial class NativeProviderRegistry
             }
             const string message = "The provider lifecycle phase did not complete; it will not be replayed.";
             throw cancellationToken.IsCancellationRequested ? RpcFault.ProviderLifecycleCancelled(message) :
-                deadline.IsCancellationRequested ? RpcFault.ProviderLifecycleTimeout(message) : RpcFault.ProviderLifecycleFailed(message);
+                deadline.IsCancellationRequested || error is RpcFault { FaultCode: RpcFault.ProviderTimeoutCode }
+                    ? RpcFault.ProviderLifecycleTimeout(message) : RpcFault.ProviderLifecycleFailed(message);
         }
         finally
         {

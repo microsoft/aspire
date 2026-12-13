@@ -185,6 +185,8 @@ public class NativeFramingTests
     [InlineData("""{"jsonrpc":"2.0","id":"native:1","error":{"code":-1}}""", false)]
     [InlineData("""{"jsonrpc":"2.0","id":"native:1"}""", false)]
     [InlineData("""{"jsonrpc":"2.0","id":"native:1","result":true,"!":null}""", true)]
+    [InlineData("""{"jsonrpc":"2.0","id":"native:1","result":true,"\uD800":null}""", false)]
+    [InlineData("""{"jsonrpc":"2.0","id":"\uD800","result":true}""", false)]
     public async Task PeerPreservesProtocolFailureWhenMalformedReplyClosesConnection(string reply, bool invalidUtf8)
     {
         var cancellationToken = TestContext.Current.CancellationToken;

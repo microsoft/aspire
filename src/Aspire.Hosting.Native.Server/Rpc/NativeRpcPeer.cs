@@ -3,7 +3,6 @@
 
 using System.Collections.Concurrent;
 using System.Net.Sockets;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Hosting.Native.Server;
@@ -147,12 +146,10 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
                     {
                         throw new InvalidDataException("An RPC envelope must be an object.");
                     }
-                    NativeRpcProtocol.ValidateUniqueProperties(document.RootElement);
-                    // JSON-RPC is bidirectional: {"id":"native:1","result":...} is a
-                    // reply, not an inbound call. Peer-supplied IDs never select authority.
-                    if (!document.RootElement.TryGetProperty("method", out _))
+                    var reply = ReadReply(document.RootElement);
+                    if (reply is { } envelope)
                     {
-                        AcceptResponse(document.RootElement);
+                        AcceptResponse(envelope);
                         continue;
                     }
                     for (var index = requests.Count - 1; index >= 0; index--)
@@ -178,14 +175,14 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
                 }
             }
         }
-        catch (Exception exception) when (exception is InvalidDataException or JsonException or RpcFault ||
-            exception is InvalidOperationException { InnerException: DecoderFallbackException })
+        catch (Exception exception) when (exception is InvalidDataException or JsonException or RpcFault)
         {
             Close(StopCause.ProtocolFailure);
             logger.LogWarning("Native connection closed: {ErrorType}.", exception.GetType().Name);
         }
         catch (Exception exception) when (exception is IOException or SocketException)
         {
+            Close(StopCause.Disconnected);
             logger.LogWarning("Native connection closed: {ErrorType}.", exception.GetType().Name);
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
@@ -216,9 +213,24 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
         }
     }
 
-    private void AcceptResponse(JsonElement response)
+    private static NativeRpcResponseEnvelope? ReadReply(JsonElement envelope)
     {
-        var envelope = NativeRpcProtocol.ParseResponse(response);
+        try
+        {
+            NativeRpcProtocol.ValidateUniqueProperties(envelope);
+            // JSON-RPC is bidirectional: {"id":"native:1","result":...} is a
+            // reply, not an inbound call. Peer-supplied IDs never select authority.
+            return envelope.TryGetProperty("method", out _) ? null : NativeRpcProtocol.ParseResponse(envelope);
+        }
+        catch (InvalidOperationException exception)
+        {
+            // JsonDocument defers decoding property names and string values.
+            throw new InvalidDataException("The RPC envelope contains invalidly encoded text.", exception);
+        }
+    }
+
+    private void AcceptResponse(NativeRpcResponseEnvelope envelope)
+    {
         // Late replies after local cancellation are ignored, never treated as calls.
         if (!_pending.TryRemove(envelope.Id, out var pending))
         {
