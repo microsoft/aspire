@@ -190,6 +190,21 @@ dependencies yourself if the resource needs them. Starting the waiting resource
 itself forces it past its dependency waits; it doesn't start the blockers or
 bypass unresolved parameters.
 
+A Start command doesn't return while its resource is **Waiting**. For example,
+with only `catalog` selected:
+
+```bash
+# Blocks: frontend waits for basketservice, which isn't in the slice
+aspire resource frontend start
+
+# From another terminal, either start the blocker...
+aspire resource basketservice start
+# ...or start frontend again to skip its waits
+aspire resource frontend start
+```
+
+Either one lets the first command finish.
+
 ### Startup summary
 
 For a valid selection, the AppHost logs the finalized startup plan before resources
