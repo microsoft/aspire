@@ -16,8 +16,6 @@ internal sealed class LogEntries(int maximumEntryCount)
 #endif
 {
     private readonly List<LogPauseViewModel> _pauseViewModels = [];
-    // Filters outlive evicted rows. Track rows separately so paused batches don't scan the history.
-    private readonly Dictionary<LogPauseViewModel, int> _pauseEntryCounts = [];
 #if ASPIRE_DASHBOARD
     private CircularBuffer<LogEntry> _logEntries = new(maximumEntryCount);
 #else
@@ -34,54 +32,99 @@ internal sealed class LogEntries(int maximumEntryCount)
 
     public int EntriesCount => _logEntries.Count;
 
-    internal bool ContainsPause(LogPauseViewModel pause) => _pauseEntryCounts.ContainsKey(pause);
-
 #if ASPIRE_DASHBOARD
-    internal void ReplaceEntriesFrom(LogEntries source)
+    /// <summary>
+    /// Removes matching entries and renumbers the remaining ones without clearing the displayed buffer.
+    /// Entries that were already dropped because the buffer reached capacity aren't restored.
+    /// </summary>
+    internal void RemoveEntries(Predicate<LogEntry> remove, Predicate<LogPauseViewModel> retainPause)
     {
+        // Retained entries are cloned: the viewer can enumerate the current buffer until the replacement is published.
         var replacement = new CircularBuffer<LogEntry>(_logEntries.Capacity);
-        foreach (var entry in source._logEntries)
+        int? earliestTimestampIndex = null;
+        int? previousLineNumber = null;
+        int? nextLineNumber = null;
+        var followsRetainedPause = false;
+        var removedHiddenCount = 0;
+        var hasLines = false;
+        for (var i = 0; i < _logEntries.Count; i++)
         {
-            replacement.Add(entry.Clone());
+            var entry = _logEntries[i];
+            if (i == _earliestTimestampIndex)
+            {
+                // Keep the insertion point for entries older than every entry, moved back by the removed entries.
+                earliestTimestampIndex = replacement.Count;
+            }
+
+            if (entry.Type is LogEntryType.Pause)
+            {
+                if (remove(entry))
+                {
+                    removedHiddenCount += entry.Pause!.FilteredCount;
+                }
+                else
+                {
+                    followsRetainedPause = true;
+                    replacement.Add(entry.Clone());
+                }
+                continue;
+            }
+
+            // Removed lines no longer count. A gap for lines hidden by a pause is kept only if that pause is retained.
+            var lineNumber = nextLineNumber is { } next
+                ? next + (followsRetainedPause ? Math.Max(0, entry.LineNumber - previousLineNumber!.Value - 1) : 0)
+                : followsRetainedPause ? entry.LineNumber : Math.Max(1, entry.LineNumber - removedHiddenCount);
+            previousLineNumber = entry.LineNumber;
+            followsRetainedPause = false;
+            removedHiddenCount = 0;
+
+            if (remove(entry))
+            {
+                nextLineNumber = lineNumber;
+                continue;
+            }
+
+            nextLineNumber = lineNumber + 1;
+            hasLines = true;
+            var clone = entry.Clone();
+            clone.LineNumber = lineNumber;
+            replacement.Add(clone);
         }
 
-        _pauseViewModels.Clear();
-        _pauseViewModels.AddRange(source._pauseViewModels);
-        BaseLineNumber = source.BaseLineNumber;
-        _earliestTimestampIndex = source._earliestTimestampIndex;
-        _logEntries = replacement;
-        RebuildPauseEntryCounts();
-    }
-
-    internal void ReplaceEntries(IReadOnlyList<LogEntry> entries, int? baseLineNumber, Predicate<LogPauseViewModel> retainPause)
-    {
         // A pause can still filter replayed logs after its visible row has fallen out of the buffer.
-        var retainedPauses = _pauseViewModels.FindAll(retainPause);
-        // A pause from another source can hide more lines than the first retained source has produced.
-        var replacement = new LogEntries(_logEntries.Capacity)
+        _pauseViewModels.RemoveAll(pause => !retainPause(pause));
+        if (!hasLines)
         {
-            BaseLineNumber = baseLineNumber is { } number ? Math.Max(1, number) : null
-        };
-        replacement.InsertSortedRange(entries);
-        replacement._pauseViewModels.Clear();
-        replacement._pauseViewModels.AddRange(retainedPauses);
-
-        _pauseViewModels.Clear();
-        _pauseViewModels.AddRange(replacement._pauseViewModels);
-        BaseLineNumber = replacement.BaseLineNumber;
-        _earliestTimestampIndex = replacement._earliestTimestampIndex;
-        // Publish the replacement only after it is populated: the viewer can enumerate the old buffer meanwhile.
-        _logEntries = replacement._logEntries;
-        RebuildPauseEntryCounts();
+            // With no lines left, the next line logged sets the numbering and insertion point, as in an empty view.
+            BaseLineNumber = null;
+            earliestTimestampIndex = null;
+        }
+        _earliestTimestampIndex = earliestTimestampIndex < replacement.Count ? earliestTimestampIndex : null;
+        _logEntries = replacement;
     }
 
-    internal LogPauseViewModel? FindActivePause(string resourceName) =>
-        _pauseViewModels.LastOrDefault(p => p.EndTime is null && string.Equals(p.SourceResourceName, resourceName, StringComparison.OrdinalIgnoreCase));
+    internal void ResetPauseFilteredCounts(string resourceName)
+    {
+        foreach (var pause in _pauseViewModels)
+        {
+            if (StringComparers.ResourceName.Equals(pause.SourceResourceName, resourceName))
+            {
+                pause.FilteredCount = 0;
+            }
+        }
+    }
+
+    internal void EndActivePauses(DateTime endTime)
+    {
+        // A deleted resource's pause rows stay displayed after its pause filters are removed, so end both.
+        foreach (var pause in _pauseViewModels.Concat(_logEntries.Select(e => e.Pause)).OfType<LogPauseViewModel>())
+        {
+            pause.EndTime ??= endTime;
+        }
+    }
 
     internal void RemovePauseFilters(string resourceName) =>
-        _pauseViewModels.RemoveAll(p => string.Equals(p.SourceResourceName, resourceName, StringComparison.OrdinalIgnoreCase));
-
-    internal void ClearLogsRetainingPauses() => ClearEntriesRetainingPauses();
+        _pauseViewModels.RemoveAll(p => StringComparers.ResourceName.Equals(p.SourceResourceName, resourceName));
 #endif
 
     public void Clear(bool keepActivePauseEntries)
@@ -90,78 +133,27 @@ internal sealed class LogEntries(int maximumEntryCount)
         {
             // Don't remove pause VMs or their entries that are still active.
             _pauseViewModels.RemoveAll(pause => pause.EndTime is not null);
-            ClearEntriesRetainingPauses();
+            foreach (var pauseVM in _pauseViewModels)
+            {
+                // Reset filtered count to zero because all the entries have been cleared.
+                pauseVM.FilteredCount = 0;
+            }
+
+            var pauseEntries = _logEntries.Where(e => e.Type == LogEntryType.Pause && _pauseViewModels.Contains(e.Pause!)).ToList();
+            _logEntries.Clear();
+            foreach (var pauseEntry in pauseEntries)
+            {
+                _logEntries.Add(pauseEntry);
+            }
         }
         else
         {
             _pauseViewModels.Clear();
             _logEntries.Clear();
-            _pauseEntryCounts.Clear();
         }
 
         BaseLineNumber = null;
         _earliestTimestampIndex = null;
-    }
-
-    private void ClearEntriesRetainingPauses()
-    {
-        foreach (var pauseVM in _pauseViewModels)
-        {
-            pauseVM.FilteredCount = 0;
-        }
-
-        var pauseEntries = _logEntries.Where(e => e.Type == LogEntryType.Pause && _pauseViewModels.Contains(e.Pause!)).ToList();
-        _logEntries.Clear();
-        foreach (var pauseEntry in pauseEntries)
-        {
-            _logEntries.Add(pauseEntry);
-        }
-        RebuildPauseEntryCounts();
-
-        BaseLineNumber = null;
-        _earliestTimestampIndex = null;
-    }
-
-    private void RebuildPauseEntryCounts()
-    {
-        _pauseEntryCounts.Clear();
-        foreach (var entry in _logEntries)
-        {
-            if (entry.Pause is { } pause)
-            {
-                _pauseEntryCounts[pause] = _pauseEntryCounts.GetValueOrDefault(pause) + 1;
-            }
-        }
-    }
-
-    private void InsertEntry(int index, LogEntry entry)
-    {
-        // A full buffer discards an insertion at zero, not the existing first row.
-        if (_logEntries.IsFull)
-        {
-            if (index == 0)
-            {
-                return;
-            }
-
-            if (_logEntries[0].Pause is { } removedPause)
-            {
-                if (_pauseEntryCounts[removedPause] == 1)
-                {
-                    _pauseEntryCounts.Remove(removedPause);
-                }
-                else
-                {
-                    _pauseEntryCounts[removedPause]--;
-                }
-            }
-        }
-
-        _logEntries.Insert(index, entry);
-        if (entry.Pause is { } pause)
-        {
-            _pauseEntryCounts[pause] = _pauseEntryCounts.GetValueOrDefault(pause) + 1;
-        }
     }
 
     public LogPauseViewModel? FindPauseFilter(LogEntry logEntry)
@@ -186,7 +178,7 @@ internal sealed class LogEntries(int maximumEntryCount)
 #if ASPIRE_DASHBOARD
             if (pause.SourceResourceName is not null)
             {
-                return string.Equals(pause.SourceResourceName, entry.SourceResourceName, StringComparison.OrdinalIgnoreCase);
+                return StringComparers.ResourceName.Equals(pause.SourceResourceName, entry.SourceResourceName);
             }
 #endif
             return pause.ResourcePrefix == entry.ResourcePrefix;
@@ -400,7 +392,7 @@ internal sealed class LogEntries(int maximumEntryCount)
                 {
                     _pauseViewModels.Add(logEntry.Pause!);
                 }
-                InsertEntry(index, logEntry);
+                _logEntries.Insert(index, logEntry);
                 return index;
             }
 
@@ -446,7 +438,7 @@ internal sealed class LogEntries(int maximumEntryCount)
 
             // A full buffer evicts its first entry, shifting the inserted position left.
             var wasFull = _logEntries.IsFull;
-            InsertEntry(index, logEntry);
+            _logEntries.Insert(index, logEntry);
             if (wasFull)
             {
                 index--;

@@ -73,22 +73,19 @@ internal sealed class LogEntry
     public string? ResourcePrefix { get; set; }
 
 #if ASPIRE_DASHBOARD
-    // Retention uses the original stream identity and line number, not the combined viewer's labels or numbering.
+    // The stream that produced the entry. The combined viewer's prefix can change when replicas are added.
     internal string? SourceResourceName { get; set; }
-    internal int? SourceLineNumber { get; set; }
-    internal long SourceSequence { get; set; }
 
-    // The viewer and per-source history number rows independently, while sharing pause state.
     internal LogEntry Clone() => (LogEntry)MemberwiseClone();
 
-    internal static LogEntry CreatePause(LogPauseViewModel pause) => new()
+    internal void SetResourcePrefix(string? resourcePrefix)
     {
-        Timestamp = pause.StartTime,
-        Type = LogEntryType.Pause,
-        Pause = pause,
-        ResourcePrefix = pause.ResourcePrefix,
-        SourceResourceName = pause.SourceResourceName
-    };
+        ResourcePrefix = resourcePrefix;
+        if (Pause is { } pause)
+        {
+            pause.ResourcePrefix = resourcePrefix;
+        }
+    }
 #endif
 
     public static LogEntry CreatePause(string resourcePrefix, DateTime startTimestamp, DateTime? endTimestamp = null)
