@@ -12,6 +12,47 @@ namespace Aspire.Hosting.Native.Core.Tests;
 public class NativeFramingTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PeerIgnoresReplyArrivingAfterTimeoutWhileWriteCompletes(bool callerDeadline)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var clock = new AdjustableFakeTimeProvider();
+        var timeout = TimeSpan.FromSeconds(5);
+        using var deadline = new CancellationTokenSource(callerDeadline ? timeout : Timeout.InfiniteTimeSpan, clock);
+        using var incoming = new MemoryStream();
+        await NativeRpcFraming.WriteAsync(incoming, """{"jsonrpc":"2.0","id":"native:1","result":true}"""u8.ToArray(), cancellationToken);
+        using var stream = new PausedFlushStream(incoming.ToArray(), observesCancellation: false);
+        using var peer = new NativeRpcPeer(stream, new NativeServerOptions
+        {
+            TimeProvider = clock,
+            ProviderInvocationTimeout = callerDeadline ? timeout * 2 : timeout
+        }, NullLogger.Instance);
+        var request = peer.RequestAsync("releaseIntegrationResource", [], deadline.Token);
+        try
+        {
+            await stream.Flushing.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+            clock.Advance(timeout);
+            await peer.RunAsync(_ => throw new InvalidOperationException("Expected a reply, not a request."), cancellationToken);
+        }
+        finally
+        {
+            stream.ResumeFlush.TrySetResult();
+        }
+
+        if (callerDeadline)
+        {
+            var canceled = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
+            Assert.Equal(deadline.Token, canceled.CancellationToken);
+        }
+        else
+        {
+            var fault = await Assert.ThrowsAsync<RpcFault>(() => request);
+            Assert.Equal(RpcFault.ProviderTimeoutCode, fault.FaultCode);
+        }
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(3)]
@@ -141,8 +182,10 @@ public class NativeFramingTests
             await stream.Flushing.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
             if (disconnectFirst)
             {
+                // Cancellation callbacks run in LIFO order. Fire the deadline
+                // after closure starts but before this request is notified.
+                using var race = peer.Closed.Register(() => clock.Advance(timeout));
                 await peer.RunAsync(_ => throw new InvalidOperationException("Expected end of stream."), cancellationToken);
-                clock.Advance(timeout);
             }
             else
             {

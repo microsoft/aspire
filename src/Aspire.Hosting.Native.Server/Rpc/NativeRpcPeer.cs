@@ -21,15 +21,16 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
     private readonly CancellationTokenSource _closed = new();
     private readonly SemaphoreSlim _writes = new(1);
     private readonly SemaphoreSlim _outbound = new(options.MaximumConcurrentRequests);
-    private readonly ConcurrentDictionary<string, TaskCompletionSource<JsonNode?>> _pending = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<RequestOutcome>> _pending = new(StringComparer.Ordinal);
+    private readonly Lock _outcomeGate = new();
     private long _nextId;
     private int _running;
-    private int _closeCause;
+    private StopCause _closeCause;
     public CancellationToken Closed => _closed.Token;
 
     public async Task<JsonNode?> RequestAsync(string method, JsonArray arguments, CancellationToken cancellationToken)
     {
-        var completion = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completion = new TaskCompletionSource<RequestOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
         var id = $"native:{Interlocked.Increment(ref _nextId)}";
         if (!_outbound.Wait(0, cancellationToken))
         {
@@ -40,9 +41,8 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
         {
             using var deadline = new CancellationTokenSource(options.ProviderInvocationTimeout, options.TimeProvider);
             using var lifetime = new CancellationTokenSource();
-            var stopCause = (int)StopCause.None;
             using var callerStopped = cancellationToken.Register(() => Stop(StopCause.CallerCanceled));
-            using var peerStopped = _closed.Token.Register(() => Stop((StopCause)Volatile.Read(ref _closeCause)));
+            using var peerStopped = _closed.Token.Register(() => Stop(StopCause.Disconnected));
             using var timedOut = deadline.Token.Register(() => Stop(StopCause.TimedOut));
             var payload = JsonSerializer.SerializeToUtf8Bytes(new JsonObject
             {
@@ -59,34 +59,41 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
             {
                 // The deadline covers both a blocked write and the provider reply.
                 await WriteAsync(payload, lifetime.Token).ConfigureAwait(false);
-                return await completion.Task.WaitAsync(lifetime.Token).ConfigureAwait(false);
             }
-            catch (Exception error) when (lifetime.IsCancellationRequested &&
-                error is OperationCanceledException or IOException or SocketException or ObjectDisposedException)
+            catch (Exception error) when (error is OperationCanceledException or IOException or SocketException or ObjectDisposedException)
             {
-                switch ((StopCause)Volatile.Read(ref stopCause))
+                lock (_outcomeGate)
                 {
-                    case StopCause.CallerCanceled:
-                        throw new OperationCanceledException(cancellationToken);
-                    case StopCause.Disconnected:
-                        throw new OperationCanceledException(_closed.Token);
-                    case StopCause.ProtocolFailure:
-                        throw RpcFault.ProviderFailed("The peer sent an invalid RPC message.");
-                    case StopCause.TimedOut:
-                        throw RpcFault.ProviderTimeout("The provider invocation deadline was reached.");
-                    default:
+                    if (!completion.Task.IsCompleted && _closeCause != StopCause.None)
+                    {
+                        completion.TrySetResult(new(Cause: _closeCause));
+                    }
+                    if (!completion.Task.IsCompleted || completion.Task.Result.Cause == StopCause.None)
+                    {
                         throw;
+                    }
                 }
             }
 
+            var outcome = await completion.Task.ConfigureAwait(false);
+            return outcome.Cause switch
+            {
+                StopCause.CallerCanceled => throw new OperationCanceledException(cancellationToken),
+                StopCause.Disconnected => throw new OperationCanceledException(_closed.Token),
+                StopCause.ProtocolFailure => throw RpcFault.ProviderFailed("The peer sent an invalid RPC message."),
+                StopCause.TimedOut => throw RpcFault.ProviderTimeout("The provider invocation deadline was reached."),
+                _ => outcome.Fault is { } fault ? throw fault : outcome.Result
+            };
+
             void Stop(StopCause cause)
             {
-                // The continuation can observe multiple canceled tokens. Record
-                // the one that stopped the request before waking its awaits.
-                if (Interlocked.CompareExchange(ref stopCause, (int)cause, (int)StopCause.None) == (int)StopCause.None)
+                // Close publishes its cause before notifying any request. A
+                // deadline firing during that fan-out cannot replace it.
+                lock (_outcomeGate)
                 {
-                    lifetime.Cancel();
+                    completion.TrySetResult(new(Cause: _closeCause == StopCause.None ? cause : _closeCause));
                 }
+                lifetime.Cancel();
             }
         }
         finally
@@ -192,16 +199,22 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
         {
             return;
         }
+        RequestOutcome outcome;
         if (envelope.Error is { } error)
         {
             NativeRpcProtocol.ValidateResponseError(error);
-            completion.TrySetException(RpcFault.ProviderFailed("The provider rejected the invocation."));
-            // Observe a fault if the initiating caller concurrently stopped waiting.
-            _ = completion.Task.Exception;
+            outcome = new(Fault: RpcFault.ProviderFailed("The provider rejected the invocation."));
         }
         else
         {
-            completion.TrySetResult(NativeRpcProtocol.ToNode(envelope.Result));
+            outcome = new(Result: NativeRpcProtocol.ToNode(envelope.Result));
+        }
+        lock (_outcomeGate)
+        {
+            if (_closeCause == StopCause.None)
+            {
+                completion.TrySetResult(outcome);
+            }
         }
     }
 
@@ -224,11 +237,18 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
 
     private void Close(StopCause cause)
     {
-        if (Interlocked.CompareExchange(ref _closeCause, (int)cause, (int)StopCause.None) == (int)StopCause.None)
+        lock (_outcomeGate)
         {
-            _closed.Cancel();
+            if (_closeCause != StopCause.None)
+            {
+                return;
+            }
+            _closeCause = cause;
         }
+        _closed.Cancel();
     }
+
+    private readonly record struct RequestOutcome(JsonNode? Result = null, RpcFault? Fault = null, StopCause Cause = StopCause.None);
 
     private enum StopCause
     {

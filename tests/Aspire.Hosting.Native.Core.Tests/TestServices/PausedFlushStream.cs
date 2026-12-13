@@ -3,7 +3,7 @@
 
 namespace Aspire.Hosting.Native.Core.Tests.TestServices;
 
-internal sealed class PausedFlushStream(byte[] incoming) : MemoryStream(incoming)
+internal sealed class PausedFlushStream(byte[] incoming, bool observesCancellation = true) : MemoryStream(incoming)
 {
     public TaskCompletionSource Flushing { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public TaskCompletionSource ResumeFlush { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -15,6 +15,9 @@ internal sealed class PausedFlushStream(byte[] incoming) : MemoryStream(incoming
     {
         Flushing.SetResult();
         await ResumeFlush.Task;
-        cancellationToken.ThrowIfCancellationRequested();
+        if (observesCancellation)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+        }
     }
 }
