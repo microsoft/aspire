@@ -204,8 +204,14 @@ static List<Finding> ReadFindings(string sarifDirectory, string repoRoot)
             throw new InvalidDataException($"'{path}' isn't a valid SARIF log: {error.Message}", error);
         }
 
-        // An empty or truncated log isn't a clean scan; treating it as one could empty the baseline.
-        foreach (var run in root?["runs"] as JsonArray ?? throw new InvalidDataException($"'{path}' has no \"runs\" array."))
+        // An empty or truncated log isn't a clean scan; treating it as one could empty the baseline. The compiler
+        // always writes one run per compilation, so an empty "runs" array means no compilation was recorded.
+        if (root?["runs"] is not JsonArray { Count: > 0 } runs)
+        {
+            throw new InvalidDataException($"'{path}' has no \"runs\" array, or it's empty.");
+        }
+
+        foreach (var run in runs)
         {
             foreach (var result in run?["results"]?.AsArray() ?? [])
             {

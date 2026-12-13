@@ -168,6 +168,7 @@ public sealed class ReportHardcodedTextTests : IDisposable
 
     [Theory]
     [InlineData("{}", "has no \"runs\" array")]
+    [InlineData("""{"runs":[]}""", "has no \"runs\" array")]
     [InlineData("""{"runs":[{"results":[{"ruleId":"ASPIRELOC001"}]}]}""", "without a location")]
     public async Task IncompleteSarifLogFailsWithoutOverwritingBaseline(string sarif, string error)
     {
