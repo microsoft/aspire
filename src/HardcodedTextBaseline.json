@@ -74,6 +74,24 @@
       "count": 1
     },
     {
+      "file": "src/Aspire.Cli/Commands/McpToolsCommand.cs",
+      "sink": "TableExtensions.AddColumn(column)",
+      "text": "Description",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/McpToolsCommand.cs",
+      "sink": "TableExtensions.AddColumn(column)",
+      "text": "Resource",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/McpToolsCommand.cs",
+      "sink": "TableExtensions.AddColumn(column)",
+      "text": "Tool",
+      "count": 1
+    },
+    {
       "file": "src/Aspire.Cli/Commands/NewCommand.cs",
       "sink": "IInteractionService.DisplayError(errorMessage)",
       "text": "No templates are available for the current environment.",
@@ -89,6 +107,24 @@
       "file": "src/Aspire.Cli/Commands/NewCommand.cs",
       "sink": "IInteractionService.DisplayError(errorMessage)",
       "text": "Template '{0}' is not available. Ensure the required runtime is installed.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/PipelineCommandBase.cs",
+      "sink": "AnsiConsoleExtensions.MarkupLine(value)",
+      "text": "   └─ [yellow]Tags:[/] {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/PipelineCommandBase.cs",
+      "sink": "AnsiConsoleExtensions.MarkupLine(value)",
+      "text": "[dim]   └─ No dependencies[/]",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/PipelineCommandBase.cs",
+      "sink": "AnsiConsoleExtensions.MarkupLine(value)",
+      "text": "[dim]No pipeline steps found.[/]",
       "count": 1
     },
     {
@@ -548,6 +584,12 @@
       "count": 1
     },
     {
+      "file": "src/Aspire.Cli/Interaction/ConsoleInteractionService.cs",
+      "sink": "AnsiConsoleExtensions.MarkupLine(value)",
+      "text": "{0} [dim](none)[/]",
+      "count": 1
+    },
+    {
       "file": "src/Aspire.Cli/Projects/DotNetAppHostProject.cs",
       "sink": "IInteractionService.DisplayMessage(message)",
       "text": "Initializing user secrets for {0}...",
@@ -896,6 +938,174 @@
       "count": 1
     },
     {
+      "file": "src/Aspire.Dashboard/Components/Controls/SpanDetails.razor.cs",
+      "sink": "TelemetryPropertyViewModel.Name",
+      "text": "ParentId",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Components/Controls/SpanDetails.razor.cs",
+      "sink": "TelemetryPropertyViewModel.Name",
+      "text": "Source",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Components/Controls/SpanDetails.razor.cs",
+      "sink": "TelemetryPropertyViewModel.Name",
+      "text": "TraceId",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Components/Controls/SpanDetails.razor.cs",
+      "sink": "TelemetryPropertyViewModel.Name",
+      "text": "Version",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Components/Controls/StructuredLogDetails.razor.cs",
+      "sink": "TelemetryPropertyViewModel.Name",
+      "text": "Category",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Components/Controls/StructuredLogDetails.razor.cs",
+      "sink": "TelemetryPropertyViewModel.Name",
+      "text": "EventName",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Components/Controls/StructuredLogDetails.razor.cs",
+      "sink": "TelemetryPropertyViewModel.Name",
+      "text": "Level",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Components/Controls/StructuredLogDetails.razor.cs",
+      "sink": "TelemetryPropertyViewModel.Name",
+      "text": "Message",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Components/Controls/StructuredLogDetails.razor.cs",
+      "sink": "TelemetryPropertyViewModel.Name",
+      "text": "SpanId",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Components/Controls/StructuredLogDetails.razor.cs",
+      "sink": "TelemetryPropertyViewModel.Name",
+      "text": "TraceId",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Components/Legacy/Pages/StructuredLogs.razor.cs",
+      "sink": "SelectViewModel.Name",
+      "text": "Critical",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Components/Legacy/Pages/StructuredLogs.razor.cs",
+      "sink": "SelectViewModel.Name",
+      "text": "Debug",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Components/Legacy/Pages/StructuredLogs.razor.cs",
+      "sink": "SelectViewModel.Name",
+      "text": "Error",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Components/Legacy/Pages/StructuredLogs.razor.cs",
+      "sink": "SelectViewModel.Name",
+      "text": "Information",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Components/Legacy/Pages/StructuredLogs.razor.cs",
+      "sink": "SelectViewModel.Name",
+      "text": "Trace",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Components/Legacy/Pages/StructuredLogs.razor.cs",
+      "sink": "SelectViewModel.Name",
+      "text": "Warning",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Components/Pages/StructuredLogs.razor.cs",
+      "sink": "SelectViewModel.Name",
+      "text": "Critical",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Components/Pages/StructuredLogs.razor.cs",
+      "sink": "SelectViewModel.Name",
+      "text": "Debug",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Components/Pages/StructuredLogs.razor.cs",
+      "sink": "SelectViewModel.Name",
+      "text": "Error",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Components/Pages/StructuredLogs.razor.cs",
+      "sink": "SelectViewModel.Name",
+      "text": "Information",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Components/Pages/StructuredLogs.razor.cs",
+      "sink": "SelectViewModel.Name",
+      "text": "Trace",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Components/Pages/StructuredLogs.razor.cs",
+      "sink": "SelectViewModel.Name",
+      "text": "Warning",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Model/SpanDetailsViewModel.cs",
+      "sink": "TelemetryPropertyViewModel.Name",
+      "text": "Destination",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Otlp/Model/OtlpSpan.cs",
+      "sink": "OtlpDisplayField.DisplayName",
+      "text": "Kind",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Otlp/Model/OtlpSpan.cs",
+      "sink": "OtlpDisplayField.DisplayName",
+      "text": "Name",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Otlp/Model/OtlpSpan.cs",
+      "sink": "OtlpDisplayField.DisplayName",
+      "text": "SpanId",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Otlp/Model/OtlpSpan.cs",
+      "sink": "OtlpDisplayField.DisplayName",
+      "text": "Status",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Dashboard/Otlp/Model/OtlpSpan.cs",
+      "sink": "OtlpDisplayField.DisplayName",
+      "text": "StatusMessage",
+      "count": 1
+    },
+    {
       "file": "src/Aspire.Hosting.Azure.AppContainers/AzureContainerAppEnvironmentResource.cs",
       "sink": "IReportingStep.CompleteAsync(completionText)",
       "text": "Dashboard available at [{0}]({1})",
@@ -947,6 +1157,18 @@
       "file": "src/Aspire.Hosting.Azure.ContainerRegistry/AzureContainerRegistryHelpers.cs",
       "sink": "PublishingExtensions.FailAsync(errorMessage)",
       "text": "Login to ACR **{0}** failed: {1}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.CosmosDB/AzureCosmosDBExtensions.cs",
+      "sink": "ResourceUrlAnnotation.DisplayText",
+      "text": "Manage",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Azure.Functions/DurableTask/DurableTaskResourceExtensions.cs",
+      "sink": "ResourceUrlAnnotation.DisplayText",
+      "text": "Manage",
       "count": 1
     },
     {
@@ -1280,6 +1502,12 @@
       "count": 1
     },
     {
+      "file": "src/Aspire.Hosting.Azure/AzureProvisioningController.cs",
+      "sink": "ResourceStateSnapshot(Text)",
+      "text": "Failed to Provision Roles",
+      "count": 1
+    },
+    {
       "file": "src/Aspire.Hosting.Azure/AzurePublishingContext.cs",
       "sink": "IReportingStep.CreateTaskAsync(statusText)",
       "text": "Analyzing model for compute environments.",
@@ -1481,6 +1709,12 @@
       "file": "src/Aspire.Hosting.DevTunnels/DevTunnelLoginManager.cs",
       "sink": "IInteractionService.PromptNotificationAsync(title)",
       "text": "Dev tunnels",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.DevTunnels/DevTunnelResourceBuilderExtensions.cs",
+      "sink": "ResourceUrlAnnotation.DisplayText",
+      "text": "Inspect",
       "count": 1
     },
     {
@@ -1736,6 +1970,54 @@
       "count": 1
     },
     {
+      "file": "src/Aspire.Hosting.Foundry/FoundryExtensions.cs",
+      "sink": "ResourceStateSnapshot(Text)",
+      "text": "Downloading model {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/FoundryExtensions.cs",
+      "sink": "ResourceStateSnapshot(Text)",
+      "text": "Downloading model {0}: {1}%",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/FoundryExtensions.cs",
+      "sink": "ResourceStateSnapshot(Text)",
+      "text": "Loading model",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/FoundryExtensions.cs",
+      "sink": "ResourceStateSnapshot(Text)",
+      "text": "Preparing model {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/FoundryExtensions.cs",
+      "sink": "ResourceStateSnapshot(Text)",
+      "text": "Using existing model {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/FoundryLocalHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "Foundry Local has not reported an endpoint.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/FoundryLocalHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "Foundry Local is not reachable.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/FoundryLocalHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "Foundry Local returned HTTP {0}.",
+      "count": 2
+    },
+    {
       "file": "src/Aspire.Hosting.Foundry/HostedAgent/HostedAgentBuilderExtension.cs",
       "sink": "CommandProgressOptions.Message",
       "text": "Sending message to agent...",
@@ -1790,9 +2072,57 @@
       "count": 1
     },
     {
+      "file": "src/Aspire.Hosting.Foundry/LocalModelHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "Foundry Local has not reported an endpoint.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/LocalModelHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "Model has not been loaded.",
+      "count": 2
+    },
+    {
       "file": "src/Aspire.Hosting.Foundry/Project/ProjectResource.cs",
       "sink": "IReportingStep.CompleteAsync(completionText)",
       "text": "https://ai.azure.com/nextgen/r/{0},{1},,{2},{3}/home",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/PromptAgent/AzurePromptAgentResource.cs",
+      "sink": "ResourceStateSnapshot(Text)",
+      "text": "Canceled",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/PromptAgent/AzurePromptAgentResource.cs",
+      "sink": "ResourceStateSnapshot(Text)",
+      "text": "Deploying agent",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/PromptAgent/AzurePromptAgentResource.cs",
+      "sink": "ResourceStateSnapshot(Text)",
+      "text": "Failed to deploy",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/PromptAgent/AzurePromptAgentResource.cs",
+      "sink": "ResourceStateSnapshot(Text)",
+      "text": "Running",
+      "count": 2
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/PromptAgent/AzurePromptAgentResource.cs",
+      "sink": "ResourceStateSnapshot(Text)",
+      "text": "Waiting",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/PromptAgent/AzurePromptAgentResource.cs",
+      "sink": "ResourceStateSnapshot(Text)",
+      "text": "Waiting for project",
       "count": 1
     },
     {
@@ -1844,10 +2174,46 @@
       "count": 1
     },
     {
+      "file": "src/Aspire.Hosting.Foundry/Toolbox/FoundryToolboxResource.cs",
+      "sink": "ResourceStateSnapshot(Text)",
+      "text": "Canceled",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/Toolbox/FoundryToolboxResource.cs",
+      "sink": "ResourceStateSnapshot(Text)",
+      "text": "Reconciling Toolbox",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/Toolbox/FoundryToolboxResource.cs",
+      "sink": "ResourceStateSnapshot(Text)",
+      "text": "Validating existing Toolbox",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/Toolbox/FoundryToolboxResource.cs",
+      "sink": "ResourceStateSnapshot(Text)",
+      "text": "Waiting for Toolbox tools",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Foundry/Toolbox/FoundryToolboxResource.cs",
+      "sink": "ResourceStateSnapshot(Text)",
+      "text": "Waiting for dependencies",
+      "count": 1
+    },
+    {
       "file": "src/Aspire.Hosting.JavaScript/JavaScriptHostingExtensions.cs",
       "sink": "ExecuteCommandResult.Message",
       "text": "Installer is already starting or started.",
       "count": 4
+    },
+    {
+      "file": "src/Aspire.Hosting.Kafka/KafkaBuilderExtensions.cs",
+      "sink": "ResourceUrlAnnotation.DisplayText",
+      "text": "Manage",
+      "count": 1
     },
     {
       "file": "src/Aspire.Hosting.Kubernetes/Deployment/HelmDeploymentEngine.cs",
@@ -1976,6 +2342,18 @@
       "count": 1
     },
     {
+      "file": "src/Aspire.Hosting.Maui/Lifecycle/MauiBuildQueueEventSubscriber.cs",
+      "sink": "ResourceStateSnapshot(Text)",
+      "text": "Building",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Maui/Lifecycle/MauiBuildQueueEventSubscriber.cs",
+      "sink": "ResourceStateSnapshot(Text)",
+      "text": "Queued",
+      "count": 1
+    },
+    {
       "file": "src/Aspire.Hosting.Maui/Lifecycle/MauiEmulatorSelectionEventSubscriber.cs",
       "sink": "InteractionInput.Placeholder",
       "text": "Select a target",
@@ -1991,6 +2369,174 @@
       "file": "src/Aspire.Hosting.Maui/Lifecycle/MauiPrerequisiteCheckEventSubscriber.cs",
       "sink": "NotificationInteractionOptions.LinkText",
       "text": "Installation instructions",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Maui/Lifecycle/UnsupportedPlatformEventSubscriber.cs",
+      "sink": "ResourceStateSnapshot(Text)",
+      "text": "Unsupported: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Maui/Utilities/MauiAndroidEnvironmentAnnotation.cs",
+      "sink": "ResourceStateSnapshot(Text)",
+      "text": "Failed to configure environment",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Maui/Utilities/MauiiOSEnvironmentAnnotation.cs",
+      "sink": "ResourceStateSnapshot(Text)",
+      "text": "Failed to configure environment",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Milvus/MilvusBuilderExtensions.cs",
+      "sink": "ResourceUrlAnnotation.DisplayText",
+      "text": "Manage",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.MongoDB/MongoDBBuilderExtensions.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "MongoDB replica set '{0}' is not a writable single-member primary.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.MongoDB/MongoDBBuilderExtensions.cs",
+      "sink": "ResourceUrlAnnotation.DisplayText",
+      "text": "Manage",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.MySql/MySqlBuilderExtensions.cs",
+      "sink": "ResourceUrlAnnotation.DisplayText",
+      "text": "Manage",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.OpenAI/OpenAIHealthCheck.cs",
+      "sink": "HealthCheckResult.Degraded(description)",
+      "text": "Minor service issues.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.OpenAI/OpenAIHealthCheck.cs",
+      "sink": "HealthCheckResult.Healthy(description)",
+      "text": "All systems operational.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.OpenAI/OpenAIHealthCheck.cs",
+      "sink": "HealthCheckResult.Healthy(description)",
+      "text": "Custom OpenAI endpoint configured",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.OpenAI/OpenAIHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "Critical service outage.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.OpenAI/OpenAIHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "Failed to parse StatusPage JSON.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.OpenAI/OpenAIHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "Major service outage.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.OpenAI/OpenAIHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "Missing 'status' object in StatusPage response.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.OpenAI/OpenAIHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "StatusPage request failed.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.OpenAI/OpenAIHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "StatusPage request timed out after {0}s.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.OpenAI/OpenAIHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "StatusPage returned {0} {1}.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.OpenAI/OpenAIHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "Unknown indicator '{0}'",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.OpenAI/OpenAIModelHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "Failed to check OpenAI endpoint: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.OpenAI/OpenAIModelHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "OpenAI API key is invalid",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.OpenAI/OpenAIModelHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "OpenAI API rate limit exceeded",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.OpenAI/OpenAIModelHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "OpenAI endpoint returned unexpected status code: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.OpenAI/OpenAIModelHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "OpenAI returned an unsupported response: ({0}) {1}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.OpenAI/OpenAIModelHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "OpenAI: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Qdrant/QdrantBuilderExtensions.cs",
+      "sink": "ResourceUrlAnnotation.DisplayText",
+      "text": "Manage",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Qdrant/QdrantBuilderExtensions.cs",
+      "sink": "ResourceUrlAnnotation.DisplayText",
+      "text": "Qdrant (GRPC)",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.Qdrant/QdrantBuilderExtensions.cs",
+      "sink": "ResourceUrlAnnotation.DisplayText",
+      "text": "Qdrant (HTTP)",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting.RabbitMQ/RabbitMQBuilderExtensions.cs",
+      "sink": "ResourceUrlAnnotation.DisplayText",
+      "text": "Manage",
       "count": 1
     },
     {
@@ -2096,6 +2642,48 @@
       "count": 1
     },
     {
+      "file": "src/Aspire.Hosting/Dashboard/DashboardEventHandlers.cs",
+      "sink": "ResourceUrlAnnotation.DisplayText",
+      "text": "Dashboard ({0})",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/ExternalServiceBuilderExtensions.cs",
+      "sink": "HealthCheckResult(description)",
+      "text": "Failed to determine the URI for the health check.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/ExternalServiceBuilderExtensions.cs",
+      "sink": "HealthCheckResult(description)",
+      "text": "Request to {0} returned {1} {2}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/ExternalServiceBuilderExtensions.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "The URL from parameter '{0}' cannot be used for HTTP health checks because it has a non-HTTP scheme.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/ExternalServiceBuilderExtensions.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "The URL from parameter '{0}' is invalid: {1}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/ExternalServiceBuilderExtensions.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "The endpoint '{0}' does not exist on the resource.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/ExternalServiceBuilderExtensions.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "The endpoint '{0}' does not have a URL.",
+      "count": 1
+    },
+    {
       "file": "src/Aspire.Hosting/InteractionService.cs",
       "sink": "InputsDialogValidationContext.AddValidationError(errorMessage)",
       "text": "File count exceeds the maximum of {0}.",
@@ -2135,6 +2723,12 @@
       "file": "src/Aspire.Hosting/Orchestrator/ParameterProcessor.cs",
       "sink": "CommandResults.Failure(errorMessage)",
       "text": "Failed to delete parameter '{0}'.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Hosting/Orchestrator/ParameterProcessor.cs",
+      "sink": "ResourceStateSnapshot(Text)",
+      "text": "Error initializing parameter",
       "count": 1
     },
     {
@@ -2237,6 +2831,90 @@
       "file": "src/Aspire.TerminalHost/TerminalHostArgs.cs",
       "sink": "SymbolResult.AddError(errorMessage)",
       "text": "{0} may only be specified once.",
+      "count": 1
+    },
+    {
+      "file": "src/Components/Aspire.Azure.Messaging.WebPubSub/AspireWebPubSubExtensions.cs",
+      "sink": "HealthCheckResult(description)",
+      "text": "Failed to connect to Azure Web PubSub service.",
+      "count": 1
+    },
+    {
+      "file": "src/Components/Aspire.Azure.Search.Documents/AzureSearchIndexHealthCheck.cs",
+      "sink": "HealthCheckResult(description)",
+      "text": "Failed to connect to Azure AI Search service.",
+      "count": 1
+    },
+    {
+      "file": "src/Components/Aspire.Milvus.Client/MilvusHealthCheck.cs",
+      "sink": "HealthCheckResult(description)",
+      "text": "Failed to connect to Milvus server.",
+      "count": 1
+    },
+    {
+      "file": "src/Components/Aspire.Milvus.Client/MilvusHealthCheck.cs",
+      "sink": "HealthCheckResult(description)",
+      "text": "Milvus server is unhealthy: {0}.",
+      "count": 1
+    },
+    {
+      "file": "src/Components/Aspire.NATS.Net/NatsHealthCheck.cs",
+      "sink": "HealthCheckResult(description)",
+      "text": "Unknown NATS connection state.",
+      "count": 1
+    },
+    {
+      "file": "src/Components/Aspire.NATS.Net/NatsHealthCheck.cs",
+      "sink": "HealthCheckResult.Degraded(description)",
+      "text": "Connecting to NATS server...",
+      "count": 1
+    },
+    {
+      "file": "src/Components/Aspire.NATS.Net/NatsHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "Failed to connect to NATS server.",
+      "count": 1
+    },
+    {
+      "file": "src/Components/Aspire.Qdrant.Client/QdrantHealthCheck.cs",
+      "sink": "HealthCheckResult(description)",
+      "text": "Failed to connect to Qdrant server.",
+      "count": 1
+    },
+    {
+      "file": "src/Components/Aspire.Qdrant.Client/QdrantHealthCheck.cs",
+      "sink": "HealthCheckResult(description)",
+      "text": "Qdrant server returned an invalid health response.",
+      "count": 1
+    },
+    {
+      "file": "src/Components/Aspire.Seq/SeqHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "Failed to connect to {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Components/Aspire.Seq/SeqHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "Health check failed for {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Components/Aspire.Seq/SeqHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "Health check for {0} was canceled",
+      "count": 1
+    },
+    {
+      "file": "src/Components/Aspire.Seq/SeqHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "Request to {0} returned {1} {2}",
+      "count": 1
+    },
+    {
+      "file": "src/Components/Aspire.Seq/SeqHealthCheck.cs",
+      "sink": "HealthCheckResult.Unhealthy(description)",
+      "text": "Request to {0} timed out",
       "count": 1
     },
     {

@@ -33,6 +33,15 @@ Aspire.Hosting.ApplicationModel.CommandResults.Failure(errorMessage)
 Aspire.Hosting.ApplicationModel.ExecuteCommandResult.Message
 Aspire.Hosting.ApplicationModel.ExecuteCommandResult.ErrorMessage
 
+# Resource URL labels, health descriptions and custom state text shown in the dashboard.
+Aspire.Hosting.ApplicationModel.ResourceUrlAnnotation.DisplayText
+Aspire.Hosting.ResourceBuilderExtensions.WithUrl(displayText)
+Aspire.Hosting.ApplicationModel.ResourceStateSnapshot..ctor(Text)
+Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy(description)
+Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Degraded(description)
+Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Unhealthy(description)
+Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult..ctor(description)
+
 # AppHost interaction service prompts shown in the dashboard and CLI.
 Aspire.Hosting.IInteractionService.PromptConfirmationAsync(title, message)
 Aspire.Hosting.IInteractionService.PromptMessageBoxAsync(title, message)
@@ -88,6 +97,27 @@ Aspire.Cli.Interaction.IInteractionService.DisplaySuccess(message); markup=allow
 Aspire.Cli.Interaction.IInteractionService.DisplaySubtleMessage(message); markup=allowMarkup
 Aspire.Cli.Interaction.IInteractionService.DisplayCancellationMessage(message)
 
+# Spectre.Console rendering used directly instead of through IInteractionService. These strings are parsed as
+# markup. Plain Write/WriteLine also carry machine output, so they aren't listed.
+Spectre.Console.AnsiConsole.Markup(value, format); markup
+Spectre.Console.AnsiConsole.MarkupLine(value, format); markup
+Spectre.Console.AnsiConsoleExtensions.Markup(value, format); markup
+Spectre.Console.AnsiConsoleExtensions.MarkupLine(value, format); markup
+Spectre.Console.TableColumn..ctor(header); markup
+Spectre.Console.TableExtensions.AddColumn(column); markup
+Spectre.Console.TableExtensions.AddColumns(columns); markup
+Spectre.Console.TableExtensions.Title(text); markup
+Spectre.Console.SelectionPrompt.Title; markup
+Spectre.Console.MultiSelectionPrompt.Title; markup
+Spectre.Console.PanelHeader..ctor(text); markup
+Spectre.Console.Rule..ctor(title); markup
+Spectre.Console.Rule.Title; markup
+
+# Dashboard labels built in C# code-behind and view models.
+Aspire.Dashboard.Model.TelemetryPropertyViewModel.Name
+Aspire.Dashboard.Otlp.Model.OtlpDisplayField.DisplayName
+Aspire.Dashboard.Model.SelectViewModel.Name
+
 # Command-line help text and parse errors.
 System.CommandLine.Symbol.Description
 System.CommandLine.Command..ctor(description)
@@ -102,3 +132,6 @@ Aspire.Cli.Commands.BaseCommand..ctor(description)
 # Shell commands shown for the user to run; they must stay as written.
 !text nix profile upgrade aspire-cli
 !text nix flake update <input-name>
+# OpenTelemetry semantic-convention attribute names shown as field labels; they must stay as written.
+!text service.name
+!text service.instance.id

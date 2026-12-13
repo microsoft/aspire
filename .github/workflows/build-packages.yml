@@ -36,7 +36,22 @@ jobs:
             -p:SkipTestProjects=true \
             -p:SkipBundleDeps=true \
             -p:SkipNativeBuild=true \
+            -p:AspireHardcodedTextReportDir="$GITHUB_WORKSPACE/artifacts/hardcoded-text" \
             "${version_args[@]}"
+
+      # The build above already compiles every src project, so the hardcoded C# text report (ASPIRELOC001)
+      # reuses its SARIF logs instead of paying for a second build. It's report-only for now: findings and
+      # report errors never fail the job. See "Report hardcoded C# text" in docs/contributing.md.
+      - name: Report hardcoded C# text
+        continue-on-error: true
+        shell: bash
+        run: |
+          ./dotnet.sh run eng/scripts/report-hardcoded-text.cs -- \
+            --baseline src/HardcodedTextBaseline.json \
+            --summary artifacts/hardcoded-text/summary.md
+          if [ -f artifacts/hardcoded-text/summary.md ]; then
+            cat artifacts/hardcoded-text/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Generate template component manifest
         shell: pwsh
