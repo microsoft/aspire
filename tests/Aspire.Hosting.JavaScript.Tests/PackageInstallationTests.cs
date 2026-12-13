@@ -681,6 +681,29 @@ public class PackageInstallationTests(ITestOutputHelper outputHelper)
         Assert.True(await installerStarts.WaitAsync(TestConstants.DefaultTimeoutTimeSpan));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AppExcludedFromSlicesKeepsItsInstallerStartup(bool install)
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        builder.Configuration["Aspire:Slice"] = "backend";
+        builder.AddSlice("backend");
+
+        var nodeApp = builder.AddJavaScriptApp("test-app", "./test-app")
+            .WithNpm(install: install)
+            .ExcludeFromSlices();
+
+        var installerResource = Assert.Single(builder.Resources.OfType<JavaScriptInstallerResource>());
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, CancellationToken.None);
+
+        Assert.False(nodeApp.Resource.TryGetLastAnnotation<ExplicitStartupAnnotation>(out _));
+        // The installer follows its exempt app, so selection doesn't defer it. install: false still leaves it manual.
+        Assert.Equal(!install, installerResource.TryGetLastAnnotation<ExplicitStartupAnnotation>(out _));
+    }
+
     [Fact]
     public async Task StartingAppOutsideSelectedSliceDoesNotStartDisabledInstaller()
     {

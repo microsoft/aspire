@@ -3696,8 +3696,11 @@ suite('Dotnet Debugger Extension Tests', () => {
                     extension);
 
                 assert.strictEqual(debugConfig.env.Aspire__CliSlice, slice);
-                assert.strictEqual(debugConfig.env['Aspire:CliSlice'], slice);
-                assert.strictEqual(debugConfig.env['aspire:clislice'], slice);
+                // Every ':' and case spelling is overwritten. Windows keeps one key per case-insensitive name,
+                // so look the spellings up instead of asserting a specific casing.
+                const colonSpellings = Object.keys(debugConfig.env).filter(name => name.toLowerCase() === 'aspire:clislice');
+                assert.ok(colonSpellings.length > 0, 'the colon spelling should remain');
+                assert.deepStrictEqual(colonSpellings.map(name => debugConfig.env[name]), colonSpellings.map(() => slice));
                 // Indexed entries pass through so Hosting reports the unsupported array.
                 assert.strictEqual(debugConfig.env.Aspire__CliSlice__0, 'profile-array-slice');
                 assert.strictEqual(debugConfig.env.Aspire__Slice, 'profile-default');

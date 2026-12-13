@@ -114,7 +114,8 @@ public class SliceDependencyOwnershipTests
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
         Assert.False(server.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.True(database.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
+        // The database inherits its server's exemption, the same way it would inherit a slice.
+        Assert.False(database.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 
     [Fact]
