@@ -414,6 +414,7 @@
   </data>
   <data name="ResourcePaneParameterNoConsoleLogs" xml:space="preserve">
     <value>Parameters do not produce console logs.</value>
+    <comment>Message shown in the Console logs pane when a parameter resource is selected. "Parameters" refers to Aspire parameter resources, which have no process and therefore no console output.</comment>
   </data>
   <data name="ResourcePaneParameterNoStructuredLogs" xml:space="preserve">
     <value>Parameters do not produce structured logs. Select to view this parameter's overview.</value>
