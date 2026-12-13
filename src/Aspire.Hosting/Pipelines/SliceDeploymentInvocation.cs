@@ -21,9 +21,17 @@ internal sealed record SliceDeploymentInvocation(string? Step, IReadOnlyList<str
             ["--slice"] = "--slice"
         });
 
+        // Only `aspire deploy --slice` invokes the deploy-slice step. Any other run may forward its own
+        // `--slice` argument to the AppHost, and that must not be read as a deployment selection.
+        var step = commandLine["Pipeline:Step"];
+        if (step != StepName)
+        {
+            return new(step, []);
+        }
+
         // The CLI forwards every selected slice as one comma-separated value, for example
         // `--slice catalog,orders`, because the command-line provider keeps only the last
         // value of a repeated switch.
-        return new(commandLine["Pipeline:Step"], SliceMembership.ParseSliceNames(commandLine["--slice"]));
+        return new(step, SliceMembership.ParseSliceNames(commandLine["--slice"]));
     }
 }

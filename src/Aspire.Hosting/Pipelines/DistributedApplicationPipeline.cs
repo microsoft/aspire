@@ -772,7 +772,7 @@ internal sealed class DistributedApplicationPipeline : IDistributedApplicationPi
             return;
         }
 
-        if (invocation?.Step != SliceDeploymentInvocation.StepName || !context.ExecutionContext.IsPublishMode)
+        if (!context.ExecutionContext.IsPublishMode)
         {
             throw new DistributedApplicationException("A slice can only be selected for the 'deploy-slice' pipeline step.");
         }

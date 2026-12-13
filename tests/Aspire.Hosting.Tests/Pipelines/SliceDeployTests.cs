@@ -123,7 +123,7 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
 
         var exception = Assert.Throws<DistributedApplicationException>(() =>
-            DistributedApplicationPipeline.ResolveSliceSelection(model, SliceDeploymentInvocation.Parse(["--slice", "unknown"])));
+            DistributedApplicationPipeline.ResolveSliceSelection(model, SliceDeploymentInvocation.Parse(["--step", "deploy-slice", "--slice", "unknown"])));
 
         Assert.Equal("Slice 'unknown' is invalid. Select one of: catalog.", exception.Message);
     }
@@ -140,7 +140,7 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         using var app = builder.Build();
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
 
-        var selection = DistributedApplicationPipeline.ResolveSliceSelection(model, SliceDeploymentInvocation.Parse(["--slice", "catalog"]));
+        var selection = DistributedApplicationPipeline.ResolveSliceSelection(model, SliceDeploymentInvocation.Parse(["--step", "deploy-slice", "--slice", "catalog"]));
 
         Assert.NotNull(selection);
         Assert.Equal(["catalog"], selection.Slices);
@@ -159,7 +159,7 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
         using var app = builder.Build();
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
 
-        var selection = DistributedApplicationPipeline.ResolveSliceSelection(model, SliceDeploymentInvocation.Parse(["--slice", "catalog,ORDERS"]));
+        var selection = DistributedApplicationPipeline.ResolveSliceSelection(model, SliceDeploymentInvocation.Parse(["--step", "deploy-slice", "--slice", "catalog,ORDERS"]));
 
         Assert.NotNull(selection);
         Assert.Equal(["Catalog", "orders"], selection.Slices);
@@ -272,8 +272,15 @@ public class SliceDeployTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("destroy", false, "A slice can only be selected for the 'deploy-slice' pipeline step.")]
-    [InlineData("publish", false, "A slice can only be selected for the 'deploy-slice' pipeline step.")]
+    [InlineData("--slice catalog")]
+    [InlineData("--step publish --slice catalog")]
+    [InlineData("--step destroy --slice catalog")]
+    public void SliceArgumentIsIgnoredOutsideScopedDeploy(string args)
+    {
+        Assert.Empty(SliceDeploymentInvocation.Parse(args.Split(' ')).Slices);
+    }
+
+    [Theory]
     [InlineData("deploy-slice", true, "A scoped deployment cannot use --clear-cache.")]
     [InlineData("deploy-slice", false, "Slice 'catalog' has no deployable resources.")]
     public async Task ScopedDeployRejectsUnsupportedOptionsOrAnEmptySelection(string step, bool clearCache, string message)
