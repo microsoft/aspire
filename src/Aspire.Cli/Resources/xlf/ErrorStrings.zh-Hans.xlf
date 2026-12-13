@@ -8,9 +8,9 @@
         <note />
       </trans-unit>
       <trans-unit id="AppHostArgumentsSetCliSlice">
-        <source>The AppHost arguments set Aspire:CliSlice, which would replace --slice. Remove Aspire:CliSlice from the launch profile's commandLineArgs or the arguments after '--', or use Aspire:Slice to set a default selection.</source>
-        <target state="new">The AppHost arguments set Aspire:CliSlice, which would replace --slice. Remove Aspire:CliSlice from the launch profile's commandLineArgs or the arguments after '--', or use Aspire:Slice to set a default selection.</target>
-        <note>Error shown when AppHost arguments would override the slices passed with --slice. 'Aspire:CliSlice', 'Aspire:Slice', '--slice', 'commandLineArgs' and '--' are literal configuration keys and options; do not translate them.</note>
+        <source>The AppHost arguments set Aspire:CliSlice, which overrides --slice. Remove it from the arguments or launch profile, or use Aspire:Slice for a default selection.</source>
+        <target state="new">The AppHost arguments set Aspire:CliSlice, which overrides --slice. Remove it from the arguments or launch profile, or use Aspire:Slice for a default selection.</target>
+        <note>Error shown when AppHost arguments would override the slices passed with --slice. 'Aspire:CliSlice', 'Aspire:Slice' and '--slice' are literal configuration keys and options; do not translate them.</note>
       </trans-unit>
       <trans-unit id="AppHostIncompatibleWithCli">
         <source>AppHost is incompatible with the CLI. The AppHost must be updated to a version that supports the {0} capability.</source>

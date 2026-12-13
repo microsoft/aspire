@@ -723,8 +723,8 @@
         <note>Explains why the blocking resource didn't start: it's excluded from slice selection, so a user has to start it manually. {0} is a resource name and must not be translated. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewSliceBlockerNotInSlice">
-        <source>{0} isn't in the selected slices.</source>
-        <target state="new">{0} isn't in the selected slices.</target>
+        <source>{0} isn't in a selected slice.</source>
+        <target state="new">{0} isn't in a selected slice.</target>
         <note>Explains why the blocking resource didn't start. {0} is a resource name and must not be translated. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewSliceBlockerPath">
@@ -743,9 +743,9 @@
         <note>Heading of the resource details card that names the resource preventing this resource from starting.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewSliceBlockerUnknown">
-        <source>{0} is preventing this resource from starting.</source>
-        <target state="new">{0} is preventing this resource from starting.</target>
-        <note>Explains that another resource is preventing this resource from starting. {0} is a resource name and must not be translated.</note>
+        <source>{0} hasn't started.</source>
+        <target state="new">{0} hasn't started.</target>
+        <note>Explains that this resource is waiting for another resource that has not started. {0} is a resource name and must not be translated.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewStatusTitle">
         <source>Status</source>
@@ -853,19 +853,24 @@
         <note>Short status shown next to a resource row when the resource isn't in any selected slice. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</note>
       </trans-unit>
       <trans-unit id="ResourceSlicesNotRunningMany">
-        <source>{0} resources not in these slices</source>
-        <target state="new">{0} resources not in these slices</target>
+        <source>{0} other resources</source>
+        <target state="new">{0} other resources</target>
         <note>Count shown at the top of the resources page. {0} is the number (2 or more) of resources that aren't in the selected slices. Resources outside the slices usually aren't started, but parameters still resolve. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</note>
       </trans-unit>
       <trans-unit id="ResourceSlicesNotRunningOne">
-        <source>1 resource not in these slices</source>
-        <target state="new">1 resource not in these slices</target>
+        <source>1 other resource</source>
+        <target state="new">1 other resource</target>
         <note>Count shown at the top of the resources page when exactly one resource isn't in the selected slices. Resources outside the slices usually aren't started, but parameters still resolve. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</note>
       </trans-unit>
       <trans-unit id="ResourceSlicesSelected">
-        <source>Selected slices:</source>
-        <target state="new">Selected slices:</target>
-        <note>Label at the top of the resources page, followed by a comma-separated list of the slice names selected for this AppHost run. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</note>
+        <source>Slices:</source>
+        <target state="new">Slices:</target>
+        <note>Label at the top of the resources page, followed by a comma-separated list of two or more slice names selected for this AppHost run. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</note>
+      </trans-unit>
+      <trans-unit id="ResourceSlicesSelectedOne">
+        <source>Slice:</source>
+        <target state="new">Slice:</target>
+        <note>Label at the top of the resources page, followed by the one slice name selected for this AppHost run. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</note>
       </trans-unit>
       <trans-unit id="ResourceSlicesShowNotRunning">
         <source>Show</source>

@@ -205,7 +205,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to One or more slices whose resources start automatically; all other resources require explicit start. Separate names with spaces or commas, or repeat the option..
+        ///   Looks up a localized string similar to Start only these slices automatically. Other resources wait for an explicit start. Separate names with spaces or commas..
         /// </summary>
         internal static string SliceOptionDescription {
             get {

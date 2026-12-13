@@ -33,6 +33,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using KnownProperties = HostingCore::Aspire.Dashboard.Model.KnownProperties;
 using PathNormalizer = HostingDotnet::Aspire.Hosting.Utils.PathNormalizer;
 using ProcessResult = HostingCore::Aspire.Hosting.Dcp.Process.ProcessResult;
@@ -91,6 +92,9 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
+        var sink = new TestSink();
+        builder.Services.AddSingleton<ILogger<SliceMetadataService>>(
+            new TestLogger<SliceMetadataService>(new Microsoft.Extensions.Logging.Testing.TestLoggerFactory(sink, enabled: true)));
         var otherSlice = builder.AddSlice("other");
         builder.Configuration[selectFromCli ? "Aspire:CliSlice" : "Aspire:Slice"] = "selected";
         var sharedPath = CreateProject(workspace.Path, "Shared", "Shared.csproj");
@@ -121,6 +125,9 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         Assert.Null(persistent.BuildSharedWith);
         Assert.True(persistent.ExplicitStart);
         Assert.Equal(SliceExclusionReason.NotInSelectedSlice, persistent.ExclusionReason);
+        Assert.Contains(
+            "Project builds: at startup: selected; at startup (persistent): persistent; at startup (shared build): shared; on first start: deferred.",
+            sink.Writes.Select(write => write.Message));
 
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
         Assert.Collection(

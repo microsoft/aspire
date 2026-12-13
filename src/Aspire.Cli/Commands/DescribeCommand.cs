@@ -333,7 +333,10 @@ internal sealed class DescribeCommand : BaseCommand
             ? "-"
             : string.Join(", ", response.Slices.Select(group => group.EscapeMarkup()));
 
-        InteractionService.DisplayMarkupLine($"[bold]{DescribeCommandStrings.SelectedSliceLabel.EscapeMarkup()}[/] {selectedSlices}");
+        var selectedLabel = response.SelectedSlices is { Length: 1 }
+            ? DescribeCommandStrings.SelectedSliceLabelOne
+            : DescribeCommandStrings.SelectedSliceLabel;
+        InteractionService.DisplayMarkupLine($"[bold]{selectedLabel.EscapeMarkup()}[/] {selectedSlices}");
         InteractionService.DisplayMarkupLine($"[bold]{DescribeCommandStrings.SlicesLabel.EscapeMarkup()}[/] {groups}");
 
         var table = new Table();
@@ -385,7 +388,7 @@ internal sealed class DescribeCommand : BaseCommand
     private static string GetBuildDescription(SliceResourceInfo resource) => resource.BuildType switch
     {
         // An em dash rather than the "-" used for empty cells: the value is known, Aspire just doesn't build this resource.
-        SliceBuildType.NotCoordinated => "\u2014",
+        SliceBuildType.NotCoordinated => "-",
         SliceBuildType.AtStartup => DescribeCommandStrings.BuildAtStartup,
         SliceBuildType.AtStartupPersistent => DescribeCommandStrings.BuildAtStartupPersistent,
         SliceBuildType.AtStartupShared when resource.BuildSharedWith is { Length: > 0 } sharedWith =>

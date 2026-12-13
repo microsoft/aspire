@@ -199,7 +199,7 @@
     <value>The .NET launch profile to use when starting the AppHost</value>
   </data>
   <data name="SliceOptionDescription" xml:space="preserve">
-    <value>One or more slices whose resources start automatically; all other resources require explicit start. Separate names with spaces or commas, or repeat the option.</value>
+    <value>Start only these slices automatically. Other resources wait for an explicit start. Separate names with spaces or commas.</value>
     <comment>Help text for the '--slice' option. A slice is a named group of AppHost resources. 'Explicit start' means the user must start the resource manually.</comment>
   </data>
   <data name="InvalidSliceName" xml:space="preserve">

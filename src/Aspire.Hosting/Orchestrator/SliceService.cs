@@ -116,7 +116,7 @@ internal sealed class SliceService(
                 if (localResources.Contains(owner) && IsExcluded(owner, members) &&
                     !DependsOnByWait(resource, owner) && !DependsOnByWait(resource, reference.Resource) && warnedOwners.Add(owner))
                 {
-                    logger.LogWarning("Resource '{Resource}' references '{ReferencedResource}', but '{ExcludedResource}' is outside the selected slice. Add it to the slice or run 'aspire resource {ExcludedResource} start' before connecting.",
+                    logger.LogWarning("Resource '{Resource}' references '{ReferencedResource}', but '{ExcludedResource}' isn't in a selected slice. Add it to the slice or start it with 'aspire resource {ExcludedResource} start'.",
                         resource.Name, reference.Resource.Name, owner.Name, owner.Name);
                 }
             }

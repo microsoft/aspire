@@ -79,7 +79,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The AppHost arguments set Aspire:CliSlice, which would replace --slice. Remove Aspire:CliSlice from the launch profile&apos;s commandLineArgs or the arguments after &apos;--&apos;, or use Aspire:Slice to set a default selection..
+        ///   Looks up a localized string similar to The AppHost arguments set Aspire:CliSlice, which overrides --slice. Remove it from the arguments or launch profile, or use Aspire:Slice for a default selection..
         /// </summary>
         internal static string AppHostArgumentsSetCliSlice {
             get {

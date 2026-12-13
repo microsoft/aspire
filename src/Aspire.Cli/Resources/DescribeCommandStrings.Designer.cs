@@ -214,7 +214,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Slices:.
+        ///   Looks up a localized string similar to All slices:.
         /// </summary>
         internal static string SlicesLabel {
             get {
@@ -303,9 +303,18 @@ namespace Aspire.Cli.Resources {
             }
         }
 
+        /// <summary>
+        ///   Looks up a localized string similar to Selected slice:.
+        /// </summary>
+        internal static string SelectedSliceLabelOne {
+            get {
+                return ResourceManager.GetString("SelectedSliceLabelOne", resourceCulture);
+            }
+        }
+
 
         /// <summary>
-        ///   Looks up a localized string similar to Default startup.
+        ///   Looks up a localized string similar to Automatic.
         /// </summary>
         internal static string StartupAutomatic {
             get {
@@ -314,7 +323,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Not in the selected slices.
+        ///   Looks up a localized string similar to Not in slice.
         /// </summary>
         internal static string StartupExcludedBySelectedSlice {
             get {
