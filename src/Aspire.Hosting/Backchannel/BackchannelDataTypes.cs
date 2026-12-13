@@ -385,9 +385,10 @@ internal sealed class GetSlicesRequest : BackchannelRequest
 /// </summary>
 internal sealed class GetSlicesResponse
 {
-    public string? SelectedSlice { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? SelectedTag { get; init; }
+    /// <summary>
+    /// Gets the selected slice names in selection order. Empty when no slice is selected.
+    /// </summary>
+    public string[] SelectedSlices { get; init; } = [];
     public required string[] Slices { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SliceMetadataInfo[]? SliceMetadata { get; init; }
@@ -400,7 +401,6 @@ internal sealed class SliceMetadataInfo
     public required string Id { get; init; }
     public string? DisplayName { get; init; }
     public string? Description { get; init; }
-    public required string[] Tags { get; init; }
 }
 
 /// <summary>
@@ -414,6 +414,12 @@ internal sealed class SliceResourceInfo
     public bool ExplicitStart { get; init; }
     public SliceExclusionReason ExclusionReason { get; init; }
     public SliceBuildType BuildType { get; init; }
+
+    /// <summary>
+    /// Gets the selected resource whose startup build also builds this resource when <see cref="BuildType"/> is
+    /// <see cref="SliceBuildType.AtStartupShared"/>.
+    /// </summary>
+    public string? BuildSharedWith { get; init; }
 }
 
 /// <summary>
@@ -427,16 +433,27 @@ internal enum SliceExclusionReason
 }
 
 /// <summary>
-/// Describes how a coordinated project build participates in initial startup.
+/// Describes when Aspire builds a coordinated .NET project.
 /// </summary>
+/// <remarks>
+/// <c>aspire describe --slices --format json</c> writes the member names, so renaming a member changes its output.
+/// </remarks>
 internal enum SliceBuildType
 {
+    /// <summary>Aspire doesn't build the resource.</summary>
     NotCoordinated,
-    Pending,
-    Initial,
-    InitialPersistent,
-    InitialShared,
-    Deferred
+
+    /// <summary>Built before the selected resources start.</summary>
+    AtStartup,
+
+    /// <summary>Built at startup because the resource is persistent and must not run stale output.</summary>
+    AtStartupPersistent,
+
+    /// <summary>Built at startup because a selected resource uses the same project build.</summary>
+    AtStartupShared,
+
+    /// <summary>Built the first time the resource starts.</summary>
+    OnFirstStart
 }
 
 /// <summary>

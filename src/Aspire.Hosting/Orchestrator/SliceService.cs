@@ -35,7 +35,7 @@ internal sealed class SliceService(
         // Keep user-requested explicit start distinct from the annotation applied by selection.
         metadata.CaptureSelection(model.Resources, selection);
 
-        if (selection.Name is null && selection.Tag is null)
+        if (selection.Names.Count == 0)
         {
             return;
         }

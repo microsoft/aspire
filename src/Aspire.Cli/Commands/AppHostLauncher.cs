@@ -84,14 +84,18 @@ internal sealed class AppHostLauncher(
         Description = SharedCommandStrings.LaunchProfileOptionDescription
     };
 
-    internal static readonly Option<string?> s_sliceOption = new("--slice")
+    // Accepts several names per token so all of these select the same union:
+    //   --slice catalog basket   --slice catalog --slice basket   --slice "catalog basket"
+    // Because run and start forward unmatched tokens to the AppHost, use '--' before AppHost
+    // arguments that follow --slice, for example: aspire run --slice catalog -- --my-arg
+    internal static readonly Option<string[]> s_sliceOption = new("--slice")
     {
-        Description = SharedCommandStrings.SliceOptionDescription
+        Description = SharedCommandStrings.SliceOptionDescription,
+        Arity = ArgumentArity.OneOrMore,
+        AllowMultipleArgumentsPerToken = true
     };
-    internal static readonly Option<string?> s_sliceTagOption = new("--slice-tag")
-    {
-        Description = SharedCommandStrings.SliceTagOptionDescription
-    };
+
+    private static readonly char[] s_sliceSeparators = [',', ' ', '\t', '\r', '\n'];
 
     /// <summary>
     /// Adds the detached launch options to a command so they appear in --help.
@@ -103,32 +107,53 @@ internal sealed class AppHostLauncher(
         command.Options.Add(s_formatOption);
         command.Options.Add(s_isolatedOption);
         command.Options.Add(s_launchProfileOption);
-        AddSliceOptions(command, s_sliceOption, s_sliceTagOption);
+        AddSliceOptions(command, s_sliceOption);
     }
 
-    internal static void AddSliceOptions(Command command, Option<string?> sliceOption, Option<string?> sliceTagOption)
+    /// <summary>
+    /// Adds a multi-name <c>--slice</c> option and its validation to a command.
+    /// </summary>
+    internal static void AddSliceOptions(Command command, Option<string[]> sliceOption)
     {
         command.Options.Add(sliceOption);
-        command.Options.Add(sliceTagOption);
         command.Validators.Add(result =>
         {
-            if (result.GetResult(sliceOption) is { Tokens.Count: > 0 } &&
-                result.GetResult(sliceTagOption) is { Tokens.Count: > 0 })
-            {
-                result.AddError(SharedCommandStrings.SliceAndSliceTagMutualExclusion);
-            }
             if (result.GetResult(sliceOption) is { Tokens.Count: > 0 } optionResult &&
-                optionResult.GetValueOrDefault<string?>() is { } group &&
-                (string.IsNullOrWhiteSpace(group) || group != group.Trim() || group.Contains(',') || group.Contains(';')))
+                optionResult.GetValueOrDefault<string[]>() is { } values &&
+                values.Any(value => value.Contains(';') || value.Split(s_sliceSeparators, StringSplitOptions.RemoveEmptyEntries).Length == 0))
             {
                 result.AddError(SharedCommandStrings.InvalidSliceName);
             }
-            if (result.GetResult(sliceTagOption) is { Tokens.Count: > 0 } tagResult &&
-                tagResult.GetValueOrDefault<string?>() is { } tag && string.IsNullOrWhiteSpace(tag))
-            {
-                result.AddError(SharedCommandStrings.InvalidSliceTag);
-            }
         });
+    }
+
+    /// <summary>
+    /// Gets the selected slice names in the order given, split on whitespace and commas, without
+    /// case-insensitive duplicates. Returns an empty list when <c>--slice</c> is not specified.
+    /// </summary>
+    internal static IReadOnlyList<string> GetSlices(ParseResult parseResult)
+        => GetSlices(parseResult, s_sliceOption);
+
+    /// <summary>
+    /// Gets the selected slice names for <paramref name="sliceOption"/> in the order given, split on
+    /// whitespace and commas, without case-insensitive duplicates.
+    /// </summary>
+    internal static IReadOnlyList<string> GetSlices(ParseResult parseResult, Option<string[]> sliceOption)
+    {
+        var names = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var value in parseResult.GetValue(sliceOption) ?? [])
+        {
+            foreach (var name in value.Split(s_sliceSeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (seen.Add(name))
+                {
+                    names.Add(name);
+                }
+            }
+        }
+
+        return names;
     }
 
     /// <summary>

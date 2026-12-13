@@ -87,12 +87,12 @@ public sealed class SliceTests(ITestOutputHelper output)
 
     [Fact]
     [CaptureWorkspaceOnFailure]
-    public async Task TypeScriptSliceTagSelectsHandleMembers()
+    public async Task TypeScriptSliceOptionSelectsMultipleSlices()
     {
         var repoRoot = CliE2ETestHelpers.GetRepoRoot();
         var strategy = CliInstallStrategy.Detect(output.WriteLine);
         var workspace = TemporaryWorkspace.Create(output);
-        const string projectName = "TaggedSlices";
+        const string projectName = "MultipleSlices";
         using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, workspace: workspace);
         var counter = new SequenceCounter();
         var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
@@ -109,15 +109,17 @@ public sealed class SliceTests(ITestOutputHelper output)
         Assert.Contains(builderDeclaration, source);
         var resources = """
             const basketSlice = await builder.addSlice("basket");
+            const catalogSlice = await builder.addSlice("catalog");
             const backend = await builder.addSlice("backend");
             await backend.withDisplayName("Backend services");
             await backend.withDescription("Services used by the backend.");
-            await backend.withTags(["smoke"]);
-            const catalog = await builder.addExecutable("catalog", "sleep", ".", ["600"]);
-            const shared = await builder.addExecutable("shared", "sleep", ".", ["600"]);
+            if (await backend.name() !== "backend") {
+                throw new Error("Unexpected slice name.");
+            }
             await builder.addExecutable("basket", "sleep", ".", ["600"]).withSlices([basketSlice]);
-            await catalog.withSlices([backend]);
-            await shared.withSlices([backend]);
+            await builder.addExecutable("catalog", "sleep", ".", ["600"]).withSlices([catalogSlice]);
+            await builder.addExecutable("shared", "sleep", ".", ["600"]).withSlices([backend]);
+            await builder.addExecutable("infra", "sleep", ".", ["600"]).excludeFromSlices();
             """;
         await File.WriteAllTextAsync(
             appHostPath,
@@ -125,14 +127,78 @@ public sealed class SliceTests(ITestOutputHelper output)
             TestContext.Current.CancellationToken);
 
         await auto.RunCommandAsync($"cd {projectName}", counter);
-        await auto.RunCommandAsync("aspire start --slice-tag smoke --isolated --non-interactive", counter, TimeSpan.FromMinutes(3));
-        await auto.RunCommandAsync("aspire wait catalog shared --status up --timeout 60 --non-interactive", counter);
-        await auto.RunCommandAsync("aspire describe --format json --non-interactive > resources.json", counter);
-        await auto.RunCommandAsync(
-            "jq -e '.resources | map(select(.displayName == \"basket\" or .displayName == \"catalog\" or .displayName == \"shared\") | {displayName, state}) | sort_by(.displayName) | " +
-            ". == [{displayName: \"basket\", state: \"NotStarted\"}, {displayName: \"catalog\", state: \"Running\"}, {displayName: \"shared\", state: \"Running\"}]' resources.json",
-            counter);
-        await auto.RunCommandAsync("jq -e '[.resources[].displayName] | index(\"__aspire_slice_backend\") == null' resources.json", counter);
+        await auto.RunCommandAsync("aspire start --slice catalog backend --isolated --non-interactive", counter, TimeSpan.FromMinutes(3));
+        await auto.RunCommandAsync("aspire wait catalog shared infra --status up --timeout 60 --non-interactive", counter);
+        await AssertResourceStatesAsync(auto, counter,
+            ("basket", "NotStarted"), ("catalog", "Running"), ("infra", "Running"), ("shared", "Running"));
         await auto.AspireStopAsync(counter);
+    }
+
+    [Fact]
+    [CaptureWorkspaceOnFailure]
+    public async Task GoSliceOptionSelectsResources()
+    {
+        var repoRoot = CliE2ETestHelpers.GetRepoRoot();
+        var strategy = CliInstallStrategy.Detect(output.WriteLine);
+        using var workspace = TemporaryWorkspace.Create(output);
+        const string projectName = "GoSlices";
+        using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(
+            repoRoot,
+            strategy,
+            output,
+            variant: CliE2ETestHelpers.DockerfileVariant.PolyglotGo,
+            mountDockerSocket: true,
+            workspace: workspace);
+        var counter = new SequenceCounter();
+        var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
+
+        await auto.PrepareDockerEnvironmentAsync(counter, workspace);
+        await auto.InstallAspireCliAsync(strategy, counter);
+        await auto.AspireNewGoEmptyAppHostAsync(projectName, counter);
+
+        var directory = Path.Combine(workspace.WorkspaceRoot.FullName, projectName);
+        var appHostPath = Path.Combine(directory, "apphost.go");
+        var source = await File.ReadAllTextAsync(appHostPath, TestContext.Current.CancellationToken);
+        const string buildStatement = "\tapp, err := builder.Build()";
+        Assert.Contains(buildStatement, source);
+        // Go wrappers record errors and builder.Build() reports the first one, so the chained calls need no
+        // per-call error checks.
+        var resources = """
+            	basketSlice := builder.AddSlice("basket")
+            	catalogSlice := builder.AddSlice("catalog").WithDisplayName("Catalog services")
+            	builder.AddExecutable("basket", "sleep", ".", []string{"600"}).WithSlices([]aspire.SliceHandle{basketSlice})
+            	builder.AddExecutable("catalog", "sleep", ".", []string{"600"}).WithSlices([]aspire.SliceHandle{catalogSlice})
+            	builder.AddExecutable("infra", "sleep", ".", []string{"600"}).ExcludeFromSlices()
+            	builder.AddExecutable("ungrouped", "sleep", ".", []string{"600"})
+
+            """;
+        await File.WriteAllTextAsync(
+            appHostPath,
+            source.Replace(buildStatement, $"{resources}{buildStatement}", StringComparison.Ordinal),
+            TestContext.Current.CancellationToken);
+
+        await auto.RunCommandAsync($"cd {projectName}", counter);
+        await auto.RunCommandAsync("aspire restore --non-interactive", counter, TimeSpan.FromMinutes(3));
+
+        // The workspace is not a git repository, so VCS stamping would fail the build.
+        await auto.RunCommandAsync("go build -buildvcs=false ./...", counter, TimeSpan.FromMinutes(3));
+        await auto.RunCommandAsync("aspire start --slice catalog --isolated --non-interactive", counter, TimeSpan.FromMinutes(3));
+        await auto.RunCommandAsync("aspire wait catalog infra --status up --timeout 60 --non-interactive", counter);
+        await AssertResourceStatesAsync(auto, counter,
+            ("basket", "NotStarted"), ("catalog", "Running"), ("infra", "Running"), ("ungrouped", "NotStarted"));
+        await auto.AspireStopAsync(counter);
+    }
+
+    private static async Task AssertResourceStatesAsync(
+        Hex1bTerminalAutomator auto,
+        SequenceCounter counter,
+        params (string Name, string State)[] expected)
+    {
+        var names = string.Join(" or ", expected.Select(e => $".displayName == \"{e.Name}\""));
+        var states = string.Join(", ", expected.OrderBy(e => e.Name, StringComparer.Ordinal).Select(e => $"{{displayName: \"{e.Name}\", state: \"{e.State}\"}}"));
+        await auto.RunCommandAsync(
+            $"aspire describe --format json --non-interactive | jq -e '.resources | map(select({names}) | {{displayName, state}}) | sort_by(.displayName) | . == [{states}]'",
+            counter);
     }
 }

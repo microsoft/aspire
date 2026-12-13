@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIRESLICES001 // Tests the experimental slice APIs.
-#pragma warning disable ASPIRERESOURCETRAITS001 // Tests the slice trait alongside user tags.
 
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.Backchannel;
@@ -23,8 +22,7 @@ public class SliceMetadataTests
         using var builder = TestDistributedApplicationBuilder.Create();
         var frontendSlice = builder.AddSlice("frontend")
             .WithDisplayName("Frontend services")
-            .WithDescription("Resources used by the storefront.")
-            .WithTags("development");
+            .WithDescription("Resources used by the storefront.");
         var backendSlice = builder.AddSlice("backend");
         builder.AddSlice("empty");
         builder.Configuration["Aspire:Slice"] = "FRONTEND";
@@ -33,20 +31,18 @@ public class SliceMetadataTests
             .WithSlices(frontendSlice)
             .WithEnvironment(_ => callbacks++);
         var server = builder.AddPostgres("server").WithSlices(frontendSlice);
-        var databaseResource = server.AddDatabase("database")
-            .WithSlices(backendSlice)
-            .WithTags("storage");
+        server.AddDatabase("database").WithSlices(backendSlice);
         builder.AddExecutable("explicit", "unused", ".")
             .WithSlices(backendSlice)
             .WithExplicitStart();
         builder.AddExecutable("helper", "unused", ".")
-            .WithAnnotation(new ExcludeFromSliceSelectionAnnotation());
+            .ExcludeFromSlices();
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
         var info = app.Services.GetRequiredService<SliceMetadataService>().GetInformation();
 
-        Assert.Equal("FRONTEND", info.SelectedSlice);
+        Assert.Equal(["FRONTEND"], info.SelectedSlices);
         Assert.Equal(["backend", "empty", "frontend"], info.Slices);
         Assert.Equal(["database", "explicit", "frontend", "helper", "server"], info.Resources.Select(r => r.Name));
         var database = Assert.Single(info.Resources, r => r.Name == "database");
@@ -64,23 +60,51 @@ public class SliceMetadataTests
         Assert.Equal("slice:frontend", frontendMetadata.Id);
         Assert.Equal("Frontend services", frontendMetadata.DisplayName);
         Assert.Equal("Resources used by the storefront.", frontendMetadata.Description);
-        Assert.Equal(["development"], frontendMetadata.Tags);
         var definition = Assert.Single(builder.Resources.OfType<SliceDefinitionResource>(), definition => definition.Definition == frontendSlice);
         Assert.Same(ManifestPublishingCallbackAnnotation.Ignore, Assert.Single(definition.Annotations.OfType<ManifestPublishingCallbackAnnotation>()));
         Assert.Equal(HiddenBehavior.Always, Assert.Single(definition.Annotations.OfType<HiddenAnnotation>()).Behavior);
-        var properties = ResourceTraitSnapshotProperties.AddTraitProperties(databaseResource.Resource, []);
-        Assert.Collection(properties,
-            property =>
-            {
-                Assert.Equal(KnownProperties.Resource.TraitPrefix + KnownResourceTraits.Tag, property.Name);
-                Assert.Equal(["storage"], Assert.IsType<string[]>(property.Value));
-            },
-            property =>
-            {
-                Assert.Equal(KnownProperties.Resource.TraitPrefix + KnownResourceTraits.Slice, property.Name);
-                Assert.Equal(["slice:backend", "slice:frontend"], Assert.IsType<string[]>(property.Value));
-            });
         Assert.Equal(0, callbacks);
+    }
+
+    [Fact]
+    public async Task FinalizedModelPublishesSliceFactsAsResourceProperties()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var frontendSlice = builder.AddSlice("frontend");
+        var backendSlice = builder.AddSlice("backend");
+        builder.Configuration["Aspire:Slice"] = "frontend";
+        var server = builder.AddPostgres("server").WithSlices(frontendSlice);
+        var database = server.AddDatabase("database").WithSlices(backendSlice);
+        var manual = builder.AddExecutable("manual", "unused", ".")
+            .WithSlices(backendSlice)
+            .WithExplicitStart();
+        var helper = builder.AddExecutable("helper", "unused", ".")
+            .ExcludeFromSlices();
+        await using var app = builder.Build();
+
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            [
+                new(KnownProperties.Resource.TraitPrefix + KnownResourceTraits.Slice, new[] { "backend", "frontend" }),
+                new(KnownProperties.Resource.SliceInheritedFrom, "server")
+            ],
+            GetSliceProperties(database.Resource));
+        Assert.Equal(
+            [
+                new(KnownProperties.Resource.TraitPrefix + KnownResourceTraits.Slice, new[] { "backend" }),
+                new(KnownProperties.Resource.SliceExplicitStart, true),
+                new(KnownProperties.Resource.SliceExclusion, "not-in-selected-slices")
+            ],
+            GetSliceProperties(manual.Resource));
+        Assert.Equal(
+            [new(KnownProperties.Resource.SliceExclusion, "excluded-from-slices")],
+            GetSliceProperties(helper.Resource));
+
+        static List<KeyValuePair<string, object?>> GetSliceProperties(IResource resource) =>
+            SliceSnapshotProperties.AddSliceProperties(resource, ResourceTraitSnapshotProperties.AddTraitProperties(resource, []))
+                .Select(property => new KeyValuePair<string, object?>(property.Name, property.Value))
+                .ToList();
     }
 
     [Fact]
@@ -94,7 +118,7 @@ public class SliceMetadataTests
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
         var info = app.Services.GetRequiredService<SliceMetadataService>().GetInformation();
 
-        Assert.Null(info.SelectedSlice);
+        Assert.Empty(info.SelectedSlices);
         Assert.Empty(info.Slices);
         Assert.Equal(["automatic", "explicit"], info.Resources.Select(r => r.Name));
         Assert.False(info.Resources[0].ExplicitStart);
@@ -126,8 +150,7 @@ public class SliceMetadataTests
 
         Assert.Equal(
             [
-                "Slice 'frontend' (visible resources): eligible for automatic startup: frontend; excluded by slice: backend, manual; explicit start: manual.",
-                "Coordinated builds: initial: (none); eager for persistent resources: (none); shared with initial builds: (none); deferred: (none). AppHost project-reference builds may also run eagerly."
+                "Selected slices 'frontend' (visible resources): eligible for automatic startup: frontend; excluded by slice: backend, manual; explicit start: manual."
             ],
             sink.Writes.Select(write => write.Message));
     }

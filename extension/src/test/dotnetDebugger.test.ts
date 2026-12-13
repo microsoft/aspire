@@ -3648,7 +3648,7 @@ suite('Dotnet Debugger Extension Tests', () => {
         }
     });
 
-    test('AppHost CLI slice and slice-tag override the launch profile and debugger environment', async () => {
+    test('AppHost CLI slices override the launch profile and debugger environment', async () => {
         const tempRoot = nodePath.join(process.cwd(), '.test-temp', `dotnet-apphost-slice-${process.pid}-${Date.now()}`);
         const propertiesDir = nodePath.join(tempRoot, 'Properties');
         nodeFs.mkdirSync(propertiesDir, { recursive: true });
@@ -3662,8 +3662,9 @@ suite('Dotnet Debugger Extension Tests', () => {
                         commandName: 'Project',
                         environmentVariables: {
                             Aspire__CliSlice: 'profile-slice',
-                            Aspire__CliSliceTag: 'profile-tag',
-                            'aspire:clislicetag': 'profile-tag-alias',
+                            Aspire__CliSlice__0: 'profile-array-slice',
+                            'aspire:clislice:1': 'profile-array-alias',
+                            Aspire__Slice: 'profile-default',
                             TEST_SLICE_ENVIRONMENT: 'profile'
                         }
                     }
@@ -3682,23 +3683,23 @@ suite('Dotnet Debugger Extension Tests', () => {
             const debugSession = sinon.createStubInstance(AspireDebugSession);
             debugSession.configuration = debugSessionConfig;
 
-            for (const [slice, tag] of [['catalog', ''], ['', 'backend']]) {
+            for (const slice of ['catalog', 'catalog basket']) {
                 const debugConfig = await createDebugSessionConfiguration(
                     debugSessionConfig,
                     launchConfig,
                     undefined,
                     [
                         { name: 'Aspire__CliSlice', value: slice },
-                        { name: 'Aspire__CliSliceTag', value: tag },
                         { name: 'TEST_SLICE_ENVIRONMENT', value: 'cli' }
                     ],
                     { debug: true, runId: '1', debugSessionId: '1', isApphost: true, debugSession },
                     extension);
 
                 assert.strictEqual(debugConfig.env.Aspire__CliSlice, slice);
-                assert.strictEqual(debugConfig.env.Aspire__CliSliceTag, tag);
                 assert.strictEqual(debugConfig.env['Aspire:CliSlice'], slice);
-                assert.strictEqual(debugConfig.env['aspire:clislicetag'], tag);
+                assert.strictEqual(debugConfig.env.Aspire__CliSlice__0, '');
+                assert.strictEqual(debugConfig.env['aspire:clislice:1'], '');
+                assert.strictEqual(debugConfig.env.Aspire__Slice, 'profile-default');
                 assert.strictEqual(debugConfig.env.TEST_SLICE_ENVIRONMENT, 'profile');
             }
         } finally {

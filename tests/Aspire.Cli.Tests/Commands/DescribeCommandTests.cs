@@ -51,6 +51,21 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("FailedToStart", "[red]FailedToStart (build failed, see __dotnet-project-build)[/]")]
+    [InlineData("Running", "[green]Running[/]")]
+    public void GetSnapshotStateMarkup_NamesFailedBuild(string state, string expectedMarkup)
+    {
+        var snapshot = new ResourceSnapshot
+        {
+            Name = "worker",
+            State = state,
+            Properties = new() { [KnownProperties.Resource.SliceBuildFailedIn] = JsonValue.Create("__dotnet-project-build") }
+        };
+
+        Assert.Equal(expectedMarkup, DescribeCommand.GetSnapshotStateMarkup(snapshot));
+    }
+
+    [Theory]
     [InlineData("describe")]
     [InlineData("describe finished-negative")]
     public async Task DescribeCommand_DefaultTable_IncludesExitCodes(string commandLine)
@@ -1342,7 +1357,6 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
                 connection.SupportsSlicesV1 = true;
                 connection.SlicesResponse = new GetSlicesResponse
                 {
-                    SelectedTag = "backend",
                     Slices = ["empty"],
                     Resources = []
                 };
@@ -2586,7 +2600,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
     {
         return new GetSlicesResponse
         {
-            SelectedSlice = "catalog",
+            SelectedSlices = ["catalog"],
             Slices = ["shared", "empty", "catalog"],
             Resources =
             [
@@ -2596,7 +2610,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
                     Slices = ["shared"],
                     ExplicitStart = false,
                     ExclusionReason = SliceExclusionReason.None,
-                    BuildType = SliceBuildType.Deferred
+                    BuildType = SliceBuildType.OnFirstStart
                 },
                 new SliceResourceInfo
                 {
@@ -2605,7 +2619,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
                     InheritedFrom = "frontend",
                     ExplicitStart = false,
                     ExclusionReason = SliceExclusionReason.None,
-                    BuildType = SliceBuildType.Initial
+                    BuildType = SliceBuildType.AtStartup
                 },
                 new SliceResourceInfo
                 {
@@ -2613,7 +2627,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
                     Slices = ["catalog"],
                     ExplicitStart = true,
                     ExclusionReason = SliceExclusionReason.NotInSelectedSlice,
-                    BuildType = SliceBuildType.InitialPersistent
+                    BuildType = SliceBuildType.AtStartupPersistent
                 },
                 new SliceResourceInfo
                 {
@@ -2629,7 +2643,8 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
                     Slices = ["shared"],
                     ExplicitStart = false,
                     ExclusionReason = SliceExclusionReason.NotInSelectedSlice,
-                    BuildType = SliceBuildType.InitialShared
+                    BuildType = SliceBuildType.AtStartupShared,
+                    BuildSharedWith = "api"
                 },
                 new SliceResourceInfo
                 {
@@ -2637,7 +2652,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
                     Slices = ["catalog"],
                     ExplicitStart = true,
                     ExclusionReason = SliceExclusionReason.ExemptFromSelection,
-                    BuildType = SliceBuildType.Pending
+                    BuildType = SliceBuildType.AtStartupShared
                 }
             ]
         };

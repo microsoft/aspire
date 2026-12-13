@@ -25,45 +25,24 @@ message ApplicationInformationResponse {
     SliceInformation slices = 3;
 }
 
+// Per-resource slice facts (membership, inheritance, explicit start and exclusion) are published as
+// resource properties, so each resource snapshot describes its own slice state.
 message SliceInformation {
-    optional string selected_slice = 1;
-    repeated string slices = 2;
-    repeated SliceResourceInfo resources = 3;
-    optional string selected_tag = 4;
+    reserved 1 to 4;
+    reserved "selected_slice", "slices", "resources", "selected_tag";
+    // Selected slice names, in selection order. Empty when no slice is selected.
+    repeated string selected_slices = 6;
+    // Every slice the AppHost defines, including slices that aren't selected.
     repeated SliceMetadata slice_metadata = 5;
 }
 
 message SliceMetadata {
+    reserved 5;
+    reserved "tags";
     string name = 1;
     string id = 2;
     optional string display_name = 3;
     optional string description = 4;
-    repeated string tags = 5;
-}
-
-message SliceResourceInfo {
-    string name = 1;
-    repeated string slices = 2;
-    optional string inherited_from = 3;
-    bool explicit_start = 4;
-    SliceExclusionReason exclusion_reason = 5;
-    reserved 6;
-    SliceBuildType build_type = 7;
-}
-
-enum SliceExclusionReason {
-    SLICE_EXCLUSION_REASON_NONE = 0;
-    SLICE_EXCLUSION_REASON_NOT_IN_SELECTED_SLICE = 1;
-    SLICE_EXCLUSION_REASON_EXEMPT_FROM_SELECTION = 2;
-}
-
-enum SliceBuildType {
-    SLICE_BUILD_TYPE_NOT_COORDINATED = 0;
-    SLICE_BUILD_TYPE_PENDING = 1;
-    SLICE_BUILD_TYPE_INITIAL = 2;
-    SLICE_BUILD_TYPE_INITIAL_PERSISTENT = 3;
-    SLICE_BUILD_TYPE_INITIAL_SHARED = 4;
-    SLICE_BUILD_TYPE_DEFERRED = 5;
 }
 
 ////////////////////////////////////////////

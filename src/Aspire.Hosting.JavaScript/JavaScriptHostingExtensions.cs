@@ -3093,6 +3093,11 @@ public static partial class JavaScriptHostingExtensions
                             .WithExplicitStart()
                             .WithAnnotation(new InstallerDeferredWithParentAnnotation());
                     }
+                    else if (ParentWaitsForInstaller(resource.Resource, installer) &&
+                        !installer.HasAnnotationOfType<ExplicitStartupAnnotation>())
+                    {
+                        installerBuilder.WithAnnotation(new InstallerStartsWithParentAnnotation());
+                    }
 
                     return Task.CompletedTask;
                 },
@@ -3105,7 +3110,7 @@ public static partial class JavaScriptHostingExtensions
             var parentTriggeredInstallerStart = new AsyncLocal<bool>();
             installerBuilder.OnInitializeResource((_, e, _) =>
             {
-                if (!installer.TryGetLastAnnotation<InstallerDeferredWithParentAnnotation>(out _))
+                if (!IsInstallerDeferredWithParent(resource.Resource, installer))
                 {
                     return Task.CompletedTask;
                 }
@@ -3239,7 +3244,7 @@ public static partial class JavaScriptHostingExtensions
                 // The before-start pipeline step has already decided whether the installer is deferred, so only
                 // deferred installers need a watcher. Each watcher observes every resource update. An installer the
                 // app author made explicit-start, for example with WithNpm(install: false), stays manual.
-                if (!installer.TryGetLastAnnotation<InstallerDeferredWithParentAnnotation>(out _))
+                if (!IsInstallerDeferredWithParent(parent, installer))
                 {
                     return Task.CompletedTask;
                 }
@@ -3417,8 +3422,22 @@ public static partial class JavaScriptHostingExtensions
         ParentWaitsForInstaller(parent, installer) &&
         !installer.TryGetLastAnnotation<ExplicitStartupAnnotation>(out _);
 
+    // Slice selection runs after the before-start pipeline. When it defers an app outside the selected slices,
+    // it also defers the installer, which inherits the app's membership. That installer was not explicit-start
+    // when the pipeline step ran, so it is deferred with its parent rather than left for a manual start.
+    // An installer the app author made explicit-start, for example with WithNpm(install: false), stays manual.
+    private static bool IsInstallerDeferredWithParent(IResource parent, JavaScriptInstallerResource installer) =>
+        installer.TryGetLastAnnotation<InstallerDeferredWithParentAnnotation>(out _) ||
+        (installer.TryGetLastAnnotation<InstallerStartsWithParentAnnotation>(out _) &&
+            installer.TryGetLastAnnotation<ExplicitStartupAnnotation>(out _) &&
+            parent.TryGetLastAnnotation<ExplicitStartupAnnotation>(out _) &&
+            ParentWaitsForInstaller(parent, installer));
+
     // Marks an installer that was made explicit-start only because its explicit-start parent waits for it.
     private sealed class InstallerDeferredWithParentAnnotation : IResourceAnnotation;
+
+    // Marks an installer that the before-start pipeline left to start automatically while its parent waits for it.
+    private sealed class InstallerStartsWithParentAnnotation : IResourceAnnotation;
 
     private static void DisableExistingInstaller<TResource>(IResourceBuilder<TResource> resource) where TResource : JavaScriptAppResource
     {

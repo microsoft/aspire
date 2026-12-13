@@ -94,6 +94,28 @@
     font-weight: var(--aspire-font-weight-semibold);
 }
 
+::deep .resource-slice-separator {
+    color: var(--colorNeutralForeground3);
+}
+
+::deep .resource-slice-toggle {
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--colorBrandForegroundLink);
+    font: inherit;
+    cursor: pointer;
+}
+
+::deep .resource-slice-toggle:hover {
+    text-decoration: underline;
+}
+
+::deep .resource-slice-toggle:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2);
+    outline-offset: 2px;
+}
+
 ::deep .resource-slice-description {
     flex-basis: 100%;
 }

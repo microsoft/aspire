@@ -2536,6 +2536,22 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	// Returns: The resource builder.
 	ExcludeFromMcp() Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
+	// ExcludeFromSlices keeps a resource's normal startup behavior when a slice is
+	// selected.
+	//
+	// Use this for support resources that every slice needs, such as shared
+	// infrastructure. A selected slice does not defer the resource even when it is
+	// not a member. This does not override explicit start; a resource that is
+	// explicitly started still waits for a manual start.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	ExcludeFromSlices() Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
+
 	// GetEndpoint gets an endpoint reference
 	//
 	// Parameters:
@@ -3663,8 +3679,9 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	// Repeated calls add membership rather than replacing it. Children inherit
 	// membership through structural and display parent links; their own membership
 	// adds to what they inherit. References and waits do not add membership. Select
-	// a slice with aspire run --slice or a union with aspire run --slice-tag. No
-	// selection preserves normal startup, and publishing is unaffected.
+	// one or more slices with aspire run --slice, for example aspire run --slice
+	// catalog basket; the selection is the union of the named slices. No selection
+	// preserves normal startup, and publishing is unaffected.
 	//
 	// Parameters:
 	//   - slices: The slice handles returned by AddSlice.
@@ -3916,6 +3933,22 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) ExcludeFromMcp
 		"builder": s.handle.ToJSON(),
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/excludeFromMcp", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// ExcludeFromSlices keeps a resource's normal startup behavior when a slice is
+// selected.
+func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) ExcludeFromSlices() Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/excludeFromSlices", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -7116,6 +7149,22 @@ type CSharpAppResource interface {
 	// Returns: The resource builder.
 	ExcludeFromMcp() CSharpAppResource
 
+	// ExcludeFromSlices keeps a resource's normal startup behavior when a slice is
+	// selected.
+	//
+	// Use this for support resources that every slice needs, such as shared
+	// infrastructure. A selected slice does not defer the resource even when it is
+	// not a member. This does not override explicit start; a resource that is
+	// explicitly started still waits for a manual start.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	ExcludeFromSlices() CSharpAppResource
+
 	// GetEndpoint gets an endpoint reference
 	//
 	// Parameters:
@@ -8022,8 +8071,9 @@ type CSharpAppResource interface {
 	// Repeated calls add membership rather than replacing it. Children inherit
 	// membership through structural and display parent links; their own membership
 	// adds to what they inherit. References and waits do not add membership. Select
-	// a slice with aspire run --slice or a union with aspire run --slice-tag. No
-	// selection preserves normal startup, and publishing is unaffected.
+	// one or more slices with aspire run --slice, for example aspire run --slice
+	// catalog basket; the selection is the union of the named slices. No selection
+	// preserves normal startup, and publishing is unaffected.
 	//
 	// Parameters:
 	//   - slices: The slice handles returned by AddSlice.
@@ -8282,6 +8332,22 @@ func (s *cSharpAppResource) ExcludeFromMcp() CSharpAppResource {
 		"builder": s.handle.ToJSON(),
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/excludeFromMcp", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// ExcludeFromSlices keeps a resource's normal startup behavior when a slice is
+// selected.
+func (s *cSharpAppResource) ExcludeFromSlices() CSharpAppResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/excludeFromSlices", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -12582,6 +12648,22 @@ type ContainerRegistryResource interface {
 	// Returns: The resource builder.
 	ExcludeFromMcp() ContainerRegistryResource
 
+	// ExcludeFromSlices keeps a resource's normal startup behavior when a slice is
+	// selected.
+	//
+	// Use this for support resources that every slice needs, such as shared
+	// infrastructure. A selected slice does not defer the resource even when it is
+	// not a member. This does not override explicit start; a resource that is
+	// explicitly started still waits for a manual start.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	ExcludeFromSlices() ContainerRegistryResource
+
 	// GetResourceName gets the name of the resource from a builder.
 	//
 	// Why this wrapper exists: This capability accesses a nested property
@@ -13031,8 +13113,9 @@ type ContainerRegistryResource interface {
 	// Repeated calls add membership rather than replacing it. Children inherit
 	// membership through structural and display parent links; their own membership
 	// adds to what they inherit. References and waits do not add membership. Select
-	// a slice with aspire run --slice or a union with aspire run --slice-tag. No
-	// selection preserves normal startup, and publishing is unaffected.
+	// one or more slices with aspire run --slice, for example aspire run --slice
+	// catalog basket; the selection is the union of the named slices. No selection
+	// preserves normal startup, and publishing is unaffected.
 	//
 	// Parameters:
 	//   - slices: The slice handles returned by AddSlice.
@@ -13234,6 +13317,22 @@ func (s *containerRegistryResource) ExcludeFromMcp() ContainerRegistryResource {
 		"builder": s.handle.ToJSON(),
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/excludeFromMcp", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// ExcludeFromSlices keeps a resource's normal startup behavior when a slice is
+// selected.
+func (s *containerRegistryResource) ExcludeFromSlices() ContainerRegistryResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/excludeFromSlices", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -14733,6 +14832,22 @@ type ContainerResource interface {
 	// Returns: The resource builder.
 	ExcludeFromMcp() ContainerResource
 
+	// ExcludeFromSlices keeps a resource's normal startup behavior when a slice is
+	// selected.
+	//
+	// Use this for support resources that every slice needs, such as shared
+	// infrastructure. A selected slice does not defer the resource even when it is
+	// not a member. This does not override explicit start; a resource that is
+	// explicitly started still waits for a manual start.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	ExcludeFromSlices() ContainerResource
+
 	// GetEndpoint gets an endpoint reference
 	//
 	// Parameters:
@@ -15860,8 +15975,9 @@ type ContainerResource interface {
 	// Repeated calls add membership rather than replacing it. Children inherit
 	// membership through structural and display parent links; their own membership
 	// adds to what they inherit. References and waits do not add membership. Select
-	// a slice with aspire run --slice or a union with aspire run --slice-tag. No
-	// selection preserves normal startup, and publishing is unaffected.
+	// one or more slices with aspire run --slice, for example aspire run --slice
+	// catalog basket; the selection is the union of the named slices. No selection
+	// preserves normal startup, and publishing is unaffected.
 	//
 	// Parameters:
 	//   - slices: The slice handles returned by AddSlice.
@@ -16110,6 +16226,22 @@ func (s *containerResource) ExcludeFromMcp() ContainerResource {
 		"builder": s.handle.ToJSON(),
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/excludeFromMcp", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// ExcludeFromSlices keeps a resource's normal startup behavior when a slice is
+// selected.
+func (s *containerResource) ExcludeFromSlices() ContainerResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/excludeFromSlices", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -21631,6 +21763,22 @@ type DotnetToolResource interface {
 	// Returns: The resource builder.
 	ExcludeFromMcp() DotnetToolResource
 
+	// ExcludeFromSlices keeps a resource's normal startup behavior when a slice is
+	// selected.
+	//
+	// Use this for support resources that every slice needs, such as shared
+	// infrastructure. A selected slice does not defer the resource even when it is
+	// not a member. This does not override explicit start; a resource that is
+	// explicitly started still waits for a manual start.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	ExcludeFromSlices() DotnetToolResource
+
 	// GetEndpoint gets an endpoint reference
 	//
 	// Parameters:
@@ -22530,8 +22678,9 @@ type DotnetToolResource interface {
 	// Repeated calls add membership rather than replacing it. Children inherit
 	// membership through structural and display parent links; their own membership
 	// adds to what they inherit. References and waits do not add membership. Select
-	// a slice with aspire run --slice or a union with aspire run --slice-tag. No
-	// selection preserves normal startup, and publishing is unaffected.
+	// one or more slices with aspire run --slice, for example aspire run --slice
+	// catalog basket; the selection is the union of the named slices. No selection
+	// preserves normal startup, and publishing is unaffected.
 	//
 	// Parameters:
 	//   - slices: The slice handles returned by AddSlice.
@@ -22855,6 +23004,22 @@ func (s *dotnetToolResource) ExcludeFromMcp() DotnetToolResource {
 		"builder": s.handle.ToJSON(),
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/excludeFromMcp", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// ExcludeFromSlices keeps a resource's normal startup behavior when a slice is
+// selected.
+func (s *dotnetToolResource) ExcludeFromSlices() DotnetToolResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/excludeFromSlices", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -27021,6 +27186,22 @@ type ExecutableResource interface {
 	// Returns: The resource builder.
 	ExcludeFromMcp() ExecutableResource
 
+	// ExcludeFromSlices keeps a resource's normal startup behavior when a slice is
+	// selected.
+	//
+	// Use this for support resources that every slice needs, such as shared
+	// infrastructure. A selected slice does not defer the resource even when it is
+	// not a member. This does not override explicit start; a resource that is
+	// explicitly started still waits for a manual start.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	ExcludeFromSlices() ExecutableResource
+
 	// GetEndpoint gets an endpoint reference
 	//
 	// Parameters:
@@ -27920,8 +28101,9 @@ type ExecutableResource interface {
 	// Repeated calls add membership rather than replacing it. Children inherit
 	// membership through structural and display parent links; their own membership
 	// adds to what they inherit. References and waits do not add membership. Select
-	// a slice with aspire run --slice or a union with aspire run --slice-tag. No
-	// selection preserves normal startup, and publishing is unaffected.
+	// one or more slices with aspire run --slice, for example aspire run --slice
+	// catalog basket; the selection is the union of the named slices. No selection
+	// preserves normal startup, and publishing is unaffected.
 	//
 	// Parameters:
 	//   - slices: The slice handles returned by AddSlice.
@@ -28172,6 +28354,22 @@ func (s *executableResource) ExcludeFromMcp() ExecutableResource {
 		"builder": s.handle.ToJSON(),
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/excludeFromMcp", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// ExcludeFromSlices keeps a resource's normal startup behavior when a slice is
+// selected.
+func (s *executableResource) ExcludeFromSlices() ExecutableResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/excludeFromSlices", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -31137,6 +31335,22 @@ type ExternalServiceResource interface {
 	// Returns: The resource builder.
 	ExcludeFromMcp() ExternalServiceResource
 
+	// ExcludeFromSlices keeps a resource's normal startup behavior when a slice is
+	// selected.
+	//
+	// Use this for support resources that every slice needs, such as shared
+	// infrastructure. A selected slice does not defer the resource even when it is
+	// not a member. This does not override explicit start; a resource that is
+	// explicitly started still waits for a manual start.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	ExcludeFromSlices() ExternalServiceResource
+
 	// GetResourceName gets the name of the resource from a builder.
 	//
 	// Why this wrapper exists: This capability accesses a nested property
@@ -31593,8 +31807,9 @@ type ExternalServiceResource interface {
 	// Repeated calls add membership rather than replacing it. Children inherit
 	// membership through structural and display parent links; their own membership
 	// adds to what they inherit. References and waits do not add membership. Select
-	// a slice with aspire run --slice or a union with aspire run --slice-tag. No
-	// selection preserves normal startup, and publishing is unaffected.
+	// one or more slices with aspire run --slice, for example aspire run --slice
+	// catalog basket; the selection is the union of the named slices. No selection
+	// preserves normal startup, and publishing is unaffected.
 	//
 	// Parameters:
 	//   - slices: The slice handles returned by AddSlice.
@@ -31796,6 +32011,22 @@ func (s *externalServiceResource) ExcludeFromMcp() ExternalServiceResource {
 		"builder": s.handle.ToJSON(),
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/excludeFromMcp", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// ExcludeFromSlices keeps a resource's normal startup behavior when a slice is
+// selected.
+func (s *externalServiceResource) ExcludeFromSlices() ExternalServiceResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/excludeFromSlices", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -35969,6 +36200,22 @@ type ParameterResource interface {
 	// Returns: The resource builder.
 	ExcludeFromMcp() ParameterResource
 
+	// ExcludeFromSlices keeps a resource's normal startup behavior when a slice is
+	// selected.
+	//
+	// Use this for support resources that every slice needs, such as shared
+	// infrastructure. A selected slice does not defer the resource even when it is
+	// not a member. This does not override explicit start; a resource that is
+	// explicitly started still waits for a manual start.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	ExcludeFromSlices() ParameterResource
+
 	// GetResourceName gets the name of the resource from a builder.
 	//
 	// Why this wrapper exists: This capability accesses a nested property
@@ -36461,8 +36708,9 @@ type ParameterResource interface {
 	// Repeated calls add membership rather than replacing it. Children inherit
 	// membership through structural and display parent links; their own membership
 	// adds to what they inherit. References and waits do not add membership. Select
-	// a slice with aspire run --slice or a union with aspire run --slice-tag. No
-	// selection preserves normal startup, and publishing is unaffected.
+	// one or more slices with aspire run --slice, for example aspire run --slice
+	// catalog basket; the selection is the union of the named slices. No selection
+	// preserves normal startup, and publishing is unaffected.
 	//
 	// Parameters:
 	//   - slices: The slice handles returned by AddSlice.
@@ -36694,6 +36942,22 @@ func (s *parameterResource) ExcludeFromMcp() ParameterResource {
 		"builder": s.handle.ToJSON(),
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/excludeFromMcp", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// ExcludeFromSlices keeps a resource's normal startup behavior when a slice is
+// selected.
+func (s *parameterResource) ExcludeFromSlices() ParameterResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/excludeFromSlices", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -39256,6 +39520,22 @@ type ProjectResource interface {
 	// Returns: The resource builder.
 	ExcludeFromMcp() ProjectResource
 
+	// ExcludeFromSlices keeps a resource's normal startup behavior when a slice is
+	// selected.
+	//
+	// Use this for support resources that every slice needs, such as shared
+	// infrastructure. A selected slice does not defer the resource even when it is
+	// not a member. This does not override explicit start; a resource that is
+	// explicitly started still waits for a manual start.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	ExcludeFromSlices() ProjectResource
+
 	// GetEndpoint gets an endpoint reference
 	//
 	// Parameters:
@@ -40162,8 +40442,9 @@ type ProjectResource interface {
 	// Repeated calls add membership rather than replacing it. Children inherit
 	// membership through structural and display parent links; their own membership
 	// adds to what they inherit. References and waits do not add membership. Select
-	// a slice with aspire run --slice or a union with aspire run --slice-tag. No
-	// selection preserves normal startup, and publishing is unaffected.
+	// one or more slices with aspire run --slice, for example aspire run --slice
+	// catalog basket; the selection is the union of the named slices. No selection
+	// preserves normal startup, and publishing is unaffected.
 	//
 	// Parameters:
 	//   - slices: The slice handles returned by AddSlice.
@@ -40422,6 +40703,22 @@ func (s *projectResource) ExcludeFromMcp() ProjectResource {
 		"builder": s.handle.ToJSON(),
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/excludeFromMcp", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// ExcludeFromSlices keeps a resource's normal startup behavior when a slice is
+// selected.
+func (s *projectResource) ExcludeFromSlices() ProjectResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/excludeFromSlices", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -45300,30 +45597,6 @@ func (s *serviceProvider) GetUserSecretsManager() UserSecretsManager {
 type SliceHandle interface {
 	handleReference
 
-	// Description gets the description.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
-	Description() (*string, error)
-
-	// DisplayName gets the display name.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
-	DisplayName() (*string, error)
-
-	// Id gets the stable identifier for the slice.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
-	Id() (string, error)
-
 	// Name gets the slice name.
 	//
 	// # Experimental
@@ -45331,14 +45604,6 @@ type SliceHandle interface {
 	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
 	// release.
 	Name() (string, error)
-
-	// Tags gets the tags associated with the slice.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
-	Tags() ([]string, error)
 
 	// WithDescription sets the description.
 	//
@@ -45356,14 +45621,6 @@ type SliceHandle interface {
 	// release.
 	WithDisplayName(displayName string) SliceHandle
 
-	// WithTags sets the tags associated with the slice.
-	//
-	// # Experimental
-	//
-	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
-	// release.
-	WithTags(tags []string) SliceHandle
-
 	// Err returns the first error recorded on this wrapper, or nil if the wrapper
 	// resolved successfully and no chained operation has failed.
 	Err() error
@@ -45377,60 +45634,6 @@ type sliceHandle struct {
 // newSliceHandleFromHandle wraps an existing handle as SliceHandle.
 func newSliceHandleFromHandle(h *handle, c *client) SliceHandle {
 	return &sliceHandle{resourceBuilderBase: newResourceBuilderBase(h, c)}
-}
-
-// Description gets the description.
-func (s *sliceHandle) Description() (*string, error) {
-	if err := s.Err(); err != nil {
-		var zero *string
-		return zero, err
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"context": s.handle.ToJSON(),
-	}
-	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/SliceHandle.description", reqArgs)
-	if err != nil {
-		var zero *string
-		return zero, err
-	}
-	return decodeAs[*string](result)
-}
-
-// DisplayName gets the display name.
-func (s *sliceHandle) DisplayName() (*string, error) {
-	if err := s.Err(); err != nil {
-		var zero *string
-		return zero, err
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"context": s.handle.ToJSON(),
-	}
-	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/SliceHandle.displayName", reqArgs)
-	if err != nil {
-		var zero *string
-		return zero, err
-	}
-	return decodeAs[*string](result)
-}
-
-// Id gets the stable identifier for the slice.
-func (s *sliceHandle) Id() (string, error) {
-	if err := s.Err(); err != nil {
-		var zero string
-		return zero, err
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"context": s.handle.ToJSON(),
-	}
-	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/SliceHandle.id", reqArgs)
-	if err != nil {
-		var zero string
-		return zero, err
-	}
-	return decodeAs[string](result)
 }
 
 // Name gets the slice name.
@@ -45449,24 +45652,6 @@ func (s *sliceHandle) Name() (string, error) {
 		return zero, err
 	}
 	return decodeAs[string](result)
-}
-
-// Tags gets the tags associated with the slice.
-func (s *sliceHandle) Tags() ([]string, error) {
-	if err := s.Err(); err != nil {
-		var zero []string
-		return zero, err
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"context": s.handle.ToJSON(),
-	}
-	result, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/SliceHandle.tags", reqArgs)
-	if err != nil {
-		var zero []string
-		return zero, err
-	}
-	return decodeAs[[]string](result)
 }
 
 // WithDescription sets the description.
@@ -45496,26 +45681,6 @@ func (s *sliceHandle) WithDisplayName(displayName string) SliceHandle {
 	}
 	reqArgs["displayName"] = serializeValue(displayName)
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/SliceHandle.withDisplayName", reqArgs); err != nil {
-		s.setErr(err)
-	}
-	return s
-}
-
-// WithTags sets the tags associated with the slice.
-func (s *sliceHandle) WithTags(tags []string) SliceHandle {
-	if s.Err() != nil {
-		return s
-	}
-	ctx := context.Background()
-	reqArgs := map[string]any{
-		"context": s.handle.ToJSON(),
-	}
-	if tags != nil {
-		reqArgs["tags"] = serializeValue(tags)
-	} else {
-		reqArgs["tags"] = []any{}
-	}
-	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting.ApplicationModel/SliceHandle.withTags", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -45764,6 +45929,22 @@ type TestDatabaseResource interface {
 	//
 	// Returns: The resource builder.
 	ExcludeFromMcp() TestDatabaseResource
+
+	// ExcludeFromSlices keeps a resource's normal startup behavior when a slice is
+	// selected.
+	//
+	// Use this for support resources that every slice needs, such as shared
+	// infrastructure. A selected slice does not defer the resource even when it is
+	// not a member. This does not override explicit start; a resource that is
+	// explicitly started still waits for a manual start.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	ExcludeFromSlices() TestDatabaseResource
 
 	// GetEndpoint gets an endpoint reference
 	//
@@ -46892,8 +47073,9 @@ type TestDatabaseResource interface {
 	// Repeated calls add membership rather than replacing it. Children inherit
 	// membership through structural and display parent links; their own membership
 	// adds to what they inherit. References and waits do not add membership. Select
-	// a slice with aspire run --slice or a union with aspire run --slice-tag. No
-	// selection preserves normal startup, and publishing is unaffected.
+	// one or more slices with aspire run --slice, for example aspire run --slice
+	// catalog basket; the selection is the union of the named slices. No selection
+	// preserves normal startup, and publishing is unaffected.
 	//
 	// Parameters:
 	//   - slices: The slice handles returned by AddSlice.
@@ -47142,6 +47324,22 @@ func (s *testDatabaseResource) ExcludeFromMcp() TestDatabaseResource {
 		"builder": s.handle.ToJSON(),
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/excludeFromMcp", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// ExcludeFromSlices keeps a resource's normal startup behavior when a slice is
+// selected.
+func (s *testDatabaseResource) ExcludeFromSlices() TestDatabaseResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/excludeFromSlices", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -50408,6 +50606,22 @@ type TestRedisResource interface {
 	// Returns: The resource builder.
 	ExcludeFromMcp() TestRedisResource
 
+	// ExcludeFromSlices keeps a resource's normal startup behavior when a slice is
+	// selected.
+	//
+	// Use this for support resources that every slice needs, such as shared
+	// infrastructure. A selected slice does not defer the resource even when it is
+	// not a member. This does not override explicit start; a resource that is
+	// explicitly started still waits for a manual start.
+	//
+	// Returns: The resource builder.
+	//
+	// # Experimental
+	//
+	// Notice: This API is EXPERIMENTAL and may be changed or removed in a later
+	// release.
+	ExcludeFromSlices() TestRedisResource
+
 	// GetConnectionProperty retrieves the value of a specified connection property
 	// from the resource's connection properties.
 	//
@@ -51654,8 +51868,9 @@ type TestRedisResource interface {
 	// Repeated calls add membership rather than replacing it. Children inherit
 	// membership through structural and display parent links; their own membership
 	// adds to what they inherit. References and waits do not add membership. Select
-	// a slice with aspire run --slice or a union with aspire run --slice-tag. No
-	// selection preserves normal startup, and publishing is unaffected.
+	// one or more slices with aspire run --slice, for example aspire run --slice
+	// catalog basket; the selection is the union of the named slices. No selection
+	// preserves normal startup, and publishing is unaffected.
 	//
 	// Parameters:
 	//   - slices: The slice handles returned by AddSlice.
@@ -51945,6 +52160,22 @@ func (s *testRedisResource) ExcludeFromMcp() TestRedisResource {
 		"builder": s.handle.ToJSON(),
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/excludeFromMcp", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// ExcludeFromSlices keeps a resource's normal startup behavior when a slice is
+// selected.
+func (s *testRedisResource) ExcludeFromSlices() TestRedisResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/excludeFromSlices", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s

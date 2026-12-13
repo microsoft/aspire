@@ -10,19 +10,16 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 var catalog = builder.AddSlice("catalog")
     .WithDisplayName("Catalog")
-    .WithDescription("Catalog API, database, and database tools.")
-    .WithTags("backend");
+    .WithDescription("Catalog API, database, and database tools.");
 var basket = builder.AddSlice("basket")
     .WithDisplayName("Basket")
-    .WithDescription("Basket API, cache, and messaging.")
-    .WithTags("backend");
+    .WithDescription("Basket API, cache, and messaging.");
 var storefront = builder.AddSlice("frontend")
     .WithDisplayName("Storefront")
     .WithDescription("Storefront, gateway, and supporting services.");
 var orders = builder.AddSlice("orders")
     .WithDisplayName("Orders")
-    .WithDescription("Order processor and messaging.")
-    .WithTags("backend");
+    .WithDescription("Order processor and messaging.");
 var orderWorker = builder.AddSlice("order-worker")
     .WithDisplayName("Order worker only")
     .WithDescription("Start messaging separately to let the order processor run.");

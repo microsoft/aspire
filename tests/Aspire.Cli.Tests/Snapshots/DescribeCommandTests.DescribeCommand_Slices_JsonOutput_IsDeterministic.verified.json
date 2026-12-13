@@ -1,5 +1,7 @@
 ﻿{
-  "selectedSlice": "catalog",
+  "selectedSlices": [
+    "catalog"
+  ],
   "slices": [
     "catalog",
     "empty",
@@ -15,7 +17,7 @@
       "inheritedFrom": "frontend",
       "explicitStart": false,
       "exclusionReason": "None",
-      "buildType": "Initial"
+      "buildType": "AtStartup"
     },
     {
       "name": "cache",
@@ -24,7 +26,7 @@
       ],
       "explicitStart": true,
       "exclusionReason": "NotInSelectedSlice",
-      "buildType": "InitialPersistent"
+      "buildType": "AtStartupPersistent"
     },
     {
       "name": "database",
@@ -33,7 +35,8 @@
       ],
       "explicitStart": false,
       "exclusionReason": "NotInSelectedSlice",
-      "buildType": "InitialShared"
+      "buildType": "AtStartupShared",
+      "buildSharedWith": "api"
     },
     {
       "name": "helper",
@@ -49,7 +52,7 @@
       ],
       "explicitStart": true,
       "exclusionReason": "ExemptFromSelection",
-      "buildType": "Pending"
+      "buildType": "AtStartupShared"
     },
     {
       "name": "worker",
@@ -58,7 +61,7 @@
       ],
       "explicitStart": false,
       "exclusionReason": "None",
-      "buildType": "Deferred"
+      "buildType": "OnFirstStart"
     }
   ]
 }

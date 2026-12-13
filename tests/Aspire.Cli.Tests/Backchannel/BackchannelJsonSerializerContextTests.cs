@@ -234,7 +234,7 @@ public class BackchannelJsonSerializerContextTests
         var options = BackchannelJsonSerializerContext.CreateJsonSerializerOptions();
         var response = new GetSlicesResponse
         {
-            SelectedSlice = "catalog",
+            SelectedSlices = ["catalog", "basket"],
             Slices = ["catalog", "empty"],
             Resources =
             [
@@ -245,7 +245,7 @@ public class BackchannelJsonSerializerContextTests
                     InheritedFrom = "parent",
                     ExplicitStart = true,
                     ExclusionReason = exclusionReason,
-                    BuildType = SliceBuildType.InitialShared
+                    BuildType = SliceBuildType.AtStartupShared
                 }
             ]
         };
@@ -254,7 +254,7 @@ public class BackchannelJsonSerializerContextTests
         var roundTripped = JsonSerializer.Deserialize<GetSlicesResponse>(json, options);
 
         Assert.NotNull(roundTripped);
-        Assert.Equal("catalog", roundTripped.SelectedSlice);
+        Assert.Equal(["catalog", "basket"], roundTripped.SelectedSlices);
         Assert.Equal(["catalog", "empty"], roundTripped.Slices);
         var resource = Assert.Single(roundTripped.Resources);
         Assert.Equal("api", resource.Name);
@@ -262,7 +262,7 @@ public class BackchannelJsonSerializerContextTests
         Assert.Equal("parent", resource.InheritedFrom);
         Assert.True(resource.ExplicitStart);
         Assert.Equal(exclusionReason, resource.ExclusionReason);
-        Assert.Equal(SliceBuildType.InitialShared, resource.BuildType);
+        Assert.Equal(SliceBuildType.AtStartupShared, resource.BuildType);
     }
 
     [Fact]

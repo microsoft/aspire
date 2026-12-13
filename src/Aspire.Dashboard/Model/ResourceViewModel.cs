@@ -21,6 +21,8 @@ public sealed class ResourceViewModel
 {
     private readonly ImmutableArray<HealthReportViewModel> _healthReports = [];
     private readonly KnownResourceState? _knownState;
+    private ResourceSliceViewModel? _slice;
+    private bool _sliceParsed;
     private Lazy<ImmutableArray<string>>? _cachedAddresses;
     private Lazy<string?>? _cachedDatabaseName;
 
@@ -52,7 +54,23 @@ public sealed class ResourceViewModel
     public bool SupportsDetailedTelemetry { get; init; }
     public string? IconName { get; init; }
     public IconVariant? IconVariant { get; init; }
-    internal ResourceSliceViewModel? Slice { get; set; }
+
+    // Properties are immutable after construction, so the parsed slice facts can be cached. Racing readers
+    // compute the same value, so no lock is needed.
+    internal ResourceSliceViewModel? Slice
+    {
+        get
+        {
+            if (!Volatile.Read(ref _sliceParsed))
+            {
+                _slice = ResourceSliceViewModel.FromProperties(Properties);
+                Volatile.Write(ref _sliceParsed, true);
+            }
+
+            return _slice;
+        }
+    }
+
     internal bool ConsoleLogsLoaded { get; set; }
     public bool IsParameter => string.Equals(ResourceType, KnownResourceTypes.Parameter, StringComparison.Ordinal);
 
@@ -409,7 +427,6 @@ public sealed class DisplayedResourcePropertyViewModel : IPropertyGridItem
     public string DisplayName => _propertyViewModel.Name switch
     {
         KnownProperties.Resource.TraitPrefix + KnownResourceTraits.Tag => _loc[nameof(Resources.Resources.ResourceTraitDashboardTags)],
-        KnownProperties.Resource.TraitPrefix + KnownResourceTraits.Slice => _loc[nameof(Resources.Resources.ResourceSlicesHeader)],
         KnownProperties.Resource.DisplayOrder => _loc[nameof(Resources.Resources.ResourceDisplayOrder)],
         _ => _propertyViewModel.DisplayName ?? _propertyViewModel.KnownProperty?.GetDisplayName(_loc) ?? _propertyViewModel.Name
     };

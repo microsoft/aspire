@@ -62,7 +62,6 @@
                     <ResourceFilters ResourceStates="@PageViewModel.ResourceStatesToVisibility"
                                      ResourceTypes="@PageViewModel.ResourceTypesToVisibility"
                                      ResourceHealthStates="@PageViewModel.ResourceHealthStatusesToVisibility"
-                                     Slices="@(!PageViewModel.ResourceSlicesToVisibility.IsEmpty ? PageViewModel.ResourceSlicesToVisibility : null)"
                                      OnAllFilterVisibilityCheckedChangedAsync="@OnAllFilterVisibilityCheckedChangedAsync"
                                      OnResourceFilterVisibilityChangedAsync="@OnResourceFilterVisibilityChangedAsync" />
                 </div>
@@ -77,7 +76,6 @@
                     <ResourceFilters ResourceStates="@PageViewModel.ResourceStatesToVisibility"
                                      ResourceTypes="@PageViewModel.ResourceTypesToVisibility"
                                      ResourceHealthStates="@PageViewModel.ResourceHealthStatusesToVisibility"
-                                     Slices="@(!PageViewModel.ResourceSlicesToVisibility.IsEmpty ? PageViewModel.ResourceSlicesToVisibility : null)"
                                      OnAllFilterVisibilityCheckedChangedAsync="@OnAllFilterVisibilityCheckedChangedAsync"
                                      OnResourceFilterVisibilityChangedAsync="@OnResourceFilterVisibilityChangedAsync" />
                 </FluentPopover>
@@ -91,12 +89,29 @@
                                 OnResize="@(r => _manager.SetWidthFraction(r.Orientation == Orientation.Horizontal ? r.Panel1Fraction : 1))">
                 <Summary>
                     <div class="resources-summary-layout">
-                        @if (DashboardClient.Slices is { SelectedSliceDisplayName: { } selectedSliceName } slices)
+                        @if (GetSliceBanner() is { } banner)
                         {
                             <div class="resource-slice-banner">
-                                <span class="resource-slice-label">@Loc[nameof(Dashboard.Resources.Resources.ResourceSlicesSelected)]</span>
-                                <span class="resource-slice-name">@selectedSliceName</span>
-                                @if (slices.SelectedSliceDescription is { Length: > 0 } description)
+                                @if (banner.SelectedSlices.Count > 0)
+                                {
+                                    <span class="resource-slice-label">@Loc[nameof(Dashboard.Resources.Resources.ResourceSlicesSelected)]</span>
+                                    <span class="resource-slice-name">@string.Join(", ", banner.SelectedSlices)</span>
+                                }
+                                @if (banner.NotInSlicesCount > 0)
+                                {
+                                    @if (banner.SelectedSlices.Count > 0)
+                                    {
+                                        <span class="resource-slice-separator" aria-hidden="true">·</span>
+                                    }
+                                    <span class="resource-slice-count">@GetResourcesNotInSlicesText(banner.NotInSlicesCount)</span>
+                                    <button type="button"
+                                            class="resource-slice-toggle"
+                                            aria-pressed="@(PageViewModel.ShowResourcesNotInSlices ? "true" : "false")"
+                                            @onclick="ToggleShowResourcesNotInSlicesAsync">
+                                        @Loc[PageViewModel.ShowResourcesNotInSlices ? nameof(Dashboard.Resources.Resources.ResourceSlicesHideNotRunning) : nameof(Dashboard.Resources.Resources.ResourceSlicesShowNotRunning)]
+                                    </button>
+                                }
+                                @if (banner.Description is { Length: > 0 } description)
                                 {
                                     <span class="resource-slice-description">@description</span>
                                 }

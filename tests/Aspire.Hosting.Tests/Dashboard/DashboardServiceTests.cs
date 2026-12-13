@@ -30,6 +30,7 @@ using Resource = Aspire.Hosting.ApplicationModel.Resource;
 using WriteContext = Microsoft.Extensions.Logging.Testing.WriteContext;
 
 #pragma warning disable ASPIRETERMINAL001 // Test consumer of the experimental AppHost terminal API.
+#pragma warning disable ASPIRESLICES001 // Test consumer of the experimental slice API.
 
 namespace Aspire.Hosting.Tests.Dashboard;
 
@@ -990,6 +991,38 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
 
         Assert.Equal("InspectApp", response.ApplicationName);
         Assert.Null(response.Slices);
+    }
+
+    [Fact]
+    public async Task GetApplicationInformation_ReturnsSelectedSlicesAndMetadata()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        builder.AddSlice("catalog").WithDisplayName("Catalog").WithDescription("Catalog services.");
+        builder.AddSlice("basket");
+        builder.AddSlice("orders");
+        builder.Configuration["Aspire:Slice"] = "basket catalog";
+        await using var app = builder.Build();
+        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
+
+        var dashboardService = new DashboardServiceImpl(
+            CreateDashboardServiceData(),
+            new TestHostEnvironment { ApplicationName = "SliceApp" },
+            new TestHostApplicationLifetime(),
+            new ConfigurationBuilder().Build(),
+            NullLogger<DashboardServiceImpl>.Instance,
+            new TestInteractionFileUploadStore(),
+            TestTerminalService.Create(),
+            app.Services.GetRequiredService<SliceMetadataService>());
+
+        var response = await dashboardService.GetApplicationInformation(
+            new ApplicationInformationRequest(),
+            TestServerCallContext.Create());
+
+        Assert.Equal(["basket", "catalog"], response.Slices.SelectedSlices);
+        Assert.Collection(response.Slices.SliceMetadata.OrderBy(slice => slice.Name, StringComparer.Ordinal),
+            slice => Assert.Equal(new SliceMetadata { Name = "basket", Id = "slice:basket" }, slice),
+            slice => Assert.Equal(new SliceMetadata { Name = "catalog", Id = "slice:catalog", DisplayName = "Catalog", Description = "Catalog services." }, slice),
+            slice => Assert.Equal(new SliceMetadata { Name = "orders", Id = "slice:orders" }, slice));
     }
 
     [Theory]

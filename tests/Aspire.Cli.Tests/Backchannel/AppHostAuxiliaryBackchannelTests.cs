@@ -71,12 +71,12 @@ public class AppHostAuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
 
         Assert.True(backchannel.SupportsSlicesV1);
         Assert.NotNull(response);
-        Assert.Equal("catalog", response.SelectedSlice);
+        Assert.Equal(["catalog"], response.SelectedSlices);
         Assert.Equal(["catalog", "empty"], response.Slices);
         var resource = Assert.Single(response.Resources);
         Assert.Equal("api", resource.Name);
         Assert.Equal(["catalog"], resource.Slices);
-        Assert.Equal(SliceBuildType.Initial, resource.BuildType);
+        Assert.Equal(SliceBuildType.AtStartup, resource.BuildType);
         Assert.Equal(1, server.Target.GetSlicesCallCount);
     }
 
@@ -330,7 +330,7 @@ public class AppHostAuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
 
             return Task.FromResult(new GetSlicesResponse
             {
-                SelectedSlice = "catalog",
+                SelectedSlices = ["catalog"],
                 Slices = ["catalog", "empty"],
                 Resources =
                 [
@@ -338,7 +338,7 @@ public class AppHostAuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
                     {
                         Name = "api",
                         Slices = ["catalog"],
-                        BuildType = SliceBuildType.Initial
+                        BuildType = SliceBuildType.AtStartup
                     }
                 ]
             });

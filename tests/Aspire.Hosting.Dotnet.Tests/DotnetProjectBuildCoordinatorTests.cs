@@ -33,6 +33,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using KnownProperties = HostingCore::Aspire.Dashboard.Model.KnownProperties;
 using PathNormalizer = HostingDotnet::Aspire.Hosting.Utils.PathNormalizer;
 using ProcessResult = HostingCore::Aspire.Hosting.Dcp.Process.ProcessResult;
 using ProcessSpec = HostingCore::Aspire.Hosting.Dcp.Process.ProcessSpec;
@@ -84,19 +85,19 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task SliceMetadataReportsActualCoordinatedBuildDecisions(bool selectByTag)
+    public async Task SliceMetadataReportsActualCoordinatedBuildDecisions(bool selectFromCli)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper);
         var otherSlice = builder.AddSlice("other");
-        builder.Configuration[selectByTag ? "Aspire:SliceTag" : "Aspire:Slice"] = "selected";
+        builder.Configuration[selectFromCli ? "Aspire:CliSlice" : "Aspire:Slice"] = "selected";
         var sharedPath = CreateProject(workspace.Path, "Shared", "Shared.csproj");
         var deferredPath = CreateProject(workspace.Path, "Deferred", "Deferred.csproj");
         var persistentPath = CreateProject(workspace.Path, "Persistent", "Persistent.csproj");
         var selected = builder.AddDotnetProject("selected", sharedPath, options => options.ExcludeLaunchProfile = true);
-        builder.AddSlice("selected", selected).WithTags("selected");
+        builder.AddSlice("selected", selected);
         builder.AddDotnetProject("shared", sharedPath, options => options.ExcludeLaunchProfile = true)
             .WithSlices(otherSlice);
         builder.AddDotnetProject("deferred", deferredPath, options => options.ExcludeLaunchProfile = true)
@@ -110,13 +111,36 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
         var resources = app.Services.GetRequiredService<SliceMetadataService>().GetInformation().Resources;
 
-        Assert.Equal(SliceBuildType.Initial, Assert.Single(resources, resource => resource.Name == "selected").BuildType);
-        Assert.Equal(SliceBuildType.InitialShared, Assert.Single(resources, resource => resource.Name == "shared").BuildType);
-        Assert.Equal(SliceBuildType.Deferred, Assert.Single(resources, resource => resource.Name == "deferred").BuildType);
+        Assert.Equal(SliceBuildType.AtStartup, Assert.Single(resources, resource => resource.Name == "selected").BuildType);
+        var shared = Assert.Single(resources, resource => resource.Name == "shared");
+        Assert.Equal(SliceBuildType.AtStartupShared, shared.BuildType);
+        Assert.Equal("selected", shared.BuildSharedWith);
+        Assert.Equal(SliceBuildType.OnFirstStart, Assert.Single(resources, resource => resource.Name == "deferred").BuildType);
         var persistent = Assert.Single(resources, resource => resource.Name == "persistent");
-        Assert.Equal(SliceBuildType.InitialPersistent, persistent.BuildType);
+        Assert.Equal(SliceBuildType.AtStartupPersistent, persistent.BuildType);
+        Assert.Null(persistent.BuildSharedWith);
         Assert.True(persistent.ExplicitStart);
         Assert.Equal(SliceExclusionReason.NotInSelectedSlice, persistent.ExclusionReason);
+
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        Assert.Collection(
+            GetBuildProperties(model, "selected"),
+            property => Assert.Equal((KnownProperties.Resource.SliceBuild, (object?)"at-startup"), property));
+        Assert.Collection(
+            GetBuildProperties(model, "shared"),
+            property => Assert.Equal((KnownProperties.Resource.SliceBuild, (object?)"at-startup-shared"), property),
+            property => Assert.Equal((KnownProperties.Resource.SliceBuildSharedWith, (object?)"selected"), property));
+        Assert.Collection(
+            GetBuildProperties(model, "deferred"),
+            property => Assert.Equal((KnownProperties.Resource.SliceBuild, (object?)"on-first-start"), property));
+        Assert.Collection(
+            GetBuildProperties(model, "persistent"),
+            property => Assert.Equal((KnownProperties.Resource.SliceBuild, (object?)"at-startup-persistent"), property));
+
+        static IEnumerable<(string Name, object? Value)> GetBuildProperties(DistributedApplicationModel model, string resourceName) =>
+            SliceSnapshotProperties.AddSliceProperties(model.Resources.Single(resource => resource.Name == resourceName), [])
+                .Where(property => property.Name is KnownProperties.Resource.SliceBuild or KnownProperties.Resource.SliceBuildSharedWith)
+                .Select(property => (property.Name, property.Value));
     }
 
     [Theory]
@@ -150,14 +174,14 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         Assert.True(build.HasAnnotationOfType<ExplicitStartupAnnotation>());
         var metadata = app.Services.GetRequiredService<SliceMetadataService>();
         var initialInfo = Assert.Single(metadata.GetInformation().Resources, resource => resource.Name == build.Name);
-        Assert.Equal(SliceBuildType.Deferred, initialInfo.BuildType);
+        Assert.Equal(SliceBuildType.OnFirstStart, initialInfo.BuildType);
         Assert.False(initialInfo.ExplicitStart);
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
         var repeatedInfo = Assert.Single(metadata.GetInformation().Resources, resource => resource.Name == build.Name);
         Assert.True(build.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.Equal(SliceBuildType.Deferred, repeatedInfo.BuildType);
+        Assert.Equal(SliceBuildType.OnFirstStart, repeatedInfo.BuildType);
         Assert.False(repeatedInfo.ExplicitStart);
     }
 
@@ -275,7 +299,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             WellKnownPipelineSteps.BeforeStart,
             _ =>
             {
-                var previous = Assert.Single(project.Resource.Annotations.OfType<SliceHandle>());
+                var previous = Assert.Single(project.Resource.Annotations.OfType<SliceMembershipAnnotation>());
                 project.Resource.Annotations.Remove(previous);
                 project.WithSlices(finalGroup == "selected" ? selectedSlice : otherSlice);
                 return Task.CompletedTask;
@@ -290,7 +314,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         AssertBuildDependency(project.Resource, build);
         var information = app.Services.GetRequiredService<SliceMetadataService>().GetInformation().Resources;
         var projectInfo = Assert.Single(information, resource => resource.Name == "worker");
-        Assert.Equal(selected ? SliceBuildType.Initial : SliceBuildType.Deferred, projectInfo.BuildType);
+        Assert.Equal(selected ? SliceBuildType.AtStartup : SliceBuildType.OnFirstStart, projectInfo.BuildType);
         Assert.Equal(!selected ? SliceExclusionReason.NotInSelectedSlice : SliceExclusionReason.None, projectInfo.ExclusionReason);
     }
 
@@ -329,18 +353,18 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         var initialInfo = Assert.Single(metadata.GetInformation().Resources, resource => resource.Name == "worker");
         var initiallyExcluded = initialGroup != "selected";
         var initialDisposition = initiallyExcluded || initiallyExplicit
-            ? SliceBuildType.Deferred
-            : SliceBuildType.Initial;
+            ? SliceBuildType.OnFirstStart
+            : SliceBuildType.AtStartup;
         Assert.Equal([initialGroup], initialInfo.Slices);
         Assert.Equal(initiallyExcluded ? SliceExclusionReason.NotInSelectedSlice : SliceExclusionReason.None, initialInfo.ExclusionReason);
         Assert.Equal(initiallyExplicit, initialInfo.ExplicitStart);
         Assert.Equal(initialDisposition, initialInfo.BuildType);
-        Assert.Equal(initialDisposition == SliceBuildType.Deferred, build.HasAnnotationOfType<ExplicitStartupAnnotation>());
+        Assert.Equal(initialDisposition == SliceBuildType.OnFirstStart, build.HasAnnotationOfType<ExplicitStartupAnnotation>());
         AssertBuildDependency(project.Resource, build);
 
         if (initialGroup != finalGroup)
         {
-            var membership = Assert.Single(project.Resource.Annotations.OfType<SliceHandle>());
+            var membership = Assert.Single(project.Resource.Annotations.OfType<SliceMembershipAnnotation>());
             project.Resource.Annotations.Remove(membership);
             project.WithSlices(finalGroup == "selected" ? selectedSlice : otherSlice);
         }
@@ -356,7 +380,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
                 project.Resource.Annotations.Remove(explicitStart);
             }
         }
-        var memberships = project.Resource.Annotations.OfType<SliceHandle>().ToArray();
+        var memberships = project.Resource.Annotations.OfType<SliceMembershipAnnotation>().ToArray();
         var projectStarts = project.Resource.Annotations.OfType<ExplicitStartupAnnotation>().ToArray();
         var buildStarts = build.Annotations.OfType<ExplicitStartupAnnotation>().ToArray();
 
@@ -365,7 +389,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
 
         Assert.Contains("worker", exception.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("build plan", exception.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(memberships, project.Resource.Annotations.OfType<SliceHandle>());
+        Assert.Equal(memberships, project.Resource.Annotations.OfType<SliceMembershipAnnotation>());
         Assert.Equal(projectStarts, project.Resource.Annotations.OfType<ExplicitStartupAnnotation>());
         Assert.Equal(buildStarts, build.Annotations.OfType<ExplicitStartupAnnotation>());
         Assert.Same(build, Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>()));
@@ -412,8 +436,8 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         }
         else
         {
-            first.Resource.Annotations.Remove(Assert.Single(first.Resource.Annotations.OfType<SliceHandle>()));
-            second.Resource.Annotations.Remove(Assert.Single(second.Resource.Annotations.OfType<SliceHandle>()));
+            first.Resource.Annotations.Remove(Assert.Single(first.Resource.Annotations.OfType<SliceMembershipAnnotation>()));
+            second.Resource.Annotations.Remove(Assert.Single(second.Resource.Annotations.OfType<SliceMembershipAnnotation>()));
             first.WithSlices(secondSlice);
             second.WithSlices(firstSlice);
         }
@@ -431,12 +455,12 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         AssertBuildDependency(first.Resource, firstBuild);
         AssertBuildDependency(second.Resource, secondBuild);
         var information = app.Services.GetRequiredService<SliceMetadataService>().GetInformation();
-        Assert.Equal(changeSelection ? "second" : "first", information.SelectedSlice);
+        Assert.Equal([changeSelection ? "second" : "first"], information.SelectedSlices);
         var firstInfo = Assert.Single(information.Resources, resource => resource.Name == "first");
         var secondInfo = Assert.Single(information.Resources, resource => resource.Name == "second");
-        Assert.Equal(SliceBuildType.Deferred, firstInfo.BuildType);
+        Assert.Equal(SliceBuildType.OnFirstStart, firstInfo.BuildType);
         Assert.Equal(SliceExclusionReason.NotInSelectedSlice, firstInfo.ExclusionReason);
-        Assert.Equal(SliceBuildType.Initial, secondInfo.BuildType);
+        Assert.Equal(SliceBuildType.AtStartup, secondInfo.BuildType);
         Assert.Equal(SliceExclusionReason.None, secondInfo.ExclusionReason);
     }
 
@@ -1784,7 +1808,24 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             () => orchestrator.StartResourceAsync(workerInstances[0].Name, timeout.Token));
         Assert.Contains("coordinated .NET build failed with exit code 1", failure.Message);
         Assert.Contains("error CS", failure.Message, StringComparison.Ordinal);
-        await app.ResourceNotifications.WaitForResourceAsync("worker", KnownResourceStates.FailedToStart, timeout.Token);
+        var failedEvent = await app.ResourceNotifications.WaitForResourceAsync(
+            "worker",
+            resourceEvent => resourceEvent.Snapshot.State?.Text == KnownResourceStates.FailedToStart &&
+                resourceEvent.Snapshot.Properties.Any(property => property.Name == KnownProperties.Resource.SliceBuildFailedIn),
+            timeout.Token);
+        var buildFailedIn = Assert.IsType<string>(
+            failedEvent.Snapshot.Properties.Single(property => property.Name == KnownProperties.Resource.SliceBuildFailedIn).Value);
+        Assert.Contains($"See resource '{buildFailedIn}' for build output.", failure.Message, StringComparison.Ordinal);
+        var workerLogs = new List<LogLine>();
+        await foreach (var batch in app.Services.GetRequiredService<ResourceLoggerService>().WatchAsync(workerInstances[0].Name).WithCancellation(timeout.Token))
+        {
+            workerLogs.AddRange(batch);
+            if (workerLogs.Any(line => line.Content.Contains("error CS", StringComparison.Ordinal)))
+            {
+                break;
+            }
+        }
+        Assert.Contains(workerLogs, line => line.Content.Contains($"Build failed. See {buildFailedIn} for compiler output:", StringComparison.Ordinal));
         Assert.False(File.Exists(workerSentinel));
 
         // A retry can fail before creating a replacement DCP resource.
@@ -1798,6 +1839,8 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
 
         Assert.Equal("shared", File.ReadAllText(workerSentinel));
         Assert.Equal(2, File.ReadAllLines(GetBuildCountPath(workerProject)).Length);
+        Assert.True(app.ResourceNotifications.TryGetCurrentState("worker", out var repairedEvent));
+        Assert.Null(repairedEvent.Snapshot.Properties.SingleOrDefault(property => property.Name == KnownProperties.Resource.SliceBuildFailedIn));
 
         await app.StopAsync(timeout.Token);
     }
@@ -1983,12 +2026,12 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         void AssertSelectionState(int selectedBuilds, int deferredBuilds)
         {
             var resources = app.Services.GetRequiredService<SliceMetadataService>().GetInformation().Resources;
-            Assert.Equal(SliceBuildType.Initial, Assert.Single(resources, resource => resource.Name == "selected").BuildType);
+            Assert.Equal(SliceBuildType.AtStartup, Assert.Single(resources, resource => resource.Name == "selected").BuildType);
             var deferredInfo = Assert.Single(resources, resource => resource.Name == "deferred");
-            Assert.Equal(SliceBuildType.Deferred, deferredInfo.BuildType);
+            Assert.Equal(SliceBuildType.OnFirstStart, deferredInfo.BuildType);
             Assert.Equal(SliceExclusionReason.NotInSelectedSlice, deferredInfo.ExclusionReason);
             var unrelatedInfo = Assert.Single(resources, resource => resource.Name == "unrelated");
-            Assert.Equal(SliceBuildType.Deferred, unrelatedInfo.BuildType);
+            Assert.Equal(SliceBuildType.OnFirstStart, unrelatedInfo.BuildType);
             Assert.Equal(SliceExclusionReason.NotInSelectedSlice, unrelatedInfo.ExclusionReason);
             Assert.Equal(selectedBuilds, File.ReadAllLines(GetBuildCountPath(selectedProject)).Length);
             Assert.Equal(deferredBuilds, File.Exists(GetBuildCountPath(deferredProject))
@@ -7290,13 +7333,16 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             releaseMaterialization.Wait(TestContext.Current.CancellationToken);
             return default;
         });
-        // Materialization resolves the slice build reporter before it reaches the
-        // lifetime barrier, so forward the app's real reporter into the isolated provider.
+        // Materialization resolves the slice selection and build reporter before it reaches the
+        // lifetime barrier, so forward the app's real delegates into the isolated provider.
         const string buildPlanReporterKey = "Aspire.Hosting.Slices.BuildPlanReporter";
-        var reportBuild = app.Services.GetRequiredKeyedService<Action<IResource, bool?, bool, bool>>(buildPlanReporterKey);
+        const string hasSelectionKey = "Aspire.Hosting.Slices.HasSelection";
+        var reportBuild = app.Services.GetRequiredKeyedService<Action<IResource, bool, bool, bool, string?>>(buildPlanReporterKey);
+        var hasSelection = app.Services.GetRequiredKeyedService<Func<bool>>(hasSelectionKey);
         using var services = new ServiceCollection()
             .AddSingleton<IHostApplicationLifetime>(lifetime)
             .AddKeyedSingleton(buildPlanReporterKey, reportBuild)
+            .AddKeyedSingleton(hasSelectionKey, hasSelection)
             .BuildServiceProvider();
 
         Task? firstAttempt = null;

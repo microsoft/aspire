@@ -53,7 +53,7 @@ public class SliceDependencyOwnershipTests
 
         Assert.False(server.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.False(database.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.Empty(database.Resource.Annotations.OfType<SliceHandle>());
+        Assert.Empty(database.Resource.Annotations.OfType<SliceMembershipAnnotation>().Select(annotation => annotation.Slice));
     }
 
     [Theory]
@@ -67,7 +67,7 @@ public class SliceDependencyOwnershipTests
         var server = builder.AddPostgres("server").WithSlices(frontendSlice).WithExplicitStart();
         if (excludedFromSelection)
         {
-            server.WithAnnotation(new ExcludeFromSliceSelectionAnnotation());
+            server.ExcludeFromSlices();
         }
         var database = server.AddDatabase("database");
         var frontend = builder.AddExecutable("frontend", "unused", ".")
@@ -195,7 +195,7 @@ public class SliceDependencyOwnershipTests
 
         Assert.False(parent.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.False(child.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.Empty(child.Resource.Annotations.OfType<SliceHandle>());
+        Assert.Empty(child.Resource.Annotations.OfType<SliceMembershipAnnotation>().Select(annotation => annotation.Slice));
     }
 
     [Fact]
@@ -213,7 +213,7 @@ public class SliceDependencyOwnershipTests
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
         Assert.False(child.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.Same(basketSlice, Assert.Single(child.Resource.Annotations.OfType<SliceHandle>()));
+        Assert.Same(basketSlice, Assert.Single(child.Resource.Annotations.OfType<SliceMembershipAnnotation>().Select(annotation => annotation.Slice)));
     }
 
     [Theory]
@@ -303,11 +303,11 @@ public class SliceDependencyOwnershipTests
                 overrideChild.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>(),
                 explicitLeaf.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>()
             });
-        Assert.Equal(["catalog", "shared"], parent.Resource.Annotations.OfType<SliceHandle>().Select(slice => slice.Name));
-        Assert.Equal(["basket", "shared"], overridden.Resource.Annotations.OfType<SliceHandle>().Select(slice => slice.Name));
-        Assert.Empty(child.Resource.Annotations.OfType<SliceHandle>());
-        Assert.Empty(grandchild.Resource.Annotations.OfType<SliceHandle>());
-        Assert.Empty(overrideChild.Resource.Annotations.OfType<SliceHandle>());
+        Assert.Equal(["catalog", "shared"], parent.Resource.Annotations.OfType<SliceMembershipAnnotation>().Select(annotation => annotation.Slice).Select(slice => slice.Name));
+        Assert.Equal(["basket", "shared"], overridden.Resource.Annotations.OfType<SliceMembershipAnnotation>().Select(annotation => annotation.Slice).Select(slice => slice.Name));
+        Assert.Empty(child.Resource.Annotations.OfType<SliceMembershipAnnotation>().Select(annotation => annotation.Slice));
+        Assert.Empty(grandchild.Resource.Annotations.OfType<SliceMembershipAnnotation>().Select(annotation => annotation.Slice));
+        Assert.Empty(overrideChild.Resource.Annotations.OfType<SliceMembershipAnnotation>().Select(annotation => annotation.Slice));
     }
 
     [Fact]
@@ -323,7 +323,7 @@ public class SliceDependencyOwnershipTests
 
         var selection = SliceMembership.Resolve(new DistributedApplicationModel(builder.Resources), builder.Configuration);
 
-        Assert.Equal("CATALOG", selection.Name);
+        Assert.Equal(["CATALOG"], selection.Names);
         Assert.Equal(["basket", "catalog"], selection.DefinedNames.Order(StringComparer.Ordinal));
         Assert.Equal(["child", "parent"], selection.Members.Select(resource => resource.Name).Order(StringComparer.Ordinal));
         Assert.True(parent.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
@@ -354,7 +354,7 @@ public class SliceDependencyOwnershipTests
         Assert.False(child.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.Equal(rootExplicit, root.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         Assert.Equal(rootExplicit, displayParent.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.Empty(child.Resource.Annotations.OfType<SliceHandle>());
+        Assert.Empty(child.Resource.Annotations.OfType<SliceMembershipAnnotation>().Select(annotation => annotation.Slice));
     }
 
     [Fact]

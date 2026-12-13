@@ -326,16 +326,14 @@ internal sealed class DescribeCommand : BaseCommand
 
     private void DisplaySlicesTable(GetSlicesResponse response)
     {
-        var selectedSlice = response.SelectedSlice?.EscapeMarkup() ?? "-";
+        var selectedSlices = response.SelectedSlices is { Length: > 0 } selected
+            ? string.Join(", ", selected.Select(slice => slice.EscapeMarkup()))
+            : "-";
         var groups = response.Slices.Length == 0
             ? "-"
             : string.Join(", ", response.Slices.Select(group => group.EscapeMarkup()));
 
-        InteractionService.DisplayMarkupLine($"[bold]{DescribeCommandStrings.SelectedSliceLabel.EscapeMarkup()}[/] {selectedSlice}");
-        if (response.SelectedTag is { } selectedTag)
-        {
-            InteractionService.DisplayMarkupLine($"[bold]{DescribeCommandStrings.SelectedSliceTagLabel.EscapeMarkup()}[/] {selectedTag.EscapeMarkup()}");
-        }
+        InteractionService.DisplayMarkupLine($"[bold]{DescribeCommandStrings.SelectedSliceLabel.EscapeMarkup()}[/] {selectedSlices}");
         InteractionService.DisplayMarkupLine($"[bold]{DescribeCommandStrings.SlicesLabel.EscapeMarkup()}[/] {groups}");
 
         var table = new Table();
@@ -357,7 +355,7 @@ internal sealed class DescribeCommand : BaseCommand
                 resourceGroups,
                 inheritedFrom,
                 GetStartupDescription(resource),
-                GetBuildDescription(resource.BuildType));
+                GetBuildDescription(resource).EscapeMarkup());
         }
 
         InteractionService.DisplayRenderable(table);
@@ -384,23 +382,25 @@ internal sealed class DescribeCommand : BaseCommand
             : string.Join("; ", reasons);
     }
 
-    private static string GetBuildDescription(SliceBuildType disposition) => disposition switch
+    private static string GetBuildDescription(SliceResourceInfo resource) => resource.BuildType switch
     {
-        SliceBuildType.NotCoordinated => DescribeCommandStrings.BuildNotCoordinated,
-        SliceBuildType.Pending => DescribeCommandStrings.BuildPending,
-        SliceBuildType.Initial => DescribeCommandStrings.BuildInitial,
-        SliceBuildType.InitialPersistent => DescribeCommandStrings.BuildInitialPersistent,
-        SliceBuildType.InitialShared => DescribeCommandStrings.BuildInitialShared,
-        SliceBuildType.Deferred => DescribeCommandStrings.BuildDeferred,
-        _ => disposition.ToString()
+        // An em dash rather than the "-" used for empty cells: the value is known, Aspire just doesn't build this resource.
+        SliceBuildType.NotCoordinated => "\u2014",
+        SliceBuildType.AtStartup => DescribeCommandStrings.BuildAtStartup,
+        SliceBuildType.AtStartupPersistent => DescribeCommandStrings.BuildAtStartupPersistent,
+        SliceBuildType.AtStartupShared when resource.BuildSharedWith is { Length: > 0 } sharedWith =>
+            string.Format(CultureInfo.CurrentCulture, DescribeCommandStrings.BuildAtStartupShared, sharedWith),
+        SliceBuildType.AtStartupShared => DescribeCommandStrings.BuildAtStartupSharedUnknown,
+        SliceBuildType.OnFirstStart => DescribeCommandStrings.BuildOnFirstStart,
+        _ => resource.BuildType.ToString()
     };
 
     private static GetSlicesResponse NormalizeSlicesResponse(GetSlicesResponse response)
     {
         return new GetSlicesResponse
         {
-            SelectedSlice = response.SelectedSlice,
-            SelectedTag = response.SelectedTag,
+            // Keep the selection order: it is the order the user passed to --slice.
+            SelectedSlices = response.SelectedSlices ?? [],
             Slices = OrderNames(response.Slices).ToArray(),
             SliceMetadata = response.SliceMetadata is { Length: > 0 } metadata ? metadata : null,
             Resources = response.Resources
@@ -413,7 +413,8 @@ internal sealed class DescribeCommand : BaseCommand
                     InheritedFrom = resource.InheritedFrom,
                     ExplicitStart = resource.ExplicitStart,
                     ExclusionReason = resource.ExclusionReason,
-                    BuildType = resource.BuildType
+                    BuildType = resource.BuildType,
+                    BuildSharedWith = resource.BuildSharedWith
                 })
                 .ToArray()
         };
@@ -614,7 +615,7 @@ internal sealed class DescribeCommand : BaseCommand
         table.AddBoldColumn(DescribeCommandStrings.HeaderURLs);
         if (showBlockers)
         {
-            table.AddBoldColumn("Blocked by");
+            table.AddBoldColumn(DescribeCommandStrings.HeaderBlockedBy);
         }
 
         foreach (var (snapshot, displayName, blockers) in orderedItems)
@@ -717,7 +718,20 @@ internal sealed class DescribeCommand : BaseCommand
     private string ColorResourceName(string name, string displayMarkup) =>
         $"[{_resourceColorMap.GetColor(name)}]{displayMarkup}[/]";
 
-    internal static string GetSnapshotStateMarkup(ResourceSnapshot snapshot) => GetStateMarkup(snapshot.State, snapshot.ExitCode);
+    internal static string GetSnapshotStateMarkup(ResourceSnapshot snapshot)
+    {
+        // A deferred .NET build failed before the resource could start. Name the resource that has the compiler output.
+        if (snapshot.State?.ToUpperInvariant() is "FAILEDTOSTART" &&
+            snapshot.Properties.GetValueOrDefault(KnownProperties.Resource.SliceBuildFailedIn) is JsonValue buildFailedIn &&
+            buildFailedIn.TryGetValue<string>(out var buildResource) &&
+            !string.IsNullOrEmpty(buildResource))
+        {
+            var text = string.Format(CultureInfo.CurrentCulture, DescribeCommandStrings.StateBuildFailed, snapshot.State, buildResource).EscapeMarkup();
+            return $"[red]{text}[/]";
+        }
+
+        return GetStateMarkup(snapshot.State, snapshot.ExitCode);
+    }
 
     internal static string GetStateMarkup(string? state, int? exitCode)
     {

@@ -988,11 +988,56 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Slices.
+        ///   Looks up a localized string similar to Build.
         /// </summary>
-        public static string ResourceSlicesEffectiveMembership {
+        public static string ResourceSlicesBuild {
             get {
-                return ResourceManager.GetString("ResourceSlicesEffectiveMembership", resourceCulture);
+                return ResourceManager.GetString("ResourceSlicesBuild", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to At startup.
+        /// </summary>
+        public static string ResourceSlicesBuildAtStartup {
+            get {
+                return ResourceManager.GetString("ResourceSlicesBuildAtStartup", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to At startup (persistent).
+        /// </summary>
+        public static string ResourceSlicesBuildAtStartupPersistent {
+            get {
+                return ResourceManager.GetString("ResourceSlicesBuildAtStartupPersistent", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to At startup (shared with {0}).
+        /// </summary>
+        public static string ResourceSlicesBuildAtStartupShared {
+            get {
+                return ResourceManager.GetString("ResourceSlicesBuildAtStartupShared", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to At startup (shared build).
+        /// </summary>
+        public static string ResourceSlicesBuildAtStartupSharedUnknown {
+            get {
+                return ResourceManager.GetString("ResourceSlicesBuildAtStartupSharedUnknown", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to On first start.
+        /// </summary>
+        public static string ResourceSlicesBuildOnFirstStart {
+            get {
+                return ResourceManager.GetString("ResourceSlicesBuildOnFirstStart", resourceCulture);
             }
         }
 
@@ -1024,20 +1069,11 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Selected slice:.
+        ///   Looks up a localized string similar to Selected slices:.
         /// </summary>
         public static string ResourceSlicesSelected {
             get {
                 return ResourceManager.GetString("ResourceSlicesSelected", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Selected slice tag:.
-        /// </summary>
-        public static string ResourceSlicesSelectedTag {
-            get {
-                return ResourceManager.GetString("ResourceSlicesSelectedTag", resourceCulture);
             }
         }
 
@@ -1060,20 +1096,47 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Ungrouped.
-        /// </summary>
-        public static string ResourceSlicesUngrouped {
-            get {
-                return ResourceManager.GetString("ResourceSlicesUngrouped", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to Yes.
         /// </summary>
         public static string ResourceSlicesYes {
             get {
                 return ResourceManager.GetString("ResourceSlicesYes", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to 1 resource not running in these slices.
+        /// </summary>
+        public static string ResourceSlicesNotRunningOne {
+            get {
+                return ResourceManager.GetString("ResourceSlicesNotRunningOne", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} resources not running in these slices.
+        /// </summary>
+        public static string ResourceSlicesNotRunningMany {
+            get {
+                return ResourceManager.GetString("ResourceSlicesNotRunningMany", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Show.
+        /// </summary>
+        public static string ResourceSlicesShowNotRunning {
+            get {
+                return ResourceManager.GetString("ResourceSlicesShowNotRunning", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Hide.
+        /// </summary>
+        public static string ResourceSlicesHideNotRunning {
+            get {
+                return ResourceManager.GetString("ResourceSlicesHideNotRunning", resourceCulture);
             }
         }
         
@@ -1447,7 +1510,7 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to {0} isn&apos;t in the selected slice..
+        ///   Looks up a localized string similar to {0} isn&apos;t in the selected slices..
         /// </summary>
         public static string ResourceOverviewSliceBlockerNotInSlice {
             get {

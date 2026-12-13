@@ -36,7 +36,7 @@ public class AtsRustCodeGeneratorTests
         Assert.Contains("with_slices(&self, slices: Vec<SliceHandle>)", source);
         Assert.Contains("Aspire.Hosting.ApplicationModel/SliceHandle.withDisplayName", source);
         Assert.Contains("Aspire.Hosting.ApplicationModel/SliceHandle.withDescription", source);
-        Assert.Contains("Aspire.Hosting.ApplicationModel/SliceHandle.withTags", source);
+        Assert.Contains("Aspire.Hosting/excludeFromSlices", source);
     }
 
     [Fact]
@@ -137,6 +137,7 @@ public class AtsRustCodeGeneratorTests
                             .with_entrypoint("server")?;
                         executable.with_slices(vec![slice])?
                             .with_working_directory("/app")?;
+                        container.exclude_from_slices()?.with_entrypoint("server")?;
                         Ok(())
                     }
 

@@ -3543,6 +3543,14 @@ public class CSharpAppResource extends ProjectResource {
         return this;
     }
 
+    /** Keeps a resource's normal startup behavior when a slice is selected. */
+    public CSharpAppResource excludeFromSlices() {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        getClient().invokeCapability("Aspire.Hosting/excludeFromSlices", reqArgs);
+        return this;
+    }
+
     public CSharpAppResource withTerminal() {
         return withTerminal(null);
     }
@@ -6029,6 +6037,14 @@ public class ContainerRegistryResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Keeps a resource's normal startup behavior when a slice is selected. */
+    public ContainerRegistryResource excludeFromSlices() {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        getClient().invokeCapability("Aspire.Hosting/excludeFromSlices", reqArgs);
+        return this;
+    }
+
     public ContainerRegistryResource withTerminal() {
         return withTerminal(null);
     }
@@ -8077,6 +8093,14 @@ public class ContainerResource extends ResourceBuilderBase {
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("slices", AspireClient.serializeValue(slices));
         getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
+        return this;
+    }
+
+    /** Keeps a resource's normal startup behavior when a slice is selected. */
+    public ContainerResource excludeFromSlices() {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        getClient().invokeCapability("Aspire.Hosting/excludeFromSlices", reqArgs);
         return this;
     }
 
@@ -10960,6 +10984,14 @@ public class DotnetToolResource extends ExecutableResource {
         return this;
     }
 
+    /** Keeps a resource's normal startup behavior when a slice is selected. */
+    public DotnetToolResource excludeFromSlices() {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        getClient().invokeCapability("Aspire.Hosting/excludeFromSlices", reqArgs);
+        return this;
+    }
+
     public DotnetToolResource withTerminal() {
         return withTerminal(null);
     }
@@ -13541,6 +13573,14 @@ public class ExecutableResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Keeps a resource's normal startup behavior when a slice is selected. */
+    public ExecutableResource excludeFromSlices() {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        getClient().invokeCapability("Aspire.Hosting/excludeFromSlices", reqArgs);
+        return this;
+    }
+
     public ExecutableResource withTerminal() {
         return withTerminal(null);
     }
@@ -14764,6 +14804,14 @@ public class ExternalServiceResource extends ResourceBuilderBase {
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("slices", AspireClient.serializeValue(slices));
         getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
+        return this;
+    }
+
+    /** Keeps a resource's normal startup behavior when a slice is selected. */
+    public ExternalServiceResource excludeFromSlices() {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        getClient().invokeCapability("Aspire.Hosting/excludeFromSlices", reqArgs);
         return this;
     }
 
@@ -19748,6 +19796,14 @@ public class ParameterResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Keeps a resource's normal startup behavior when a slice is selected. */
+    public ParameterResource excludeFromSlices() {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        getClient().invokeCapability("Aspire.Hosting/excludeFromSlices", reqArgs);
+        return this;
+    }
+
     public ParameterResource withTerminal() {
         return withTerminal(null);
     }
@@ -22234,6 +22290,14 @@ public class ProjectResource extends ResourceBuilderBase {
         return this;
     }
 
+    /** Keeps a resource's normal startup behavior when a slice is selected. */
+    public ProjectResource excludeFromSlices() {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        getClient().invokeCapability("Aspire.Hosting/excludeFromSlices", reqArgs);
+        return this;
+    }
+
     public ProjectResource withTerminal() {
         return withTerminal(null);
     }
@@ -24250,38 +24314,6 @@ public class SliceHandle extends HandleWrapperBase {
         return (String) result;
     }
 
-    /** Gets the stable identifier for the slice. */
-    public String id() {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
-        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/SliceHandle.id", reqArgs);
-        return (String) result;
-    }
-
-    /** Gets the display name. */
-    public String displayName() {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
-        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/SliceHandle.displayName", reqArgs);
-        return result == null ? null : (String) result;
-    }
-
-    /** Gets the description. */
-    public String description() {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
-        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/SliceHandle.description", reqArgs);
-        return result == null ? null : (String) result;
-    }
-
-    /** Gets the tags associated with the slice. */
-    public String[] tags() {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
-        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/SliceHandle.tags", reqArgs);
-        return (String[]) AspireClient.convertArray(result, String[].class.getComponentType(), item0 -> (String) item0);
-    }
-
     /** Sets the display name. */
     public SliceHandle withDisplayName(String displayName) {
         Map<String, Object> reqArgs = new HashMap<>();
@@ -24297,15 +24329,6 @@ public class SliceHandle extends HandleWrapperBase {
         reqArgs.put("context", AspireClient.serializeValue(getHandle()));
         reqArgs.put("description", AspireClient.serializeValue(description));
         var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/SliceHandle.withDescription", reqArgs);
-        return (SliceHandle) result;
-    }
-
-    /** Sets the tags associated with the slice. */
-    public SliceHandle withTags(String[] tags) {
-        Map<String, Object> reqArgs = new HashMap<>();
-        reqArgs.put("context", AspireClient.serializeValue(getHandle()));
-        reqArgs.put("tags", AspireClient.serializeValue(tags));
-        var result = getClient().invokeCapability("Aspire.Hosting.ApplicationModel/SliceHandle.withTags", reqArgs);
         return (SliceHandle) result;
     }
 
@@ -26042,6 +26065,14 @@ public class TestDatabaseResource extends ContainerResource {
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("slices", AspireClient.serializeValue(slices));
         getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
+        return this;
+    }
+
+    /** Keeps a resource's normal startup behavior when a slice is selected. */
+    public TestDatabaseResource excludeFromSlices() {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        getClient().invokeCapability("Aspire.Hosting/excludeFromSlices", reqArgs);
         return this;
     }
 
@@ -28460,6 +28491,14 @@ public class TestRedisResource extends ContainerResource {
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("slices", AspireClient.serializeValue(slices));
         getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
+        return this;
+    }
+
+    /** Keeps a resource's normal startup behavior when a slice is selected. */
+    public TestRedisResource excludeFromSlices() {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        getClient().invokeCapability("Aspire.Hosting/excludeFromSlices", reqArgs);
         return this;
     }
 
@@ -31079,6 +31118,14 @@ public class TestVaultResource extends ContainerResource {
         reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
         reqArgs.put("slices", AspireClient.serializeValue(slices));
         getClient().invokeCapability("Aspire.Hosting/withSlices", reqArgs);
+        return this;
+    }
+
+    /** Keeps a resource's normal startup behavior when a slice is selected. */
+    public TestVaultResource excludeFromSlices() {
+        Map<String, Object> reqArgs = new HashMap<>();
+        reqArgs.put("builder", AspireClient.serializeValue(getHandle()));
+        getClient().invokeCapability("Aspire.Hosting/excludeFromSlices", reqArgs);
         return this;
     }
 

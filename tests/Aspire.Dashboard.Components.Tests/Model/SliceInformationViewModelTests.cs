@@ -5,7 +5,9 @@ using System.Threading.Channels;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Tests.Shared;
+using Aspire.Dashboard.Tests;
 using Aspire.DashboardService.Proto.V1;
+using Google.Protobuf.WellKnownTypes;
 using Aspire.Tests.Shared.DashboardModel;
 using Xunit;
 
@@ -14,124 +16,115 @@ namespace Aspire.Dashboard.Components.Tests.Model;
 public class SliceInformationViewModelTests
 {
     [Fact]
-    public void Create_ProjectsApplicationAndResourceMetadata()
+    public void Create_ReadsSelectedSlicesAndMetadata()
     {
-        var information = new SliceInformation
-        {
-            SelectedSlice = "Web"
-        };
-        information.Slices.AddRange(["Web", "Data", "Empty", "web"]);
-        information.SliceMetadata.Add(new SliceMetadata
-        {
-            Name = "Web",
-            Id = "slice:web",
-            DisplayName = "Web tier",
-            Description = "Frontend and API resources"
-        });
-        information.Resources.Add(CreateResourceInformation(
-            name: "api",
-            groups: ["Web", "Shared", "shared"],
+        var information = SliceTestHelpers.CreateInformation(
+            selectedSlices: ["Web", "Data", "web"],
+            metadata:
+            [
+                SliceTestHelpers.CreateMetadata("Web", displayName: "Web tier", description: "Frontend and API resources"),
+                SliceTestHelpers.CreateMetadata("Data")
+            ]);
+
+        var model = SliceInformationViewModel.Create(information);
+
+        Assert.Equal(["Web", "Data"], model.SelectedSlices);
+        Assert.Equal(["Web tier", "Data"], model.SelectedSliceDisplayNames);
+        Assert.Null(model.SelectedSliceDescription);
+        Assert.Equal("slice:Web", model.Metadata["web"].Id);
+    }
+
+    [Fact]
+    public void SelectedSliceDescription_OnlyForSingleSelectedSlice()
+    {
+        var model = SliceInformationViewModel.Create(SliceTestHelpers.CreateInformation(
+            selectedSlices: ["Web"],
+            metadata: [SliceTestHelpers.CreateMetadata("Web", description: "Frontend and API resources")]));
+
+        Assert.Equal("Frontend and API resources", model.SelectedSliceDescription);
+    }
+
+    [Fact]
+    public void Slice_ReadsMembershipFromResourceProperties()
+    {
+        var resource = SliceTestHelpers.CreateResource(
+            "api",
+            slices: ["Web", "Shared", "shared"],
             inheritedFrom: "parent",
             explicitStart: true,
-            exclusionReason: SliceExclusionReason.ExemptFromSelection,
-            buildType: SliceBuildType.InitialShared));
+            exclusion: ResourceSliceViewModel.ExcludedFromSlices);
 
-        var model = SliceInformationViewModel.Create(information);
+        var slice = Assert.IsType<ResourceSliceViewModel>(resource.Slice);
+        Assert.Equal(["Web", "Shared"], slice.Slices);
+        Assert.Equal("parent", slice.InheritedFrom);
+        Assert.True(slice.ExplicitStart);
+        Assert.Equal(ResourceSliceViewModel.ExcludedFromSlices, slice.Exclusion);
+        Assert.False(SliceInformationViewModel.IsExcludedFromSelection(resource));
+    }
 
-        Assert.Equal("Web", model.SelectedSlice);
-        Assert.Equal("Web tier", model.SelectedSliceDisplayName);
-        Assert.Equal("Frontend and API resources", model.SelectedSliceDescription);
-        Assert.Equal(["Web", "Data", "Empty"], model.Slices);
+    [Theory]
+    [InlineData(ResourceSliceViewModel.BuildAtStartup, null, "Localized:ResourceSlicesBuildAtStartup")]
+    [InlineData(ResourceSliceViewModel.BuildAtStartupPersistent, null, "Localized:ResourceSlicesBuildAtStartupPersistent")]
+    [InlineData(ResourceSliceViewModel.BuildAtStartupShared, "frontend", "Localized:ResourceSlicesBuildAtStartupShared:frontend")]
+    [InlineData(ResourceSliceViewModel.BuildAtStartupShared, null, "Localized:ResourceSlicesBuildAtStartupSharedUnknown")]
+    [InlineData(ResourceSliceViewModel.BuildOnFirstStart, null, "Localized:ResourceSlicesBuildOnFirstStart")]
+    [InlineData("fromNewerAppHost", null, null)]
+    public void GetProperties_ShowsBuildFromResourceProperties(string build, string? sharedWith, string? expected)
+    {
+        var properties = new Dictionary<string, ResourcePropertyViewModel>
+        {
+            [KnownProperties.Resource.SliceBuild] = CreateProperty(KnownProperties.Resource.SliceBuild, build)
+        };
+        if (sharedWith is not null)
+        {
+            properties[KnownProperties.Resource.SliceBuildSharedWith] = CreateProperty(KnownProperties.Resource.SliceBuildSharedWith, sharedWith);
+        }
+        var resource = SliceTestHelpers.CreateResource("api", slices: ["Web"], properties: properties);
 
-        var resource = Assert.IsType<ResourceSliceViewModel>(model.FindResource("API"));
-        Assert.Equal("Web", resource.SelectedSlice);
-        Assert.Equal(["Web", "Shared"], resource.Slices);
-        Assert.Equal("parent", resource.InheritedFrom);
-        Assert.True(resource.ExplicitStart);
-        Assert.Equal(SliceExclusionReason.ExemptFromSelection, resource.ExclusionReason);
-        Assert.Equal(SliceBuildType.InitialShared, resource.BuildType);
+        var slice = Assert.IsType<ResourceSliceViewModel>(resource.Slice);
+        var buildRows = SliceDisplayHelpers.GetProperties(slice, new TestStringLocalizer<Resources.Resources>())
+            .Where(property => property.Name == KnownProperties.Resource.SliceBuild)
+            .Select(property => property.Value.StringValue);
+
+        Assert.Equal(expected is null ? [] : [expected], buildRows);
+        Assert.True(SliceDisplayHelpers.IsSliceProperty(KnownProperties.Resource.SliceBuild));
+        Assert.True(SliceDisplayHelpers.IsSliceProperty(KnownProperties.Resource.SliceBuildSharedWith));
+
+        static ResourcePropertyViewModel CreateProperty(string name, string value) =>
+            new(name, Value.ForString(value), isValueSensitive: false, knownProperty: null, sortOrder: 0, displayName: null, isHighlighted: false);
     }
 
     [Fact]
-    public void ApplyToResource_UsesDisplayNameAndPreservesReplicas()
+    public void Slice_RuntimeAddedResourceHasNoSliceAndIsNotExcluded()
     {
-        var information = new SliceInformation();
-        information.Slices.Add("Web");
-        information.Resources.Add(CreateResourceInformation(name: "api", groups: ["Web"]));
-        var model = SliceInformationViewModel.Create(information);
-        var replica1 = ModelTestHelpers.CreateResource(resourceName: "api-abc", displayName: "api");
-        var replica2 = ModelTestHelpers.CreateResource(resourceName: "api-def", displayName: "API");
-        var unknown = ModelTestHelpers.CreateResource(resourceName: "worker", displayName: "worker");
+        var resource = ModelTestHelpers.CreateResource("added-later");
 
-        model.ApplyToResource(replica1);
-        model.ApplyToResource(replica2);
-        model.ApplyToResource(unknown);
-
-        Assert.NotSame(replica1, replica2);
-        Assert.Equal("api-abc", replica1.Name);
-        Assert.Equal("api-def", replica2.Name);
-        Assert.Same(replica1.Slice, replica2.Slice);
-        Assert.Null(unknown.Slice);
+        Assert.Null(resource.Slice);
+        Assert.False(SliceInformationViewModel.IsExcludedFromSelection(resource));
     }
 
     [Fact]
-    public void CreateVisibility_AndIsVisible_UseEffectiveMembership()
+    public void IsExcludedFromSelection_MatchesNotInSelectedSlices()
     {
-        var information = new SliceInformation();
-        information.Slices.AddRange(["Web", "Data", "Empty"]);
-        information.Resources.Add(CreateResourceInformation(name: "api", groups: ["Web", "Data"]));
-        information.Resources.Add(CreateResourceInformation(name: "worker", groups: []));
-        var model = SliceInformationViewModel.Create(information);
-        var api = ModelTestHelpers.CreateResource(resourceName: "api");
-        var worker = ModelTestHelpers.CreateResource(resourceName: "worker");
-        var unknown = ModelTestHelpers.CreateResource(resourceName: "unknown");
-        model.ApplyToResource(api);
-        model.ApplyToResource(worker);
-
-        var visibility = model.CreateVisibility();
-
-        Assert.Equal(["", "Data", "Empty", "Web"], visibility.Keys.Order(StringComparer.OrdinalIgnoreCase));
-        Assert.True(SliceInformationViewModel.IsVisible(api, visibility));
-        visibility["Web"] = false;
-        Assert.True(SliceInformationViewModel.IsVisible(api, visibility));
-        visibility["Data"] = false;
-        Assert.False(SliceInformationViewModel.IsVisible(api, visibility));
-        visibility[string.Empty] = false;
-        Assert.False(SliceInformationViewModel.IsVisible(worker, visibility));
-        Assert.True(SliceInformationViewModel.IsVisible(unknown, visibility));
-    }
-
-    [Fact]
-    public void ReconcileVisibility_RemovesStaleKeysAndPreservesCompatibleHiddenGroups()
-    {
-        var first = new SliceInformation();
-        first.Slices.AddRange(["Web", "Data"]);
-        var visibility = SliceInformationViewModel.Create(first).CreateVisibility();
-        visibility["Data"] = false;
-
-        var second = new SliceInformation();
-        second.Slices.AddRange(["Data", "Worker"]);
-        SliceInformationViewModel.ReconcileVisibility(
-            SliceInformationViewModel.Create(second),
-            visibility,
-            visibility.Where(pair => !pair.Value).Select(pair => pair.Key).ToList());
-
-        Assert.Equal(["Data", "Worker"], visibility.Keys.Order(StringComparer.Ordinal));
-        Assert.False(visibility["Data"]);
-        Assert.True(visibility["Worker"]);
-    }
-
-    [Fact]
-    public void IsExcludedFromSelection_OnlyMatchesActiveSliceExclusion()
-    {
-        var resource = ModelTestHelpers.CreateResource("api");
-        resource.Slice = new ResourceSliceViewModel(
-            "Web", ["Data"], null, false, SliceExclusionReason.NotInSelectedSlice, SliceBuildType.Deferred);
+        var resource = SliceTestHelpers.CreateResource("worker", slices: ["Data"], exclusion: ResourceSliceViewModel.NotInSelectedSlices);
 
         Assert.True(SliceInformationViewModel.IsExcludedFromSelection(resource));
+    }
 
-        resource.Slice = resource.Slice with { ExclusionReason = SliceExclusionReason.ExemptFromSelection };
-        Assert.False(SliceInformationViewModel.IsExcludedFromSelection(resource));
+    [Fact]
+    public void GetMembers_GroupsReplicasByDisplayName()
+    {
+        ResourceViewModel[] resources =
+        [
+            SliceTestHelpers.CreateResource("api-abc", slices: ["Web"], displayName: "api"),
+            SliceTestHelpers.CreateResource("api-def", slices: ["Web"], displayName: "api"),
+            SliceTestHelpers.CreateResource("worker", slices: ["Data"]),
+            SliceTestHelpers.CreateResource("hidden", slices: ["web"], hidden: true),
+            ModelTestHelpers.CreateResource("added-later")
+        ];
+
+        Assert.Equal(["api"], SliceInformationViewModel.GetMembers("Web", resources, showHiddenResources: false));
+        Assert.Equal(["api", "hidden"], SliceInformationViewModel.GetMembers("Web", resources, showHiddenResources: true));
     }
 
     [Fact]
@@ -146,49 +139,20 @@ public class SliceInformationViewModelTests
     public void SliceTestDashboardClient_ExposesSlicesThroughInterface()
     {
         IDashboardClient client = new SliceTestDashboardClient(
-            new SliceInformation { Slices = { "Web" } },
+            SliceTestHelpers.CreateInformation(selectedSlices: ["Web", "Data"]),
             [],
             Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>);
 
-        Assert.Equal(["Web"], client.Slices?.Slices);
+        Assert.Equal(["Web", "Data"], client.Slices?.SelectedSlices);
     }
 
     [Fact]
-    public void Create_SupportedEmptyMetadataHasNoFiltersOrResourceMembership()
+    public void Create_EmptyInformationHasNoSelection()
     {
         var model = SliceInformationViewModel.Create(new SliceInformation());
-        var resource = ModelTestHelpers.CreateResource("api");
 
-        model.ApplyToResource(resource);
-
-        Assert.Null(model.SelectedSlice);
-        Assert.Empty(model.Slices);
-        Assert.Empty(model.Resources);
-        Assert.Empty(model.CreateVisibility());
-        Assert.Null(resource.Slice);
-    }
-
-    private static SliceResourceInfo CreateResourceInformation(
-        string name,
-        IReadOnlyList<string> groups,
-        string? inheritedFrom = null,
-        bool explicitStart = false,
-        SliceExclusionReason exclusionReason = SliceExclusionReason.None,
-        SliceBuildType buildType = SliceBuildType.NotCoordinated)
-    {
-        var information = new SliceResourceInfo
-        {
-            Name = name,
-            ExplicitStart = explicitStart,
-            ExclusionReason = exclusionReason,
-            BuildType = buildType
-        };
-        information.Slices.AddRange(groups);
-        if (inheritedFrom is not null)
-        {
-            information.InheritedFrom = inheritedFrom;
-        }
-
-        return information;
+        Assert.Empty(model.SelectedSlices);
+        Assert.Empty(model.Metadata);
+        Assert.Null(model.SelectedSliceDescription);
     }
 }

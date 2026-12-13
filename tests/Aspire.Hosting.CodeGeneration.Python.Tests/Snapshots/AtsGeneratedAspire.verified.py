@@ -953,6 +953,10 @@ class AspireClient:
     def _marshal_transport_value(self, value: typing.Any) -> typing.Any:
         if callable(value):
             return self.register_callback(value)
+        if isinstance(value, (AspireDict, AspireList)):
+            # Handle-backed collections are references to server objects. Sending their
+            # contents would make the server build a detached copy.
+            return value._handle
         if isinstance(value, typing.Mapping):
             return {key: self._marshal_transport_value(nested_value) for key, nested_value in value.items()}
         if isinstance(value, (list, tuple)):
@@ -1506,204 +1510,143 @@ class AspireDict(typing.MutableMapping[TKey, TValue]):
         )
 
 
-class _LazyNormalizedMapping(typing.Mapping[typing.Any, typing.Any]):
-    def __init__(self, value: typing.Mapping[typing.Any, typing.Any]) -> None:
-        self._value = value
-        self._normalized: dict[typing.Any, typing.Any] = {}
-
-    def __getitem__(self, key: typing.Any) -> typing.Any:
-        if key not in self._value:
-            raise KeyError(key)
-        if key not in self._normalized:
-            self._normalized[key] = _normalize_constructor_value(self._value[key])
-        return self._normalized[key]
-
-    def _get_unconsumed_value(self, key: typing.Any) -> typing.Any:
-        return self._normalized[key] if key in self._normalized else self._value[key]
-
-    def __iter__(self) -> typing.Iterator[typing.Any]:
-        return iter(self._value)
-
-    def __len__(self) -> int:
-        return len(self._value)
-
-    def __contains__(self, key: object) -> bool:
-        return key in self._value
+_SEQUENCE_TYPE = typing.get_origin(typing.Sequence)
+_MAPPING_TYPE = typing.get_origin(typing.Mapping)
+_SEQUENCE_DESCRIPTION = "a sequence such as a list or tuple"
+_MAPPING_DESCRIPTION = "a mapping such as a dict"
 
 
-def _normalize_constructor_value(value: typing.Any) -> typing.Any:
-    # Cache values only when accessed: a mapping used as an Iterable yields
-    # keys, while mapping and constructor-parameter overloads need values.
-    if isinstance(value, (str, _ReferenceHandle, _LazyNormalizedMapping)) or callable(value):
-        return value
-    if isinstance(value, typing.Mapping):
-        return _LazyNormalizedMapping(value)
-    if isinstance(value, tuple):
-        return tuple(_normalize_constructor_value(item) for item in value)
-    if isinstance(value, typing.Iterable):
-        return [_normalize_constructor_value(item) for item in value]
-    return value
+def _is_sequence(value: typing.Any) -> bool:
+    # str and binary values are Python sequences, but ATS sends them as scalar values.
+    return isinstance(value, typing.Sequence) and not isinstance(value, (str, bytes, bytearray))
 
 
-def _mapping_value(value: typing.Mapping, key: typing.Any) -> typing.Any:
-    return value._get_unconsumed_value(key) if isinstance(value, _LazyNormalizedMapping) else value[key]
+def _shape_error(name: str, expected: str, value: typing.Any) -> TypeError:
+    kind = type(value).__name__
+    article = "an" if kind[:1].lower() in "aeiou" else "a"
+    return TypeError(f"'{name}' expects {expected}, not {article} {kind}")
 
 
-def _normalize_argument(value: typing.Any, expected_type: typing.Any) -> typing.Any:
-    # The declared parameter type determines the JSON shape:
-    # {"catalog": 1} is ["catalog"] for Iterable[str], but stays an object for Mapping[str, int].
-    if value is None or isinstance(value, (str, _ReferenceHandle)):
+def _normalize_argument(value: typing.Any, expected_type: typing.Any, name: str) -> typing.Any:
+    # Converts an argument to the JSON shape of its declared ATS type: sequences become lists and
+    # mappings become dicts, so tuples, ranges, and mapping proxies serialize. Iterators, generators,
+    # and other non-sequence iterables are rejected instead of being consumed.
+    if value is None or isinstance(value, (_ReferenceHandle, AspireList, AspireDict)):
+        # Handle-backed collections are sent by reference.
         return value
     origin = typing.get_origin(expected_type)
-    if origin is typing.get_origin(typing.Iterable):
+    if origin in (typing.Union, types.UnionType):
+        return _normalize_union_argument(value, typing.get_args(expected_type), name)
+    if origin is _SEQUENCE_TYPE:
+        if not _is_sequence(value):
+            raise _shape_error(name, _SEQUENCE_DESCRIPTION, value)
         item_type = typing.get_args(expected_type)[0]
-        return [_normalize_argument(item, item_type) for item in value]
-    if origin is typing.get_origin(typing.Mapping):
+        return [_normalize_argument(item, item_type, name) for item in value]
+    if origin is _MAPPING_TYPE:
+        if not isinstance(value, typing.Mapping):
+            raise _shape_error(name, _MAPPING_DESCRIPTION, value)
         key_type, value_type = typing.get_args(expected_type)
         return {
-            _normalize_argument(key, key_type): _normalize_argument(_mapping_value(value, key), value_type)
-            for key in value
+            _normalize_argument(key, key_type, name): _normalize_argument(item, value_type, name)
+            for key, item in value.items()
         }
     if typing.is_typeddict(expected_type) and isinstance(value, typing.Mapping):
         fields = {key: field_type for key, field_type, _ in _typed_dict_fields(expected_type)}
-        return {
-            key: _normalize_argument(_mapping_value(value, key), fields.get(key, typing.Any))
-            for key in value
-        }
-    if origin in (typing.Union, types.UnionType):
-        return _normalize_union_argument(value, typing.get_args(expected_type))
-    if expected_type is typing.Any:
-        return _normalize_constructor_value(value)
+        return {key: _normalize_argument(item, fields.get(key, typing.Any), name) for key, item in value.items()}
+    if expected_type is typing.Any and not callable(value) and not isinstance(value, (str, bytes, bytearray)):
+        # Binary values stay scalar so _AspireJSONEncoder sends them as base64.
+        if isinstance(value, typing.Mapping):
+            return _normalize_argument(value, typing.Mapping[typing.Any, typing.Any], name)
+        if isinstance(value, typing.Iterable):
+            return _normalize_argument(value, typing.Sequence[typing.Any], name)
     return value
 
 
-def _normalize_union_argument(value: typing.Any, subtypes: tuple[typing.Any, ...]) -> typing.Any:
-    candidates = subtypes
-    if isinstance(value, typing.Mapping):
-        # A mapping can match Iterable through its keys. Prefer a matching object shape.
-        candidates = tuple(sorted(subtypes, key=lambda subtype: not (
-            typing.get_origin(subtype) is typing.get_origin(typing.Mapping) or typing.is_typeddict(subtype)
-        )))
-    deferred = []
-    for subtype in candidates:
-        match = _validate_type(value, subtype, probe=True)
-        if match is True:
-            return _normalize_argument(value, subtype)
-        if match is None:
-            deferred.append(subtype)
-    if deferred:
-        # With only iterable alternatives left, we can inspect the outer items once:
-        # every alternative (including the fallback) sends that same list.
-        if all(typing.get_origin(t) is typing.get_origin(typing.Iterable) for t in deferred) and not _can_probe_iterable(value):
-            return _normalize_union_argument(list(value), tuple(deferred))
-        return _normalize_argument(value, deferred[0])
-    return _normalize_constructor_value(value)
+def _normalize_union_argument(value: typing.Any, subtypes: tuple[typing.Any, ...], name: str) -> typing.Any:
+    # Alternatives are tried in declaration order, and the first whose normalized value validates
+    # against it wins. Only sequences and mappings are accepted, so trying an alternative never
+    # consumes the value. A value with more than one shape, such as a callable list, follows the
+    # same rule: [1] fits Sequence[int] | Callable as a list, while ["a"] is sent as a callback.
+    fallback: list[typing.Any] = []
+    error: TypeError | None = None
+    for subtype in subtypes:
+        if not _matches_shape(value, subtype):
+            continue
+        try:
+            normalized = _normalize_argument(value, subtype, name)
+        except TypeError as subtype_error:
+            error = error or subtype_error
+            continue
+        if _validate_type(normalized, subtype):
+            return normalized
+        fallback = fallback or [normalized]
+    if fallback:
+        # No alternative validates locally, so send the first shape that fits and let the server
+        # report the item type mismatch.
+        return fallback[0]
+    if error is not None:
+        raise error
+    expected = [description for subtype in subtypes if (description := _describe_collection_type(subtype))]
+    if not expected or not isinstance(value, typing.Iterable) or isinstance(value, (str, bytes, bytearray)):
+        # Scalars, handles, and plain callables are sent as-is.
+        return value
+    raise _shape_error(name, " or ".join(dict.fromkeys(expected)), value)
 
 
-def _can_probe_iterable(arg: typing.Any) -> bool:
-    # An iterable that is not itself an Iterator can still return a shared iterator.
-    return type(arg) in (list, tuple, set, frozenset, range) or (
-        isinstance(arg, typing.Mapping) and not isinstance(arg, typing.Iterator)
-    )
+def _matches_shape(value: typing.Any, expected_type: typing.Any) -> bool:
+    origin = typing.get_origin(expected_type)
+    if origin is _SEQUENCE_TYPE:
+        return _is_sequence(value)
+    if origin is _MAPPING_TYPE:
+        return isinstance(value, typing.Mapping)
+    if typing.is_typeddict(expected_type):
+        # Check the fields so a mapping that only fits a later alternative is not sent as this one.
+        return _validate_dict_types(value, expected_type)
+    if expected_type is typing.Callable or origin is typing.get_origin(typing.Callable):
+        return callable(value)
+    return expected_type is typing.Any
 
 
-def _combine_type_matches(matches: typing.Iterable[bool | None], *, require_all: bool) -> bool | None:
-    result: bool | None = require_all
-    for match in matches:
-        if match is not None and match != require_all:
-            return match
-        if match is None:
-            result = None
-    return result
+def _describe_collection_type(expected_type: typing.Any) -> str | None:
+    origin = typing.get_origin(expected_type)
+    if origin is _SEQUENCE_TYPE:
+        return _SEQUENCE_DESCRIPTION
+    if origin is _MAPPING_TYPE:
+        return _MAPPING_DESCRIPTION
+    if typing.is_typeddict(expected_type):
+        return f"a mapping matching {expected_type.__name__}"
+    return None
 
 
-def _validate_type(arg: typing.Any, expected_type: typing.Any, *, probe: bool = False) -> bool | None:
-    # During a union probe, None means the type cannot be checked without consuming input.
+def _validate_type(arg: typing.Any, expected_type: typing.Any) -> bool:
     if expected_type is typing.Any:
         return True
     if typing.is_typeddict(expected_type):
-        return _validate_dict_types(arg, expected_type, probe=probe)
+        return _validate_dict_types(arg, expected_type)
     origin = typing.get_origin(expected_type)
-    if origin is typing.get_origin(typing.Iterable):
+    if origin is _SEQUENCE_TYPE:
         item_type = typing.get_args(expected_type)[0]
-        if isinstance(arg, str) or not isinstance(arg, typing.Iterable):
-            return False
-        if probe and not _can_probe_iterable(arg):
-            return None
-        return _combine_type_matches(
-            (_validate_type(item, item_type, probe=probe) for item in arg), require_all=True
-        )
-    if origin is typing.get_origin(typing.Mapping):
+        return _is_sequence(arg) and all(_validate_type(item, item_type) for item in arg)
+    if origin is _MAPPING_TYPE:
         key_type, value_type = typing.get_args(expected_type)
-        if not isinstance(arg, typing.Mapping):
-            return False
-        if probe and not _can_probe_iterable(arg):
-            return None
-
-        def item_matches() -> typing.Iterator[bool | None]:
-            for key in arg:
-                yield _validate_type(key, key_type, probe=probe)
-                value = _mapping_value(arg, key) if probe else arg[key]
-                yield _validate_type(value, value_type, probe=probe)
-
-        return _combine_type_matches(item_matches(), require_all=True)
+        return isinstance(arg, typing.Mapping) and all(
+            _validate_type(key, key_type) and _validate_type(value, value_type) for key, value in arg.items()
+        )
     if expected_type is typing.Callable or origin is typing.get_origin(typing.Callable):
         return callable(arg)
-    if origin not in (typing.Union, types.UnionType) and isinstance(arg, (tuple, typing.Mapping)):
-        return False
     if origin is typing.Literal:
         return arg in typing.get_args(expected_type)
     if expected_type is None:
         return arg is None
     if origin in (typing.Union, types.UnionType):
-        match = _combine_type_matches(
-            (_validate_type(arg, subtype, probe=True) for subtype in typing.get_args(expected_type)),
-            require_all=False
-        )
-        # Constructor overload checks leave undecidable unions to _normalize_argument.
-        return match if probe else match is not False
-    if subtypes := typing.get_args(expected_type):
-        # This is probably a Union type
-        return _combine_type_matches(
-            (_validate_type(arg, subtype, probe=probe) for subtype in subtypes), require_all=False
-        )
-    return isinstance(arg, expected_type)
+        return any(_validate_type(arg, subtype) for subtype in typing.get_args(expected_type))
+    return isinstance(arg, origin or expected_type)
 
 
-def _select_constructor_option(value: typing.Any, option_types: tuple[typing.Any, ...]) -> int | None:
-    # Prefer a definite match over one that would require advancing an iterator.
-    deferred = None
-    for index, expected_type in enumerate(option_types):
-        match = (
-            _validate_tuple_types(value, expected_type, probe=True) if isinstance(expected_type, tuple)
-            else _validate_type(value, expected_type, probe=True)
-        )
-        if match is True:
-            return index
-        if match is None and deferred is None:
-            deferred = index
-    return deferred
-
-
-def _normalize_constructor_argument(value: typing.Any, expected_type: typing.Any, invalid_option_message: str) -> typing.Any:
-    if value is None:
-        return None
-    try:
-        normalized = _normalize_argument(value, expected_type)
-    except TypeError as error:
-        raise TypeError(invalid_option_message) from error
-    if _validate_type(normalized, expected_type, probe=True) is False:
-        raise TypeError(invalid_option_message)
-    return normalized
-
-
-def _validate_tuple_types(args: typing.Any, arg_types: tuple[typing.Any, ...], *, probe: bool = False) -> bool | None:
+def _validate_tuple_types(args: typing.Any, arg_types: tuple[typing.Any, ...]) -> bool:
     if not isinstance(args, tuple) or len(args) != len(arg_types):
         return False
-    return _combine_type_matches(
-        (_validate_type(arg, expected_type, probe=probe) for arg, expected_type in zip(args, arg_types)),
-        require_all=True
-    )
+    return all(_validate_type(arg, expected_type) for arg, expected_type in zip(args, arg_types))
 
 
 def _typed_dict_fields(arg_types: typing.Any) -> typing.Iterator[tuple[str, typing.Any, bool]]:
@@ -1719,22 +1662,17 @@ def _typed_dict_fields(arg_types: typing.Any) -> typing.Iterator[tuple[str, typi
             yield key, expected_type, key in arg_types.__required_keys__ and key not in arg_types.__optional_keys__
 
 
-def _validate_dict_types(args: typing.Any, arg_types: typing.Any, *, probe: bool = False) -> bool | None:
+def _validate_dict_types(args: typing.Any, arg_types: typing.Any) -> bool:
     # TypedDict itself does not support isinstance: https://peps.python.org/pep-0589/
     if not isinstance(args, typing.Mapping):
         return False
-    if probe and not _can_probe_iterable(args):
-        return None
-
-    def field_matches() -> typing.Iterator[bool | None]:
-        for key, expected_type, required in _typed_dict_fields(arg_types):
-            if key in args:
-                value = _mapping_value(args, key) if probe else args[key]
-                yield _validate_type(value, expected_type, probe=probe)
-            elif required:
-                yield False
-
-    return _combine_type_matches(field_matches(), require_all=True)
+    for key, expected_type, required in _typed_dict_fields(arg_types):
+        if key in args:
+            if not _validate_type(args[key], expected_type):
+                return False
+        elif required:
+            return False
+    return True
 
 
 # ============================================================================
@@ -1792,13 +1730,13 @@ class TestConfigDto(typing.TypedDict, total=False):
     optionalField: str | None
 
 class TestDeeplyNestedDto(typing.TypedDict, total=False):
-    nestedData: typing.Mapping[str, typing.Iterable[TestConfigDto]]
-    metadataArray: typing.Iterable[typing.Mapping[str, str]]
+    nestedData: typing.Mapping[str, typing.Sequence[TestConfigDto]]
+    metadataArray: typing.Sequence[typing.Mapping[str, str]]
 
 class TestNestedDto(typing.TypedDict, total=False):
     id: str
     config: TestConfigDto
-    tags: typing.Iterable[str]
+    tags: typing.Sequence[str]
     counts: typing.Mapping[str, int]
 
 
@@ -2350,7 +2288,7 @@ class AbstractResource(abc.ABC):
         """Adds a dependency from a string or another resource"""
 
     @abc.abstractmethod
-    def with_endpoints(self, endpoints: typing.Iterable[str]) -> typing.Self:
+    def with_endpoints(self, endpoints: typing.Sequence[str]) -> typing.Self:
         """Sets the endpoints"""
 
     @abc.abstractmethod
@@ -2469,7 +2407,7 @@ class _BaseResourceKwargs(typing.TypedDict, total=False):
     test_wait_for: AbstractResource
     dependency: AbstractResourceWithConnectionString
     union_dependency: str | AbstractResourceWithConnectionString
-    endpoints: typing.Iterable[str]
+    endpoints: typing.Sequence[str]
     cancellable_operation: typing.Callable[[CancellationToken], None]
     merge_label: str | tuple[str, str]
     merge_endpoint: tuple[str, int] | MergeEndpointParameters
@@ -2506,7 +2444,7 @@ class _BaseResource(AbstractResource):
     def with_config(self, config: TestConfigDto) -> typing.Self:
         """Configures the resource with a DTO"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['config'] = config
+        rpc_args['config'] = _normalize_argument(config, TestConfigDto, 'config')
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/withConfig',
             rpc_args,
@@ -2573,7 +2511,7 @@ class _BaseResource(AbstractResource):
     def with_nested_config(self, config: TestNestedDto) -> typing.Self:
         """Configures with nested DTO"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['config'] = config
+        rpc_args['config'] = _normalize_argument(config, TestNestedDto, 'config')
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/withNestedConfig',
             rpc_args,
@@ -2625,10 +2563,10 @@ class _BaseResource(AbstractResource):
         self._handle = self._wrap_builder(result)
         return self
 
-    def with_endpoints(self, endpoints: typing.Iterable[str]) -> typing.Self:
+    def with_endpoints(self, endpoints: typing.Sequence[str]) -> typing.Self:
         """Sets the endpoints"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['endpoints'] = _normalize_argument(endpoints, typing.Iterable[str])
+        rpc_args['endpoints'] = _normalize_argument(endpoints, typing.Sequence[str], 'endpoints')
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/withEndpoints',
             rpc_args,
@@ -2713,7 +2651,6 @@ class _BaseResource(AbstractResource):
 
     def __init__(self, handle: Handle, client: AspireClient, **kwargs: typing.Unpack[_BaseResourceKwargs]) -> None:
         if (_optional_string := kwargs.pop("optional_string", None)) is not None and _optional_string is not False:
-            _optional_string = _normalize_constructor_value(_optional_string)
             if _validate_dict_types(_optional_string, OptionalStringParameters):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["value"] = typing.cast(OptionalStringParameters, _optional_string).get("value")
@@ -2725,15 +2662,13 @@ class _BaseResource(AbstractResource):
             else:
                 raise TypeError("Invalid type for option 'optional_string'. Expected: OptionalStringParameters or Literal[True]")
         if (_config := kwargs.pop("config", None)) is not None:
-            _config = _normalize_constructor_value(_config)
             if _validate_type(_config, TestConfigDto):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["config"] = typing.cast(TestConfigDto, _config)
+                rpc_args["config"] = _normalize_argument(typing.cast(TestConfigDto, _config), TestConfigDto, 'config')
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withConfig', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'config'. Expected: TestConfigDto")
         if (_created_at := kwargs.pop("created_at", None)) is not None:
-            _created_at = _normalize_constructor_value(_created_at)
             if _validate_type(_created_at, datetime.datetime):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["createdAt"] = typing.cast(datetime.datetime, _created_at)
@@ -2741,7 +2676,6 @@ class _BaseResource(AbstractResource):
             else:
                 raise TypeError("Invalid type for option 'created_at'. Expected: datetime.datetime")
         if (_modified_at := kwargs.pop("modified_at", None)) is not None:
-            _modified_at = _normalize_constructor_value(_modified_at)
             if _validate_type(_modified_at, datetime.datetime):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["modifiedAt"] = typing.cast(datetime.datetime, _modified_at)
@@ -2749,7 +2683,6 @@ class _BaseResource(AbstractResource):
             else:
                 raise TypeError("Invalid type for option 'modified_at'. Expected: datetime.datetime")
         if (_correlation_id := kwargs.pop("correlation_id", None)) is not None:
-            _correlation_id = _normalize_constructor_value(_correlation_id)
             if _validate_type(_correlation_id, str):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["correlationId"] = typing.cast(str, _correlation_id)
@@ -2757,7 +2690,6 @@ class _BaseResource(AbstractResource):
             else:
                 raise TypeError("Invalid type for option 'correlation_id'. Expected: str")
         if (_optional_callback := kwargs.pop("optional_callback", None)) is not None and _optional_callback is not False:
-            _optional_callback = _normalize_constructor_value(_optional_callback)
             if _validate_type(_optional_callback, typing.Callable[[TestCallbackContext], None]):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["callback"] = client.register_callback(typing.cast(typing.Callable[[TestCallbackContext], None], _optional_callback), ("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCallbackContext",))
@@ -2768,7 +2700,6 @@ class _BaseResource(AbstractResource):
             else:
                 raise TypeError("Invalid type for option 'optional_callback'. Expected: Callable[[TestCallbackContext], None] or Literal[True]")
         if (_status := kwargs.pop("status", None)) is not None:
-            _status = _normalize_constructor_value(_status)
             if _validate_type(_status, TestResourceStatus):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["status"] = typing.cast(TestResourceStatus, _status)
@@ -2776,15 +2707,13 @@ class _BaseResource(AbstractResource):
             else:
                 raise TypeError("Invalid type for option 'status'. Expected: TestResourceStatus")
         if (_nested_config := kwargs.pop("nested_config", None)) is not None:
-            _nested_config = _normalize_constructor_value(_nested_config)
             if _validate_type(_nested_config, TestNestedDto):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["config"] = typing.cast(TestNestedDto, _nested_config)
+                rpc_args["config"] = _normalize_argument(typing.cast(TestNestedDto, _nested_config), TestNestedDto, 'nested_config')
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withNestedConfig', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'nested_config'. Expected: TestNestedDto")
         if (_validator := kwargs.pop("validator", None)) is not None:
-            _validator = _normalize_constructor_value(_validator)
             if _validate_type(_validator, typing.Callable[[TestResourceContext], bool]):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["validator"] = client.register_callback(typing.cast(typing.Callable[[TestResourceContext], bool], _validator), ("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestResourceContext",))
@@ -2792,7 +2721,6 @@ class _BaseResource(AbstractResource):
             else:
                 raise TypeError("Invalid type for option 'validator'. Expected: Callable[[TestResourceContext], bool]")
         if (_test_wait_for := kwargs.pop("test_wait_for", None)) is not None:
-            _test_wait_for = _normalize_constructor_value(_test_wait_for)
             if _validate_type(_test_wait_for, AbstractResource):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["dependency"] = typing.cast(AbstractResource, _test_wait_for)
@@ -2800,7 +2728,6 @@ class _BaseResource(AbstractResource):
             else:
                 raise TypeError("Invalid type for option 'test_wait_for'. Expected: AbstractResource")
         if (_dependency := kwargs.pop("dependency", None)) is not None:
-            _dependency = _normalize_constructor_value(_dependency)
             if _validate_type(_dependency, AbstractResourceWithConnectionString):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["dependency"] = typing.cast(AbstractResourceWithConnectionString, _dependency)
@@ -2808,7 +2735,6 @@ class _BaseResource(AbstractResource):
             else:
                 raise TypeError("Invalid type for option 'dependency'. Expected: AbstractResourceWithConnectionString")
         if (_union_dependency := kwargs.pop("union_dependency", None)) is not None:
-            _union_dependency = _normalize_constructor_value(_union_dependency)
             if _validate_type(_union_dependency, str | AbstractResourceWithConnectionString):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["dependency"] = typing.cast(str | AbstractResourceWithConnectionString, _union_dependency)
@@ -2816,15 +2742,13 @@ class _BaseResource(AbstractResource):
             else:
                 raise TypeError("Invalid type for option 'union_dependency'. Expected: str | AbstractResourceWithConnectionString")
         if (_endpoints := kwargs.pop("endpoints", None)) is not None:
-            _endpoints_variation = _select_constructor_option(_endpoints, (typing.Iterable[str],))
-            if _endpoints_variation == 0:
+            if _validate_type(_endpoints, typing.Sequence[str]):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["endpoints"] = _normalize_constructor_argument(typing.cast(typing.Iterable[str], _endpoints), typing.Iterable[str], "Invalid type for option 'endpoints'. Expected: Iterable[str]")
+                rpc_args["endpoints"] = _normalize_argument(typing.cast(typing.Sequence[str], _endpoints), typing.Sequence[str], 'endpoints')
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withEndpoints', rpc_args))
             else:
-                raise TypeError("Invalid type for option 'endpoints'. Expected: Iterable[str]")
+                raise TypeError("Invalid type for option 'endpoints'. Expected: Sequence[str]")
         if (_cancellable_operation := kwargs.pop("cancellable_operation", None)) is not None:
-            _cancellable_operation = _normalize_constructor_value(_cancellable_operation)
             if _validate_type(_cancellable_operation, typing.Callable[[CancellationToken], None]):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["operation"] = client.register_callback(typing.cast(typing.Callable[[CancellationToken], None], _cancellable_operation))
@@ -2832,7 +2756,6 @@ class _BaseResource(AbstractResource):
             else:
                 raise TypeError("Invalid type for option 'cancellable_operation'. Expected: Callable[[CancellationToken], None]")
         if (_merge_label := kwargs.pop("merge_label", None)) is not None:
-            _merge_label = _normalize_constructor_value(_merge_label)
             if _validate_type(_merge_label, str):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["label"] = typing.cast(str, _merge_label)
@@ -2845,7 +2768,6 @@ class _BaseResource(AbstractResource):
             else:
                 raise TypeError("Invalid type for option 'merge_label'. Expected: str or (str, str)")
         if (_merge_endpoint := kwargs.pop("merge_endpoint", None)) is not None:
-            _merge_endpoint = _normalize_constructor_value(_merge_endpoint)
             if _validate_tuple_types(_merge_endpoint, (str, int)):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["endpointName"] = typing.cast(tuple[str, int], _merge_endpoint)[0]
@@ -2861,7 +2783,6 @@ class _BaseResource(AbstractResource):
             else:
                 raise TypeError("Invalid type for option 'merge_endpoint'. Expected: (str, int) or MergeEndpointParameters")
         if (_merge_logging := kwargs.pop("merge_logging", None)) is not None:
-            _merge_logging = _normalize_constructor_value(_merge_logging)
             if _validate_type(_merge_logging, str):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["logLevel"] = typing.cast(str, _merge_logging)
@@ -2877,7 +2798,6 @@ class _BaseResource(AbstractResource):
             else:
                 raise TypeError("Invalid type for option 'merge_logging'. Expected: str or MergeLoggingParameters")
         if (_merge_route := kwargs.pop("merge_route", None)) is not None:
-            _merge_route = _normalize_constructor_value(_merge_route)
             if _validate_dict_types(_merge_route, MergeRouteParameters):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["path"] = typing.cast(MergeRouteParameters, _merge_route)["path"]
@@ -2921,7 +2841,7 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
     def with_env_vars(self, vars: typing.Mapping[str, str]) -> typing.Self:
         """Sets environment variables"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['variables'] = _normalize_argument(vars, typing.Mapping[str, str])
+        rpc_args['variables'] = _normalize_argument(vars, typing.Mapping[str, str], 'vars')
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/withEnvironmentVariables',
             rpc_args,
@@ -2931,7 +2851,6 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
 
     def __init__(self, handle: Handle, client: AspireClient, **kwargs: typing.Unpack[ContainerResourceKwargs]) -> None:
         if (_test_with_env_callback := kwargs.pop("test_with_env_callback", None)) is not None:
-            _test_with_env_callback = _normalize_constructor_value(_test_with_env_callback)
             if _validate_type(_test_with_env_callback, typing.Callable[[TestEnvironmentContext], None]):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["callback"] = client.register_callback(typing.cast(typing.Callable[[TestEnvironmentContext], None], _test_with_env_callback), ("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestEnvironmentContext",))
@@ -2939,10 +2858,9 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
             else:
                 raise TypeError("Invalid type for option 'test_with_env_callback'. Expected: Callable[[TestEnvironmentContext], None]")
         if (_env_vars := kwargs.pop("env_vars", None)) is not None:
-            _env_vars_variation = _select_constructor_option(_env_vars, (typing.Mapping[str, str],))
-            if _env_vars_variation == 0:
+            if _validate_type(_env_vars, typing.Mapping[str, str]):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["variables"] = _normalize_constructor_argument(typing.cast(typing.Mapping[str, str], _env_vars), typing.Mapping[str, str], "Invalid type for option 'env_vars'. Expected: Mapping[str, str]")
+                rpc_args["variables"] = _normalize_argument(typing.cast(typing.Mapping[str, str], _env_vars), typing.Mapping[str, str], 'env_vars')
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withEnvironmentVariables', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'env_vars'. Expected: Mapping[str, str]")
@@ -2974,7 +2892,6 @@ class TestDatabaseResource(ContainerResource):
 
     def __init__(self, handle: Handle, client: AspireClient, **kwargs: typing.Unpack[TestDatabaseResourceKwargs]) -> None:
         if (_data_volume := kwargs.pop("data_volume", None)) is not None and _data_volume is not False:
-            _data_volume = _normalize_constructor_value(_data_volume)
             if _validate_type(_data_volume, str):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["name"] = typing.cast(str, _data_volume)
@@ -3085,14 +3002,14 @@ class TestRedisResource(ContainerResource, AbstractResourceWithConnectionString)
         self._handle = self._wrap_builder(result)
         return self
 
-    def get_endpoints(self) -> typing.Iterable[str]:
+    def get_endpoints(self) -> typing.Sequence[str]:
         """Gets the endpoints"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/getEndpoints',
             rpc_args,
         )
-        return typing.cast(typing.Iterable[str], result)
+        return typing.cast(typing.Sequence[str], result)
 
     def with_connection_string_direct(self, connection_string: str) -> typing.Self:
         """Sets connection string using direct interface target"""
@@ -3186,7 +3103,6 @@ class TestRedisResource(ContainerResource, AbstractResourceWithConnectionString)
 
     def __init__(self, handle: Handle, client: AspireClient, **kwargs: typing.Unpack[TestRedisResourceKwargs]) -> None:
         if (_promise_collision_resources := kwargs.pop("promise_collision_resources", None)) is not None:
-            _promise_collision_resources = _normalize_constructor_value(_promise_collision_resources)
             if _validate_tuple_types(_promise_collision_resources, (AbstractTestPromiseCollisionResource, AbstractTestPromiseCollisionResourcePromise)):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["resource"] = typing.cast(tuple[AbstractTestPromiseCollisionResource, AbstractTestPromiseCollisionResourcePromise], _promise_collision_resources)[0]
@@ -3195,7 +3111,6 @@ class TestRedisResource(ContainerResource, AbstractResourceWithConnectionString)
             else:
                 raise TypeError("Invalid type for option 'promise_collision_resources'. Expected: (AbstractTestPromiseCollisionResource, AbstractTestPromiseCollisionResourcePromise)")
         if (_mutable_promise_collision_resources := kwargs.pop("mutable_promise_collision_resources", None)) is not None:
-            _mutable_promise_collision_resources = _normalize_constructor_value(_mutable_promise_collision_resources)
             if _validate_tuple_types(_mutable_promise_collision_resources, (AbstractTestMutablePromiseCollisionResource, AbstractTestMutablePromiseCollisionResourcePromise)):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["resource"] = typing.cast(tuple[AbstractTestMutablePromiseCollisionResource, AbstractTestMutablePromiseCollisionResourcePromise], _mutable_promise_collision_resources)[0]
@@ -3204,7 +3119,6 @@ class TestRedisResource(ContainerResource, AbstractResourceWithConnectionString)
             else:
                 raise TypeError("Invalid type for option 'mutable_promise_collision_resources'. Expected: (AbstractTestMutablePromiseCollisionResource, AbstractTestMutablePromiseCollisionResourcePromise)")
         if (_persistence := kwargs.pop("persistence", None)) is not None and _persistence is not False:
-            _persistence = _normalize_constructor_value(_persistence)
             if _validate_type(_persistence, TestPersistenceMode):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["mode"] = typing.cast(TestPersistenceMode, _persistence)
@@ -3215,7 +3129,6 @@ class TestRedisResource(ContainerResource, AbstractResourceWithConnectionString)
             else:
                 raise TypeError("Invalid type for option 'persistence'. Expected: TestPersistenceMode or Literal[True]")
         if (_connection_string := kwargs.pop("connection_string", None)) is not None:
-            _connection_string = _normalize_constructor_value(_connection_string)
             if _validate_type(_connection_string, ReferenceExpression):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["connectionString"] = typing.cast(ReferenceExpression, _connection_string)
@@ -3223,7 +3136,6 @@ class TestRedisResource(ContainerResource, AbstractResourceWithConnectionString)
             else:
                 raise TypeError("Invalid type for option 'connection_string'. Expected: ReferenceExpression")
         if (_connection_string_direct := kwargs.pop("connection_string_direct", None)) is not None:
-            _connection_string_direct = _normalize_constructor_value(_connection_string_direct)
             if _validate_type(_connection_string_direct, str):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["connectionString"] = typing.cast(str, _connection_string_direct)
@@ -3231,7 +3143,6 @@ class TestRedisResource(ContainerResource, AbstractResourceWithConnectionString)
             else:
                 raise TypeError("Invalid type for option 'connection_string_direct'. Expected: str")
         if (_redis_specific := kwargs.pop("redis_specific", None)) is not None:
-            _redis_specific = _normalize_constructor_value(_redis_specific)
             if _validate_type(_redis_specific, str):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["option"] = typing.cast(str, _redis_specific)
@@ -3239,7 +3150,6 @@ class TestRedisResource(ContainerResource, AbstractResourceWithConnectionString)
             else:
                 raise TypeError("Invalid type for option 'redis_specific'. Expected: str")
         if (_multi_param_handle_callback := kwargs.pop("multi_param_handle_callback", None)) is not None:
-            _multi_param_handle_callback = _normalize_constructor_value(_multi_param_handle_callback)
             if _validate_type(_multi_param_handle_callback, typing.Callable[[TestCallbackContext, TestEnvironmentContext], None]):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["callback"] = client.register_callback(typing.cast(typing.Callable[[TestCallbackContext, TestEnvironmentContext], None], _multi_param_handle_callback), ("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCallbackContext", "Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestEnvironmentContext"))
@@ -3247,7 +3157,6 @@ class TestRedisResource(ContainerResource, AbstractResourceWithConnectionString)
             else:
                 raise TypeError("Invalid type for option 'multi_param_handle_callback'. Expected: Callable[[TestCallbackContext, TestEnvironmentContext], None]")
         if (_data_volume := kwargs.pop("data_volume", None)) is not None and _data_volume is not False:
-            _data_volume = _normalize_constructor_value(_data_volume)
             if _validate_dict_types(_data_volume, DataVolumeParameters):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["name"] = typing.cast(DataVolumeParameters, _data_volume).get("name")
@@ -3259,7 +3168,6 @@ class TestRedisResource(ContainerResource, AbstractResourceWithConnectionString)
             else:
                 raise TypeError("Invalid type for option 'data_volume'. Expected: DataVolumeParameters or Literal[True]")
         if (_concrete_vault_resource := kwargs.pop("concrete_vault_resource", None)) is not None:
-            _concrete_vault_resource = _normalize_constructor_value(_concrete_vault_resource)
             if _validate_type(_concrete_vault_resource, TestVaultResource):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["resource"] = typing.cast(TestVaultResource, _concrete_vault_resource)
@@ -3267,7 +3175,6 @@ class TestRedisResource(ContainerResource, AbstractResourceWithConnectionString)
             else:
                 raise TypeError("Invalid type for option 'concrete_vault_resource'. Expected: TestVaultResource")
         if (_python_builder_callback := kwargs.pop("python_builder_callback", None)) is not None:
-            _python_builder_callback = _normalize_constructor_value(_python_builder_callback)
             if _validate_type(_python_builder_callback, typing.Callable[[TestRedisResource], None]):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["configure"] = client.register_callback(typing.cast(typing.Callable[[TestRedisResource], None], _python_builder_callback), ("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestRedisResource",))
@@ -3301,7 +3208,6 @@ class TestVaultResource(ContainerResource, AbstractTestVaultResource):
 
     def __init__(self, handle: Handle, client: AspireClient, **kwargs: typing.Unpack[TestVaultResourceKwargs]) -> None:
         if (_vault_direct := kwargs.pop("vault_direct", None)) is not None:
-            _vault_direct = _normalize_constructor_value(_vault_direct)
             if _validate_type(_vault_direct, str):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["option"] = typing.cast(str, _vault_direct)
