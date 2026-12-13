@@ -167,6 +167,21 @@ public sealed class ReportHardcodedTextTests : IDisposable
     }
 
     [Fact]
+    public async Task EmptySarifLogFailsWithoutOverwritingBaseline()
+    {
+        File.WriteAllText(Path.Combine(_sarifDirectory, "App.net10.0.sarif"), "{}");
+        var baselinePath = Path.Combine(_workspace.Path, "baseline.json");
+        WriteBaseline(baselinePath, ("src/App/X.cs", "Hello", 1));
+        var original = File.ReadAllText(baselinePath);
+
+        var result = await RunToolAsync(_sarifDirectory, "--write-baseline", baselinePath);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("has no \"runs\" array", result.StandardError, StringComparison.Ordinal);
+        Assert.Equal(original, File.ReadAllText(baselinePath));
+    }
+
+    [Fact]
     public async Task CrlfTextMatchesLfBaseline()
     {
         WriteSarif("App.net10.0.sarif", ("src/App/X.cs", 10, "First line\r\nSecond line"));

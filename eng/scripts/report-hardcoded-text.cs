@@ -75,28 +75,28 @@ if (!Directory.Exists(sarifDirectory))
     return 2;
 }
 
-// A reused directory keeps logs from projects or target frameworks that no longer build, and their findings
-// would leak into the report. Logs from one build are written within minutes of each other, so a wide spread
-// in write times means old logs are mixed in.
-var sarifWriteTimes = Directory.EnumerateFiles(sarifDirectory, "*.sarif").Select(File.GetLastWriteTimeUtc).ToList();
-
-// No logs means the build didn't run in report mode. Treating that as a clean scan would report every baseline
-// entry as removable, and --write-baseline would replace the baseline with an empty one.
-if (sarifWriteTimes.Count == 0)
-{
-    Console.Error.WriteLine($"C# hardcoded text report could not run: no SARIF logs in '{sarifDirectory}'. Build with /p:AspireHardcodedTextReportDir=<dir> first.");
-    return 2;
-}
-
-if (sarifWriteTimes.Max() - sarifWriteTimes.Min() > TimeSpan.FromHours(1))
-{
-    Console.Error.WriteLine($"warning: SARIF logs in '{sarifDirectory}' were written more than an hour apart. Delete the directory and rebuild so old logs don't add stale findings.");
-}
-
-// Bad input, like a baseline that isn't JSON or a summary path that can't be written, means the report can't
-// run. Return 2 for it, the same as missing SARIF logs, instead of crashing.
+// Bad input means the report can't run: an unreadable directory, a SARIF log or baseline that isn't valid, or a
+// summary path that can't be written. Return 2 for it, the same as missing SARIF logs, instead of crashing.
 try
 {
+    // A reused directory keeps logs from projects or target frameworks that no longer build, and their findings
+    // would leak into the report. Logs from one build are written within minutes of each other, so a wide spread
+    // in write times means old logs are mixed in.
+    var sarifWriteTimes = Directory.EnumerateFiles(sarifDirectory, "*.sarif").Select(File.GetLastWriteTimeUtc).ToList();
+
+    // No logs means the build didn't run in report mode. Treating that as a clean scan would report every baseline
+    // entry as removable, and --write-baseline would replace the baseline with an empty one.
+    if (sarifWriteTimes.Count == 0)
+    {
+        Console.Error.WriteLine($"C# hardcoded text report could not run: no SARIF logs in '{sarifDirectory}'. Build with /p:AspireHardcodedTextReportDir=<dir> first.");
+        return 2;
+    }
+
+    if (sarifWriteTimes.Max() - sarifWriteTimes.Min() > TimeSpan.FromHours(1))
+    {
+        Console.Error.WriteLine($"warning: SARIF logs in '{sarifDirectory}' were written more than an hour apart. Delete the directory and rebuild so old logs don't add stale findings.");
+    }
+
     var repoRoot = FindRepoRoot(sarifDirectory) ?? FindRepoRoot(Directory.GetCurrentDirectory()) ?? Directory.GetCurrentDirectory();
     var findings = ReadFindings(sarifDirectory, repoRoot);
 
@@ -204,7 +204,8 @@ static List<Finding> ReadFindings(string sarifDirectory, string repoRoot)
             throw new InvalidDataException($"'{path}' isn't a valid SARIF log: {error.Message}", error);
         }
 
-        foreach (var run in root?["runs"]?.AsArray() ?? [])
+        // An empty or truncated log isn't a clean scan; treating it as one could empty the baseline.
+        foreach (var run in root?["runs"] as JsonArray ?? throw new InvalidDataException($"'{path}' has no \"runs\" array."))
         {
             foreach (var result in run?["results"]?.AsArray() ?? [])
             {
