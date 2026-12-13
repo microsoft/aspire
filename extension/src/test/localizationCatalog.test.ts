@@ -195,9 +195,12 @@ suite('VS Code localization catalogs', () => {
             'walkthrough.getStarted.nextSteps.description',
         ]);
 
-        // An extra link that VS Code renders, here with a tooltip, isn't in the English source.
+        // An extra link that VS Code renders (here with a tooltip), a label split across lines, and a
+        // blank label all fall back to English.
         assert.deepStrictEqual(restoreCatalogLinkTargets(packageNls, {
             'walkthrough.getStarted.runApp.description': '[Exécuter](command:aspire-vscode.runAppHostCommand)\n[Déboguer](command:aspire-vscode.debugAppHostCommand)\n[Ancienne option](command:example.removed "Ancienne option (retirée)")',
+            'views.appHosts.globalWelcome': 'Aucun AppHost.\n[Actualiser la liste\ndes AppHosts](commande:aspire-vscode.globalRefreshAppHosts)',
+            'views.appHosts.genericErrorWelcome': 'Erreur.\n[ ](commande:aspire-vscode.globalRefreshAppHosts)',
         }), {});
     });
 

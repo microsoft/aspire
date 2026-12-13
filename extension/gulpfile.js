@@ -38,8 +38,14 @@ const vscodeLink = /\[([^\]]+)\]\(((?:https?:\/\/|command:|file:)[^\)\s]+)(?: ([
 // of the English targets (for example "[F5] (debug)") are left as they are.
 const candidateLink = /[[［]([^\]\n]*?)[\]］]\s*[(（]([^()（）[\]\n]*)[)）]/g;
 
+// VS Code parses each line separately, so a label split across lines renders no link. A label that is
+// only whitespace renders a blank button, so it doesn't count as the translated link either.
 function renderedTargets(text) {
-	return [...text.matchAll(vscodeLink)].map(match => match[2]).sort();
+	return text.split('\n')
+		.flatMap(line => [...line.matchAll(vscodeLink)])
+		.filter(match => match[1].trim() !== '')
+		.map(match => match[2])
+		.sort();
 }
 
 function matchesTarget(candidate, target) {
