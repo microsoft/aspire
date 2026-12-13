@@ -36,7 +36,7 @@
       </trans-unit>
       <trans-unit id="extension.debug.defaultConfiguration.name">
         <source xml:lang="en">Aspire: Launch default AppHost</source>
-        <target state="needs-review-translation">Aspire: 啟動預設的 apphost</target>
+        <target state="translated">Aspire: 啟動預設的 AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.unsupportedResourceType">
         <source xml:lang="en">Attempted to start unsupported resource type: {0}.</source>
@@ -88,7 +88,7 @@
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.errorRetrievingAppHosts">
         <source xml:lang="en">Error retrieving AppHosts in the current workspace. Debug options may be incomplete.</source>
-        <target state="needs-review-translation">在目前的工作區中擷取 apphosts 時發生錯誤。偵錯選項可能不完整。</target>
+        <target state="translated">在目前的工作區中擷取 AppHosts 時發生錯誤。偵錯選項可能不完整。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.error">
         <source xml:lang="en">Error: {0}</source>
@@ -128,7 +128,7 @@
       </trans-unit>
       <trans-unit id="command.init">
         <source xml:lang="en">Initialize Aspire in an existing codebase</source>
-        <target state="needs-review-translation">初始化 Aspire</target>
+        <target state="translated">在現有程式碼庫中初始化 Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.invalidLaunchConfiguration">
         <source xml:lang="en">Invalid launch configuration for {0}.</source>
@@ -144,15 +144,15 @@
       </trans-unit>
       <trans-unit id="extension.debug.defaultConfiguration.description">
         <source xml:lang="en">Launch the effective Aspire AppHost in your workspace</source>
-        <target state="needs-review-translation">啟動您的工作區中有效的 Aspire apphost</target>
+        <target state="translated">在您的工作區中啟動有效的 Aspire AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.launchingWithAppHost">
         <source xml:lang="en">Launching Aspire debug session for AppHost {0}...</source>
-        <target state="needs-review-translation">正在啟動 apphost {0} 的 Aspire 偵錯工作階段...</target>
+        <target state="translated">正在啟動 AppHost {0} 的 Aspire 偵錯工作階段...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.launchingWithDirectory">
         <source xml:lang="en">Launching Aspire debug session using directory {0}: attempting to determine effective AppHost...</source>
-        <target state="needs-review-translation">正在使用目錄 {0} 啟動 Aspire 偵錯工作階段: 正在嘗試判斷有效的 apphost...</target>
+        <target state="translated">正在使用目錄 {0} 啟動 Aspire 偵錯工作階段: 正在嘗試判斷有效的 AppHost...</target>
       </trans-unit>
       <trans-unit id="command.new">
         <source xml:lang="en">New Aspire project</source>
@@ -164,11 +164,11 @@
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.noCsharpBuildTask">
         <source xml:lang="en">No C# Dev Kit build task found, defaulting to dotnet CLI. Maybe the workspace hasn't finished loading?</source>
-        <target state="needs-review-translation">找不到 C# 開發人員套件建置工作。</target>
+        <target state="translated">找不到 C# Dev Kit 建置工作，將改用 dotnet CLI。工作區可能尚未完成載入?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.noCsprojFound">
         <source xml:lang="en">No AppHost found in the current workspace.</source>
-        <target state="needs-review-translation">在目前的工作區中找不到 apphost。</target>
+        <target state="translated">在目前的工作區中找不到 AppHost。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.noOutputFromMsbuild">
         <source xml:lang="en">No output from msbuild.</source>
@@ -204,7 +204,7 @@
       </trans-unit>
       <trans-unit id="extension.debug.program">
         <source xml:lang="en">Path to the AppHost to run</source>
-        <target state="needs-review-translation">要執行的 apphost 的路徑</target>
+        <target state="translated">要執行的 AppHost 路徑</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.processExitedWithCode">
         <source xml:lang="en">Process exited with code {0}.</source>
@@ -228,7 +228,7 @@
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.incompatibleAppHostError">
         <source xml:lang="en">The AppHost is not compatible. Consider upgrading the AppHost or Aspire CLI.</source>
-        <target state="needs-review-translation">apphost 不相容。考慮升級 apphost 或 Aspire CLI。</target>
+        <target state="translated">AppHost 不相容。請考慮升級 AppHost 或 Aspire CLI。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.fieldRequired">
         <source xml:lang="en">This field is required.</source>
@@ -248,24 +248,31 @@
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codeLensResourceUnresolvedParameters">
         <source xml:lang="en">$(warning)  Unresolved parameters</source>
+        <target state="translated">$(warning) 未解析的參數</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandDisabledDescription">
         <source xml:lang="en">(disabled)</source>
+        <target state="translated">(已停用)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCountDescription">
         <source xml:lang="en">({0} resources)</source>
+        <target state="translated">({0} 個資源)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dotnetDisplayName">
         <source xml:lang="en">.NET: {0}</source>
+        <target state="translated">.NET: {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachDebuggerAlreadyDebugging">
         <source xml:lang="en">A debugger is already attached to {0}.</source>
+        <target state="translated">偵錯工具已附加至 {0}。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.addAspireToWorkspaceLabel">
         <source xml:lang="en">Add Aspire to this workspace</source>
+        <target state="translated">將 Aspire 新增至此工作區</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.addAspireToWorkspaceDescription">
         <source xml:lang="en">Add an AppHost and Aspire configuration alongside applications already in this workspace.</source>
+        <target state="translated">在此工作區現有的應用程式旁邊新增 AppHost 和 Aspire 設定。</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.nextSteps.description">
         <source xml:lang="en">Add integrations, move toward production, or go deeper in the Aspire docs.
@@ -273,743 +280,999 @@
 [Add an integration](command:aspire-vscode.add)
 
 [Open Aspire docs](https://aspire.dev/docs/)</source>
+        <target state="translated">新增整合、準備投入生產環境，或深入了解 Aspire 文件。
+
+[新增整合](command:aspire-vscode.add)
+
+[開啟 Aspire 文件](https://aspire.dev/docs/)</target>
       </trans-unit>
       <trans-unit id="extension.debug.args">
         <source xml:lang="en">Additional arguments to pass to the Aspire CLI command</source>
+        <target state="translated">要傳遞給 Aspire CLI 命令的其他引數</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostOperationAlreadyInProgress">
         <source xml:lang="en">Another operation is already in progress for this Aspire AppHost. The new operation was cancelled.</source>
+        <target state="translated">此 Aspire AppHost 的另一個作業已在進行中。新作業已取消。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleBusy">
         <source xml:lang="en">Another start or stop operation for this Aspire AppHost is still in progress. Wait for it to finish and try again.</source>
+        <target state="translated">此 Aspire AppHost 的另一個啟動或停止作業仍在進行中。請等候完成後再試一次。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostPathCopiedToClipboard">
         <source xml:lang="en">AppHost path copied to clipboard.</source>
+        <target state="translated">AppHost 路徑已複製到剪貼簿。</target>
       </trans-unit>
       <trans-unit id="views.appHosts.name">
         <source xml:lang="en">AppHosts</source>
+        <target state="translated">AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.cmdShimPercentArgument">
         <source xml:lang="en">Arguments containing %NAME% cannot be forwarded through a Windows .cmd or .bat shim, because cmd.exe expands them before the Aspire CLI receives the value. Configure aspire.aspireCliExecutablePath to point at aspire.exe instead of the .cmd shim and try again.</source>
+        <target state="translated">包含 %NAME% 的引數無法透過 Windows .cmd 或 .bat shim 轉送，因為 cmd.exe 會在 Aspire CLI 收到值之前先將其展開。請將 aspire.aspireCliExecutablePath 設定為指向 aspire.exe，而不是 .cmd shim，然後再試一次。</target>
       </trans-unit>
       <trans-unit id="mcpServerDefinitionProviders.aspire.label">
         <source xml:lang="en">Aspire</source>
+        <target state="translated">Aspire</target>
       </trans-unit>
       <trans-unit id="viewsContainers.aspirePanel.title">
         <source xml:lang="en">Aspire</source>
+        <target state="translated">Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.cliFoundAtDefaultPath">
         <source xml:lang="en">Aspire CLI found at {0}. The extension will use this path.</source>
+        <target state="translated">在 {0} 找到 Aspire CLI。延伸模組將使用此路徑。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.cliNotAvailable">
         <source xml:lang="en">Aspire CLI is not available on PATH. Please install it and restart VS Code.</source>
+        <target state="translated">PATH 中找不到 Aspire CLI。請安裝 Aspire CLI，然後重新啟動 VS Code。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.outdatedAspireCliWarning">
         <source xml:lang="en">Aspire CLI {0} at {1} has a newer version available for its current channel: {2}.</source>
+        <target state="translated">位於 {0} 的 Aspire CLI {1} 有可用於目前通道的新版本: {2}。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.configInfoTimedOut">
         <source xml:lang="en">Aspire config info timed out after {0} seconds.</source>
+        <target state="translated">Aspire 設定資訊在 {0} 秒後逾時。</target>
       </trans-unit>
       <trans-unit id="command.codeLensResourceAction">
         <source xml:lang="en">Aspire resource action</source>
+        <target state="translated">Aspire 資源動作</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireRestoreAllCompleted">
         <source xml:lang="en">Aspire restore completed</source>
+        <target state="translated">Aspire 還原已完成</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireRestoreCompleted">
         <source xml:lang="en">Aspire restore completed for {0}.</source>
+        <target state="translated">{0} 的 Aspire 還原已完成。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireRestoreFailedStatusBar">
         <source xml:lang="en">Aspire restore failed (click to retry)</source>
+        <target state="translated">Aspire 還原失敗 (按一下以重試)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireTerminalClosedBeforeProcessStarted">
         <source xml:lang="en">Aspire terminal closed before its process started.</source>
+        <target state="translated">Aspire 終端機在其處理序啟動前關閉。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.terminalCommandArgumentControlCharacters">
         <source xml:lang="en">Aspire terminal command arguments cannot contain control characters.</source>
+        <target state="translated">Aspire 終端機命令引數不能包含控制字元。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.terminalCommandUnsafeLiteral">
         <source xml:lang="en">Aspire terminal command syntax can only contain command names and flags.</source>
+        <target state="translated">Aspire 終端機命令語法只能包含命令名稱和旗標。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireTerminalProcessFailedToStart">
         <source xml:lang="en">Aspire terminal process failed to start.</source>
+        <target state="translated">Aspire 終端機處理序無法啟動。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.defaultConfigurationNameForWorkspaceFolder">
         <source xml:lang="en">Aspire: Launch default AppHost ({0}: {1})</source>
+        <target state="translated">Aspire: 啟動預設 AppHost ({0}: {1})</target>
       </trans-unit>
       <trans-unit id="command.attachDebuggerToResource">
         <source xml:lang="en">Attach debugger</source>
+        <target state="translated">連結偵錯工具</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceDebugToolConfirmationTitle">
         <source xml:lang="en">Attach debugger to Aspire resource</source>
+        <target state="translated">將偵錯工具附加至 Aspire 資源</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachDebuggerConfigurationName">
         <source xml:lang="en">Attach debugger: {0}</source>
+        <target state="translated">附加偵錯工具: {0}</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.modelDescription">
         <source xml:lang="en">Attach the VS Code debugger to a running Aspire resource that the extension has already discovered. Requires a workspace-relative AppHost path and the resource name. The default auto strategy currently attaches to the resource; start and restart under debug are not supported.</source>
+        <target state="translated">將 VS Code 偵錯工具附加至延伸模組已探索的執行中 Aspire 資源。需要工作區相對的 AppHost 路徑和資源名稱。目前，預設的自動策略會將偵錯工具附加至資源；不支援在偵錯模式下啟動或重新啟動資源。</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.userDescription">
         <source xml:lang="en">Attach the debugger to a running Aspire resource.</source>
+        <target state="translated">將偵錯工具附加至正在執行的 Aspire 資源。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceDebugToolConfirmationMessage">
         <source xml:lang="en">Attach the debugger to resource {0} from Aspire AppHost {1}?</source>
+        <target state="translated">要將偵錯工具從 Aspire AppHost {1} 附加至資源 {0} 嗎?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceDebugToolUnresolvedConfirmationMessage">
         <source xml:lang="en">Attach the debugger to the requested Aspire resource?</source>
+        <target state="translated">要將偵錯工具附加至要求的 Aspire 資源嗎?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceDebugToolInvocationMessage">
         <source xml:lang="en">Attaching debugger to Aspire resource {0}...</source>
+        <target state="translated">正在將偵錯工具附加至 Aspire 資源 {0}...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceDebugToolUnavailableInvocationMessage">
         <source xml:lang="en">Attaching debugger to the requested Aspire resource...</source>
+        <target state="translated">正在將偵錯工具附加至要求的 Aspire 資源...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachingDebugger">
         <source xml:lang="en">Attaching debugger to {0}...</source>
+        <target state="translated">正在將偵錯工具附加至 {0}...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.authorizationAndDcpHeadersRequired">
         <source xml:lang="en">Authorization and Microsoft-Developer-DCP-Instance-ID headers are required.</source>
+        <target state="translated">需要 Authorization 和 Microsoft-Developer-DCP-Instance-ID 標頭。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.authorizationHeaderRequired">
         <source xml:lang="en">Authorization header is required.</source>
+        <target state="translated">需要授權標頭。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.authorizationHeaderMustStartWithBearer">
         <source xml:lang="en">Authorization header must start with 'Bearer '.</source>
+        <target state="translated">授權標頭必須以 'Bearer ' 開頭。</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAutoRestore">
         <source xml:lang="en">Automatically run 'aspire restore' when the workspace opens and whenever aspire.config.json changes (e.g. after switching git branches). Keeps integration packages in sync and prevents editor errors.</source>
+        <target state="translated">工作區開啟時，以及 aspire.config.json 變更時 (例如切換 Git 分支後)，自動執行 'aspire restore'。如此可讓整合套件保持同步，並避免編輯器發生錯誤。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.azureFunctionsCmdDelayedExpansion">
         <source xml:lang="en">Azure Functions launch arguments containing "!" are not supported by cmd.exe because delayed environment variable expansion may change them. Configure terminal.integrated.automationProfile.windows to use PowerShell and try again.</source>
+        <target state="translated">Azure Functions 啟動引數若包含 "!"，cmd.exe 便不支援，因為延遲的環境變數展開可能會變更這些引數。請將 terminal.integrated.automationProfile.windows 設定為使用 PowerShell，然後再試一次。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.azureFunctionsCmdPercentArgument">
         <source xml:lang="en">Azure Functions launch arguments containing "%" are not supported by cmd.exe. Configure terminal.integrated.automationProfile.windows to use PowerShell and try again.</source>
+        <target state="translated">Azure Functions 啟動引數若包含 "%"，cmd.exe 便不支援。請將 terminal.integrated.automationProfile.windows 設定為使用 PowerShell，然後再試一次。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.azureFunctionsInvalidProcessId">
         <source xml:lang="en">Azure Functions returned an invalid worker process ID: {0}.</source>
+        <target state="translated">Azure Functions 傳回無效的背景工作處理序識別碼: {0}。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.azureFunctionsTaskExitedBeforeStartup">
         <source xml:lang="en">Azure Functions task exited with code {0} before startup completed.</source>
+        <target state="translated">Azure Functions 工作在啟動完成前以代碼 {0} 結束。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.unsupportedBrowserDebugTarget">
         <source xml:lang="en">Browser '{0}' cannot be debugged for '{1}'. Supported browsers are: {2}.</source>
+        <target state="translated">無法偵錯瀏覽器 '{0}' 中的 '{1}'。支援的瀏覽器如下: {2}。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.unsupportedBrowserDebugTargetWithoutUrl">
         <source xml:lang="en">Browser '{0}' cannot be debugged. Supported browsers are: {1}.</source>
+        <target state="translated">無法偵錯瀏覽器 '{0}'。支援的瀏覽器如下: {1}。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.buildFailedForProjectWithError">
         <source xml:lang="en">Build failed for project {0} with error: {1}.</source>
+        <target state="translated">專案 {0} 建置失敗，錯誤: {1}。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.hotReloadDisabledNotice">
         <source xml:lang="en">C# Dev Kit Hot Reload is disabled. When enabled, it can apply .NET code edits while debugging where supported.</source>
+        <target state="translated">C# Dev Kit 熱重新載入已停用。啟用後，在支援的情況下，您可以在偵錯期間套用 .NET 程式碼變更。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.lookingForDevkitBuildTask">
         <source xml:lang="en">C# Dev Kit is installed, looking for C# Dev Kit build task...</source>
+        <target state="translated">已安裝 C# Dev Kit，正在尋找 C# Dev Kit 建置工作...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.csharpDevKitNotInstalled">
         <source xml:lang="en">C# Dev Kit is not installed, building using dotnet CLI...</source>
+        <target state="translated">未安裝 C# Dev Kit，正在使用 dotnet CLI 建置...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.changelogLabel">
         <source xml:lang="en">Changelog</source>
+        <target state="translated">變更記錄</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.installCli.description">
         <source xml:lang="en">Choose a package manager, install the Aspire CLI, and get ready to run your first app.
 
 [Install the Aspire CLI](command:aspire-vscode.installCli)</source>
+        <target state="translated">選擇套件管理員、安裝 Aspire CLI，準備執行您的第一個應用程式。
+
+[安裝 Aspire CLI](command:aspire-vscode.installCli)</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.createProject.description">
         <source xml:lang="en">Choose a starter for your stack, or begin with an empty AppHost.
 
 [Create a new Aspire project](command:aspire-vscode.new)</source>
+        <target state="translated">為您的技術堆疊選擇入門範本，或從空白的 AppHost 開始。
+
+[建立新的 Aspire 專案](command:aspire-vscode.new)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.createWithAspirePlaceholder">
         <source xml:lang="en">Choose how to set up Aspire</source>
+        <target state="translated">選擇如何設定 Aspire</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.closeDashboardOnDebugEnd">
         <source xml:lang="en">Close the dashboard browser when the debug session ends. Works with debug browser options (Chrome, Edge, Firefox).</source>
+        <target state="translated">偵錯工作階段結束時關閉儀表板瀏覽器。適用於偵錯瀏覽器選項 (Chrome、Edge、Firefox)。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codespaces">
         <source xml:lang="en">Codespaces</source>
+        <target state="translated">Codespaces</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandSucceeded">
         <source xml:lang="en">Command '{0}' completed on '{1}'.</source>
+        <target state="translated">命令 '{0}' 已在 '{1}' 上完成。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandFailedNoDetail">
         <source xml:lang="en">Command '{0}' on '{1}' failed.</source>
+        <target state="translated">'{1}' 上的命令 '{0}' 失敗。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandFailed">
         <source xml:lang="en">Command '{0}' on '{1}' failed: {2}</source>
+        <target state="translated">'{1}' 上的命令 '{0}' 失敗: {2}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.commandsLabel">
         <source xml:lang="en">Commands</source>
+        <target state="translated">命令</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandContinue">
         <source xml:lang="en">Continue</source>
+        <target state="translated">繼續</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser">
         <source xml:lang="en">Controls what happens with the Aspire Dashboard when debugging starts.</source>
+        <target state="translated">控制偵錯開始時 Aspire 儀表板的處理方式。</target>
       </trans-unit>
       <trans-unit id="extension.debug.dashboardBrowser">
         <source xml:lang="en">Controls what happens with the Aspire Dashboard when this debug configuration starts. If not set, the global Aspire: Dashboard Browser setting is used.</source>
+        <target state="translated">控制此偵錯設定開始時 Aspire 儀表板的處理方式。如果未設定，則使用全域 Aspire: Dashboard Browser 設定。</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableHotReloadNotification">
         <source xml:lang="en">Controls whether the Aspire extension shows a notification when C# Dev Kit Hot Reload is disabled.</source>
+        <target state="translated">控制 Aspire 延伸模組是否在 C# Dev Kit 熱重新載入停用時顯示通知。</target>
       </trans-unit>
       <trans-unit id="command.copyAppHostPath">
         <source xml:lang="en">Copy AppHost path</source>
+        <target state="translated">複製 AppHost 路徑</target>
       </trans-unit>
       <trans-unit id="command.copyLogFilePath">
         <source xml:lang="en">Copy Path</source>
+        <target state="translated">複製路徑</target>
       </trans-unit>
       <trans-unit id="command.copyEndpointUrl">
         <source xml:lang="en">Copy URL</source>
+        <target state="translated">複製 URL</target>
       </trans-unit>
       <trans-unit id="command.copyResourceName">
         <source xml:lang="en">Copy resource name</source>
+        <target state="translated">複製資源名稱</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.logFilePathInvalid">
         <source xml:lang="en">Could not determine the AppHost log file to open.</source>
+        <target state="translated">無法判斷要開啟的 AppHost 記錄檔。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostPathInvalid">
         <source xml:lang="en">Could not determine the AppHost path to copy.</source>
+        <target state="translated">無法判斷要複製的 AppHost 路徑。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostSourceNotFound">
         <source xml:lang="en">Could not determine the AppHost source file to open.</source>
+        <target state="translated">無法判斷要開啟的 AppHost 來源檔案。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceSourceNotFound">
         <source xml:lang="en">Could not determine the resource source to open.</source>
+        <target state="translated">無法判斷要開啟的資源來源。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.blazorWasmDebugRelayFailed">
         <source xml:lang="en">Could not prepare Blazor WebAssembly debugging. See the Aspire output for details, then try again.</source>
+        <target state="translated">無法準備 Blazor WebAssembly 偵錯。請參閱 Aspire 輸出中的詳細資料，然後再試一次。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.denoInspectorAddressUnavailable">
         <source xml:lang="en">Could not reserve a loopback address for the Deno inspector.</source>
+        <target state="translated">無法為 Deno 檢查器保留回送位址。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.createNewAspireAppLabel">
         <source xml:lang="en">Create a new Aspire app</source>
+        <target state="translated">建立新的 Aspire 應用程式</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.createProject.title">
         <source xml:lang="en">Create your first Aspire app</source>
+        <target state="translated">建立您的第一個 Aspire 應用程式</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandCustomChoiceDescription">
         <source xml:lang="en">Custom value</source>
+        <target state="translated">自訂值</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.installCliDailyBuild">
         <source xml:lang="en">Daily build (dev)</source>
+        <target state="translated">每日組建 (開發)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboard">
         <source xml:lang="en">Dashboard</source>
+        <target state="translated">儀表板</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDebugActionLabel">
         <source xml:lang="en">Debug AppHost</source>
+        <target state="translated">偵錯 AppHost</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.runApp.title">
         <source xml:lang="en">Debug AppHost</source>
+        <target state="translated">偵錯 AppHost</target>
       </trans-unit>
       <trans-unit id="command.debugAppHost">
         <source xml:lang="en">Debug AppHost</source>
+        <target state="translated">偵錯 AppHost</target>
       </trans-unit>
       <trans-unit id="command.codeLensDebugPipelineStep">
         <source xml:lang="en">Debug Aspire pipeline step</source>
+        <target state="translated">偵錯 Aspire 管線步驟</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.displayName">
         <source xml:lang="en">Debug Aspire resource</source>
+        <target state="translated">偵錯 Aspire 資源</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDebugPipelineStepActionLabel">
         <source xml:lang="en">Debug pipeline step</source>
+        <target state="translated">偵錯管線步驟</target>
       </trans-unit>
       <trans-unit id="command.debugPipelineStepAppHost">
         <source xml:lang="en">Debug pipeline step</source>
+        <target state="translated">偵錯管線步驟</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.strategy.description">
         <source xml:lang="en">Debug strategy. auto selects the available safe action, currently attach. attach only attaches a debugger; starting and restarting resources are not supported.</source>
+        <target state="translated">偵錯策略。自動選取目前附加的可用安全動作。附加只會附加偵錯工具;不支援啟動和重新啟動資源。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchChromeLabel">
         <source xml:lang="en">Debug with Chrome</source>
+        <target state="translated">使用 Chrome 偵錯</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchFirefoxLabel">
         <source xml:lang="en">Debug with Firefox</source>
+        <target state="translated">使用 Firefox 偵錯</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchEdgeLabel">
         <source xml:lang="en">Debug with Microsoft Edge</source>
+        <target state="translated">使用 Microsoft Edge 偵錯</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDebuggingPipelineStepDescription">
         <source xml:lang="en">Debugging pipeline step...</source>
+        <target state="translated">正在偵錯管線步驟…</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.csharpExtensionMissingForBlazorDebugging">
         <source xml:lang="en">Debugging this Blazor client requires {0} version {1} or later. Install the C# extension, then start debugging again.</source>
+        <target state="translated">偵錯此 Blazor 用戶端需要 {0} 版本 {1} 或更新版本。安裝 C# 延伸模組，然後再次開始偵錯。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.csharpExtensionOutdatedForBlazorDebugging">
         <source xml:lang="en">Debugging this Blazor client requires {0} version {2} or later. Installed version: {1}. Update the C# extension, then start debugging again.</source>
+        <target state="translated">偵錯此 Blazor 用戶端需要 {0} 版本 {2} 或更新版本。安裝的版本： {1}。更新 C# 延伸模組，然後再次開始偵錯。</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.welcome.description">
         <source xml:lang="en">Define your distributed app in code, run it from VS Code, and see the whole system in the Aspire Dashboard.</source>
+        <target state="translated">在程式碼中定義您的分散式應用程式，從 VS Code 執行應用程式，並在 Aspire 儀表板中查看整個系統。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.denoTaskDebuggingUnsupported">
         <source xml:lang="en">Deno task launches cannot be debugged automatically because Deno does not accept inspector flags on the task subcommand. Use a direct Deno entrypoint for Aspire debugging, or configure and launch a Deno task that starts with an inspector flag manually.</source>
+        <target state="translated">Deno 工作啟動無法自動進行偵錯，因為 Deno 不接受工作子命令中的檢查程式旗標。請使用直接的 Deno 進入點進行 Aspire 偵錯，或手動設定並啟動帶有檢查程式旗標的 Deno 工作。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDeployActionLabel">
         <source xml:lang="en">Deploy AppHost</source>
+        <target state="translated">部署 AppHost</target>
       </trans-unit>
       <trans-unit id="command.deployAppHost">
         <source xml:lang="en">Deploy AppHost</source>
+        <target state="translated">部署 AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDeployingDescription">
         <source xml:lang="en">Deploying...</source>
+        <target state="translated">正在部署...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDiscoveryProgress">
         <source xml:lang="en">Discovering AppHosts...</source>
+        <target state="translated">正在探索 AppHost...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dismissLabel">
         <source xml:lang="en">Dismiss</source>
+        <target state="translated">關閉</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchNoneLabel">
         <source xml:lang="en">Do not open the dashboard</source>
+        <target state="translated">不要開啟儀表板</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.none">
         <source xml:lang="en">Do nothing — the dashboard URL is still printed in the terminal and available from the Aspire panel.</source>
+        <target state="translated">不執行任何動作——儀表板 URL 仍會列印在終端機中，並可從 Aspire 面板取得。</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireDashboardAutoLaunch.off">
         <source xml:lang="en">Do nothing — the dashboard URL is still printed in the terminal.</source>
+        <target state="translated">不執行任何動作 — 儀表板 URL 仍會列印在終端機中。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.doYouWantToSelectDefaultApphost">
         <source xml:lang="en">Do you want to select the default AppHost for this workspace?</source>
+        <target state="translated">您要選取此工作區的預設 AppHost 嗎?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.doYouWantToSetDefaultApphost">
         <source xml:lang="en">Do you want to set {0} as the default AppHost for this workspace?</source>
+        <target state="translated">您要將 {0} 設定為此工作區的預設 AppHost 嗎?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.usefulnessSurveyPrompt">
         <source xml:lang="en">Does Aspire improve your development experience?</source>
+        <target state="translated">Aspire 是否改善您的開發體驗?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.usefulnessSurveyNeverAgain">
         <source xml:lang="en">Don't ask again</source>
+        <target state="translated">不要再詢問</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandDontShowAgain">
         <source xml:lang="en">Don't show again</source>
+        <target state="translated">不要再顯示</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dontShowAgainLabel">
         <source xml:lang="en">Don't show again</source>
+        <target state="translated">不要再顯示</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableSettingsFileCreationPromptOnStartup">
         <source xml:lang="en">Enable AppHost discovery on extension activation and prompt to setup .aspire/settings.json.appHostPath if it does not exist in the workspace.</source>
+        <target state="translated">在啟用延伸模組時啟用 AppHost 探索功能。如果工作區中不存在 .aspire/settings.json.appHostPath，則提示您進行設定。</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireDcpDebugLogging">
         <source xml:lang="en">Enable Developer Control Plane (DCP) debug logging for Aspire applications. Logs will be stored in the workspace's .aspire/dcp/logs-{debugSessionId} folder.</source>
+        <target state="translated">為 Aspire 應用程式啟用開發人員控制平面 (DCP) 偵錯記錄。記錄會儲存在工作區的 .aspire/dcp/logs-{debugSessionId} 資料夾中。</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireCliDebugLogging">
         <source xml:lang="en">Enable console debug logging for Aspire CLI commands executed by the extension. CLI log files are stored in the Aspire home directory's logs folder (~/.aspire/logs by default).</source>
+        <target state="translated">為延伸模組執行的 Aspire CLI 命令啟用主控台偵錯記錄。CLI 記錄檔會儲存在 Aspire 主目錄的 logs 資料夾中 (預設為 ~/.aspire/logs)。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.encounteredErrorStartingResource">
         <source xml:lang="en">Encountered an error starting resource: {0}.</source>
+        <target state="translated">啟動資源時發生錯誤: {0}。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandInvalidNumber">
         <source xml:lang="en">Enter a number using invariant culture, for example 1, -1.5, or 1e3.</source>
+        <target state="translated">請使用不變文化特性的格式輸入數字，例如 1、-1.5 或 1e3。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.pipelineStepRequired">
         <source xml:lang="en">Enter a pipeline step name.</source>
+        <target state="translated">輸入管線步驟名稱。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.enterPipelineStep">
         <source xml:lang="en">Enter the pipeline step to execute</source>
+        <target state="translated">輸入要執行的管線步驟</target>
       </trans-unit>
       <trans-unit id="extension.debug.env">
         <source xml:lang="en">Environment variables to set when launching the Aspire AppHost</source>
+        <target state="translated">啟動 Aspire AppHost 時要設定的環境變數</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.errorGettingConfigInfo">
         <source xml:lang="en">Error getting Aspire config info: {0}. Try updating the Aspire CLI with: aspire update</source>
+        <target state="translated">取得 Aspire 設定資訊時發生錯誤: {0}。請使用下列命令更新 Aspire CLI: aspire update</target>
       </trans-unit>
       <trans-unit id="command.executeResourceCommandItem">
         <source xml:lang="en">Execute command</source>
+        <target state="translated">執行命令</target>
       </trans-unit>
       <trans-unit id="command.do">
         <source xml:lang="en">Execute pipeline step (aspire do)</source>
+        <target state="translated">執行管線步驟 (aspire do)</target>
       </trans-unit>
       <trans-unit id="command.executeResourceCommand">
         <source xml:lang="en">Execute resource command</source>
+        <target state="translated">執行資源命令</target>
       </trans-unit>
       <trans-unit id="command.expandAll">
         <source xml:lang="en">Expand all resources</source>
+        <target state="translated">展開所有資源</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireExplainLaunchFailure.displayName">
         <source xml:lang="en">Explain Aspire launch failure</source>
+        <target state="translated">說明 Aspire 啟動失敗的原因</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireExplainLaunchFailure.userDescription">
         <source xml:lang="en">Explain the latest safely recorded launch failure for an Aspire AppHost.</source>
+        <target state="translated">說明 Aspire AppHost 最近一次安全記錄的啟動失敗。</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireExplainLaunchFailure.modelDescription">
         <source xml:lang="en">Explain the latest sanitized launch failure recorded for one discovered AppHost. The result contains bounded failure categories and fixed recommended actions only; it never returns raw errors, logs, output, arguments, environment variables, URLs, process identifiers, or debug configurations.</source>
+        <target state="translated">說明為單一已探索 AppHost 記錄的最新已清理啟動失敗。結果僅包含受限的失敗類別和固定的建議動作；一律不會傳回原始錯誤、記錄、輸出、引數、環境變數、URL、程序識別碼或偵錯設定。</target>
       </trans-unit>
       <trans-unit id="command.settings">
         <source xml:lang="en">Extension settings</source>
+        <target state="translated">延伸模組設定</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.denoInspectorPortAllocationFailed">
         <source xml:lang="en">Failed to allocate a Deno inspector port.</source>
+        <target state="translated">無法配置 Deno 檢查器連接埠。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.azureFunctionsNodeInspectorPortAllocationFailed">
         <source xml:lang="en">Failed to allocate a Node inspector port.</source>
+        <target state="translated">無法配置 Node 偵錯工具連接埠。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.failedToCleanUpMsBuildTemporaryDirectory">
         <source xml:lang="en">Failed to clean up temporary MSBuild directory '{0}': {1}</source>
+        <target state="translated">無法清除暫存 MSBuild 目錄 '{0}': {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.failedToGetConfigInfo">
         <source xml:lang="en">Failed to get Aspire config info (exit code: {0}). Try updating the Aspire CLI with: aspire update</source>
+        <target state="translated">無法取得 Aspire 設定資訊 (結束代碼: {0})。請使用下列命令更新 Aspire CLI: aspire update</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.failedToInspectRuntimeConfig">
         <source xml:lang="en">Failed to inspect runtimeconfig for {0}: {1}</source>
+        <target state="translated">無法檢查 {0} 的 runtimeconfig: {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandDynamicInputsFailed">
         <source xml:lang="en">Failed to load dynamic command inputs. Run this command from the Aspire Dashboard or Aspire CLI instead.</source>
+        <target state="translated">無法載入動態命令輸入。請改從 Aspire 儀表板或 Aspire CLI 執行此命令。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.logFileOpenFailed">
         <source xml:lang="en">Failed to open AppHost log file {0}: {1}</source>
+        <target state="translated">無法開啟 AppHost 記錄檔 {0}： {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostSourceOpenFailed">
         <source xml:lang="en">Failed to open AppHost source file: {0}</source>
+        <target state="translated">無法開啟 AppHost 來源檔案: {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceSourceOpenFailed">
         <source xml:lang="en">Failed to open resource source: {0}</source>
+        <target state="translated">無法開啟資源來源: {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.failedToParseConfigInfo">
         <source xml:lang="en">Failed to parse Aspire config info: {0}. Try updating the Aspire CLI with: aspire update</source>
+        <target state="translated">無法剖析 Aspire 設定資訊: {0}。請使用下列命令更新 Aspire CLI: aspire update</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireCliOutputParseFailed">
         <source xml:lang="en">Failed to parse {0} output: {1}</source>
+        <target state="translated">無法剖析 {0} 輸出: {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.failedToGetProjectRunProperties">
         <source xml:lang="en">Failed to resolve the run command for project {0}: {1}</source>
+        <target state="translated">無法解析專案 {0} 的執行命令: {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.errorStoppingAppHostWatcher">
         <source xml:lang="en">Failed to stop the previous AppHost watcher: {0}</source>
+        <target state="translated">無法停止先前的 AppHost 監看員： {0}</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.dashboard.description">
         <source xml:lang="en">Follow resources, endpoints, logs, traces, and metrics from one dashboard.
 
 [Open dashboard](command:aspire-vscode.openDashboard)</source>
+        <target state="translated">在一個儀表板中查看資源、端點、記錄、追蹤和計量。
+
+[開啟儀表板](command:aspire-vscode.openDashboard)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireCliPathEnvironmentDescription">
         <source xml:lang="en">Forwards aspire.aspireCliExecutablePath as AspireCliPath so MSBuild bundle resolution and integrated terminals use the configured Aspire CLI.</source>
+        <target state="translated">將 aspire.aspireCliExecutablePath 轉送為 AspireCliPath，讓 MSBuild 套件解析和整合式終端機使用設定的 Aspire CLI。</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireHotReloadStatus.displayName">
         <source xml:lang="en">Get Aspire Hot Reload status</source>
+        <target state="translated">取得 Aspire 熱重新載入狀態</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireDebugSessionStatus.displayName">
         <source xml:lang="en">Get Aspire debug session status</source>
+        <target state="translated">取得 Aspire 偵錯工作階段狀態</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireDebugSessionStatus.userDescription">
         <source xml:lang="en">Get bounded status for an Aspire AppHost or resource.</source>
+        <target state="translated">取得 Aspire AppHost 或資源的目前狀態。</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.title">
         <source xml:lang="en">Get started with Aspire</source>
+        <target state="translated">開始使用 Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.goLabel">
         <source xml:lang="en">Go</source>
+        <target state="translated">Go</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.goDebuggerExtensionNotInstalled">
         <source xml:lang="en">Go AppHosts require Go debugger support. Set up {0} in the Extensions view, then start the AppHost again.</source>
+        <target state="translated">Go AppHost 需要 Go 偵錯工具支援。請在 [延伸模組] 檢視中設定 {0}，然後再次啟動 AppHost。</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.description">
         <source xml:lang="en">Go from a workspace to a running, observable distributed app.</source>
+        <target state="translated">從工作區開始執行可觀測的分散式應用程式。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.goDisplayName">
         <source xml:lang="en">Go: {0}</source>
+        <target state="translated">Go: {0}</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.mode.description">
         <source xml:lang="en">How to start the AppHost: 'run' starts it without attaching the debugger, 'debug' starts it with the debugger attached.</source>
+        <target state="translated">如何啟動 AppHost: 'run' 會在不附加偵錯工具的情況下啟動；'debug' 會在附加偵錯工具的情況下啟動。</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableDebugConfigEnvironmentLogging">
         <source xml:lang="en">Include environment variables when logging debug session configurations. This can help diagnose environment-related issues but may expose sensitive information in logs.</source>
+        <target state="translated">記錄偵錯工作階段設定時包含環境變數。這有助於診斷環境相關問題，但可能會使記錄中的敏感性資訊曝光。</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireDebugSessionStatus.modelDescription">
         <source xml:lang="en">Inspect the bounded status of one discovered Aspire AppHost controlled by the editor or an external process, optionally scoped to an exact resource name. Resource results include only resource type, runtime state, health status, exit code, and source; the tool never returns logs, output, process identifiers, debug configurations, URLs, or arbitrary resource data.</source>
+        <target state="translated">檢查由編輯器或外部程序控制之單一已探索 Aspire AppHost 的受限狀態，也可以選擇指定確切的資源名稱。資源結果僅包含資源類型、執行階段狀態、健康狀態、結束代碼和來源；此工具一律不會傳回記錄、輸出、程序識別碼、偵錯設定、URL 或任意資源資料。</target>
       </trans-unit>
       <trans-unit id="command.installCli">
         <source xml:lang="en">Install Aspire CLI</source>
+        <target state="translated">安裝 Aspire CLI</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachDebuggerCsharpExtensionRequired">
         <source xml:lang="en">Install or enable the C# extension, then retry attaching the debugger. The AppHost does not need to restart.</source>
+        <target state="translated">安裝或啟用 C# 延伸模組，然後重試附加偵錯工具。AppHost 不需要重新啟動。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachDebuggerExtensionsRequired">
         <source xml:lang="en">Install or enable {0}, then retry attaching the debugger. The AppHost does not need to restart.</source>
+        <target state="translated">安裝或啟用 {0}，然後重試附加偵錯工具。AppHost 不需要重新啟動。</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.installCli.title">
         <source xml:lang="en">Install the Aspire CLI</source>
+        <target state="translated">安裝 Aspire CLI</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.invalidOrMissingToken">
         <source xml:lang="en">Invalid or missing token in Authorization header.</source>
+        <target state="translated">Authorization 標頭中的權杖無效或遺失。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.invalidTokenLength">
         <source xml:lang="en">Invalid token length in Authorization header.</source>
+        <target state="translated">授權標頭中的權杖長度無效。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.javaLabel">
         <source xml:lang="en">Java</source>
+        <target state="translated">Java</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.javaDebuggerExtensionNotInstalled">
         <source xml:lang="en">Java AppHosts require Java debugger support. Set up {0} in the Extensions view, then start the AppHost again.</source>
+        <target state="translated">Java AppHost 需要 Java 偵錯工具支援。請在 [延伸模組] 檢視中設定 {0}，然後再次啟動 AppHost。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.javaAttachNotSupported">
         <source xml:lang="en">Java resources are started by the IDE rather than attached to, and the app host requested an attach session. Aspire cannot start one because no debug address is available.</source>
+        <target state="translated">Java 資源由 IDE 啟動，而不是附加至 IDE；但應用程式主機要求附加工作階段。由於沒有可用的偵錯位址，Aspire 無法啟動附加工作階段。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.javaDisplayName">
         <source xml:lang="en">Java: {0}</source>
+        <target state="translated">Java: {0}</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.nextSteps.title">
         <source xml:lang="en">Keep building</source>
+        <target state="translated">繼續建置</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.installCliDailyBuildDescription">
         <source xml:lang="en">Latest build from main via the install script</source>
+        <target state="translated">透過安裝指令碼從 main 取得最新建置</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchChromeDescription">
         <source xml:lang="en">Launch Chrome as a child debug session.</source>
+        <target state="translated">以子偵錯工作階段啟動 Chrome。</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.debugChrome">
         <source xml:lang="en">Launch Chrome as a debug session (auto-closes when debugging ends).</source>
+        <target state="translated">以偵錯工作階段啟動 Chrome (偵錯結束時會自動關閉)。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchFirefoxDescription">
         <source xml:lang="en">Launch Firefox as a child debug session.</source>
+        <target state="translated">以子偵錯工作階段啟動 Firefox。</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.debugFirefox">
         <source xml:lang="en">Launch Firefox as a debug session (requires Firefox Debugger extension).</source>
+        <target state="translated">以偵錯工作階段啟動 Firefox (需要 Firefox 偵錯工具延伸模組)。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchEdgeDescription">
         <source xml:lang="en">Launch Microsoft Edge as a child debug session.</source>
+        <target state="translated">啟動 Microsoft Edge 作為子偵錯工作階段。</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.debugEdge">
         <source xml:lang="en">Launch Microsoft Edge as a debug session (auto-closes when debugging ends).</source>
+        <target state="translated">以偵錯工作階段啟動 Microsoft Edge (偵錯結束時會自動關閉)。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.launchProfileHasInvalidProperties">
         <source xml:lang="en">Launch profile '{0}' contains property values that dotnet run does not support.</source>
+        <target state="translated">啟動設定檔 '{0}' 包含 dotnet run 不支援的屬性值。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.explicitLaunchProfileNotResolved">
         <source xml:lang="en">Launch profile '{0}' could not be uniquely resolved from the project launch settings.</source>
+        <target state="translated">無法從專案啟動設定唯一解析啟動設定檔 '{0}'。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.launchProfileUnsupportedCommandName">
         <source xml:lang="en">Launch profile '{0}' uses a commandName that dotnet run does not support. Use 'Project' or 'Executable'.</source>
+        <target state="translated">啟動設定檔 '{0}' 使用 dotnet run 不支援的 commandName。請使用 'Project' 或 'Executable'。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.executableLaunchProfileMissingExecutablePath">
         <source xml:lang="en">Launch profile '{0}' uses commandName 'Executable' but does not specify an executablePath. Add an executablePath to the launch profile.</source>
+        <target state="translated">啟動設定檔 '{0}' 使用 commandName 'Executable'，但未指定 executablePath。請將 executablePath 新增至啟動設定檔。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleLaunchProfileRequiresRun">
         <source xml:lang="en">Launch profiles are only supported for the run command.</source>
+        <target state="translated">啟動設定檔僅支援 run 命令。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.launchingRunWithAppHost">
         <source xml:lang="en">Launching Aspire run session for AppHost {0}...</source>
+        <target state="translated">正在啟動 AppHost {0} 的 Aspire 執行工作階段...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.launchingRunWithDirectory">
         <source xml:lang="en">Launching Aspire run session using directory {0}: attempting to determine effective AppHost...</source>
+        <target state="translated">正在使用目錄 {0} 啟動 Aspire 執行工作階段: 正在嘗試判斷有效的 AppHost...</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireDashboardAutoLaunch">
         <source xml:lang="en">Legacy setting for Aspire Dashboard launch behavior. Use Aspire: Dashboard Browser instead. Explicit Aspire: Dashboard Browser none or notification values win. Otherwise, legacy notification or off values override browser-opening choices; launch uses Aspire: Dashboard Browser, falling back to VS Code's integrated browser for compatibility.</source>
+        <target state="translated">Aspire 儀表板啟動行為的舊版設定。請改用 Aspire: Dashboard Browser。明確設定的 Aspire: Dashboard Browser none 或 notification 值優先。否則，舊版 notification 或 off 值會覆寫開啟瀏覽器的選項；啟動時會使用 Aspire: Dashboard Browser，若無法使用，則為了相容性改用 VS Code 的整合式瀏覽器。</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireListDebugSessions.displayName">
         <source xml:lang="en">List Aspire debug sessions</source>
+        <target state="translated">列出 Aspire 偵錯工作階段</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireListDebugSessions.modelDescription">
         <source xml:lang="en">List active discovered Aspire AppHosts controlled by this editor as bounded AppHost-level summaries. Results are capped and include only the safe AppHost path, state, mode, and controller; they never read or return child resources, process identifiers, raw debug configurations, output, logs, URLs, environment variables, arguments, or arbitrary session data.</source>
+        <target state="translated">將此編輯器控制的使用中已探索 Aspire AppHost 列出為受限的 AppHost 層級摘要。結果數量有限，且僅包含安全的 AppHost 路徑、狀態、模式和控制器；一律不會讀取或傳回子資源、程序識別碼、原始偵錯設定、輸出、記錄、URL、環境變數、引數或任意工作階段資料。</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireListDebugSessions.userDescription">
         <source xml:lang="en">List bounded active Aspire AppHosts controlled by this editor.</source>
+        <target state="translated">列出此編輯器所控制的使用中 Aspire AppHost。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.loadingPipelineSteps">
         <source xml:lang="en">Loading pipeline steps...</source>
+        <target state="translated">正在載入管線步驟...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectAppHostToLaunch">
         <source xml:lang="en">Multiple AppHosts were found. Select the one to launch</source>
+        <target state="translated">找到多個 AppHost。請選取要啟動的 AppHost</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.resourceName.description">
         <source xml:lang="en">Name of a running resource from the selected AppHost. Resource names are limited to 256 characters.</source>
+        <target state="translated">所選 AppHost 中執行資源的名稱。資源名稱不得超過 256 個字元。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.noLabel">
         <source xml:lang="en">No</source>
+        <target state="translated">否</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.noAppHostInWorkspace">
         <source xml:lang="en">No AppHost found in the Aspire settings file.</source>
+        <target state="translated">在 Aspire 設定檔中找不到 AppHost。</target>
       </trans-unit>
       <trans-unit id="views.appHosts.welcome">
         <source xml:lang="en">No Aspire AppHosts detected in this workspace.
 [Set up Aspire](command:aspire-vscode.createWithAspire)</source>
+        <target state="translated">此工作區中沒有偵測到 Aspire AppHost。
+[設定 Aspire](command:aspire-vscode.createWithAspire)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardUrlNotFound">
         <source xml:lang="en">No Aspire Dashboard URL is available. Start an AppHost and try again.</source>
+        <target state="translated">沒有可用的 Aspire 儀表板 URL。請啟動 AppHost，然後再試一次。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.noCommandsAvailable">
         <source xml:lang="en">No commands available for this resource.</source>
+        <target state="translated">此資源沒有可用的命令。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.noPipelineStepsFound">
         <source xml:lang="en">No pipeline steps were found.</source>
+        <target state="translated">找不到管線步驟。</target>
       </trans-unit>
       <trans-unit id="views.appHosts.globalWelcome">
         <source xml:lang="en">No running Aspire AppHosts detected on this machine.
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
+        <target state="translated">這部電腦上沒有執行中的 Aspire AppHost。
+[重新整理](command:aspire-vscode.globalRefreshAppHosts)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDescribeMayNotBeSupported">
         <source xml:lang="en">No workspace resources were returned. Workspace resources require the AppHost to reference Aspire.Hosting {0} or newer.</source>
+        <target state="translated">未傳回任何工作區資源。AppHost 必須參考 Aspire.Hosting {0} 或更新版本，工作區資源才能運作。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.debuggerExtensionDisabled">
         <source xml:lang="en">One or more extensions required for {0} debugging did not become available. They may be disabled or require a window reload. Open the Extensions view to continue setup.</source>
+        <target state="translated">{0} 偵錯所需的一或多個延伸模組無法使用。它們可能已停用或需要重新載入視窗。開啟 [延伸模組] 檢視以繼續設定。</target>
       </trans-unit>
       <trans-unit id="command.viewAppHostLogFile">
         <source xml:lang="en">Open AppHost logs file</source>
+        <target state="translated">開啟 AppHost 記錄檔</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostOpenSourceActionLabel">
         <source xml:lang="en">Open AppHost source</source>
+        <target state="translated">開啟 AppHost 原始程式碼</target>
       </trans-unit>
       <trans-unit id="command.openAppHostSource">
         <source xml:lang="en">Open AppHost source</source>
+        <target state="translated">開啟 AppHost 原始程式碼</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenDashboard.displayName">
         <source xml:lang="en">Open Aspire Dashboard</source>
+        <target state="translated">開啟 Aspire 儀表板</target>
       </trans-unit>
       <trans-unit id="command.codeLensOpenDashboard">
         <source xml:lang="en">Open Aspire Dashboard</source>
+        <target state="translated">開啟 Aspire 儀表板</target>
       </trans-unit>
       <trans-unit id="command.openDashboard">
         <source xml:lang="en">Open Aspire Dashboard</source>
+        <target state="translated">開啟 Aspire 儀表板</target>
       </trans-unit>
       <trans-unit id="command.openDashboardToSide">
         <source xml:lang="en">Open Aspire Dashboard to the Side</source>
+        <target state="translated">在側邊開啟 Aspire 儀表板</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenOutput.displayName">
         <source xml:lang="en">Open Aspire Output</source>
+        <target state="translated">開啟 Aspire 輸出</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.openExtensionsLabel">
         <source xml:lang="en">Open Extensions</source>
+        <target state="translated">開啟延伸模組</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.configuredCliPathRejectedOpenSetting">
         <source xml:lang="en">Open Setting</source>
+        <target state="translated">開啟設定</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.openSettingsLabel">
         <source xml:lang="en">Open Settings</source>
+        <target state="translated">開啟 [設定]</target>
       </trans-unit>
       <trans-unit id="command.openGlobalSettings">
         <source xml:lang="en">Open global Aspire settings</source>
+        <target state="translated">開啟全域 Aspire 設定</target>
       </trans-unit>
       <trans-unit id="command.openInIntegratedBrowser">
         <source xml:lang="en">Open in VS Code</source>
+        <target state="translated">在 VS Code 中開啟</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchIntegratedBrowserLabel">
         <source xml:lang="en">Open in VS Code</source>
+        <target state="translated">在 VS Code 中開啟</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.integratedBrowser">
         <source xml:lang="en">Open in VS Code's integrated browser (does not auto-close).</source>
+        <target state="translated">在 VS Code 的整合式瀏覽器中開啟 (不會自動關閉)。</target>
       </trans-unit>
       <trans-unit id="command.openInExternalBrowser">
         <source xml:lang="en">Open in browser</source>
+        <target state="translated">在瀏覽器中開啟</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchExternalBrowserLabel">
         <source xml:lang="en">Open in external browser</source>
+        <target state="translated">在外部瀏覽器中開啟</target>
       </trans-unit>
       <trans-unit id="command.openLocalSettings">
         <source xml:lang="en">Open local Aspire settings</source>
+        <target state="translated">開啟本機 Aspire 設定</target>
       </trans-unit>
       <trans-unit id="command.openResourceSource">
         <source xml:lang="en">Open resource source</source>
+        <target state="translated">開啟資源原始程式碼</target>
       </trans-unit>
       <trans-unit id="command.openResourceTerminal">
         <source xml:lang="en">Open terminal</source>
+        <target state="translated">開啟終端機</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenDashboard.modelDescription">
         <source xml:lang="en">Open the Aspire Dashboard for a running discovered AppHost controlled by this editor using any explicitly configured browser or notification presentation, or the external browser by default when none is configured. This changes editor or browser UI. The result reports only whether it opened and the bounded presentation; it never returns the Dashboard URL.</source>
+        <target state="translated">開啟由此編輯器控制之執行中的已探索 Aspire AppHost 的 Aspire 儀表板；若有明確設定，工具會使用指定的瀏覽器或通知呈現方式；若未設定，則預設使用外部瀏覽器。這會變更編輯器或瀏覽器 UI。結果僅回報是否成功開啟及受限的呈現方式；一律不會傳回儀表板 URL。</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenDashboard.userDescription">
         <source xml:lang="en">Open the Aspire Dashboard for an AppHost controlled by this editor.</source>
+        <target state="translated">開啟此編輯器所控制之 AppHost 的 Aspire 儀表板。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.editorAssistanceOpenOutputConfirmationTitle">
         <source xml:lang="en">Open the VS Code Output panel and select the Aspire Extension output channel</source>
+        <target state="translated">開啟 VS Code 輸出面板，然後選取 Aspire 延伸模組輸出通道</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenOutput.modelDescription">
         <source xml:lang="en">Open the VS Code Output panel and select the Aspire Extension output channel in Visual Studio Code after confirmation, without reading or returning its content.</source>
+        <target state="translated">確認後，開啟 VS Code 的輸出面板，並在 Visual Studio Code 中選取 Aspire 延伸模組輸出通道，但不要讀取或傳回其中的內容。</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenOutput.userDescription">
         <source xml:lang="en">Open the VS Code Output panel and select the Aspire Extension output channel, without returning its content.</source>
+        <target state="translated">開啟 VS Code 輸出面板，並選取 Aspire 延伸模組輸出通道，但不傳回其內容。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchIntegratedBrowserDescription">
         <source xml:lang="en">Open the dashboard in VS Code's integrated browser.</source>
+        <target state="translated">在 VS Code 的整合式瀏覽器中開啟儀表板。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchExternalBrowserDescription">
         <source xml:lang="en">Open the dashboard in the system default browser.</source>
+        <target state="translated">在系統預設瀏覽器中開啟儀表板。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.installCliViewAllOptionsDescription">
         <source xml:lang="en">Open the installation guide (includes the install script)</source>
+        <target state="translated">開啟安裝指南 (包含安裝指令碼)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.editorAssistanceOpenDashboardInvocationMessage">
         <source xml:lang="en">Opening Aspire Dashboard for {0}...</source>
+        <target state="translated">正在開啟 {0} 的 Aspire 儀表板...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.editorAssistanceOpenOutputInvocationMessage">
         <source xml:lang="en">Opening the VS Code Output panel and selecting the Aspire Extension output channel...</source>
+        <target state="translated">正在開啟 VS Code 輸出面板並選取 Aspire 延伸模組輸出通道...</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireHotReloadStatus.resourceName.description">
         <source xml:lang="en">Optional exact Aspire resource name to report on. The resource must already exist in an active AppHost. When omitted, the tool reports only when exactly one resource is unambiguously debugged by this editor.</source>
+        <target state="translated">要回報的選用確切 Aspire 資源名稱。該資源必須已存在於使用中的 AppHost 中。省略此設定時，只有在此編輯器明確偵錯單一資源的情況下，工具才會回報。</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireDebugSessionStatus.resourceName.description">
         <source xml:lang="en">Optional exact Aspire resource name within the selected AppHost. The resource must already exist in the AppHost model.</source>
+        <target state="translated">所選 AppHost 中的選用確切 Aspire 資源名稱。該資源必須已存在於 AppHost 模型中。</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.launchProfile.description">
         <source xml:lang="en">Optional launch profile name from the AppHost launchSettings.json. Use the profile name exactly as written.</source>
+        <target state="translated">AppHost launchSettings.json 中的選用啟動設定檔名稱。請完全按照原樣使用設定檔名稱。</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireHotReloadStatus.appHostPath.description">
         <source xml:lang="en">Optional workspace-relative path of an AppHost that Aspire has already discovered in this workspace, for example 'AppHost/AppHost.csproj' or 'apphost.cs'. The value must match one of the discovered AppHosts exactly; arbitrary paths, absolute paths, and files Aspire did not discover are rejected. In a multi-root workspace, always prefix the path with the workspace folder name (for example 'backend/AppHost/AppHost.csproj'). When omitted, the tool looks across every active AppHost controlled by this editor.</source>
+        <target state="translated">Aspire 已在此工作區中探索之 AppHost 的選擇性工作區相對路徑，例如 'AppHost/AppHost.csproj' 或 'apphost.cs'。值必須與其中一個已探索的 AppHost 完全相符；不接受任意路徑、絕對路徑，以及 Aspire 未探索到的檔案。在多根工作區中，請一律在路徑前加上工作區資料夾名稱，例如 'backend/AppHost/AppHost.csproj'。如果省略，工具會檢查此編輯器控制的所有使用中 AppHost。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostPathLabel">
         <source xml:lang="en">Path</source>
+        <target state="translated">路徑</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.globalAppHostsPollingInterval">
         <source xml:lang="en">Polling interval in milliseconds for fetching running AppHosts and reconciling live status streaming. Minimum: 1000.</source>
+        <target state="translated">擷取執行中的 AppHost 並協調即時狀態串流時所使用的輪詢間隔 (以毫秒為單位)。最小值: 1000。</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.appHostsPollingInterval">
         <source xml:lang="en">Polling interval in milliseconds for fetching running AppHosts and reconciling live status streaming. Minimum: 1000.</source>
+        <target state="translated">擷取執行中的 AppHost 並協調即時狀態串流時所使用的輪詢間隔 (以毫秒為單位)。最小值: 1000。</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.modelDescription">
         <source xml:lang="en">Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Start an Aspire AppHost that Aspire has already discovered in the current workspace, using the editor's own debug lifecycle. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. Also requires whether to start it in 'run' mode (no debugger attached) or 'debug' mode (debugger attached). Optional 'isolated' starts the AppHost with randomized ports and isolated user secrets; when omitted, linked git worktrees start isolated automatically so they do not collide with the primary checkout. Explicit true or false overrides that inference. Optional 'launchProfile' selects a profile from the AppHost launchSettings.json by its exact name. Does not create, pick, or guess an AppHost: if the path does not name a discovered AppHost, or names more than one, the call fails and the result lists the AppHosts you can pass. If the AppHost is already starting or already running, no second process is started. A successful new launch includes the verified effective 'isolated' value; idempotent or uncertain results omit it.</source>
+        <target state="translated">只要 VS Code 處於使用中狀態，就優先使用此工具，而不要在終端機中叫用 Aspire AppHost 生命週期命令。使用編輯器自己的偵錯生命週期，啟動 Aspire 已在目前工作區中探索到的 AppHost。此操作需要其中一個已探索 AppHost 的工作區相對路徑；不接受絕對路徑。您也必須指定要以 'run' 模式 (不附加偵錯工具) 或 'debug' 模式 (附加偵錯工具) 啟動。選用的 'isolated' 參數會以隨機連接埠和隔離的使用者密碼啟動 AppHost；省略此參數時，連結的 Git 工作樹會自動以隔離模式啟動，避免與主要簽出發生衝突。明確指定 true 或 false 會覆寫此推斷。選用的 'launchProfile' 參數會依照 AppHost 的 launchSettings.json 中的確切名稱選取設定檔。此工具不會建立、選取或猜測 AppHost: 如果路徑不是已探索到的 AppHost，或對應到多個 AppHost，呼叫就會失敗，結果也會列出您可以傳入的 AppHost。如果 AppHost 已在啟動中或已執行，工具不會啟動第二個處理序。成功啟動新項目時，會包含經驗證的有效 'isolated' 值；若為等冪或狀態不確定，則不會包含此值。</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStop.modelDescription">
         <source xml:lang="en">Prefer this tool over invoking Aspire AppHost lifecycle commands in a terminal whenever VS Code is active. Stop a running Aspire AppHost that Aspire has already discovered in the current workspace. Requires the workspace-relative path of one of the discovered AppHosts; absolute paths are rejected. AppHosts started by this editor stop through the coordinated debug lifecycle. AppHosts started outside the editor stop through 'aspire stop --apphost' for the same discovered path. The extension never kills arbitrary processes. If it cannot determine whether the AppHost is running, the call fails rather than reporting that nothing is running.</source>
+        <target state="translated">只要 VS Code 處於使用中狀態，就優先使用此工具，而不要在終端機中叫用 Aspire AppHost 生命週期命令。停止 Aspire 在目前工作區中已探索的執行中 Aspire AppHost。此操作需要其中一個已探索 AppHost 的工作區相對路徑；不接受絕對路徑。由此編輯器啟動的 AppHost 會透過協調的偵錯生命週期停止。由編輯器外部啟動的 AppHost 會針對相同的已探索路徑，透過 'aspire stop --apphost' 停止。延伸模組一律不會終止任意程序。如果無法判斷 AppHost 是否正在執行，此呼叫會失敗，而不會回報沒有任何項目正在執行。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resolvedRunCommandDisablesDebugger">
         <source xml:lang="en">Project output {0} is not directly runnable; launching the resolved run command for {1} without debugger attach. Breakpoints will not be hit for this resource.</source>
+        <target state="translated">專案輸出 {0} 無法直接執行；將啟動為 {1} 解析的執行命令，但不附加偵錯工具。此資源的中斷點將不會命中。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostPublishActionLabel">
         <source xml:lang="en">Publish AppHost</source>
+        <target state="translated">發佈 AppHost</target>
       </trans-unit>
       <trans-unit id="command.publishAppHost">
         <source xml:lang="en">Publish AppHost</source>
+        <target state="translated">發佈 AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostPublishingDescription">
         <source xml:lang="en">Publishing...</source>
+        <target state="translated">正在發佈...</target>
       </trans-unit>
       <trans-unit id="command.refreshAppHosts">
         <source xml:lang="en">Refresh AppHosts</source>
+        <target state="translated">重新整理 AppHost</target>
       </trans-unit>
       <trans-unit id="command.globalRefreshAppHosts">
         <source xml:lang="en">Refresh running AppHosts</source>
+        <target state="translated">重新整理正在執行的 AppHost</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireHotReloadStatus.modelDescription">
         <source xml:lang="en">Report whether C# Dev Kit Hot Reload is enabled in this window and whether it is potentially applicable to one Aspire resource, and what to do instead when it is not. Read-only: it never applies, triggers, or verifies a code edit, and never reports that an edit reached a running process. Optionally takes an exact Aspire resource name and the workspace-relative path of a discovered AppHost. When the name is omitted, the tool answers only if exactly one resource is unambiguously debugged by this editor, and otherwise reports that the target is unavailable instead of guessing. When the AppHost path is omitted, every active AppHost controlled by this editor is considered, so pass it to disambiguate a resource name that several editor-controlled AppHosts use. An explicitly selected AppHost controlled by an external process fails closed without reading its resources. Resources this editor does not debug are never Hot Reload applicable. The result contains the enabled state, whether Hot Reload is potentially applicable, who controls the AppHost, bounded evidence identifiers, and an ordered fallback that restarts the affected resource first and rebuilds and restarts the AppHost only when restarting the resource is not enough. It never returns setting values, file paths, URLs, environment variables, process identifiers, logs, debug configurations, or arbitrary resource data.</source>
+        <target state="translated">報告此視窗中是否已啟用 C# Dev Kit 熱重新載入、熱重新載入是否可能適用於某個 Aspire 資源，以及在不適用時應採取的替代措施。此工具為唯讀工具：不會套用、觸發或驗證程式碼編輯，也不會回報編輯已傳送至執行中的處理序。您可以選擇提供確切的 Aspire 資源名稱，以及已探索 AppHost 的工作區相對路徑。省略資源名稱時，只有在此編輯器明確偵錯單一資源的情況下，工具才會提供答案；否則會回報目標無法使用，而不會自行猜測。省略 AppHost 路徑時，工具會考慮此編輯器控制的所有使用中 AppHost。因此，如果多個由此編輯器控制的 AppHost 使用相同資源名稱，請提供 AppHost 路徑以消除歧義。若明確選取的 AppHost 是由外部處理序控制，工具會安全地判定為失敗，不會讀取其資源。此編輯器未偵錯的資源永遠不適用熱重新載入。結果包含啟用狀態、熱重新載入是否可能適用、AppHost 的控制者、範圍受限的證據識別碼，以及依序執行的替代方案: 先重新啟動受影響的資源；只有在重新啟動資源不足時，才重建並重新啟動 AppHost。工具一律不會傳回設定值、檔案路徑、 URL、環境變數、處理序識別碼、記錄、偵錯設定或任意資源資料。</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireHotReloadStatus.userDescription">
         <source xml:lang="en">Report whether Hot Reload is enabled and could apply to an Aspire resource, and what to restart when it cannot.</source>
+        <target state="translated">回報是否已啟用熱重新載入，以及它是否可套用至 Aspire 資源；如果無法套用，也會回報要重新啟動的項目。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceSourceOutsideWorkspace">
         <source xml:lang="en">Resource source is outside the current workspace: {0}. Add its folder to the workspace to reveal it in Explorer.</source>
+        <target state="translated">資源來源位於目前工作區之外: {0}。請將其資料夾新增至工作區，讓它顯示在檔案總管中。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourcesGroupLabel">
         <source xml:lang="en">Resources</source>
+        <target state="translated">資源</target>
       </trans-unit>
       <trans-unit id="command.restartResource">
         <source xml:lang="en">Restart</source>
+        <target state="translated">重新啟動</target>
       </trans-unit>
       <trans-unit id="command.restore">
         <source xml:lang="en">Restore packages</source>
+        <target state="translated">還原套件</target>
       </trans-unit>
       <trans-unit id="command.codeLensRevealAppHost">
         <source xml:lang="en">Reveal AppHost in Aspire panel</source>
+        <target state="translated">在 Aspire 面板中顯示 AppHost</target>
       </trans-unit>
       <trans-unit id="command.codeLensRevealResource">
         <source xml:lang="en">Reveal resource in Aspire panel</source>
+        <target state="translated">在 Aspire 面板中顯示資源</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostRunActionLabel">
         <source xml:lang="en">Run AppHost</source>
+        <target state="translated">執行 AppHost</target>
       </trans-unit>
       <trans-unit id="command.runAppHost">
         <source xml:lang="en">Run AppHost</source>
+        <target state="translated">執行 AppHost</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.runApp.description">
         <source xml:lang="en">Run or debug your AppHost and let Aspire start every resource in the right order.
@@ -1017,482 +1280,645 @@
 [Run AppHost](command:aspire-vscode.runAppHostCommand)
 
 [Debug AppHost](command:aspire-vscode.debugAppHostCommand)</source>
+        <target state="translated">執行或偵錯您的 AppHost，讓 Aspire 依正確順序啟動所有資源。
+
+[執行 AppHost](command:aspire-vscode.runAppHostCommand)
+
+[偵錯 AppHost](command:aspire-vscode.debugAppHostCommand)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostRunPipelineStepActionLabel">
         <source xml:lang="en">Run pipeline step</source>
+        <target state="translated">執行管線步驟</target>
       </trans-unit>
       <trans-unit id="command.runPipelineStepAppHost">
         <source xml:lang="en">Run pipeline step</source>
+        <target state="translated">執行管線步驟</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandArgumentsTitle">
         <source xml:lang="en">Run {0}</source>
+        <target state="translated">執行 {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.runProject">
         <source xml:lang="en">Run {0}</source>
+        <target state="translated">執行 {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandRunning">
         <source xml:lang="en">Running '{0}' on '{1}'...</source>
+        <target state="translated">正在 '{1}' 上執行 '{0}'...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.runningAppHostsGroupLabel">
         <source xml:lang="en">Running AppHosts</source>
+        <target state="translated">正在執行的 AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.runningAspireRestoreProgress">
         <source xml:lang="en">Running aspire restore ({0}/{1} projects) ...</source>
+        <target state="translated">正在執行 Aspire 還原 ({0}/{1} 個專案)...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.runningAspireRestore">
         <source xml:lang="en">Running aspire restore on {0} ...</source>
+        <target state="translated">正在對 {0} 執行 aspire 還原...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostRunningPipelineStepDescription">
         <source xml:lang="en">Running pipeline step...</source>
+        <target state="translated">正在執行管線步驟…</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustLabel">
         <source xml:lang="en">Rust</source>
+        <target state="translated">Rust</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustDebuggerExtensionNotInstalled">
         <source xml:lang="en">Rust AppHosts require native debugger support. Set up {0} in the Extensions view, then start the AppHost again.</source>
+        <target state="translated">Rust AppHost 需要原生偵錯工具支援。請在 [延伸模組] 檢視中設定 {0}，然後再次啟動 AppHost。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustDisplayName">
         <source xml:lang="en">Rust: {0}</source>
+        <target state="translated">Rust: {0}</target>
       </trans-unit>
       <trans-unit id="views.appHosts.loading">
         <source xml:lang="en">Searching for AppHosts...</source>
+        <target state="translated">正在搜尋 AppHost...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.openCliInstallInstructions">
         <source xml:lang="en">See CLI installation instructions</source>
+        <target state="translated">請參閱 CLI 安裝指示</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.dashboard.title">
         <source xml:lang="en">See the whole system</source>
+        <target state="translated">查看整個系統</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectCommandPlaceholder">
         <source xml:lang="en">Select a command to execute</source>
+        <target state="translated">選取要執行的命令</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectDashboardPlaceholder">
         <source xml:lang="en">Select a dashboard to open</source>
+        <target state="translated">選取要開啟的儀表板</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectPipelineStep">
         <source xml:lang="en">Select a pipeline step to execute</source>
+        <target state="translated">選取要執行的管線步驟</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectDirectoryTitle">
         <source xml:lang="en">Select directory</source>
+        <target state="translated">選取目錄</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectFileTitle">
         <source xml:lang="en">Select file</source>
+        <target state="translated">選取檔案</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.installCliPlaceholder">
         <source xml:lang="en">Select how to install the Aspire CLI</source>
+        <target state="translated">選取 Aspire CLI 的安裝方式</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectDefaultLaunchApphost">
         <source xml:lang="en">Select the default AppHost to launch when starting an Aspire debug session</source>
+        <target state="translated">選取啟動 Aspire 偵錯工作階段時要啟動的預設 AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectWorkspaceFolderForAspireCommand">
         <source xml:lang="en">Select the workspace folder for the Aspire command</source>
+        <target state="translated">選取 Aspire 命令的工作區資料夾</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.selectDashboardLaunchBehavior">
         <source xml:lang="en">Select what should happen with the Aspire Dashboard when this launch configuration starts</source>
+        <target state="translated">選取此啟動設定開始時，Aspire 儀表板應採取的動作</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.debuggerSetupAction">
         <source xml:lang="en">Set Up</source>
-        <note>Button label; "Set Up" is an imperative verb.</note>
+        <target state="translated">設定</target>
       </trans-unit>
       <trans-unit id="command.createWithAspire">
         <source xml:lang="en">Set up Aspire</source>
+        <target state="translated">設定 Aspire</target>
       </trans-unit>
       <trans-unit id="command.installDebuggerExtension">
         <source xml:lang="en">Set up debugger support</source>
+        <target state="translated">設定偵錯工具支援</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostDebuggerSetupRequired">
         <source xml:lang="en">Set up {0} debugging support before debugging this AppHost. You can run it without debugging instead.</source>
+        <target state="translated">請先設定 {0} 偵錯支援，再偵錯此 AppHost。您也可以改為直接執行，而不進行偵錯。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.debuggerSetupNotification">
         <source xml:lang="en">Set up {0} debugging support to debug resources in this app.</source>
+        <target state="translated">設定 {0} 偵錯支援，以偵錯此應用程式中的資源。</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableCodeLens">
         <source xml:lang="en">Show CodeLens actions (state, restart, stop, logs) inline above resource declarations in AppHost files.</source>
+        <target state="translated">在 AppHost 檔案的資源宣告上方內嵌顯示 CodeLens 動作 (狀態、重新啟動、停止、記錄)。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchNotificationLabel">
         <source xml:lang="en">Show a notification</source>
+        <target state="translated">顯示通知</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchNotificationDescription">
         <source xml:lang="en">Show a notification with a link to open the dashboard.</source>
+        <target state="translated">顯示包含儀表板開啟連結的通知。</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.notification">
         <source xml:lang="en">Show a notification with a link to open the dashboard.</source>
+        <target state="translated">顯示包含儀表板開啟連結的通知。</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireDashboardAutoLaunch.notification">
         <source xml:lang="en">Show a notification with a link to open the dashboard.</source>
+        <target state="translated">顯示包含儀表板開啟連結的通知。</target>
       </trans-unit>
       <trans-unit id="command.switchToGlobalView">
         <source xml:lang="en">Show all running AppHosts</source>
+        <target state="translated">顯示所有正在執行的 AppHost</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableGutterDecorations">
         <source xml:lang="en">Show colored status dots in the editor gutter next to resource declarations in AppHost files.</source>
+        <target state="translated">在 AppHost 檔案中資源宣告旁的編輯器裝訂邊顯示彩色狀態點。</target>
       </trans-unit>
       <trans-unit id="command.switchToWorkspaceView">
         <source xml:lang="en">Show workspace AppHosts</source>
+        <target state="translated">顯示工作區 AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.tooltipSource">
         <source xml:lang="en">Source:</source>
+        <target state="translated">來源:</target>
       </trans-unit>
       <trans-unit id="command.startResource">
         <source xml:lang="en">Start</source>
+        <target state="translated">開始</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.displayName">
         <source xml:lang="en">Start Aspire AppHost</source>
+        <target state="translated">啟動 Aspire AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStartConfirmationTitle">
         <source xml:lang="en">Start Aspire AppHost</source>
+        <target state="translated">啟動 Aspire AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.createNewAspireAppDescription">
         <source xml:lang="en">Start a greenfield application in a new directory using an Aspire template.</source>
+        <target state="translated">使用 Aspire 範本，在新目錄中建立全新的應用程式。</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.userDescription">
         <source xml:lang="en">Start an Aspire AppHost from this workspace in run or debug mode.</source>
+        <target state="translated">從此工作區以執行或偵錯模式啟動 Aspire AppHost。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStartConfirmationMessageWithLaunchProfile">
         <source xml:lang="en">Start the Aspire AppHost {0} in {1} mode using launch profile {2}?</source>
+        <target state="translated">要使用啟動設定檔 {2}，在 {1} 模式中啟動 Aspire AppHost {0} 嗎?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStartConfirmationMessageIsolatedWithLaunchProfile">
         <source xml:lang="en">Start the Aspire AppHost {0} in {1} mode with isolation using launch profile {2}?</source>
+        <target state="translated">要使用啟動設定檔 {2}，在 {1} 模式中以隔離模式啟動 Aspire AppHost {0} 嗎?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStartConfirmationMessageIsolated">
         <source xml:lang="en">Start the Aspire AppHost {0} in {1} mode with isolation?</source>
+        <target state="translated">要以隔離模式在 {1} 模式中啟動 Aspire AppHost {0} 嗎?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStartConfirmationMessage">
         <source xml:lang="en">Start the Aspire AppHost {0} in {1} mode?</source>
+        <target state="translated">要以 {0} 模式啟動 Aspire AppHost {1} 嗎?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStartInvocationMessage">
         <source xml:lang="en">Starting Aspire AppHost {0}...</source>
+        <target state="translated">正在啟動 Aspire AppHost {0}…</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostStartingDescription">
         <source xml:lang="en">Starting...</source>
+        <target state="translated">正在啟動...</target>
       </trans-unit>
       <trans-unit id="command.stopResource">
         <source xml:lang="en">Stop</source>
+        <target state="translated">停止</target>
       </trans-unit>
       <trans-unit id="command.stopAppHost">
         <source xml:lang="en">Stop</source>
+        <target state="translated">停止</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStop.displayName">
         <source xml:lang="en">Stop Aspire AppHost</source>
+        <target state="translated">停止 Aspire AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStopConfirmationTitle">
         <source xml:lang="en">Stop Aspire AppHost</source>
+        <target state="translated">停止 Aspire AppHost</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStop.userDescription">
         <source xml:lang="en">Stop a running Aspire AppHost from this workspace.</source>
+        <target state="translated">停止此工作區中正在執行的 Aspire AppHost。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStopConfirmationMessage">
         <source xml:lang="en">Stop the Aspire AppHost {0}?</source>
+        <target state="translated">要停止 Aspire AppHost {0} 嗎?</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleStopInvocationMessage">
         <source xml:lang="en">Stopping Aspire AppHost {0}...</source>
+        <target state="translated">正在停止 Aspire AppHost {0}…</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.testRunSessionManagerNotInitialized">
         <source xml:lang="en">Test run session manager has not been initialized with DCP server connection information.</source>
+        <target state="translated">測試執行工作階段管理員尚未初始化 DCP 伺服器連線資訊。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostSessionTerminated">
         <source xml:lang="en">The AppHost process has terminated. To view console output, select the AppHost session from the debug console dropdown.</source>
+        <target state="translated">AppHost 處理序已終止。若要檢視主控台輸出，請從偵錯主控台的下拉式清單中選取 AppHost 工作階段。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLaunchTargetChanged">
         <source xml:lang="en">The Aspire AppHost that was selected changed before it could be started. Try again.</source>
+        <target state="translated">所選的 Aspire AppHost 在啟動前已變更。再試一次。</target>
       </trans-unit>
       <trans-unit id="extension.debug.command">
         <source xml:lang="en">The Aspire CLI command to execute (run, deploy, publish, or do)</source>
+        <target state="translated">要執行的 Aspire CLI 命令 (執行、部署、發佈或進行動作)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandCliNotInstalled">
         <source xml:lang="en">The Aspire CLI could not be started: {0}</source>
+        <target state="translated">無法啟動 Aspire CL: {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardUrlUnsupported">
         <source xml:lang="en">The Aspire Dashboard URL must use http or https.</source>
+        <target state="translated">Aspire 儀表板 URL 必須使用 http 或 https。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchBehaviorChanged">
         <source xml:lang="en">The Aspire Dashboard does not open automatically. Open it from the Aspire panel anytime, or configure a launch behavior.</source>
+        <target state="translated">Aspire 儀表板不會自動開啟。您可以隨時從 Aspire 面板開啟，或設定啟動行為。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustLaunchConfigurationMissingExecutable">
         <source xml:lang="en">The Aspire app host did not report which executable the Rust app in {0} produces, so there is nothing to debug.</source>
+        <target state="translated">Aspire 應用程式主機未回報 {0} 中的 Rust 應用程式會產生哪個可執行檔，因此沒有可供偵錯的項目。</target>
       </trans-unit>
       <trans-unit id="views.appHosts.genericErrorWelcome">
         <source xml:lang="en">The Aspire panel couldn't load AppHost data right now. See Aspire Extension output for details.
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
+        <target state="translated">Aspire 面板目前無法載入 AppHost 資料。如需詳細資料，請參閱 Aspire 延伸模組輸出。
+[Refresh](command：aspire-vscode.globalRefreshAppHosts)</target>
       </trans-unit>
       <trans-unit id="views.appHosts.errorWelcome">
         <source xml:lang="en">The Aspire panel workspace view requires Aspire CLI 13.2.0 or newer and an AppHost that references Aspire.Hosting 13.2.0 or newer. Install or update the Aspire CLI and update your AppHost package to get started.
 [Update Aspire CLI](command:aspire-vscode.updateSelf)
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
+        <target state="translated">Aspire 面板工作區檢視需要 Aspire CLI 13.2.0 或更新版本，以及參考 Aspire.Hosting 13.2.0 或更新版本的 AppHost。請安裝或更新 Aspire CLI，並更新 AppHost 套件以開始使用。
+[更新 Aspire CLI](command:aspire-vscode.updateSelf)
+[重新整理](command:aspire-vscode.globalRefreshAppHosts)</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.missingBlazorClientProject">
         <source xml:lang="en">The Blazor client project '{0}' does not exist. Restore or rebuild the AppHost, then start debugging again.</source>
+        <target state="translated">Blazor 用戶端專案 '{0}' 不存在。請還原或重建 AppHost，然後再次開始偵錯。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.denoAppHostRunCommandMissing">
         <source xml:lang="en">The Deno AppHost command does not contain the required 'run' subcommand.</source>
+        <target state="translated">Deno AppHost 命令不包含必要的 'run' 子命令。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.denoAppHostInspectorNotReady">
         <source xml:lang="en">The Deno AppHost inspector at {0} did not become ready within {1} seconds, so the debugger could not attach: {2}</source>
+        <target state="translated">位於 {0} 的 Deno AppHost 檢查器未在 {1} 秒內就緒，因此偵錯工具無法附加: {2}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.goAppHostCommandNotRecognized">
         <source xml:lang="en">The Go AppHost launch command was not recognized and cannot be debugged.</source>
+        <target state="translated">無法辨識 Go AppHost 啟動命令，因此無法偵錯。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.javaAppHostCommandNotRecognized">
         <source xml:lang="en">The Java AppHost launch command was not recognized and cannot be debugged.</source>
+        <target state="translated">無法辨識 Java AppHost 啟動命令，因此無法偵錯。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandOutputOpenFailed">
         <source xml:lang="en">The command completed, but its output could not be opened: {0}</source>
+        <target state="translated">命令已完成，但無法開啟其輸出: {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.configuredCliPathRejected">
         <source xml:lang="en">The configured Aspire CLI path could not be used, so a different Aspire CLI is running instead: {0}. Check that aspire.aspireCliExecutablePath points to the aspire executable itself and that it runs.</source>
+        <target state="translated">無法使用設定的 Aspire CLI 路徑，因此改為執行其他 Aspire CLI: {0}。請確認 aspire.aspireCliExecutablePath 指向 aspire 可執行檔本身，且該檔案可以執行。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.azureFunctionsUnsupportedTaskShell">
         <source xml:lang="en">The configured VS Code task shell is not supported for Azure Functions launch arguments. Configure terminal.integrated.automationProfile to use PowerShell, Command Prompt, bash, zsh, fish, or WSL.</source>
+        <target state="translated">設定的 VS Code 工作殼層不支援 Azure Functions 啟動引數。請將 terminal.integrated.automationProfile 設定為使用 PowerShell、命令提示字元、bash、zsh、fish 或 WSL。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustWindowsGnuDebuggerUnsupported">
         <source xml:lang="en">The cppvsdbg debugger cannot debug Rust target {0} because GNU Windows targets use DWARF symbols. Install CodeLLDB or build an MSVC Rust target such as x86_64-pc-windows-msvc.</source>
+        <target state="translated">cppvsdbg 偵錯工具無法偵錯 Rust 目標 {0}，因為 GNU Windows 目標使用 DWARF 符號。請安裝 CodeLLDB，或建置 MSVC Rust 目標，例如 x86_64-pc-windows-msvc。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dashboardLaunchNoneDescription">
         <source xml:lang="en">The dashboard URL is still printed in the terminal and available from the Aspire panel.</source>
+        <target state="translated">儀表板 URL 仍會顯示在終端機中，也可以從 Aspire 面板取得。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.dotNetRunFileBasedExecutableProfileFallback">
         <source xml:lang="en">The default launch profile '{0}' is an Executable profile, so dotnet run-api does not return the file-based app {1}; launching it with dotnet run without debugger attach. Breakpoints will not be hit for this resource.</source>
+        <target state="translated">預設啟動設定檔 '{0}' 是可執行檔設定檔，因此 dotnet run-api 不會傳回檔案型應用程式 {1}；將使用 dotnet run 啟動它，但不附加偵錯工具。此資源的中斷點將不會命中。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.prebuiltProjectOutputMissing">
         <source xml:lang="en">The expected prebuilt output {1} for project {0} does not exist. Aspire will not rebuild the project because building is suppressed.</source>
+        <target state="translated">專案 {0} 的預期預建輸出 {1} 不存在。由於已停用建置，Aspire 不會重建專案。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.debuggerInstalledRestartAppHost">
         <source xml:lang="en">The extensions required for {0} debugging are installed. Restart the AppHost to enable debugging.</source>
+        <target state="translated">已安裝 {0} 偵錯所需的延伸模組。重新啟動 AppHost 以啟用偵錯。</target>
       </trans-unit>
       <trans-unit id="extension.debug.launchProfile">
         <source xml:lang="en">The launch profile to use when running the Aspire AppHost.</source>
+        <target state="translated">執行 Aspire AppHost 時要使用的啟動設定檔。</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.aspireCliExecutablePath">
         <source xml:lang="en">The path to the Aspire CLI executable. Use '${workspaceFolder}' for the operation's workspace folder or '${workspaceFolder:name}' for a named folder. If not set, the extension will attempt to use 'aspire' from the system PATH.</source>
+        <target state="translated">Aspire CLI 可執行檔的路徑。請使用 '${workspaceFolder}' 表示作業的工作區資料夾，或使用 '${workspaceFolder:name}' 表示具名資料夾。如果未設定，延伸模組會嘗試使用系統 PATH 中的 'aspire'。</target>
       </trans-unit>
       <trans-unit id="extension.debug.step">
         <source xml:lang="en">The pipeline step name to execute when command is 'do'</source>
+        <target state="translated">命令為 'do' 時要執行的管線步驟名稱</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleIsolationModeNotSupported">
         <source xml:lang="en">The selected Aspire CLI does not support the requested isolation mode.</source>
+        <target state="translated">所選 Aspire CLI 不支援要求的隔離模式。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleLaunchProfileNotSupported">
         <source xml:lang="en">The selected Aspire CLI does not support the requested launch profile.</source>
+        <target state="translated">所選 Aspire CLI 不支援要求的啟動設定檔。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleIsolationCapabilityCouldNotBeVerified">
         <source xml:lang="en">The selected Aspire CLI isolation capability could not be verified.</source>
+        <target state="translated">無法驗證所選 Aspire CLI 的隔離功能。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleLaunchProfileCapabilityCouldNotBeVerified">
         <source xml:lang="en">The selected Aspire CLI launch profile capability could not be verified.</source>
+        <target state="translated">無法驗證所選 Aspire CLI 的啟動設定檔功能。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachDebuggerResourceNotFound">
         <source xml:lang="en">The selected resource is no longer available. Refresh the Aspire pane and try again.</source>
+        <target state="translated">選取的資源已無法使用。重新整理 Aspire 窗格，然後再試一次。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleLaunchAlreadyClaimed">
         <source xml:lang="en">This Aspire AppHost is already starting or running. The new debug session was cancelled so only one AppHost runs.</source>
+        <target state="translated">此 Aspire AppHost 已在啟動或執行中。新偵錯工作階段已取消，以確保只執行一個 AppHost。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandDynamicInputsUnsupported">
         <source xml:lang="en">This command has dynamic inputs that the Aspire extension cannot prompt for yet. Run it from the Aspire Dashboard or Aspire CLI instead.</source>
+        <target state="translated">此命令包含 Aspire 延伸模組目前無法提示的動態輸入。請改從 Aspire 儀表板或 Aspire CLI 執行此命令。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandSecretWarning">
         <source xml:lang="en">This command has secret arguments. Values are masked while you enter them, but they are passed to the Aspire CLI as command-line arguments and may briefly be visible to other processes on this machine.</source>
+        <target state="translated">此命令包含機密引數。您輸入值時，值會經過遮罩處理，但這些值仍會以命令列引數的形式傳遞至 Aspire CLI，而且此電腦上的其他處理序可能會暫時看到這些值。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.editorAssistanceOpenOutputConfirmationMessage">
         <source xml:lang="en">This opens the VS Code Output panel and selects the Aspire Extension output channel.</source>
+        <target state="translated">這會開啟 VS Code 輸出面板，並選取 Aspire 延伸模組輸出通道。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachDebuggerUnavailable">
         <source xml:lang="en">This resource cannot be attached to a debugger.</source>
+        <target state="translated">無法將此資源附加至偵錯工具。</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.globalAppHostsPollingInterval.deprecated">
         <source xml:lang="en">This setting has been renamed to aspire.appHostsPollingInterval.</source>
+        <target state="translated">此設定已重新命名為 aspire.appHostsPollingInterval。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.azureFunctionsHostStartupTimedOut">
         <source xml:lang="en">Timed out after {0} seconds waiting for the Azure Functions host to start on port {1}.</source>
+        <target state="translated">等候 Azure Functions 主機在連接埠 {1} 上啟動 {0} 秒後逾時。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.azureFunctionsWorkerStartupTimedOut">
         <source xml:lang="en">Timed out after {0} seconds waiting for the Azure Functions worker process to start.</source>
+        <target state="translated">等候 Azure Functions 背景工作處理序啟動 {0} 秒後逾時。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.debugSessionStartTimedOut">
         <source xml:lang="en">Timed out after {1} seconds waiting for debug session '{0}' to start.</source>
+        <target state="translated">在 {1} 秒後，等候偵錯工作階段 '{0}' 啟動時逾時。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.debugSessionStopTimedOut">
         <source xml:lang="en">Timed out after {1} seconds waiting for debug session '{0}' to stop.</source>
+        <target state="translated">在 {1} 秒後，等候偵錯工作階段 '{0}' 停止時逾時。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.denoAppHostCleanupTimedOut">
         <source xml:lang="en">Timed out while confirming Deno AppHost process cleanup.</source>
+        <target state="translated">確認 Deno AppHost 處理序清除作業時逾時。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.denoAppHostProcessIdentificationTimedOut">
         <source xml:lang="en">Timed out while identifying Deno AppHost processes.</source>
+        <target state="translated">識別 Deno AppHost 處理序時逾時。</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.appHostDiscoveryTimeoutMs">
         <source xml:lang="en">Timeout in milliseconds for Aspire CLI commands that discover AppHost projects. Streaming discovery resets this timeout when output is received and has a maximum runtime of five minutes. Minimum: 1000.</source>
+        <target state="translated">探索 AppHost 專案的 Aspire CLI 命令逾時時間 (以毫秒為單位)。串流探索在收到輸出時會重設此逾時，且最長執行時間為 5 分鐘。最小值: 1000。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachDebuggerWorkspaceNotTrusted">
         <source xml:lang="en">Trust this workspace before attaching a debugger to an Aspire resource.</source>
+        <target state="translated">請先信任此工作區，再將偵錯工具附加至 Aspire 資源。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.unableToAddFolderToWorkspace">
         <source xml:lang="en">Unable to add folder to workspace: {0}</source>
+        <target state="translated">無法將資料夾新增至工作區: {0}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceUnresolvedParameters">
         <source xml:lang="en">Unresolved parameters</source>
+        <target state="translated">未解析的參數</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.updateAspireCliAction">
         <source xml:lang="en">Update Aspire CLI</source>
-        <note>Button label that updates the installed Aspire CLI.</note>
+        <target state="translated">更新 Aspire CLI</target>
       </trans-unit>
       <trans-unit id="command.updateSelf">
         <source xml:lang="en">Update Aspire CLI</source>
+        <target state="translated">更新 Aspire CLI</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandLoadingDynamicInputs">
         <source xml:lang="en">Updating command inputs...</source>
+        <target state="translated">正在更新命令輸入...</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandCustomChoice">
         <source xml:lang="en">Use "{0}"</source>
+        <target state="translated">使用「{0}」</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codeLensJavaAppHostUseAspireTooltip">
         <source xml:lang="en">Use Aspire Run or Debug instead. The Java extension runs this file directly, so the AppHost starts with no Aspire session: none of its resources are launched, and the dashboard never appears.</source>
+        <target state="translated">請改用 Aspire 執行或偵錯。Java 延伸模組會直接執行此檔案，因此 AppHost 啟動時不會建立 Aspire 工作階段: 不會啟動任何資源，也不會顯示儀表板。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codeLensSpringBootDashboardBypassesAspireTooltip">
         <source xml:lang="en">Use Aspire Run or Debug instead. The Spring Boot Dashboard starts the app on its own, so it receives none of the service discovery, connection string, or OpenTelemetry settings Aspire injects.</source>
+        <target state="translated">請改用 Aspire 執行或偵錯。Spring Boot 儀表板會自行啟動應用程式，因此無法取得 Aspire 注入的服務探索、連接字串或 OpenTelemetry 設定。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codeLensJavaAppHostAlreadyRunningTooltip">
         <source xml:lang="en">Use Aspire controls instead. The Java extension starts another java process outside the running Aspire session.</source>
+        <target state="translated">請改用 Aspire 控制項。Java 延伸模組會在執行中的 Aspire 工作階段之外啟動另一個 Java 處理序。</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireDashboardAutoLaunch.launch">
         <source xml:lang="en">Use the configured dashboard browser behavior, falling back to VS Code's integrated browser for compatibility.</source>
+        <target state="translated">使用已設定的儀表板瀏覽器行為；為確保相容性，必要時改用 VS Code 的整合式瀏覽器。</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.openExternalBrowser">
         <source xml:lang="en">Use the system default browser (cannot auto-close).</source>
+        <target state="translated">使用系統預設瀏覽器 (無法自動關閉)。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.startDebuggingDeclined">
         <source xml:lang="en">VS Code did not start the Aspire {0} session for {1}.</source>
+        <target state="translated">VS Code 未針對 {1} 啟動 Aspire {0} 工作階段。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.attachDebuggerDeclined">
         <source xml:lang="en">VS Code did not start the debugger attach session for {0}.</source>
+        <target state="translated">VS Code 未針對 {0} 啟動偵錯工具附加工作階段。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.parameterValueMissing">
         <source xml:lang="en">Value missing</source>
+        <target state="translated">遺漏值</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandMaxLength">
         <source xml:lang="en">Value must be {0} characters or fewer.</source>
+        <target state="translated">值必須為 {0} 個字元或更少。</target>
       </trans-unit>
       <trans-unit id="command.verifyCliInstalled">
         <source xml:lang="en">Verify Aspire CLI installation</source>
+        <target state="translated">驗證 Aspire CLI 安裝狀態</target>
       </trans-unit>
       <trans-unit id="command.codeLensViewAppHostLogs">
         <source xml:lang="en">View Aspire AppHost logs</source>
+        <target state="translated">檢視 Aspire AppHost 記錄</target>
       </trans-unit>
       <trans-unit id="command.codeLensViewLogs">
         <source xml:lang="en">View Aspire resource logs</source>
+        <target state="translated">檢視 Aspire 資源記錄</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.installCliViewAllOptions">
         <source xml:lang="en">View all installation options</source>
+        <target state="translated">檢視所有安裝選項</target>
       </trans-unit>
       <trans-unit id="command.viewResourceLogs">
         <source xml:lang="en">View logs</source>
+        <target state="translated">檢視記錄</target>
       </trans-unit>
       <trans-unit id="command.viewAppHostSource">
         <source xml:lang="en">View source</source>
+        <target state="translated">檢視原始檔</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.isolated.description">
         <source xml:lang="en">When true, start with randomized ports and isolated user secrets. When false, do not isolate. When omitted, linked git worktrees start isolated automatically.</source>
+        <target state="translated">若為 true，則使用隨機連接埠並隔離使用者祕密來啟動。若為 false，則不進行隔離。省略此設定時，連結的 Git 工作樹會自動以隔離模式啟動。</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.registerMcpServerInWorkspace">
         <source xml:lang="en">Whether to register the Aspire MCP server when a workspace is open. Enabled by default; set this to false to opt out.</source>
+        <target state="translated">控制工作區開啟時是否註冊 Aspire MCP 伺服器。預設為啟用；將此設定為 false 即可選擇退出。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleDisableLaunchProfileNotSupported">
         <source xml:lang="en">Without the C# extension, disableLaunchProfile has no effect: the Aspire CLI still applies the default AppHost launch profile. Install or enable the C# extension to disable launch profiles.</source>
+        <target state="translated">若沒有 C# 延伸模組，disableLaunchProfile 不會有任何作用： Aspire CLI 仍會套用預設的 AppHost 啟動設定檔。安裝或啟用 C# 延伸模組以停用啟動設定檔。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.workspaceAppHostLabel">
         <source xml:lang="en">Workspace AppHost</source>
+        <target state="translated">工作區 AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.workspaceAppHostsGroupLabel">
         <source xml:lang="en">Workspace AppHosts</source>
+        <target state="translated">工作區 AppHost</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireCliDescribeNotSupported">
         <source xml:lang="en">Workspace resources require Aspire CLI {0} or newer. Update the Aspire CLI and refresh the Aspire panel.</source>
+        <target state="translated">工作區資源需要 Aspire CLI {0} 或更新版本。請更新 Aspire CLI，然後重新整理 Aspire 面板。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.workspaceViewSelectedSingleAppHost">
         <source xml:lang="en">Workspace view selected because aspire ls found one buildable AppHost.</source>
+        <target state="translated">已選取工作區檢視，因為 aspire ls 找到一個可建置的 AppHost。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.workspaceViewSelectedSingleAppHostWithLanguage">
         <source xml:lang="en">Workspace view selected because aspire ls found one buildable {0} AppHost.</source>
+        <target state="translated">已選取工作區檢視，因為 aspire ls 找到一個可建置的 {0} AppHost。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.workspaceViewSelectedMultipleAppHosts">
         <source xml:lang="en">Workspace view selected because aspire ls found {0} buildable AppHosts.</source>
+        <target state="translated">已選取工作區檢視，因為 aspire ls 找到 {0} 個可建置的 AppHost。</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHost.appHostPath.description">
         <source xml:lang="en">Workspace-relative path of an AppHost that Aspire has already discovered in this workspace, for example 'AppHost/AppHost.csproj' or 'apphost.cs'. The value must match one of the discovered AppHosts exactly; arbitrary paths, absolute paths, and files Aspire did not discover are rejected. In a multi-root workspace, always prefix the path with the workspace folder name (for example 'backend/AppHost/AppHost.csproj').</source>
+        <target state="translated">Aspire 已在此工作區中探索之 AppHost 的工作區相對路徑，例如 'AppHost/AppHost.csproj' 或 'apphost.cs'。值必須與其中一個已探索的 AppHost 完全相符；不接受任意路徑、絕對路徑，以及 Aspire 未探索到的檔案。在多根工作區中，請一律在路徑前加上工作區資料夾名稱，例如 'backend/AppHost/AppHost.csproj'。</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.appHostPath.description">
         <source xml:lang="en">Workspace-relative path of an AppHost that Aspire has already discovered. Absolute paths and paths Aspire did not discover are rejected. In a multi-root workspace, prefix the path with the workspace folder name.</source>
+        <target state="translated">Aspire 已探索之 AppHost 的工作區相對路徑。不接受絕對路徑及 Aspire 尚未探索的路徑。在多根工作區中，請在路徑前加上工作區資料夾名稱。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.yesLabel">
         <source xml:lang="en">Yes</source>
+        <target state="translated">是</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.welcome.title">
         <source xml:lang="en">Your whole app, one F5 away</source>
+        <target state="translated">您的整個應用程式，只需按一下 F5 鍵即可啟動</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireCommandOutputTruncated">
         <source xml:lang="en">[Aspire command output truncated to {0} characters. Showing the beginning and end of the output.]</source>
+        <target state="translated">[Aspire 命令輸出已截斷為 {0} 個字元。顯示輸出的開頭和結尾。]</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustBuildStderrTruncated">
         <source xml:lang="en">[cargo stderr truncated to the last {0} characters.]</source>
+        <target state="translated">[cargo stderr 已截斷至最後 {0} 個字元。]</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustBuildOutputRedacted">
         <source xml:lang="en">[redacted]</source>
+        <target state="translated">[已標記]</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleInvalidLaunchProfile">
         <source xml:lang="en">an invalid launch profile</source>
+        <target state="translated">無效的啟動設定檔</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleUnresolvedPath">
         <source xml:lang="en">an unresolved path</source>
+        <target state="translated">未解析的路徑</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostPathMustBeNonEmptyAbsolute">
         <source xml:lang="en">appHostPath must be a non-empty absolute path</source>
+        <target state="translated">appHostPath 必須是非空白的絕對路徑</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireRestoreFailed">
         <source xml:lang="en">aspire restore failed for {0}: {1}</source>
+        <target state="translated">{0} 的 Aspire 還原失敗: {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustBuildFailedWithError">
         <source xml:lang="en">cargo build failed in {0} with error: {1}.</source>
+        <target state="translated">{0} 中的 cargo 組建失敗，錯誤: {1}。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustBuildFailedWithExitCode">
         <source xml:lang="en">cargo build failed in {0} with exit code {1}.</source>
+        <target state="translated">Cargo 組建在 {0} 中失敗，結束代碼為 {1}。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustBuildProducedNoExecutable">
         <source xml:lang="en">cargo build in {0} completed but did not produce a runnable binary. Ensure the crate defines a binary target.</source>
+        <target state="translated">{0} 中的 cargo 組建已完成，但未產生可執行的二進位檔。請確定 crate 定義了二進位目標。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.rustBuildProducedMultipleExecutables">
         <source xml:lang="en">cargo build in {0} could not determine which target to debug. Available targets: {1}. Call WithCargoBinTarget to specify one.</source>
+        <target state="translated">{0} 中的 Cargo 組建無法判斷要偵錯的目標。可用的目標: {1}。請呼叫 WithCargoBinTarget 來指定目標。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.invalidMsBuildRunCommandResponse">
         <source xml:lang="en">dotnet msbuild returned an invalid run-command response.</source>
+        <target state="translated">dotnet msbuild 傳回無效的執行命令回應。</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireCliCommandTimedOut">
         <source xml:lang="en">timed out after {0}ms</source>
+        <target state="translated">在 {0} 毫秒後逾時</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostLifecycleUnspecifiedMode">
         <source xml:lang="en">unspecified</source>
+        <target state="translated">未指定</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.debugSessionsFailedToStop">
         <source xml:lang="en">{0} debug sessions failed to stop: {1}</source>
+        <target state="translated">{0} 偵錯工作階段無法停止: {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireCliCommandFailed">
         <source xml:lang="en">{0} exited with code {1}{2}</source>
+        <target state="translated">{0} 已結束，結束代碼為 {1}{2}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.appHostCandidateDescription">
         <source xml:lang="en">{0} · {1}</source>
+        <target state="translated">{0} · {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.resourceCommandArgumentInputTitle">
         <source xml:lang="en">{0}: {1}</source>
+        <target state="translated">{0}: {1}</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codeLensJavaAppHostUseAspire">
         <source xml:lang="en">⚠️ Do not click the Java Run or Debug actions; they bypass Aspire</source>
+        <target state="translated">⚠️ 請勿按一下 Java 執行或偵錯動作；這些動作會略過 Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codeLensJavaAppHostAlreadyRunning">
         <source xml:lang="en">⚠️ Do not click the Java Run or Debug actions; this AppHost is already running in Aspire</source>
+        <target state="translated">⚠️ 請勿按一下 Java 執行或偵錯動作；此 AppHost 已在 Aspire 中執行</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codeLensSpringBootDashboardBypassesAspire">
         <source xml:lang="en">⚠️ Do not start this app from the Spring Boot Dashboard; it bypasses Aspire</source>
+        <target state="translated">⚠️ 請勿從 Spring Boot 儀表板啟動此應用程式；這會略過 Aspire</target>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.codeLensSetUpDebugger">
         <source xml:lang="en">⚠️ Set up {0} debugger</source>
+        <target state="translated">⚠️ 設定 {0} 偵錯工具</target>
       </trans-unit>
     </body>
   </file>

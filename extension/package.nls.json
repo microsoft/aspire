@@ -89,10 +89,7 @@
   "aspire-vscode.strings.configuredCliPathRejected": "The configured Aspire CLI path could not be used, so a different Aspire CLI is running instead: {0}. Check that aspire.aspireCliExecutablePath points to the aspire executable itself and that it runs.",
   "aspire-vscode.strings.configuredCliPathRejectedOpenSetting": "Open Setting",
   "aspire-vscode.strings.outdatedAspireCliWarning": "Aspire CLI {0} at {1} has a newer version available for its current channel: {2}.",
-  "aspire-vscode.strings.updateAspireCliAction": {
-    "message": "Update Aspire CLI",
-    "comment": ["Button label that updates the installed Aspire CLI."]
-  },
+  "aspire-vscode.strings.updateAspireCliAction": "Update Aspire CLI",
   "aspire-vscode.strings.installCliPlaceholder": "Select how to install the Aspire CLI",
   "aspire-vscode.strings.installCliViewAllOptions": "View all installation options",
   "aspire-vscode.strings.installCliViewAllOptionsDescription": "Open the installation guide (includes the install script)",
@@ -338,10 +335,7 @@
   "aspire-vscode.strings.resourceCommandFailedNoDetail": "Command '{0}' on '{1}' failed.",
   "aspire-vscode.strings.resourceCommandCliNotInstalled": "The Aspire CLI could not be started: {0}",
   "aspire-vscode.strings.resourceCommandOutputOpenFailed": "The command completed, but its output could not be opened: {0}",
-  "aspire-vscode.strings.debuggerSetupAction": {
-    "message": "Set Up",
-    "comment": ["Button label; \"Set Up\" is an imperative verb."]
-  },
+  "aspire-vscode.strings.debuggerSetupAction": "Set Up",
   "aspire-vscode.strings.debuggerSetupNotification": "Set up {0} debugging support to debug resources in this app.",
   "aspire-vscode.strings.debuggerExtensionDisabled": "One or more extensions required for {0} debugging did not become available. They may be disabled or require a window reload. Open the Extensions view to continue setup.",
   "aspire-vscode.strings.debuggerInstalledRestartAppHost": "The extensions required for {0} debugging are installed. Restart the AppHost to enable debugging.",

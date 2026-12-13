@@ -9,7 +9,7 @@ const baseline = JSON.parse(readFileSync(new URL("./scripts/localization-lint-ba
 const localization = {
     rules: {
         "no-hardcoded-prompts": localizationLint.createPromptRule(extensionRoot),
-        "manifest-catalog": localizationLint.createManifestRule(extensionRoot, baseline.unusedCatalogKeys),
+        "manifest-catalog": localizationLint.createManifestRule(extensionRoot),
     },
 };
 
@@ -48,6 +48,6 @@ export default [{
     // Check the manifest catalog once during the normal `eslint src` run.
     files: ["src/loc/strings.ts"],
     rules: {
-        "localization/manifest-catalog": "error",
+        "localization/manifest-catalog": ["error", baseline.unusedCatalogKeys],
     },
 }];

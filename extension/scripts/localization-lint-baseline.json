@@ -5,21 +5,6 @@
     }
   },
   "unusedCatalogKeys": [
-    "aspire-vscode.strings.codespacesUrl",
-    "aspire-vscode.strings.csharpSupportNotEnabled",
-    "aspire-vscode.strings.directUrl",
-    "aspire-vscode.strings.doYouWantToSelectDefaultApphost",
-    "aspire-vscode.strings.errorRetrievingAppHosts",
-    "aspire-vscode.strings.failedToStartProject",
-    "aspire-vscode.strings.failedToStartPythonProgram",
-    "aspire-vscode.strings.noCsprojFound",
-    "aspire-vscode.strings.noPipelineStepsFound",
-    "aspire-vscode.strings.noWatchTask",
-    "aspire-vscode.strings.noWorkspaceFolder",
-    "aspire-vscode.strings.rustLaunchConfigurationMissingExecutable",
-    "aspire-vscode.strings.unsupportedResourceType",
-    "aspire-vscode.strings.watchProject",
-    "aspire-vscode.strings.workspaceViewSelectedSingleAppHostWithLanguage",
     "extension.title",
     "mcpServerDefinitionProviders.aspire.label"
   ]

@@ -2,18 +2,20 @@ import * as assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 type CatalogEntry = string | { message: string; comment?: unknown };
 type Catalog = Record<string, CatalogEntry>;
+type Sources = Record<string, string>;
 
 const script = resolve(__dirname, '..', '..', 'scripts', 'check-translator-notes.cjs');
-const { findTranslatorNoteIssues }: {
+const { findTranslatorNoteIssues, findRuntimeNoteIssues }: {
     findTranslatorNoteIssues(base: Catalog, head: Catalog, manifest: object): { findings: string[]; skipped: string[] };
+    findRuntimeNoteIssues(base: Sources, head: Sources): string[];
 } = require(script);
 
 suite('VS Code translator notes', () => {
-    test('checks only new or changed English text', () => {
+    test('checks only new or changed manifest text', () => {
         const base: Catalog = {
             'command.start': 'Start',
             'command.stop': 'Stop',
@@ -26,6 +28,7 @@ suite('VS Code translator notes', () => {
             'command.start': 'Start the AppHost',
             'command.stop': 'Stop',
             'command.new': 'New',
+            'aspire-vscode.strings.newCopy': 'Runtime copy',
             'walkthrough.docs': {
                 message: '[Open the docs](command:aspire-vscode.openDocs)',
                 comment: ['Walkthrough link. Keep the command:aspire-vscode.openDocs link target unchanged.'],
@@ -41,11 +44,12 @@ suite('VS Code translator notes', () => {
         });
     });
 
-    test('requires notes to mention each placeholder', () => {
+    test('requires manifest notes to mention each numeric placeholder', () => {
         const head: Catalog = {
             progress: { message: 'Started {0} of {1}', comment: ['Status bar text. {0} is the started resource count.'] },
             formatted: { message: 'Took {0:N2} seconds', comment: ['Notification about elapsed time.'] },
             literal: { message: 'Use {{0}} as a template', comment: ['Hint text with a literal template token.'] },
+            variable: { message: 'Use ${workspaceFolder:name} or {debugSessionId}', comment: ['Setting description.'] },
             blank: { message: 'Run {0}', comment: ['  '] },
             text: { message: 'Run {0}', comment: 'Command text. {0} is the AppHost name.' },
         };
@@ -88,12 +92,65 @@ suite('VS Code translator notes', () => {
         });
     });
 
+    test('checks only new or changed vscode.l10n.t text', () => {
+        const base: Sources = {
+            'extension/src/loc/strings.ts': [
+                "export const start = vscode.l10n.t('Start');",
+                "export const stop = vscode.l10n.t('Stop');",
+                "export const open = vscode.l10n.t({ message: 'Open', comment: 'Old note.' });",
+            ].join('\n'),
+            'extension/src/old.ts': "const moved = l10n.t('Moved');",
+        };
+        const head: Sources = {
+            'extension/src/loc/strings.ts': [
+                "export const start = vscode.l10n.t('Start the AppHost');",
+                "export const stop = vscode.l10n.t('Stop');",
+                "export const open = vscode.l10n.t('Open');",
+                "export const added = vscode.l10n.t(`Added`);",
+                "export const noted = vscode.l10n.t({ message: 'Noted', comment: 'Button label.' });",
+                "export const dynamic = vscode.l10n.t(message);",
+            ].join('\n'),
+            'extension/src/new.ts': "const moved = l10n.t('Moved');\nconst other = foo.t('Not localized');",
+        };
+
+        assert.deepEqual(findRuntimeNoteIssues(base, head), [
+            'extension/src/loc/strings.ts:1: missing translator context; add a "comment" to the vscode.l10n.t call.',
+            'extension/src/loc/strings.ts:4: missing translator context; add a "comment" to the vscode.l10n.t call.',
+        ]);
+    });
+
+    test('requires single-line vscode.l10n.t notes that mention each placeholder', () => {
+        const head: Sources = {
+            'extension/src/loc/strings.ts': [
+                "vscode.l10n.t({ message: 'Started {0} of {1}', comment: 'Status text. {0} is the started count.' }, a, b);",
+                "vscode.l10n.t({ message: 'Open {name}', comment: 'Command text.' }, { name });",
+                "vscode.l10n.t({ message: 'Open {path}', comment: ['Command text. {path} is a folder path.'] }, { path });",
+                "vscode.l10n.t({ message: 'Two lines', comment: ['First line.', 'Second line.'] });",
+                "vscode.l10n.t({ message: 'Broken', comment: 'First line.\\nSecond line.' });",
+                "vscode.l10n.t({ message: 'Blank', comment: ' ' });",
+                "vscode.l10n.t({ message: 'Dynamic', comment: note });",
+            ].join('\n'),
+        };
+
+        assert.deepEqual(findRuntimeNoteIssues({}, head), [
+            'extension/src/loc/strings.ts:1: translator note does not mention {1}.',
+            'extension/src/loc/strings.ts:2: translator note does not mention {name}.',
+            'extension/src/loc/strings.ts:4: translator note must be a single line.',
+            'extension/src/loc/strings.ts:5: translator note must be a single line.',
+            'extension/src/loc/strings.ts:6: missing translator context; add a "comment" to the vscode.l10n.t call.',
+            'extension/src/loc/strings.ts:7: missing translator context; add a "comment" to the vscode.l10n.t call.',
+        ]);
+    });
+
     test('compares commits or the working tree from the command line', () => {
         const repo = mkdtempSync(join(tmpdir(), 'aspire-translator-notes-'));
         try {
             const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
-            const write = (catalog: Catalog) =>
-                writeFileSync(join(repo, 'extension', 'package.nls.json'), JSON.stringify(catalog, null, '\t'));
+            const write = (path: string, text: string) => {
+                mkdirSync(dirname(join(repo, path)), { recursive: true });
+                writeFileSync(join(repo, path), text);
+            };
+            const writeCatalog = (catalog: Catalog) => write('extension/package.nls.json', JSON.stringify(catalog, null, '\t'));
             const check = (...args: string[]) => spawnSync(process.execPath, [script, ...args], {
                 cwd: join(repo, 'extension'),
                 encoding: 'utf8',
@@ -103,27 +160,34 @@ suite('VS Code translator notes', () => {
             git('init', '-q');
             git('config', 'user.email', 'test@example.com');
             git('config', 'user.name', 'Test');
-            mkdirSync(join(repo, 'extension'));
-            writeFileSync(join(repo, 'extension', 'package.json'), JSON.stringify({ description: '%extension.description%' }));
-            write({ 'extension.description': 'Aspire', 'command.start': 'Start' });
+            write('extension/package.json', JSON.stringify({ description: '%extension.description%' }));
+            writeCatalog({ 'extension.description': 'Aspire', 'command.start': 'Start' });
+            write('extension/src/loc/strings.ts', "export const yes = vscode.l10n.t('Yes');\n");
+            write('extension/src/test/fixture.ts', "vscode.l10n.t('Test only');\n");
             git('add', '.');
             git('-c', 'commit.gpgsign=false', 'commit', '-qm', 'base');
             const base = git('rev-parse', 'HEAD');
 
-            write({ 'extension.description': 'Aspire tools', 'command.start': 'Start', 'command.stop': 'Stop' });
+            writeCatalog({ 'extension.description': 'Aspire tools', 'command.start': 'Start', 'command.stop': 'Stop' });
+            write('extension/src/loc/strings.ts', "export const yes = vscode.l10n.t('Yes');\nexport const no = vscode.l10n.t('No');\n");
+            write('extension/src/test/fixture.ts', "vscode.l10n.t('Changed test only');\n");
             const workingTree = check('--base', base);
             assert.equal(workingTree.status, 1, workingTree.stderr);
-            assert.equal(workingTree.stderr.trim(),
-                'extension/package.nls.json:command.stop: missing translator context; add a non-empty "comment" array.');
+            assert.equal(workingTree.stderr.trim(), [
+                'extension/package.nls.json:command.stop: missing translator context; add a non-empty "comment" array.',
+                'extension/src/loc/strings.ts:2: missing translator context; add a "comment" to the vscode.l10n.t call.',
+            ].join('\n'));
             assert.match(workingTree.stdout, /Skipped extension\/package\.nls\.json:extension\.description:/);
 
-            git('-c', 'commit.gpgsign=false', 'commit', '-qam', 'head');
-            write({ 'extension.description': 'Aspire tools', 'command.start': 'Start', 'command.stop': { message: 'Stop', comment: ['Command.'] } });
+            git('add', '.');
+            git('-c', 'commit.gpgsign=false', 'commit', '-qm', 'head');
+            writeCatalog({ 'extension.description': 'Aspire tools', 'command.start': 'Start', 'command.stop': { message: 'Stop', comment: ['Command.'] } });
+            write('extension/src/loc/strings.ts', "export const yes = vscode.l10n.t('Yes');\nexport const no = vscode.l10n.t({ message: 'No', comment: 'Button label.' });\n");
             assert.equal(check('--base', base, '--head', 'HEAD').status, 1);
             assert.equal(check('--base', base).status, 0);
             assert.equal(check('--base', 'missing-commit').status, 2);
 
-            writeFileSync(join(repo, 'extension', 'package.nls.json'), '{');
+            write('extension/package.nls.json', '{');
             assert.equal(check('--base', base).status, 2);
         } finally {
             rmSync(repo, { recursive: true, force: true });

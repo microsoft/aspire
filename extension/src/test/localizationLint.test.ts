@@ -210,18 +210,24 @@ suite('VS Code localization lint', () => {
     });
 
     test('runs the manifest catalog rule in the default ESLint configuration', async () => {
-        const eslint = new ESLint({ cwd: extensionRoot });
+        const eslint = new ESLint({ cwd: extensionRoot, overrideConfig: {
+            files: ['src/loc/strings.ts'],
+            rules: { 'localization/manifest-catalog': ['error', []] },
+        } });
         const [result] = await eslint.lintText("export const yesLabel = 'Yes';", {
             filePath: join(extensionRoot, 'src/loc/strings.ts'),
         });
 
         assert.equal(result.fatalErrorCount, 0, JSON.stringify(result.messages));
-        assert.ok(result.messages.some(({ ruleId, severity, message }) =>
-            ruleId === 'localization/manifest-catalog' && severity === 2 &&
-            message === 'Unused package.nls.json key "aspire-vscode.strings.no".'));
+        assert.deepEqual(result.messages
+            .filter(({ ruleId }) => ruleId === 'localization/manifest-catalog')
+            .map(({ severity, message }) => [severity, message]), [
+            [2, 'Unused package.nls.json key "extension.title".'],
+            [2, 'Unused package.nls.json key "mcpServerDefinitionProviders.aspire.label".'],
+        ]);
     });
 
-    test('reports missing manifest label references and unused catalog keys', () => {
+    test('reports missing manifest label references and unused manifest keys', () => {
         const { findManifestIssues }: {
             findManifestIssues(manifest: object, catalog: Record<string, string | { message: string; comment: string[] }>, sources: Record<string, string>, knownUnused: string[]): string[];
         } = require(join(extensionRoot, 'scripts', 'localization-lint.cjs'));
@@ -234,28 +240,14 @@ suite('VS Code localization lint', () => {
         const catalog = {
             'command.title': 'Start',
             'enum.first': { message: '[Local](command:aspire-vscode.local)', comment: ['Keep the command link target unchanged.'] },
-            'aspire-vscode.strings.error': 'Error: {0}',
-            'aspire-vscode.strings.stopLabel': 'Stop',
-            'aspire-vscode.strings.startLabel': 'Start',
-            'aspire-vscode.strings.unusedLabel': 'Not imported',
-            dotnet: 'No catalog lookup uses this key',
+            'aspire-vscode.strings.notImported': 'Runtime copies are not manifest keys',
             'used.by.code': 'Open',
-            'unused.same.text': 'Stop',
+            'unused.same.text': 'Start',
             'unused.in.comment': 'Unused',
             'obsolete.but.baselined': 'Old',
         };
         const sources = {
-            'src/loc/strings.ts': [
-                "export const errorMessage = (error: string) => vscode.l10n.t('Error: {0}', error);",
-                "export const stopLabel = vscode.l10n.t('Stop');",
-                "export const startLabel = vscode.l10n.t('Start');",
-                "export const unusedLabel = vscode.l10n.t('Not imported');",
-            ].join('\n'),
             'src/prompts.ts': [
-                "import { errorMessage, stopLabel as stop } from './loc/strings';",
-                "import * as messages from './loc/strings';",
-                "const runtime = 'dotnet';",
-                'showMessage(errorMessage(error), stop, messages.startLabel);',
                 "const label = labels['used.by.code'];",
                 "// Don't count 'unused.in.comment'.",
             ].join('\n'),
@@ -264,8 +256,6 @@ suite('VS Code localization lint', () => {
         assert.deepEqual(findManifestIssues(manifest, catalog, sources, ['obsolete.but.baselined', 'missing']), [
             'package.json contributes.commands[0].category references missing package.nls.json key "missing".',
             'package.json contributes.commands[1].title references missing package.nls.json key "constructor".',
-            'Unused package.nls.json key "aspire-vscode.strings.unusedLabel".',
-            'Unused package.nls.json key "dotnet".',
             'Unused package.nls.json key "unused.in.comment".',
             'Unused package.nls.json key "unused.same.text".',
         ]);

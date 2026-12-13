@@ -1,5 +1,5 @@
 const { readFileSync } = require('node:fs');
-const { join, posix, relative, sep } = require('node:path');
+const { join, relative, sep } = require('node:path');
 const ts = require('typescript');
 
 const notificationApis = new Set(['showErrorMessage', 'showWarningMessage', 'showInformationMessage']);
@@ -14,16 +14,9 @@ const quickInputFields = {
     createQuickPick: ['title', 'placeholder'],
     createInputBox: ['title', 'placeholder', 'prompt'],
 };
+// The aspire-vscode.strings.* entries mirror runtime vscode.l10n.t strings for translators.
+// Runtime code doesn't look them up by key, so only manifest keys are checked for use.
 const runtimeKeyPrefix = 'aspire-vscode.strings.';
-// Older catalog names predate the convention of using the export name as the key.
-const runtimeKeyAliases = {
-    error: 'errorMessage',
-    yes: 'yesLabel',
-    no: 'noLabel',
-    addressError: 'rpcServerAddressError',
-    launchingRunWithDirectory: 'launchingWithDirectory',
-    launchingRunWithAppHost: 'launchingWithAppHost',
-};
 
 function sourcePath(extensionRoot, file) {
     return relative(extensionRoot, file).split(sep).join('/');
@@ -367,84 +360,33 @@ function findManifestIssues(manifest, catalog, sources, knownUnused = []) {
 
     visitManifest(manifest, '');
 
-    const runtimeExports = new Set();
-    const runtimeReferences = new Set();
     for (const [file, text] of Object.entries(sources)) {
         const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
-        const namespaces = new Set();
-        for (const statement of source.statements) {
-            if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) ||
-                !statement.moduleSpecifier.text.startsWith('.') ||
-                posix.resolve('/', posix.dirname(file), statement.moduleSpecifier.text.replace(/\.js$/, '')) !== '/src/loc/strings') {
-                continue;
-            }
-            const clause = statement.importClause;
-            const bindings = clause?.namedBindings;
-            if (!clause?.isTypeOnly && bindings) {
-                if (ts.isNamespaceImport(bindings)) {
-                    namespaces.add(bindings.name.text);
-                } else {
-                    for (const specifier of bindings.elements) {
-                        if (!specifier.isTypeOnly) {
-                            runtimeReferences.add((specifier.propertyName ?? specifier.name).text);
-                        }
-                    }
-                }
-            }
-        }
-
         function visitSource(node) {
-            if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression) && namespaces.has(node.expression.text)) {
-                runtimeReferences.add(node.name.text);
-            } else if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression)) {
-                const key = node.argumentExpression.text;
-                if (ts.isIdentifier(node.expression) && namespaces.has(node.expression.text)) {
-                    runtimeReferences.add(key);
-                } else if (Object.hasOwn(catalog, key)) {
-                    used.add(key);
-                }
+            // Code can look up a manifest label directly, for example labels['command.title'].
+            if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) &&
+                Object.hasOwn(catalog, node.argumentExpression.text)) {
+                used.add(node.argumentExpression.text);
             }
             ts.forEachChild(node, visitSource);
         }
         visitSource(source);
-
-        if (file === 'src/loc/strings.ts') {
-            for (const statement of source.statements) {
-                if (ts.isVariableStatement(statement) && statement.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword)) {
-                    for (const declaration of statement.declarationList.declarations) {
-                        if (ts.isIdentifier(declaration.name)) {
-                            runtimeExports.add(declaration.name.text);
-                        }
-                    }
-                }
-            }
-        }
-    }
-    for (const name of runtimeReferences) {
-        if (runtimeExports.has(name)) {
-            used.add(runtimeKeyPrefix + name);
-        }
-    }
-    for (const [key, name] of Object.entries(runtimeKeyAliases)) {
-        if (runtimeExports.has(name) && runtimeReferences.has(name)) {
-            used.add(runtimeKeyPrefix + key);
-        }
     }
 
     const allowed = new Set(knownUnused);
     for (const key of Object.keys(catalog).sort()) {
-        if (!used.has(key) && !allowed.has(key)) {
+        if (!key.startsWith(runtimeKeyPrefix) && !used.has(key) && !allowed.has(key)) {
             issues.push(`Unused package.nls.json key ${JSON.stringify(key)}.`);
         }
     }
     return issues;
 }
 
-function createManifestRule(extensionRoot, knownUnused) {
+function createManifestRule(extensionRoot) {
     return {
         meta: {
             type: 'problem',
-            schema: [],
+            schema: [{ type: 'array', items: { type: 'string' } }],
             messages: { catalog: '{{issue}}' },
         },
         create(context) {
@@ -457,7 +399,7 @@ function createManifestRule(extensionRoot, knownUnused) {
                         .filter(file => !file.endsWith('.d.ts'))
                         .map(file => [sourcePath(extensionRoot, file), readFileSync(file, 'utf8')]));
                     sources['src/loc/strings.ts'] = context.sourceCode.text;
-                    for (const issue of findManifestIssues(manifest, catalog, sources, knownUnused)) {
+                    for (const issue of findManifestIssues(manifest, catalog, sources, context.options[0] ?? [])) {
                         context.report({ loc: { line: 1, column: 0 }, messageId: 'catalog', data: { issue } });
                     }
                 },
