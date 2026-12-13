@@ -218,8 +218,8 @@ builder.Build().Run();`);
         await openAspireView();
         await waitForWorkspaceAppHost();
         await waitForRepositoryIdle();
-        // Every spelling below names a slice the CLI did not select. The scalar keys must be
-        // replaced and the array entries blanked, or 'other' would join the selection.
+        // Every spelling below names a slice the CLI did not select. Each one must be replaced
+        // with the CLI selection, or 'other' would start instead of catalog and basket.
         fs.mkdirSync(launchSettingsDirectory, { recursive: true });
         writeFileWithRetry(launchSettingsPath, JSON.stringify({
             profiles: {
@@ -228,8 +228,7 @@ builder.Build().Run();`);
                     environmentVariables: {
                         Aspire__Slice: 'other',
                         Aspire__CliSlice: 'other',
-                        Aspire__CliSlice__0: 'other',
-                        'aspire:clislice:1': 'other',
+                        'aspire:clislice': 'other',
                     },
                 },
             },
