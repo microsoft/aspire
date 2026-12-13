@@ -1474,11 +1474,11 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Needs explicit start.
+        ///   Looks up a localized string similar to Not started.
         /// </summary>
-        public static string ResourceOverviewNeedsExplicitStart {
+        public static string ResourceOverviewNotStarted {
             get {
-                return ResourceManager.GetString("ResourceOverviewNeedsExplicitStart", resourceCulture);
+                return ResourceManager.GetString("ResourceOverviewNotStarted", resourceCulture);
             }
         }
 

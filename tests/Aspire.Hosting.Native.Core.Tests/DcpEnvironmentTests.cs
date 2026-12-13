@@ -13,6 +13,7 @@ public class DcpEnvironmentTests
     [InlineData("ASPNETCORE_ENVIRONMENT")]
     [InlineData("DOTNET_ENVIRONMENT")]
     [InlineData("ASPIRE_LOGLEVEL")]
+    [InlineData("ASPIRE_SLICE_SELECTION")]
     public void ExcludesOnlyExactHostRuntimeNamesUsingHostingComparisonRules(string name)
     {
         Assert.True(DcpEnvironmentVariables.IsExcluded(name));
