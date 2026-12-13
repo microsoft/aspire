@@ -58,6 +58,7 @@ foreach (var stale in Directory.EnumerateFiles(output, "*.png").Append(Path.Comb
 // before the finally block below runs. Stop the current instance from the signal handler instead.
 int? runningAppHostPid = null;
 string? runningAppHostCulture = null;
+Task<JsonNode>? startingAppHost = null;
 using var sigint = PosixSignalRegistration.Create(PosixSignal.SIGINT, StopAppHostAndExit);
 using var sigterm = PosixSignalRegistration.Create(PosixSignal.SIGTERM, StopAppHostAndExit);
 
@@ -73,9 +74,11 @@ for (var i = 0; i < appHostCultures.Length; i++)
     var captured = false;
     try
     {
-        started = await StartAppHostAsync(appHostCulture);
-        runningAppHostPid = started["appHostPid"]?.GetValue<int>();
         runningAppHostCulture = appHostCulture;
+        startingAppHost = StartAppHostAsync(appHostCulture);
+        started = await startingAppHost;
+        runningAppHostPid = started["appHostPid"]?.GetValue<int>();
+        startingAppHost = null;
         var dashboardUrl = started["dashboardUrl"]?.GetValue<string>()
             ?? throw new InvalidOperationException($"The AppHost started without a dashboard URL:\n{started.ToJsonString()}");
         foreach (var language in dashboardLanguages)
@@ -118,6 +121,24 @@ Task<string> StopAppHostAsync(string appHostCulture, int appHostPid) =>
 void StopAppHostAndExit(PosixSignalContext context)
 {
     context.Cancel = true;
+    // An interrupt during `aspire start` would otherwise exit before the PID is known and leave the
+    // detached AppHost running once startup finishes. Wait for the start to finish, then stop it.
+    if (runningAppHostPid is null && startingAppHost is { } starting)
+    {
+        Console.Error.WriteLine("Interrupted while the AppHost is starting. Waiting for it to start so it can be stopped.");
+        try
+        {
+            if (starting.Wait(TimeSpan.FromMinutes(5)))
+            {
+                runningAppHostPid = starting.Result["appHostPid"]?.GetValue<int>();
+            }
+        }
+        catch (Exception)
+        {
+            // The start failed, so there's no AppHost to stop.
+        }
+    }
+
     if (runningAppHostPid is int appHostPid && runningAppHostCulture is not null)
     {
         Console.Error.WriteLine($"Interrupted. Stopping the AppHost (PID {appHostPid}).");
