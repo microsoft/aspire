@@ -400,6 +400,13 @@ When you comment on a PR (not an issue), the workflow will automatically push ch
 
 The workflow uses concurrency groups based on the issue/PR number to prevent race conditions when multiple commands are issued on the same issue.
 
+## OneLoc handback auto-merge
+
+`auto-merge-oneloc.yml` uses the independent Aspire App to approve same-repository,
+XLF-only OneLoc handbacks to `main` and enable squash auto-merge. Required CI still
+gates merging. It fails closed until maintainers configure required CI and
+stale-dismissed reviews; see [setup and safety boundaries](../../docs/ci/auto-merge-oneloc.md).
+
 ## Backmerge Release Workflow
 
 The `backmerge-release.yml` workflow automatically creates PRs to merge changes from `release/13.3` back into `main`.
