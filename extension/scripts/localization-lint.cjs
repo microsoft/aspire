@@ -85,40 +85,45 @@ function createPromptRule(extensionRoot) {
                 if (node.type !== 'CallExpression' || node.callee.type !== 'MemberExpression') {
                     return;
                 }
-                const receiver = node.callee.object;
-                if (isVSCodeImport(receiver, namespace) ||
-                    (receiver.type === 'MemberExpression' && propertyName(receiver) === namespace && isVSCodeImport(receiver.object))) {
+                const isReceiver = visitLocalValue(node.callee.object, receiver => isVSCodeImport(receiver, namespace) ||
+                    (receiver.type === 'MemberExpression' && propertyName(receiver) === namespace &&
+                        visitLocalValue(receiver.object, value => isVSCodeImport(value))));
+                if (isReceiver) {
                     return propertyName(node.callee);
                 }
             }
 
             const visiting = new Set();
 
+            // Consumers that track definite properties need a match on every possible branch.
             function visitLocalValue(node, visit) {
                 if (!node) {
-                    return;
+                    return false;
                 }
                 if (node.type === 'Identifier') {
                     const def = definition(node);
                     if (def?.type === 'Variable' && def.parent.kind === 'const' &&
-                        def.node.id.type === 'Identifier' && !visiting.has(def)) {
+                        def.node.id.type === 'Identifier') {
+                        if (visiting.has(def)) {
+                            return false;
+                        }
                         visiting.add(def);
-                        visitLocalValue(def.node.init, visit);
+                        const matched = visitLocalValue(def.node.init, visit);
                         visiting.delete(def);
+                        return matched;
                     }
                 } else if (['TSAsExpression', 'TSSatisfiesExpression', 'TSTypeAssertion', 'TSNonNullExpression'].includes(node.type)) {
-                    visitLocalValue(node.expression, visit);
+                    return visitLocalValue(node.expression, visit);
                 } else if (node.type === 'ConditionalExpression') {
-                    visitLocalValue(node.consequent, visit);
-                    visitLocalValue(node.alternate, visit);
+                    const consequent = visitLocalValue(node.consequent, visit);
+                    const alternate = visitLocalValue(node.alternate, visit);
+                    return consequent && alternate;
                 } else if (node.type === 'LogicalExpression') {
-                    if (node.operator !== '&&') {
-                        visitLocalValue(node.left, visit);
-                    }
-                    visitLocalValue(node.right, visit);
-                } else {
-                    visit(node);
+                    const left = node.operator !== '&&' && visitLocalValue(node.left, visit);
+                    const right = visitLocalValue(node.right, visit);
+                    return left && right;
                 }
+                return visit(node);
             }
 
             function report(node, target, text) {
@@ -154,20 +159,28 @@ function createPromptRule(extensionRoot) {
             }
 
             function checkFields(expression, fields, target) {
-                visitLocalValue(expression, node => {
+                for (const field of fields) {
+                    checkField(expression, field, `${target}.${field}`);
+                }
+            }
+
+            function checkField(expression, field, target) {
+                return visitLocalValue(expression, node => {
                     if (node.type !== 'ObjectExpression') {
-                        return;
+                        return false;
                     }
-                    for (const property of node.properties) {
+                    // Later properties win, but an unknown spread may leave the earlier value intact.
+                    for (const property of node.properties.toReversed()) {
                         if (property.type === 'SpreadElement') {
-                            checkFields(property.argument, fields, target);
-                        } else {
-                            const field = propertyName(property);
-                            if (fields.includes(field)) {
-                                checkText(property.value, `${target}.${field}`);
+                            if (checkField(property.argument, field, target)) {
+                                return true;
                             }
+                        } else if (propertyName(property) === field) {
+                            checkText(property.value, target);
+                            return true;
                         }
                     }
+                    return false;
                 });
             }
 
@@ -228,6 +241,10 @@ function createPromptRule(extensionRoot) {
                             checkText(node.right, `${api}.${field}`);
                         } else if (api === 'createQuickPick' && field === 'items') {
                             checkQuickPickItems(node.right, `${api} item`);
+                        } else if (api === 'createInputBox' && field === 'validationMessage') {
+                            const target = `${api}.${field}`;
+                            checkText(node.right, target);
+                            checkField(node.right, 'message', `${target}.message`);
                         }
                     });
                 },

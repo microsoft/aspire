@@ -91,6 +91,45 @@ suite('VS Code localization lint', () => {
         assert.deepEqual(messages.map(({ line }) => line), [3]);
     });
 
+    test('recognizes local aliases of the VS Code window', async () => {
+        const messages = await lintPrompts([
+            "import * as vscode from 'vscode';",
+            "import { window } from 'vscode';",
+            'const ui = vscode.window;',
+            'const sameUi = ui;',
+            "sameUi.showWarningMessage('Restart?');",
+            'const otherAlias = window;',
+            "otherAlias.showErrorMessage('Failed');",
+        ].join('\n'));
+
+        assert.deepEqual(messages.map(({ line }) => line), [5, 7]);
+    });
+
+    test('only checks option values that can reach the prompt after spreads', async () => {
+        const messages = await lintPrompts([
+            "import { window } from 'vscode';",
+            "const defaults = { title: 'Fallback title' };",
+            'window.showInputBox({ ...defaults, title: localizedTitle });',
+            "window.showInputBox({ title: 'Never shown', ...{ title: localizedTitle } });",
+            'window.showInputBox({ ...defaults });',
+            "window.showInputBox({ title: 'Sometimes shown', ...(named ? { title: localizedTitle } : {}) });",
+        ].join('\n'));
+
+        assert.deepEqual(messages.map(({ line }) => line), [2, 6]);
+    });
+
+    test('reports string and object input validation messages', async () => {
+        const messages = await lintPrompts([
+            "import { window } from 'vscode';",
+            'const input = window.createInputBox();',
+            "input.validationMessage = 'Enter a name';",
+            "input.validationMessage = { message: 'Name is too long', severity: 2 };",
+            'input.validationMessage = undefined;',
+        ].join('\n'));
+
+        assert.deepEqual(messages.map(({ line }) => line), [3, 4]);
+    });
+
     test('grandfathers an existing occurrence without hiding a new one', async () => {
         const messages = await lintPrompts([
             "import { window } from 'vscode';",
