@@ -392,4 +392,23 @@ public class EFMigrationConfigurationTests
 
         Assert.Equal(expected, await decision.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
     }
+
+    [Fact]
+    public async Task DatabaseUpdateOnStartDoesNotRunWhenSliceSelectionFails()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        builder.Configuration["Aspire:Slice"] = "unknown";
+#pragma warning disable ASPIRESLICES001
+        var project = builder.AddProject<Projects.ServiceA>("myproject").WithSlices(builder.AddSlice("api"));
+#pragma warning restore ASPIRESLICES001
+        var migrations = project.AddEFMigrations("mymigrations", typeof(TestDbContext).FullName!).RunDatabaseUpdateOnStart();
+        using var app = builder.Build();
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        var decision = EFMigrationResourceBuilderExtensions.ShouldUpdateDatabaseOnStartAsync(app.Services, migrations.Resource, TestContext.Current.CancellationToken);
+        var configureException = Record.Exception(() => app.Services.GetRequiredService<SliceService>().Configure(model));
+
+        Assert.NotNull(configureException);
+        Assert.Same(configureException, await Assert.ThrowsAnyAsync<Exception>(() => decision.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)));
+    }
 }
