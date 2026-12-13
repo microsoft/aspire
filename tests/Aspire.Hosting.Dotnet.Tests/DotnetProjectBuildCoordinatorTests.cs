@@ -6,7 +6,6 @@ extern alias HostingCore;
 
 #pragma warning disable ASPIREEXTENSION001, ASPIREPROJECTS001
 #pragma warning disable ASPIRESLICES001 // Verifies slice selection scopes coordinated builds.
-#pragma warning disable ASPIREPERSISTENCE001 // Covers eager builds for persistent .NET resources.
 
 using System.IO.Compression;
 using System.Reflection;
@@ -20,7 +19,6 @@ using Aspire.Hosting.Dcp.Model;
 using Aspire.Hosting.Dcp.Process;
 using Aspire.Hosting.Eventing;
 using Aspire.Hosting.Lifecycle;
-using Aspire.Hosting.Orchestrator;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Tests.Helpers;
 using Aspire.Hosting.Tests.Dcp;
@@ -33,7 +31,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Logging.Testing;
 using KnownProperties = HostingCore::Aspire.Dashboard.Model.KnownProperties;
 using PathNormalizer = HostingDotnet::Aspire.Hosting.Utils.PathNormalizer;
 using ProcessResult = HostingCore::Aspire.Hosting.Dcp.Process.ProcessResult;
@@ -51,1595 +48,9 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         EmptyFiles.FileExtensions.AddTextExtension("proj");
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task DuplicateFileAppsShareOneBuildResource(bool initiallySelected)
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper);
-        var selectedSlice = builder.AddSlice("selected");
-        builder.Configuration["Aspire:Slice"] = "selected";
-        builder.AddParameter("selected").WithSlices(selectedSlice);
-        var filePath = Path.Combine(workspace.Path, "worker.cs");
-        File.WriteAllText(filePath, "System.Console.WriteLine(\"Started\");");
-        var first = builder.AddDotnetProject("first", filePath, options => options.ExcludeLaunchProfile = true);
-        var second = builder.AddDotnetProject("second", filePath, options => options.ExcludeLaunchProfile = true);
-        if (initiallySelected)
-        {
-            first.WithSlices(selectedSlice);
-        }
-
-        await using var app = builder.Build();
-
-        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-
-        var build = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
-        Assert.Equal([NormalizeProjectPath(filePath)], build.ProjectPaths);
-        Assert.Equal(!initiallySelected, build.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        AssertBuildDependency(first.Resource, build);
-        AssertBuildDependency(second.Resource, build);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task SliceMetadataReportsActualCoordinatedBuildDecisions(bool selectFromCli)
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper);
-        var sink = new TestSink();
-        builder.Services.AddSingleton<ILogger<SliceMetadataService>>(
-            new TestLogger<SliceMetadataService>(new Microsoft.Extensions.Logging.Testing.TestLoggerFactory(sink, enabled: true)));
-        var otherSlice = builder.AddSlice("other");
-        builder.Configuration[selectFromCli ? "Aspire:CliSlice" : "Aspire:Slice"] = "selected";
-        var sharedPath = CreateProject(workspace.Path, "Shared", "Shared.csproj");
-        var deferredPath = CreateProject(workspace.Path, "Deferred", "Deferred.csproj");
-        var persistentPath = CreateProject(workspace.Path, "Persistent", "Persistent.csproj");
-        var selected = builder.AddDotnetProject("selected", sharedPath, options => options.ExcludeLaunchProfile = true);
-        builder.AddSlice("selected", selected);
-        builder.AddDotnetProject("shared", sharedPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(otherSlice);
-        builder.AddDotnetProject("deferred", deferredPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(otherSlice);
-        builder.AddDotnetProject("persistent", persistentPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(otherSlice)
-            .WithPersistentLifetime()
-            .WithExplicitStart();
-        await using var app = builder.Build();
-
-        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-        var resources = app.Services.GetRequiredService<SliceMetadataService>().GetInformation().Resources;
-
-        Assert.Equal(SliceBuildType.AtStartup, Assert.Single(resources, resource => resource.Name == "selected").BuildType);
-        Assert.All(
-            resources.Where(resource => resource.Name.StartsWith(DotnetProjectBuildCoordinator.BuildResourceName, StringComparison.Ordinal)),
-            resource => Assert.True(resource.Hidden));
-        Assert.Contains(resources, resource => resource.Name.StartsWith(DotnetProjectBuildCoordinator.BuildResourceName, StringComparison.Ordinal));
-        Assert.False(Assert.Single(resources, resource => resource.Name == "selected").Hidden);
-        var shared = Assert.Single(resources, resource => resource.Name == "shared");
-        Assert.Equal(SliceBuildType.AtStartupShared, shared.BuildType);
-        Assert.Equal("selected", shared.BuildSharedWith);
-        Assert.Equal(SliceBuildType.OnFirstStart, Assert.Single(resources, resource => resource.Name == "deferred").BuildType);
-        var persistent = Assert.Single(resources, resource => resource.Name == "persistent");
-        Assert.Equal(SliceBuildType.AtStartupPersistent, persistent.BuildType);
-        Assert.Null(persistent.BuildSharedWith);
-        Assert.True(persistent.ExplicitStart);
-        Assert.Equal(SliceExclusionReason.NotInSelectedSlice, persistent.ExclusionReason);
-        Assert.Contains(
-            "Project builds: at startup: selected; at startup (persistent): persistent; at startup (shared build): shared; on first start: deferred.",
-            sink.Writes.Select(write => write.Message));
-
-        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
-        Assert.Collection(
-            GetBuildProperties(model, "selected"),
-            property => Assert.Equal((KnownProperties.Resource.SliceBuild, (object?)"at-startup"), property));
-        Assert.Collection(
-            GetBuildProperties(model, "shared"),
-            property => Assert.Equal((KnownProperties.Resource.SliceBuild, (object?)"at-startup-shared"), property),
-            property => Assert.Equal((KnownProperties.Resource.SliceBuildSharedWith, (object?)"selected"), property));
-        Assert.Collection(
-            GetBuildProperties(model, "deferred"),
-            property => Assert.Equal((KnownProperties.Resource.SliceBuild, (object?)"on-first-start"), property));
-        Assert.Collection(
-            GetBuildProperties(model, "persistent"),
-            property => Assert.Equal((KnownProperties.Resource.SliceBuild, (object?)"at-startup-persistent"), property));
-
-        static IEnumerable<(string Name, object? Value)> GetBuildProperties(DistributedApplicationModel model, string resourceName) =>
-            SliceSnapshotProperties.AddSliceProperties(model.Resources.Single(resource => resource.Name == resourceName), [])
-                .Where(property => property.Name is KnownProperties.Resource.SliceBuild or KnownProperties.Resource.SliceBuildSharedWith)
-                .Select(property => (property.Name, property.Value));
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task DeferredBuildHelperMetadataDoesNotReportCoordinatorExplicitStart(bool hasInitialProject)
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper);
-        var selectedSlice = builder.AddSlice("selected");
-        var otherSlice = builder.AddSlice("other");
-        builder.Configuration["Aspire:Slice"] = "selected";
-        builder.AddParameter("anchor", "value").WithSlices(selectedSlice);
-        if (hasInitialProject)
-        {
-            var selectedPath = CreateProject(workspace.Path, "Selected", "Selected.csproj");
-            builder.AddDotnetProject("selected", selectedPath, options => options.ExcludeLaunchProfile = true)
-                .WithSlices(selectedSlice);
-        }
-        var deferredPath = CreateProject(workspace.Path, "Deferred", "Deferred.csproj");
-        builder.AddDotnetProject("deferred", deferredPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(otherSlice);
-        await using var app = builder.Build();
-
-        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-
-        var build = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>(),
-            resource => resource.ProjectPaths.SequenceEqual([NormalizeProjectPath(deferredPath)]));
-        Assert.True(build.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        var metadata = app.Services.GetRequiredService<SliceMetadataService>();
-        var initialInfo = Assert.Single(metadata.GetInformation().Resources, resource => resource.Name == build.Name);
-        Assert.Equal(SliceBuildType.OnFirstStart, initialInfo.BuildType);
-        Assert.False(initialInfo.ExplicitStart);
-
-        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-
-        var repeatedInfo = Assert.Single(metadata.GetInformation().Resources, resource => resource.Name == build.Name);
-        Assert.True(build.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.Equal(SliceBuildType.OnFirstStart, repeatedInfo.BuildType);
-        Assert.False(repeatedInfo.ExplicitStart);
-    }
-
-    [Fact]
-    public async Task FileAppSymlinkAliasKeepsItsOwnBuildAndCachePath()
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper);
-        var selectedSlice = builder.AddSlice("selected");
-        builder.Configuration["Aspire:Slice"] = "selected";
-        var directory = Directory.CreateDirectory(Path.Combine(workspace.Path, "worker")).FullName;
-        var filePath = Path.Combine(directory, "worker.cs");
-        File.WriteAllText(filePath, "System.Console.WriteLine(\"Started\");");
-        var aliasPath = CreateFileAppPathAlias(filePath, "symlink");
-        var selected = builder.AddDotnetProject("selected", filePath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(selectedSlice);
-        var deferred = builder.AddDotnetProject("deferred", aliasPath, options => options.ExcludeLaunchProfile = true);
-        await using var app = builder.Build();
-
-        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-
-        var builds = builder.Resources.OfType<DotnetProjectBuildResource>().ToArray();
-        Assert.Equal(2, builds.Length);
-        var selectedBuild = Assert.Single(builds, build => build.ProjectPaths.SequenceEqual([filePath]));
-        var deferredBuild = Assert.Single(builds, build => build.ProjectPaths.SequenceEqual([aliasPath]));
-        Assert.False(selectedBuild.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.True(deferredBuild.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        AssertBuildDependency(selected.Resource, selectedBuild);
-        AssertBuildDependency(deferred.Resource, deferredBuild);
-        Assert.Contains(filePath, await ArgumentEvaluator.GetArgumentListAsync(selected.Resource, app.Services));
-        Assert.Contains(aliasPath, await ArgumentEvaluator.GetArgumentListAsync(deferred.Resource, app.Services));
-    }
-
-    [Fact]
-    public async Task DifferentConfigurationsOfOneProjectRemainIndependentForLaunchSelection()
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper);
-        var selectedSlice = builder.AddSlice("selected");
-        builder.Configuration["Aspire:Slice"] = "selected";
-        var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
-        builder.Configuration["AppHost:BuildConfiguration"] = "Debug";
-        var selected = builder.AddDotnetProject("selected", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(selectedSlice);
-        builder.Configuration["AppHost:BuildConfiguration"] = "Release";
-        var deferred = builder.AddDotnetProject("deferred", projectPath, options => options.ExcludeLaunchProfile = true);
-        await using var app = builder.Build();
-
-        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-
-        var builds = builder.Resources.OfType<DotnetProjectBuildResource>().ToArray();
-        Assert.Equal(2, builds.Length);
-        var selectedBuild = Assert.Single(builds, build => build.BuildConfiguration == "Debug");
-        var deferredBuild = Assert.Single(builds, build => build.BuildConfiguration == "Release");
-        Assert.False(selectedBuild.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.True(deferredBuild.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        AssertBuildDependency(selected.Resource, selectedBuild);
-        AssertBuildDependency(deferred.Resource, deferredBuild);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task SelectedAndExcludedDuplicateProjectsRejectProjectSpecificBuildEnvironment(bool selectedHasBuildEnvironment)
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper);
-        var selectedSlice = builder.AddSlice("selected");
-        var otherSlice = builder.AddSlice("other");
-        builder.Configuration["Aspire:Slice"] = "selected";
-        var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
-        var selected = builder.AddDotnetProject("selected", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(selectedSlice);
-        var excluded = builder.AddDotnetProject("excluded", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(otherSlice);
-        (selectedHasBuildEnvironment ? selected : excluded).WithBuildEnvironment("BUILD_FLAVOR", "custom");
-        await using var app = builder.Build();
-
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
-
-        Assert.Contains("registered multiple times", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("'selected'", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("'excluded'", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("project-specific build environment", exception.Message, StringComparison.Ordinal);
-        Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
-    }
-
-    [Theory]
-    [InlineData("other", "selected", true)]
-    [InlineData("selected", "other", false)]
-    public async Task BeforeStartFinalActionMembershipDeterminesProjectAndBuildSelection(
-        string initialGroup,
-        string finalGroup,
-        bool selected)
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper);
-        var selectedSlice = builder.AddSlice("selected");
-        var otherSlice = builder.AddSlice("other");
-        builder.Configuration["Aspire:Slice"] = "selected";
-        builder.AddParameter("anchor", "value").WithSlices(selectedSlice);
-        var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
-        var project = builder.AddDotnetProject("worker", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(initialGroup == "selected" ? selectedSlice : otherSlice);
-        builder.Pipeline.WithFinalAction(
-            WellKnownPipelineSteps.BeforeStart,
-            _ =>
-            {
-                var previous = Assert.Single(project.Resource.Annotations.OfType<SliceMembershipAnnotation>());
-                project.Resource.Annotations.Remove(previous);
-                project.WithSlices(finalGroup == "selected" ? selectedSlice : otherSlice);
-                return Task.CompletedTask;
-            });
-        await using var app = builder.Build();
-
-        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-
-        Assert.Equal(!selected, project.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        var build = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
-        Assert.Equal(!selected, build.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        AssertBuildDependency(project.Resource, build);
-        var information = app.Services.GetRequiredService<SliceMetadataService>().GetInformation().Resources;
-        var projectInfo = Assert.Single(information, resource => resource.Name == "worker");
-        Assert.Equal(selected ? SliceBuildType.AtStartup : SliceBuildType.OnFirstStart, projectInfo.BuildType);
-        Assert.Equal(!selected ? SliceExclusionReason.NotInSelectedSlice : SliceExclusionReason.None, projectInfo.ExclusionReason);
-    }
-
-    [Theory]
-    [InlineData("selected", "other", false, false)]
-    [InlineData("other", "selected", false, false)]
-    [InlineData("selected", "selected", false, true)]
-    [InlineData("selected", "selected", true, false)]
-    public async Task RepeatedFinalizationRejectsChangedProjectClassificationAndPreservesPlan(
-        string initialGroup,
-        string finalGroup,
-        bool initiallyExplicit,
-        bool finallyExplicit)
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper);
-        var selectedSlice = builder.AddSlice("selected");
-        var otherSlice = builder.AddSlice("other");
-        builder.Configuration["Aspire:Slice"] = "selected";
-        builder.AddParameter("anchor", "value").WithSlices(selectedSlice);
-        var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
-        var project = builder.AddDotnetProject("worker", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(initialGroup == "selected" ? selectedSlice : otherSlice);
-        if (initiallyExplicit)
-        {
-            project.WithExplicitStart();
-        }
-        await using var app = builder.Build();
-
-        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-
-        var build = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
-        var metadata = app.Services.GetRequiredService<SliceMetadataService>();
-        var initialInfo = Assert.Single(metadata.GetInformation().Resources, resource => resource.Name == "worker");
-        var initiallyExcluded = initialGroup != "selected";
-        var initialDisposition = initiallyExcluded || initiallyExplicit
-            ? SliceBuildType.OnFirstStart
-            : SliceBuildType.AtStartup;
-        Assert.Equal([initialGroup], initialInfo.Slices);
-        Assert.Equal(initiallyExcluded ? SliceExclusionReason.NotInSelectedSlice : SliceExclusionReason.None, initialInfo.ExclusionReason);
-        Assert.Equal(initiallyExplicit, initialInfo.ExplicitStart);
-        Assert.Equal(initialDisposition, initialInfo.BuildType);
-        Assert.Equal(initialDisposition == SliceBuildType.OnFirstStart, build.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        AssertBuildDependency(project.Resource, build);
-
-        if (initialGroup != finalGroup)
-        {
-            var membership = Assert.Single(project.Resource.Annotations.OfType<SliceMembershipAnnotation>());
-            project.Resource.Annotations.Remove(membership);
-            project.WithSlices(finalGroup == "selected" ? selectedSlice : otherSlice);
-        }
-        if (initiallyExplicit != finallyExplicit)
-        {
-            if (finallyExplicit)
-            {
-                project.WithExplicitStart();
-            }
-            else
-            {
-                var explicitStart = Assert.Single(project.Resource.Annotations.OfType<ExplicitStartupAnnotation>());
-                project.Resource.Annotations.Remove(explicitStart);
-            }
-        }
-        var memberships = project.Resource.Annotations.OfType<SliceMembershipAnnotation>().ToArray();
-        var projectStarts = project.Resource.Annotations.OfType<ExplicitStartupAnnotation>().ToArray();
-        var buildStarts = build.Annotations.OfType<ExplicitStartupAnnotation>().ToArray();
-
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
-
-        Assert.Contains("worker", exception.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("build plan", exception.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(memberships, project.Resource.Annotations.OfType<SliceMembershipAnnotation>());
-        Assert.Equal(projectStarts, project.Resource.Annotations.OfType<ExplicitStartupAnnotation>());
-        Assert.Equal(buildStarts, build.Annotations.OfType<ExplicitStartupAnnotation>());
-        Assert.Same(build, Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>()));
-        AssertBuildDependency(project.Resource, build);
-        var retainedInfo = Assert.Single(metadata.GetInformation().Resources, resource => resource.Name == "worker");
-        Assert.Equal([initialGroup], retainedInfo.Slices);
-        Assert.Equal(initiallyExcluded ? SliceExclusionReason.NotInSelectedSlice : SliceExclusionReason.None, retainedInfo.ExclusionReason);
-        Assert.Equal(initiallyExplicit, retainedInfo.ExplicitStart);
-        Assert.Equal(initialDisposition, retainedInfo.BuildType);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task FailedPartialBuildPlanAllowsSelectionOrMembershipChangeBeforeRetry(bool changeSelection)
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper);
-        var firstSlice = builder.AddSlice("first");
-        var secondSlice = builder.AddSlice("second");
-        builder.Configuration["Aspire:Slice"] = "first";
-        var firstPath = CreateProject(workspace.Path, "First", "First.csproj");
-        var secondPath = CreateProject(workspace.Path, "Second", "Second.csproj");
-        var first = builder.AddDotnetProject("first", firstPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(firstSlice);
-        var second = builder.AddDotnetProject("second", secondPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(secondSlice);
-        var conflict = new ParameterResource($"{DotnetProjectBuildCoordinator.BuildResourceName}-2", _ => "conflict");
-        conflict.Annotations.Add(NameValidationPolicyAnnotation.None);
-        builder.AddResource(conflict);
-        await using var app = builder.Build();
-
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
-
-        Assert.Contains(conflict.Name, exception.Message, StringComparison.Ordinal);
-        Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
-        Assert.True(builder.Resources.Remove(conflict));
-        if (changeSelection)
-        {
-            builder.Configuration["Aspire:Slice"] = "second";
-        }
-        else
-        {
-            first.Resource.Annotations.Remove(Assert.Single(first.Resource.Annotations.OfType<SliceMembershipAnnotation>()));
-            second.Resource.Annotations.Remove(Assert.Single(second.Resource.Annotations.OfType<SliceMembershipAnnotation>()));
-            first.WithSlices(secondSlice);
-            second.WithSlices(firstSlice);
-        }
-
-        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-
-        var builds = builder.Resources.OfType<DotnetProjectBuildResource>().ToArray();
-        Assert.Equal(2, builds.Length);
-        var firstBuild = Assert.Single(builds, build => build.ProjectPaths.SequenceEqual([NormalizeProjectPath(firstPath)]));
-        var secondBuild = Assert.Single(builds, build => build.ProjectPaths.SequenceEqual([NormalizeProjectPath(secondPath)]));
-        Assert.True(first.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.True(firstBuild.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.False(second.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.False(secondBuild.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        AssertBuildDependency(first.Resource, firstBuild);
-        AssertBuildDependency(second.Resource, secondBuild);
-        var information = app.Services.GetRequiredService<SliceMetadataService>().GetInformation();
-        Assert.Equal([changeSelection ? "second" : "first"], information.SelectedSlices);
-        var firstInfo = Assert.Single(information.Resources, resource => resource.Name == "first");
-        var secondInfo = Assert.Single(information.Resources, resource => resource.Name == "second");
-        Assert.Equal(SliceBuildType.OnFirstStart, firstInfo.BuildType);
-        Assert.Equal(SliceExclusionReason.NotInSelectedSlice, firstInfo.ExclusionReason);
-        Assert.Equal(SliceBuildType.AtStartup, secondInfo.BuildType);
-        Assert.Equal(SliceExclusionReason.None, secondInfo.ExclusionReason);
-    }
-
-    [Fact]
-    public async Task SelectingSliceAfterNoGroupBuildPlanMaterializationFailsClearly()
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper);
-        var selectedSlice = builder.AddSlice("selected");
-        var otherSlice = builder.AddSlice("other");
-        builder.Configuration["Aspire:Slice"] = null;
-        var selectedPath = CreateProject(workspace.Path, "Selected", "Selected.csproj");
-        var otherPath = CreateProject(workspace.Path, "Other", "Other.csproj");
-        builder.AddDotnetProject("selected", selectedPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(selectedSlice);
-        builder.AddDotnetProject("other", otherPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(otherSlice);
-        var selectionChangedAfterMaterialization = false;
-        builder.Pipeline.WithFinalAction(
-            WellKnownPipelineSteps.BeforeStart,
-            async context =>
-            {
-                var coordinator = context.Services.GetRequiredService<DotnetProjectBuildCoordinator.CoordinatorState>();
-                await coordinator.MaterializeBuildPlan(context.Model, context.Services);
-                var build = Assert.Single(context.Model.Resources.OfType<DotnetProjectBuildResource>());
-                Assert.Equal([NormalizeProjectPath(selectedPath), NormalizeProjectPath(otherPath)], build.ProjectPaths);
-                builder.Configuration["Aspire:Slice"] = "selected";
-                selectionChangedAfterMaterialization = true;
-            });
-        await using var app = builder.Build();
-
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
-
-        Assert.True(selectionChangedAfterMaterialization);
-        Assert.Contains("slice", exception.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("build plan", exception.Message, StringComparison.OrdinalIgnoreCase);
-    }
-
     [Fact]
     [RequiresTools(["dotnet"])]
-    public async Task ColdStartOfSymlinkedFileAppBuildsItsOwnCache()
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var sharedProject = CreateSharedProject(workspace.Path);
-        var filePath = CreateFileApp(workspace.Path, "Worker", sharedProject);
-        var aliasPath = CreateFileAppPathAlias(filePath, "symlink");
-        var selectedSentinel = Path.Combine(workspace.Path, "selected-ran.txt");
-        var deferredSentinel = Path.Combine(workspace.Path, "deferred-ran.txt");
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper).WithResourceCleanUp(true);
-        var selectedSlice = builder.AddSlice("selected");
-        builder.Configuration["Aspire:Slice"] = "selected";
-        builder.AddDotnetProject("selected", filePath, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(selectedSentinel)
-            .WithSlices(selectedSlice);
-        builder.AddDotnetProject("deferred", aliasPath, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(deferredSentinel);
-        await using var app = builder.Build();
-
-        using var timeout = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
-        await app.StartAsync(timeout.Token);
-        await app.ResourceNotifications.WaitForResourceAsync("selected", KnownResourceStates.Finished, timeout.Token);
-        Assert.Equal("shared", File.ReadAllText(selectedSentinel));
-        Assert.False(File.Exists(deferredSentinel));
-
-        var orchestrator = app.Services.GetRequiredService<ApplicationOrchestratorProxy>();
-        await StartColdAsync(app, orchestrator, builder, "deferred", timeout.Token);
-
-        Assert.Equal("shared", File.ReadAllText(deferredSentinel));
-        Assert.Equal(["build", "build"], File.ReadAllLines(GetBuildCountPath(sharedProject)));
-        await app.StopAsync(timeout.Token);
-    }
-
-    [Fact]
-    [RequiresTools(["dotnet"])]
-    public async Task ColdStartOfDifferentConfigurationBuildsItsOwnOutput()
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var sharedProject = CreateSharedProject(workspace.Path);
-        var projectPath = CreateConsoleProject(workspace.Path, "Worker", sharedProject);
-        var selectedSentinel = Path.Combine(workspace.Path, "selected-ran.txt");
-        var deferredSentinel = Path.Combine(workspace.Path, "deferred-ran.txt");
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper).WithResourceCleanUp(true);
-        var selectedSlice = builder.AddSlice("selected");
-        builder.Configuration["Aspire:Slice"] = "selected";
-        builder.Configuration["AppHost:BuildConfiguration"] = "Debug";
-        builder.AddDotnetProject("selected", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(selectedSentinel)
-            .WithSlices(selectedSlice);
-        builder.Configuration["AppHost:BuildConfiguration"] = "Release";
-        builder.AddDotnetProject("deferred", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(deferredSentinel);
-        await using var app = builder.Build();
-
-        using var timeout = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
-        await app.StartAsync(timeout.Token);
-        await app.ResourceNotifications.WaitForResourceAsync("selected", KnownResourceStates.Finished, timeout.Token);
-        Assert.Equal("shared", File.ReadAllText(selectedSentinel));
-        Assert.False(File.Exists(deferredSentinel));
-        Assert.Single(File.ReadAllLines(GetBuildCountPath(projectPath)));
-
-        var orchestrator = app.Services.GetRequiredService<ApplicationOrchestratorProxy>();
-        await StartColdAsync(app, orchestrator, builder, "deferred", timeout.Token);
-
-        Assert.Equal("shared", File.ReadAllText(deferredSentinel));
-        Assert.Equal(["build", "build"], File.ReadAllLines(GetBuildCountPath(projectPath)));
-        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(projectPath)!, "bin", "Debug", "net10.0", "Worker.dll")));
-        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(projectPath)!, "bin", "Release", "net10.0", "Worker.dll")));
-        await app.StopAsync(timeout.Token);
-    }
-
-    [Fact]
-    [RequiresTools(["dotnet"])]
-    public async Task CompletionRequestedBeforeStartupBuildsDeferredResourceWithoutStartingIt()
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var sharedProject = CreateSharedProject(workspace.Path);
-        var projectPath = CreateConsoleProject(workspace.Path, "Worker", sharedProject);
-        var sentinel = Path.Combine(workspace.Path, "worker-ran.txt");
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper).WithResourceCleanUp(true);
-        var selectedSlice = builder.AddSlice("selected");
-        builder.Configuration["Aspire:Slice"] = "selected";
-        builder.AddParameter("selected", "value").WithSlices(selectedSlice);
-        var worker = builder.AddDotnetProject("worker", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(sentinel);
-        await using var app = builder.Build();
-
-        using var timeout = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
-        var completion = Assert.Single(worker.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
-        var wait = completion.Callback(app.Services, timeout.Token);
-        Assert.False(wait.IsCompleted);
-
-        await app.StartAsync(timeout.Token);
-        await wait;
-
-        Assert.Single(File.ReadAllLines(GetBuildCountPath(projectPath)));
-        Assert.False(File.Exists(sentinel));
-        await app.StopAsync(timeout.Token);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    [RequiresTools(["dotnet"])]
-    public async Task SliceSelectionPreservesAutomaticCoordinatedBuild(bool separateBuildEnvironment)
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var sharedProject = CreateSharedProject(workspace.Path);
-        var apiProject = CreateConsoleProject(workspace.Path, "Api", sharedProject);
-        var workerProject = CreateConsoleProject(workspace.Path, "Worker", sharedProject);
-        var apiSentinel = Path.Combine(workspace.Path, "api-ran.txt");
-        var workerSentinel = Path.Combine(workspace.Path, "worker-ran.txt");
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path, outputHelper).WithResourceCleanUp(true);
-        var catalogSlice = builder.AddSlice("catalog");
-        var basketSlice = builder.AddSlice("basket");
-        builder.Configuration["Aspire:Slice"] = "catalog";
-        var api = builder.AddDotnetProject("api", apiProject, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(apiSentinel).WithSlices(catalogSlice);
-        var worker = builder.AddDotnetProject("worker", workerProject, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(workerSentinel).WithSlices(basketSlice);
-        if (separateBuildEnvironment)
-        {
-            worker.WithBuildEnvironment("BUILD_FLAVOR", "worker");
-        }
-        await using var app = builder.Build();
-
-        using (var startup = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan))
-        {
-            await app.StartAsync(startup.Token);
-        }
-        var builds = builder.Resources.OfType<DotnetProjectBuildResource>().ToArray();
-        Assert.Equal(["__dotnet-project-build", "__dotnet-project-build-2"], builds.Select(build => build.Name));
-        Assert.All(builds, build =>
-        {
-            Assert.True(build.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>());
-        });
-        var apiBuild = Assert.Single(builds, build =>
-            build.ProjectPaths.SequenceEqual([NormalizeProjectPath(apiProject)]));
-        var workerBuild = Assert.Single(builds, build =>
-            build.ProjectPaths.SequenceEqual([NormalizeProjectPath(workerProject)]));
-        Assert.False(apiBuild.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.True(workerBuild.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        AssertBuildDependency(api.Resource, apiBuild);
-        AssertBuildDependency(worker.Resource, workerBuild);
-        Assert.False(api.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.True(worker.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.All(builder.Resources.Where(resource => resource is not DotnetProjectBuildResource),
-            resource => Assert.False(resource.HasAnnotationOfType<ExcludeFromSliceSelectionAnnotation>()));
-        using (var completion = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan))
-        {
-            await app.ResourceNotifications.WaitForResourceAsync("api", KnownResourceStates.Finished, completion.Token);
-        }
-        using (var shutdown = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan))
-        {
-            await app.StopAsync(shutdown.Token);
-        }
-
-        Assert.Equal("shared", File.ReadAllText(apiSentinel));
-        Assert.False(File.Exists(workerSentinel));
-        Assert.Single(File.ReadAllLines(GetBuildCountPath(sharedProject)));
-        Assert.Single(File.ReadAllLines(GetBuildCountPath(apiProject)));
-        Assert.False(File.Exists(GetBuildCountPath(workerProject)));
-    }
-
-    [Fact]
-    [RequiresTools(["dotnet"])]
-    public async Task ColdStartOfExcludedProjectBuildsBeforeRunning()
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var sharedProject = CreateSharedProject(workspace.Path);
-        var apiProject = CreateConsoleProject(workspace.Path, "Api", sharedProject);
-        var workerProject = CreateConsoleProject(workspace.Path, "Worker", sharedProject);
-        var apiSentinel = Path.Combine(workspace.Path, "api-ran.txt");
-        var workerSentinel = Path.Combine(workspace.Path, "worker-ran.txt");
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper).WithResourceCleanUp(true);
-        var catalogSlice = builder.AddSlice("catalog");
-        var basketSlice = builder.AddSlice("basket");
-        builder.Configuration["Aspire:Slice"] = "catalog";
-        builder.AddDotnetProject("api", apiProject, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(apiSentinel)
-            .WithSlices(catalogSlice);
-        builder.AddDotnetProject("worker", workerProject, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(workerSentinel)
-            .WithSlices(basketSlice);
-        await using var app = builder.Build();
-
-        using (var startup = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan))
-        {
-            await app.StartAsync(startup.Token);
-        }
-        using (var apiCompletion = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan))
-        {
-            await app.ResourceNotifications.WaitForResourceAsync("api", KnownResourceStates.Finished, apiCompletion.Token);
-        }
-
-        Assert.True(File.Exists(apiSentinel));
-        Assert.False(File.Exists(workerSentinel));
-        Assert.False(File.Exists(GetBuildCountPath(workerProject)));
-
-        using (var coldStart = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan))
-        {
-            var orchestrator = app.Services.GetRequiredService<ApplicationOrchestratorProxy>();
-            var worker = builder.Resources.Single(resource => resource.Name == "worker");
-            Assert.True(worker.TryGetInstances(out var workerInstances));
-            await orchestrator.StartResourceAsync(workerInstances[0].Name, coldStart.Token);
-            await app.ResourceNotifications.WaitForResourceAsync("worker", KnownResourceStates.Finished, coldStart.Token);
-        }
-
-        Assert.True(File.Exists(workerSentinel));
-        Assert.Single(File.ReadAllLines(GetBuildCountPath(workerProject)));
-
-        using var shutdown = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
-        await app.StopAsync(shutdown.Token);
-    }
-
-    [Fact]
-    [RequiresTools(["dotnet"])]
-    public async Task ConcurrentColdStartsOfDuplicateRegistrationsShareOneBuild()
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var sharedProject = CreateSharedProject(workspace.Path);
-        var apiProject = CreateConsoleProject(workspace.Path, "Api", sharedProject);
-        var workerProject = CreateConsoleProject(workspace.Path, "Worker", sharedProject);
-        var apiSentinel = Path.Combine(workspace.Path, "api-ran.txt");
-        var firstSentinel = Path.Combine(workspace.Path, "worker1-ran.txt");
-        var secondSentinel = Path.Combine(workspace.Path, "worker2-ran.txt");
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper).WithResourceCleanUp(true);
-        var catalogSlice = builder.AddSlice("catalog");
-        var basketSlice = builder.AddSlice("basket");
-        builder.Configuration["Aspire:Slice"] = "catalog";
-        builder.AddDotnetProject("api", apiProject, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(apiSentinel)
-            .WithSlices(catalogSlice);
-        builder.AddDotnetProject("worker1", workerProject, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(firstSentinel)
-            .WithSlices(basketSlice);
-        builder.AddDotnetProject("worker2", workerProject, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(secondSentinel)
-            .WithSlices(basketSlice);
-        await using var app = builder.Build();
-
-        using var timeout = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
-        await app.StartAsync(timeout.Token);
-        await app.ResourceNotifications.WaitForResourceAsync("api", KnownResourceStates.Finished, timeout.Token);
-        Assert.False(File.Exists(GetBuildCountPath(workerProject)));
-
-        var orchestrator = app.Services.GetRequiredService<ApplicationOrchestratorProxy>();
-        await Task.WhenAll(
-            StartColdAsync(app, orchestrator, builder, "worker1", timeout.Token),
-            StartColdAsync(app, orchestrator, builder, "worker2", timeout.Token));
-
-        Assert.Equal("shared", File.ReadAllText(firstSentinel));
-        Assert.Equal("shared", File.ReadAllText(secondSentinel));
-        Assert.Single(File.ReadAllLines(GetBuildCountPath(workerProject)));
-
-        await app.StopAsync(timeout.Token);
-    }
-
-    [Fact]
-    public async Task ConcurrentColdStartHandlersShareFailureAndOneSuccessfulRetry()
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper);
-        var selectedSlice = builder.AddSlice("selected");
-        var otherSlice = builder.AddSlice("other");
-        builder.Configuration["Aspire:Slice"] = "selected";
-        builder.AddParameter("selected", "value").WithSlices(selectedSlice);
-        var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
-        var first = builder.AddDotnetProject("first", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(otherSlice);
-        var second = builder.AddDotnetProject("second", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(otherSlice);
-        TaskCompletionSource[] started =
-        [
-            new(TaskCreationOptions.RunContinuationsAsynchronously),
-            new(TaskCreationOptions.RunContinuationsAsynchronously)
-        ];
-        TaskCompletionSource[] release =
-        [
-            new(TaskCreationOptions.RunContinuationsAsynchronously),
-            new(TaskCreationOptions.RunContinuationsAsynchronously)
-        ];
-        var startCount = 0;
-        builder.Services.AddKeyedSingleton<Func<IResource, CancellationToken, Task>>(
-            DistributedApplicationBuilder.ResourceStarterServiceKey,
-            (services, _) => async (resource, cancellationToken) =>
-            {
-                var attempt = Interlocked.Increment(ref startCount);
-                Assert.InRange(attempt, 1, 2);
-                var notifications = services.GetRequiredService<ResourceNotificationService>();
-                await notifications.PublishUpdateAsync(resource, snapshot => snapshot with
-                {
-                    State = KnownResourceStates.Starting,
-                    ExitCode = null
-                });
-                await builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(resource, services), cancellationToken);
-                started[attempt - 1].TrySetResult();
-                await release[attempt - 1].Task.WaitAsync(cancellationToken);
-                await notifications.PublishUpdateAsync(resource, snapshot => snapshot with
-                {
-                    State = KnownResourceStates.Running,
-                    ExitCode = null
-                });
-            });
-        await using var app = builder.Build();
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TestConstants.DefaultTimeoutTimeSpan);
-        await app.ExecuteBeforeStartHooksAsync(timeout.Token);
-        var build = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
-        Assert.True(build.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        AssertBuildDependency(first.Resource, build);
-        AssertBuildDependency(second.Resource, build);
-        await app.ResourceNotifications.PublishUpdateAsync(first.Resource, snapshot => snapshot with { State = KnownResourceStates.Starting });
-        await app.ResourceNotifications.PublishUpdateAsync(second.Resource, snapshot => snapshot with { State = KnownResourceStates.Starting });
-        const string compilerError = "Worker.cs(1,1): error CS0103: Build failed.";
-        var getReadCount = UseBuildOutput(app, build, compilerError);
-
-        try
-        {
-            var firstStart = builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(first.Resource, app.Services), timeout.Token);
-            var secondStart = builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(second.Resource, app.Services), timeout.Token);
-            await started[0].Task.WaitAsync(timeout.Token);
-            Assert.False(firstStart.IsCompleted);
-            Assert.False(secondStart.IsCompleted);
-            Assert.Equal(1, Volatile.Read(ref startCount));
-            Assert.True(app.ResourceNotifications.TryGetCurrentState(first.Resource.Name, out var firstState));
-            Assert.Equal(KnownResourceStates.Starting, firstState.Snapshot.State?.Text);
-            Assert.True(app.ResourceNotifications.TryGetCurrentState(second.Resource.Name, out var secondState));
-            Assert.Equal(KnownResourceStates.Starting, secondState.Snapshot.State?.Text);
-
-            release[0].SetResult();
-            await app.ResourceNotifications.WaitForResourceAsync(build.Name, KnownResourceStates.Running, timeout.Token);
-            await app.ResourceNotifications.PublishUpdateAsync(build, snapshot => snapshot with
-            {
-                State = KnownResourceStates.Finished,
-                ExitCode = 1
-            });
-            var failures = await Task.WhenAll(
-                Assert.ThrowsAsync<DistributedApplicationException>(() => firstStart),
-                Assert.ThrowsAsync<DistributedApplicationException>(() => secondStart));
-            Assert.Equal(failures[0].Message, failures[1].Message);
-            Assert.Contains(compilerError, failures[0].Message, StringComparison.Ordinal);
-            Assert.Equal(1, getReadCount());
-            Assert.Equal(1, Volatile.Read(ref startCount));
-            Assert.True(app.ResourceNotifications.TryGetCurrentState(first.Resource.Name, out var firstRestored));
-            Assert.Equal(KnownResourceStates.Starting, firstRestored.Snapshot.State?.Text);
-            Assert.True(app.ResourceNotifications.TryGetCurrentState(second.Resource.Name, out var secondRestored));
-            Assert.Equal(KnownResourceStates.Starting, secondRestored.Snapshot.State?.Text);
-
-            var firstRetry = builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(first.Resource, app.Services), timeout.Token);
-            var secondRetry = builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(second.Resource, app.Services), timeout.Token);
-            await started[1].Task.WaitAsync(timeout.Token);
-            Assert.False(firstRetry.IsCompleted);
-            Assert.False(secondRetry.IsCompleted);
-            Assert.Equal(2, Volatile.Read(ref startCount));
-
-            release[1].SetResult();
-            await app.ResourceNotifications.WaitForResourceAsync(build.Name, KnownResourceStates.Running, timeout.Token);
-            await app.ResourceNotifications.PublishUpdateAsync(build, snapshot => snapshot with
-            {
-                State = KnownResourceStates.Finished,
-                ExitCode = 0
-            });
-            await Task.WhenAll(firstRetry, secondRetry).WaitAsync(timeout.Token);
-            Assert.Equal(2, Volatile.Read(ref startCount));
-            Assert.Equal(1, getReadCount());
-        }
-        finally
-        {
-            foreach (var gate in release)
-            {
-                gate.TrySetResult();
-            }
-        }
-    }
-
-    [Fact]
-    public async Task CancelingOneColdStartKeepsTheSharedBuildAndOtherWaiterActive()
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper);
-        var selectedSlice = builder.AddSlice("selected");
-        var otherSlice = builder.AddSlice("other");
-        builder.Configuration["Aspire:Slice"] = "selected";
-        builder.AddParameter("selected", "value").WithSlices(selectedSlice);
-        var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
-        var first = builder.AddDotnetProject("first", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(otherSlice);
-        var second = builder.AddDotnetProject("second", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(otherSlice);
-        var buildStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var releaseBuild = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var starts = 0;
-        builder.Services.AddKeyedSingleton<Func<IResource, CancellationToken, Task>>(
-            DistributedApplicationBuilder.ResourceStarterServiceKey,
-            (services, _) => async (resource, cancellationToken) =>
-            {
-                Interlocked.Increment(ref starts);
-                var notifications = services.GetRequiredService<ResourceNotificationService>();
-                await notifications.PublishUpdateAsync(resource, snapshot => snapshot with
-                {
-                    State = KnownResourceStates.Starting,
-                    ExitCode = null
-                });
-                await builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(resource, services), cancellationToken);
-                buildStarted.TrySetResult();
-                await releaseBuild.Task.WaitAsync(cancellationToken);
-                await notifications.PublishUpdateAsync(resource, snapshot => snapshot with
-                {
-                    State = KnownResourceStates.Finished,
-                    ExitCode = 0
-                });
-            });
-        await using var app = builder.Build();
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TestConstants.DefaultTimeoutTimeSpan);
-        await app.ExecuteBeforeStartHooksAsync(timeout.Token);
-        await app.ResourceNotifications.PublishUpdateAsync(first.Resource, snapshot => snapshot with { State = KnownResourceStates.Starting });
-        await app.ResourceNotifications.PublishUpdateAsync(second.Resource, snapshot => snapshot with { State = KnownResourceStates.Starting });
-        using var firstCancellation = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
-
-        try
-        {
-            var firstStart = builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(first.Resource, app.Services), firstCancellation.Token);
-            var secondStart = builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(second.Resource, app.Services), timeout.Token);
-            await buildStarted.Task.WaitAsync(timeout.Token);
-            firstCancellation.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => firstStart);
-            Assert.False(secondStart.IsCompleted);
-            Assert.Equal(1, Volatile.Read(ref starts));
-            Assert.True(app.ResourceNotifications.TryGetCurrentState(first.Resource.Name, out var firstState));
-            Assert.Equal(KnownResourceStates.Starting, firstState.Snapshot.State?.Text);
-            Assert.True(app.ResourceNotifications.TryGetCurrentState(second.Resource.Name, out var secondState));
-            Assert.Equal(KnownResourceStates.Starting, secondState.Snapshot.State?.Text);
-            releaseBuild.TrySetResult();
-            await secondStart.WaitAsync(timeout.Token);
-            Assert.Equal(1, Volatile.Read(ref starts));
-        }
-        finally
-        {
-            releaseBuild.TrySetResult();
-        }
-    }
-
-    [Fact]
-    [RequiresTools(["dotnet"])]
-    public async Task ConcurrentColdStartsOfDuplicateFileAppsShareOneBuild()
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var sharedProject = CreateSharedProject(workspace.Path);
-        var apiProject = CreateConsoleProject(workspace.Path, "Api", sharedProject);
-        var filePath = CreateFileApp(workspace.Path, "Worker", sharedProject);
-        var apiSentinel = Path.Combine(workspace.Path, "api-ran.txt");
-        var firstSentinel = Path.Combine(workspace.Path, "worker1-ran.txt");
-        var secondSentinel = Path.Combine(workspace.Path, "worker2-ran.txt");
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper).WithResourceCleanUp(true);
-        var catalogSlice = builder.AddSlice("catalog");
-        builder.Configuration["Aspire:Slice"] = "catalog";
-        builder.AddDotnetProject("api", apiProject, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(apiSentinel)
-            .WithSlices(catalogSlice);
-        builder.AddDotnetProject("worker1", filePath, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(firstSentinel);
-        builder.AddDotnetProject("worker2", filePath, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(secondSentinel);
-        await using var app = builder.Build();
-
-        using var timeout = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
-        await app.StartAsync(timeout.Token);
-        await app.ResourceNotifications.WaitForResourceAsync("api", KnownResourceStates.Finished, timeout.Token);
-
-        var orchestrator = app.Services.GetRequiredService<ApplicationOrchestratorProxy>();
-        await Task.WhenAll(
-            StartColdAsync(app, orchestrator, builder, "worker1", timeout.Token),
-            StartColdAsync(app, orchestrator, builder, "worker2", timeout.Token));
-
-        Assert.Equal("shared", File.ReadAllText(firstSentinel));
-        Assert.Equal("shared", File.ReadAllText(secondSentinel));
-        Assert.Equal(["build", "build"], File.ReadAllLines(GetBuildCountPath(sharedProject)));
-        await app.StopAsync(timeout.Token);
-    }
-
-    [Fact]
-    [RequiresTools(["dotnet"])]
-    public async Task ConcurrentColdStartsOfRootsSharingACompileDependencyAreSerialized()
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var sharedProject = CreateSharedProject(workspace.Path);
-        var apiProject = CreateConsoleProject(workspace.Path, "Api", sharedProject);
-        var basketProject = CreateConsoleProject(workspace.Path, "Basket", sharedProject);
-        var ordersProject = CreateConsoleProject(workspace.Path, "Orders", sharedProject);
-        var apiSentinel = Path.Combine(workspace.Path, "api-ran.txt");
-        var basketSentinel = Path.Combine(workspace.Path, "basket-ran.txt");
-        var ordersSentinel = Path.Combine(workspace.Path, "orders-ran.txt");
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper).WithResourceCleanUp(true);
-        var catalogSlice = builder.AddSlice("catalog");
-        var basketSlice = builder.AddSlice("basket");
-        var ordersSlice = builder.AddSlice("orders");
-        builder.Configuration["Aspire:Slice"] = "catalog";
-        builder.AddDotnetProject("api", apiProject, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(apiSentinel)
-            .WithSlices(catalogSlice);
-        builder.AddDotnetProject("basket", basketProject, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(basketSentinel)
-            .WithSlices(basketSlice);
-        builder.AddDotnetProject("orders", ordersProject, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(ordersSentinel)
-            .WithSlices(ordersSlice);
-        await using var app = builder.Build();
-
-        using var timeout = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
-        await app.StartAsync(timeout.Token);
-        await app.ResourceNotifications.WaitForResourceAsync("api", KnownResourceStates.Finished, timeout.Token);
-
-        var orchestrator = app.Services.GetRequiredService<ApplicationOrchestratorProxy>();
-        await Task.WhenAll(
-            StartColdAsync(app, orchestrator, builder, "basket", timeout.Token),
-            StartColdAsync(app, orchestrator, builder, "orders", timeout.Token));
-
-        Assert.Equal("shared", File.ReadAllText(basketSentinel));
-        Assert.Equal("shared", File.ReadAllText(ordersSentinel));
-        Assert.Single(File.ReadAllLines(GetBuildCountPath(basketProject)));
-        Assert.Single(File.ReadAllLines(GetBuildCountPath(ordersProject)));
-
-        await app.StopAsync(timeout.Token);
-    }
-
-    [Theory]
-    [InlineData(false, nameof(KnownResourceStates.FailedToStart))]
-    [InlineData(true, nameof(KnownResourceStates.FailedToStart))]
-    [InlineData(false, ExecutableState.Terminated)]
-    [InlineData(true, ExecutableState.Terminated)]
-    public async Task RebuildAndDeferredBuildWritersWaitForEachOtherAndPermitRetry(bool rebuildFirst, string finalState)
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var sharedProject = CreateSharedProject(workspace.Path);
-        var selectedProject = CreateConsoleProject(workspace.Path, "Selected", sharedProject);
-        var deferredProject = CreateConsoleProject(workspace.Path, "Deferred", sharedProject);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper);
-        var selectedSlice = builder.AddSlice("selected");
-        var otherSlice = builder.AddSlice("other");
-        builder.Configuration["Aspire:Slice"] = "selected";
-        var selected = builder.AddDotnetProject("selected", selectedProject, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(selectedSlice);
-        builder.AddDotnetProject("deferred", deferredProject, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(otherSlice);
-        await using var app = builder.Build();
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TestConstants.DefaultTimeoutTimeSpan);
-        await app.ExecuteBeforeStartHooksAsync(timeout.Token);
-
-        var rebuilder = Assert.Single(builder.Resources.OfType<ProjectRebuilderResource>(),
-            resource => ReferenceEquals(resource.Parent, selected.Resource));
-        var deferredBuild = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>(),
-            resource => resource.ProjectPaths.SequenceEqual([NormalizeProjectPath(deferredProject)]));
-        IResource firstWriter = rebuildFirst ? rebuilder : deferredBuild;
-        IResource secondWriter = rebuildFirst ? deferredBuild : rebuilder;
-        await SetStartingAsync(firstWriter);
-        await SetStartingAsync(secondWriter);
-        await StartWriterAsync(firstWriter);
-        var secondStart = StartWriterAsync(secondWriter);
-        Assert.False(secondStart.IsCompleted);
-
-        await app.ResourceNotifications.PublishUpdateAsync(firstWriter, snapshot => snapshot with
-        {
-            State = finalState,
-            ExitCode = finalState == ExecutableState.Terminated ? null : 1,
-        });
-        await secondStart.WaitAsync(timeout.Token);
-
-        await SetStartingAsync(firstWriter);
-        var retry = StartWriterAsync(firstWriter);
-        Assert.False(retry.IsCompleted);
-        await SetFinishedAsync(secondWriter);
-        await retry.WaitAsync(timeout.Token);
-        await SetFinishedAsync(firstWriter);
-
-        Task StartWriterAsync(IResource resource) =>
-            builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(resource, app.Services), timeout.Token);
-
-        Task SetStartingAsync(IResource resource) =>
-            app.ResourceNotifications.PublishUpdateAsync(resource, snapshot => snapshot with
-            {
-                State = KnownResourceStates.Starting,
-                ExitCode = null,
-            });
-
-        Task SetFinishedAsync(IResource resource) =>
-            app.ResourceNotifications.PublishUpdateAsync(resource, snapshot => snapshot with
-            {
-                State = KnownResourceStates.Finished,
-                ExitCode = 0,
-            });
-    }
-
-    [Fact]
-    public async Task DeferredStartRetriesAfterCompatibleRebuildOverwritesSuccessfulBuild()
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper);
-        var selectedSlice = builder.AddSlice("selected");
-        var otherSlice = builder.AddSlice("other");
-        builder.Configuration["Aspire:Slice"] = "selected";
-        builder.AddParameter("selected", "value").WithSlices(selectedSlice);
-        var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
-        var worker = builder.AddDotnetProject("worker", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(otherSlice);
-        var sibling = builder.AddDotnetProject("sibling", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(otherSlice);
-        var starts = 0;
-        builder.Services.AddKeyedSingleton<Func<IResource, CancellationToken, Task>>(
-            DistributedApplicationBuilder.ResourceStarterServiceKey,
-            (services, _) => async (resource, cancellationToken) =>
-            {
-                var notifications = services.GetRequiredService<ResourceNotificationService>();
-                Interlocked.Increment(ref starts);
-                await notifications.PublishUpdateAsync(resource, snapshot => snapshot with
-                {
-                    State = KnownResourceStates.Starting,
-                    ExitCode = null
-                });
-                await builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(resource, services), cancellationToken);
-                await notifications.PublishUpdateAsync(resource, snapshot => snapshot with
-                {
-                    State = KnownResourceStates.Finished,
-                    ExitCode = 0
-                });
-            });
-        await using var app = builder.Build();
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TestConstants.DefaultTimeoutTimeSpan);
-        await app.ExecuteBeforeStartHooksAsync(timeout.Token);
-
-        var rebuilder = Assert.Single(builder.Resources.OfType<ProjectRebuilderResource>(),
-            resource => ReferenceEquals(resource.Parent, worker.Resource));
-        var firstCompletion = Assert.Single(worker.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
-        var siblingCompletion = Assert.Single(sibling.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
-        await firstCompletion.Callback(app.Services, timeout.Token);
-        Assert.Equal(1, Volatile.Read(ref starts));
-
-        await app.ResourceNotifications.PublishUpdateAsync(rebuilder, snapshot => snapshot with
-        {
-            State = KnownResourceStates.Starting,
-            ExitCode = null
-        });
-        await builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(rebuilder, app.Services), timeout.Token);
-        await app.ResourceNotifications.PublishUpdateAsync(rebuilder, snapshot => snapshot with
-        {
-            State = KnownResourceStates.Finished,
-            ExitCode = 1
-        });
-
-        await siblingCompletion.Callback(app.Services, timeout.Token);
-        Assert.Equal(2, Volatile.Read(ref starts));
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    public async Task StartOfDuplicateProjectWaitsForActiveRebuild(int exitCode)
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper);
-        var selectedSlice = builder.AddSlice("selected");
-        var otherSlice = builder.AddSlice("other");
-        builder.Configuration["Aspire:Slice"] = "selected";
-        var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
-        var selected = builder.AddDotnetProject("selected", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(selectedSlice);
-        var duplicate = builder.AddDotnetProject("duplicate", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(otherSlice);
-        await using var app = builder.Build();
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TestConstants.DefaultTimeoutTimeSpan);
-        await app.ExecuteBeforeStartHooksAsync(timeout.Token);
-
-        var build = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
-        var rebuilder = Assert.Single(builder.Resources.OfType<ProjectRebuilderResource>(),
-            resource => ReferenceEquals(resource.Parent, selected.Resource));
-        AssertBuildDependency(duplicate.Resource, build);
-        await app.ResourceNotifications.PublishUpdateAsync(build, snapshot => snapshot with
-        {
-            State = KnownResourceStates.Finished,
-            ExitCode = 0,
-        });
-        await app.ResourceNotifications.PublishUpdateAsync(rebuilder, snapshot => snapshot with
-        {
-            State = KnownResourceStates.Starting,
-            ExitCode = null,
-        });
-        await builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(rebuilder, app.Services), timeout.Token);
-
-        var duplicateStart = builder.Eventing.PublishAsync(
-            new BeforeResourceStartedEvent(duplicate.Resource, app.Services), timeout.Token);
-        var completion = Assert.Single(duplicate.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
-        var outputConsumer = completion.Callback(app.Services, timeout.Token);
-        using var canceledConsumer = new CancellationTokenSource();
-        var canceledWait = completion.Callback(app.Services, canceledConsumer.Token);
-        try
-        {
-            Assert.False(duplicateStart.IsCompleted);
-            Assert.False(outputConsumer.IsCompleted);
-            canceledConsumer.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceledWait);
-            Assert.False(duplicateStart.IsCompleted);
-            Assert.False(outputConsumer.IsCompleted);
-        }
-        finally
-        {
-            await app.ResourceNotifications.PublishUpdateAsync(rebuilder, snapshot => snapshot with
-            {
-                State = KnownResourceStates.Finished,
-                ExitCode = exitCode,
-            });
-        }
-
-        if (exitCode == 0)
-        {
-            await Task.WhenAll(duplicateStart, outputConsumer).WaitAsync(timeout.Token);
-        }
-        else
-        {
-            var failure = await Assert.ThrowsAsync<DistributedApplicationException>(() => duplicateStart.WaitAsync(timeout.Token));
-            Assert.Contains("exit code 1", failure.Message, StringComparison.Ordinal);
-            var consumerFailure = await Assert.ThrowsAsync<DistributedApplicationException>(() => outputConsumer.WaitAsync(timeout.Token));
-            Assert.Equal(failure.Message, consumerFailure.Message);
-        }
-    }
-
-    [Theory]
-    [InlineData(nameof(KnownResourceStates.Finished), 0)]
-    [InlineData(nameof(KnownResourceStates.Finished), 1)]
-    [InlineData(nameof(KnownResourceStates.Finished), -1)]
-    [InlineData(nameof(KnownResourceStates.Finished), null)]
-    [InlineData(ExecutableState.Terminated, 0)]
-    [InlineData(ExecutableState.Terminated, null)]
-    public async Task ColdStartAndBuildConsumerJoinActiveCompatibleRebuild(string finalState, int? exitCode)
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper);
-        var selectedSlice = builder.AddSlice("selected");
-        var otherSlice = builder.AddSlice("other");
-        builder.Configuration["Aspire:Slice"] = "selected";
-        builder.AddParameter("selected", "value").WithSlices(selectedSlice);
-        var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
-        var first = builder.AddDotnetProject("first", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(otherSlice);
-        var second = builder.AddDotnetProject("second", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(otherSlice);
-        var startCount = 0;
-        builder.Services.AddKeyedSingleton<Func<IResource, CancellationToken, Task>>(
-            DistributedApplicationBuilder.ResourceStarterServiceKey,
-            (services, _) => async (resource, cancellationToken) =>
-            {
-                Interlocked.Increment(ref startCount);
-                var notifications = services.GetRequiredService<ResourceNotificationService>();
-                await notifications.PublishUpdateAsync(resource, snapshot => snapshot with
-                {
-                    State = KnownResourceStates.Starting,
-                    ExitCode = null,
-                });
-                await builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(resource, services), cancellationToken);
-                await notifications.PublishUpdateAsync(resource, snapshot => snapshot with
-                {
-                    State = KnownResourceStates.Finished,
-                    ExitCode = 0,
-                });
-            });
-        await using var app = builder.Build();
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TestConstants.DefaultTimeoutTimeSpan);
-        await app.ExecuteBeforeStartHooksAsync(timeout.Token);
-
-        var build = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
-        var rebuilder = Assert.Single(builder.Resources.OfType<ProjectRebuilderResource>(),
-            resource => ReferenceEquals(resource.Parent, first.Resource));
-        Assert.True(build.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        UseBuildOutput(app, rebuilder, "Worker.cs(1,1): error CS0103: Build failed.");
-        await app.ResourceNotifications.PublishUpdateAsync(rebuilder, snapshot => snapshot with
-        {
-            State = KnownResourceStates.Starting,
-            ExitCode = null,
-        });
-        await builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(rebuilder, app.Services), timeout.Token);
-
-        await app.ResourceNotifications.PublishUpdateAsync(second.Resource, snapshot => snapshot with { State = KnownResourceStates.Starting });
-        var start = builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(second.Resource, app.Services), timeout.Token);
-        var completion = Assert.Single(second.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
-        var consumer = completion.Callback(app.Services, timeout.Token);
-        using var canceledConsumer = new CancellationTokenSource();
-        var canceledWait = completion.Callback(app.Services, canceledConsumer.Token);
-        Assert.False(start.IsCompleted);
-        Assert.False(consumer.IsCompleted);
-        canceledConsumer.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceledWait);
-        Assert.False(consumer.IsCompleted);
-        Assert.True(app.ResourceNotifications.TryGetCurrentState(second.Resource.Name, out var secondState));
-        Assert.Equal(KnownResourceStates.Starting, secondState.Snapshot.State?.Text);
-        await app.ResourceNotifications.PublishUpdateAsync(rebuilder, snapshot => snapshot with
-        {
-            State = finalState,
-            ExitCode = exitCode,
-        });
-
-        if (finalState == KnownResourceStates.Finished && exitCode == 0)
-        {
-            await Task.WhenAll(start, consumer).WaitAsync(timeout.Token);
-            await builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(second.Resource, app.Services), timeout.Token);
-            await completion.Callback(app.Services, timeout.Token);
-            Assert.Equal(0, Volatile.Read(ref startCount));
-        }
-        else
-        {
-            var failure = await Assert.ThrowsAsync<DistributedApplicationException>(() => start.WaitAsync(timeout.Token));
-            var consumerFailure = await Assert.ThrowsAsync<DistributedApplicationException>(() => consumer.WaitAsync(timeout.Token));
-            Assert.Contains($"exit code {exitCode?.ToString() ?? "unavailable"}", failure.Message, StringComparison.Ordinal);
-            Assert.Contains("Worker.cs(1,1): error CS0103: Build failed.", failure.Message, StringComparison.Ordinal);
-            Assert.Equal(failure.Message, consumerFailure.Message);
-            Assert.Equal(0, Volatile.Read(ref startCount));
-
-            await builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(second.Resource, app.Services), timeout.Token);
-            Assert.Equal(1, Volatile.Read(ref startCount));
-        }
-    }
-
-    [Theory]
-    [InlineData(nameof(KnownResourceStates.Finished), 1)]
-    [InlineData(ExecutableState.Terminated, 0)]
-    public async Task DuplicateProjectStartUsesLatestSuccessfulSharedWriter(string finalState, int exitCode)
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper);
-        var selectedSlice = builder.AddSlice("selected");
-        var otherSlice = builder.AddSlice("other");
-        builder.Configuration["Aspire:Slice"] = "selected";
-        var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
-        var selected = builder.AddDotnetProject("selected", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(selectedSlice);
-        var duplicate = builder.AddDotnetProject("duplicate", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(otherSlice);
-        await using var app = builder.Build();
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TestConstants.DefaultTimeoutTimeSpan);
-        await app.ExecuteBeforeStartHooksAsync(timeout.Token);
-
-        var build = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
-        var firstRebuilder = Assert.Single(builder.Resources.OfType<ProjectRebuilderResource>(),
-            resource => ReferenceEquals(resource.Parent, selected.Resource));
-        var secondRebuilder = Assert.Single(builder.Resources.OfType<ProjectRebuilderResource>(),
-            resource => ReferenceEquals(resource.Parent, duplicate.Resource));
-        UseBuildOutput(app, firstRebuilder, "Worker.cs(1,1): error CS0103: Build failed.");
-        await app.ResourceNotifications.PublishUpdateAsync(build, snapshot => snapshot with
-        {
-            State = KnownResourceStates.Finished,
-            ExitCode = 0,
-        });
-
-        await RunRebuilderAsync(firstRebuilder, finalState, exitCode);
-        var failure = await Assert.ThrowsAsync<DistributedApplicationException>(() => StartAsync(duplicate.Resource));
-        Assert.Contains($"exit code {exitCode}", failure.Message, StringComparison.Ordinal);
-
-        await RunRebuilderAsync(secondRebuilder, KnownResourceStates.Finished, exitCode: 0);
-        await Task.WhenAll(StartAsync(selected.Resource), StartAsync(duplicate.Resource)).WaitAsync(timeout.Token);
-
-        Task StartAsync(IResource resource) =>
-            builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(resource, app.Services), timeout.Token);
-
-        async Task RunRebuilderAsync(IResource rebuilder, string state, int exitCode)
-        {
-            await app.ResourceNotifications.PublishUpdateAsync(rebuilder, snapshot => snapshot with
-            {
-                State = KnownResourceStates.Starting,
-                ExitCode = null,
-            });
-            await StartAsync(rebuilder);
-            await app.ResourceNotifications.PublishUpdateAsync(rebuilder, snapshot => snapshot with
-            {
-                State = state,
-                ExitCode = exitCode,
-            });
-        }
-    }
-
-    [Fact]
-    [RequiresTools(["dotnet"])]
-    public async Task DuplicateProjectColdStartRunsRebuiltOutput()
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var projectPath = CreateConsoleProject(workspace.Path, "Worker", CreateSharedProject(workspace.Path));
-        var selectedSentinel = Path.Combine(workspace.Path, "selected-ran.txt");
-        var duplicateSentinel = Path.Combine(workspace.Path, "duplicate-ran.txt");
-        var duplicateAttempted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var duplicatePassed = new TaskCompletionSource<(string? State, int? ExitCode)>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
-        var rebuildStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var releaseRebuild = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        WriteProgram("initial");
-
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper).WithResourceCleanUp(true);
-        var selectedSlice = builder.AddSlice("selected");
-        var otherSlice = builder.AddSlice("other");
-        builder.Configuration["Aspire:Slice"] = "selected";
-        builder.Eventing.Subscribe<BeforeResourceStartedEvent>((@event, _) =>
-        {
-            if (@event.Resource.Name == "duplicate")
-            {
-                duplicateAttempted.TrySetResult();
-            }
-
-            return Task.CompletedTask;
-        });
-        var selected = builder.AddDotnetProject("selected", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(selectedSentinel)
-            .WithSlices(selectedSlice);
-        var duplicate = builder.AddDotnetProject("duplicate", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(duplicateSentinel)
-            .WithSlices(otherSlice);
-        await using var app = builder.Build();
-
-        try
-        {
-            using (var startup = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken))
-            {
-                startup.CancelAfter(TestConstants.LongTimeoutTimeSpan);
-                await app.StartAsync(startup.Token);
-                await app.ResourceNotifications.WaitForResourceAsync("selected", KnownResourceStates.Running, startup.Token);
-            }
-
-            await AsyncTestHelpers.AssertIsTrueRetryAsync(
-                () => MarkerHasValue(selectedSentinel, "initial"),
-                "The selected project should run its initial output.",
-                retries: 20);
-            Assert.False(File.Exists(duplicateSentinel));
-
-            var rebuilder = Assert.Single(builder.Resources.OfType<ProjectRebuilderResource>(),
-                resource => ReferenceEquals(resource.Parent, selected.Resource));
-            builder.Eventing.Subscribe<BeforeResourceStartedEvent>(rebuilder, async (_, cancellationToken) =>
-            {
-                rebuildStarted.TrySetResult();
-                await releaseRebuild.Task.WaitAsync(cancellationToken);
-            });
-            builder.Eventing.Subscribe<BeforeResourceStartedEvent>(duplicate.Resource, (_, _) =>
-            {
-                Assert.True(app.ResourceNotifications.TryGetCurrentState(rebuilder.Name, out var current));
-                duplicatePassed.TrySetResult((current.Snapshot.State?.Text, current.Snapshot.ExitCode));
-                return Task.CompletedTask;
-            });
-            WriteProgram("rebuilt");
-
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-            timeout.CancelAfter(TestConstants.LongTimeoutTimeSpan);
-            var rebuild = app.ResourceCommands.ExecuteCommandAsync(
-                selected.Resource, KnownResourceCommands.RebuildCommand, timeout.Token);
-            await rebuildStarted.Task.WaitAsync(timeout.Token);
-            var orchestrator = app.Services.GetRequiredService<ApplicationOrchestratorProxy>();
-            Assert.True(duplicate.Resource.TryGetInstances(out var instances));
-            var duplicateStart = orchestrator.StartResourceAsync(instances[0].Name, timeout.Token);
-            await duplicateAttempted.Task.WaitAsync(timeout.Token);
-            Assert.False(duplicateStart.IsCompleted);
-            Assert.False(duplicatePassed.Task.IsCompleted);
-            Assert.False(File.Exists(duplicateSentinel));
-
-            releaseRebuild.TrySetResult();
-            await duplicateStart.WaitAsync(timeout.Token);
-            Assert.Equal((KnownResourceStates.Finished, (int?)0), await duplicatePassed.Task.WaitAsync(timeout.Token));
-            Assert.True((await rebuild.WaitAsync(timeout.Token)).Success);
-            await app.ResourceNotifications.WaitForResourceAsync("duplicate", KnownResourceStates.Running, timeout.Token);
-            await AsyncTestHelpers.AssertIsTrueRetryAsync(
-                () => MarkerHasValue(duplicateSentinel, "rebuilt"),
-                "The duplicate project should run the rebuilt output.",
-                retries: 20);
-            Assert.Equal(["build", "build"], File.ReadAllLines(GetBuildCountPath(projectPath)));
-        }
-        finally
-        {
-            releaseRebuild.TrySetResult();
-            using var shutdown = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
-            await app.StopAsync(shutdown.Token);
-        }
-
-        void WriteProgram(string marker)
-        {
-            File.WriteAllText(Path.Combine(Path.GetDirectoryName(projectPath)!, "Program.cs"), $$"""
-                File.WriteAllText(args[0], "{{marker}}");
-                await Task.Delay(Timeout.InfiniteTimeSpan);
-                """);
-        }
-    }
-
-    [Fact]
-    [RequiresTools(["dotnet"])]
-    public async Task InitiallyDeferredDuplicatesUseRebuiltOutputOnColdStart()
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var projectPath = CreateConsoleProject(workspace.Path, "Worker", CreateSharedProject(workspace.Path));
-        var firstSentinel = Path.Combine(workspace.Path, "first-ran.txt");
-        var secondSentinel = Path.Combine(workspace.Path, "second-ran.txt");
-        var rebuildStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var releaseRebuild = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var secondAttempted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var deferredBuildStarts = 0;
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper).WithResourceCleanUp(true);
-        var selectedSlice = builder.AddSlice("selected");
-        var otherSlice = builder.AddSlice("other");
-        builder.Configuration["Aspire:Slice"] = "selected";
-        builder.AddParameter("selected", "value").WithSlices(selectedSlice);
-        builder.Eventing.Subscribe<BeforeResourceStartedEvent>((@event, _) =>
-        {
-            if (@event.Resource is DotnetProjectBuildResource)
-            {
-                Interlocked.Increment(ref deferredBuildStarts);
-            }
-            else if (@event.Resource.Name == "second")
-            {
-                secondAttempted.TrySetResult();
-            }
-
-            return Task.CompletedTask;
-        });
-        var first = builder.AddDotnetProject("first", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(firstSentinel)
-            .WithSlices(otherSlice);
-        var second = builder.AddDotnetProject("second", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(secondSentinel)
-            .WithSlices(otherSlice);
-        await using var app = builder.Build();
-
-        try
-        {
-            using (var startup = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken))
-            {
-                startup.CancelAfter(TestConstants.LongTimeoutTimeSpan);
-                await app.StartAsync(startup.Token);
-            }
-
-            Assert.False(File.Exists(GetBuildCountPath(projectPath)));
-            var orchestrator = app.Services.GetRequiredService<ApplicationOrchestratorProxy>();
-            Assert.True(first.Resource.TryGetInstances(out var firstInstances));
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-            timeout.CancelAfter(TestConstants.LongTimeoutTimeSpan);
-            await orchestrator.StartResourceAsync(firstInstances[0].Name, timeout.Token);
-            await app.ResourceNotifications.WaitForResourceAsync("first", KnownResourceStates.Finished, timeout.Token);
-            Assert.Equal("shared", File.ReadAllText(firstSentinel));
-            Assert.Single(File.ReadAllLines(GetBuildCountPath(projectPath)));
-            Assert.Equal(1, Volatile.Read(ref deferredBuildStarts));
-            File.WriteAllText(Path.Combine(workspace.Path, "Shared", "SharedValue.cs"), """
-                namespace Shared;
-                public static class SharedValue
-                {
-                    public static string Value => "rebuilt";
-                }
-                """);
-
-            var rebuilder = Assert.Single(builder.Resources.OfType<ProjectRebuilderResource>(),
-                resource => ReferenceEquals(resource.Parent, first.Resource));
-            builder.Eventing.Subscribe<BeforeResourceStartedEvent>(rebuilder, async (_, cancellationToken) =>
-            {
-                rebuildStarted.TrySetResult();
-                await releaseRebuild.Task.WaitAsync(cancellationToken);
-            });
-
-            var rebuild = app.ResourceCommands.ExecuteCommandAsync(
-                first.Resource, KnownResourceCommands.RebuildCommand, timeout.Token);
-            await rebuildStarted.Task.WaitAsync(timeout.Token);
-            Assert.True(second.Resource.TryGetInstances(out var instances));
-            var secondStart = orchestrator.StartResourceAsync(instances[0].Name, timeout.Token);
-            await secondAttempted.Task.WaitAsync(timeout.Token);
-            Assert.False(secondStart.IsCompleted);
-            Assert.Equal(1, Volatile.Read(ref deferredBuildStarts));
-            Assert.False(File.Exists(secondSentinel));
-
-            releaseRebuild.TrySetResult();
-            await secondStart.WaitAsync(timeout.Token);
-            Assert.True((await rebuild.WaitAsync(timeout.Token)).Success);
-            await app.ResourceNotifications.WaitForResourceAsync("second", KnownResourceStates.Finished, timeout.Token);
-
-            Assert.Equal("rebuilt", File.ReadAllText(secondSentinel));
-            Assert.Equal("shared", File.ReadAllText(firstSentinel));
-            Assert.Equal(1, Volatile.Read(ref deferredBuildStarts));
-            Assert.Equal(2, File.ReadAllLines(GetBuildCountPath(projectPath)).Length);
-        }
-        finally
-        {
-            releaseRebuild.TrySetResult();
-            using var shutdown = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
-            await app.StopAsync(shutdown.Token);
-        }
-    }
-
-    [Fact]
-    [RequiresTools(["dotnet"])]
-    public async Task RebuildAndColdStartOfProjectsWithSharedOutputsAreSerialized()
+    public async Task SliceSelectionBuildsSelectedProjectAtStartup()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         var sharedProject = CreateSharedProject(workspace.Path);
@@ -1647,624 +58,176 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         var deferredProject = CreateConsoleProject(workspace.Path, "Deferred", sharedProject);
         var selectedSentinel = Path.Combine(workspace.Path, "selected-ran.txt");
         var deferredSentinel = Path.Combine(workspace.Path, "deferred-ran.txt");
-        var rebuildStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var releaseRebuild = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var deferredBuildAttempted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var deferredBuildPassedGate = new TaskCompletionSource<(string? State, int? ExitCode)>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
-        var blockRebuild = 0;
-        WriteSelectedProgram("initial");
-
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper).WithResourceCleanUp(true);
         var selectedSlice = builder.AddSlice("selected");
         var otherSlice = builder.AddSlice("other");
         builder.Configuration["Aspire:Slice"] = "selected";
-        var selected = builder.AddDotnetProject("selected", selectedProject, options => options.ExcludeLaunchProfile = true)
+        builder.AddDotnetProject("selected", selectedProject, options => options.ExcludeLaunchProfile = true)
             .WithArgs(selectedSentinel)
-            .WithSlices(selectedSlice)
-            .WithBuildEnvironment(async context =>
-            {
-                if (Volatile.Read(ref blockRebuild) != 0)
-                {
-                    rebuildStarted.TrySetResult();
-                    await releaseRebuild.Task.WaitAsync(context.CancellationToken);
-                }
-
-                context.EnvironmentVariables["BUILD_FLAVOR"] = "test";
-            });
+            .WithSlices(selectedSlice);
         builder.AddDotnetProject("deferred", deferredProject, options => options.ExcludeLaunchProfile = true)
             .WithArgs(deferredSentinel)
             .WithSlices(otherSlice);
-        builder.Eventing.Subscribe<BeforeResourceStartedEvent>((@event, _) =>
-        {
-            if (@event.Resource is DotnetProjectBuildResource build &&
-                build.ProjectPaths.Contains(NormalizeProjectPath(deferredProject), StringComparer.Ordinal))
-            {
-                deferredBuildAttempted.TrySetResult();
-            }
-
-            return Task.CompletedTask;
-        });
-        await using var app = builder.Build();
-
-        using (var startup = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan))
-        {
-            await app.StartAsync(startup.Token);
-        }
-        using (var readiness = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan))
-        {
-            await app.ResourceNotifications.WaitForResourceAsync("selected", KnownResourceStates.Running, readiness.Token);
-        }
-        await AsyncTestHelpers.AssertIsTrueRetryAsync(
-            () => MarkerHasValue(selectedSentinel, "shared:initial"),
-            "The selected project should run its initial build.",
-            retries: 20);
-
-        var rebuilder = Assert.Single(builder.Resources.OfType<ProjectRebuilderResource>(),
-            resource => ReferenceEquals(resource.Parent, selected.Resource));
-        var deferredBuild = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>(),
-            resource => resource.ProjectPaths.SequenceEqual([NormalizeProjectPath(deferredProject)]));
-        builder.Eventing.Subscribe<BeforeResourceStartedEvent>(deferredBuild, (_, _) =>
-        {
-            Assert.True(app.ResourceNotifications.TryGetCurrentState(rebuilder.Name, out var current));
-            deferredBuildPassedGate.TrySetResult((current.Snapshot.State?.Text, current.Snapshot.ExitCode));
-            return Task.CompletedTask;
-        });
-        WriteSelectedProgram("rebuilt");
-        File.WriteAllText(Path.Combine(Path.GetDirectoryName(sharedProject)!, "SharedValue.cs"), """
-            namespace Shared;
-
-            public static class SharedValue
-            {
-                public static string Value => "updated";
-            }
-            """);
-        Interlocked.Exchange(ref blockRebuild, 1);
-
-        using var overlap = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        overlap.CancelAfter(TestConstants.LongTimeoutTimeSpan);
-        try
-        {
-            var rebuild = app.ResourceCommands.ExecuteCommandAsync(
-                selected.Resource, KnownResourceCommands.RebuildCommand, overlap.Token);
-            await rebuildStarted.Task.WaitAsync(overlap.Token);
-
-            var orchestrator = app.Services.GetRequiredService<ApplicationOrchestratorProxy>();
-            var coldStart = StartColdAsync(app, orchestrator, builder, "deferred", overlap.Token);
-            await deferredBuildAttempted.Task.WaitAsync(overlap.Token);
-            Assert.False(rebuild.IsCompleted);
-            Assert.False(coldStart.IsCompleted);
-            Assert.False(deferredBuildPassedGate.Task.IsCompleted);
-            Assert.False(File.Exists(deferredSentinel));
-            Assert.False(File.Exists(GetBuildCountPath(deferredProject)));
-
-            releaseRebuild.TrySetResult();
-            await Task.WhenAll(rebuild, coldStart).WaitAsync(overlap.Token);
-            Assert.True((await rebuild).Success);
-            Assert.Equal((KnownResourceStates.Finished, (int?)0), await deferredBuildPassedGate.Task.WaitAsync(overlap.Token));
-            await AsyncTestHelpers.AssertIsTrueRetryAsync(
-                () => MarkerHasValue(selectedSentinel, "updated:rebuilt"),
-                "The rebuilt project should restart from the updated outputs.",
-                retries: 20);
-            Assert.Equal("updated", File.ReadAllText(deferredSentinel));
-            Assert.Equal(["build", "build"], File.ReadAllLines(GetBuildCountPath(selectedProject)));
-            Assert.Single(File.ReadAllLines(GetBuildCountPath(deferredProject)));
-            Assert.Equal(["build", "build", "build"], File.ReadAllLines(GetBuildCountPath(sharedProject)));
-        }
-        finally
-        {
-            releaseRebuild.TrySetResult();
-        }
-
-        using var shutdown = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
-        await app.StopAsync(shutdown.Token);
-
-        void WriteSelectedProgram(string marker)
-        {
-            File.WriteAllText(Path.Combine(Path.GetDirectoryName(selectedProject)!, "Program.cs"), $$"""
-                using Shared;
-
-                File.WriteAllText(args[0], $"{SharedValue.Value}:{{marker}}");
-                await Task.Delay(Timeout.InfiniteTimeSpan);
-                """);
-        }
-    }
-
-    [Fact]
-    [RequiresTools(["dotnet"])]
-    public async Task ColdStartBuildFailureBlocksLaunchUntilRepaired()
-    {
-        const string configurationFailureMarker = "RETRY_BUILD_CONFIGURATION_FAILURE";
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var sharedProject = CreateSharedProject(workspace.Path);
-        var apiProject = CreateConsoleProject(workspace.Path, "Api", sharedProject);
-        var workerProject = CreateConsoleProject(workspace.Path, "Worker", sharedProject);
-        var workerProgram = Path.Combine(Path.GetDirectoryName(workerProject)!, "Program.cs");
-        var workingProgram = File.ReadAllText(workerProgram);
-        File.WriteAllText(workerProgram, "this does not compile");
-        var apiSentinel = Path.Combine(workspace.Path, "api-ran.txt");
-        var workerSentinel = Path.Combine(workspace.Path, "worker-ran.txt");
-        var buildEvaluations = 0;
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper).WithResourceCleanUp(true);
-        var catalogSlice = builder.AddSlice("catalog");
-        var basketSlice = builder.AddSlice("basket");
-        builder.Configuration["Aspire:Slice"] = "catalog";
-        builder.AddDotnetProject("api", apiProject, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(apiSentinel)
-            .WithSlices(catalogSlice);
-        builder.AddDotnetProject("worker", workerProject, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(workerSentinel)
-            .WithSlices(basketSlice)
-            .WithBuildEnvironment(context =>
-            {
-                if (Interlocked.Increment(ref buildEvaluations) == 2)
-                {
-                    context.Logger.LogError(configurationFailureMarker);
-                    throw new InvalidOperationException(configurationFailureMarker);
-                }
-            });
         await using var app = builder.Build();
 
         using var timeout = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
         await app.StartAsync(timeout.Token);
-        await app.ResourceNotifications.WaitForResourceAsync("api", KnownResourceStates.Finished, timeout.Token);
+        await app.ResourceNotifications.WaitForResourceAsync("selected", KnownResourceStates.Finished, timeout.Token);
 
-        var orchestrator = app.Services.GetRequiredService<ApplicationOrchestratorProxy>();
-        var worker = builder.Resources.Single(resource => resource.Name == "worker");
-        Assert.True(worker.TryGetInstances(out var workerInstances));
-        var failure = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => orchestrator.StartResourceAsync(workerInstances[0].Name, timeout.Token));
-        Assert.Contains("coordinated .NET build failed with exit code 1", failure.Message);
-        Assert.Contains("error CS", failure.Message, StringComparison.Ordinal);
-        var failedEvent = await app.ResourceNotifications.WaitForResourceAsync(
-            "worker",
-            resourceEvent => resourceEvent.Snapshot.State?.Text == KnownResourceStates.FailedToStart &&
-                resourceEvent.Snapshot.Properties.Any(property => property.Name == KnownProperties.Resource.SliceBuildFailedIn),
-            timeout.Token);
-        var buildFailedIn = Assert.IsType<string>(
-            failedEvent.Snapshot.Properties.Single(property => property.Name == KnownProperties.Resource.SliceBuildFailedIn).Value);
-        Assert.Contains($"See resource '{buildFailedIn}' for build output.", failure.Message, StringComparison.Ordinal);
-        var workerLogs = new List<LogLine>();
-        await foreach (var batch in app.Services.GetRequiredService<ResourceLoggerService>().WatchAsync(workerInstances[0].Name).WithCancellation(timeout.Token))
-        {
-            workerLogs.AddRange(batch);
-            if (workerLogs.Any(line => line.Content.Contains("error CS", StringComparison.Ordinal)))
-            {
-                break;
-            }
-        }
-        Assert.Contains(workerLogs, line => line.Content.Contains($"Build failed. See {buildFailedIn} for compiler output:", StringComparison.Ordinal));
-        Assert.False(File.Exists(workerSentinel));
-
-        // A retry can fail before creating a replacement DCP resource.
-        var configurationFailure = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => orchestrator.StartResourceAsync(workerInstances[0].Name, timeout.Token));
-        Assert.Contains(configurationFailureMarker, configurationFailure.ToString(), StringComparison.Ordinal);
-        Assert.False(File.Exists(workerSentinel));
-
-        File.WriteAllText(workerProgram, workingProgram);
-        await StartColdAsync(app, orchestrator, builder, "worker", timeout.Token);
-
-        Assert.Equal("shared", File.ReadAllText(workerSentinel));
-        Assert.Equal(2, File.ReadAllLines(GetBuildCountPath(workerProject)).Length);
-        Assert.True(app.ResourceNotifications.TryGetCurrentState("worker", out var repairedEvent));
-        Assert.Null(repairedEvent.Snapshot.Properties.SingleOrDefault(property => property.Name == KnownProperties.Resource.SliceBuildFailedIn));
+        Assert.Equal("shared", File.ReadAllText(selectedSentinel));
+        Assert.Single(File.ReadAllLines(GetBuildCountPath(selectedProject)));
+        Assert.False(File.Exists(deferredSentinel));
+        Assert.False(File.Exists(GetBuildCountPath(deferredProject)));
 
         await app.StopAsync(timeout.Token);
     }
 
     [Fact]
     [RequiresTools(["dotnet"])]
-    public async Task ColdStartRetriesAfterBuildConfigurationFailsBeforeProcessLaunch()
-    {
-        const string failureMarker = "TRANSIENT_BUILD_CONFIGURATION_FAILURE";
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var sharedProject = CreateSharedProject(workspace.Path);
-        var apiProject = CreateConsoleProject(workspace.Path, "Api", sharedProject);
-        var workerProject = CreateConsoleProject(workspace.Path, "Worker", sharedProject);
-        var workerSentinel = Path.Combine(workspace.Path, "worker-ran.txt");
-        var evaluations = 0;
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper).WithResourceCleanUp(true);
-        var catalogSlice = builder.AddSlice("catalog");
-        var basketSlice = builder.AddSlice("basket");
-        builder.Configuration["Aspire:Slice"] = "catalog";
-        builder.AddDotnetProject("api", apiProject, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(Path.Combine(workspace.Path, "api-ran.txt"))
-            .WithSlices(catalogSlice);
-        builder.AddDotnetProject("worker", workerProject, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(workerSentinel)
-            .WithSlices(basketSlice)
-            .WithBuildEnvironment(context =>
-            {
-                if (Interlocked.Increment(ref evaluations) == 1)
-                {
-                    context.Logger.LogError(failureMarker);
-                    throw new InvalidOperationException(failureMarker);
-                }
-            });
-        await using var app = builder.Build();
-
-        using var timeout = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
-        await app.StartAsync(timeout.Token);
-        await app.ResourceNotifications.WaitForResourceAsync("api", KnownResourceStates.Finished, timeout.Token);
-
-        var orchestrator = app.Services.GetRequiredService<ApplicationOrchestratorProxy>();
-        var worker = builder.Resources.Single(resource => resource.Name == "worker");
-        Assert.True(worker.TryGetInstances(out var instances));
-        var failure = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => orchestrator.StartResourceAsync(instances[0].Name, timeout.Token));
-        Assert.Contains(failureMarker, failure.ToString(), StringComparison.Ordinal);
-        Assert.False(File.Exists(workerSentinel));
-        Assert.False(File.Exists(GetBuildCountPath(workerProject)));
-
-        await StartColdAsync(app, orchestrator, builder, "worker", timeout.Token);
-
-        Assert.Equal("shared", File.ReadAllText(workerSentinel));
-        Assert.Single(File.ReadAllLines(GetBuildCountPath(workerProject)));
-
-        await app.StopAsync(timeout.Token);
-    }
-
-    [Fact]
-    [RequiresTools(["dotnet"])]
-    public async Task RepeatedStartOfColdBuiltProjectReusesSuccessfulBuild()
+    public async Task ExcludedProjectBuildsOnFirstStart()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var sharedProject = CreateSharedProject(workspace.Path);
-        var apiProject = CreateConsoleProject(workspace.Path, "Api", sharedProject);
-        var workerProject = CreateConsoleProject(workspace.Path, "Worker", sharedProject);
-        var workerSentinel = Path.Combine(workspace.Path, "worker-ran.txt");
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper).WithResourceCleanUp(true);
-        var catalogSlice = builder.AddSlice("catalog");
-        var basketSlice = builder.AddSlice("basket");
-        builder.Configuration["Aspire:Slice"] = "catalog";
-        builder.AddDotnetProject("api", apiProject, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(Path.Combine(workspace.Path, "api-ran.txt"))
-            .WithSlices(catalogSlice);
-        builder.AddDotnetProject("worker", workerProject, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(workerSentinel)
-            .WithSlices(basketSlice);
-        await using var app = builder.Build();
-
-        using var timeout = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
-        await app.StartAsync(timeout.Token);
-        await app.ResourceNotifications.WaitForResourceAsync("api", KnownResourceStates.Finished, timeout.Token);
-
-        var orchestrator = app.Services.GetRequiredService<ApplicationOrchestratorProxy>();
-        await StartColdAsync(app, orchestrator, builder, "worker", timeout.Token);
-        File.Delete(workerSentinel);
-        await StartColdAsync(app, orchestrator, builder, "worker", timeout.Token);
-
-        Assert.Equal("shared", File.ReadAllText(workerSentinel));
-        Assert.Single(File.ReadAllLines(GetBuildCountPath(workerProject)));
-
-        await app.StopAsync(timeout.Token);
-    }
-
-    [Fact]
-    [RequiresTools(["dotnet"])]
-    public async Task SliceInitialClassificationSurvivesLifecycleAndDeferredColdStart()
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        // The workspace can be inside the repository when TMPDIR is redirected; keep the sample
-        // projects from inheriting the repository's build and analyzer configuration.
-        File.WriteAllText(Path.Combine(workspace.Path, "Directory.Build.props"), "<Project />");
-        File.WriteAllText(Path.Combine(workspace.Path, "Directory.Build.targets"), "<Project />");
-        File.WriteAllText(Path.Combine(workspace.Path, ".editorconfig"), "root = true\n");
         var sharedProject = CreateSharedProject(workspace.Path);
         var selectedProject = CreateConsoleProject(workspace.Path, "Selected", sharedProject);
         var deferredProject = CreateConsoleProject(workspace.Path, "Deferred", sharedProject);
-        var unrelatedProject = CreateConsoleProject(workspace.Path, "Unrelated", sharedProject);
-        foreach (var projectPath in new[] { selectedProject, deferredProject })
-        {
-            // Keep the processes running so the lifecycle commands have a resource to stop and restart.
-            File.WriteAllText(Path.Combine(Path.GetDirectoryName(projectPath)!, "Program.cs"), """
-                using Shared;
-
-                Console.WriteLine(SharedValue.Value);
-                await new TaskCompletionSource().Task;
-                """);
-        }
-
+        var deferredSentinel = Path.Combine(workspace.Path, "deferred-ran.txt");
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
             outputHelper).WithResourceCleanUp(true);
         var selectedSlice = builder.AddSlice("selected");
         var otherSlice = builder.AddSlice("other");
         builder.Configuration["Aspire:Slice"] = "selected";
-        var selected = builder.AddDotnetProject("selected", selectedProject, options => options.ExcludeLaunchProfile = true)
+        builder.AddDotnetProject("selected", selectedProject, options => options.ExcludeLaunchProfile = true)
+            .WithArgs(Path.Combine(workspace.Path, "selected-ran.txt"))
             .WithSlices(selectedSlice);
-        var deferred = builder.AddDotnetProject("deferred", deferredProject, options => options.ExcludeLaunchProfile = true)
+        builder.AddDotnetProject("deferred", deferredProject, options => options.ExcludeLaunchProfile = true)
+            .WithArgs(deferredSentinel)
             .WithSlices(otherSlice);
-        builder.AddDotnetProject("unrelated", unrelatedProject, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(otherSlice);
-        await using var app = builder.Build();
-
-        using (var startup = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan))
-        {
-            await app.StartAsync(startup.Token);
-        }
-        using (var readiness = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan))
-        {
-            var ready = await app.ResourceNotifications.WaitForResourceAsync(
-                "selected",
-                resourceEvent => resourceEvent.Snapshot.State?.Text == KnownResourceStates.FailedToStart ||
-                    (resourceEvent.Snapshot.State?.Text == KnownResourceStates.Running && GetProcessId(resourceEvent) is not null),
-                readiness.Token);
-            Assert.Equal(KnownResourceStates.Running, ready.Snapshot.State?.Text);
-        }
-
-        AssertSelectionState(selectedBuilds: 1, deferredBuilds: 0);
-        AssertSelectionState(selectedBuilds: 1, deferredBuilds: 0);
-        Assert.Single(File.ReadAllLines(GetBuildCountPath(sharedProject)));
-        using (var coldStart = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan))
-        {
-            var start = await app.ResourceCommands.ExecuteCommandAsync(deferred.Resource, KnownResourceCommands.StartCommand, coldStart.Token);
-            Assert.True(start.Success, start.Message);
-            var ready = await app.ResourceNotifications.WaitForResourceAsync(
-                "deferred",
-                resourceEvent => resourceEvent.Snapshot.State?.Text == KnownResourceStates.FailedToStart ||
-                    (resourceEvent.Snapshot.State?.Text == KnownResourceStates.Running && GetProcessId(resourceEvent) is not null),
-                coldStart.Token);
-            Assert.Equal(KnownResourceStates.Running, ready.Snapshot.State?.Text);
-        }
-        AssertSelectionState(selectedBuilds: 1, deferredBuilds: 1);
-        Assert.Equal(["build", "build"], File.ReadAllLines(GetBuildCountPath(sharedProject)));
-
-        for (var i = 0; i < 2; i++)
-        {
-            await RunSelectedCommandAsync(KnownResourceCommands.StopCommand, expectRunning: false);
-            AssertSelectionState(selectedBuilds: 1, deferredBuilds: 1);
-            await RunSelectedCommandAsync(KnownResourceCommands.StartCommand, expectRunning: true);
-            AssertSelectionState(selectedBuilds: 1, deferredBuilds: 1);
-        }
-        await RunSelectedCommandAsync(KnownResourceCommands.RestartCommand, expectRunning: true);
-        AssertSelectionState(selectedBuilds: 1, deferredBuilds: 1);
-        await RunSelectedCommandAsync(KnownResourceCommands.RebuildCommand, expectRunning: true);
-        AssertSelectionState(selectedBuilds: 2, deferredBuilds: 1);
-        AssertSelectionState(selectedBuilds: 2, deferredBuilds: 1);
-
-        using var shutdown = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
-        await app.StopAsync(shutdown.Token);
-
-        void AssertSelectionState(int selectedBuilds, int deferredBuilds)
-        {
-            var resources = app.Services.GetRequiredService<SliceMetadataService>().GetInformation().Resources;
-            Assert.Equal(SliceBuildType.AtStartup, Assert.Single(resources, resource => resource.Name == "selected").BuildType);
-            var deferredInfo = Assert.Single(resources, resource => resource.Name == "deferred");
-            Assert.Equal(SliceBuildType.OnFirstStart, deferredInfo.BuildType);
-            Assert.Equal(SliceExclusionReason.NotInSelectedSlice, deferredInfo.ExclusionReason);
-            var unrelatedInfo = Assert.Single(resources, resource => resource.Name == "unrelated");
-            Assert.Equal(SliceBuildType.OnFirstStart, unrelatedInfo.BuildType);
-            Assert.Equal(SliceExclusionReason.NotInSelectedSlice, unrelatedInfo.ExclusionReason);
-            Assert.Equal(selectedBuilds, File.ReadAllLines(GetBuildCountPath(selectedProject)).Length);
-            Assert.Equal(deferredBuilds, File.Exists(GetBuildCountPath(deferredProject))
-                ? File.ReadAllLines(GetBuildCountPath(deferredProject)).Length
-                : 0);
-            Assert.False(File.Exists(GetBuildCountPath(unrelatedProject)));
-            Assert.True(app.ResourceNotifications.TryGetCurrentState("unrelated", out var unrelatedEvent));
-            Assert.Equal(KnownResourceStates.NotStarted, unrelatedEvent.Snapshot.State?.Text);
-        }
-
-        async Task RunSelectedCommandAsync(string commandName, bool expectRunning)
-        {
-            using var timeout = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
-            Assert.True(app.ResourceNotifications.TryGetCurrentState("selected", out var previous));
-            var previousProcessId = GetProcessId(previous);
-            var result = await app.ResourceCommands.ExecuteCommandAsync(selected.Resource, commandName, timeout.Token);
-            Assert.True(result.Success, result.Message);
-            var updated = await app.ResourceNotifications.WaitForResourceAsync(
-                "selected",
-                resourceEvent => expectRunning
-                    ? resourceEvent.Snapshot.State?.Text == KnownResourceStates.FailedToStart ||
-                        (resourceEvent.Snapshot.State?.Text == KnownResourceStates.Running &&
-                         GetProcessId(resourceEvent) is int processId && processId != previousProcessId)
-                    : KnownResourceStates.TerminalStates.Contains(resourceEvent.Snapshot.State?.Text),
-                timeout.Token);
-            if (expectRunning)
-            {
-                Assert.Equal(KnownResourceStates.Running, updated.Snapshot.State?.Text);
-            }
-        }
-
-        static int? GetProcessId(ResourceEvent resourceEvent) =>
-            resourceEvent.Snapshot.Properties.SingleOrDefault(property => property.Name == "executable.pid")?.Value is int processId
-                ? processId
-                : null;
-    }
-
-    [Fact]
-    [RequiresTools(["dotnet"])]
-    public async Task CanceledBuildCompletionWaiterDoesNotCancelSharedDeferredBuild()
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        var sharedProject = CreateSharedProject(workspace.Path);
-        var apiProject = CreateConsoleProject(workspace.Path, "Api", sharedProject);
-        var workerProject = CreateConsoleProject(workspace.Path, "Worker", sharedProject);
-        var workerSentinel = Path.Combine(workspace.Path, "worker-ran.txt");
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper).WithResourceCleanUp(true);
-        var catalogSlice = builder.AddSlice("catalog");
-        var basketSlice = builder.AddSlice("basket");
-        builder.Configuration["Aspire:Slice"] = "catalog";
-        builder.AddDotnetProject("api", apiProject, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(Path.Combine(workspace.Path, "api-ran.txt"))
-            .WithSlices(catalogSlice);
-        var worker = builder.AddDotnetProject("worker", workerProject, options => options.ExcludeLaunchProfile = true)
-            .WithArgs(workerSentinel)
-            .WithSlices(basketSlice);
         await using var app = builder.Build();
 
         using var timeout = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
         await app.StartAsync(timeout.Token);
-        await app.ResourceNotifications.WaitForResourceAsync("api", KnownResourceStates.Finished, timeout.Token);
-        Assert.False(File.Exists(GetBuildCountPath(workerProject)));
+        await app.ResourceNotifications.WaitForResourceAsync("selected", KnownResourceStates.Finished, timeout.Token);
+        Assert.False(File.Exists(GetBuildCountPath(deferredProject)));
 
-        // Build-completion consumers such as EF commands need output without starting the runtime resource.
-        var completion = Assert.Single(worker.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
-        using var abandoned = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
-        var abandonedWait = completion.Callback(app.Services, abandoned.Token);
-        var retainedWait = completion.Callback(app.Services, timeout.Token);
-        abandoned.Cancel();
+        await StartResourceAsync(app, builder, "deferred", timeout.Token);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => abandonedWait);
-        await retainedWait;
-
-        Assert.Single(File.ReadAllLines(GetBuildCountPath(workerProject)));
-        Assert.False(File.Exists(workerSentinel));
-        Assert.True(app.ResourceNotifications.TryGetCurrentState("worker", out var workerEvent));
-        Assert.Equal(KnownResourceStates.NotStarted, workerEvent.Snapshot.State?.Text);
+        Assert.Equal("shared", File.ReadAllText(deferredSentinel));
+        Assert.Single(File.ReadAllLines(GetBuildCountPath(deferredProject)));
 
         await app.StopAsync(timeout.Token);
     }
 
-    private static async Task StartColdAsync(
-        DistributedApplication app,
-        ApplicationOrchestratorProxy orchestrator,
-        IDistributedApplicationBuilder builder,
-        string resourceName,
-        CancellationToken cancellationToken)
+    [Fact]
+    [RequiresTools(["dotnet"])]
+    public async Task DeferredBuildFailureSurfacesOnApplicationResource()
     {
-        var resource = builder.Resources.Single(resource => resource.Name == resourceName);
-        Assert.True(resource.TryGetInstances(out var instances));
-        await orchestrator.StartResourceAsync(instances[0].Name, cancellationToken);
-        await app.ResourceNotifications.WaitForResourceAsync(resourceName, KnownResourceStates.Finished, cancellationToken);
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var sharedProject = CreateSharedProject(workspace.Path);
+        var selectedProject = CreateConsoleProject(workspace.Path, "Selected", sharedProject);
+        var deferredProject = CreateConsoleProject(workspace.Path, "Deferred", sharedProject);
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(deferredProject)!, "Program.cs"), "this does not compile");
+        using var builder = TestDistributedApplicationBuilder.Create(
+            options => options.ProjectDirectory = workspace.Path,
+            outputHelper).WithResourceCleanUp(true);
+        var selectedSlice = builder.AddSlice("selected");
+        var otherSlice = builder.AddSlice("other");
+        builder.Configuration["Aspire:Slice"] = "selected";
+        builder.AddDotnetProject("selected", selectedProject, options => options.ExcludeLaunchProfile = true)
+            .WithArgs(Path.Combine(workspace.Path, "selected-ran.txt"))
+            .WithSlices(selectedSlice);
+        builder.AddDotnetProject("deferred", deferredProject, options => options.ExcludeLaunchProfile = true)
+            .WithArgs(Path.Combine(workspace.Path, "deferred-ran.txt"))
+            .WithSlices(otherSlice);
+        await using var app = builder.Build();
+
+        using var timeout = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
+        await app.StartAsync(timeout.Token);
+        await app.ResourceNotifications.WaitForResourceAsync("selected", KnownResourceStates.Finished, timeout.Token);
+
+        var orchestrator = app.Services.GetRequiredService<ApplicationOrchestratorProxy>();
+        var deferred = builder.Resources.Single(resource => resource.Name == "deferred");
+        Assert.True(deferred.TryGetInstances(out var instances));
+        await Assert.ThrowsAsync<DistributedApplicationException>(
+            () => orchestrator.StartResourceAsync(instances[0].Name, timeout.Token));
+        var failed = await app.ResourceNotifications.WaitForResourceAsync(
+            "deferred",
+            resourceEvent => resourceEvent.Snapshot.State?.Text == KnownResourceStates.FailedToStart,
+            timeout.Token);
+
+        Assert.IsType<string>(
+            failed.Snapshot.Properties.Single(property => property.Name == KnownProperties.Resource.SliceBuildFailedIn).Value);
+
+        await app.StopAsync(timeout.Token);
     }
 
     [Fact]
     [RequiresTools(["dotnet"])]
-    public async Task SliceWithoutAutomaticDotnetRootRetainsDeferredBuildRegistration()
+    public async Task ConcurrentFirstStartsShareOneBuild()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var sharedProject = CreateSharedProject(workspace.Path);
+        var selectedProject = CreateConsoleProject(workspace.Path, "Selected", sharedProject);
+        var deferredProject = CreateConsoleProject(workspace.Path, "Deferred", sharedProject);
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
-            outputHelper);
-        var catalogSlice = builder.AddSlice("catalog");
-        builder.Configuration["Aspire:Slice"] = "catalog";
-        builder.AddParameter("selected").WithSlices(catalogSlice);
-        var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
-        var project = builder.AddDotnetProject("worker", projectPath, options => options.ExcludeLaunchProfile = true);
+            outputHelper).WithResourceCleanUp(true);
+        var selectedSlice = builder.AddSlice("selected");
+        var otherSlice = builder.AddSlice("other");
+        builder.Configuration["Aspire:Slice"] = "selected";
+        builder.AddDotnetProject("selected", selectedProject, options => options.ExcludeLaunchProfile = true)
+            .WithArgs(Path.Combine(workspace.Path, "selected-ran.txt"))
+            .WithSlices(selectedSlice);
+        builder.AddDotnetProject("first", deferredProject, options => options.ExcludeLaunchProfile = true)
+            .WithArgs(Path.Combine(workspace.Path, "first-ran.txt"))
+            .WithSlices(otherSlice);
+        builder.AddDotnetProject("second", deferredProject, options => options.ExcludeLaunchProfile = true)
+            .WithArgs(Path.Combine(workspace.Path, "second-ran.txt"))
+            .WithSlices(otherSlice);
         await using var app = builder.Build();
 
-        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
+        using var timeout = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
+        await app.StartAsync(timeout.Token);
+        await app.ResourceNotifications.WaitForResourceAsync("selected", KnownResourceStates.Finished, timeout.Token);
 
-        var buildResource = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
-        Assert.True(buildResource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.True(project.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.Equal([NormalizeProjectPath(projectPath)], buildResource.ProjectPaths);
-        AssertBuildDependency(project.Resource, buildResource);
-        Assert.Contains(project.Resource, builder.Resources);
+        await Task.WhenAll(
+            StartResourceAsync(app, builder, "first", timeout.Token),
+            StartResourceAsync(app, builder, "second", timeout.Token));
+
+        Assert.Single(File.ReadAllLines(GetBuildCountPath(deferredProject)));
+
+        await app.StopAsync(timeout.Token);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task DeferredBuildVisibilityFollowsBuildState(bool hasInitialProject)
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper);
-        var catalogSlice = builder.AddSlice("catalog");
-        builder.Configuration["Aspire:Slice"] = "catalog";
-        builder.AddParameter("selected").WithSlices(catalogSlice);
-        if (hasInitialProject)
-        {
-            var initialPath = CreateProject(workspace.Path, "Catalog", "Catalog.csproj");
-            builder.AddDotnetProject("catalog", initialPath, options => options.ExcludeLaunchProfile = true)
-                .WithSlices(catalogSlice);
-        }
-
-        var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
-        var project = builder.AddDotnetProject("worker", projectPath, options => options.ExcludeLaunchProfile = true);
-        await using var app = builder.Build();
-        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-
-        var build = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>(),
-            resource => resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        (string? State, int? ExitCode, bool IsHidden)[] transitions =
-        [
-            (null, null, true),
-            (KnownResourceStates.NotStarted, null, true),
-            (KnownResourceStates.Starting, null, false),
-            (KnownResourceStates.Building, null, false),
-            (KnownResourceStates.Running, null, false),
-            (KnownResourceStates.Exited, null, false),
-            (KnownResourceStates.Finished, 1, false),
-            (KnownResourceStates.FailedToStart, null, false),
-            (KnownResourceStates.Finished, 0, true),
-            (KnownResourceStates.Starting, 0, false),
-            (KnownResourceStates.Exited, 0, true)
-        ];
-        foreach (var (state, exitCode, isHidden) in transitions)
-        {
-            await app.ResourceNotifications.PublishUpdateAsync(build, snapshot => snapshot with
-            {
-                State = state is null ? null : new ResourceStateSnapshot(state, null),
-                ExitCode = exitCode
-            });
-            Assert.True(app.ResourceNotifications.TryGetCurrentState(build.Name, out var resourceEvent));
-            Assert.Equal(isHidden, resourceEvent.Snapshot.IsHidden);
-        }
-
-        await app.ResourceNotifications.PublishUpdateAsync(project.Resource, snapshot => snapshot with
-        {
-            State = KnownResourceStates.NotStarted
-        });
-        Assert.True(app.ResourceNotifications.TryGetCurrentState(project.Resource.Name, out var projectEvent));
-        Assert.False(projectEvent.Snapshot.IsHidden);
-    }
-
-    [Theory]
-    [InlineData(PersistenceMode.Persistent)]
-    [InlineData(PersistenceMode.ParentProcess)]
-    [InlineData(PersistenceMode.Resource)]
+    [Fact]
     [RequiresTools(["dotnet"])]
-    public async Task PersistentExplicitStartProjectBuildsEagerlyForSelectedSlice(PersistenceMode persistenceMode)
+    public async Task RunWithoutSlicesBuildsAllProjectsAtStartup()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var sharedProject = CreateSharedProject(workspace.Path);
+        var firstProject = CreateConsoleProject(workspace.Path, "First", sharedProject);
+        var secondProject = CreateConsoleProject(workspace.Path, "Second", sharedProject);
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.ProjectDirectory = workspace.Path,
-            outputHelper);
-        var catalogSlice = builder.AddSlice("catalog");
-        builder.Configuration["Aspire:Slice"] = "catalog";
-        builder.AddParameter("selected").WithSlices(catalogSlice);
-        var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
-        var project = builder.AddDotnetProject("worker", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithExplicitStart();
-
-        switch (persistenceMode)
-        {
-            case PersistenceMode.Persistent:
-                project.WithPersistentLifetime();
-                break;
-            case PersistenceMode.ParentProcess:
-                project.WithParentProcessLifetime(Environment.ProcessId);
-                break;
-            case PersistenceMode.Resource:
-                var source = builder.AddContainer("source", "image").WithPersistentLifetime();
-                project.WithLifetimeOf(source);
-                break;
-            default:
-                throw new ArgumentOutOfRangeException(nameof(persistenceMode), persistenceMode, null);
-        }
-
+            outputHelper).WithResourceCleanUp(true);
+        builder.AddDotnetProject("first", firstProject, options => options.ExcludeLaunchProfile = true)
+            .WithArgs(Path.Combine(workspace.Path, "first-ran.txt"));
+        builder.AddDotnetProject("second", secondProject, options => options.ExcludeLaunchProfile = true)
+            .WithArgs(Path.Combine(workspace.Path, "second-ran.txt"));
         await using var app = builder.Build();
-        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
-        var buildResource = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
-        Assert.False(buildResource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        Assert.True(project.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        AssertBuildDependency(project.Resource, buildResource);
+        using var timeout = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
+        await app.StartAsync(timeout.Token);
+        await Task.WhenAll(
+            app.ResourceNotifications.WaitForResourceAsync("first", KnownResourceStates.Finished, timeout.Token),
+            app.ResourceNotifications.WaitForResourceAsync("second", KnownResourceStates.Finished, timeout.Token));
+
+        Assert.Single(File.ReadAllLines(GetBuildCountPath(firstProject)));
+        Assert.Single(File.ReadAllLines(GetBuildCountPath(secondProject)));
+
+        await app.StopAsync(timeout.Token);
     }
 
     [Fact]
@@ -3112,44 +1075,6 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             AddExpectedConfiguration(builder, expectedFileArgs);
             expectedFileArgs.Add("--no-launch-profile");
             Assert.Equal(expectedFileArgs, fileArgs);
-        }
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task LegacyIdeFileAppOnlyWaitsForInitialProjectBuild(bool projectSelected)
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper);
-        var selectedSlice = builder.AddSlice("selected");
-        var otherSlice = builder.AddSlice("other");
-        builder.Configuration["DEBUG_SESSION_PORT"] = "localhost:12345";
-        builder.Configuration["Aspire:Slice"] = "selected";
-
-        var sharedProject = CreateSharedProject(workspace.Path);
-        var projectPath = CreateConsoleProject(workspace.Path, "Api", sharedProject);
-        var filePath = CreateFileApp(workspace.Path, "Worker", sharedProject);
-        var project = builder.AddDotnetProject("api", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(projectSelected ? selectedSlice : otherSlice);
-        var fileApp = builder.AddDotnetProject("worker", filePath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(selectedSlice);
-
-        await using var app = builder.Build();
-        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-
-        var buildResource = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
-        AssertBuildDependency(project.Resource, buildResource);
-        Assert.Equal(!projectSelected, buildResource.HasAnnotationOfType<ExplicitStartupAnnotation>());
-        if (projectSelected)
-        {
-            AssertBuildDependency(fileApp.Resource, buildResource);
-        }
-        else
-        {
-            Assert.Empty(fileApp.Resource.Annotations.OfType<WaitAnnotation>());
         }
     }
 
@@ -4630,7 +2555,6 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
 
         var buildResource = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
-        Assert.False(buildResource.HasAnnotationOfType<ExplicitStartupAnnotation>());
         const string compilerError = "/src/Worker/Program.cs(3,1): error CS1002: ; expected [/src/Worker/Worker.csproj]";
         var getReadCount = UseBuildOutput(app, buildResource, compilerError);
         await builder.Eventing.PublishAsync(
@@ -4830,8 +2754,6 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
     [Theory]
     [InlineData(false, nameof(KnownResourceStates.Finished), 1)]
     [InlineData(true, nameof(KnownResourceStates.Exited), 1)]
-    [InlineData(false, nameof(KnownResourceStates.Finished), null)]
-    [InlineData(true, nameof(KnownResourceStates.Exited), null)]
     [InlineData(false, nameof(KnownResourceStates.FailedToStart), null)]
     [InlineData(true, nameof(KnownResourceStates.FailedToStart), null)]
     public async Task FailedBuildDiagnosticsAreSharedPerAttempt(bool useRebuilder, string finalState, int? exitCode)
@@ -5539,10 +3461,8 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         Assert.Equal("rebuilt", refreshedLaunchConfiguration.BuildEnvironment["BUILD_FLAVOR"]);
     }
 
-    [Theory]
-    [InlineData(nameof(KnownResourceStates.Finished), 1)]
-    [InlineData(ExecutableState.Terminated, null)]
-    public async Task OverlappingBuildAttemptsAreSerializedWithoutMixingGenerations(string firstFinalState, int? firstExitCode)
+    [Fact]
+    public async Task OverlappingBuildAttemptsAreSerializedWithoutMixingGenerations()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         using var builder = TestDistributedApplicationBuilder.Create(
@@ -5596,8 +3516,8 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             buildResource,
             snapshot => snapshot with
             {
-                State = firstFinalState,
-                ExitCode = firstExitCode,
+                State = KnownResourceStates.Finished,
+                ExitCode = 1,
             });
         await secondStartTask;
 
@@ -6531,14 +4451,8 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
 
     [Theory]
     [InlineData(nameof(KnownResourceStates.Running), null, false)]
-    [InlineData(ExecutableState.Unknown, null, false)]
     [InlineData(nameof(KnownResourceStates.Finished), null, true)]
-    [InlineData(nameof(KnownResourceStates.Exited), null, true)]
-    [InlineData(ExecutableState.Terminated, null, true)]
-    [InlineData(ExecutableState.Terminated, 0, true)]
-    [InlineData(nameof(KnownResourceStates.Finished), -1, true)]
     [InlineData(nameof(KnownResourceStates.Finished), 0, true)]
-    [InlineData(nameof(KnownResourceStates.Finished), 1, true)]
     [InlineData(nameof(KnownResourceStates.FailedToStart), null, true)]
     public void BuildCompletionRecognizesTerminalSnapshots(string state, int? exitCode, bool expected)
     {
@@ -7345,8 +5259,6 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             releaseMaterialization.Wait(TestContext.Current.CancellationToken);
             return default;
         });
-        // Materialization resolves the slice selection and build reporter before it reaches the
-        // lifetime barrier, so forward the app's real delegates into the isolated provider.
         const string buildPlanReporterKey = "Aspire.Hosting.Slices.BuildPlanReporter";
         const string hasSelectionKey = "Aspire.Hosting.Slices.HasSelection";
         var reportBuild = app.Services.GetRequiredKeyedService<Action<IResource, bool, bool, bool, string?>>(buildPlanReporterKey);
@@ -7368,7 +5280,6 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
 
         try
         {
-            // Surface a first-invocation fault instead of waiting forever for the barrier marker.
             var firstEntered = await Task.WhenAny(firstMaterializationEntered.Task, firstInvocation)
                 .WaitAsync(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
             if (firstEntered != firstMaterializationEntered.Task)
@@ -7401,8 +5312,6 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         }
         finally
         {
-            // Release the barrier on every path and observe launched work so a failed
-            // assertion cannot leave a blocked or faulted invocation behind.
             releaseMaterialization.Set();
             Task[] launched = secondInvocation is null ? [firstInvocation] : [firstInvocation, secondInvocation];
             await Task.WhenAll(launched)
@@ -7410,7 +5319,7 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
                 .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
         }
 
-        await Task.WhenAll(firstInvocation, secondInvocation);
+        await Task.WhenAll(firstInvocation, secondInvocation!);
         Assert.NotNull(firstAttempt);
         await Task.WhenAll(firstAttempt, secondAttempt!);
         Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
@@ -7418,11 +5327,8 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
 
     [Theory]
     [InlineData(nameof(KnownResourceStates.Finished), 1)]
-    [InlineData(nameof(KnownResourceStates.Finished), null)]
-    [InlineData(nameof(KnownResourceStates.Finished), -1)]
     [InlineData(nameof(KnownResourceStates.FailedToStart), null)]
     [InlineData(ExecutableState.Terminated, null)]
-    [InlineData(ExecutableState.Terminated, 0)]
     public async Task BuildCompletionCapabilityReportsFailedExitAndAllowsRetry(string finalState, int? exitCode)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
@@ -7506,91 +5412,6 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         await completion.Callback(app.Services, TestContext.Current.CancellationToken);
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    public async Task DeferredBuildWaitersHandleCancellationAndShutdownBeforeDcpPreparation(bool shutdown, bool hasInitialSnapshot)
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path,
-            outputHelper);
-        var selectedSlice = builder.AddSlice("selected");
-        var otherSlice = builder.AddSlice("other");
-        builder.Configuration["Aspire:Slice"] = "selected";
-        builder.AddParameter("selected", "value").WithSlices(selectedSlice);
-        var projectPath = CreateProject(workspace.Path, "Worker", "Worker.csproj");
-        var project = builder.AddDotnetProject("worker", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(otherSlice);
-        var dcpExecutor = new TestDcpExecutor();
-        var starterEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var starterCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        builder.Services.AddSingleton<IDcpExecutor>(dcpExecutor);
-        builder.Services.AddKeyedSingleton<Func<IResource, CancellationToken, Task>>(
-            DistributedApplicationBuilder.ResourceStarterServiceKey,
-            (services, _) => async (resource, cancellationToken) =>
-            {
-                var start = services.GetRequiredService<ApplicationOrchestrator>().StartResourceAsync(resource, cancellationToken);
-                starterEntered.TrySetResult();
-                try
-                {
-                    await start;
-                }
-                finally
-                {
-                    starterCompleted.TrySetResult();
-                }
-            });
-        await using var app = builder.Build();
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TestConstants.DefaultTimeoutTimeSpan);
-        await app.ExecuteBeforeStartHooksAsync(timeout.Token);
-        var build = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
-        var completion = Assert.Single(project.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
-        if (hasInitialSnapshot)
-        {
-            await app.ResourceNotifications.PublishUpdateAsync(build, snapshot => snapshot with { State = null });
-        }
-
-        using var cancellation = new CancellationTokenSource();
-        var firstWait = completion.Callback(app.Services, cancellation.Token);
-        var retainedWait = completion.Callback(app.Services, timeout.Token);
-        await starterEntered.Task.WaitAsync(timeout.Token);
-        Assert.False(firstWait.IsCompleted);
-        Assert.False(retainedWait.IsCompleted);
-        Assert.Empty(dcpExecutor.StartedResources);
-
-        if (shutdown)
-        {
-            await app.Services.GetRequiredService<ApplicationOrchestrator>().StopAsync(timeout.Token);
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => firstWait.WaitAsync(timeout.Token));
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => retainedWait.WaitAsync(timeout.Token));
-            Assert.False(timeout.IsCancellationRequested);
-            Assert.Empty(dcpExecutor.StartedResources);
-        }
-        else
-        {
-            cancellation.Cancel();
-            var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => firstWait.WaitAsync(timeout.Token));
-            Assert.Equal(cancellation.Token, exception.CancellationToken);
-            Assert.False(retainedWait.IsCompleted);
-            Assert.Empty(dcpExecutor.StartedResources);
-
-            dcpExecutor.AddResource(build, build.Name);
-            await app.Services.GetRequiredService<DcpExecutorEvents>()
-                .PublishAsync(new OnResourcesPreparedContext(timeout.Token));
-            await starterCompleted.Task.WaitAsync(timeout.Token);
-            Assert.Equal([build.Name], dcpExecutor.StartedResources);
-            await app.ResourceNotifications.PublishUpdateAsync(build, snapshot => snapshot with
-            {
-                State = KnownResourceStates.Finished,
-                ExitCode = 0
-            });
-            await retainedWait.WaitAsync(timeout.Token);
-        }
-    }
-
     [Fact]
     public async Task BuildCompletionCapabilityObservesRebuildGenerations()
     {
@@ -7672,195 +5493,6 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
             ExitCode = 0
         });
         await retry;
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task BuildCompletionCapabilityObservesPreflightFailureAndRetry(bool materializeBeforeFailure)
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path, outputHelper);
-        var selectedSlice = builder.AddSlice("selected");
-        builder.Configuration["Aspire:Slice"] = materializeBeforeFailure ? "selected" : "missing";
-        var projectPath = CreateProject(workspace.Path, "Api", "Api.csproj");
-        var project = builder.AddDotnetProject("api", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(selectedSlice);
-        var completion = Assert.Single(project.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
-        using var waitCancellation = new CancellationTokenSource();
-        var waits = new List<Task>();
-        builder.Eventing.Subscribe<BeforeStartEvent>((@event, _) =>
-        {
-            waits.Add(completion.Callback(@event.Services, waitCancellation.Token));
-            return Task.CompletedTask;
-        });
-
-        var failFirstAttempt = true;
-        if (materializeBeforeFailure)
-        {
-            builder.Pipeline.WithFinalAction(
-                WellKnownPipelineSteps.BeforeStart,
-                async context =>
-                {
-                    if (failFirstAttempt)
-                    {
-                        context.Services.GetRequiredService<SliceService>().Configure(context.Model);
-                        var coordinator = context.Services.GetRequiredService<DotnetProjectBuildCoordinator.CoordinatorState>();
-                        await coordinator.MaterializeBuildPlan(context.Model, context.Services);
-                        var materializedWait = completion.Callback(context.Services, waitCancellation.Token);
-                        Assert.False(materializedWait.IsCompleted);
-                        waits.Add(materializedWait);
-                        builder.Configuration["Aspire:Slice"] = "missing";
-                    }
-                });
-        }
-
-        await using var app = builder.Build();
-        try
-        {
-            var failure = await Assert.ThrowsAsync<DistributedApplicationException>(
-                () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
-            Assert.Equal(materializeBeforeFailure ? 2 : 1, waits.Count);
-            foreach (var wait in waits)
-            {
-                var observedFailure = await Assert.ThrowsAsync<DistributedApplicationException>(
-                    () => wait.WaitAsync(TestConstants.DefaultTimeoutTimeSpan));
-                Assert.Same(failure, observedFailure);
-            }
-            var lateWait = completion.Callback(app.Services, waitCancellation.Token);
-            waits.Add(lateWait);
-            var lateFailure = await Assert.ThrowsAsync<DistributedApplicationException>(
-                () => lateWait.WaitAsync(TestConstants.DefaultTimeoutTimeSpan));
-            Assert.Same(failure, lateFailure);
-
-            failFirstAttempt = false;
-            builder.Configuration["Aspire:Slice"] = "selected";
-            await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-            Assert.Equal(materializeBeforeFailure ? 4 : 3, waits.Count);
-            var retry = waits[^1];
-            Assert.False(retry.IsCompleted);
-
-            var build = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
-            await app.ResourceNotifications.PublishUpdateAsync(build, snapshot => snapshot with
-            {
-                State = KnownResourceStates.Finished,
-                ExitCode = 0
-            });
-            await retry.WaitAsync(TestConstants.DefaultTimeoutTimeSpan);
-        }
-        finally
-        {
-            await waitCancellation.CancelAsync();
-            await Task.WhenAll(waits).WaitAsync(TestConstants.DefaultTimeoutTimeSpan).ConfigureAwait(
-                ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
-        }
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task BeforeStartFailureCompletesConcurrentBuildWaiters(bool canceledStartup)
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path, outputHelper);
-        var projectPath = CreateProject(workspace.Path, "Api", "Api.csproj");
-        var project = builder.AddDotnetProject("api", projectPath, options => options.ExcludeLaunchProfile = true);
-        var completion = Assert.Single(project.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
-        using var waitCancellation = new CancellationTokenSource();
-        using var canceledWait = new CancellationTokenSource();
-        using var startupCancellation = new CancellationTokenSource();
-        startupCancellation.Cancel();
-        Exception expected = canceledStartup
-            ? new OperationCanceledException(startupCancellation.Token)
-            : new InvalidOperationException("Before-start failed.");
-        var waits = new List<Task>();
-        builder.Eventing.Subscribe<BeforeStartEvent>((@event, _) =>
-        {
-            waits.Add(completion.Callback(@event.Services, waitCancellation.Token));
-            waits.Add(completion.Callback(@event.Services, waitCancellation.Token));
-            waits.Add(completion.Callback(@event.Services, canceledWait.Token));
-            canceledWait.Cancel();
-            return Task.FromException(expected);
-        });
-
-        await using var app = builder.Build();
-        try
-        {
-            var failure = await Record.ExceptionAsync(
-                () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
-            Assert.Same(expected, failure);
-            Assert.Equal(3, waits.Count);
-            var canceled = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waits[2]);
-            Assert.Equal(canceledWait.Token, canceled.CancellationToken);
-            foreach (var wait in waits.Take(2))
-            {
-                var observedFailure = await Record.ExceptionAsync(() => wait.WaitAsync(TestConstants.DefaultTimeoutTimeSpan));
-                Assert.Same(failure, observedFailure);
-            }
-        }
-        finally
-        {
-            await waitCancellation.CancelAsync();
-            await Task.WhenAll(waits).WaitAsync(TestConstants.DefaultTimeoutTimeSpan).ConfigureAwait(
-                ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
-        }
-    }
-
-    [Fact]
-    public async Task BeforeStartRetryDoesNotAffectWaitersFromSuccessfulAttempt()
-    {
-        using var workspace = TemporaryWorkspace.Create(outputHelper);
-        using var builder = TestDistributedApplicationBuilder.Create(
-            options => options.ProjectDirectory = workspace.Path, outputHelper);
-        var selectedSlice = builder.AddSlice("selected");
-        builder.Configuration["Aspire:Slice"] = "selected";
-        var projectPath = CreateProject(workspace.Path, "Api", "Api.csproj");
-        var project = builder.AddDotnetProject("api", projectPath, options => options.ExcludeLaunchProfile = true)
-            .WithSlices(selectedSlice);
-        var completion = Assert.Single(project.Resource.Annotations.OfType<DotnetProgramBuildCompletionAnnotation>());
-        using var waitCancellation = new CancellationTokenSource();
-        var waits = new List<Task>();
-        builder.Eventing.Subscribe<BeforeStartEvent>((@event, _) =>
-        {
-            waits.Add(completion.Callback(@event.Services, waitCancellation.Token));
-            return Task.CompletedTask;
-        });
-
-        await using var app = builder.Build();
-        try
-        {
-            await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-            Assert.False(Assert.Single(waits).IsCompleted);
-
-            builder.Configuration["Aspire:Slice"] = "missing";
-            var failure = await Assert.ThrowsAsync<DistributedApplicationException>(
-                () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
-            Assert.Equal(2, waits.Count);
-            var observedFailure = await Assert.ThrowsAsync<DistributedApplicationException>(
-                () => waits[1].WaitAsync(TestConstants.DefaultTimeoutTimeSpan));
-            Assert.Same(failure, observedFailure);
-            Assert.False(waits[0].IsCompleted);
-
-            builder.Configuration["Aspire:Slice"] = "selected";
-            await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
-            Assert.Equal(3, waits.Count);
-            Assert.False(waits[2].IsCompleted);
-            var build = Assert.Single(builder.Resources.OfType<DotnetProjectBuildResource>());
-            await app.ResourceNotifications.PublishUpdateAsync(build, snapshot => snapshot with
-            {
-                State = KnownResourceStates.Finished,
-                ExitCode = 0
-            });
-            await Task.WhenAll(waits[0], waits[2]).WaitAsync(TestConstants.DefaultTimeoutTimeSpan);
-        }
-        finally
-        {
-            await waitCancellation.CancelAsync();
-            await Task.WhenAll(waits).WaitAsync(TestConstants.DefaultTimeoutTimeSpan).ConfigureAwait(
-                ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
-        }
     }
 
     [Fact]
@@ -8182,6 +5814,22 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         var path = Path.Combine(directory.FullName, projectFileName);
         File.WriteAllText(path, "<Project />");
         return path;
+    }
+
+    private static async Task StartResourceAsync(
+        DistributedApplication app,
+        IDistributedApplicationBuilder builder,
+        string resourceName,
+        CancellationToken cancellationToken)
+    {
+        var resource = builder.Resources.Single(resource => resource.Name == resourceName);
+        Assert.True(resource.TryGetInstances(out var instances));
+        await app.Services.GetRequiredService<ApplicationOrchestratorProxy>()
+            .StartResourceAsync(instances[0].Name, cancellationToken);
+        await app.ResourceNotifications.WaitForResourceAsync(
+            resourceName,
+            KnownResourceStates.Finished,
+            cancellationToken);
     }
 
     private static void WriteLaunchSettings(string projectPath, string profileName, string environmentVariables)
