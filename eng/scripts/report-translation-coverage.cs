@@ -867,7 +867,7 @@ static class Output
         builder.AppendLine();
         builder.AppendLine("These are source counts from the translation catalogs in the repository. They don't prove that wording is right, that a package ships the translations, or that a product loads them at runtime. Hardcoded text and text without a catalog isn't counted.");
         builder.AppendLine();
-        builder.AppendLine("Hardcoded text has its own report-only tools: `eng/scripts/report-dashboard-hardcoded-text.cs` for dashboard Razor ([#23200](https://github.com/microsoft/aspire/pull/23200)) and `eng/scripts/report-hardcoded-text.cs` for C# ([#23204](https://github.com/microsoft/aspire/pull/23204)). Their findings aren't included here.");
+        builder.AppendLine("Hardcoded text has its own report-only tools: the dashboard Razor report ([#23200](https://github.com/microsoft/aspire/pull/23200)) and the C# report ([#23204](https://github.com/microsoft/aspire/pull/23204)). Their findings aren't included here.");
         builder.AppendLine();
         builder.AppendLine("- **Current:** the translation is marked `translated`, `final`, or `signed-off`, and its source matches today's English.");
         builder.AppendLine("- **Provisional:** marked `needs-review-translation` and its source matches today's English.");
