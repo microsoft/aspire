@@ -108,20 +108,10 @@ public sealed class LogsCommandTests(ITestOutputHelper output)
         var projectDir = Path.Combine(workspace.WorkspaceRoot.FullName, "AspireLogsHeadApp");
         var appHostDir = Path.Combine(projectDir, "AspireLogsHeadApp.AppHost");
 
-        // Run two replicas of apiservice (the first health check in the file), and clear the fixed target ports so DCP
-        // can assign unique ports to each replica.
-        ReplaceFirst(
-            Path.Combine(appHostDir, "AppHost.cs"),
-            ".WithHttpHealthCheck(\"/health\");",
-            """
-            .WithHttpHealthCheck("/health")
-                .WithReplicas(2)
-                .WithEndpoint("http", e => e.TargetPort = null, createIfNotExists: false)
-                .WithEndpoint("https", e => e.TargetPort = null, createIfNotExists: false);
-            """);
+        StarterAppTestHelpers.AddApiServiceReplicas(appHostDir);
 
         // Each replica writes its lines over several seconds, so the replicas' lines interleave in log order.
-        ReplaceFirst(
+        StarterAppTestHelpers.ReplaceFirst(
             Path.Combine(projectDir, "AspireLogsHeadApp.ApiService", "Program.cs"),
             "app.Run();",
             $$"""
@@ -164,14 +154,6 @@ public sealed class LogsCommandTests(ITestOutputHelper output)
         Assert.Equal(ordered.Where(log => log.Content.EndsWith("late", StringComparison.Ordinal)).Take(3), ReadLogs(Path.Combine(appHostDir, "late.json")));
 
         await auto.AspireStopAsync(counter);
-    }
-
-    private static void ReplaceFirst(string path, string oldText, string newText)
-    {
-        var content = File.ReadAllText(path);
-        var index = content.IndexOf(oldText, StringComparison.Ordinal);
-        Assert.True(index >= 0, $"'{oldText}' was not found in '{path}'.");
-        File.WriteAllText(path, content[..index] + newText + content[(index + oldText.Length)..]);
     }
 
     private static List<LogLine> ReadLogs(string path)

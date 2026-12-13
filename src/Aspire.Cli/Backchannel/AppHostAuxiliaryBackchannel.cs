@@ -111,6 +111,21 @@ internal sealed class AppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
     /// <inheritdoc />
     public bool SupportsConsoleLogSnapshotsV1 => _capabilities.Contains(AuxiliaryBackchannelCapabilities.ConsoleLogSnapshots_V1);
 
+    /// <inheritdoc />
+    /// <remarks>
+    /// The native AppHost server released in 17.0 already sends ordered lines but predates the capability, and it can
+    /// still be running after the CLI was updated. Recognize it by its capability list, which is fixed now:
+    /// <code>
+    /// native 17.0:  aux.v1 aux.v2 aux.v3 resource-snapshot-versions.v1
+    /// managed 17.0: aux.v1 aux.v2 aux.v3 terminals.v1 resource-snapshot-versions.v1
+    /// </code>
+    /// Managed AppHosts advertised terminals.v1 before resource-snapshot-versions.v1 existed, so none has only the second.
+    /// </remarks>
+    public bool SendsConsoleLogsInOrder =>
+        _capabilities.Contains(AuxiliaryBackchannelCapabilities.OrderedConsoleLogs_V1) ||
+        (_capabilities.Contains(AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1) &&
+            !_capabilities.Contains(AuxiliaryBackchannelCapabilities.Terminals_V1));
+
     /// <summary>
     /// Gets the JSON-RPC proxy for communicating with the AppHost.
     /// </summary>

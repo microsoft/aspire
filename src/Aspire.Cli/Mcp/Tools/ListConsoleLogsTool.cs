@@ -96,12 +96,17 @@ internal sealed class ListConsoleLogsTool(IAuxiliaryBackchannelMonitor auxiliary
         {
             var fromHead = from == HeadPosition;
 
-            // AppHosts with console-log-snapshots.v1 pick the matching lines and count them, so only the returned
-            // lines cross the backchannel. Older AppHosts can't bound the snapshot (they ignore Head), so the whole
-            // history is streamed and the same selection is made here.
-            var (orderedEntries, totalLogsCount) = connection.SupportsConsoleLogSnapshotsV1
-                ? await GetSnapshotFromAppHostAsync(connection, resourceName, search, limit, fromHead, cancellationToken).ConfigureAwait(false)
-                : await GetSnapshotFromLogStreamAsync(connection, resourceName, search, limit, fromHead, cancellationToken).ConfigureAwait(false);
+            // Without labels every line is labeled with the requested name. The resource was checked above, so its lines
+            // are returned even when it is hidden.
+            var (orderedEntries, totalLogsCount) = await ConsoleLogSnapshotReader.ReadAsync(
+                connection,
+                resourceName,
+                search,
+                fromHead ? ConsoleLogSnapshotDirection.Head : ConsoleLogSnapshotDirection.Tail,
+                limit,
+                resourceLabels: null,
+                isHidden: null,
+                cancellationToken).ConfigureAwait(false);
 
             var (trimmedItems, limitMessage) = fromHead
                 ? SharedAIHelpers.GetLimitFromStartWithSummary(
@@ -151,65 +156,6 @@ internal sealed class ListConsoleLogsTool(IAuxiliaryBackchannelMonitor auxiliary
         }
     }
 
-    private static async Task<(List<LogEntry> Entries, int TotalCount)> GetSnapshotFromAppHostAsync(
-        IAppHostAuxiliaryBackchannel connection,
-        string resourceName,
-        string? search,
-        int limit,
-        bool fromHead,
-        CancellationToken cancellationToken)
-    {
-        var request = new GetConsoleLogsRequest
-        {
-            ResourceName = resourceName,
-            Follow = false,
-            Search = search,
-            // Every line is labeled with the requested name, as in GetSnapshotFromLogStreamAsync.
-            SearchResourceName = resourceName,
-            Head = fromHead ? limit : null,
-            Tail = fromHead ? null : limit,
-            IncludeHidden = true
-        };
-
-        var logParser = new LogParser(ConsoleColor.Black);
-        var entries = new List<LogEntry>();
-        int? totalCount = null;
-        await foreach (var batch in connection.GetConsoleLogBatchesAsync(request, cancellationToken).ConfigureAwait(false))
-        {
-            foreach (var logLine in batch.Lines)
-            {
-                entries.Add(logParser.CreateLogEntry(logLine.Content, logLine.IsError, resourceName));
-            }
-
-            // The AppHost sets the count on its last batch.
-            totalCount = batch.TotalMatchCount ?? totalCount;
-        }
-
-        return (entries, Math.Max(totalCount ?? 0, entries.Count));
-    }
-
-    private static async Task<(List<LogEntry> Entries, int TotalCount)> GetSnapshotFromLogStreamAsync(
-        IAppHostAuxiliaryBackchannel connection,
-        string resourceName,
-        string? search,
-        int limit,
-        bool fromHead,
-        CancellationToken cancellationToken)
-    {
-        // Read the whole stream so the summary can report how many other matching lines were not returned. The
-        // collector orders replicas' lines by timestamp and keeps only limit lines; see ConsoleLogSnapshotCollector.
-        var logParser = new LogParser(ConsoleColor.Black);
-        var fragments = SearchTextParser.ParseFragments(search);
-        var collector = new ConsoleLogSnapshotCollector<LogEntry>(limit, fromHead);
-        await foreach (var logLine in connection.GetResourceLogsAsync(resourceName, follow: false, cancellationToken).ConfigureAwait(false))
-        {
-            var entry = logParser.CreateLogEntry(logLine.Content, logLine.IsError, resourceName);
-            collector.Add(logLine.ResourceName, entry.Timestamp, Matches(entry, fragments), entry);
-        }
-
-        return (collector.GetLines(), collector.MatchCount);
-    }
-
     // SharedAIHelpers.EstimateTokenCount rounds down and doesn't see the line terminator that SerializeConsoleLogs
     // appends, which loses up to four bytes per line. With up to ConsoleLogsLimit short lines that adds up: 2,000
     // eleven-byte lines are estimated at 4,000 tokens but take about 24 KB. Counting the terminator and rounding up
@@ -217,19 +163,5 @@ internal sealed class ListConsoleLogsTool(IAuxiliaryBackchannelMonitor auxiliary
     private static int EstimateLineTokenCount(string line)
     {
         return (Encoding.UTF8.GetByteCount(line) + Environment.NewLine.Length + 3) / 4;
-    }
-
-    // Console logs have no structured attributes, so all search text is treated as
-    // free-text fragments matched against the log content and resource name. The content is also matched without its
-    // ANSI control sequences, like the AppHost does, so a colored "Re\u001b[31mady" matches "Ready".
-    private static bool Matches(LogEntry entry, string[] fragments)
-    {
-        return fragments.Length == 0 || SearchTextParser.MatchesAllFragments(
-            fragments,
-            (entry.RawContent ?? string.Empty, entry.GetStrippedRawContent() ?? string.Empty, entry.ResourcePrefix ?? string.Empty),
-            static (state, fragment) =>
-                state.Item1.Contains(fragment, StringComparisons.FullTextSearch) ||
-                state.Item2.Contains(fragment, StringComparisons.FullTextSearch) ||
-                state.Item3.Contains(fragment, StringComparisons.FullTextSearch));
     }
 }

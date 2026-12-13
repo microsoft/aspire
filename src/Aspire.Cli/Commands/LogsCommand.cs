@@ -263,30 +263,9 @@ internal sealed class LogsCommand : BaseCommand
         string? search,
         CancellationToken cancellationToken)
     {
-        // Collect all logs, parsing into LogEntry with resolved resource names sorted by timestamp
         var entries = await InteractionService.ShowStatusAsync(
             LogsCommandStrings.GettingLogs,
             async () => await CollectLogsAsync(connection, resourceWatcher, resourceName, head, tail, search, cancellationToken).ConfigureAwait(false));
-
-        // Keep the client-side search, head and tail passes even when the AppHost already applied
-        // them. Older AppHosts ignore Head (and older ones also Search and Tail) and return the full
-        // log, and this also preserves the CLI's parsed-log search semantics for any edge cases the
-        // server-side filter misses. On an AppHost that bounded the snapshot these passes keep
-        // every line it returned.
-        if (!string.IsNullOrEmpty(search))
-        {
-            entries = entries.Where(e => MatchesSearch(e, search)).ToList();
-        }
-
-        if (head.HasValue && entries.Count > head.Value)
-        {
-            entries = entries.Take(head.Value).ToList();
-        }
-
-        if (tail.HasValue && entries.Count > tail.Value)
-        {
-            entries = entries.Skip(entries.Count - tail.Value).ToList();
-        }
 
         // Output the logs
         if (format == OutputFormat.Json)
@@ -335,6 +314,7 @@ internal sealed class LogsCommand : BaseCommand
         CancellationToken cancellationToken)
     {
         var logParser = new LogParser(ConsoleColor.Black);
+        var searchFragments = SearchTextParser.ParseFragments(search);
 
         // If tail is specified, show last N lines first before streaming
         if (tail.HasValue)
@@ -343,18 +323,7 @@ internal sealed class LogsCommand : BaseCommand
                 LogsCommandStrings.GettingLogs,
                 async () => await CollectLogsAsync(connection, resourceWatcher, resourceName, head: null, tail, search, cancellationToken).ConfigureAwait(false));
 
-            // Apply full-text search filter before tail so tail count reflects matching entries
-            if (!string.IsNullOrEmpty(search))
-            {
-                entries = entries.Where(e => MatchesSearch(e, search)).ToList();
-            }
-
-            // Output last N lines
-            var tailedEntries = entries.Count > tail.Value
-                ? entries.Skip(entries.Count - tail.Value)
-                : entries;
-
-            foreach (var entry in tailedEntries)
+            foreach (var entry in entries)
             {
                 OutputLogLine(entry, format, timestamps);
             }
@@ -374,19 +343,15 @@ internal sealed class LogsCommand : BaseCommand
             // When streaming all resources, skip logs from hidden resources.
             // We filter by exclusion so that new resources appearing after the
             // initial snapshot are included by default.
-            if (resourceName is null && !resourceWatcher.IncludeHidden)
+            if (resourceName is null && !resourceWatcher.IncludeHidden && IsHiddenResource(resourceWatcher, logLine.ResourceName))
             {
-                var resource = resourceWatcher.GetResource(logLine.ResourceName);
-                if (resource is not null && ResourceSnapshotMapper.IsHiddenResource(resource))
-                {
-                    continue;
-                }
+                continue;
             }
 
             var entry = ParseLogLine(logLine, logParser, resourceWatcher.GetAllResources());
 
             // Apply full-text search filter on streamed log content
-            if (!string.IsNullOrEmpty(search) && !MatchesSearch(entry, search))
+            if (!ConsoleLogSnapshotReader.MatchesSearch(entry, searchFragments))
             {
                 continue;
             }
@@ -398,9 +363,9 @@ internal sealed class LogsCommand : BaseCommand
     }
 
     /// <summary>
-    /// Collects all logs for a resource (or all resources if resourceName is null), parsing each
-    /// into a <see cref="LogEntry"/> with the resolved resource name set on <see cref="LogEntry.ResourcePrefix"/>
-    /// and returning entries sorted by timestamp.
+    /// Collects the existing log lines to show for a resource (or all resources if resourceName is null), in log order.
+    /// The search, head and tail have been applied, and each line has its displayed resource name set on
+    /// <see cref="LogEntry.ResourcePrefix"/>.
     /// </summary>
     private static async Task<IList<LogEntry>> CollectLogsAsync(
         IAppHostAuxiliaryBackchannel connection,
@@ -411,100 +376,59 @@ internal sealed class LogsCommand : BaseCommand
         string? search,
         CancellationToken cancellationToken)
     {
-        var logParser = new LogParser(ConsoleColor.Black);
-        var logEntries = new LogEntries(int.MaxValue) { BaseLineNumber = 1 };
-        // Snapshot the resource list once for the non-follow path. Every line is labeled from this list, and a bounded
-        // search sends the same labels to the AppHost (see SearchResourceNames below), so both sides match on the same
-        // names even if replicas start or stop during the request.
+        // Read the resource list once, so every line of this request is labeled from the same inventory.
         var allSnapshots = resourceWatcher.GetAllResources().ToList();
-        var bounded = head is not null || tail is not null;
-        // AppHosts that support it use Search, Head and Tail to avoid sending non-matching or
-        // out-of-bound logs over JSON-RPC: AppHosts with console-log-snapshots.v1 bound the
-        // snapshot across every requested resource and replica, older v2 AppHosts only bound a
-        // single-replica resource with Tail. The client still applies the same filters after
-        // parsing so the output is the same whichever AppHost answers.
-        //
-        // AppHosts without console-log-snapshots.v1 match Search as one substring, so "failed port"
-        // drops "failed to bind port" before the client can match each word. Filtering also removes
-        // the timestamped line an untimestamped match (such as a stack frame) continues, so the
-        // collector below could no longer place that match in the log, and --tail could keep an
-        // older match instead. So a bounded search on those AppHosts sends neither Search nor Tail
-        // (they also ignore Head) and the client selects from the full log, which is slower but
-        // correct. An unbounded search still sends Search: the client filters again and nothing
-        // is bounded.
-        var capable = connection.SupportsConsoleLogSnapshotsV1;
-        var sendSearch = capable || !bounded;
-        var sendTail = capable || string.IsNullOrEmpty(search);
+        var includeHidden = resourceName is not null || resourceWatcher.IncludeHidden;
+        Func<string, bool>? isHidden = includeHidden ? null : name => IsHiddenResource(resourceWatcher, name);
+
+        if ((head ?? tail) is { } limit)
+        {
+            var labels = new Dictionary<string, string>(StringComparers.ResourceName);
+            foreach (var snapshot in allSnapshots)
+            {
+                labels.TryAdd(snapshot.Name, ResourceSnapshotMapper.GetResourceName(snapshot, allSnapshots));
+            }
+
+            var logSnapshot = await ConsoleLogSnapshotReader.ReadAsync(
+                connection,
+                resourceName,
+                search,
+                head is not null ? ConsoleLogSnapshotDirection.Head : ConsoleLogSnapshotDirection.Tail,
+                limit,
+                labels,
+                isHidden,
+                cancellationToken).ConfigureAwait(false);
+
+            return logSnapshot.Entries;
+        }
+
+        // Nothing is bounded here, so let the AppHost drop lines that don't match to avoid sending them over JSON-RPC,
+        // and filter again with the names shown here. Older AppHosts ignore Search.
         var request = new GetConsoleLogsRequest
         {
             ResourceName = resourceName,
             Follow = false,
-            Search = sendSearch ? search : null,
-            // A capable AppHost bounds a searched snapshot before the lines get here, and lines it picks on a name this
-            // client doesn't show are dropped below, taking the place of lines that did match.
-            SearchResourceNames = bounded && capable && !string.IsNullOrEmpty(search)
-                ? GetDisplayNames(allSnapshots)
-                : null,
-            Head = head,
-            Tail = sendTail ? tail : null,
-            IncludeHidden = resourceName is not null || resourceWatcher.IncludeHidden
+            Search = search,
+            IncludeHidden = includeHidden
         };
 
-        // An AppHost without console-log-snapshots.v1 ignores Head and only bounds a single-replica resource with Tail,
-        // so pick the bounded lines here with the collector a capable AppHost uses. LogEntries.InsertSorted keeps lines with equal
-        // timestamps in arrival order and puts untimestamped lines at the end, while the collector breaks ties by
-        // replica name and keeps untimestamped lines with their replica. DCP timestamps have millisecond precision, so
-        // replicas often tie, and --head 1 would otherwise pick a different replica's line on an older AppHost.
-        var collector = bounded && !capable
-            ? new ConsoleLogSnapshotCollector<LogEntry>(head ?? tail!.Value, fromHead: head is not null)
-            : null;
-
-        // A capable AppHost leaves hidden resources out of a bounded snapshot itself, with the same rule as
-        // ResourceSnapshotMapper.IsHiddenResource, before it picks the lines. Checking the live watcher again here could
-        // disagree with that decision (a resource hidden after the AppHost picked its line) and drop a line whose place
-        // a visible resource's line already gave up, so trust the AppHost's decision for those snapshots.
-        var filterHidden = resourceName is null && !resourceWatcher.IncludeHidden && !(bounded && capable);
-
+        var logParser = new LogParser(ConsoleColor.Black);
+        var logEntries = new LogEntries(int.MaxValue) { BaseLineNumber = 1 };
         await foreach (var logLine in GetConsoleLogLinesAsync(connection, request, cancellationToken).ConfigureAwait(false))
         {
-            // When streaming all resources, skip logs from hidden resources
-            if (filterHidden)
+            if (isHidden?.Invoke(logLine.ResourceName) != true)
             {
-                var resource = resourceWatcher.GetResource(logLine.ResourceName);
-                if (resource is not null && ResourceSnapshotMapper.IsHiddenResource(resource))
-                {
-                    continue;
-                }
-            }
-
-            var entry = ParseLogLine(logLine, logParser, allSnapshots);
-            if (collector is not null)
-            {
-                collector.Add(logLine.ResourceName, entry.Timestamp, string.IsNullOrEmpty(search) || MatchesSearch(entry, search), entry);
-            }
-            else
-            {
-                // A capable AppHost returns a bounded snapshot already in the collector's order, and InsertSorted keeps
-                // the order of lines that arrive sorted.
-                logEntries.InsertSorted(entry);
+                logEntries.InsertSorted(ParseLogLine(logLine, logParser, allSnapshots));
             }
         }
 
-        return collector is not null ? collector.GetLines() : logEntries.GetEntries();
+        var searchFragments = SearchTextParser.ParseFragments(search);
+        return logEntries.GetEntries().Where(entry => ConsoleLogSnapshotReader.MatchesSearch(entry, searchFragments)).ToList();
     }
 
-    /// <summary>
-    /// Gets the name <see cref="ResolveResourceName"/> shows for each replica, keyed by replica id.
-    /// </summary>
-    private static Dictionary<string, string> GetDisplayNames(List<ResourceSnapshot> snapshots)
+    private static bool IsHiddenResource(ResourceSnapshotWatcher resourceWatcher, string resourceName)
     {
-        var names = new Dictionary<string, string>(StringComparers.ResourceName);
-        foreach (var snapshot in snapshots)
-        {
-            names.TryAdd(snapshot.Name, ResourceSnapshotMapper.GetResourceName(snapshot, snapshots));
-        }
-
-        return names;
+        return resourceWatcher.GetResource(resourceName) is { } resource && ResourceSnapshotMapper.IsHiddenResource(resource);
     }
 
     private static async IAsyncEnumerable<ResourceLogLine> GetConsoleLogLinesAsync(
@@ -568,26 +492,6 @@ internal sealed class LogsCommand : BaseCommand
     private static string FormatTimestamp(DateTime timestamp)
     {
         return timestamp.ToString("yyyy-MM-ddTHH:mm:ss.fffK", CultureInfo.InvariantCulture);
-    }
-
-    private static bool MatchesSearch(LogEntry entry, string search)
-    {
-        var fragments = SearchTextParser.ParseFragments(search);
-        if (fragments.Length == 0)
-        {
-            return true;
-        }
-
-        var content = entry.RawContent ?? entry.Content ?? string.Empty;
-        var prefix = entry.ResourcePrefix ?? string.Empty;
-        var stripped = AnsiParser.StripControlSequences(content);
-
-        // Console logs have no structured attributes, so all search text is treated as
-        // free-text fragments matched against the log content and resource name.
-        return SearchTextParser.MatchesAllFragments(fragments, (content, prefix, stripped), static (state, fragment) =>
-            state.content.Contains(fragment, StringComparisons.FullTextSearch) ||
-            state.prefix.Contains(fragment, StringComparisons.FullTextSearch) ||
-            state.stripped.Contains(fragment, StringComparisons.FullTextSearch));
     }
 
     private static string ResolveResourceName(string resourceName, IEnumerable<ResourceSnapshot> snapshots)
