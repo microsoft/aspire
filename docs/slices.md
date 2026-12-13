@@ -290,8 +290,8 @@ falling back to the ordinary resource list.
 ## Inspecting slices in the Dashboard
 
 The Dashboard Resources page shows a banner with the selected slices, the number
-of resources that aren't running because they're outside those slices, and a
-**Show** toggle. The slice description appears when one slice is selected.
+of resources outside those slices, and a **Show** toggle. Parameters outside the
+slices still resolve and show as running. The slice description appears when one slice is selected.
 Resources outside the selected slices are hidden until you select **Show**; then
 they're marked **Not in slice**. **Show hidden resources** doesn't reveal them.
 A resource you open or link to directly stays visible either way. The
