@@ -5428,6 +5428,7 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         using var app = builder.Build();
         await using var appExecutor = CreateAppExecutor(app.Services.GetRequiredService<DistributedApplicationModel>(), kubernetesService: kubernetesService);
         appExecutor.DeleteResourceRetryPipeline = new ResiliencePipelineBuilder<bool>().Build();
+        appExecutor.WindowsExecutableStopRetryPipeline = appExecutor.DeleteResourceRetryPipeline;
 
         await appExecutor.RunApplicationAsync().DefaultTimeout();
 

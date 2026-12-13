@@ -13,6 +13,26 @@ namespace Aspire.Hosting.Dcp;
 
 internal static class DcpPipelineBuilder
 {
+    /// <summary>Waits for a Windows executable to reach a terminal state after a stop request.</summary>
+    public static ResiliencePipeline<bool> BuildWindowsExecutableStopRetryPipeline(ILogger logger, TimeProvider timeProvider)
+    {
+        // DCP can spend 26 seconds stopping a monitored Windows process, before reconciling its final state.
+        // https://github.com/microsoft/dcp/blob/v0.27.4/pkg/process/process_context.go#L13-L28
+        return new ResiliencePipelineBuilder<bool> { TimeProvider = timeProvider }
+            .AddRetry(new RetryStrategyOptions<bool>
+            {
+                Delay = TimeSpan.FromSeconds(2),
+                MaxRetryAttempts = 15, // Allow 30 seconds, including time for reconciliation.
+                ShouldHandle = args => ValueTask.FromResult(!args.Outcome.Result),
+                OnRetry = retry =>
+                {
+                    logger.LogDebug("Retrying check for stopped executable. Attempt: {Attempt}. Error message: {ErrorMessage}", retry.AttemptNumber, retry.Outcome.Exception?.Message);
+                    return ValueTask.CompletedTask;
+                }
+            })
+            .Build();
+    }
+
     public static ResiliencePipeline<bool> BuildDeleteRetryPipeline(ILogger logger)
     {
         var ensureDeleteRetryStrategy = new RetryStrategyOptions<bool>()

@@ -68,6 +68,7 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
 
     // Internal for testing.
     internal ResiliencePipeline<bool> DeleteResourceRetryPipeline { get; set; }
+    internal ResiliencePipeline<bool> WindowsExecutableStopRetryPipeline { get; set; }
 
     private DcpInfo? _dcpInfo;
     private int _stopped;
@@ -108,6 +109,7 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
         _resourceWatcher = new DcpResourceWatcher(logger, kubernetesService, loggerService, executorEvents, model, _appResources, profilingTelemetry, _shutdownCancellation.Token);
 
         DeleteResourceRetryPipeline = DcpPipelineBuilder.BuildDeleteRetryPipeline(logger);
+        WindowsExecutableStopRetryPipeline = DcpPipelineBuilder.BuildWindowsExecutableStopRetryPipeline(logger, TimeProvider.System);
 
         _containerNetworkEndpointContextSource = new TaskCompletionSource<ContainerNetworkEndpointContext>(TaskCreationOptions.RunContinuationsAsynchronously);
         _executableCreator = executableCreator;
@@ -1093,7 +1095,11 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
             await appResource.Initialized.WaitAsync(cancellationToken).ConfigureAwait(false);
             using var _ = await ConcurrencyUtils.AcquireAllAsync([appResource.SerializedOpSemaphore], cancellationToken).ConfigureAwait(false);
 
-            stopped = await DeleteResourceRetryPipeline.ExecuteAsync(async (resourceName, attemptCancellationToken) =>
+            var stopRetryPipeline = OperatingSystem.IsWindows() && appResource.DcpResource is Executable
+                ? WindowsExecutableStopRetryPipeline
+                : DeleteResourceRetryPipeline;
+
+            stopped = await stopRetryPipeline.ExecuteAsync(async (resourceName, attemptCancellationToken) =>
             {
                 V1Patch patch;
                 switch (appResource.DcpResource)
