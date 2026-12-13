@@ -176,7 +176,7 @@ internal sealed class ConsoleLogSnapshotOptions
 }
 ```
 
-It returns the first or last `Limit` matching lines of every requested resource and replica, merged in log order. `Snapshot` can't be combined with `Follow`, and other RPCs ignore it. It is an explicit option because released CLIs already send `Tail` and filter the result again with their own resource names: a request without `Snapshot` keeps the earlier behavior, where `Tail` only keeps the last lines of a single replica in the order they are read.
+It returns the first or last `Limit` matching lines of every requested resource and replica, merged in log order. `Snapshot` can't be combined with `Follow`, and other RPCs ignore it. It is an explicit option because released CLIs already send `Tail` and filter the result again with their own resource names: without `Snapshot`, `Tail` is only an optimization that the client must apply again. The AppHost keeps the last lines read when the request covers a single replica and has no `Search`, and otherwise returns every matching line.
 
 Lines are ordered by their timestamp. An untimestamped line takes the timestamp of the previous line from the same replica, and ties are broken by replica name and then by position in the replica. Lines a replica writes before its first timestamped line come first, in the order they were read.
 

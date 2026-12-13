@@ -427,7 +427,9 @@ internal sealed class GetConsoleLogsRequest : BackchannelRequest
     public string? Search { get; init; }
 
     /// <summary>
-    /// Gets the maximum number of matching snapshot log entries to return.
+    /// Gets the number of log entries the client wants from the end of the log. The AppHost may return more, for example
+    /// when the request has a <see cref="Search"/> or covers several replicas, so the client must apply it again. Use
+    /// <see cref="Snapshot"/> to let the AppHost select the lines.
     /// </summary>
     public int? Tail { get; init; }
 

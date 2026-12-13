@@ -1761,10 +1761,14 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             // For multiple resources, the client needs the parsed/merged ordering across resources
             // before it can choose the final tail entries without changing observable output order.
             //
-            // Released CLIs rely on this: they filter the returned lines again with their own resource
-            // names, so the lines must not be selected by stricter rules here. Clients that want the
-            // AppHost to select across resources opt in with GetConsoleLogsRequest.Snapshot.
-            var serverTailLineCount = !follow && tail.GetValueOrDefault() > 0 && resourcesToLog.Count == 1
+            // A search also leaves the tail to the client. Clients filter the returned lines again with the
+            // resource names they show, and the search below matches more than that, so cutting its result
+            // could keep a line the client rejects in place of one it wants. For example, with "api-abc"
+            // shown as "api", --tail 1 --search "abc ready" would keep the line "ready" over an earlier
+            // "abc ready". Every released CLI that sends Tail applies it again.
+            //
+            // Clients that want the AppHost to select the lines opt in with GetConsoleLogsRequest.Snapshot.
+            var serverTailLineCount = !follow && tail.GetValueOrDefault() > 0 && resourcesToLog.Count == 1 && searchFragments.Length == 0
                 ? tail.GetValueOrDefault()
                 : 0;
 

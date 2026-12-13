@@ -2031,7 +2031,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task GetConsoleLogsAsync_AppliesSearchAndTailForSingleResource()
+    public async Task GetConsoleLogsAsync_WithSearch_LeavesTailToTheClient()
     {
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
 
@@ -2070,6 +2070,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         }
 
         Assert.Collection(logs,
+            log => Assert.Equal($"{TestTimestamp} needle first", log.Content),
             log => Assert.Equal($"{TestTimestamp} needle second", log.Content),
             log => Assert.Equal($"{TestTimestamp} needle third", log.Content));
 
@@ -2119,7 +2120,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task GetConsoleLogBatchesAsync_AppliesSearchAndTailForSingleResource()
+    public async Task GetConsoleLogBatchesAsync_AppliesTailForSingleResource()
     {
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
 
@@ -2149,7 +2150,6 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         await foreach (var batch in target.GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
         {
             ResourceName = "myresource",
-            Search = "needle",
             Tail = 2,
             IncludeHidden = true
         }))
@@ -2210,8 +2210,12 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         await app.StopAsync().DefaultTimeout(TestConstants.LongTimeoutTimeSpan);
     }
 
-    [Fact]
-    public async Task GetConsoleLogsAsync_TailWithSearch_MatchesReplicaIdForClientsThatDontRequestASnapshot()
+    [Theory]
+    // A released CLI whose inventory still had another replica shows the lines as "api-abc", so the id must match.
+    [InlineData("api-abc", "api-abc", "ready")]
+    // One that shows "api" rejects "ready", which only matches with the id. It must still get the earlier match.
+    [InlineData("abc ready", "api", "abc ready")]
+    public async Task GetConsoleLogBatchesAsync_TailWithSearch_ReturnsTheLineAReleasedCliSelects(string search, string clientLabel, string expectedLine)
     {
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
         var resource = builder.AddResource(new CustomResource("api")).WithAnnotation(new DcpInstancesAnnotation([
@@ -2229,22 +2233,26 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         var notificationService = app.Services.GetRequiredService<ResourceNotificationService>();
         await notificationService.PublishUpdateAsync(resource.Resource, snapshot => snapshot with { State = "Running" }).DefaultTimeout();
 
-        resourceLoggerService.GetLogger("api-abc").LogInformation("ready");
+        var logger = resourceLoggerService.GetLogger("api-abc");
+        logger.LogInformation("abc ready");
+        logger.LogInformation("ready");
         resourceLoggerService.Complete("api-abc");
 
-        // aspire logs api --tail 1 --search api-abc, from a released CLI whose inventory still had another replica and
-        // that therefore shows the line as "api-abc". It doesn't send its labels, so the id must keep matching.
+        // aspire logs api --tail 1 --search <search>
         var batches = await CollectBatchesAsync(CreateRpcTarget(app).GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
         {
             ResourceName = "api",
-            Search = "api-abc",
+            Search = search,
             Tail = 1,
             IncludeHidden = true
         }));
 
-        var batch = Assert.Single(batches);
-        AssertLogLine("api-abc", "ready", Assert.Single(batch.Lines));
-        Assert.Null(batch.TotalMatchCount);
+        // Released CLIs filter the lines with the label they show, which they don't send, and then apply the tail.
+        var selected = batches
+            .SelectMany(batch => batch.Lines)
+            .Last(line => search.Split(' ').All(word => line.Content.Contains(word, StringComparison.Ordinal) || clientLabel.Contains(word, StringComparison.Ordinal)));
+        AssertLogLine("api-abc", expectedLine, selected);
+        Assert.All(batches, batch => Assert.Null(batch.TotalMatchCount));
 
         await app.StopAsync().DefaultTimeout();
     }
