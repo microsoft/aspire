@@ -106,9 +106,10 @@ for explicit start, including resources in other slices and resources with no sl
 membership. Slice membership does not override an existing `WithExplicitStart`.
 Integrations that initialize independently and do not honor `WithExplicitStart`,
 such as cloud provisioning, can still run when their resources are outside the
-selected slice. Projects can still build and named container volumes can still
-be created at startup for resources outside the selected slice. Discovery reports the
-selection decision, not whether an integration actually initialized.
+selected slice. Named container volumes are created at startup for every container,
+including containers outside the selected slices. .NET projects outside the selected
+slices usually build the first time they start; see [Project builds](#project-builds).
+Discovery reports the selection decision, not whether an integration actually initialized.
 
 ### Membership, inheritance, and overrides
 
@@ -205,6 +206,15 @@ Selected slices 'frontend' (visible resources): eligible for automatic startup: 
 The summary reports decisions, not dependency activation. A required dependency that
 is missing from the slice stays excluded; the selected resource waits for it.
 
+When at least one .NET project builds on first start, a second line lists when
+each project builds:
+
+```text
+Project builds: at startup: frontend; at startup (persistent): (none); at startup (shared build): (none); on first start: backend. Projects that the AppHost project references may also build at startup.
+```
+
+Without a deferred build, the build plan matches a normal run and isn't logged.
+
 Resources marked with `ExcludeFromSlices()` keep their existing startup
 configuration regardless of slice membership. Use it for shared support resources
 that every slice needs:
@@ -240,7 +250,11 @@ aspire describe --slices --format json
 
 The table shows the selected slices, every known slice (including declared empty
 slices), and each resource's effective memberships, inheritance source, startup
-decision. Explicit startup and exclusion are independent: a resource can require
+decision, and when its project builds. The **Build** column reads **At startup**,
+**At startup (persistent)**, **At startup (shared with frontend)**, or
+**On first start**, and **—** for resources Aspire doesn't build. JSON output
+writes the same values as `AtStartup`, `AtStartupPersistent`, `AtStartupShared`
+(with `buildSharedWith`), `OnFirstStart`, and `NotCoordinated`. Explicit startup and exclusion are independent: a resource can require
 an explicit Start and also be outside the selected slice.
 **Default startup** means the resource keeps its ordinary startup behavior, not
 that a passive child resource starts a process of its own.
@@ -274,9 +288,11 @@ Resource details show **Slices** in the Status card (the resource's effective
 memberships, or **None**). Hover over or focus a slice to see its members,
 including resources that inherit membership. Hidden members appear when
 **Show hidden resources** is enabled. Status also shows **Inherited from** and
-**Explicit start** when they apply. For a resource that didn't start because
-it's outside the selected slices, **State details** says **Not in the selected
-slices**. Resources that use `ExcludeFromSlices()` show only their membership.
+**Explicit start** when they apply, and **Build** shows when a .NET project
+builds, using the same values as `aspire describe --slices`. For a resource that
+didn't start because it's outside the selected slices, **State details** says
+**Not in the selected slices**. Resources that use `ExcludeFromSlices()` show
+only their membership.
 
 The Dashboard reads these facts from each resource's properties, so a resource
 added after startup isn't treated as outside the selected slices. A read-only
@@ -313,6 +329,106 @@ aspire wait orderprocessor --status up --timeout 120 --apphost "$app"
 aspire stop --apphost "$app"
 ```
 
+## Project builds
+
+When slices are selected, the AppHost's .NET build coordinator builds only what
+the selected run needs at startup: the .NET projects that start automatically and
+their MSBuild `ProjectReference` dependencies. A .NET project outside the selected
+slices builds the first time you start it. You don't need a separate Rebuild.
+Without a selection, builds work the same as a normal run. Publishing is unchanged.
+
+Some projects outside the selected slices still build at startup:
+
+- Projects with a persistent lifetime, including an inherited one, build at startup
+  because DCP needs their build output to register them. Building one doesn't
+  start it. **Build** shows **At startup (persistent)**.
+- Registrations that point at the same project file share one build. If any of them
+  starts automatically, the shared build runs at startup. **Build** shows
+  **At startup (shared with frontend)**, naming the resource that needs it.
+- Projects that the AppHost project references with `ProjectReference` build as part
+  of the AppHost build, outside the coordinator. **Build** doesn't track them.
+
+A compile-time `ProjectReference` can build a project whose resource is outside the
+selected slices. That builds it but doesn't start it or add a readiness wait.
+
+While a first-start build runs, the resource stays **Starting**. Build progress
+and compiler output belong to the build resource, `__dotnet-project-build` or a
+numbered variant. Build resources for first-start builds are hidden until they
+start, stay visible while they build or after they fail, and hide again after a
+successful build. Build-completion consumers, such as EF migration commands, start
+or join the build they need without waiting for the application to be ready.
+
+Coordinated builds are serialized, so the startup build, first-start builds, and
+Rebuild commands don't race while writing shared `bin` and `obj` directories.
+
+### When a build fails
+
+The resource that couldn't start shows **Failed to start**. Its console log names
+the build resource and copies the first five compiler errors:
+
+```text
+Build failed. See __dotnet-project-build-2 for compiler output:
+/src/Beta/Program.cs(1,6): error CS1002: ; expected [/src/Beta/Beta.csproj]
+```
+
+In the Dashboard, hover over the state for the same message. `aspire describe`
+shows **FailedToStart (build failed, see __dotnet-project-build-2)**. The
+`resource.sliceBuildFailedIn` property holds the build resource name, and the next
+start clears it. For the full compiler output, read the build resource's logs:
+
+```bash
+aspire describe --include-hidden
+aspire logs __dotnet-project-build-2
+```
+
+Fix the error and start the resource again. The next start retries the build
+before launching.
+
+### Try first-start builds
+
+In an AppHost with `Aspire.Hosting.Dotnet`, use two independent .NET projects and
+no AppHost `ProjectReference` to either one. Replace the paths with your projects
+and run the commands from the AppHost directory.
+
+```csharp
+#pragma warning disable ASPIRESLICES001
+
+var builder = DistributedApplication.CreateBuilder(args);
+var alpha = builder.AddSlice("alpha");
+var beta = builder.AddSlice("beta");
+builder.AddDotnetProject("alpha", "../Alpha/Alpha.csproj").WithSlices(alpha);
+builder.AddDotnetProject("beta", "../Beta/Beta.csproj").WithSlices(beta);
+builder.Build().Run();
+```
+
+```bash
+aspire run --slice alpha
+```
+
+The startup build includes `alpha` but not `beta`, and `aspire describe --slices`
+shows **On first start** for `beta`. Existing build output from an earlier run
+isn't evidence that a project built in this one, so check the build resource's
+logs. Then start `beta` from the Dashboard or another terminal:
+
+```bash
+aspire resource beta start
+```
+
+`beta` builds and then launches. To try the failure path, add a compile error to
+`Beta`, start it, fix the error, and start it again.
+
+To see a persistent project build at startup, replace the `beta` registration:
+
+```csharp
+#pragma warning disable ASPIREPERSISTENCE001
+
+builder.AddDotnetProject("beta", "../Beta/Beta.csproj")
+    .WithSlices(beta)
+    .WithPersistentLifetime();
+```
+
+`beta` now builds at startup but still waits for you to start it.
+
 ## TestShop
 
 TestShop uses its PostgreSQL resources to show the difference between structural
@@ -335,6 +451,10 @@ The `orders` slice contains messaging and the order processor.
 `WithExplicitStart`, so it remains user-started. Redis Commander and Redis Insight
 also declare `basket` directly; their management relationships do not inherit the
 Redis server's `frontend` membership.
+
+TestShop's AppHost references its projects with `ProjectReference`, so they build
+with the AppHost and it doesn't show first-start builds. Use the example in
+[Project builds](#project-builds) for that.
 
 In the Dashboard, the slice banner lists the selected slices. Select **Show** to
 see the resources outside them. Showing them doesn't start them.
