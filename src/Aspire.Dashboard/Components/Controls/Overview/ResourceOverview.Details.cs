@@ -28,6 +28,7 @@ public sealed partial class ResourceOverview
         KnownProperties.Resource.SliceBlockedBy,
         KnownProperties.Resource.SliceBlockedByReason,
         KnownProperties.Resource.SliceBlockedByPath,
+        KnownProperties.Resource.SliceBlockedByHops,
     };
 
     // The status card shows the friendly type label. The technical type is only redundant when no custom label
