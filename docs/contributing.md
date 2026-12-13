@@ -227,8 +227,6 @@ injected. An example is below:
 Note that injection doesn't happen until a component's `OnInitialized`, so if you are referencing a string from codebehind, you must wait to do that
 until `OnInitialized`.
 
-The `*.Designer.cs` files are checked in with the matching `*.resx` files. If you add, remove, or rename resources, update the matching designer file too. If the project has an `xlf` directory, run `dotnet build /t:UpdateXlf <path-to-project.csproj>` to update localization files instead of editing `*.xlf` files manually.
-
 #### Report hardcoded Dashboard text
 
 From the repository root, run:
@@ -241,7 +239,9 @@ The report lists the file, line, and column of literal text in Dashboard `.razor
 
 The command exits with code `2` if it can't finish the scan. Files with Razor parse errors are skipped and the report is marked incomplete.
 
-This report covers Razor markup only. For hardcoded text in C#, see the "Report hardcoded C# text" section.
+This report covers Razor markup only. For hardcoded text in C#, see [Report hardcoded C# text](https://github.com/microsoft/aspire/blob/main/docs/contributing.md#report-hardcoded-c-text).
+
+The `*.Designer.cs` files are checked in with the matching `*.resx` files. If you add, remove, or rename resources, update the matching designer file too. If the project has an `xlf` directory, run `dotnet build /t:UpdateXlf <path-to-project.csproj>` to update localization files instead of editing `*.xlf` files manually.
 
 #### Translator notes
 
