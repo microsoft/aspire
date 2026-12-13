@@ -40,8 +40,8 @@ default in the AppHost's `appsettings.json`:
 }
 ```
 
-To select more than one slice, put the names in one string separated by spaces or
-commas (`"catalog basket"` or `"catalog,basket"`). Arrays aren't supported: a value
+To select more than one slice by default, put the names in one string separated by
+spaces or commas (`"catalog basket"` or `"catalog,basket"`). Arrays aren't supported: a value
 such as `"Slice": ["catalog", "basket"]` or an indexed key such as `Aspire__Slice__0`
 fails before resources start. Configuration overrides one key at a time, so an
 override such as `Aspire__Slice=""` couldn't clear entries an array defines.
@@ -77,13 +77,10 @@ aspire run --slice catalog basket -- --my-apphost-arg
 `--slice` accepts several names, separated by spaces or commas or by repeating the
 option. Put AppHost arguments after `--` so they aren't read as slice names.
 
-An explicit CLI selection takes precedence over `Aspire:Slice` defaults from environment variables, JSON, and launch profiles. The CLI
-passes it as `Aspire:CliSlice`, so AppHost arguments that set that key, such as
-`"commandLineArgs": "--Aspire:CliSlice=basket"`, would replace `--slice`. The CLI
-rejects that launch. It also rejects profile arguments that use MSBuild properties,
-such as `"commandLineArgs": "$(SliceArgs)"`, because `dotnet run` expands them after
-the check; pass AppHost arguments after `--` instead. Use `Aspire:Slice` for a default selection. Without a CLI
-selection, standard AppHost configuration still applies:
+`--slice` takes precedence over `Aspire:Slice` defaults from any configuration
+source, including launch profiles and AppHost arguments. The launcher passes the
+explicit selection in `ASPIRE_SLICE_SELECTION`, which the AppHost reads directly
+from its process environment. Use `Aspire:Slice` to set a default:
 
 ```powershell
 $env:Aspire__Slice = "catalog"

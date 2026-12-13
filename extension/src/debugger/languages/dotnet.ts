@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { extensionLogOutputChannel } from '../../utils/logging';
-import { noCsharpBuildTask, buildFailedWithExitCode, noOutputFromMsbuild, failedToGetTargetPath, prebuiltProjectOutputMissing, invalidLaunchConfiguration, buildFailedForProjectWithError, processExitedWithCode, lookingForDevkitBuildTask, csharpDevKitNotInstalled, failedToInspectRuntimeConfig, resolvedRunCommandDisablesDebugger, failedToGetProjectRunProperties, invalidMsBuildRunCommandResponse, dotNetRunFileBasedExecutableProfileFallback, executableLaunchProfileMissingExecutablePath, explicitLaunchProfileNotResolved, launchProfileUnsupportedCommandName, launchProfileHasInvalidProperties, appHostArgumentsSetCliSlice, failedToCleanUpMsBuildTemporaryDirectory, attachDebuggerConfigurationName, attachDebuggerCsharpExtensionRequired, attachDebuggerUnavailable, dotnetDisplayName } from '../../loc/strings';
+import { noCsharpBuildTask, buildFailedWithExitCode, noOutputFromMsbuild, failedToGetTargetPath, prebuiltProjectOutputMissing, invalidLaunchConfiguration, buildFailedForProjectWithError, processExitedWithCode, lookingForDevkitBuildTask, csharpDevKitNotInstalled, failedToInspectRuntimeConfig, resolvedRunCommandDisablesDebugger, failedToGetProjectRunProperties, invalidMsBuildRunCommandResponse, dotNetRunFileBasedExecutableProfileFallback, executableLaunchProfileMissingExecutablePath, explicitLaunchProfileNotResolved, launchProfileUnsupportedCommandName, launchProfileHasInvalidProperties, failedToCleanUpMsBuildTemporaryDirectory, attachDebuggerConfigurationName, attachDebuggerCsharpExtensionRequired, attachDebuggerUnavailable, dotnetDisplayName } from '../../loc/strings';
 import { ChildProcessWithoutNullStreams, execFile, spawn } from 'child_process';
 import * as childProcess from 'child_process';
 import * as util from 'util';
@@ -1172,65 +1172,12 @@ function createProjectEnvironment(
     return environment;
 }
 
-function hasExplicitCliSlice(runSessionEnvironment: EnvVar[]): boolean {
-    const slice = runSessionEnvironment.find(entry => entry.name === 'Aspire__CliSlice')?.value;
-    return slice != null && slice.trim() !== '';
-}
-
-// Mirrors the CLI's AppHostServerEnvironment.ReadConfigurationArguments, which follows the .NET
-// command-line configuration provider. A key is "--key=value", "/key=value", "key=value", or
-// "--key value" / "/key value", where the next token is the value rather than another key. So in
-// ['--message', '--Aspire:CliSlice=basket'] the second token is the value of 'message'.
-// https://learn.microsoft.com/dotnet/core/extensions/configuration-providers#command-line-configuration-provider
-// Keys fold case and treat '__' as ':'; indexed children such as Aspire:CliSlice:0 count too.
-export function argumentsSetCliSlice(args: DebugConfigurationArguments | undefined): boolean {
-    if (args === undefined) {
-        return false;
-    }
-
-    const tokens = Array.isArray(args) ? args : parseSdkSerializedArguments(args);
-    for (let i = 0; i < tokens.length; i++) {
-        const argument = tokens[i];
-        const hasPrefix = argument.startsWith('--') || argument.startsWith('/');
-        let key = argument.startsWith('--') ? argument.slice(2) : hasPrefix ? argument.slice(1) : argument;
-        const separator = key.indexOf('=');
-        if (separator >= 0) {
-            key = key.slice(0, separator);
-        } else if (hasPrefix && i + 1 < tokens.length) {
-            i++;
-        } else {
-            continue;
-        }
-
-        const normalized = key.replace(/__/g, ':').toLowerCase();
-        if (normalized === 'aspire:clislice' || normalized.startsWith('aspire:clislice:')) {
-            return true;
-        }
-    }
-
-    return false;
-}
-
 function applyExplicitSliceEnvironment(environment: NodeJS.ProcessEnv, runSessionEnvironment: EnvVar[]): void {
-    const sliceKey = 'Aspire__CliSlice';
+    const sliceKey = 'ASPIRE_SLICE_SELECTION';
     const slice = runSessionEnvironment.find(entry => entry.name === sliceKey)?.value;
-
-    // An explicit CLI selection arrives as one space-separated value, for example
-    // Aspire__CliSlice=catalog basket. Without it, keep the usual launch-profile precedence.
-    if (slice == null || slice.trim() === '') {
-        return;
+    if (slice != null) {
+        setEnvironmentVariable(environment, sliceKey, slice);
     }
-
-    // .NET configuration folds case on all platforms and treats ':' and '__' as aliases, so
-    // overwrite every scalar spelling with the selection. Indexed entries such as
-    // Aspire:CliSlice:0 are left alone: Hosting rejects slice arrays at startup, the same as
-    // for a CLI-owned launch, rather than the extension silently dropping them.
-    for (const name of Object.keys(environment)) {
-        if (name.toLowerCase().replace(/__/g, ':') === 'aspire:clislice') {
-            environment[name] = slice;
-        }
-    }
-    setEnvironmentVariable(environment, sliceKey, slice);
 }
 
 function createAppHostBaseEnvironment(
@@ -1966,11 +1913,6 @@ export function createProjectDebuggerExtension(
                 ? expandSdkEnvironmentVariables(baseProfile.commandLineArgs, appHostProfileExpansionEnvironment)
                 : baseProfile?.commandLineArgs;
             let resolvedArguments = determineArguments(profileCommandLineArgs, args);
-            // The CLI checks the profile it selected, but launch.json can pick a different AppHost
-            // profile here. Command-line configuration beats the environment that carries --slice.
-            if (launchOptions.isApphost && hasExplicitCliSlice(env) && argumentsSetCliSlice(resolvedArguments)) {
-                throw new Error(appHostArgumentsSetCliSlice);
-            }
             debugConfiguration.args = resolvedArguments;
             debugConfiguration.executablePath = launchOptions.isApphost
                 ? baseProfile?.commandName === LaunchProfileCommandName.executable ? baseProfile.executablePath : undefined

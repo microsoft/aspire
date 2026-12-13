@@ -1688,7 +1688,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             env: new Dictionary<string, string>
             {
                 [KnownConfigNames.UnixSocketPath] = Path.Combine(workspace.WorkspaceRoot.FullName, "cli.sock"),
-                ["Aspire__CliSlice"] = slice
+                [KnownConfigNames.SliceSelection] = slice
             },
             backchannelCompletionSource,
             options: new ProcessInvocationOptions
@@ -1703,7 +1703,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
 
         await launchAppHostStarted.Task.DefaultTimeout();
         var launchEnvironment = Assert.IsType<List<EnvVar>>(testExtensionInteractionService?.LaunchAppHostEnvironment);
-        Assert.Equal(slice, Assert.Single(launchEnvironment, entry => entry.Name == "Aspire__CliSlice").Value);
+        Assert.Equal(slice, Assert.Single(launchEnvironment, entry => entry.Name == KnownConfigNames.SliceSelection).Value);
         Assert.False(extensionLaunchCompleted.Task.IsCompleted);
         Assert.False(backchannel.ConnectAsyncCalled.Task.IsCompleted);
 
@@ -2463,7 +2463,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
                 var separator = Array.IndexOf(args, "--");
                 Assert.Equal(watch ? "watch" : "run", args[0]);
                 Assert.Contains("--launch-profile=E2E", args[..separator]);
-                Assert.Equal(["Aspire__CliSlice=catalog basket", "ASPIRE:CLISLICE:0="],
+                Assert.Equal(["ASPIRE_SLICE_SELECTION=catalog basket"],
                     args[..separator].Zip(args[1..separator]).Where(pair => pair.First == "--environment").Select(pair => pair.Second));
                 Assert.Equal(["--app-flag"], args[(separator + 1)..]);
             },
@@ -2475,8 +2475,7 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
                 LaunchProfile = "E2E",
                 SdkRunEnvironmentOverrides = new Dictionary<string, string>
                 {
-                    ["Aspire__CliSlice"] = "catalog basket",
-                    ["ASPIRE:CLISLICE:0"] = ""
+                    [KnownConfigNames.SliceSelection] = "catalog basket"
                 }
             }, TestContext.Current.CancellationToken).DefaultTimeout();
 

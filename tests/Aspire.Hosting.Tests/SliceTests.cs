@@ -23,6 +23,7 @@ using Microsoft.Extensions.Logging.Testing;
 namespace Aspire.Hosting.Tests;
 
 [Trait("Partition", "2")]
+[Collection(nameof(SliceEnvironmentCollection))]
 public class SliceTests(ITestOutputHelper outputHelper)
 {
     [Fact]
@@ -626,11 +627,11 @@ public class SliceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task MultipleSelectedSlicesStartTheirUnion()
+    public async Task ExplicitSelectionStartsItsUnionInsteadOfTheConfiguredSlice()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         builder.Configuration["Aspire:Slice"] = "frontend";
-        builder.Configuration["Aspire:CliSlice"] = "catalog, CHECKOUT catalog";
+        builder.Configuration[KnownConfigNames.SliceSelection] = "frontend";
         var catalog = builder.AddExecutable("catalog", "unused", ".");
         var checkout = builder.AddExecutable("checkout", "unused", ".");
         var frontend = builder.AddExecutable("frontend", "unused", ".");
@@ -639,7 +640,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
         builder.AddSlice("frontend", frontend);
         checkout.WithReferenceRelationship(frontend);
         await using var app = builder.Build();
-        await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
+        await ExecuteWithSliceEnvironmentAsync(app, "\u00a0catalog\u00a0, CHECKOUT catalog");
 
         var metadata = app.Services.GetRequiredService<SliceMetadataService>().GetInformation();
         Assert.Equal(["catalog", "CHECKOUT"], metadata.SelectedSlices);
@@ -878,21 +879,35 @@ public class SliceTests(ITestOutputHelper outputHelper)
         Assert.False(resource.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
 
-    [Fact]
-    public async Task CliSelectionDoesNotHideArrayConfiguredSelection()
+    [Theory]
+    [InlineData(" \t\u00a0")]
+    [InlineData(", \u00a0, ")]
+    public async Task ExplicitSelectionWithoutNamesFailsInsteadOfUsingTheDefault(string selection)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         builder.AddSlice("catalog", builder.AddExecutable("catalog", "unused", "."));
-        builder.Configuration["Aspire:Slice:0"] = "catalog";
-        builder.Configuration["Aspire:CliSlice"] = "catalog";
+        builder.Configuration["Aspire:Slice"] = "catalog";
         await using var app = builder.Build();
 
         var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken));
+            () => ExecuteWithSliceEnvironmentAsync(app, selection));
 
-        Assert.StartsWith("Configuration key 'Aspire:Slice' must be a single string", exception.Message);
+        Assert.Equal("Environment variable 'ASPIRE_SLICE_SELECTION' must contain at least one slice name, for example \"catalog basket\".", exception.Message);
     }
 
+    private static async Task ExecuteWithSliceEnvironmentAsync(DistributedApplication app, string selection)
+    {
+        var original = Environment.GetEnvironmentVariable(KnownConfigNames.SliceSelection);
+        Environment.SetEnvironmentVariable(KnownConfigNames.SliceSelection, selection);
+        try
+        {
+            await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(KnownConfigNames.SliceSelection, original);
+        }
+    }
     [Theory]
     [InlineData("\"catalog,basket\"")]
     [InlineData("\" catalog \\t basket \"")]
@@ -1575,3 +1590,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
         Assert.Same(resourceBefore.Snapshot, resourceAfter.Snapshot);
     }
 }
+
+// Slice selection reads the process environment, which is shared by all AppHosts in the test process.
+[CollectionDefinition(nameof(SliceEnvironmentCollection), DisableParallelization = true)]
+public class SliceEnvironmentCollection;
