@@ -239,7 +239,7 @@ The report lists the file, line, and column of literal text in Dashboard `.razor
 
 The command exits with code `2` if it can't finish the scan. Files with Razor parse errors are skipped and the report is marked incomplete.
 
-This report covers Razor markup only. For hardcoded text in C#, see [Report hardcoded C# text](https://github.com/microsoft/aspire/blob/main/docs/contributing.md#report-hardcoded-c-text).
+This report covers Razor markup only. For hardcoded text in C#, see the C# report added in [#23204](https://github.com/microsoft/aspire/pull/23204).
 
 The `*.Designer.cs` files are checked in with the matching `*.resx` files. If you add, remove, or rename resources, update the matching designer file too. If the project has an `xlf` directory, run `dotnet build /t:UpdateXlf <path-to-project.csproj>` to update localization files instead of editing `*.xlf` files manually.
 
