@@ -294,6 +294,12 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// </summary>
     internal bool IsTelemetryOnlySelection => _selectedItems.Count > 0 && _selectedItems.All(i => i.TelemetryOnly is not null);
 
+    /// <summary>
+    /// Gets a value indicating whether resources are selected and none of them write console logs, because each is a
+    /// parameter or a telemetry source.
+    /// </summary>
+    internal bool IsSelectionWithoutConsoleLogs => _selectedItems.Count > 0 && _selectedItems.All(i => i.Resource is { IsParameter: true } || i.TelemetryOnly is not null);
+
     internal IReadOnlyList<string> AvailableResourceTags => TagStore.GetAllTags(_resourceByName.Values);
 
     internal ConcurrentDictionary<string, ResourceViewModel> ResourceByName => _resourceByName;

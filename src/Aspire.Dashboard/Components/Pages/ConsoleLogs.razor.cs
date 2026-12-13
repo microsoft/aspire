@@ -44,6 +44,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         public Task? SubscriptionTask { get; set; }
         public string Status { get; set; } = nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsWatchingLogs);
         public bool Failed => Status == nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsErrorWatchingLogs);
+        public bool Finished => Status == nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsFinishedWatchingLogs);
 
         // Accessed only by the log entry channel reader.
         public bool ReplaceLogsOnNextBatch { get; set; }
@@ -330,14 +331,15 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                         var selectedResourceName = PageViewModel.SelectedResource?.Id?.InstanceId;
                         var needsRender = false;
 
-                        foreach (var (changeType, resource) in changes)
+                        foreach (var change in changes)
                         {
+                            var (changeType, resource) = change;
                             // An upsert can add a resource or update one already visible in the picker.
                             var isNewResource = changeType == ResourceViewModelChangeType.Upsert &&
                                 !_resourceByName.ContainsKey(resource.Name) &&
                                 !resource.IsResourceHidden(_showHiddenResources);
 
-                            await OnResourceChanged(changeType, resource);
+                            await OnResourceChanged(changeType, resource, change.IsSnapshot);
 
                             // Frequent updates to unselected resources shouldn't push stale values to the
                             // search input while its change is still being debounced.
@@ -512,19 +514,18 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
     private bool IsMissingResourceSelected() => _missingResource is not null && PageViewModel.SelectedResource == _missingResource;
 
-    private string NoLogsForParameters => Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsNoLogsForParameters)].Value;
-
     private string? GetUnavailableConsoleLogsMessage() =>
         ResourcesLayout is null && GetSelectedResource() is { IsParameter: true }
-            ? NoLogsForParameters
+            ? GetNoLogsForSelectionMessage(isMultiSelection: false)
             : _layoutUnavailableConsoleLogsMessage;
 
-    private string? GetLayoutUnavailableConsoleLogsMessage() => ResourcesLayout switch
-    {
-        { IsParameterOnlySelection: true } => NoLogsForParameters,
-        { SelectedTelemetryOnlyResource: { } source } => Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsNoLogsForSelection), source.DisplayName].Value,
-        _ => null
-    };
+    private string? GetLayoutUnavailableConsoleLogsMessage() => ResourcesLayout is { IsSelectionWithoutConsoleLogs: true } layout
+        ? GetNoLogsForSelectionMessage(layout.IsMultiSelection)
+        : null;
+
+    private string GetNoLogsForSelectionMessage(bool isMultiSelection) => isMultiSelection
+        ? Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsNoLogsForSelectedResources)].Value
+        : Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsNoLogsForSelectedResource)].Value;
 
     private void OnLayoutResourcesChanged()
     {
@@ -671,7 +672,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         var hasNewSubscription = false;
         foreach (var resource in resources)
         {
-            var started = SubscribeToSingleResource(resource);
+            var started = SubscribeToSingleResource(resource, restartFinished: false);
             hasNewSubscription |= started;
         }
 
@@ -903,7 +904,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     private static Task WaitForSubscriptionsAsync(IEnumerable<ConsoleLogsSubscription> subscriptions) =>
         Task.WhenAll(subscriptions.Select(s => s.WaitForCancellationAsync()));
 
-    private bool SubscribeToSingleResource(ResourceViewModel resource)
+    private bool SubscribeToSingleResource(ResourceViewModel resource, bool restartFinished)
     {
         if (resource.IsParameter)
         {
@@ -914,7 +915,9 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
         if (_consoleLogsSubscriptions.TryGetValue(resourceName, out var existing))
         {
-            if (!existing.Failed || existing.CancellationToken.IsCancellationRequested)
+            // A stream finishes when its AppHost stops. Only a snapshot restarts it, because the snapshot from a
+            // reconnect can be a new run with new logs. The retry replaces this source's rows with the new replay.
+            if (!(existing.Failed || restartFinished && existing.Finished) || existing.CancellationToken.IsCancellationRequested)
             {
                 return false;
             }
@@ -1125,7 +1128,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         await this.AfterViewModelChangedAsync(_contentLayout, waitToApplyMobileChange: false);
     }
 
-    private async Task OnResourceChanged(ResourceViewModelChangeType changeType, ResourceViewModel resource)
+    private async Task OnResourceChanged(ResourceViewModelChangeType changeType, ResourceViewModel resource, bool isSnapshot)
     {
         var resourceNamesChanged = false;
         if (changeType == ResourceViewModelChangeType.Upsert)
@@ -1156,7 +1159,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                             removedStaleRows = true;
                         }
                     }
-                    if (SubscribeToSingleResource(resource))
+                    if (SubscribeToSingleResource(resource, restartFinished: isSnapshot))
                     {
                         SetStatus(PageViewModel, nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsWatchingLogs));
                     }
@@ -1172,7 +1175,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                 {
                     await SubscribeAsync(isAllSelected: false, selectedResourceName: resource.Name, resetLogs: false);
                 }
-                else if (current.Failed && SubscribeToSingleResource(resource))
+                else if (SubscribeToSingleResource(resource, restartFinished: isSnapshot))
                 {
                     SetStatus(PageViewModel, current.Status);
                 }

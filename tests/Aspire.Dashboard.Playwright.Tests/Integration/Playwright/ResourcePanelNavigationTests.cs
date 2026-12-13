@@ -424,7 +424,7 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
                 {
                     await Assertions.Expect(row).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("resource-row-unavailable"));
                     await Assertions.Expect(link).ToHaveAttributeAsync("data-resource-unavailable-reason", reason);
-                    await Assertions.Expect(page.Locator(".aspire-page-empty-content .aspire-empty-message")).ToHaveTextAsync(Resources.ConsoleLogs.ConsoleLogsNoLogsForParameters);
+                    await Assertions.Expect(page.Locator(".aspire-page-empty-content .aspire-empty-message")).ToHaveTextAsync(Resources.ConsoleLogs.ConsoleLogsNoLogsForSelectedResource);
                 }
                 else
                 {

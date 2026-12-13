@@ -42,7 +42,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
     }
 
     [Fact]
-    public async Task TelemetryOnlySource_WhenDiscovered_ShowsNamedMessageInsteadOfEmptyLogViewer()
+    public async Task TelemetryOnlySource_WhenDiscovered_ShowsSelectionMessageInsteadOfEmptyLogViewer()
     {
         var viewport = CreateViewport(isDesktop: true);
         var dashboardClient = new TestDashboardClient(
@@ -77,7 +77,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("No console logs for browser", cut.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
+            Assert.Equal("No console logs for selected resource", cut.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
             Assert.Empty(cut.FindComponents<LogViewer>());
         });
     }
@@ -120,7 +120,61 @@ public partial class ConsoleLogsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("No console logs for parameters", cut.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
+            Assert.Equal(multipleParameters ? "No console logs for selected resources" : "No console logs for selected resource", cut.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
+            Assert.Empty(cut.FindComponents<LogViewer>());
+        });
+        Assert.Empty(subscribedResources);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SelectionWithoutConsoleLogs_ShowsSelectionMessageWithoutSubscribing(bool includeParameter)
+    {
+        var viewport = CreateViewport(isDesktop: true);
+        var subscribedResources = new ConcurrentBag<string>();
+        var dashboardClient = new TestDashboardClient(
+            isEnabled: true,
+            initialResources: [
+                ModelTestHelpers.CreateResource("api", state: KnownResourceState.Running),
+                ModelTestHelpers.CreateResource("key", resourceType: KnownResourceTypes.Parameter)
+            ],
+            resourceChannelProvider: () => Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>(),
+            consoleLogsChannelProvider: name =>
+            {
+                subscribedResources.Add(name);
+                return Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+            });
+        SetupConsoleLogsServices(dashboardClient);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, dashboardClient);
+        string[] telemetryNames = includeParameter ? ["browser"] : ["browser", "mobile"];
+        foreach (var name in telemetryNames)
+        {
+            var telemetryResource = CreateResource(name: name);
+            telemetryResource.Attributes.Remove(telemetryResource.Attributes.Single(attribute => attribute.Key == OtlpResource.SERVICE_INSTANCE_ID));
+            await Services.GetRequiredService<SqliteTelemetryRepository>().AddLogsAsync(new AddContext(),
+            [
+                new ResourceLogs
+                {
+                    Resource = telemetryResource,
+                    ScopeLogs = { new ScopeLogs { Scope = CreateScope(), LogRecords = { CreateLogRecord() } } }
+                }
+            ]);
+        }
+        string[] selectedNames = includeParameter ? [.. telemetryNames, "key"] : telemetryNames;
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.AddResourceSelection(DashboardUrls.ConsoleLogsUrl(), selectedNames));
+        var layout = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+        layout.WaitForAssertion(() => Assert.True(layout.Instance.IsSelectionWithoutConsoleLogs));
+
+        var cut = Render<Components.Pages.ConsoleLogs>(builder =>
+        {
+            builder.Add(p => p.ResourcesLayout, layout.Instance);
+            builder.AddCascadingValue(viewport);
+        });
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal("No console logs for selected resources", cut.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
             Assert.Empty(cut.FindComponents<LogViewer>());
         });
         Assert.Empty(subscribedResources);
@@ -403,7 +457,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
         Assert.Equal("api", await stopped.Reader.ReadAsync().DefaultTimeout());
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(Resources.ConsoleLogs.ConsoleLogsNoLogsForParameters, console.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
+            Assert.Equal(Resources.ConsoleLogs.ConsoleLogsNoLogsForSelectedResource, console.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
             Assert.Empty(console.FindComponents<LogViewer>());
         });
         Assert.False(requests.Reader.TryRead(out _));
@@ -708,6 +762,61 @@ public partial class ConsoleLogsTests : DashboardTestContext
         console.WaitForAssertion(() => Assert.Equal(["Replacement output"], GetLogText()));
 
         IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Select(e => e.Content);
+    }
+
+    [Fact]
+    public async Task ModernLayout_FinishedLogs_RestartOnlyForResourceSnapshot()
+    {
+        var initialLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var replacementLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+        var resources = new ConcurrentQueue<Channel<IReadOnlyList<ResourceViewModelChange>>>();
+        var requests = Channel.CreateUnbounded<string>();
+        var attempts = 0;
+        var api = ModelTestHelpers.CreateResource("api");
+        var client = new TestDashboardClient(isEnabled: true,
+            initialResources: [api],
+            resourceChannelProvider: () =>
+            {
+                var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+                resources.Enqueue(channel);
+                return channel;
+            },
+            consoleLogsChannelProvider: name =>
+            {
+                requests.Writer.TryWrite(name);
+                return Interlocked.Increment(ref attempts) == 1 ? initialLogs : replacementLogs;
+            });
+        var (cut, _) = RenderModernConsoleLogs(client, "api");
+        var console = cut.FindComponent<Components.Pages.ConsoleLogs>();
+        var finishedStatus = Services.GetRequiredService<IStringLocalizer<Resources.ConsoleLogs>>()[nameof(Resources.ConsoleLogs.ConsoleLogsFinishedWatchingLogs)].Value;
+        Assert.Equal("api", await requests.Reader.ReadAsync().DefaultTimeout());
+        await initialLogs.Writer.WriteAsync([new ResourceLogLine(1, "Original output", IsErrorMessage: false)]);
+        initialLogs.Writer.Complete();
+        console.WaitForState(() => console.Instance.PageViewModel.Status == finishedStatus);
+        Assert.Equal(["Original output"], GetLogText());
+        cut.WaitForState(() => resources.Count >= 2);
+
+        // An ordinary update describes the same run, so the finished stream has nothing more to replay.
+        await PublishAsync(new ResourceViewModelChange(ResourceViewModelChangeType.Upsert, api));
+        cut.WaitForState(() => resources.All(channel => channel.Reader.Count == 0));
+        Assert.False(requests.Reader.TryRead(out _));
+        Assert.Equal(finishedStatus, console.Instance.PageViewModel.Status);
+
+        // A snapshot follows a reconnect, which can be a restarted AppHost with new logs.
+        await PublishAsync(new ResourceViewModelChange(ResourceViewModelChangeType.Upsert, api) { IsSnapshot = true });
+        Assert.Equal("api", await requests.Reader.ReadAsync().DefaultTimeout());
+        await replacementLogs.Writer.WriteAsync([new ResourceLogLine(1, "Replacement output", IsErrorMessage: false)]);
+        console.WaitForAssertion(() => Assert.Equal(["Replacement output"], GetLogText()));
+
+        IEnumerable<string?> GetLogText() => console.Instance._logEntries.GetEntries().Select(e => e.Content);
+
+        async Task PublishAsync(ResourceViewModelChange change)
+        {
+            foreach (var channel in resources)
+            {
+                await channel.Writer.WriteAsync([change]);
+            }
+        }
     }
 
     [Theory]
