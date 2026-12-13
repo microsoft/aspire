@@ -101,6 +101,8 @@ public class SliceMetadataTests
         builder.AddExecutable("manual", "unused", ".").WithSlices(backendSlice).WithExplicitStart();
         builder.AddExecutable("hidden", "unused", ".")
             .WithAnnotation(new HiddenAnnotation(HiddenBehavior.Always));
+        builder.AddExecutable("snapshot-hidden", "unused", ".")
+            .WithInitialState(new CustomResourceSnapshot { ResourceType = "Helper", Properties = [], IsHidden = true });
         await using var app = builder.Build();
 
         await app.ExecuteBeforeStartHooksAsync(TestContext.Current.CancellationToken);
@@ -111,7 +113,7 @@ public class SliceMetadataTests
             ],
             sink.Writes.Select(write => write.Message));
         Assert.Equal(
-            [("backend", false), ("frontend", false), ("hidden", true), ("manual", false)],
+            [("backend", false), ("frontend", false), ("hidden", true), ("manual", false), ("snapshot-hidden", true)],
             app.Services.GetRequiredService<SliceMetadataService>().GetInformation().Resources.Select(resource => (resource.Name, resource.Hidden)));
     }
 }

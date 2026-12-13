@@ -491,7 +491,7 @@ Each resource has the following fields:
 | `inheritedFrom` | Resource that supplied inherited memberships. Omitted for direct memberships or no memberships. |
 | `explicitStart` | Whether the resource was configured for explicit startup. |
 | `exclusionReason` | `None`, `NotInSelectedSlice` (excluded from automatic startup by the selected slice), or `ExemptFromSelection` (keeps ordinary startup behavior instead of participating in slice filtering). |
-| `hidden` | `true` for hidden helpers, such as project rebuilders. Omitted otherwise. Hidden resources are listed only with `--include-hidden`. |
+| `hidden` | `true` for hidden helpers, such as project rebuilders and terminal hosts. Omitted otherwise. Hidden resources are listed only with `--include-hidden`. |
 
 `explicitStart` is independent of `exclusionReason`: a resource can require explicit
 startup and also be outside the selected slice or exempt from slice filtering.

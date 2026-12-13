@@ -60,7 +60,7 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
                     InheritedFrom = selection.InheritedFrom,
                     ExplicitStart = selection.ExplicitStart,
                     ExclusionReason = selection.ExclusionReason,
-                    Hidden = resource.Annotations.OfType<HiddenAnnotation>().Any(annotation => annotation.Behavior == HiddenBehavior.Always)
+                    Hidden = IsHiddenHelper(resource)
                 };
             })
             .ToArray();
@@ -88,7 +88,7 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
             var localResources = model.Resources
                 .Where(SliceService.IsLocalExecutionResource)
                 .Where(resource => resource is not IResourceWithParent || ApplicationOrchestrator.ResourceHasOwnLifetime(resource))
-                .Where(resource => !resource.Annotations.OfType<HiddenAnnotation>().Any(annotation => annotation.Behavior == HiddenBehavior.Always))
+                .Where(resource => !IsHiddenHelper(resource))
                 .Select(resource => resources.Single(info => info.Name == resource.Name))
                 .ToArray();
             // Example: Slice 'catalog': starts automatically: api, db; not in slice: web; explicit start: tools.
@@ -121,6 +121,12 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
         .Order(StringComparer.OrdinalIgnoreCase)
         .ThenBy(slice => slice, StringComparer.Ordinal)
         .ToArray();
+
+    // Helpers are hidden either by HiddenAnnotation (project rebuilders) or by a hidden initial
+    // snapshot (terminal hosts). Both stay out of describe and the dashboard unless revealed.
+    private static bool IsHiddenHelper(IResource resource) =>
+        resource.Annotations.OfType<HiddenAnnotation>().Any(annotation => annotation.Behavior == HiddenBehavior.Always) ||
+        resource.Annotations.OfType<ResourceSnapshotAnnotation>().Any(annotation => annotation.InitialSnapshot.IsHidden);
 
     private static string? FormatGroup(string label, IEnumerable<SliceResourceInfo> resources)
     {
