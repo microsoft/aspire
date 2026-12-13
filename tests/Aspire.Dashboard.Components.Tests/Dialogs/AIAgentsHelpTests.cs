@@ -15,17 +15,19 @@ namespace Aspire.Dashboard.Components.Tests.Dialogs;
 [UseCulture("es-ES")]
 public partial class AIAgentsHelpTests : DashboardTestContext
 {
-    [Fact]
-    public void StandaloneHelp_ShowsRunnableCommandWithSpanishUICulture()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Help_ShowsRunnableCommandWithSpanishUICulture(bool isAppHost)
     {
-        AssertSpanishStandaloneHelp<AIAgentsHelp>();
+        AssertSpanishHelp<AIAgentsHelp>(isAppHost);
     }
 
-    private void AssertSpanishStandaloneHelp<TComponent>() where TComponent : IComponent
+    private void AssertSpanishHelp<TComponent>(bool isAppHost) where TComponent : IComponent
     {
         FluentUISetupHelpers.SetupDialogInfrastructure(this);
         JSInterop.SetupModule("/Components/Controls/MarkdownRenderer.razor.js").SetupVoid();
-        Services.AddSingleton<IDashboardClient>(new TestDashboardClient(isEnabled: false));
+        Services.AddSingleton<IDashboardClient>(new TestDashboardClient(isEnabled: isAppHost));
         Services.AddOptions<DashboardOptions>().Configure(options =>
         {
             options.Frontend.EndpointUrls = "http://localhost:18888";
@@ -39,8 +41,14 @@ public partial class AIAgentsHelpTests : DashboardTestContext
         var cut = Render<TComponent>();
 
         var markdown = cut.Find(".markdown-container");
-        Assert.Contains("Use los comandos de la CLI de Aspire para recuperar datos de telemetría directamente en el terminal:", markdown.TextContent);
+        var expectedProse = isAppHost
+            ? "Inicialice la compatibilidad del agente de IA en el proyecto con:"
+            : "Use los comandos de la CLI de Aspire para recuperar datos de telemetría directamente en el terminal:";
+        Assert.Contains(expectedProse, markdown.TextContent);
         var command = Assert.Single(markdown.QuerySelectorAll("pre code"));
-        Assert.Equal("aspire otel logs --dashboard-url https://dashboard.example/login?t=test-token", command.TextContent.TrimEnd('\r', '\n'));
+        var expectedCommand = isAppHost
+            ? "aspire agent init"
+            : "aspire otel logs --dashboard-url https://dashboard.example/login?t=test-token";
+        Assert.Equal(expectedCommand, command.TextContent.TrimEnd('\r', '\n'));
     }
 }
