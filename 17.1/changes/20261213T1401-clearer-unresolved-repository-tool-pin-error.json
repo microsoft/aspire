@@ -1,0 +1,21 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [
+    "@ROHIT8759"
+  ],
+  "description": "`aspire update` now names the manifest and selected channel when it cannot resolve an eligible Aspire.Cli version for a repository tool pin, and suggests checking the channel's package source.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🧷",
+  "firstMergedAt": "2026-12-13T14:01:28Z",
+  "lastMergedAt": "2026-12-13T14:01:28Z",
+  "name": "Clearer unresolved repository tool pin errors",
+  "owner": "jamesnk",
+  "prs": [
+    23143
+  ]
+}

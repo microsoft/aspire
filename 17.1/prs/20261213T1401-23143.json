@@ -1,0 +1,9 @@
+{
+  "author": "ROHIT8759",
+  "comment": "Clearer aspire update diagnostic for unresolved repository tool pins",
+  "mergedAt": "2026-12-13T14:01:28Z",
+  "number": 23143,
+  "runDate": "2026-12-13T18:06:00Z",
+  "status": "included",
+  "title": "Explain unresolved Aspire CLI repository tool pins"
+}
