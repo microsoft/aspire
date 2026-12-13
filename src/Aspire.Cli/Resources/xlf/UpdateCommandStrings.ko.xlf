@@ -4,7 +4,7 @@
     <body>
       <trans-unit id="AddedFeedFormat">
         <source>Add: {0}</source>
-        <target state="new">Add: {0}</target>
+        <target state="translated">추가: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="AnalyzeAppHost">
@@ -74,12 +74,12 @@
       </trans-unit>
       <trans-unit id="CommandFailedWithExitCodeAndOutputFormat">
         <source>Command '{0}' failed with exit code {1}:</source>
-        <target state="new">Command '{0}' failed with exit code {1}:</target>
+        <target state="translated">종료 코드 '{1}'(으)로 인해 '{0}' 명령을 실행하지 못했습니다.</target>
         <note>{0} is the command line that was run. {1} is the process exit code. The command's own output follows on indented lines.</note>
       </trans-unit>
       <trans-unit id="CommandFailedWithExitCodeFormat">
         <source>Command '{0}' failed with exit code {1}.</source>
-        <target state="new">Command '{0}' failed with exit code {1}.</target>
+        <target state="translated">종료 코드 '{1}'(으)로 인해 '{0}' 명령을 실행하지 못했습니다.</target>
         <note>{0} is the command line that was run. {1} is the process exit code.</note>
       </trans-unit>
       <trans-unit id="ConditionalSdkEvaluationRequiredFormat">
@@ -221,17 +221,17 @@
       </trans-unit>
       <trans-unit id="FallbackParsingWarning">
         <source>Note: Update plan generated using fallback parsing because MSBuild could not evaluate the AppHost project. Dependency analysis may have reduced accuracy.</source>
-        <target state="new">Note: Update plan generated using fallback parsing because MSBuild could not evaluate the AppHost project. Dependency analysis may have reduced accuracy.</target>
+        <target state="translated">참고: MSBuild에서 AppHost 프로젝트를 평가할 수 없어 대체 구문 분석을 사용해 업데이트 계획을 생성했습니다. 종속성 분석의 정확도가 낮아질 수 있습니다.</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingAddedFormat">
         <source>   Mapping: {0} (add)</source>
-        <target state="new">   Mapping: {0} (add)</target>
+        <target state="translated">   매핑: {0}(추가)</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingRemovedFormat">
         <source>   Mapping: {0} (remove)</source>
-        <target state="new">   Mapping: {0} (remove)</target>
+        <target state="translated">   매핑: {0}(제거)</target>
         <note />
       </trans-unit>
       <trans-unit id="MappingRetainedFormat">
@@ -376,7 +376,7 @@
       </trans-unit>
       <trans-unit id="RemovedFeedFormat">
         <source>Remove: {0}</source>
-        <target state="new">Remove: {0}</target>
+        <target state="translated">제거: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="RemovedObsoleteAppHostPackage">
@@ -386,7 +386,7 @@
       </trans-unit>
       <trans-unit id="RepositoryToolVersionChangeFormat">
         <source>{0}: {1} {2} to {3}</source>
-        <target state="new">{0}: {1} {2} to {3}</target>
+        <target state="translated">{0}: {1} {2}에서 {3}(으)로</target>
         <note>{0} = manifest path, {1} = package ID, {2} = current version, {3} = new version.</note>
       </trans-unit>
       <trans-unit id="RepositoryToolsUpToDate">
@@ -401,12 +401,12 @@
       </trans-unit>
       <trans-unit id="RestoreRepositoryDotNetToolFormat">
         <source>Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</source>
-        <target state="new">Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</target>
+        <target state="translated">리포지토리에서 '{0}' 실행하여 업데이트된 .NET 도구를 사용합니다. NuGet 구성에 선택한 채널의 피드가 포함되어 있는지 확인합니다.</target>
         <note>{0} = the invariant command "dotnet tool restore".</note>
       </trans-unit>
       <trans-unit id="RestoreRepositoryNpmToolFormat">
         <source>Lockfiles were not changed. Run your package manager's install command (for example, '{0}') to refresh the lockfile and use the updated npm tool.</source>
-        <target state="new">Lockfiles were not changed. Run your package manager's install command (for example, '{0}') to refresh the lockfile and use the updated npm tool.</target>
+        <target state="translated">잠금 파일이 변경되지 않았습니다. 잠금 파일을 새로 고치고 업데이트된 npm 도구를 사용하려면 패키지 관리자의 설치 명령(예: '{0}')을 실행하세요.</target>
         <note>{0} = the invariant command "npm install".</note>
       </trans-unit>
       <trans-unit id="RestoringPackagesAfterUpdate">
@@ -416,7 +416,7 @@
       </trans-unit>
       <trans-unit id="RetainedFeedFormat">
         <source>Keep: {0}</source>
-        <target state="new">Keep: {0}</target>
+        <target state="translated">유지: {0}</target>
         <note />
       </trans-unit>
       <trans-unit id="SdkVersionUnknownPlaceholder">
