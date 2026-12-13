@@ -555,6 +555,12 @@ internal sealed class UpdateCommand : BaseCommand
                 }
             }
         }
+        catch (RepositoryToolPackageNotFoundException ex)
+        {
+            var message = Markup.Escape(ex.Message);
+            _logger.LogError(ex, "{ErrorMessage}", ex.Message);
+            return CommandResult.Failure(CliExitCodes.FailedToUpgradeProject, message);
+        }
         catch (ProjectUpdaterException ex)
         {
             var message = Markup.Escape(ex.Message);

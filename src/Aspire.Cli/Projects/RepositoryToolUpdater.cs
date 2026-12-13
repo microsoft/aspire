@@ -255,7 +255,7 @@ internal sealed class RepositoryToolUpdater(INpmRunner npmRunner, IInteractionSe
                 .FirstOrDefault()?.Version;
             if (version is null)
             {
-                throw new ProjectUpdaterException(string.Format(CultureInfo.CurrentCulture,
+                throw new RepositoryToolPackageNotFoundException(string.Format(CultureInfo.CurrentCulture,
                     UpdateCommandStrings.NoRepositoryToolPackageFormat, manifest.File.FullName, channel.Name));
             }
 
@@ -331,6 +331,11 @@ internal sealed record RepositoryToolManifest(FileInfo File, JsonObject Content,
 }
 
 internal sealed record RepositoryToolReference(JsonObject Properties, string Key, string Version);
+
+internal sealed class RepositoryToolPackageNotFoundException : ProjectUpdaterException
+{
+    public RepositoryToolPackageNotFoundException(string message) : base(message) { }
+}
 
 internal enum RepositoryToolUpdateResult
 {

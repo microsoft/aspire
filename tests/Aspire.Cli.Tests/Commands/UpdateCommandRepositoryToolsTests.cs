@@ -10,11 +10,15 @@ using Aspire.Cli.Npm;
 using Aspire.Cli.Packaging;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
+using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Semver;
 using Spectre.Console;
 
@@ -520,9 +524,13 @@ public class UpdateCommandRepositoryToolsTests(ITestOutputHelper outputHelper)
         var selectedChannelQueried = false;
         var stableChannelLookups = 0;
         var interaction = new TestInteractionService();
+        var telemetrySink = new TestSink();
+        var commandLogSink = new TestSink();
+        using var commandLoggerFactory = new TestLoggerFactory(commandLogSink, enabled: true);
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             ConfigureUpdates(options, interaction);
+            options.TelemetryFactory = _ => TestTelemetryHelper.CreateInitializedTelemetry(telemetrySink);
             options.ProjectLocatorFactory = _ => new TestProjectLocator
             {
                 UseOrFindAppHostProjectFileAsyncCallback = (_, _, _) =>
@@ -557,6 +565,8 @@ public class UpdateCommandRepositoryToolsTests(ITestOutputHelper outputHelper)
                 ])
             };
         });
+        services.Replace(ServiceDescriptor.Singleton<ILogger<UpdateCommand>>(
+            new TestLogger<UpdateCommand>(commandLoggerFactory)));
         using var provider = services.BuildServiceProvider();
 
         var result = await provider.GetRequiredService<RootCommand>()
@@ -570,6 +580,9 @@ public class UpdateCommandRepositoryToolsTests(ITestOutputHelper outputHelper)
         Assert.Contains($"tool manifest '{Markup.Escape(manifest)}'", error);
         Assert.Contains("channel 'repro-empty'", error);
         Assert.Empty(interaction.DisplayedSuccess);
+        Assert.Contains(commandLogSink.Writes, write =>
+            write.LogLevel == LogLevel.Error && write.Message?.Contains("channel 'repro-empty'", StringComparison.Ordinal) == true);
+        Assert.Empty(TestTelemetryHelper.GetRecordedErrors(telemetrySink));
     }
 
     [Theory]

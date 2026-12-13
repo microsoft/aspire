@@ -2254,7 +2254,7 @@ internal record ProjectConfigUpdateStep(
 
 internal record AnalyzeStep(string Description, Func<Task> Callback);
 
-internal sealed class ProjectUpdaterException : System.Exception
+internal class ProjectUpdaterException : System.Exception
 {
     public ProjectUpdaterException(string message) : base(message) { }
     public ProjectUpdaterException(string message, System.Exception inner) : base(message, inner) { }
