@@ -283,6 +283,14 @@ Comparing against a different branch can report strings that are already on your
 
 By default it checks your working tree. Stage renamed RESX files (`git add`) so the check pairs them with their original paths instead of treating every entry as new. Pass `--head HEAD` to check only committed changes. The check uses the matching designer to identify neutral source RESX under `src/` and lists any changed RESX it skips because it has no designer. It checks new keys and changes to decoded English values, not XML formatting, key order, or note-only edits. It verifies that a note is present and mentions each placeholder; reviewers still check whether the note is useful.
 
+To see how much of each product is translated, run the coverage report from the repository root:
+
+```bash
+dotnet run eng/scripts/report-translation-coverage.cs -- --markdown coverage.md --json coverage.json
+```
+
+It counts current, provisional, outdated, and missing translations by product and language across the CLI, dashboard, Hosting, integration packages, VS Code, and project templates. It also lists English entries with no reference in source and translations left behind after their English entry was removed. These are source counts: they don't prove the wording is right or that a product loads the translations at runtime.
+
 ### Integrations
 
 Please check the [Aspire integrations contribution guidelines](/src/Components/README.md) if you intend to make contributions to a new or existing Aspire integration.

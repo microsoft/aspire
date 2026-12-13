@@ -633,6 +633,7 @@ path_rules:
       - eng/test-retry-patterns.json
       - eng/scripts/pack-cli-npm-package.pointer.README.md
       - eng/scripts/generate-template-cgmanifest.ps1
+      - eng/scripts/report-translation-coverage.cs
       - src/Aspire.ProjectTemplates/Aspire.ProjectTemplates.csproj
       # Resource metadata and native-publish configuration checks.
       - src/Aspire.Cli/Aspire.Cli.csproj
