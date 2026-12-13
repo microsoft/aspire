@@ -229,6 +229,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     private string _logFilter = string.Empty;
     public ConsoleLogsViewModel PageViewModel { get; set; } = null!;
     private IDisposable? _consoleLogsFiltersChangedSubscription;
+    private string? _layoutUnavailableConsoleLogsMessage;
 
     public string BasePath => DashboardUrls.ConsoleLogBasePath;
     public string SessionStorageKey => BrowserStorageKeys.ConsoleLogsPageState;
@@ -241,6 +242,11 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         _allResource = new() { Id = null, Name = ControlsStringsLoc[nameof(ControlsStrings.LabelAll)] };
         PageViewModel = new ConsoleLogsViewModel { SelectedResource = GetFallbackOption(), Status = Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsLoadingResources)] };
         _logEntryChannelReaderTask = StartLogEntryChannelReaderTask();
+
+        if (ResourcesLayout is { } layout)
+        {
+            layout.ResourcesChanged += OnLayoutResourcesChanged;
+        }
 
         _consoleLogsFiltersChangedSubscription = ConsoleLogsManager.OnFiltersChanged(() => InvokeAsync(() =>
             SubscribeAsync(IsAllSelected(), PageViewModel.SelectedResource.Id?.InstanceId, resetLogs: true)));
@@ -564,7 +570,30 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
     private bool IsMissingResourceSelected() => _missingResource is not null && PageViewModel.SelectedResource == _missingResource;
 
-    private bool IsTelemetryOnlySourceSelected => ResourcesLayout?.SelectedTelemetryOnlyResource is not null;
+    private string NoLogsForParameters => Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsNoLogsForParameters)].Value;
+
+    private string? GetUnavailableConsoleLogsMessage() =>
+        ResourcesLayout is null && GetSelectedResource() is { IsParameter: true }
+            ? NoLogsForParameters
+            : _layoutUnavailableConsoleLogsMessage;
+
+    private string? GetLayoutUnavailableConsoleLogsMessage() => ResourcesLayout switch
+    {
+        { IsParameterOnlySelection: true } => NoLogsForParameters,
+        { SelectedTelemetryOnlyResource: { } source } => Loc[nameof(Dashboard.Resources.ConsoleLogs.ConsoleLogsNoLogsForSelection), source.DisplayName].Value,
+        _ => null
+    };
+
+    private void OnLayoutResourcesChanged()
+    {
+        // On direct navigation the layout can resolve the selected parameter or source after the page first renders.
+        var message = GetLayoutUnavailableConsoleLogsMessage();
+        if (_layoutUnavailableConsoleLogsMessage != message)
+        {
+            _layoutUnavailableConsoleLogsMessage = message;
+            StateHasChanged();
+        }
+    }
 
     private void SetStatus(ConsoleLogsViewModel viewModel, string statusName)
     {
@@ -576,6 +605,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
     {
         Logger.LogDebug("Initializing console logs view model.");
 
+        _layoutUnavailableConsoleLogsMessage = GetLayoutUnavailableConsoleLogsMessage();
         var showHiddenResources = LayoutShowHiddenResources ?? _showHiddenResources;
         var visibilityChanged = _showHiddenResources != showHiddenResources;
         if (visibilityChanged)
@@ -954,6 +984,11 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
     private bool SubscribeToSingleResource(ResourceViewModel resource)
     {
+        if (resource.IsParameter)
+        {
+            return false;
+        }
+
         var resourceName = resource.Name;
 
         if (_consoleLogsSubscriptions.TryGetValue(resourceName, out var existing))
@@ -1414,6 +1449,11 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
 
     public async ValueTask DisposeAsync()
     {
+        if (ResourcesLayout is { } layout)
+        {
+            layout.ResourcesChanged -= OnLayoutResourcesChanged;
+        }
+
         ResetNoLogsMessage();
         _showNoLogsMessageCts?.Cancel();
         await TaskHelpers.WaitIgnoreCancelAsync(_showNoLogsMessageDelayTask);

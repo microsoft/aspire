@@ -106,11 +106,20 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to No console logs for the selected telemetry source.
+        ///   Looks up a localized string similar to No console logs for parameters.
         /// </summary>
-        public static string ConsoleLogsNoLogsForTelemetrySource {
+        public static string ConsoleLogsNoLogsForParameters {
             get {
-                return ResourceManager.GetString("ConsoleLogsNoLogsForTelemetrySource", resourceCulture);
+                return ResourceManager.GetString("ConsoleLogsNoLogsForParameters", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to No console logs for {0}.
+        /// </summary>
+        public static string ConsoleLogsNoLogsForSelection {
+            get {
+                return ResourceManager.GetString("ConsoleLogsNoLogsForSelection", resourceCulture);
             }
         }
         

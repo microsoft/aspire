@@ -58,6 +58,9 @@ sends its first telemetry after its view is opened, that view stays scoped to th
 Trace availability includes client spans targeting a resource, even if that resource reports only
 logs or metrics rather than spans of its own.
 
+Selecting a parameter or telemetry source on Console logs keeps that view open and explains
+that the selection does not produce console logs.
+
 When all resources are selected, **Select all** has a filled accent background instead of
 highlighting every row. Selecting individual resources restores their row highlights and clears
 the button highlight; the all-resources scope and filters are unchanged.

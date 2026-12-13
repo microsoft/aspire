@@ -42,7 +42,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
     }
 
     [Fact]
-    public async Task TelemetryOnlySource_ShowsUnavailableMessageInsteadOfEmptyLogViewer()
+    public async Task TelemetryOnlySource_WhenDiscovered_ShowsNamedMessageInsteadOfEmptyLogViewer()
     {
         var viewport = CreateViewport(isDesktop: true);
         var dashboardClient = new TestDashboardClient(
@@ -51,6 +51,18 @@ public partial class ConsoleLogsTests : DashboardTestContext
             resourceChannelProvider: () => Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>());
         SetupConsoleLogsServices(dashboardClient);
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, dashboardClient);
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ConsoleLogsUrl("browser"));
+        var layout = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+        layout.WaitForAssertion(() => Assert.True(layout.Instance.IsLoaded));
+
+        var cut = Render<Components.Pages.ConsoleLogs>(builder =>
+        {
+            builder.Add(p => p.ResourceName, "browser");
+            builder.Add(p => p.ResourcesLayout, layout.Instance);
+            builder.AddCascadingValue(viewport);
+        });
+        cut.WaitForAssertion(() => Assert.Single(cut.FindComponents<LogViewer>()));
 
         var telemetryResource = CreateResource(name: "browser");
         telemetryResource.Attributes.Remove(telemetryResource.Attributes.Single(attribute => attribute.Key == OtlpResource.SERVICE_INSTANCE_ID));
@@ -63,22 +75,55 @@ public partial class ConsoleLogsTests : DashboardTestContext
             }
         ]);
 
-        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ConsoleLogsUrl("browser"));
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal("No console logs for browser", cut.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
+            Assert.Empty(cut.FindComponents<LogViewer>());
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ParameterSelection_ShowsUnavailableMessageWithoutSubscribing(bool multipleParameters)
+    {
+        var viewport = CreateViewport(isDesktop: true);
+        string[] parameterNames = multipleParameters ? ["key", "theme"] : ["key"];
+        var subscribedResources = new ConcurrentBag<string>();
+        var dashboardClient = new TestDashboardClient(
+            isEnabled: true,
+            initialResources: [
+                ModelTestHelpers.CreateResource("api", state: KnownResourceState.Running),
+                .. parameterNames.Select(name => ModelTestHelpers.CreateResource(name, resourceType: KnownResourceTypes.Parameter))
+            ],
+            resourceChannelProvider: () => Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>(),
+            consoleLogsChannelProvider: name =>
+            {
+                subscribedResources.Add(name);
+                return Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
+            });
+        SetupConsoleLogsServices(dashboardClient);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, dashboardClient);
+        var url = multipleParameters
+            ? DashboardUrls.AddResourceSelection(DashboardUrls.ConsoleLogsUrl(), parameterNames)
+            : DashboardUrls.ConsoleLogsUrl("key");
+        Services.GetRequiredService<NavigationManager>().NavigateTo(url);
         var layout = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
-        layout.WaitForAssertion(() => Assert.Equal("browser", layout.Instance.SelectedTelemetryOnlyResource?.Name));
+        layout.WaitForAssertion(() => Assert.True(layout.Instance.IsParameterOnlySelection));
 
         var cut = Render<Components.Pages.ConsoleLogs>(builder =>
         {
-            builder.Add(p => p.ResourceName, "browser");
+            builder.Add(p => p.ResourceName, multipleParameters ? null : "key");
             builder.Add(p => p.ResourcesLayout, layout.Instance);
             builder.AddCascadingValue(viewport);
         });
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(Resources.ConsoleLogs.ConsoleLogsNoLogsForTelemetrySource, cut.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
+            Assert.Equal("No console logs for parameters", cut.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
             Assert.Empty(cut.FindComponents<LogViewer>());
         });
+        Assert.Empty(subscribedResources);
     }
 
     [Fact]
@@ -310,7 +355,6 @@ public partial class ConsoleLogsTests : DashboardTestContext
     public async Task ModernLayout_ChangingSelection_KeepsLogsAndSubscriptionsForRetainedResources()
     {
         var apiLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
-        var themeLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
         var workerLogs = Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>();
         var requests = Channel.CreateUnbounded<string>();
         var stopped = Channel.CreateUnbounded<string>();
@@ -327,7 +371,6 @@ public partial class ConsoleLogsTests : DashboardTestContext
                 return name switch
                 {
                     "api" => apiLogs,
-                    "theme" => themeLogs,
                     "worker" => workerLogs,
                     _ => throw new InvalidOperationException($"Unexpected subscription to '{name}'.")
                 };
@@ -342,28 +385,27 @@ public partial class ConsoleLogsTests : DashboardTestContext
         cut.WaitForAssertion(() => Assert.Equal(["API output"], GetLogText()));
 
         Select(null, ["api", "theme"]);
-        Assert.Equal("theme", await requests.Reader.ReadAsync().DefaultTimeout());
         Assert.Equal(["API output"], GetLogText());
-        await themeLogs.Writer.WriteAsync([new ResourceLogLine(1, "Parameter value resolved", IsErrorMessage: false)]);
-        cut.WaitForAssertion(() => Assert.Equal(["API output", "Parameter value resolved"], GetLogText()));
 
         Select(null, ["api", "theme", "worker"]);
         Assert.Equal("worker", await requests.Reader.ReadAsync().DefaultTimeout());
-        Assert.Equal(["API output", "Parameter value resolved"], GetLogText());
+        Assert.Equal(["API output"], GetLogText());
         await workerLogs.Writer.WriteAsync([new ResourceLogLine(1, "Worker output", IsErrorMessage: false)]);
-        cut.WaitForAssertion(() => Assert.Equal(["API output", "Parameter value resolved", "Worker output"], GetLogText()));
+        cut.WaitForAssertion(() => Assert.Equal(["API output", "Worker output"], GetLogText()));
 
         Select(null, ["api", "theme"]);
         Assert.Equal("worker", await stopped.Reader.ReadAsync().DefaultTimeout());
-        Assert.Equal(["API output", "Parameter value resolved"], GetLogText());
+        Assert.Equal(["API output"], GetLogText());
         await apiLogs.Writer.WriteAsync([new ResourceLogLine(2, "More API output", IsErrorMessage: false)]);
-        cut.WaitForAssertion(() => Assert.Equal(["API output", "Parameter value resolved", "More API output"], GetLogText()));
+        cut.WaitForAssertion(() => Assert.Equal(["API output", "More API output"], GetLogText()));
 
         Select("theme", null);
         Assert.Equal("api", await stopped.Reader.ReadAsync().DefaultTimeout());
-        Assert.Equal(["Parameter value resolved"], GetLogText());
-        await themeLogs.Writer.WriteAsync([new ResourceLogLine(2, "Parameter value cleared", IsErrorMessage: false)]);
-        cut.WaitForAssertion(() => Assert.Equal(["Parameter value resolved", "Parameter value cleared"], GetLogText()));
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(Resources.ConsoleLogs.ConsoleLogsNoLogsForParameters, console.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
+            Assert.Empty(console.FindComponents<LogViewer>());
+        });
         Assert.False(requests.Reader.TryRead(out _));
 
         IEnumerable<string?> GetLogText() => console.FindComponent<LogViewer>().Instance.LogEntries!.GetEntries().Select(e => e.RawContent);

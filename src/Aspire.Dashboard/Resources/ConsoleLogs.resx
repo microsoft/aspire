@@ -139,8 +139,12 @@
   <data name="ConsoleLogsNoLogsMatchFilter" xml:space="preserve">
     <value>No logs match the filter</value>
   </data>
-  <data name="ConsoleLogsNoLogsForTelemetrySource" xml:space="preserve">
-    <value>No console logs for the selected telemetry source</value>
+  <data name="ConsoleLogsNoLogsForSelection" xml:space="preserve">
+    <value>No console logs for {0}</value>
+    <comment>{0} is the display name of a telemetry source.</comment>
+  </data>
+  <data name="ConsoleLogsNoLogsForParameters" xml:space="preserve">
+    <value>No console logs for parameters</value>
   </data>
   <data name="ConsoleLogsTextFilter" xml:space="preserve">
     <value>Console logs filter</value>

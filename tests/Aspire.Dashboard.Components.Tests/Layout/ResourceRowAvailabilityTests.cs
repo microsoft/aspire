@@ -30,7 +30,7 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
 {
     [Theory]
     [InlineData("/resources", null)]
-    [InlineData("/consolelogs", null)]
+    [InlineData("/consolelogs", "Parameters do not produce console logs.")]
     [InlineData("/structuredlogs", "Parameters do not produce structured logs. Select to view this parameter's overview.")]
     [InlineData("/traces", "Parameters do not produce traces. Select to view this parameter's overview.")]
     [InlineData("/metrics", "Parameters do not produce metrics. Select to view this parameter's overview.")]
@@ -60,15 +60,16 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
         Assert.False(link.HasAttribute("disabled"));
         Assert.False(link.HasAttribute("aria-disabled"));
         Assert.False(link.HasAttribute("tabindex"));
-        Assert.Equal("/resources/key", link.GetAttribute("href"));
+        var expectedUrl = url == "/consolelogs" ? "/consolelogs/resource/key" : "/resources/key";
+        Assert.Equal(expectedUrl, link.GetAttribute("href"));
 
         await link.ClickAsync();
         cut.Render();
 
-        Assert.Equal("resources/key", navigation.ToBaseRelativePath(navigation.Uri));
+        Assert.Equal(expectedUrl.TrimStart('/'), navigation.ToBaseRelativePath(navigation.Uri));
         Assert.Equal(["key"], cut.Instance.SelectedResourceNames);
-        Assert.False(cut.Find("[data-resource-name='key']").ClassList.Contains("resource-row-unavailable"));
-        Assert.Null(cut.Find("[data-resource-name='key'] .resource-row-link").GetAttribute("data-resource-unavailable-reason"));
+        Assert.Equal(url == "/consolelogs", cut.Find("[data-resource-name='key']").ClassList.Contains("resource-row-unavailable"));
+        Assert.Equal(url == "/consolelogs" ? reason : null, cut.Find("[data-resource-name='key'] .resource-row-link").GetAttribute("data-resource-unavailable-reason"));
     }
 
     [Fact]

@@ -27,10 +27,15 @@
         <target state="translated">Dzienniki nie są jeszcze dostępne</target>
         <note />
       </trans-unit>
-      <trans-unit id="ConsoleLogsNoLogsForTelemetrySource">
-        <source>No console logs for the selected telemetry source</source>
-        <target state="translated">Brak dzienników konsoli dla wybranego źródła telemetrii</target>
+      <trans-unit id="ConsoleLogsNoLogsForParameters">
+        <source>No console logs for parameters</source>
+        <target state="new">No console logs for parameters</target>
         <note />
+      </trans-unit>
+      <trans-unit id="ConsoleLogsNoLogsForSelection">
+        <source>No console logs for {0}</source>
+        <target state="new">No console logs for {0}</target>
+        <note>{0} is the display name of a telemetry source.</note>
       </trans-unit>
       <trans-unit id="ConsoleLogsNoLogsFound">
         <source>No logs found</source>
