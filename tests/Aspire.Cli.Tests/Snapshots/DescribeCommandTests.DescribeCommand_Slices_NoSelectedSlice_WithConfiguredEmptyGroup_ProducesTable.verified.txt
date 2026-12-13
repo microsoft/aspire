@@ -1,5 +1,0 @@
-﻿Selected slices: -
-All slices: empty
-┌──────────┬────────┬────────────────┬─────────┬───────┐
-│ Resource │ Slices │ Inherited from │ Startup │ Build │
-└──────────┴────────┴────────────────┴─────────┴───────┘

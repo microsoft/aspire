@@ -6,7 +6,6 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Aspire.Shared.CodeGeneration;
 using Aspire.Shared.Json;
 using Aspire.TypeSystem;
 
@@ -267,7 +266,7 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         _ => typeId
     };
 
-    private string GetParamHandler(AtsParameterInfo param, string paramName)
+    private static string GetParamHandler(AtsParameterInfo param, string paramName)
     {
         if (param.IsCallback)
         {
@@ -277,10 +276,10 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         {
             return $"self._client.register_cancellation_token({paramName})";
         }
-        return GetCollectionParamHandler(param, paramName, paramName);
+        return paramName;
     }
 
-    private string GetConstructorParamHandler(AtsParameterInfo param, string paramName, string optionName)
+    private static string GetConstructorParamHandler(AtsParameterInfo param, string paramName)
     {
         if (param.IsCallback)
         {
@@ -290,28 +289,8 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         {
             return $"client.register_cancellation_token({paramName})";
         }
-        return GetCollectionParamHandler(param, paramName, optionName);
+        return paramName;
     }
-
-    /// <summary>
-    /// Wraps collection-typed arguments in <c>_normalize_argument</c>, which converts sequences and
-    /// mappings to their JSON shape and names <paramref name="errorName"/> when the value has the wrong shape.
-    /// </summary>
-    private string GetCollectionParamHandler(AtsParameterInfo param, string expression, string errorName) =>
-        RequiresCollectionNormalization(param.Type)
-            ? $"_normalize_argument({expression}, {MapParameterToPython(param)}, '{errorName}')"
-            : expression;
-
-    // Handle-backed collections (AspireList and AspireDict) are sent by reference, so they need no conversion.
-    // DTOs are normalized because their fields can be declared as sequences or mappings.
-    private static bool RequiresCollectionNormalization(AtsTypeRef? type) => type?.Category switch
-    {
-        AtsTypeCategory.Array => true,
-        AtsTypeCategory.Dict => type.IsReadOnly,
-        AtsTypeCategory.Dto => type.TypeId != AtsConstants.CancellationToken,
-        AtsTypeCategory.Union => type.UnionTypes?.Any(RequiresCollectionNormalization) is true,
-        _ => false
-    };
 
     private static string GetCallbackRegistrationOptions(AtsParameterInfo parameter)
     {
@@ -1363,10 +1342,9 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
                 }
                 if (!isInterface)
                 {
-                    var valueHandler = GetCollectionParamHandler(valueParam, "value", "value");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"        self._client.invoke_capability(");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"            '{setter.CapabilityId}',");
-                    sb.AppendLine(CultureInfo.InvariantCulture, $"            {{'context': self._handle, 'value': {valueHandler}}}");
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"            {{'context': self._handle, 'value': value}}");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"        )");
                 }
                 sb.AppendLine();
@@ -1427,7 +1405,11 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
             sb.Append(CultureInfo.InvariantCulture, $", **kwargs: typing.Unpack[\"{returnType}Kwargs\"]");
         }
         sb.AppendLine(CultureInfo.InvariantCulture, $") -> {returnType}:{(isResourceBuilder ? "  # type: ignore" : string.Empty)}");
-        AppendCapabilityDocstring(sb, "        ", capability);
+        // Generate docstring
+        if (!string.IsNullOrEmpty(capability.Description))
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"        \"\"\"{capability.Description}\"\"\"");
+        }
 
         // Build args dict
         sb.AppendLine(CultureInfo.InvariantCulture, $"        rpc_args: dict[str, typing.Any] = {{'{targetParamName}': self._handle}}");
@@ -1758,7 +1740,11 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
             sb.AppendLine(CultureInfo.InvariantCulture, $") -> {returnType}:{(returnsChildBuilder ? "  # type: ignore" : string.Empty)}");
         }
 
-        AppendCapabilityDocstring(sb, "        ", capability);
+        // Generate docstring
+        if (!string.IsNullOrEmpty(capability.Description))
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"        \"\"\"{capability.Description}\"\"\"");
+        }
 
         if (isInterface)
         {
@@ -1874,24 +1860,31 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
             ? MapTypeRefToPython(capability.ReturnType)
             : "None";
 
-        sb.AppendLine(CultureInfo.InvariantCulture, $"def {methodName}({paramsString}) -> {returnType}:");
-        AppendCapabilityDocstring(sb, "    ", capability);
+        // Generate JSDoc equivalent
+        if (!string.IsNullOrEmpty(capability.Description))
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"def {methodName}({paramsString}) -> {returnType}:");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"    \"\"\"{capability.Description}\"\"\"");
+        }
+        else
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"def {methodName}({paramsString}) -> {returnType}:");
+        }
 
         // Build args dict
         sb.AppendLine(CultureInfo.InvariantCulture, $"    rpc_args: dict[str, typing.Any] = {{}}");
         foreach (var param in userParams)
         {
             var paramName = GetParamName(param);
-            var paramHandler = GetCollectionParamHandler(param, paramName, paramName);
             if (param.IsOptional || param.IsNullable)
             {
                 var presenceCheck = GetOptionalParameterPresenceCheck(param, paramName);
                 sb.AppendLine(CultureInfo.InvariantCulture, $"    if {presenceCheck}:");
-                sb.AppendLine(CultureInfo.InvariantCulture, $"        rpc_args['{param.Name}'] = {paramHandler}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"        rpc_args['{param.Name}'] = {paramName}");
             }
             else
             {
-                sb.AppendLine(CultureInfo.InvariantCulture, $"    rpc_args['{param.Name}'] = {paramHandler}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"    rpc_args['{param.Name}'] = {paramName}");
             }
         }
 
@@ -2694,7 +2687,7 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         return string.Equals(singleParam.Name, paramName, StringComparison.Ordinal);
     }
 
-    private void BuildOptionConstructor(
+    private static void BuildOptionConstructor(
         System.Text.StringBuilder builder,
         AtsCapabilityInfo capability,
         string optionName,
@@ -2753,12 +2746,12 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
             builder.AppendLine(CultureInfo.InvariantCulture, $"                rpc_args: dict[str, typing.Any] = {{\"{targetParamName}\": handle}}");
             foreach (var param in requiredParameters)
             {
-                var paramHandler = GetConstructorParamHandler(param, $"typing.cast({currentOption}, _{optionName})[\"{ToSnakeCase(param.Name!)}\"]", optionName);
+                var paramHandler = GetConstructorParamHandler(param, $"typing.cast({currentOption}, _{optionName})[\"{ToSnakeCase(param.Name!)}\"]");
                 builder.AppendLine(CultureInfo.InvariantCulture, $"                rpc_args[\"{param.Name}\"] = {paramHandler}");
             }
             foreach (var param in optionalParameters)
             {
-                var paramHandler = GetConstructorParamHandler(param, $"typing.cast({currentOption}, _{optionName}).get(\"{ToSnakeCase(param.Name!)}\")", optionName);
+                var paramHandler = GetConstructorParamHandler(param, $"typing.cast({currentOption}, _{optionName}).get(\"{ToSnakeCase(param.Name!)}\")");
                 builder.AppendLine(CultureInfo.InvariantCulture, $"                rpc_args[\"{param.Name}\"] = {paramHandler}");
             }
             // For dict variations with merged dispatch, emit a runtime check for the
@@ -2781,13 +2774,13 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
             builder.AppendLine(CultureInfo.InvariantCulture, $"                rpc_args: dict[str, typing.Any] = {{\"{targetParamName}\": handle}}");
             foreach (var (param, index) in requiredParameters.Select((item, index) => (item, index)))
             {
-                var paramHandler = GetConstructorParamHandler(param, $"typing.cast(tuple[{currentOption.Trim('(', ')')}], _{optionName})[{index}]", optionName);
+                var paramHandler = GetConstructorParamHandler(param, $"typing.cast(tuple[{currentOption.Trim('(', ')')}], _{optionName})[{index}]");
                 builder.AppendLine(CultureInfo.InvariantCulture, $"                rpc_args[\"{param.Name}\"] = {paramHandler}");
             }
             if (paramTypes.Count == requiredParameters.Count + 1 && optionalParameters.Count == 1)
             {
                 var param = optionalParameters[0];
-                var paramHandler = GetConstructorParamHandler(param, $"typing.cast(tuple[{currentOption.Trim('(', ')')}], _{optionName})[{paramTypes.Count - 1}]", optionName);
+                var paramHandler = GetConstructorParamHandler(param, $"typing.cast(tuple[{currentOption.Trim('(', ')')}], _{optionName})[{paramTypes.Count - 1}]");
                 builder.AppendLine(CultureInfo.InvariantCulture, $"                rpc_args[\"{param.Name}\"] = {paramHandler}");
             }
             builder.AppendLine(CultureInfo.InvariantCulture, $"                handle = self._wrap_builder(client.invoke_capability('{variationCapabilityId}', rpc_args))");
@@ -2799,7 +2792,7 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
             var singleParam = requiredParameters.Count > 0
                 ? requiredParameters[0]
                 : optionalParameters[0];
-            var paramHandler = GetConstructorParamHandler(singleParam, $"typing.cast({currentOption}, _{optionName})", optionName);
+            var paramHandler = GetConstructorParamHandler(singleParam, $"typing.cast({currentOption}, _{optionName})");
             builder.AppendLine(CultureInfo.InvariantCulture, $"                rpc_args[\"{singleParam.Name}\"] = {paramHandler}");
             builder.AppendLine(CultureInfo.InvariantCulture, $"                handle = self._wrap_builder(client.invoke_capability('{variationCapabilityId}', rpc_args))");
         }
@@ -2884,31 +2877,4 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
 
         return result;
     }
-
-    // Mirrors the experimental notice in the TypeScript (@experimental) and Go (# Experimental)
-    // SDKs, so every language flags APIs marked [Experimental] in .NET.
-    private static void AppendCapabilityDocstring(StringBuilder sb, string indent, AtsCapabilityInfo capability)
-    {
-        var isExperimental = AtsTypeSystemCompatibility.IsExperimental(capability);
-        if (!isExperimental)
-        {
-            if (!string.IsNullOrEmpty(capability.Description))
-            {
-                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}\"\"\"{capability.Description}\"\"\"");
-            }
-            return;
-        }
-
-        sb.Append(CultureInfo.InvariantCulture, $"{indent}\"\"\"");
-        if (!string.IsNullOrEmpty(capability.Description))
-        {
-            sb.AppendLine(capability.Description);
-            sb.AppendLine();
-            sb.Append(indent);
-        }
-        sb.AppendLine(ExperimentalNotice);
-        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}\"\"\"");
-    }
-
-    private const string ExperimentalNotice = "Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.";
 }

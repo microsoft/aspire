@@ -240,6 +240,7 @@ internal sealed class PythonModuleBuilder
 
         import os
         import base64
+        import collections.abc
         import sys
         import json
         import copy
@@ -1189,12 +1190,11 @@ internal sealed class PythonModuleBuilder
                 if callable(value):
                     return self.register_callback(value)
                 if isinstance(value, (AspireDict, AspireList)):
-                    # Handle-backed collections are references to server objects. Sending their
-                    # contents would make the server build a detached copy.
+                    # Iterating these collections would fetch their contents from the server.
                     return value._handle
-                if isinstance(value, typing.Mapping):
+                if isinstance(value, collections.abc.Mapping):
                     return {key: self._marshal_transport_value(nested_value) for key, nested_value in value.items()}
-                if isinstance(value, (list, tuple)):
+                if _is_sequence(value):
                     return [self._marshal_transport_value(item) for item in value]
                 return value
 
@@ -1745,174 +1745,76 @@ internal sealed class PythonModuleBuilder
                 )
 
 
-        _SEQUENCE_TYPE = typing.get_origin(typing.Sequence)
-        _MAPPING_TYPE = typing.get_origin(typing.Mapping)
-        _SEQUENCE_DESCRIPTION = "a sequence such as a list or tuple"
-        _MAPPING_DESCRIPTION = "a mapping such as a dict"
-
-
         def _is_sequence(value: typing.Any) -> bool:
-            # str and binary values are Python sequences, but ATS sends them as scalar values.
-            return isinstance(value, typing.Sequence) and not isinstance(value, (str, bytes, bytearray))
-
-
-        def _shape_error(name: str, expected: str, value: typing.Any) -> TypeError:
-            kind = type(value).__name__
-            article = "an" if kind[:1].lower() in "aeiou" else "a"
-            return TypeError(f"'{name}' expects {expected}, not {article} {kind}")
-
-
-        def _normalize_argument(value: typing.Any, expected_type: typing.Any, name: str) -> typing.Any:
-            # Converts an argument to the JSON shape of its declared ATS type: sequences become lists and
-            # mappings become dicts, so tuples, ranges, and mapping proxies serialize. Iterators, generators,
-            # and other non-sequence iterables are rejected instead of being consumed.
-            if value is None or isinstance(value, (_ReferenceHandle, AspireList, AspireDict)):
-                # Handle-backed collections are sent by reference.
-                return value
-            origin = typing.get_origin(expected_type)
-            if origin in (typing.Union, types.UnionType):
-                return _normalize_union_argument(value, typing.get_args(expected_type), name)
-            if origin is _SEQUENCE_TYPE:
-                if not _is_sequence(value):
-                    raise _shape_error(name, _SEQUENCE_DESCRIPTION, value)
-                item_type = typing.get_args(expected_type)[0]
-                return [_normalize_argument(item, item_type, name) for item in value]
-            if origin is _MAPPING_TYPE:
-                if not isinstance(value, typing.Mapping):
-                    raise _shape_error(name, _MAPPING_DESCRIPTION, value)
-                key_type, value_type = typing.get_args(expected_type)
-                return {
-                    _normalize_argument(key, key_type, name): _normalize_argument(item, value_type, name)
-                    for key, item in value.items()
-                }
-            if typing.is_typeddict(expected_type) and isinstance(value, typing.Mapping):
-                fields = {key: field_type for key, field_type, _ in _typed_dict_fields(expected_type)}
-                return {key: _normalize_argument(item, fields.get(key, typing.Any), name) for key, item in value.items()}
-            if expected_type is typing.Any and not callable(value) and not isinstance(value, (str, bytes, bytearray)):
-                # Binary values stay scalar so _AspireJSONEncoder sends them as base64.
-                if isinstance(value, typing.Mapping):
-                    return _normalize_argument(value, typing.Mapping[typing.Any, typing.Any], name)
-                if isinstance(value, typing.Iterable):
-                    return _normalize_argument(value, typing.Sequence[typing.Any], name)
-            return value
-
-
-        def _normalize_union_argument(value: typing.Any, subtypes: tuple[typing.Any, ...], name: str) -> typing.Any:
-            # Alternatives are tried in declaration order, and the first whose normalized value validates
-            # against it wins. Only sequences and mappings are accepted, so trying an alternative never
-            # consumes the value. A value with more than one shape, such as a callable list, follows the
-            # same rule: [1] fits Sequence[int] | Callable as a list, while ["a"] is sent as a callback.
-            fallback: list[typing.Any] = []
-            error: TypeError | None = None
-            for subtype in subtypes:
-                if not _matches_shape(value, subtype):
-                    continue
-                try:
-                    normalized = _normalize_argument(value, subtype, name)
-                except TypeError as subtype_error:
-                    error = error or subtype_error
-                    continue
-                if _validate_type(normalized, subtype):
-                    return normalized
-                fallback = fallback or [normalized]
-            if fallback:
-                # No alternative validates locally, so send the first shape that fits and let the server
-                # report the item type mismatch. Items that the chosen alternative left untouched, such as
-                # a range under Sequence[str], still need their JSON shape; iterators raise here.
-                return _normalize_argument(fallback[0], typing.Any, name)
-            if error is not None:
-                raise error
-            expected = [description for subtype in subtypes if (description := _describe_collection_type(subtype))]
-            if not expected or not isinstance(value, typing.Iterable) or isinstance(value, (str, bytes, bytearray)):
-                # Scalars, handles, and plain callables are sent as-is.
-                return value
-            raise _shape_error(name, " or ".join(dict.fromkeys(expected)), value)
-
-
-        def _matches_shape(value: typing.Any, expected_type: typing.Any) -> bool:
-            origin = typing.get_origin(expected_type)
-            if origin is _SEQUENCE_TYPE:
-                return _is_sequence(value)
-            if origin is _MAPPING_TYPE:
-                return isinstance(value, typing.Mapping)
-            if typing.is_typeddict(expected_type):
-                # Check the fields so a mapping that only fits a later alternative is not sent as this one.
-                return _validate_dict_types(value, expected_type)
-            if expected_type is typing.Callable or origin is typing.get_origin(typing.Callable):
-                return callable(value)
-            return expected_type is typing.Any
-
-
-        def _describe_collection_type(expected_type: typing.Any) -> str | None:
-            origin = typing.get_origin(expected_type)
-            if origin is _SEQUENCE_TYPE:
-                return _SEQUENCE_DESCRIPTION
-            if origin is _MAPPING_TYPE:
-                return _MAPPING_DESCRIPTION
-            if typing.is_typeddict(expected_type):
-                return f"a mapping matching {expected_type.__name__}"
-            return None
+            # The JSON encoder writes strings and binary values as scalars, not arrays.
+            return isinstance(value, collections.abc.Sequence) and not isinstance(value, (str, bytes, bytearray))
 
 
         def _validate_type(arg: typing.Any, expected_type: typing.Any) -> bool:
-            if expected_type is typing.Any:
-                return True
-            if typing.is_typeddict(expected_type):
-                return _validate_dict_types(arg, expected_type)
             origin = typing.get_origin(expected_type)
-            if origin is _SEQUENCE_TYPE:
+            if origin is collections.abc.Sequence:
                 if isinstance(arg, AspireList):
-                    # Handle-backed collections are sent by reference and the server checks their items.
-                    # Reading them here would call the server for every item.
+                    # Validate the shape without fetching items from the server.
                     return True
+                if not _is_sequence(arg):
+                    return False
                 item_type = typing.get_args(expected_type)[0]
-                return _is_sequence(arg) and all(_validate_type(item, item_type) for item in arg)
-            if origin is _MAPPING_TYPE:
+                for item in arg:
+                    if not _validate_type(item, item_type):
+                        return False
+            elif origin is collections.abc.Mapping:
                 if isinstance(arg, AspireDict):
                     return True
+                if not isinstance(arg, collections.abc.Mapping):
+                    return False
                 key_type, value_type = typing.get_args(expected_type)
-                return isinstance(arg, typing.Mapping) and all(
-                    _validate_type(key, key_type) and _validate_type(value, value_type) for key, value in arg.items()
-                )
-            if expected_type is typing.Callable or origin is typing.get_origin(typing.Callable):
+                for key, value in arg.items():
+                    if not _validate_type(key, key_type):
+                        return False
+                    if not _validate_type(value, value_type):
+                        return False
+            elif origin is typing.get_origin(typing.Callable):
                 return callable(arg)
-            if origin is typing.Literal:
-                return arg in typing.get_args(expected_type)
-            if expected_type is None:
-                return arg is None
-            if origin in (typing.Union, types.UnionType):
-                return any(_validate_type(arg, subtype) for subtype in typing.get_args(expected_type))
-            return isinstance(arg, origin or expected_type)
+            elif isinstance(arg, (tuple, typing.Mapping)):
+                return False
+            elif origin is typing.Literal:
+                if arg not in typing.get_args(expected_type):
+                    return False
+            elif expected_type is None:
+                if arg is not None:
+                    return False
+            elif subtypes := typing.get_args(expected_type):
+                # This is probably a Union type
+                return any([_validate_type(arg, subtype) for subtype in subtypes])
+            elif not isinstance(arg, expected_type):
+                return False
+            return True
 
 
         def _validate_tuple_types(args: typing.Any, arg_types: tuple[typing.Any, ...]) -> bool:
-            if not isinstance(args, tuple) or len(args) != len(arg_types):
+            if not isinstance(args, tuple):
                 return False
-            return all(_validate_type(arg, expected_type) for arg, expected_type in zip(args, arg_types))
-
-
-        def _typed_dict_fields(arg_types: typing.Any) -> typing.Iterator[tuple[str, typing.Any, bool]]:
-            # Resolve the annotations before checking Required/NotRequired because deferred
-            # annotations can leave __required_keys__ and __optional_keys__ inaccurate.
-            hints = typing.get_type_hints(arg_types, include_extras=True)
-            for key in arg_types.__annotations__:
-                expected_type = hints[key]
-                origin = typing.get_origin(expected_type)
-                if origin in (typing.Required, typing.NotRequired):
-                    yield key, typing.get_args(expected_type)[0], origin is typing.Required
-                else:
-                    yield key, expected_type, key in arg_types.__required_keys__ and key not in arg_types.__optional_keys__
+            if len(args) != len(arg_types):
+                return False
+            for arg, expected_type in zip(args, arg_types):
+                if not _validate_type(arg, expected_type):
+                    return False
+            return True
 
 
         def _validate_dict_types(args: typing.Any, arg_types: typing.Any) -> bool:
-            # TypedDict itself does not support isinstance: https://peps.python.org/pep-0589/
             if not isinstance(args, typing.Mapping):
                 return False
-            for key, expected_type, required in _typed_dict_fields(arg_types):
-                if key in args:
-                    if not _validate_type(args[key], expected_type):
+            type_hints = typing.get_type_hints(arg_types, include_extras=True)
+            for key, expected_type in type_hints.items():
+                if typing.get_origin(expected_type) is typing.Required:
+                    expected_type = typing.get_args(expected_type)[0]
+                    if key not in args:
                         return False
-                elif required:
+                if key not in args:
+                    continue
+                value = args[key]
+                if not _validate_type(value, expected_type):
                     return False
             return True
 
@@ -1940,7 +1842,7 @@ internal sealed class PythonModuleBuilder
             def __enter__(self) -> DistributedApplicationBuilder:
                 self._handle = self._client.invoke_capability(
                     'Aspire.Hosting/createBuilder',
-                    {'argsOrOptions': _normalize_argument(self._options, typing.Any, 'options')}
+                    {'argsOrOptions': self._options}
                 )
                 return self
 

@@ -90,7 +90,7 @@ public static class ResourceGraphMapper
             EndpointText = resolvedEndpointText,
             // Resources marked hidden are included only while "Show hidden resources" is enabled.
             // Preserve that distinction for graph rendering, where there is no row treatment.
-            IsHidden = r.IsResourceHidden(showHiddenResources: false) || SliceInformationViewModel.IsExcludedFromSelection(r)
+            IsHidden = r.IsResourceHidden(showHiddenResources: false)
         };
 
         return dto;

@@ -368,27 +368,22 @@ public class AtsPythonCodeGeneratorTests
             aspirePy);
     }
 
-    [Theory]
-    [InlineData("list")]
-    [InlineData("tuple")]
+    [Fact]
     [RequiresTools(["python3"])]
     [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
-    public Task GeneratedSliceApi_SendsSliceHandlesOnUnix(string sequenceKind)
-        => GeneratedSliceApi_SendsSliceHandles("python3", sequenceKind);
+    public Task GeneratedSliceApi_SendsSliceHandlesOnUnix()
+        => GeneratedSliceApi_SendsSliceHandles("python3");
 
-    [Theory]
-    [InlineData("list")]
-    [InlineData("tuple")]
+    [Fact]
     [RequiresTools(["python"])]
     [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
-    public Task GeneratedSliceApi_SendsSliceHandlesOnWindows(string sequenceKind)
-        => GeneratedSliceApi_SendsSliceHandles("python", sequenceKind);
+    public Task GeneratedSliceApi_SendsSliceHandlesOnWindows()
+        => GeneratedSliceApi_SendsSliceHandles("python");
 
-    private Task GeneratedSliceApi_SendsSliceHandles(string pythonExecutable, string sequenceKind)
+    private Task GeneratedSliceApi_SendsSliceHandles(string pythonExecutable)
     {
         var files = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies());
         return ExecuteGeneratedPythonAsync(pythonExecutable, files["aspire_app.py"],
-            $"sequence_kind = '{sequenceKind}'{Environment.NewLine}" +
             """
             import json
             import aspire_app
@@ -420,63 +415,15 @@ public class AtsPythonCodeGeneratorTests
             client._socket = Socket()
             client._connected = True
 
-            create_slices = {
-                "list": lambda: [catalog_slice, basket_slice],
-                "tuple": lambda: (catalog_slice, basket_slice),
-            }[sequence_kind]
             expected = [catalog_slice.handle.to_json(), basket_slice.handle.to_json()]
 
             resource = aspire_app.ExecutableResource(handle, client)
-            assert resource.with_slices(create_slices()) is resource
+            assert resource.with_slices([catalog_slice, basket_slice]) is resource
             capability_id, args = calls.pop()
             assert capability_id == "Aspire.Hosting/withSlices"
             assert args["builder"] == handle.to_json()
             assert args["slices"] == expected
-
-            aspire_app.ExecutableResource(handle, client, slices=create_slices())
-            capability_id, args = calls.pop()
-            assert capability_id == "Aspire.Hosting/withSlices"
-            assert args["slices"] == expected
-
-            assert resource.exclude_from_slices() is resource
-            capability_id, args = calls.pop()
-            assert capability_id == "Aspire.Hosting/excludeFromSlices"
-            assert args == {"builder": handle.to_json()}
-
-            aspire_app.ExecutableResource(handle, client, exclude_from_slices=True)
-            capability_id, args = calls.pop()
-            assert capability_id == "Aspire.Hosting/excludeFromSlices"
             assert calls == []
-
-            # Collection parameters accept only Sequence values, so one-shot iterators, sets, strings, and
-            # scalars fail before any capability call is sent.
-            for slices in (
-                (slice_handle for slice_handle in [catalog_slice, basket_slice]),
-                {catalog_slice, basket_slice},
-                "catalog",
-                42,
-                [catalog_slice, 42],
-            ):
-                try:
-                    aspire_app.ExecutableResource(handle, client, slices=slices)
-                    raise AssertionError(f"Invalid slices were accepted: {slices!r}")
-                except TypeError as error:
-                    message = str(error)
-                    assert "Invalid type for option 'slices'" in message, message
-                assert calls == []
-
-            # Fluent methods check only the collection shape before sending the request.
-            for slices in (
-                (slice_handle for slice_handle in [catalog_slice, basket_slice]),
-                {catalog_slice, basket_slice},
-                42,
-            ):
-                try:
-                    resource.with_slices(slices)
-                    raise AssertionError(f"Invalid slices were accepted: {slices!r}")
-                except TypeError:
-                    pass
-                assert calls == []
             """);
     }
 
@@ -576,14 +523,6 @@ public class AtsPythonCodeGeneratorTests
             # A nullable value-returning callback must still return null, not its arguments.
             callback_id = client.register_callback(lambda value: None)
             assert client._callback_registry[callback_id]({"p0": {"value": 1}}, client) is None
-
-            # Builder options use the JSON shape of the options DTO, even for sequence subclasses.
-            import collections
-            builder_calls = []
-            client.invoke_capability = lambda capability_id, args, kwargs=None: builder_calls.append((capability_id, args)) or "builder"
-            aspire_app.DistributedApplicationBuilder(client, {"args": collections.UserList(["--help"])}).__enter__()
-            assert builder_calls == [("Aspire.Hosting/createBuilder", {"argsOrOptions": {"args": ["--help"]}})], builder_calls
-            json.dumps(builder_calls[0][1])
 
             # Builder defaults must use the same wire names as the generated options DTO.
             aspire_app._get_client = lambda **kwargs: client
@@ -709,29 +648,11 @@ public class AtsPythonCodeGeneratorTests
         => GeneratedConstructor_PreservesFalsyOptions("python");
 
     [Theory]
-    [InlineData("list")]
     [InlineData("tuple")]
-    [InlineData("range")]
-    [InlineData("rejects_non_sequences")]
     [InlineData("readonly_mapping")]
-    [InlineData("optional_sequence")]
-    [InlineData("constructor_options")]
-    [InlineData("defaultdict_options")]
-    [InlineData("sequence_union")]
-    [InlineData("mapping_union")]
-    [InlineData("typed_dict_union")]
-    [InlineData("typed_dict_union_validates_fields")]
-    [InlineData("any_union")]
-    [InlineData("callable_iterator")]
-    [InlineData("constructor_callable_iterator")]
-    [InlineData("callback_union_preserves_iterator")]
-    [InlineData("standalone_export")]
-    [InlineData("property_setter")]
     [InlineData("binary_values")]
-    [InlineData("nested_sequence_union")]
     [InlineData("mutable_collection_round_trip")]
     [InlineData("dto_nested_collections")]
-    [InlineData("union_validates_alternatives")]
     [InlineData("handle_collection_references")]
     [RequiresTools(["python3"])]
     [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
@@ -739,29 +660,11 @@ public class AtsPythonCodeGeneratorTests
         => GeneratedCollectionParameters_PreserveJsonShape("python3", scenario);
 
     [Theory]
-    [InlineData("list")]
     [InlineData("tuple")]
-    [InlineData("range")]
-    [InlineData("rejects_non_sequences")]
     [InlineData("readonly_mapping")]
-    [InlineData("optional_sequence")]
-    [InlineData("constructor_options")]
-    [InlineData("defaultdict_options")]
-    [InlineData("sequence_union")]
-    [InlineData("mapping_union")]
-    [InlineData("typed_dict_union")]
-    [InlineData("typed_dict_union_validates_fields")]
-    [InlineData("any_union")]
-    [InlineData("callable_iterator")]
-    [InlineData("constructor_callable_iterator")]
-    [InlineData("callback_union_preserves_iterator")]
-    [InlineData("standalone_export")]
-    [InlineData("property_setter")]
     [InlineData("binary_values")]
-    [InlineData("nested_sequence_union")]
     [InlineData("mutable_collection_round_trip")]
     [InlineData("dto_nested_collections")]
-    [InlineData("union_validates_alternatives")]
     [InlineData("handle_collection_references")]
     [RequiresTools(["python"])]
     [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
@@ -792,28 +695,14 @@ public class AtsPythonCodeGeneratorTests
     public Task GeneratedCode_PreservesUnicodeWithLegacyStdinEncodingOnWindows()
         => GeneratedCode_PreservesUnicodeWithLegacyStdinEncoding("python");
 
-    [Fact]
-    [RequiresTools(["python3"])]
-    [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
-    public Task GeneratedBuilder_NormalizesOptionsOnEnterOnUnix()
-        => GeneratedBuilder_NormalizesOptionsOnEnter("python3");
-
-    [Fact]
-    [RequiresTools(["python"])]
-    [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
-    public Task GeneratedBuilder_NormalizesOptionsOnEnterOnWindows()
-        => GeneratedBuilder_NormalizesOptionsOnEnter("python");
-
     private Task GeneratedCollectionParameters_PreserveJsonShape(string pythonExecutable, string scenario)
     {
-        var context = CreateContextWithCollectionCapabilities();
+        var context = CreateContextFromBothAssemblies();
         var files = _generator.GenerateDistributedApplication(context);
         return ExecuteGeneratedPythonAsync(pythonExecutable, files["aspire_app.py"],
             $"scenario = '{scenario}'{Environment.NewLine}" +
             """
             import json
-            import typing
-            from collections import defaultdict
             from types import MappingProxyType
             import aspire_app
 
@@ -842,256 +731,58 @@ public class AtsPythonCodeGeneratorTests
             items = ["build", "restore"]
             options = {"build": "debug", "restore": "cached"}
 
-            class CallableIterator:
-                def __init__(self):
-                    self.items = iter(items)
-
-                def __iter__(self):
-                    return self
-
-                def __next__(self):
-                    return next(self.items)
-
-                def __call__(self, context):
-                    return list(self)
-
-            def assert_type_error(action, message):
-                try:
-                    action()
-                except TypeError as error:
-                    assert str(error) == message, str(error)
-                else:
-                    raise AssertionError(f"Expected TypeError: {message}")
-
-            def sequence_error(name, kind):
-                return f"'{name}' expects a sequence such as a list or tuple, not {kind}"
-
-            if scenario == "rejects_non_sequences":
-                generator = (item for item in items)
-                for value, kind in (
-                    (generator, "a generator"),
-                    (iter(items), "a list_iterator"),
-                    (set(items), "a set"),
-                    (options, "a dict"),
-                    ("build", "a str"),
-                    (CallableIterator(), "a CallableIterator"),
-                ):
-                    assert_type_error(lambda: resource.with_args(value), sequence_error("args", kind))
-                assert next(generator) == items[0]
-                assert calls == [], calls
-            elif scenario == "defaultdict_options":
-                hidden_options = defaultdict(int)
-                aspire_app.ExecutableResource(handle, client, hidden_on_completion=hidden_options)
-                assert calls == [("Aspire.Hosting/withHiddenOnCompletion", {
-                    "builder": handle.to_json(),
-                    "exitCode": None,
-                    "exitCodes": None,
-                })], calls
-                assert not hidden_options, hidden_options
-            elif scenario == "sequence_union":
-                assert resource.with_iterable_union(tuple(items)) is resource
-                assert_type_error(
-                    lambda: resource.with_iterable_union(item for item in items), sequence_error("items", "a generator"))
-                assert calls == [("Tests/withIterableUnion", {
-                    "builder": handle.to_json(),
-                    "items": items,
-                })], calls
-            elif scenario == "mapping_union":
-                resource.with_mapping_union(options)
-                resource.with_reversed_mapping_union(MappingProxyType(options))
-                resource.with_mapping_union({"build": 1})
-                resource.with_mapping_union(tuple(items))
-                assert_type_error(
-                    lambda: resource.with_mapping_union(iter(items)),
-                    "'items' expects a sequence such as a list or tuple or a mapping such as a dict, not a list_iterator")
-                assert calls == [
-                    ("Tests/withMappingUnion", {"builder": handle.to_json(), "items": options}),
-                    ("Tests/withReversedMappingUnion", {"builder": handle.to_json(), "items": options}),
-                    ("Tests/withMappingUnion", {"builder": handle.to_json(), "items": {"build": 1}}),
-                    ("Tests/withMappingUnion", {"builder": handle.to_json(), "items": items}),
-                ], calls
-            elif scenario == "typed_dict_union":
-                config = {"name": "build"}
-                resource.with_typed_dict_union(MappingProxyType(config))
-                resource.with_typed_dict_union(tuple(items))
-                assert_type_error(
-                    lambda: resource.with_typed_dict_union(item for item in items),
-                    "'items' expects a sequence such as a list or tuple or a mapping matching TestConfigDto, not a generator")
-                assert calls == [
-                    ("Tests/withTypedDictUnion", {"builder": handle.to_json(), "items": config}),
-                    ("Tests/withTypedDictUnion", {"builder": handle.to_json(), "items": items}),
-                ], calls
-            elif scenario == "typed_dict_union_validates_fields":
-                class Config(typing.TypedDict):
-                    name: str
-                    aliases: typing.NotRequired[typing.Sequence[str]]
-
-                union = typing.Sequence[str] | Config
-                error = "'items' expects a sequence such as a list or tuple or a mapping matching Config, not a dict"
-                assert aspire_app._normalize_argument({"name": "build"}, union, "items") == {"name": "build"}
-                assert aspire_app._normalize_argument({"name": "build", "aliases": ("a",)}, union, "items") == {
-                    "name": "build", "aliases": ["a"],
-                }
-                assert_type_error(lambda: aspire_app._normalize_argument({"aliases": ["build"]}, union, "items"), error)
-                assert_type_error(
-                    lambda: aspire_app._normalize_argument({"name": "build", "aliases": [1]}, union, "items"), error)
-                assert_type_error(
-                    lambda: resource.with_typed_dict_union({"name": 7}),
-                    "'items' expects a sequence such as a list or tuple or a mapping matching TestConfigDto, not a dict")
-                assert calls == [], calls
-            elif scenario == "any_union":
-                mixed_items = ["build", 1, {"restore": (None,)}]
-                resource.with_any_union(tuple(mixed_items))
-                resource.with_any_union(1)
-                assert_type_error(
-                    lambda: resource.with_any_union(item for item in mixed_items), sequence_error("items", "a generator"))
-                assert_type_error(lambda: resource.with_any_union([{1, 2}]), sequence_error("items", "a set"))
-                assert calls == [
-                    ("Tests/withAnyUnion", {"builder": handle.to_json(), "items": ["build", 1, {"restore": [None]}]}),
-                    ("Tests/withAnyUnion", {"builder": handle.to_json(), "items": 1}),
-                ], calls
-            elif scenario == "callable_iterator":
-                assert_type_error(lambda: resource.with_args(CallableIterator()), sequence_error("args", "a CallableIterator"))
-                assert_type_error(
-                    lambda: resource.with_iterable_union(CallableIterator()), sequence_error("items", "a CallableIterator"))
-                callback = CallableIterator()
-                resource.with_callable_union(callback)
-                [(capability, args)] = calls
-                assert capability == "Tests/withCallableUnion", calls
-                assert args["items"].startswith("callback_"), args
-                assert next(callback) == items[0]
-            elif scenario == "constructor_callable_iterator":
-                aspire_app.ExecutableResource(
-                    handle, client, args=tuple(items), args_callback=CallableIterator(),
-                    pipeline_step_factory={"step_name": "deploy", "callback": CallableIterator(), "depends_on": items},
-                )
-                [(capability, args), (callback_capability, callback_args), (step_capability, step_args)] = calls
-                assert (capability, args) == ("Aspire.Hosting/withArgs", {
+            if scenario == "tuple":
+                aspire_app.ExecutableResource(handle, client, args=tuple(items))
+                assert calls == [("Aspire.Hosting/withArgs", {
                     "builder": handle.to_json(), "args": items,
-                }), calls
-                assert callback_capability == "Aspire.Hosting/withArgsCallback", calls
-                assert step_capability == "Aspire.Hosting/withPipelineStepFactory", calls
-                assert step_args["dependsOn"] == items, calls
-                for callback_id in (callback_args["callback"], step_args["callback"]):
-                    assert client._callback_registry[callback_id]({"p0": None}, client) == items
-                rejected = CallableIterator()
-                assert_type_error(
-                    lambda: aspire_app.ExecutableResource(handle, client, pipeline_step_factory={
-                        "step_name": "deploy", "callback": CallableIterator(), "depends_on": rejected,
-                    }),
-                    "Invalid type for option 'pipeline_step_factory'. "
-                    "Expected: (str, Callable[[PipelineStepContext], None]) or PipelineStepFactoryParameters")
-                assert list(rejected) == items
-                for invalid_args in (["build", 42], (item for item in items), CallableIterator()):
-                    assert_type_error(
-                        lambda: aspire_app.ExecutableResource(handle, client, args=invalid_args),
-                        "Invalid type for option 'args'. Expected: Sequence[str]")
-                assert len(calls) == 3, calls
-            elif scenario == "callback_union_preserves_iterator":
-                callback = CallableIterator()
-                resource.with_collection_or_callback(callback)
-                aspire_app.ExecutableResource(handle, client, collection_or_callback=CallableIterator())
-                assert len(calls) == 2, calls
-                for capability, args in calls:
-                    assert capability == "Tests/withCollectionOrCallback", calls
-                    assert args["items"].startswith("callback_"), args
-                    assert client._callback_registry[args["items"]]({"p0": None}, client) == items
-            elif scenario == "standalone_export":
-                aspire_app.send_collection(client)
-                aspire_app.send_collection(client, tuple(items))
-                assert_type_error(
-                    lambda: aspire_app.send_collection(client, (item for item in items)), sequence_error("items", "a generator"))
-                assert calls == [
-                    ("Tests/sendCollection", {}),
-                    ("Tests/sendCollection", {"items": items}),
-                ], calls
-            elif scenario == "property_setter":
-                resource.collection = tuple(items)
-
-                def assign_generator():
-                    resource.collection = (item for item in items)
-
-                assert_type_error(assign_generator, sequence_error("value", "a generator"))
-                assert calls == [("Tests/setCollection", {
-                    "context": handle.to_json(),
-                    "value": items,
+                })], calls
+            elif scenario == "readonly_mapping":
+                command_service = aspire_app.ResourceCommandService(handle, client)
+                command_service.execute_command("app", "restart", arguments=MappingProxyType(options))
+                assert calls == [("Aspire.Hosting/executeResourceCommand", {
+                    "resourceCommandService": handle.to_json(),
+                    "resource": "app",
+                    "commandName": "restart",
+                    "arguments": options,
                 })], calls
             elif scenario == "binary_values":
-                resource.with_any_union([b"a", bytearray(b"b")])
-                resource.with_collection_or_callback(b"ab")
-                assert calls == [
-                    ("Tests/withAnyUnion", {"builder": handle.to_json(), "items": ["YQ==", "Yg=="]}),
-                    ("Tests/withCollectionOrCallback", {"builder": handle.to_json(), "items": "YWI="}),
-                ], calls
-                normalized = aspire_app._normalize_argument({"key": b"a"}, typing.Mapping[str, typing.Any], "items")
-                assert json.dumps(normalized, cls=aspire_app._AspireJSONEncoder) == '{"key": "YQ=="}', normalized
-            elif scenario == "nested_sequence_union":
-                for union in (
-                    typing.Sequence[str] | typing.Mapping[str, typing.Sequence[str]],
-                    typing.Mapping[str, typing.Sequence[str]] | typing.Sequence[str],
-                ):
-                    assert aspire_app._normalize_argument({"catalog": tuple(items)}, union, "items") == {"catalog": items}
-                    assert aspire_app._normalize_argument(tuple(items), union, "items") == items
-                    assert_type_error(
-                        lambda: aspire_app._normalize_argument({"catalog": iter(items)}, union, "items"),
-                        sequence_error("items", "a list_iterator"))
-                union = typing.Sequence[typing.Sequence[typing.Sequence[int]]] | typing.Sequence[typing.Sequence[int]]
-                assert aspire_app._normalize_argument([(1, 2)], union, "items") == [[1, 2]]
-                assert aspire_app._normalize_argument(([(1, 2)],), union, "items") == [[[1, 2]]]
-                assert_type_error(
-                    lambda: aspire_app._normalize_argument([iter([1, 2])], union, "items"),
-                    sequence_error("items", "a list_iterator"))
+                client.invoke_capability("Tests/sendBinary", {"items": (b"a", bytearray(b"b"), None)})
+                assert calls == [("Tests/sendBinary", {"items": ["YQ==", "Yg==", None]})], calls
             elif scenario == "dto_nested_collections":
+                def create_spec(context):
+                    return {"fileName": "test"}
+
                 resource.with_process_command("test", "Test", {
                     "successExitCodes": range(2),
-                    "environmentVariables": MappingProxyType(options),
-                    "createProcessSpec": CallableIterator(),
+                    "arguments": tuple(items),
+                    "createProcessSpec": create_spec,
                 })
-                aspire_app.ExecutableResource(
-                    handle, client, process_command=("test", "Test", {"successExitCodes": (0, 1)}))
-                assert_type_error(
-                    lambda: resource.with_process_command("test", "Test", {"arguments": (item for item in items)}),
-                    sequence_error("options", "a generator"))
-                [(capability, args), (constructor_capability, constructor_args)] = calls
-                assert capability == constructor_capability == "Aspire.Hosting/withProcessCommand", calls
-                spec_callback = args["options"].pop("createProcessSpec")
-                assert spec_callback.startswith("callback_"), args
-                assert args["options"] == {"successExitCodes": [0, 1], "environmentVariables": options}, args
-                assert constructor_args["options"] == {"successExitCodes": [0, 1]}, constructor_args
-            elif scenario == "union_validates_alternatives":
-                union = typing.Sequence[str] | typing.Sequence[typing.Sequence[int]]
-                assert aspire_app._normalize_argument([range(2)], union, "items") == [[0, 1]]
-                assert aspire_app._normalize_argument(("a",), union, "items") == ["a"]
-                # No alternative validates, so the first shape that fits is sent for the server to reject.
-                assert aspire_app._normalize_argument([1.5], union, "items") == [1.5]
-                assert aspire_app._normalize_argument([range(2), "bad"], union, "items") == [[0, 1], "bad"]
-                assert_type_error(
-                    lambda: aspire_app._normalize_argument([iter([1, 2])], union, "items"),
-                    sequence_error("items", "a list_iterator"))
-
-                class CallableList(list):
-                    def __call__(self, context):
-                        return list(self)
-
-                resource.with_collection_or_callback(CallableList(items))
-                resource.with_collection_or_callback(CallableList([1, 2]))
-                [(_, callback_args), (_, list_args)] = calls
-                assert client._callback_registry[callback_args["items"]]({"p0": None}, client) == items
-                assert list_args["items"] == [1, 2], list_args
+                [(_, args)] = calls
+                callback_id = args["options"]["createProcessSpec"]
+                assert calls == [("Aspire.Hosting/withProcessCommand", {
+                    "builder": handle.to_json(),
+                    "commandName": "test",
+                    "displayName": "Test",
+                    "options": {
+                        "successExitCodes": [0, 1],
+                        "arguments": items,
+                        "createProcessSpec": callback_id,
+                    },
+                })], calls
+                assert client._callback_registry[callback_id]({"p0": None}, client) == {"fileName": "test"}
             elif scenario == "handle_collection_references":
                 tags_handle = aspire_app.Handle({"$handle": "tags", "$type": "Aspire.Hosting/List<String>"})
-                counts_handle = aspire_app.Handle({"$handle": "counts", "$type": "Aspire.Hosting/Dict<String,Int32>"})
+                env_handle = aspire_app.Handle({"$handle": "env", "$type": "Aspire.Hosting/Dict<String,String>"})
                 tags = aspire_app.AspireList(tags_handle, client)
-                counts = aspire_app.AspireDict(counts_handle, client)
+                env = aspire_app.AspireDict(env_handle, client)
                 aspire_app.ExecutableResource(handle, client, args=tags)
-                resource.with_mapping_union(tags)
-                resource.with_mapping_union(counts)
-                # Handle-backed collections are sent by reference. Reading them during validation would
-                # show up here as List/Dict capability calls.
+                aspire_app.ContainerResource(handle, client, env_vars=env)
+                # Reading a collection during validation or marshaling would add List/Dict calls.
                 assert calls == [
                     ("Aspire.Hosting/withArgs", {"builder": handle.to_json(), "args": tags_handle.to_json()}),
-                    ("Tests/withMappingUnion", {"builder": handle.to_json(), "items": tags_handle.to_json()}),
-                    ("Tests/withMappingUnion", {"builder": handle.to_json(), "items": counts_handle.to_json()}),
+                    ("Aspire.Hosting.CodeGeneration.Python.Tests/withEnvironmentVariables", {
+                        "builder": handle.to_json(), "variables": env_handle.to_json(),
+                    }),
                 ], calls
             elif scenario == "mutable_collection_round_trip":
                 context = aspire_app.TestMutableCollectionContext(handle, client)
@@ -1104,75 +795,8 @@ public class AtsPythonCodeGeneratorTests
                     (f"{setter_prefix}.setCounts", {"context": handle.to_json(), "value": counts_handle.to_json()}),
                     (f"{setter_prefix}.setTags", {"context": handle.to_json(), "value": tags_handle.to_json()}),
                 ], calls
-            elif scenario == "readonly_mapping":
-                command_service = aspire_app.ResourceCommandService(handle, client)
-                command_service.execute_command("app", "restart", arguments=MappingProxyType(options))
-                assert_type_error(
-                    lambda: command_service.execute_command("app", "restart", arguments=list(options.items())),
-                    "'arguments' expects a mapping such as a dict, not a list")
-                assert calls == [("Aspire.Hosting/executeResourceCommand", {
-                    "resourceCommandService": handle.to_json(),
-                    "resource": "app",
-                    "commandName": "restart",
-                    "arguments": options,
-                })], calls
-            elif scenario in ("optional_sequence", "constructor_options"):
-                callback = CallableIterator()
-                if scenario == "optional_sequence":
-                    assert resource.with_pipeline_step_factory(
-                        "deploy", callback, depends_on=tuple(items), tags=("release",),
-                    ) is resource
-                else:
-                    resource = aspire_app.ExecutableResource(handle, client, pipeline_step_factory=MappingProxyType({
-                        "step_name": "deploy",
-                        "callback": callback,
-                        "depends_on": tuple(items),
-                        "tags": ("release",),
-                    }))
-                [(capability, args)] = calls
-                assert capability == "Aspire.Hosting/withPipelineStepFactory", calls
-                assert args["builder"] == resource.handle.to_json() == handle.to_json(), args
-                assert args["stepName"] == "deploy", args
-                assert args["callback"].startswith("callback_"), args
-                assert args["dependsOn"] == items, args
-                assert args["tags"] == ["release"], args
             else:
-                args = {
-                    "list": lambda: items,
-                    "tuple": lambda: tuple(items),
-                    "range": lambda: range(2),
-                }[scenario]()
-                assert resource.with_args(args) is resource
-                [(capability, payload)] = calls
-                assert capability == "Aspire.Hosting/withArgs", calls
-                assert payload["builder"] == handle.to_json(), payload
-                assert payload["args"] == ([0, 1] if scenario == "range" else items), payload
-            """);
-    }
-
-    private Task GeneratedBuilder_NormalizesOptionsOnEnter(string pythonExecutable)
-    {
-        // The single-assembly output has no CreateBuilderOptions DTO, so the builder can't depend on it.
-        var files = _generator.GenerateDistributedApplication(CreateContextFromTestAssembly());
-        return ExecuteGeneratedPythonAsync(pythonExecutable, files["aspire_app.py"],
-            """
-            import collections
-            import json
-            import aspire_app
-
-            client = aspire_app.AspireClient("unused")
-            calls = []
-            client.invoke_capability = lambda capability_id, args, kwargs=None: calls.append((capability_id, args)) or "builder"
-            aspire_app.DistributedApplicationBuilder(client, {"args": ["--help"]}).__enter__()
-            aspire_app.DistributedApplicationBuilder(client, {"args": collections.UserList(["--help"])}).__enter__()
-            assert calls == [("Aspire.Hosting/createBuilder", {"argsOrOptions": {"args": ["--help"]}})] * 2, calls
-            json.dumps(calls)
-            try:
-                aspire_app.DistributedApplicationBuilder(client, {"args": (arg for arg in ["--help"])}).__enter__()
-            except TypeError as error:
-                assert str(error) == "'options' expects a sequence such as a list or tuple, not a generator", error
-            else:
-                raise AssertionError("a generator should be rejected")
+                raise AssertionError(scenario)
             """);
     }
 
@@ -1623,127 +1247,6 @@ public class AtsPythonCodeGeneratorTests
             DtoTypes = [],
             EnumTypes = []
         };
-    }
-
-    private static AtsContext CreateContextWithCollectionCapabilities()
-    {
-        var context = CreateContextFromBothAssemblies();
-        var resource = new AtsTypeRef
-        {
-            TypeId = "Aspire.Hosting/Aspire.Hosting.ApplicationModel.ExecutableResource",
-            ClrType = typeof(ExecutableResource),
-            Category = AtsTypeCategory.Handle
-        };
-
-        var strings = SequenceOf(AtsConstants.String);
-        var mapping = new AtsTypeRef
-        {
-            TypeId = "Tests/StringMapping",
-            Category = AtsTypeCategory.Dict,
-            IsReadOnly = true,
-            KeyType = Primitive(AtsConstants.String),
-            ValueType = Primitive(AtsConstants.String)
-        };
-        var dto = new AtsTypeRef { TypeId = "Tests/TestConfigDto", Category = AtsTypeCategory.Dto };
-        var none = Primitive(AtsConstants.Void);
-        var callback = new AtsTypeRef { TypeId = "Tests/CollectionCallback", Category = AtsTypeCategory.Callback };
-
-        return new AtsContext
-        {
-            Capabilities =
-            [
-                .. context.Capabilities,
-                CollectionMethod("withIterableUnion", UnionOf(SequenceOf(AtsConstants.Number), strings)),
-                CollectionMethod("withMappingUnion", UnionOf(strings, mapping)),
-                CollectionMethod("withReversedMappingUnion", UnionOf(mapping, strings)),
-                CollectionMethod("withTypedDictUnion", UnionOf(strings, dto)),
-                CollectionMethod("withAnyUnion", UnionOf(SequenceOf(AtsConstants.Any), Primitive(AtsConstants.Number))),
-                CollectionMethod("withCallableUnion", UnionOf(callback, strings)),
-                CollectionMethod("withCollectionOrCallback", UnionOf(SequenceOf(AtsConstants.Number), callback)),
-                new AtsCapabilityInfo
-                {
-                    CapabilityId = "Tests/sendCollection",
-                    MethodName = "sendCollection",
-                    Parameters = [new AtsParameterInfo { Name = "items", Type = strings, IsOptional = true }],
-                    ReturnType = none
-                },
-                new AtsCapabilityInfo
-                {
-                    CapabilityId = "Tests/getCollection",
-                    MethodName = "collection",
-                    Parameters = [new AtsParameterInfo { Name = "context", Type = resource }],
-                    ReturnType = strings,
-                    TargetTypeId = resource.TypeId,
-                    TargetType = resource,
-                    TargetParameterName = "context",
-                    ExpandedTargetTypes = [resource],
-                    CapabilityKind = AtsCapabilityKind.PropertyGetter
-                },
-                new AtsCapabilityInfo
-                {
-                    CapabilityId = "Tests/setCollection",
-                    MethodName = "setCollection",
-                    Parameters =
-                    [
-                        new AtsParameterInfo { Name = "context", Type = resource },
-                        new AtsParameterInfo { Name = "value", Type = strings }
-                    ],
-                    ReturnType = none,
-                    TargetTypeId = resource.TypeId,
-                    TargetType = resource,
-                    TargetParameterName = "context",
-                    ExpandedTargetTypes = [resource],
-                    CapabilityKind = AtsCapabilityKind.PropertySetter
-                }
-            ],
-            HandleTypes = context.HandleTypes,
-            DtoTypes =
-            [
-                .. context.DtoTypes,
-                new AtsDtoTypeInfo
-                {
-                    Name = "TestConfigDto",
-                    TypeId = dto.TypeId,
-                    Properties = [new AtsDtoPropertyInfo { Name = "Name", Type = Primitive(AtsConstants.String) }]
-                }
-            ],
-            EnumTypes = context.EnumTypes,
-            ExportedValues = context.ExportedValues
-        };
-
-        AtsCapabilityInfo CollectionMethod(string name, AtsTypeRef type) => new()
-        {
-            CapabilityId = $"Tests/{name}",
-            MethodName = name,
-            Parameters =
-            [
-                new AtsParameterInfo { Name = "builder", Type = resource },
-                new AtsParameterInfo { Name = "items", Type = type }
-            ],
-            ReturnType = resource,
-            TargetTypeId = resource.TypeId,
-            TargetType = resource,
-            TargetParameterName = "builder",
-            ExpandedTargetTypes = [resource],
-            ReturnsBuilder = true,
-            CapabilityKind = AtsCapabilityKind.Method
-        };
-
-        static AtsTypeRef UnionOf(params AtsTypeRef[] types) => new()
-        {
-            TypeId = $"Tests/UnionOf{string.Join("+", types.Select(type => type.TypeId))}",
-            Category = AtsTypeCategory.Union,
-            UnionTypes = types
-        };
-
-        static AtsTypeRef SequenceOf(string typeId) => new()
-        {
-            TypeId = $"Tests/SequenceOf{typeId}",
-            Category = AtsTypeCategory.Array,
-            ElementType = Primitive(typeId)
-        };
-
-        static AtsTypeRef Primitive(string typeId) => new() { TypeId = typeId, Category = AtsTypeCategory.Primitive };
     }
 
     private static AtsContext CreateContextWithNullableUnionParameters()

@@ -5,7 +5,6 @@ using System.Globalization;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
-using Aspire.Shared.CodeGeneration;
 using Aspire.Shared.Json;
 using Aspire.TypeSystem;
 
@@ -509,7 +508,11 @@ internal sealed class AtsRustCodeGenerator : ICodeGenerator
         }
 
         // Generate doc comment
-        WriteCapabilityDocComment(capability);
+        if (!string.IsNullOrEmpty(capability.Description))
+        {
+            WriteLine();
+            WriteLine($"    /// {capability.Description}");
+        }
 
         var resultType = hasReturn ? $"Result<{returnType}, Box<dyn std::error::Error>>" : "Result<(), Box<dyn std::error::Error>>";
         WriteLine($"    pub fn {methodName}({paramList}) -> {resultType} {{");
@@ -680,7 +683,11 @@ internal sealed class AtsRustCodeGenerator : ICodeGenerator
         var fullType = $"{wrapperType}{typeArgs}";
 
         // Generate doc comment
-        WriteCapabilityDocComment(capability);
+        if (!string.IsNullOrEmpty(capability.Description))
+        {
+            WriteLine();
+            WriteLine($"    /// {capability.Description}");
+        }
 
         // Generate getter method that creates AspireList/AspireDict with lazy getter
         WriteLine($"    pub fn {methodName}(&self) -> {fullType} {{");
@@ -1213,33 +1220,4 @@ internal sealed class AtsRustCodeGenerator : ICodeGenerator
 
         public AtsExportedValueInfo? Value { get; set; }
     }
-
-    // Mirrors the experimental notice in the TypeScript (@experimental) and Go (# Experimental)
-    // SDKs, so every language flags APIs marked [Experimental] in .NET.
-    private void WriteCapabilityDocComment(AtsCapabilityInfo capability)
-    {
-        var isExperimental = AtsTypeSystemCompatibility.IsExperimental(capability);
-        if (string.IsNullOrEmpty(capability.Description) && !isExperimental)
-        {
-            return;
-        }
-
-        WriteLine();
-        if (!string.IsNullOrEmpty(capability.Description))
-        {
-            WriteLine($"    /// {capability.Description}");
-        }
-        if (isExperimental)
-        {
-            if (!string.IsNullOrEmpty(capability.Description))
-            {
-                WriteLine("    ///");
-            }
-            WriteLine("    /// # Experimental");
-            WriteLine("    ///");
-            WriteLine($"    /// {ExperimentalNotice}");
-        }
-    }
-
-    private const string ExperimentalNotice = "Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.";
 }

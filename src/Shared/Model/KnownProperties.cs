@@ -37,10 +37,6 @@ internal static class KnownProperties
         public const string AppArgsSensitivity = "resource.appArgsSensitivity";
         public const string ExcludeFromMcp = "resource.excludeFromMcp";
         public const string WaitingFor = "resource.waitingFor";
-        public const string SliceBlockedBy = "resource.sliceBlockedBy";
-        public const string SliceBlockedByReason = "resource.sliceBlockedByReason";
-        public const string SliceBlockedByPath = "resource.sliceBlockedByPath";
-        public const string SliceBlockedByHops = "resource.sliceBlockedByHops";
         public const string SliceInheritedFrom = "resource.sliceInheritedFrom";
         public const string SliceExplicitStart = "resource.sliceExplicitStart";
         public const string SliceExclusion = "resource.sliceExclusion";

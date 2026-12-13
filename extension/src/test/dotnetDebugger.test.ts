@@ -7,7 +7,7 @@ import * as nodePath from 'path';
 import { PassThrough } from 'stream';
 import * as sinon from 'sinon';
 import * as vscode from 'vscode';
-import { argumentsSetCliSlice, createProjectDebuggerExtension, createProjectResourceAttachProvider, DotNetService, externalBuildProjectDebuggerExtension, projectDebuggerExtension, quoteCommandLineArgument } from '../debugger/languages/dotnet';
+import { createProjectDebuggerExtension, createProjectResourceAttachProvider, DotNetService, externalBuildProjectDebuggerExtension, projectDebuggerExtension, quoteCommandLineArgument } from '../debugger/languages/dotnet';
 import { AspireExtendedDebugConfiguration, AspireResourceExtendedDebugConfiguration, ExecutableLaunchConfiguration, ProjectLaunchConfiguration } from '../dcp/types';
 import * as io from '../utils/io';
 import { createDebugSessionConfiguration, getResourceDebuggerExtensions, ResourceDebuggerExtension } from '../debugger/debuggerExtensions';
@@ -27,7 +27,7 @@ import { AppHostBuildFailureError } from '../debugger/appHostBuildFailureError';
 import * as cliPathModule from '../utils/cliPath';
 import * as cliPathEnvironmentModule from '../utils/cliPathEnvironment';
 import { workspaceFolderCliPathTarget } from '../utils/cliPathVariables';
-import { appHostArgumentsSetCliSlice, invalidMsBuildRunCommandResponse } from '../loc/strings';
+import { invalidMsBuildRunCommandResponse } from '../loc/strings';
 
 import { removeDirectorySafely } from './testHelpers';
 class TestDotNetService {
@@ -3648,61 +3648,6 @@ suite('Dotnet Debugger Extension Tests', () => {
         }
     });
 
-    test('argumentsSetCliSlice reads arguments the way .NET command-line configuration does', () => {
-        assert.strictEqual(argumentsSetCliSlice(['--Aspire:CliSlice=basket']), true);
-        assert.strictEqual(argumentsSetCliSlice(['/aspire__clislice', 'basket']), true);
-        assert.strictEqual(argumentsSetCliSlice(['Aspire:CliSlice:0=basket']), true);
-        assert.strictEqual(argumentsSetCliSlice('--environment Development --Aspire:CliSlice basket'), true);
-        // The token after an option is its value, not another key.
-        assert.strictEqual(argumentsSetCliSlice(['--message', '--Aspire:CliSlice=basket']), false);
-        assert.strictEqual(argumentsSetCliSlice('--message "--Aspire:CliSlice=basket"'), false);
-        assert.strictEqual(argumentsSetCliSlice(['--Aspire:Slice=basket']), false);
-        assert.strictEqual(argumentsSetCliSlice(undefined), false);
-    });
-
-    test('AppHost CLI slices reject launch.json profile arguments that set Aspire:CliSlice', async () => {
-        const tempRoot = nodePath.join(process.cwd(), '.test-temp', `dotnet-apphost-slice-args-${process.pid}-${Date.now()}`);
-        const propertiesDir = nodePath.join(tempRoot, 'Properties');
-        nodeFs.mkdirSync(propertiesDir, { recursive: true });
-
-        try {
-            const projectPath = nodePath.join(tempRoot, 'AppHost.csproj');
-            nodeFs.writeFileSync(projectPath, '<Project></Project>');
-            nodeFs.writeFileSync(nodePath.join(propertiesDir, 'launchSettings.json'), JSON.stringify({
-                profiles: {
-                    safe: { commandName: 'Project' },
-                    other: { commandName: 'Project', commandLineArgs: '--environment Development /aspire__clislice basket' }
-                }
-            }));
-
-            const { extension } = createDebuggerExtension(nodePath.join(tempRoot, 'AppHost.dll'), null, true, true);
-            const launchConfig: ProjectLaunchConfiguration = { type: 'project', project_path: projectPath };
-            const debugSessionConfig: AspireExtendedDebugConfiguration = {
-                type: 'aspire',
-                request: 'launch',
-                name: 'Aspire',
-                program: projectPath,
-                debuggers: { apphost: { launchProfile: 'other' } }
-            };
-            const debugSession = sinon.createStubInstance(AspireDebugSession);
-            debugSession.configuration = debugSessionConfig;
-            const launch = (environment: { name: string; value: string }[]) => createDebugSessionConfiguration(
-                debugSessionConfig,
-                launchConfig,
-                undefined,
-                environment,
-                { debug: true, runId: '1', debugSessionId: '1', isApphost: true, debugSession },
-                extension);
-
-            await assert.rejects(launch([{ name: 'Aspire__CliSlice', value: 'catalog' }]), (error: Error) => error.message === appHostArgumentsSetCliSlice);
-            // Without an explicit --slice, profile arguments keep their usual meaning.
-            const debugConfig = await launch([]);
-            assert.strictEqual(debugConfig.args, '--environment Development /aspire__clislice basket');
-        } finally {
-            removeDirectorySafely(tempRoot);
-        }
-    });
-
     test('AppHost CLI slices override the launch profile and debugger environment', async () => {
         const tempRoot = nodePath.join(process.cwd(), '.test-temp', `dotnet-apphost-slice-${process.pid}-${Date.now()}`);
         const propertiesDir = nodePath.join(tempRoot, 'Properties');
@@ -3715,10 +3660,9 @@ suite('Dotnet Debugger Extension Tests', () => {
                 profiles: {
                     app: {
                         commandName: 'Project',
+                        commandLineArgs: '--Aspire:Slice=basket',
                         environmentVariables: {
-                            Aspire__CliSlice: 'profile-slice',
-                            'aspire:clislice': 'profile-alias',
-                            Aspire__CliSlice__0: 'profile-array-slice',
+                            ASPIRE_SLICE_SELECTION: 'profile-slice',
                             Aspire__Slice: 'profile-default',
                             TEST_SLICE_ENVIRONMENT: 'profile'
                         }
@@ -3733,34 +3677,26 @@ suite('Dotnet Debugger Extension Tests', () => {
                 request: 'launch',
                 name: 'Aspire',
                 program: projectPath,
-                debuggers: { apphost: { env: { 'Aspire:CliSlice': 'debugger-slice' } } }
+                debuggers: { apphost: { env: { ASPIRE_SLICE_SELECTION: 'debugger-slice' } } }
             };
             const debugSession = sinon.createStubInstance(AspireDebugSession);
             debugSession.configuration = debugSessionConfig;
 
-            for (const slice of ['catalog', 'catalog basket']) {
-                const debugConfig = await createDebugSessionConfiguration(
-                    debugSessionConfig,
-                    launchConfig,
-                    undefined,
-                    [
-                        { name: 'Aspire__CliSlice', value: slice },
-                        { name: 'TEST_SLICE_ENVIRONMENT', value: 'cli' }
-                    ],
-                    { debug: true, runId: '1', debugSessionId: '1', isApphost: true, debugSession },
-                    extension);
+            const debugConfig = await createDebugSessionConfiguration(
+                debugSessionConfig,
+                launchConfig,
+                undefined,
+                [
+                    { name: 'ASPIRE_SLICE_SELECTION', value: 'catalog basket' },
+                    { name: 'TEST_SLICE_ENVIRONMENT', value: 'cli' }
+                ],
+                { debug: true, runId: '1', debugSessionId: '1', isApphost: true, debugSession },
+                extension);
 
-                assert.strictEqual(debugConfig.env.Aspire__CliSlice, slice);
-                // Every ':' and case spelling is overwritten. Windows keeps one key per case-insensitive name,
-                // so look the spellings up instead of asserting a specific casing.
-                const colonSpellings = Object.keys(debugConfig.env).filter(name => name.toLowerCase() === 'aspire:clislice');
-                assert.ok(colonSpellings.length > 0, 'the colon spelling should remain');
-                assert.deepStrictEqual(colonSpellings.map(name => debugConfig.env[name]), colonSpellings.map(() => slice));
-                // Indexed entries pass through so Hosting reports the unsupported array.
-                assert.strictEqual(debugConfig.env.Aspire__CliSlice__0, 'profile-array-slice');
-                assert.strictEqual(debugConfig.env.Aspire__Slice, 'profile-default');
-                assert.strictEqual(debugConfig.env.TEST_SLICE_ENVIRONMENT, 'profile');
-            }
+            assert.strictEqual(debugConfig.env.ASPIRE_SLICE_SELECTION, 'catalog basket');
+            assert.strictEqual(debugConfig.env.Aspire__Slice, 'profile-default');
+            assert.strictEqual(debugConfig.args, '--Aspire:Slice=basket');
+            assert.strictEqual(debugConfig.env.TEST_SLICE_ENVIRONMENT, 'profile');
         } finally {
             removeDirectorySafely(tempRoot);
         }
@@ -4035,7 +3971,7 @@ suite('Dotnet Debugger Extension Tests', () => {
         assert.strictEqual(projectDebuggerExtension.resourceType, 'project');
         assert.strictEqual(externalBuildProjectDebuggerExtension.resourceType, 'project-with-external-build.v1');
         assert.ok(getSupportedCapabilities().includes('project-with-external-build.v1'));
-        assert.ok(getSupportedCapabilities().includes('apphost-slice-environment.v1'));
+        assert.ok(getSupportedCapabilities().includes('apphost-slice-environment.v2'));
         assert.strictEqual(projectDebuggerExtension.debugAdapter, 'coreclr');
         assert.deepStrictEqual(projectDebuggerExtension.getSupportedFileTypes(), ['.cs', '.csproj', '.fsproj', '.vbproj']);
         assert.deepStrictEqual(externalBuildProjectDebuggerExtension.getSupportedFileTypes(), projectDebuggerExtension.getSupportedFileTypes());
@@ -4055,7 +3991,7 @@ suite('Dotnet Debugger Extension Tests', () => {
 
         const projectCapabilities = getSupportedCapabilities().filter(capability =>
             capability === 'project' || capability === 'project-with-external-build.v1' ||
-            capability === 'apphost-slice-environment.v1' || capability === csharpExtensionId);
+            capability === 'apphost-slice-environment.v2' || capability === csharpExtensionId);
         const projectDebuggers = getResourceDebuggerExtensions().filter(extension =>
             extension.resourceType === 'project' || extension.resourceType === 'project-with-external-build.v1');
 

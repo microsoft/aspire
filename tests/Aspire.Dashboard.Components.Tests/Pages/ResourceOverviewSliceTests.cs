@@ -12,7 +12,6 @@ using Aspire.Tests.Shared.DashboardModel;
 using Bunit;
 using Google.Protobuf.WellKnownTypes;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -122,93 +121,37 @@ public class ResourceOverviewSliceTests : DashboardTestContext
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Overview_SliceBlockerShowsReasonPathAndStartsBlocker(bool hasRunningReplica)
+    [Fact]
+    public void Overview_WaitingForLinksToDependenciesAndUsesTheirState()
     {
-        var responses = Channel.CreateUnbounded<ResourceCommandResponseViewModel>();
-        var start = new CommandViewModel(
-            CommandViewModel.StartCommand,
-            CommandViewModelState.Enabled,
-            "Start",
-            "",
-            confirmationMessage: "",
-            argumentInputs: [],
-            isHighlighted: true,
-            iconName: "",
-            iconVariant: Microsoft.FluentUI.AspNetCore.Components.IconVariant.Regular);
-        var blocker = ModelTestHelpers.CreateResource(
-            hasRunningReplica ? "setup-2" : "setup",
-            displayName: "setup",
-            state: KnownResourceState.NotStarted,
-            commands: [start]);
-        var blockers = hasRunningReplica
-            ? new[] { ModelTestHelpers.CreateResource("setup-1", displayName: "setup", state: KnownResourceState.Running), blocker }
-            : [blocker];
-        var properties = CreateSliceBlockerProperties(
-            blocker: "setup",
-            reason: ResourceViewModelExtensions.SliceBlockerViewModel.ExplicitStartReason,
-            path: "web --wait--> api --wait-for-completion--> setup");
         var cut = RenderOverview(
             withSlices: true,
             customPropertyCount: 0,
+            apiSliceProperties: new()
+            {
+                [KnownProperties.Resource.WaitingFor] = new(
+                    KnownProperties.Resource.WaitingFor,
+                    Value.ForList(Value.ForString("db-instance"), Value.ForString("setup"), Value.ForString("cache")),
+                    false, null, 0, null, false)
+            },
             state: KnownResourceState.Waiting,
-            resourceProperties: properties,
-            additionalResources: blockers,
-            resourceCommandsChannel: responses);
+            additionalResources:
+            [
+                SliceTestHelpers.CreateResource("db-instance", displayName: "db", state: KnownResourceState.NotStarted,
+                    exclusion: ResourceSliceViewModel.NotInSelectedSlices),
+                ModelTestHelpers.CreateResource("setup", state: KnownResourceState.NotStarted)
+            ]);
 
         cut.WaitForAssertion(() =>
         {
             var status = GetStatusValues(cut);
             Assert.Equal("Waiting", status["State"]);
-            Assert.False(status.ContainsKey("State details"));
-            var blockerSection = cut.Find(".overview-slice-blocker");
-            Assert.Equal("Blocked by", blockerSection.QuerySelector("h3")!.TextContent.Trim());
-            Assert.Contains("setup needs explicit start.", blockerSection.TextContent, StringComparison.Ordinal);
-            Assert.Contains("web — wait → api — wait-for-completion → setup", blockerSection.TextContent, StringComparison.Ordinal);
-            Assert.Equal("Start setup", blockerSection.QuerySelector("fluent-button")!.TextContent.Trim());
-            Assert.DoesNotContain(
-                GetPropertyValues(cut),
-                property => property.Name is KnownProperties.Resource.SliceBlockedBy or KnownProperties.Resource.SliceBlockedByReason or KnownProperties.Resource.SliceBlockedByPath or KnownProperties.Resource.SliceBlockedByHops);
-        });
-
-        var click = cut.InvokeAsync(() => cut.Find(".overview-slice-blocker fluent-button").ClickAsync(new()));
-        await AsyncTestHelpers.AssertIsTrueRetryAsync(
-            () => cut.Instance.IsResourceCommandExecuting(blocker, start),
-            "Slice blocker Start command begins executing");
-        responses.Writer.TryWrite(new ResourceCommandResponseViewModel
-        {
-            Kind = Aspire.Dashboard.Model.ResourceCommandResponseKind.Succeeded
-        });
-        await click;
-
-        Assert.False(cut.Instance.IsResourceCommandExecuting(blocker, start));
-    }
-
-    [Fact]
-    public void Overview_SliceBlockerWithoutEnabledStartLinksToBlocker()
-    {
-        var blocker = ModelTestHelpers.CreateResource("setup", state: KnownResourceState.NotStarted);
-        var cut = RenderOverview(
-            withSlices: true,
-            customPropertyCount: 0,
-            state: KnownResourceState.Waiting,
-            resourceProperties: CreateSliceBlockerProperties(
-                blocker: "setup",
-                reason: ResourceViewModelExtensions.SliceBlockerViewModel.NotInSliceReason,
-                path: "web --wait-for-completion--> setup"),
-            additionalResources: [blocker]);
-
-        cut.WaitForAssertion(() =>
-        {
-            Assert.Contains("setup isn't in a selected slice.", cut.Find(".overview-slice-blocker").TextContent, StringComparison.Ordinal);
-            Assert.Empty(cut.FindAll(".overview-slice-blocker dl"));
-            Assert.False(GetStatusValues(cut).ContainsKey("State details"));
-            var link = cut.Find(".overview-slice-blocker a");
-            Assert.Equal("View", link.TextContent.Trim());
-            Assert.Equal("/resources/setup", link.GetAttribute("href"));
-            Assert.Empty(cut.FindAll(".overview-slice-blocker fluent-button"));
+            Assert.Equal("db (Not in slice), setup (Needs explicit start), cache", status["Waiting for"]);
+            var waitingFor = cut.FindAll(".overview-status-grid td.nameColumn")
+                .Single(cell => cell.TextContent.Trim() == "Waiting for").NextElementSibling!;
+            Assert.Equal([("db", "/resources/db"), ("setup", "/resources/setup"), ("cache", "/resources/cache")],
+                waitingFor.QuerySelectorAll("a").Select(link => (link.TextContent.Trim(), link.GetAttribute("href"))));
+            Assert.Empty(GetPropertyValues(cut));
         });
     }
 
@@ -283,20 +226,13 @@ public class ResourceOverviewSliceTests : DashboardTestContext
         Dictionary<string, ResourcePropertyViewModel>? apiSliceProperties = null,
         KnownResourceState state = KnownResourceState.Running,
         Channel<IReadOnlyList<ResourceViewModelChange>>? resourceChannel = null,
-        IReadOnlyDictionary<string, ResourcePropertyViewModel>? resourceProperties = null,
-        IReadOnlyList<ResourceViewModel>? additionalResources = null,
-        Channel<ResourceCommandResponseViewModel>? resourceCommandsChannel = null,
-        Func<string, string, CommandViewModel, ExecuteResourceCommandOptions, CancellationToken, Task<ResourceCommandResponseViewModel>>? executeResourceCommand = null)
+        IReadOnlyList<ResourceViewModel>? additionalResources = null)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var properties = apiSliceProperties ?? CreateApiSliceProperties();
         foreach (var number in Enumerable.Range(1, customPropertyCount))
         {
             properties[$"custom-{number:D2}"] = new ResourcePropertyViewModel($"custom-{number:D2}", Value.ForString($"value-{number}"), false, null, 0, null, false);
-        }
-        foreach (var (name, property) in resourceProperties ?? new Dictionary<string, ResourcePropertyViewModel>())
-        {
-            properties[name] = property;
         }
         var resource = ModelTestHelpers.CreateResource("api", state: state, properties: properties);
         var resources = new List<ResourceViewModel>
@@ -313,9 +249,7 @@ public class ResourceOverviewSliceTests : DashboardTestContext
             ? new SliceTestDashboardClient(
                 SliceTestHelpers.CreateInformation(selectedSlices: ["Web"]),
                 resources,
-                () => channel,
-                resourceCommandsChannel: resourceCommandsChannel,
-                executeResourceCommand: executeResourceCommand)
+                () => channel)
             : new TestDashboardClient(isEnabled: true, initialResources: resources, resourceChannelProvider: () => channel);
         ResourceSetupHelpers.SetupResourceOverview(this, viewport, client);
         Services.GetRequiredService<NavigationManager>().NavigateTo("/resources/api");
@@ -329,18 +263,6 @@ public class ResourceOverviewSliceTests : DashboardTestContext
                 builder.CloseComponent();
             }));
     }
-
-    private static Dictionary<string, ResourcePropertyViewModel> CreateSliceBlockerProperties(string blocker, string reason, string path) =>
-        new()
-        {
-            [KnownProperties.Resource.SliceBlockedBy] = CreateStringArrayProperty(KnownProperties.Resource.SliceBlockedBy, blocker),
-            [KnownProperties.Resource.SliceBlockedByReason] = CreateStringArrayProperty(KnownProperties.Resource.SliceBlockedByReason, reason),
-            [KnownProperties.Resource.SliceBlockedByPath] = CreateStringArrayProperty(KnownProperties.Resource.SliceBlockedByPath, path),
-            [KnownProperties.Resource.SliceBlockedByHops] = CreateStringArrayProperty(KnownProperties.Resource.SliceBlockedByHops, path)
-        };
-
-    private static ResourcePropertyViewModel CreateStringArrayProperty(string name, params string[] values) =>
-        new(name, Value.ForList(values.Select(Value.ForString).ToArray()), false, null, 0, displayName: null, isHighlighted: false);
 
     private static Dictionary<string, string> GetStatusValues(IRenderedComponent<ResourcesLayout> cut)
     {

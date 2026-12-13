@@ -60,25 +60,18 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         _ = cancellationToken;
         using var activity = profilingTelemetry.StartJsonRpcServerCall(nameof(GetCapabilitiesAsync), streaming: false, request?.TraceContext);
 
-        var capabilities = new List<string>
-        {
-            AuxiliaryBackchannelCapabilities.V1,
-            AuxiliaryBackchannelCapabilities.V2,
-            AuxiliaryBackchannelCapabilities.V3,
-            AuxiliaryBackchannelCapabilities.Terminals_V1,
-            AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1,
-            AuxiliaryBackchannelCapabilities.ResourceInventory_V1,
-            AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1
-        };
-        // Inspect mode skips before-start hooks, so it has no finalized startup plan to advertise.
-        if (serviceProvider.GetService<SliceMetadataService>()?.GetInformationOrDefault() is not null)
-        {
-            capabilities.Add(AuxiliaryBackchannelCapabilities.Slices_V1);
-        }
-
         return Task.FromResult(new GetCapabilitiesResponse
         {
-            Capabilities = capabilities.ToArray()
+            Capabilities =
+            [
+                AuxiliaryBackchannelCapabilities.V1,
+                AuxiliaryBackchannelCapabilities.V2,
+                AuxiliaryBackchannelCapabilities.V3,
+                AuxiliaryBackchannelCapabilities.Terminals_V1,
+                AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1,
+                AuxiliaryBackchannelCapabilities.ResourceInventory_V1,
+                AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1
+            ]
         });
     }
 
@@ -158,16 +151,6 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         {
             Resources = snapshots.ToArray()
         };
-    }
-
-    /// <summary>
-    /// Gets the effective slice metadata for the running AppHost.
-    /// </summary>
-    public Task<GetSlicesResponse> GetSlicesAsync(GetSlicesRequest? request = null, CancellationToken cancellationToken = default)
-    {
-        _ = cancellationToken;
-        using var activity = profilingTelemetry.StartJsonRpcServerCall(nameof(GetSlicesAsync), streaming: false, request?.TraceContext);
-        return Task.FromResult(serviceProvider.GetRequiredService<SliceMetadataService>().GetInformation());
     }
 
     /// <summary>

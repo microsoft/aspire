@@ -626,7 +626,7 @@ public class DistributedApplication : IHost, IAsyncDisposable
         try
         {
             completeBuildStartup = _host.Services.GetKeyedService<Func<Action<Exception?>>>(
-                SliceMetadataService.BuildPlanStartupKey)?.Invoke();
+                SliceService.BuildPlanStartupKey)?.Invoke();
             var eventSubscribers = _host.Services.GetServices<IDistributedApplicationEventingSubscriber>().ToArray();
             var eventing = _host.Services.GetRequiredService<IDistributedApplicationEventing>();
             var execContext = _host.Services.GetRequiredService<DistributedApplicationExecutionContext>();
@@ -742,15 +742,15 @@ public class DistributedApplication : IHost, IAsyncDisposable
             {
                 // Final actions can still add resources and relationships, so select only after the
                 // complete pipeline and materialize group-aware builds from that same model.
-                _host.Services.GetRequiredService<SliceService>().Configure(appModel);
+                var slices = _host.Services.GetRequiredService<SliceService>();
+                slices.Configure(appModel);
                 var finalizeBuildPlan = _host.Services.GetKeyedService<Func<DistributedApplicationModel, Task>>(
-                    SliceMetadataService.BuildPlanFinalizerKey);
+                    SliceService.BuildPlanFinalizerKey);
                 if (finalizeBuildPlan is not null)
                 {
                     await finalizeBuildPlan(appModel).ConfigureAwait(false);
+                    slices.CompleteBuildPlan(appModel);
                 }
-
-                _host.Services.GetRequiredService<SliceMetadataService>().FinalizeModel(appModel);
             }
 
             if (execContext.IsRunMode && configuration[KnownConfigNames.TestOutputPath] is not null)

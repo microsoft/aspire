@@ -17,7 +17,6 @@ using Aspire.Dashboard.Utils;
 using Aspire.Hosting.Utils;
 using Humanizer;
 using Microsoft.AspNetCore.Components;
-using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
@@ -136,15 +135,8 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
     private string? _contextMenuFocusElementId;
 
     private bool _showResourceTypeColumn;
-    private bool _showResourcesNotInSlices;
 
-    private bool Filter(ResourceViewModel resource) =>
-        PageViewModel.Filter(
-            resource,
-            includeExcludedFromSelection: string.Equals(
-                resource.Name,
-                PageViewModel.SelectedResource?.Name,
-                StringComparisons.ResourceName));
+    private bool Filter(ResourceViewModel resource) => PageViewModel.Filter(resource);
 
     private async Task OnAllFilterVisibilityCheckedChangedAsync()
     {
@@ -235,7 +227,6 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
         {
             PageViewModel.ShowHiddenResources = showHiddenResources.Value;
         }
-        UpdateShowResourcesNotInSlices();
         UpdateMenuButtons();
 
         await DisplayStore.EnsureLoadedAsync();
@@ -305,7 +296,6 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
                     UpdateMaxHighlightedCount();
                     await InvokeAsync(async () =>
                     {
-                        UpdateShowResourcesNotInSlices();
                         await UpdateResourceGraphResourcesAsync();
                         await _dataGrid.SafeRefreshDataAsync();
                         if (selectedResourceHasChanged)
@@ -360,42 +350,6 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
 
         return added;
     }
-
-    // Read-only historical runs report no slice information, so there's no banner to show these resources from.
-    // Show them instead of hiding them with no way to reveal them.
-    private void UpdateShowResourcesNotInSlices() =>
-        PageViewModel.ShowResourcesNotInSlices = _showResourcesNotInSlices || DashboardClient.Slices is null;
-
-    private async Task ToggleShowResourcesNotInSlicesAsync()
-    {
-        _showResourcesNotInSlices = !_showResourcesNotInSlices;
-        UpdateShowResourcesNotInSlices();
-        await VisibleResourcesChangedAsync();
-    }
-
-    private SliceBanner? GetSliceBanner()
-    {
-        if (DashboardClient.Slices is not { } slices)
-        {
-            // Without slice information every resource is shown, so there's no banner or toggle.
-            return null;
-        }
-
-        var selectedSlices = slices.SelectedSliceDisplayNames.ToList();
-        var notInSlicesCount = _resourceByName.Values
-            .Where(r => !r.IsResourceHidden(PageViewModel.ShowHiddenResources) && SliceInformationViewModel.IsExcludedFromSelection(r))
-            .Select(r => r.DisplayName)
-            .Distinct(StringComparers.ResourceName)
-            .Count();
-
-        return selectedSlices.Count == 0 && notInSlicesCount == 0
-            ? null
-            : new SliceBanner(selectedSlices, notInSlicesCount, slices.SelectedSliceDescription);
-    }
-
-    private string GetResourcesNotInSlicesText(int count) => count == 1
-        ? Loc[nameof(Dashboard.Resources.Resources.ResourceSlicesNotRunningOne)]
-        : Loc.GetString(nameof(Dashboard.Resources.Resources.ResourceSlicesNotRunningMany), count);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -799,8 +753,6 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
         }
         else
         {
-            var refreshSliceVisibility = IsVisibleOnlyWhileSelected(PageViewModel.SelectedResource) ||
-                IsVisibleOnlyWhileSelected(resource);
             PageViewModel.SelectedResource = resource;
 
             // Ensure that the selected resource is visible in the grid. All parents must be expanded.
@@ -832,11 +784,6 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
             var resourceViewKind = GetVisibleViewKindForSelectedResource(PageViewModel.SelectedViewKind, resource);
             if (resourceViewKind == ResourceViewKind.Graph)
             {
-                if (refreshSliceVisibility)
-                {
-                    await UpdateResourceGraphResourcesAsync();
-                }
-
                 await UpdateResourceGraphSelectedAsync();
             }
             else
@@ -857,7 +804,6 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
     {
         Logger.LogDebug("Clearing selected resource.");
 
-        var refreshSliceVisibility = IsVisibleOnlyWhileSelected(PageViewModel.SelectedResource);
         PageViewModel.SelectedResource = null;
         if (_elementIdBeforeDetailsViewOpened is not null && causedByUserAction)
         {
@@ -870,21 +816,9 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
 
         if (PageViewModel.SelectedViewKind == ResourceViewKind.Graph)
         {
-            if (refreshSliceVisibility)
-            {
-                await UpdateResourceGraphResourcesAsync();
-            }
-
             await UpdateResourceGraphSelectedAsync();
         }
-        else if (refreshSliceVisibility)
-        {
-            await _dataGrid.SafeRefreshDataAsync();
-        }
     }
-
-    private bool IsVisibleOnlyWhileSelected(ResourceViewModel? resource) =>
-        resource is not null && !PageViewModel.ShowResourcesNotInSlices && SliceInformationViewModel.IsExcludedFromSelection(resource);
 
     private string GetResourceName(ResourceViewModel resource) => ResourceViewModel.GetResourceName(resource, _resourceByName);
 
@@ -893,8 +827,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
         var count = 0;
         foreach (var (_, item) in _resourceByName)
         {
-            if (item.IsResourceHidden(PageViewModel.ShowHiddenResources) ||
-                (!PageViewModel.ShowResourcesNotInSlices && SliceInformationViewModel.IsExcludedFromSelection(item)))
+            if (item.IsResourceHidden(PageViewModel.ShowHiddenResources))
             {
                 continue;
             }
@@ -922,11 +855,6 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
         {
             classes += " resource-row-hidden";
         }
-        if (SliceInformationViewModel.IsExcludedFromSelection(resource))
-        {
-            classes += " resource-row-out-of-slice";
-        }
-
         return classes;
     }
 
@@ -1049,9 +977,8 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
         public ConcurrentDictionary<string, bool> ResourceTypesToVisibility { get; } = new(StringComparers.ResourceName);
         public ConcurrentDictionary<string, bool> ResourceStatesToVisibility { get; } = new(StringComparers.ResourceState);
         public ConcurrentDictionary<string, bool> ResourceHealthStatusesToVisibility { get; } = new(StringComparer.Ordinal);
-        public bool ShowResourcesNotInSlices { get; set; }
 
-        public bool Filter(ResourceViewModel resource, bool includeExcludedFromSelection = false)
+        public bool Filter(ResourceViewModel resource)
         {
             // In Parameters view, only show parameters; in Table and Graph views, exclude parameters
             if (SelectedViewKind == ResourceViewKind.Parameters && !resource.IsParameter)
@@ -1068,8 +995,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
                    && IsKeyValueTrue(resource.State ?? string.Empty, ResourceStatesToVisibility)
                    && IsKeyValueTrue(resource.HealthStatus?.Humanize() ?? string.Empty, ResourceHealthStatusesToVisibility)
                    && (TextFilter.Length == 0 || resource.MatchesFilter(TextFilter))
-                   && !resource.IsResourceHidden(ShowHiddenResources)
-                   && (ShowResourcesNotInSlices || includeExcludedFromSelection || !SliceInformationViewModel.IsExcludedFromSelection(resource));
+                   && !resource.IsResourceHidden(ShowHiddenResources);
 
             static bool IsKeyValueTrue(string key, IDictionary<string, bool> dictionary) => dictionary.TryGetValue(key, out var value) && value;
         }
@@ -1160,6 +1086,4 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
 
         TelemetryContext.UpdateTelemetryProperties(properties.ToArray(), Logger);
     }
-
-    private sealed record SliceBanner(IReadOnlyList<string> SelectedSlices, int NotInSlicesCount, string? Description);
 }

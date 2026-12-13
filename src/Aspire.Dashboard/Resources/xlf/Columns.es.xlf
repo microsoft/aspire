@@ -69,30 +69,10 @@ Para obtener más información, consulte https://aka.ms/aspire/container-runtime
         <target state="translated">Esperando dependencias: {0}</target>
         <note>{0} is a comma-separated list of dependency resource names.</note>
       </trans-unit>
-      <trans-unit id="StateColumnResourceWaitingForBlocker">
-        <source>Waiting for {0}</source>
-        <target state="new">Waiting for {0}</target>
-        <note>Resource state shown when this resource is waiting for another resource to start. {0} is a resource name and must not be translated.</note>
-      </trans-unit>
-      <trans-unit id="StateColumnResourceWaitingForBlockerWithReason">
-        <source>Waiting for {0} ({1})</source>
-        <target state="new">Waiting for {0} ({1})</target>
-        <note>Resource state shown when this resource is waiting for another resource to start. {0} is a resource name and must not be translated. {1} is the reason the blocking resource hasn't started, using the StateColumnSliceBlockerNotInSelectedSlices or StateColumnSliceBlockerMustStartExplicitly text. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</note>
-      </trans-unit>
       <trans-unit id="StateColumnResourceWaitingForParameters">
         <source>Waiting for parameters: {0}</source>
         <target state="translated">Esperando a los parámetros: {0}</target>
         <note>{0} is a comma-separated list of unresolved parameter resource names.</note>
-      </trans-unit>
-      <trans-unit id="StateColumnSliceBlockerMustStartExplicitly">
-        <source>needs explicit start</source>
-        <target state="new">needs explicit start</target>
-        <note>Lowercase reason inserted as {1} in "Waiting for {0} ({1})". It means the blocking resource is configured to start only when a user starts it, even when it's in a selected slice. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</note>
-      </trans-unit>
-      <trans-unit id="StateColumnSliceBlockerNotInSelectedSlices">
-        <source>not in slice</source>
-        <target state="new">not in slice</target>
-        <note>Lowercase reason inserted as {1} in "Waiting for {0} ({1})". It means the blocking resource isn't in any slice selected for this AppHost run. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</note>
       </trans-unit>
       <trans-unit id="UnknownStateLabel">
         <source>Unknown</source>
