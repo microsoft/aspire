@@ -1166,7 +1166,7 @@ internal static partial class DotnetProjectBuildCoordinator
 
             var restoreProjectsIndividually = _builder.Configuration.GetValue<bool>(RestoreProjectsIndividuallyConfigurationKey);
             var applicationLifetime = services.GetRequiredService<IHostApplicationLifetime>();
-            var reportBuild = services.GetRequiredKeyedService<Action<IResource, bool?, bool, bool>>(BuildPlanReporterKey);
+            var reportBuild = services.GetRequiredKeyedService<Action<IResource, bool, bool, bool, string?>>(BuildPlanReporterKey);
             var primaryBuildResource = PrimaryBuildResource!;
             var originalPrimaryProjectPaths = primaryBuildResource.ProjectPaths;
             var originalPrimaryWorkingDirectory = primaryBuildResource.WorkingDirectory;
@@ -1468,12 +1468,17 @@ internal static partial class DotnetProjectBuildCoordinator
                 {
                     var resource = entry.Registration.Resource;
                     var isInitial = initialBuildRegistrations.Contains(entry.Registration);
-                    reportBuild(resource, isInitial, isInitial && hasSelectedSlice && HasPersistentLifetime(resource), false);
+                    reportBuild(
+                        resource,
+                        isInitial,
+                        isInitial && hasSelectedSlice && HasPersistentLifetime(resource),
+                        false,
+                        isInitial && hasSelectedSlice ? GetStartupBuildOwner(buildEntries, entry)?.Registration.Resource.Name : null);
                 }
 
                 for (var index = 0; index < buildResources.Count; index++)
                 {
-                    reportBuild(buildResources[index], index < initialBuildSteps.Count, false, true);
+                    reportBuild(buildResources[index], index < initialBuildSteps.Count, false, true, null);
                 }
                 _materialized = true;
 
@@ -1638,9 +1643,7 @@ internal static partial class DotnetProjectBuildCoordinator
             }
 
             var initialProjectIdentities = entries
-                .Where(entry =>
-                    !entry.Registration.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>() ||
-                    HasPersistentLifetime(entry.Registration.Resource))
+                .Where(OwnsStartupBuild)
                 .Select(GetBuildIdentity)
                 .ToHashSet();
 
@@ -1648,6 +1651,29 @@ internal static partial class DotnetProjectBuildCoordinator
                 .Where(entry => initialProjectIdentities.Contains(GetBuildIdentity(entry)))
                 .ToArray();
         }
+
+        // Gets the resource that puts this entry's project in the startup build when the entry itself would wait for
+        // its first start. Returns null when the entry starts automatically or is persistent, because then it owns
+        // its startup build.
+        private static ProjectEntry? GetStartupBuildOwner(ProjectEntry[] entries, ProjectEntry entry)
+        {
+            if (OwnsStartupBuild(entry))
+            {
+                return null;
+            }
+
+            var identity = GetBuildIdentity(entry);
+            return entries.FirstOrDefault(candidate =>
+                !ReferenceEquals(candidate.Registration, entry.Registration) &&
+                OwnsStartupBuild(candidate) &&
+                GetBuildIdentity(candidate) == identity);
+        }
+
+        // In a sliced run, resources that start automatically and persistent resources put their projects in the
+        // startup build. Persistent resources are included so a later start never runs output from an older build.
+        private static bool OwnsStartupBuild(ProjectEntry entry) =>
+            !entry.Registration.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>() ||
+            HasPersistentLifetime(entry.Registration.Resource);
 
         // The lifetime resolver is internal to Aspire.Hosting; keep this selection check aligned with its
         // resource-lifetime inheritance rules.

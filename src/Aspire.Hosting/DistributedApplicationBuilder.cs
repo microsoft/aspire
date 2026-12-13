@@ -418,7 +418,7 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
         _innerBuilder.Services.AddSingleton(sp => new DistributedApplicationModel(Resources));
         _innerBuilder.Services.AddSingleton<SliceService>();
         _innerBuilder.Services.AddSingleton<SliceMetadataService>();
-        _innerBuilder.Services.AddKeyedSingleton<Action<IResource, bool?, bool, bool>>(
+        _innerBuilder.Services.AddKeyedSingleton<Action<IResource, bool, bool, bool, string?>>(
             SliceMetadataService.BuildPlanReporterKey,
             (services, _) => services.GetRequiredService<SliceMetadataService>().RecordBuild);
         _innerBuilder.Services.AddKeyedSingleton<Func<DistributedApplicationModel, bool>>(

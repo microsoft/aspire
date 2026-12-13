@@ -213,6 +213,7 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
             await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceSlicesHeader, FrontendGroup);
             await AssertOverviewPropertyAbsentAsync(page, Resources.Resources.ResourceSlicesInheritedFrom);
             await AssertOverviewPropertyAbsentAsync(page, Resources.Resources.ResourceSlicesExplicitStart);
+            await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceSlicesBuild, Resources.Resources.ResourceSlicesBuildAtStartup);
 
             var statusGroup = page.Locator("[aria-labelledby='overview-status-title'] .slice-value").First;
             // Slice facts appear in the status card only, so the properties card doesn't repeat them.
@@ -267,6 +268,7 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
             await OpenResourceAsync(page, DeferredResourceName);
             await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceSlicesHeader, Resources.Resources.ResourceSlicesNone);
             await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceSlicesExplicitStart, Resources.Resources.ResourceSlicesYes);
+            await AssertOverviewPropertyAsync(page, Resources.Resources.ResourceSlicesBuild, Resources.Resources.ResourceSlicesBuildOnFirstStart);
             await AssertOverviewPropertyAsync(page, Resources.ControlsStrings.ResourceDetailsStateDescriptionHeader, exclusionDescription);
 
             // Hiding resources outside the selected slices keeps the resource the user is viewing visible.

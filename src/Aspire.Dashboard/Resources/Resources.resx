@@ -159,6 +159,30 @@
     <value>Explicit start</value>
     <comment>Property name in resource details. Its value says whether the resource is excluded from slice selection and must be started manually. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
   </data>
+  <data name="ResourceSlicesBuild" xml:space="preserve">
+    <value>Build</value>
+    <comment>Property name in resource details. Its value says when the AppHost builds the resource's .NET project while slices are selected. A slice is a named group of resources that the AppHost starts together. Don't translate "AppHost".</comment>
+  </data>
+  <data name="ResourceSlicesBuildAtStartup" xml:space="preserve">
+    <value>At startup</value>
+    <comment>Value for the "Build" property in resource details. The resource's .NET project is built before the selected resources start.</comment>
+  </data>
+  <data name="ResourceSlicesBuildAtStartupPersistent" xml:space="preserve">
+    <value>At startup (persistent)</value>
+    <comment>Value for the "Build" property in resource details. The project is built at startup because the resource is persistent. "persistent" refers to a resource that keeps running after the AppHost stops. Don't translate "AppHost".</comment>
+  </data>
+  <data name="ResourceSlicesBuildAtStartupShared" xml:space="preserve">
+    <value>At startup (shared with {0})</value>
+    <comment>Value for the "Build" property in resource details. {0} is the name of another resource whose startup build also builds this resource's project.</comment>
+  </data>
+  <data name="ResourceSlicesBuildAtStartupSharedUnknown" xml:space="preserve">
+    <value>At startup (shared build)</value>
+    <comment>Value for the "Build" property in resource details. The project is built at startup because another resource uses the same project build.</comment>
+  </data>
+  <data name="ResourceSlicesBuildOnFirstStart" xml:space="preserve">
+    <value>On first start</value>
+    <comment>Value for the "Build" property in resource details. The resource's .NET project is built the first time the resource is started, not at AppHost startup. Don't translate "AppHost".</comment>
+  </data>
   <data name="ResourceSlicesNone" xml:space="preserve">
     <value>None</value>
     <comment>Shown when a slice has no member resources, or a resource has no slices. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>

@@ -2595,7 +2595,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
                     Slices = ["shared"],
                     ExplicitStart = false,
                     ExclusionReason = SliceExclusionReason.None,
-                    BuildType = SliceBuildType.Deferred
+                    BuildType = SliceBuildType.OnFirstStart
                 },
                 new SliceResourceInfo
                 {
@@ -2604,7 +2604,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
                     InheritedFrom = "frontend",
                     ExplicitStart = false,
                     ExclusionReason = SliceExclusionReason.None,
-                    BuildType = SliceBuildType.Initial
+                    BuildType = SliceBuildType.AtStartup
                 },
                 new SliceResourceInfo
                 {
@@ -2612,7 +2612,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
                     Slices = ["catalog"],
                     ExplicitStart = true,
                     ExclusionReason = SliceExclusionReason.NotInSelectedSlice,
-                    BuildType = SliceBuildType.InitialPersistent
+                    BuildType = SliceBuildType.AtStartupPersistent
                 },
                 new SliceResourceInfo
                 {
@@ -2628,7 +2628,8 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
                     Slices = ["shared"],
                     ExplicitStart = false,
                     ExclusionReason = SliceExclusionReason.NotInSelectedSlice,
-                    BuildType = SliceBuildType.InitialShared
+                    BuildType = SliceBuildType.AtStartupShared,
+                    BuildSharedWith = "api"
                 },
                 new SliceResourceInfo
                 {
@@ -2636,7 +2637,7 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
                     Slices = ["catalog"],
                     ExplicitStart = true,
                     ExclusionReason = SliceExclusionReason.ExemptFromSelection,
-                    BuildType = SliceBuildType.Pending
+                    BuildType = SliceBuildType.AtStartupShared
                 }
             ]
         };

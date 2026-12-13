@@ -457,7 +457,7 @@ machine-readable snapshot:
       "inheritedFrom": "frontend",
       "explicitStart": false,
       "exclusionReason": "None",
-      "buildType": "Initial"
+      "buildType": "AtStartup"
     },
     {
       "name": "worker",
@@ -466,7 +466,7 @@ machine-readable snapshot:
       ],
       "explicitStart": true,
       "exclusionReason": "NotInSelectedSlice",
-      "buildType": "Deferred"
+      "buildType": "OnFirstStart"
     }
   ]
 }
@@ -493,7 +493,8 @@ Each resource has the following fields:
 | `inheritedFrom` | Resource that supplied inherited memberships. Omitted for direct memberships or no memberships. |
 | `explicitStart` | Whether the resource was configured for explicit startup. |
 | `exclusionReason` | `None`, `NotInSelectedSlice` (excluded from automatic startup by the selected slice), or `ExemptFromSelection` (keeps ordinary startup behavior instead of participating in slice filtering). |
-| `buildType` | Coordinated build type: `NotCoordinated`, `Pending`, `Initial`, `InitialPersistent`, `InitialShared`, or `Deferred`. |
+| `buildType` | When Aspire builds the resource's .NET project: `AtStartup`, `AtStartupPersistent` (built at startup because the resource is persistent), `AtStartupShared` (built at startup because a selected resource uses the same project build), `OnFirstStart` (built the first time the resource starts), or `NotCoordinated` (Aspire doesn't build it). |
+| `buildSharedWith` | The selected resource whose startup build also builds this resource. Only present with `AtStartupShared`, and omitted when that resource isn't known. |
 
 `explicitStart` is independent of `exclusionReason`: a resource can require explicit
 startup and also be outside the selected slice or exempt from slice filtering.

@@ -355,7 +355,7 @@ internal sealed class DescribeCommand : BaseCommand
                 resourceGroups,
                 inheritedFrom,
                 GetStartupDescription(resource),
-                GetBuildDescription(resource.BuildType));
+                GetBuildDescription(resource).EscapeMarkup());
         }
 
         InteractionService.DisplayRenderable(table);
@@ -382,15 +382,17 @@ internal sealed class DescribeCommand : BaseCommand
             : string.Join("; ", reasons);
     }
 
-    private static string GetBuildDescription(SliceBuildType disposition) => disposition switch
+    private static string GetBuildDescription(SliceResourceInfo resource) => resource.BuildType switch
     {
-        SliceBuildType.NotCoordinated => DescribeCommandStrings.BuildNotCoordinated,
-        SliceBuildType.Pending => DescribeCommandStrings.BuildPending,
-        SliceBuildType.Initial => DescribeCommandStrings.BuildInitial,
-        SliceBuildType.InitialPersistent => DescribeCommandStrings.BuildInitialPersistent,
-        SliceBuildType.InitialShared => DescribeCommandStrings.BuildInitialShared,
-        SliceBuildType.Deferred => DescribeCommandStrings.BuildDeferred,
-        _ => disposition.ToString()
+        // An em dash rather than the "-" used for empty cells: the value is known, Aspire just doesn't build this resource.
+        SliceBuildType.NotCoordinated => "\u2014",
+        SliceBuildType.AtStartup => DescribeCommandStrings.BuildAtStartup,
+        SliceBuildType.AtStartupPersistent => DescribeCommandStrings.BuildAtStartupPersistent,
+        SliceBuildType.AtStartupShared when resource.BuildSharedWith is { Length: > 0 } sharedWith =>
+            string.Format(CultureInfo.CurrentCulture, DescribeCommandStrings.BuildAtStartupShared, sharedWith),
+        SliceBuildType.AtStartupShared => DescribeCommandStrings.BuildAtStartupSharedUnknown,
+        SliceBuildType.OnFirstStart => DescribeCommandStrings.BuildOnFirstStart,
+        _ => resource.BuildType.ToString()
     };
 
     private static GetSlicesResponse NormalizeSlicesResponse(GetSlicesResponse response)
@@ -411,7 +413,8 @@ internal sealed class DescribeCommand : BaseCommand
                     InheritedFrom = resource.InheritedFrom,
                     ExplicitStart = resource.ExplicitStart,
                     ExclusionReason = resource.ExclusionReason,
-                    BuildType = resource.BuildType
+                    BuildType = resource.BuildType,
+                    BuildSharedWith = resource.BuildSharedWith
                 })
                 .ToArray()
         };

@@ -2,35 +2,30 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
   <file datatype="xml" source-language="en" target-language="ja" original="../DescribeCommandStrings.resx">
     <body>
-      <trans-unit id="BuildDeferred">
-        <source>Deferred</source>
-        <target state="new">Deferred</target>
-        <note />
+      <trans-unit id="BuildAtStartup">
+        <source>At startup</source>
+        <target state="new">At startup</target>
+        <note>Build column value in the slices table. The resource's .NET project is built before the selected resources start.</note>
       </trans-unit>
-      <trans-unit id="BuildInitial">
-        <source>Initial</source>
-        <target state="new">Initial</target>
-        <note />
+      <trans-unit id="BuildAtStartupPersistent">
+        <source>At startup (persistent)</source>
+        <target state="new">At startup (persistent)</target>
+        <note>Build column value in the slices table. The project is built at startup because the resource is persistent. "persistent" refers to a resource that keeps running after the AppHost stops.</note>
       </trans-unit>
-      <trans-unit id="BuildInitialPersistent">
-        <source>Initial persistent</source>
-        <target state="new">Initial persistent</target>
-        <note />
+      <trans-unit id="BuildAtStartupShared">
+        <source>At startup (shared with {0})</source>
+        <target state="new">At startup (shared with {0})</target>
+        <note>Build column value in the slices table. {0} is the name of another resource whose startup build also builds this resource's project.</note>
       </trans-unit>
-      <trans-unit id="BuildInitialShared">
-        <source>Initial shared</source>
-        <target state="new">Initial shared</target>
-        <note />
+      <trans-unit id="BuildAtStartupSharedUnknown">
+        <source>At startup (shared build)</source>
+        <target state="new">At startup (shared build)</target>
+        <note>Build column value in the slices table. The project is built at startup because another resource uses the same project build.</note>
       </trans-unit>
-      <trans-unit id="BuildNotCoordinated">
-        <source>Not coordinated</source>
-        <target state="new">Not coordinated</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="BuildPending">
-        <source>Pending</source>
-        <target state="new">Pending</target>
-        <note />
+      <trans-unit id="BuildOnFirstStart">
+        <source>On first start</source>
+        <target state="new">On first start</target>
+        <note>Build column value in the slices table. The resource's .NET project is built the first time the resource is started, not at AppHost startup.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Describe resources in a running AppHost</source>
@@ -50,7 +45,7 @@
       <trans-unit id="HeaderBuild">
         <source>Build</source>
         <target state="new">Build</target>
-        <note />
+        <note>Column header in the slices table. The column says when Aspire builds the resource's .NET project.</note>
       </trans-unit>
       <trans-unit id="HeaderHealth">
         <source>Health</source>

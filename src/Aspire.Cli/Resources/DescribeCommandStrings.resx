@@ -205,6 +205,7 @@
   </data>
   <data name="HeaderBuild" xml:space="preserve">
     <value>Build</value>
+    <comment>Column header in the slices table. The column says when Aspire builds the resource's .NET project.</comment>
   </data>
   <data name="StartupAutomatic" xml:space="preserve">
     <value>Default startup</value>
@@ -222,23 +223,25 @@
     <value>Ignores slices</value>
     <comment>Table cell: the resource ignores slice selection and starts as it would in a full run.</comment>
   </data>
-  <data name="BuildNotCoordinated" xml:space="preserve">
-    <value>Not coordinated</value>
+  <data name="BuildAtStartup" xml:space="preserve">
+    <value>At startup</value>
+    <comment>Build column value in the slices table. The resource's .NET project is built before the selected resources start.</comment>
   </data>
-  <data name="BuildPending" xml:space="preserve">
-    <value>Pending</value>
+  <data name="BuildAtStartupPersistent" xml:space="preserve">
+    <value>At startup (persistent)</value>
+    <comment>Build column value in the slices table. The project is built at startup because the resource is persistent. "persistent" refers to a resource that keeps running after the AppHost stops.</comment>
   </data>
-  <data name="BuildInitial" xml:space="preserve">
-    <value>Initial</value>
+  <data name="BuildAtStartupShared" xml:space="preserve">
+    <value>At startup (shared with {0})</value>
+    <comment>Build column value in the slices table. {0} is the name of another resource whose startup build also builds this resource's project.</comment>
   </data>
-  <data name="BuildInitialPersistent" xml:space="preserve">
-    <value>Initial persistent</value>
+  <data name="BuildAtStartupSharedUnknown" xml:space="preserve">
+    <value>At startup (shared build)</value>
+    <comment>Build column value in the slices table. The project is built at startup because another resource uses the same project build.</comment>
   </data>
-  <data name="BuildInitialShared" xml:space="preserve">
-    <value>Initial shared</value>
-  </data>
-  <data name="BuildDeferred" xml:space="preserve">
-    <value>Deferred</value>
+  <data name="BuildOnFirstStart" xml:space="preserve">
+    <value>On first start</value>
+    <comment>Build column value in the slices table. The resource's .NET project is built the first time the resource is started, not at AppHost startup.</comment>
   </data>
   <data name="NoTelemetryReceived" xml:space="preserve">
     <value>OpenTelemetry export is configured, but no telemetry has been received from: {0}</value>

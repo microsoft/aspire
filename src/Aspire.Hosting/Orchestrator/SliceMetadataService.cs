@@ -26,7 +26,7 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
     internal const string HasSelectionKey = "Aspire.Hosting.Slices.HasSelection";
 
     private readonly Dictionary<IResource, ResourceSelection> _selection = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<IResource, SliceBuildType> _builds = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<IResource, (SliceBuildType Type, string? SharedWith)> _builds = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<IResource> _generatedBuilds = new(ReferenceEqualityComparer.Instance);
     private IReadOnlyList<string> _selectedSlices = [];
     private string[]? _slices;
@@ -112,7 +112,7 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
                     : SliceExclusionReason.None));
     }
 
-    internal void RecordBuild(IResource resource, bool? isInitial, bool hasPersistentLifetime, bool isGeneratedBuild)
+    internal void RecordBuild(IResource resource, bool isInitial, bool hasPersistentLifetime, bool isGeneratedBuild, string? sharedWith)
     {
         if (isGeneratedBuild)
         {
@@ -123,11 +123,10 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
         var selection = _selection[resource];
         _builds[resource] = isInitial switch
         {
-            null => SliceBuildType.Pending,
-            false => SliceBuildType.Deferred,
+            false => (SliceBuildType.OnFirstStart, null),
             true when HasSelection && (selection.ExplicitStart || selection.ExclusionReason == SliceExclusionReason.NotInSelectedSlice) =>
-                hasPersistentLifetime ? SliceBuildType.InitialPersistent : SliceBuildType.InitialShared,
-            true => SliceBuildType.Initial
+                hasPersistentLifetime ? (SliceBuildType.AtStartupPersistent, null) : (SliceBuildType.AtStartupShared, sharedWith),
+            true => (SliceBuildType.AtStartup, null)
         };
     }
 
@@ -161,9 +160,25 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
                 SliceExclusionReason.ExemptFromSelection => SliceSnapshotAnnotation.ExcludedFromSlices,
                 _ => null
             };
-            if (selection.InheritedFrom is not null || selection.ExplicitStart || exclusion is not null)
+            // Builds only differ from a normal run when slices are selected, so the Dashboard shows them only then.
+            var build = HasSelection && _builds.TryGetValue(resource, out var recordedBuild) ? recordedBuild : default;
+            var buildProperty = build.Type switch
             {
-                resource.Annotations.Add(new SliceSnapshotAnnotation(selection.InheritedFrom, selection.ExplicitStart, exclusion));
+                _ when !HasSelection => null,
+                SliceBuildType.AtStartup => SliceSnapshotAnnotation.BuildAtStartup,
+                SliceBuildType.AtStartupPersistent => SliceSnapshotAnnotation.BuildAtStartupPersistent,
+                SliceBuildType.AtStartupShared => SliceSnapshotAnnotation.BuildAtStartupShared,
+                SliceBuildType.OnFirstStart => SliceSnapshotAnnotation.BuildOnFirstStart,
+                _ => null
+            };
+            if (selection.InheritedFrom is not null || selection.ExplicitStart || exclusion is not null || buildProperty is not null)
+            {
+                resource.Annotations.Add(new SliceSnapshotAnnotation(
+                    selection.InheritedFrom,
+                    selection.ExplicitStart,
+                    exclusion,
+                    buildProperty,
+                    buildProperty is null ? null : build.SharedWith));
             }
         }
 
@@ -175,6 +190,7 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
             .Select(resource =>
             {
                 var selection = _selection[resource];
+                var build = _builds.GetValueOrDefault(resource, (SliceBuildType.NotCoordinated, null));
                 return new SliceResourceInfo
                 {
                     Name = resource.Name,
@@ -182,7 +198,8 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
                     InheritedFrom = selection.InheritedFrom,
                     ExplicitStart = selection.ExplicitStart,
                     ExclusionReason = selection.ExclusionReason,
-                    BuildType = _builds.GetValueOrDefault(resource, SliceBuildType.NotCoordinated)
+                    BuildType = build.Type,
+                    BuildSharedWith = build.SharedWith
                 };
             })
             .ToArray();
@@ -218,18 +235,18 @@ internal sealed class SliceMetadataService(ILogger<SliceMetadataService> logger)
                 "Selected slices {Slices} (visible resources): eligible for automatic startup: {Eligible}; excluded by slice: {Excluded}; explicit start: {Explicit}.",
                 string.Join(", ", _selectedSlices.Select(slice => $"'{slice}'")),
                 FormatNames(localResources.Where(resource => !resource.ExplicitStart && resource.ExclusionReason != SliceExclusionReason.NotInSelectedSlice &&
-                    resource.BuildType is not SliceBuildType.Deferred)),
+                    resource.BuildType is not SliceBuildType.OnFirstStart)),
                 FormatNames(localResources.Where(resource => resource.ExclusionReason == SliceExclusionReason.NotInSelectedSlice)),
                 FormatNames(localResources.Where(resource => resource.ExplicitStart)));
             // The build plan only differs from a normal run when something waits for its first start.
-            if (localResources.Any(resource => resource.BuildType is SliceBuildType.Deferred))
+            if (localResources.Any(resource => resource.BuildType is SliceBuildType.OnFirstStart))
             {
                 logger.LogInformation(
-                    "Coordinated builds: initial: {Initial}; eager for persistent resources: {Persistent}; shared with initial builds: {Shared}; deferred: {Deferred}. AppHost project-reference builds may also run eagerly.",
-                    FormatNames(localResources.Where(resource => resource.BuildType is SliceBuildType.Initial)),
-                    FormatNames(localResources.Where(resource => resource.BuildType is SliceBuildType.InitialPersistent)),
-                    FormatNames(localResources.Where(resource => resource.BuildType is SliceBuildType.InitialShared)),
-                    FormatNames(localResources.Where(resource => resource.BuildType is SliceBuildType.Deferred)));
+                    "Project builds: at startup: {AtStartup}; at startup (persistent): {Persistent}; at startup (shared build): {Shared}; on first start: {OnFirstStart}. Projects that the AppHost project references may also build at startup.",
+                    FormatNames(localResources.Where(resource => resource.BuildType is SliceBuildType.AtStartup)),
+                    FormatNames(localResources.Where(resource => resource.BuildType is SliceBuildType.AtStartupPersistent)),
+                    FormatNames(localResources.Where(resource => resource.BuildType is SliceBuildType.AtStartupShared)),
+                    FormatNames(localResources.Where(resource => resource.BuildType is SliceBuildType.OnFirstStart)));
             }
         }
         else if (slices.Length > 0)
