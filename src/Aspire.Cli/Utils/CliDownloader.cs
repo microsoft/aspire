@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Buffers;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -221,7 +222,7 @@ internal class CliDownloader(
             await using var fileStream = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.None);
             try
             {
-                await response.Content.CopyToAsync(fileStream, cts.Token);
+                await CopyResponseBodyAsync(response.Content, fileStream, fileName, channelName, cts.Token);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -231,13 +232,53 @@ internal class CliDownloader(
             {
                 throw CreateTimeoutException(fileName, channelName, timeoutSeconds, ex);
             }
-            catch (Exception ex) when (ex is HttpRequestException or IOException)
+        }
+    }
+
+    internal static async Task CopyResponseBodyAsync(
+        HttpContent content,
+        Stream destination,
+        string fileName,
+        string channelName,
+        CancellationToken cancellationToken)
+    {
+        Stream source;
+        try
+        {
+            source = await content.ReadAsStreamAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
+        {
+            throw CreateInterruptedException(fileName, channelName, ex);
+        }
+
+        var buffer = ArrayPool<byte>.Shared.Rent(81920);
+        try
+        {
+            while (true)
             {
-                // A connection dropped after the response headers arrived surfaces here. Identify
-                // the failed transfer so telemetry and the command output no longer show only a
-                // generic self-update error.
-                throw CreateInterruptedException(fileName, channelName, ex);
+                int bytesRead;
+                try
+                {
+                    bytesRead = await source.ReadAsync(buffer.AsMemory(), cancellationToken);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or IOException)
+                {
+                    throw CreateInterruptedException(fileName, channelName, ex);
+                }
+
+                if (bytesRead == 0)
+                {
+                    break;
+                }
+
+                // Let local write failures propagate without adding network retry guidance.
+                await destination.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
             }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
         }
     }
 

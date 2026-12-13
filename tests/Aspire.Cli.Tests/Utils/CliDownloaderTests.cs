@@ -62,7 +62,7 @@ public class CliDownloaderTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var temporaryStorage = new RecordingTemporaryStorage(workspace.WorkspaceRoot.FullName);
-        var interruption = new HttpRequestException("The response ended prematurely.", new IOException("Unexpected end of stream."));
+        var interruption = new IOException("Unexpected end of stream.");
         Uri? archiveUri = null;
         var checksumRequested = false;
 
@@ -116,6 +116,19 @@ public class CliDownloaderTests(ITestOutputHelper outputHelper)
             exception.Message);
         Assert.Same(interruption, exception.InnerException);
         AssertTemporaryDirectoriesCleanedUp(temporaryStorage);
+    }
+
+    [Fact]
+    public async Task CopyResponseBodyAsync_WhenDestinationWriteFails_PropagatesIOException()
+    {
+        var writeFailure = new IOException("There is not enough space on the disk.");
+        using var content = new ByteArrayContent([0x1, 0x2, 0x3]);
+        using var destination = new FaultingWriteStream(writeFailure);
+
+        var exception = await Assert.ThrowsAsync<IOException>(() => CliDownloader.CopyResponseBodyAsync(
+            content, destination, "aspire-cli-win-x64.zip", PackageChannelNames.Stable, TestContext.Current.CancellationToken));
+
+        Assert.Same(writeFailure, exception);
     }
 
     [Theory]
@@ -240,6 +253,12 @@ public class CliDownloaderTests(ITestOutputHelper outputHelper)
         {
             Assert.False(Directory.Exists(directory), $"Temporary directory '{directory}' was not cleaned up.");
         }
+    }
+
+    private sealed class FaultingWriteStream(IOException exception) : MemoryStream
+    {
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+            => ValueTask.FromException(exception);
     }
 
     private sealed class InterruptingReadStream(byte[] partialContent, Exception exception) : Stream
