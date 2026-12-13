@@ -84,13 +84,14 @@ public class SliceInformationViewModelTests
         [
             SliceTestHelpers.CreateResource("api-abc", slices: ["Web"], displayName: "api"),
             SliceTestHelpers.CreateResource("api-def", slices: ["Web"], displayName: "api"),
-            SliceTestHelpers.CreateResource("worker", slices: ["Data"]),
+            SliceTestHelpers.CreateResource("worker", slices: ["Data"], exclusion: ResourceSliceViewModel.NotInSelectedSlices),
             SliceTestHelpers.CreateResource("hidden", slices: ["web"], hidden: true),
             ModelTestHelpers.CreateResource("added-later")
         ];
 
         Assert.Equal(["api"], SliceInformationViewModel.GetMembers("Web", resources, showHiddenResources: false));
         Assert.Equal(["api", "hidden"], SliceInformationViewModel.GetMembers("Web", resources, showHiddenResources: true));
+        Assert.Equal(["worker"], SliceInformationViewModel.GetMembers("Data", resources, showHiddenResources: false));
     }
 
     [Fact]

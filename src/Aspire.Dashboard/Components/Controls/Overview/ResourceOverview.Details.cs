@@ -25,10 +25,7 @@ public sealed partial class ResourceOverview
         KnownProperties.Resource.StopTime,
         KnownProperties.Resource.ExitCode,
         KnownProperties.Resource.Source,
-        KnownProperties.Resource.SliceBlockedBy,
-        KnownProperties.Resource.SliceBlockedByReason,
-        KnownProperties.Resource.SliceBlockedByPath,
-        KnownProperties.Resource.SliceBlockedByHops,
+        KnownProperties.Resource.WaitingFor,
     };
 
     // The status card shows the friendly type label. The technical type is only redundant when no custom label

@@ -227,6 +227,19 @@ resource retains the selection. Restarting the AppHost process recomputes it;
 in-process hot reload does not rerun startup. Editing the configuration does not
 dynamically switch slices in an already running AppHost.
 
+## Inspecting slices in the Dashboard
+
+The Resources banner shows the selected slices and, if only one is selected, its
+description. Resources outside the selection still appear in the table and graph.
+If a resource didn't start because it wasn't selected, its state details say
+**Not in slice**. The graph outlines slice groups, and hovering over or focusing
+a slice in a resource's **Status** card shows its members.
+
+When a resource is waiting, its **Status** card lists the dependencies under
+**Waiting for**. Select a dependency to open it. Dependencies outside the
+selection are marked **Not in slice**; other dependencies that haven't started
+are marked **Needs explicit start**. Use the dependency's normal **Start** command.
+
 ## TestShop
 
 TestShop uses its PostgreSQL resources to show the difference between structural
