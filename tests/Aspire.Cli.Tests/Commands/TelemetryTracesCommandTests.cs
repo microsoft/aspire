@@ -1055,13 +1055,42 @@ public class TelemetryTracesCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, exitCode);
 
-        // Snapshot from the first summary line: earlier lines are AppHost discovery output. The fixed UTC time zone
-        // makes the timestamp stable. Interactive output links IDs to the dashboard; the test console writes a
-        // link as "text (url)".
-        var firstLine = outputWriter.Logs.ToList().FindIndex(l => l.StartsWith("15:00:00.000 ", StringComparison.Ordinal));
-        Assert.True(firstLine >= 0, "Summary header line not found.");
-        await Verify(string.Join('\n', outputWriter.Logs.Skip(firstLine)), "txt")
+        // Interactive output links IDs to the dashboard; the test console writes a link as "text (url)".
+        await Verify(string.Join('\n', GetSummaryLines(outputWriter)), "txt")
             .UseParameters(withTraceId, interactiveOutput);
+    }
+
+    [Fact]
+    public async Task TelemetryTracesCommand_SummaryView_TextOutput_NarrowConsole_IndentsWrappedLines()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var provider = CreateSummaryTraceServices(workspace, outputWriter);
+        provider.GetRequiredService<ConsoleEnvironment>().Out.Profile.Width = 50;
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var exitCode = await command.Parse("otel traces --view summary").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        await Verify(string.Join('\n', GetSummaryLines(outputWriter)), "txt");
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("2")]
+    [InlineData("Full,Summary")]
+    [InlineData("bogus")]
+    public async Task TelemetryTracesCommand_ViewOption_RejectsUnsupportedValues(string view)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var provider = CreateSummaryTraceServices(workspace, outputWriter);
+
+        var parseResult = provider.GetRequiredService<RootCommand>().Parse($"otel traces --view {view} --format json");
+        var exitCode = await parseResult.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.Single(parseResult.Errors);
     }
 
     [Fact]
@@ -1097,7 +1126,7 @@ public class TelemetryTracesCommandTests(ITestOutputHelper outputHelper)
                 "               Npgsql.PostgresException: 25006: cannot execute UPDATE in a read-only transaction",
                 "Showing 1 of 1 traces"
             ],
-            outputWriter.Logs.SkipWhile(line => !line.StartsWith("15:00:00.000 ", StringComparison.Ordinal)));
+            GetSummaryLines(outputWriter));
     }
 
     [Fact]
@@ -1120,7 +1149,7 @@ public class TelemetryTracesCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await command.Parse("otel traces --view summary").InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.Success, exitCode);
-        var details = outputWriter.Logs
+        var details = GetSummaryLines(outputWriter)
             .Select(line => line.TrimStart())
             .SkipWhile(line => !line.StartsWith("read ", StringComparison.Ordinal))
             .Take(2);
@@ -1178,6 +1207,22 @@ public class TelemetryTracesCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.Contains(expectedOutput, outputWriter.Logs);
+    }
+
+    /// <summary>
+    /// Gets the summary output from its first trace header on; earlier lines are AppHost discovery output. The fixed
+    /// UTC time zone makes the timestamp stable. Trailing spaces are removed because the span grid pads every line
+    /// to its column width.
+    /// </summary>
+    private static string[] GetSummaryLines(TestOutputTextWriter outputWriter)
+    {
+        var lines = outputWriter.Logs
+            .SkipWhile(line => !line.StartsWith("15:00:00.000 ", StringComparison.Ordinal))
+            .Select(line => line.TrimEnd())
+            .ToArray();
+        Assert.NotEmpty(lines);
+
+        return lines;
     }
 
     private ServiceProvider CreateSummaryTraceServices(TemporaryWorkspace workspace, TestOutputTextWriter outputWriter, ICliHostEnvironment? hostEnvironment = null, string? tracesJson = null)

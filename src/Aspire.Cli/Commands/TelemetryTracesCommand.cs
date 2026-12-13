@@ -16,6 +16,7 @@ using Aspire.Otlp.Serialization;
 using Aspire.Shared.ConsoleLogs;
 using Microsoft.Extensions.Logging;
 using Spectre.Console;
+using Spectre.Console.Rendering;
 
 namespace Aspire.Cli.Commands;
 
@@ -46,10 +47,7 @@ internal sealed class TelemetryTracesCommand : BaseCommand
 
     // A separate option rather than a third --format value: --format picks text or JSON, and the summary view
     // is available in both.
-    private static readonly Option<TracesView> s_viewOption = new("--view")
-    {
-        Description = TelemetryCommandStrings.TracesViewOptionDescription
-    };
+    private static readonly Option<TracesView> s_viewOption = CreateViewOption();
 
     public TelemetryTracesCommand(
         AppHostConnectionResolver connectionResolver,
@@ -76,6 +74,19 @@ internal sealed class TelemetryTracesCommand : BaseCommand
         Options.Add(s_apiKeyOption);
         Options.Add(s_searchOption);
         Options.Add(s_viewOption);
+    }
+
+    private static Option<TracesView> CreateViewOption()
+    {
+        var option = new Option<TracesView>("--view")
+        {
+            Description = TelemetryCommandStrings.TracesViewOptionDescription
+        };
+        // Native enum parsing also accepts numeric values, including undefined ones such as "2", which would
+        // silently fall back to the full view. Accept only the view names.
+        option.AcceptOnlyFromAmong(StringComparer.OrdinalIgnoreCase, Enum.GetNames<TracesView>());
+
+        return option;
     }
 
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
@@ -387,9 +398,11 @@ internal sealed class TelemetryTracesCommand : BaseCommand
         //     Failed:    2000000 api: postgres ERR 70ms permission denied
         //                  UPDATE orders SET status = 'seen'
         //                  Npgsql.PostgresException: 25006: cannot execute UPDATE in a read-only transaction
-        // Labels are padded to the longest localized label so the span lines line up, and detail lines are
-        // indented two columns past the start of the span line. Widths are terminal cells, not characters,
-        // because a translated label can use wide (two-cell) characters such as CJK ideographs.
+        // The labeled lines are a grid rather than padded strings, so text that wraps in a narrow terminal
+        // continues under the span it belongs to instead of at the left margin. Every trace uses the same label
+        // width, which fits all labels, so values line up even when a trace has no failed span. The width is in
+        // terminal cells, not characters, because a translated label can use wide (two-cell) characters such as
+        // CJK ideographs.
         // Optional parts (timestamp, duration, span ID, HTTP status...) are skipped rather than left as
         // empty strings, so a missing value doesn't leave a double space in the line.
         var rowLinkDashboardUrl = TelemetryCommandHelpers.GetRowLinkDashboardUrl(HostEnvironment, dashboardUrl);
@@ -402,7 +415,6 @@ internal sealed class TelemetryTracesCommand : BaseCommand
         ];
         // The width of the longest "label:".
         var labelWidth = labels.Max(l => (l + ":").GetCellWidth());
-        var detailIndent = new string(' ', 2 + labelWidth + 1 + 2);
 
         for (var i = 0; i < summaries.Count; i++)
         {
@@ -432,20 +444,21 @@ internal sealed class TelemetryTracesCommand : BaseCommand
                 FormatStatus(summary.HasError)));
 
             var resources = string.Join(", ", summary.Resources.Select(r => $"[{_resourceColorMap.GetColor(r)}]{r.EscapeMarkup()}[/]"));
-            InteractionService.DisplayMarkupLine($"  {FormatLabel(TelemetryCommandStrings.TraceSummaryResourcesLabel)}{resources}");
 
-            DisplaySpanSummary(TelemetryCommandStrings.TraceSummaryRootSpanLabel, summary.RootSpan, summary.TraceId);
-            DisplaySpanSummary(TelemetryCommandStrings.TraceSummarySlowestSpanLabel, summary.SlowestSpan, summary.TraceId);
-            DisplaySpanSummary(TelemetryCommandStrings.TraceSummaryFirstErrorSpanLabel, summary.FirstErrorSpan, summary.TraceId);
+            var grid = new Grid();
+            grid.AddColumn(new GridColumn { Width = labelWidth, NoWrap = true, Padding = new Padding(0, 0, 1, 0) });
+            grid.AddColumn(new GridColumn { Padding = new Padding(0) });
+            AddRow(grid, TelemetryCommandStrings.TraceSummaryResourcesLabel, new Markup(resources));
+            AddSpanRow(grid, TelemetryCommandStrings.TraceSummaryRootSpanLabel, summary.RootSpan, summary.TraceId);
+            AddSpanRow(grid, TelemetryCommandStrings.TraceSummarySlowestSpanLabel, summary.SlowestSpan, summary.TraceId);
+            AddSpanRow(grid, TelemetryCommandStrings.TraceSummaryFirstErrorSpanLabel, summary.FirstErrorSpan, summary.TraceId);
+            InteractionService.DisplayRenderable(new Padder(grid, new Padding(2, 0, 0, 0)));
         }
 
-        string FormatLabel(string label)
-        {
-            var text = label + ":";
-            return $"[grey]{text.EscapeMarkup()}[/]{new string(' ', labelWidth - text.GetCellWidth() + 1)}";
-        }
+        static void AddRow(Grid grid, string label, IRenderable value) =>
+            grid.AddRow(new Markup($"[grey]{label.EscapeMarkup()}:[/]"), value);
 
-        void DisplaySpanSummary(string label, SpanSummary? span, string traceId)
+        void AddSpanRow(Grid grid, string label, SpanSummary? span, string traceId)
         {
             if (span is null)
             {
@@ -466,13 +479,16 @@ internal sealed class TelemetryTracesCommand : BaseCommand
                 ? $"[dim]{FormatSingleLine(message).EscapeMarkup()}[/]"
                 : "";
 
-            InteractionService.DisplayMarkupLine("  " + FormatLabel(label) + JoinParts(
-                spanIdLink,
-                $"{source}{destination}: {name}",
-                FormatStatus(span.Status == "Error"),
-                duration,
-                httpStatus,
-                statusMessage));
+            List<IRenderable> lines =
+            [
+                new Markup(JoinParts(
+                    spanIdLink,
+                    $"{source}{destination}: {name}",
+                    FormatStatus(span.Status == "Error"),
+                    duration,
+                    httpStatus,
+                    statusMessage))
+            ];
 
             // The statement and exception usually explain why the span is slow or failed, so they get their own
             // lines instead of being cut short at the end of an already long span line.
@@ -480,9 +496,11 @@ internal sealed class TelemetryTracesCommand : BaseCommand
             {
                 if (detail is { Length: > 0 })
                 {
-                    InteractionService.DisplayMarkupLine($"{detailIndent}[dim]{FormatSingleLine(detail).EscapeMarkup()}[/]");
+                    lines.Add(new Padder(new Markup($"[dim]{FormatSingleLine(detail).EscapeMarkup()}[/]"), new Padding(2, 0, 0, 0)));
                 }
             }
+
+            AddRow(grid, label, new Rows(lines));
         }
 
         static string FormatStatus(bool hasError) => hasError ? "[red]ERR[/]" : "[green]OK[/]";

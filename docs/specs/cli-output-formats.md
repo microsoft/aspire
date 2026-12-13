@@ -581,7 +581,7 @@ when none failed or is `unknown` but at least one timed out.
     "attributes": {
       "http.response.status_code": "200 OK"
     },
-    "dashboardUrl": "https://localhost:17010/traces/4bf92f...?spanId=6f1d..."
+    "dashboardUrl": "https://localhost:17010/traces/detail/4bf92f...?spanId=6f1d..."
   }
 ]
 ```
@@ -611,7 +611,7 @@ when none failed or is `unknown` but at least one timed out.
     ],
     "hasError": false,
     "timestamp": "2026-05-17T16:00:00Z",
-    "dashboardUrl": "https://localhost:17010/traces/4bf92f..."
+    "dashboardUrl": "https://localhost:17010/traces/detail/4bf92f..."
   }
 ]
 ```
@@ -695,11 +695,11 @@ Each summary object has the same shape as a trace in the MCP `list_traces` tool'
 | `name` | Span name. |
 | `kind` | Span kind, such as `Server` or `Client`. |
 | `source` | Name of the resource that emitted the span. |
-| `destination` | Name of the resource the span calls, when known. |
+| `destination` | Name of the resource the span calls, or the peer service name or address recorded on the span (for example, `localhost:5432`) when the dashboard can't match it to a resource. Omitted when neither is known. |
 | `durationMs` | Span duration, rounded to whole milliseconds. |
 | `status` | `Ok` or `Error`. Omitted when the status is unset. |
 | `statusMessage` | Status message reported with the span. |
-| `httpStatus` | HTTP response status code and name. |
+| `httpStatus` | HTTP response status code and reason phrase, such as `500 Internal Server Error`, or only the code, such as `206`, when the CLI has no phrase for it. |
 | `statement` | Database statement, from the `db.query.text` or `db.statement` attribute. |
 | `exception` | Type and message of the first exception recorded on the span, without its stack trace. |
 
