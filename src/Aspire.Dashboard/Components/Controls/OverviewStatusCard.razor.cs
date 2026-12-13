@@ -160,11 +160,13 @@ public partial class OverviewStatusCard
             return (name, null);
         }
 
-        var label = SliceInformationViewModel.IsExcludedFromSelection(resource)
-            ? Loc[nameof(ResourceStrings.ResourceSlicesNotInSelected)].Value
-            : resource.KnownState == KnownResourceState.NotStarted
-                ? Loc[nameof(ResourceStrings.ResourceOverviewNeedsExplicitStart)].Value
-                : null;
+        // Only label dependencies that haven't started. Once a dependency is running, the wait is for its
+        // health or completion, which its own state already shows.
+        var label = resource.KnownState != KnownResourceState.NotStarted
+            ? null
+            : SliceInformationViewModel.IsExcludedFromSelection(resource)
+                ? Loc[nameof(ResourceStrings.ResourceSlicesNotInSelected)].Value
+                : Loc[nameof(ResourceStrings.ResourceOverviewNotStarted)].Value;
         return (FormatName(resource), label);
     }
 

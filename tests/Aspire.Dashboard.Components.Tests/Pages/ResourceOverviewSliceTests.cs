@@ -139,14 +139,16 @@ public class ResourceOverviewSliceTests : DashboardTestContext
             [
                 SliceTestHelpers.CreateResource("db-instance", displayName: "db", state: KnownResourceState.NotStarted,
                     exclusion: ResourceSliceViewModel.NotInSelectedSlices),
-                ModelTestHelpers.CreateResource("setup", state: KnownResourceState.NotStarted)
+                ModelTestHelpers.CreateResource("setup", state: KnownResourceState.NotStarted),
+                SliceTestHelpers.CreateResource("cache", state: KnownResourceState.Running,
+                    exclusion: ResourceSliceViewModel.NotInSelectedSlices)
             ]);
 
         cut.WaitForAssertion(() =>
         {
             var status = GetStatusValues(cut);
             Assert.Equal("Waiting", status["State"]);
-            Assert.Equal("db (Not in slice), setup (Needs explicit start), cache", status["Waiting for"]);
+            Assert.Equal("db (Not in slice), setup (Not started), cache", status["Waiting for"]);
             var waitingFor = cut.FindAll(".overview-status-grid td.nameColumn")
                 .Single(cell => cell.TextContent.Trim() == "Waiting for").NextElementSibling!;
             Assert.Equal([("db", "/resources/db"), ("setup", "/resources/setup"), ("cache", "/resources/cache")],

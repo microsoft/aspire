@@ -592,11 +592,6 @@
         <target state="translated">計量</target>
         <note />
       </trans-unit>
-      <trans-unit id="ResourceOverviewNeedsExplicitStart">
-        <source>Needs explicit start</source>
-        <target state="new">Needs explicit start</target>
-        <note>Short status shown next to a dependency that needs to be started manually.</note>
-      </trans-unit>
       <trans-unit id="ResourceOverviewNoAttentionLogs">
         <source>No warnings or errors</source>
         <target state="translated">沒有警告或錯誤</target>
@@ -666,6 +661,11 @@
         <source>Resource '{0}' was not found.</source>
         <target state="translated">找不到資源 '{0}'。</target>
         <note />
+      </trans-unit>
+      <trans-unit id="ResourceOverviewNotStarted">
+        <source>Not started</source>
+        <target state="new">Not started</target>
+        <note>Short status shown next to a dependency that hasn't started yet.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewOpenConsole">
         <source>Expand console logs</source>
