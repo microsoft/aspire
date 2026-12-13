@@ -187,6 +187,24 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The download of the Aspire CLI file &apos;{0}&apos; from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry &apos;{2}&apos;..
+        /// </summary>
+        internal static string CliDownloadInterruptedFormat {
+            get {
+                return ResourceManager.GetString("CliDownloadInterruptedFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The download of the Aspire CLI file &apos;{0}&apos; from the {1} channel timed out after {2} seconds. The installed CLI was not changed. Check your network connection and retry &apos;{3}&apos;..
+        /// </summary>
+        internal static string CliDownloadTimedOutFormat {
+            get {
+                return ResourceManager.GetString("CliDownloadTimedOutFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Command &apos;{0}&apos; failed with exit code {1}:.
         /// </summary>
         internal static string CommandFailedWithExitCodeAndOutputFormat {
