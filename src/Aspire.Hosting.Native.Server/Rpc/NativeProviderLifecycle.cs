@@ -140,18 +140,18 @@ internal sealed partial class NativeProviderRegistry
         {
             return;
         }
-        using var deadline = new CancellationTokenSource(options.ProviderInvocationTimeout, options.TimeProvider);
         try
         {
+            // The peer owns the release deadline so it can order timeout and closure.
             var result = await peer.RequestAsync("releaseIntegrationResource",
-                new JsonArray(JsonValue.Create(resource.ObjectId)), deadline.Token).ConfigureAwait(false);
+                new JsonArray(JsonValue.Create(resource.ObjectId)), CancellationToken.None).ConfigureAwait(false);
             if (result is not JsonValue success || !success.TryGetValue<bool>(out var released) || !released)
             {
                 throw RpcFault.ProviderDisposalFailed("The provider did not release its retired object.");
             }
         }
         catch (Exception error) when (error is RpcFault { FaultCode: "PROVIDER_DISCONNECTED" } or IOException or ObjectDisposedException ||
-            error is OperationCanceledException canceled && canceled.CancellationToken == peer.Closed && peer.Closed.IsCancellationRequested)
+            error is OperationCanceledException canceled && canceled.CancellationToken.CanBeCanceled && canceled.CancellationToken == peer.Closed)
         {
             // A transport write can fail before closure, and canceled requests
             // must have been stopped by the peer rather than the release deadline.

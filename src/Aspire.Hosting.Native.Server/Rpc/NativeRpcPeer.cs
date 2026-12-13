@@ -39,11 +39,11 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
         _pending.TryAdd(id, completion);
         try
         {
-            using var deadline = new CancellationTokenSource(options.ProviderInvocationTimeout, options.TimeProvider);
             using var lifetime = new CancellationTokenSource();
             using var callerStopped = cancellationToken.Register(() => Stop(StopCause.CallerCanceled));
             using var peerStopped = _closed.Token.Register(() => Stop(StopCause.Disconnected));
-            using var timedOut = deadline.Token.Register(() => Stop(StopCause.TimedOut));
+            await using var deadline = options.TimeProvider.CreateTimer(_ => Stop(StopCause.TimedOut), null,
+                options.ProviderInvocationTimeout, Timeout.InfiniteTimeSpan).ConfigureAwait(false);
             var payload = JsonSerializer.SerializeToUtf8Bytes(new JsonObject
             {
                 ["jsonrpc"] = "2.0",
@@ -64,13 +64,13 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
             {
                 lock (_outcomeGate)
                 {
-                    if (!completion.Task.IsCompleted && _closeCause != StopCause.None)
+                    if (!completion.Task.IsCompleted)
                     {
+                        if (_closeCause == StopCause.None)
+                        {
+                            throw;
+                        }
                         completion.TrySetResult(new(Cause: _closeCause));
-                    }
-                    if (!completion.Task.IsCompleted || completion.Task.Result.Cause == StopCause.None)
-                    {
-                        throw;
                     }
                 }
             }

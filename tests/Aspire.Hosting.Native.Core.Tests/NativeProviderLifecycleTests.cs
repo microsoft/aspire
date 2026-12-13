@@ -4,6 +4,7 @@
 using Aspire.Hosting.Native.Client;
 using Aspire.Hosting.Native.Core.Tests.TestServices;
 using Aspire.Hosting.Native.Dcp;
+using Aspire.Hosting.Native.Rpc;
 using Aspire.Hosting.Native.Runtime;
 using Aspire.Hosting.Native.Server;
 using System.Text.Json;
@@ -304,14 +305,16 @@ public class NativeProviderLifecycleTests
         var clock = new AdjustableFakeTimeProvider();
         var options = new NativeServerOptions { TimeProvider = clock };
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var host = await NativeClientTestHost.StartWithOptionsAsync(options, new ResourceReleaseTestPeerFactory(options, async (_, token) =>
+        await using var host = await NativeClientTestHost.StartWithOptionsAsync(options, new ResourceReleaseTestPeerFactory(options, async (_, _) =>
         {
-            entered.SetResult();
             if (timeOut)
             {
-                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                var elapsed = Task.Delay(options.ProviderInvocationTimeout, clock, cancellationToken);
+                entered.SetResult();
+                await elapsed;
+                throw RpcFault.ProviderTimeout("The provider invocation deadline was reached.");
             }
-
+            entered.SetResult();
             return JsonValue.Create(false);
         }));
         await using var app = await ConnectAsync(host);

@@ -90,6 +90,28 @@ public class NativeFramingTests
     }
 
     [Fact]
+    public async Task PeerKeepsSuccessfulReplyWhenRemoteClosesWhileWriteCompletes()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        using var incoming = new MemoryStream();
+        await NativeRpcFraming.WriteAsync(incoming, """{"jsonrpc":"2.0","id":"native:1","result":true}"""u8.ToArray(), cancellationToken);
+        using var stream = new PausedFlushStream(incoming.ToArray());
+        using var peer = new NativeRpcPeer(stream, new NativeServerOptions(), NullLogger.Instance);
+        var request = peer.RequestAsync("releaseIntegrationResource", [], cancellationToken);
+        try
+        {
+            await stream.Flushing.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+            await peer.RunAsync(_ => throw new InvalidOperationException("Expected a reply, not a request."), cancellationToken);
+        }
+        finally
+        {
+            stream.ResumeFlush.TrySetResult();
+        }
+
+        Assert.True((await request)!.GetValue<bool>());
+    }
+
+    [Fact]
     public async Task NonAsciiHeaderValuesRemainInvalid()
     {
         using var stream = new FragmentedReadStream("Content-Type: \u00e9\r\nContent-Length: 2\r\n\r\n{}"u8.ToArray(), 1);
