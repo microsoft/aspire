@@ -408,6 +408,13 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                         // A restarted stream has independently numbered replay. Replace this source only
                         // when its first batch arrives, rather than guessing which old lines it repeats.
                         // The replay is filtered by this source's pauses again, so their counts restart.
+                        //
+                        // Limitation: the replay can include lines that were already dropped at the console log limit.
+                        // In a full buffer, replayed lines without a timestamp are added at the end and push out other
+                        // sources' oldest rows. Timestamped lines sort back into place, so only later line numbers can
+                        // skip values. This needs a retried stream, several sources filling the buffer and untimestamped
+                        // lines, which is very unlikely because AppHost console logs are timestamped, and the impact is
+                        // limited to old rows.
                         _logEntries.ResetPauseFilteredCounts(resourceName);
                         _logEntries.RemoveEntries(
                             e => e.Type != LogEntryType.Pause && StringComparers.ResourceName.Equals(e.SourceResourceName, resourceName),
