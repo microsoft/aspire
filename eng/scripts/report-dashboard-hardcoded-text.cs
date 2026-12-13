@@ -51,8 +51,19 @@ static int Report(string dashboard)
         "title", "label", "placeholder", "alt", "text",
         "aria-label", "aria-description", "aria-roledescription", "aria-valuetext", "AriaLabel", "AccessibleLabel",
         "AdditionalText", "CaptureType", "CheckedTitle", "Description", "DetailsTitle", "FallbackTitle", "Header", "Markdown", "Message", "MobileToolbarButtonText",
-        "NameColumnTitle", "NoLogsMessage", "PartialText", "PauseCaptureType", "PluralText", "PostCopyToolTip", "PreCopyToolTip", "SingularText", "TextVisualizerTitle",
-        "Tooltip", "TooltipText", "UncheckedTitle", "ValueColumnTitle", "ValueDescription"
+        "NameColumnTitle", "NoLogsMessage", "PartialText", "PauseCaptureType", "PluralText", "SingularText", "TextVisualizerTitle",
+        "Tooltip", "TooltipText", "UncheckedTitle", "ValueColumnTitle", "ValueDescription",
+        // app-tooltips.js shows these values as tooltip text. data-tooltip-content is an element ID, so it isn't listed.
+        "data-tooltip", "data-tooltip-option"
+    };
+    // These names are display text only on these components. Elsewhere, Value or ResourceName is often an ID or a form value.
+    var componentDisplayAttributes = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal)
+    {
+        ["ExceptionDetails"] = new(StringComparer.OrdinalIgnoreCase) { "ExceptionText" },
+        ["GridValue"] = new(StringComparer.OrdinalIgnoreCase) { "Value", "ValueToVisualize" },
+        ["OverviewStatusCard"] = new(StringComparer.OrdinalIgnoreCase) { "TelemetrySourceName" },
+        ["TelemetrySourceOverview"] = new(StringComparer.OrdinalIgnoreCase) { "DisplayName" },
+        ["TerminalView"] = new(StringComparer.OrdinalIgnoreCase) { "ResourceName", "WindowResourceName" },
     };
     var fileCount = 0;
     var filesWithParseErrors = 0;
@@ -89,17 +100,25 @@ static int Report(string dashboard)
             }
         }
 
-        void Visit(IntermediateNode node)
+        void Visit(IntermediateNode node, string? tagName = null)
         {
             switch (node)
             {
                 case MarkupElementIntermediateNode element when element.TagName.ToLowerInvariant() is "script" or "style" or "template":
                     return;
+                case MarkupElementIntermediateNode element:
+                    foreach (var child in element.Children)
+                    {
+                        Visit(child, element.TagName);
+                    }
+
+                    return;
                 case HtmlContentIntermediateNode content when content.Source is { } span:
                     AddFinding("text", span);
                     return;
                 case HtmlAttributeIntermediateNode attribute:
-                    if (displayAttributes.Contains(attribute.AttributeName))
+                    if (displayAttributes.Contains(attribute.AttributeName) ||
+                        (tagName is not null && componentDisplayAttributes.TryGetValue(tagName, out var names) && names.Contains(attribute.AttributeName)))
                     {
                         // In title="Open @name settings", the two literal chunks surround a C# expression.
                         SourceSpan? start = null;
@@ -133,7 +152,7 @@ static int Report(string dashboard)
                 default:
                     foreach (var child in node.Children)
                     {
-                        Visit(child);
+                        Visit(child, tagName);
                     }
 
                     return;

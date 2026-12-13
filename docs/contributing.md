@@ -235,7 +235,7 @@ From the repository root, run:
 dotnet run eng/scripts/report-dashboard-hardcoded-text.cs
 ```
 
-The report lists the file, line, and column of literal text in Dashboard `.razor` markup and attributes like `Title`, `Placeholder`, `AriaLabel`, and `TooltipText`. It ignores component IDs, classes, `data-*` attributes, and known invariant values. It doesn't evaluate C# expressions or check code-behind. Review the candidates before treating them as localization bugs. Findings don't change the exit code or block the build or CI.
+The report lists the file, line, and column of literal text in Dashboard `.razor` markup and attributes like `Title`, `Placeholder`, `AriaLabel`, and `TooltipText`. It also checks the `data-tooltip` and `data-tooltip-option` text that the tooltip provider shows, and generic parameters like `Value` only on components that render them as text. It ignores component IDs, classes, other `data-*` attributes, and known invariant values. It doesn't evaluate C# expressions or check code-behind. Review the candidates before treating them as localization bugs. Findings don't change the exit code or block the build or CI.
 
 The command exits with code `2` if it can't finish the scan. Files with Razor parse errors are skipped and the report is marked incomplete.
 

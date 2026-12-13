@@ -80,7 +80,7 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
               Id="button-id" Class="primary" Icon="Save"
               AriaLabel="@Loc[nameof(Controls.Save)]"
               Title="@(GetTitle("computed argument"))"
-              data-tooltip="Ignore data attributes">
+              data-tooltip-content="#tooltip-id" data-testid="Ignore data attributes">
                 @Loc[nameof(Controls.Save)]
             </FluentButton>
             <FluentSearch title="@Loc[nameof(ConsoleLogs.ConsoleLogsTextFilter)]" />
@@ -128,7 +128,13 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
             <TotalItemsFooter PauseCaptureType="Traces" />
             <MarkdownRenderer Markdown="Read the **docs**" />
             <FluentIconSwitch CheckedTitle="Pause" UncheckedTitle="Resume" />
-            <GridValue PreCopyToolTip="Copy" PostCopyToolTip="Copied" />
+            <span data-tooltip="Copy value" data-tooltip-content="#copy" data-tooltip-option="Text option"></span>
+            <GridValue Value="Not available" ValueToVisualize="Full value" />
+            <OverviewStatusCard TelemetrySourceName="Unknown source" />
+            <TelemetrySourceOverview DisplayName="Unknown app" />
+            <TerminalView ResourceName="Unnamed" WindowResourceName="Terminal" />
+            <ExceptionDetails ExceptionText="Unknown error" />
+            <FluentSelect Value="internal-value" DisplayName="internal-name" ResourceName="internal-resource" />
             """);
 
         var result = await RunAsync(workspace);
@@ -152,9 +158,16 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
                 $"{path}:11:29: Markdown: \"Read the **docs**\"",
                 $"{path}:12:33: CheckedTitle: \"Pause\"",
                 $"{path}:12:56: UncheckedTitle: \"Resume\"",
-                $"{path}:13:28: PreCopyToolTip: \"Copy\"",
-                $"{path}:13:51: PostCopyToolTip: \"Copied\"",
-                "17 candidate(s) in 1 of 1 Razor file(s).",
+                $"{path}:13:21: data-tooltip: \"Copy value\"",
+                $"{path}:13:83: data-tooltip-option: \"Text option\"",
+                $"{path}:14:19: Value: \"Not available\"",
+                $"{path}:14:52: ValueToVisualize: \"Full value\"",
+                $"{path}:15:42: TelemetrySourceName: \"Unknown source\"",
+                $"{path}:16:39: DisplayName: \"Unknown app\"",
+                $"{path}:17:29: ResourceName: \"Unnamed\"",
+                $"{path}:17:58: WindowResourceName: \"Terminal\"",
+                $"{path}:18:34: ExceptionText: \"Unknown error\"",
+                "24 candidate(s) in 1 of 1 Razor file(s).",
             ],
             result.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
     }
