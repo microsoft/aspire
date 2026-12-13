@@ -112,7 +112,7 @@ internal sealed class AppHostLauncher(
         {
             if (result.GetResult(s_sliceOption) is { Tokens.Count: > 0 } optionResult &&
                 optionResult.GetValueOrDefault<string[]>() is { } values &&
-                values.Any(value => value.Contains(';') || value.Split(s_sliceSeparators, StringSplitOptions.RemoveEmptyEntries).Length == 0))
+                values.Any(value => value.Contains(';') || SplitSliceNames(value).Length == 0))
             {
                 result.AddError(SharedCommandStrings.InvalidSliceName);
             }
@@ -129,7 +129,7 @@ internal sealed class AppHostLauncher(
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var value in parseResult.GetValue(s_sliceOption) ?? [])
         {
-            foreach (var name in value.Split(s_sliceSeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            foreach (var name in SplitSliceNames(value))
             {
                 if (seen.Add(name))
                 {
@@ -140,6 +140,11 @@ internal sealed class AppHostLauncher(
 
         return names;
     }
+
+    // Validation and selection must split the same way. Otherwise a value such as "\u00A0" passes
+    // validation as one name and then trims to nothing, which reads as no --slice at all.
+    private static string[] SplitSliceNames(string value) =>
+        value.Split(s_sliceSeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     /// <summary>
     /// Gets the explicitly supplied isolated option value, or <see langword="null"/> when omitted.

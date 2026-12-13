@@ -1920,6 +1920,9 @@
         <source xml:lang="en">⚠️ Set up {0} debugger</source>
         <target state="translated">⚠️ {0} デバッガーを設定する</target>
       </trans-unit>
+      <trans-unit id="aspire-vscode.strings.appHostArgumentsSetCliSlice">
+        <source xml:lang="en">The AppHost arguments set Aspire:CliSlice, which overrides --slice. Remove it from the arguments or launch profile.</source>
+      </trans-unit>
     </body>
   </file>
 </xliff>
