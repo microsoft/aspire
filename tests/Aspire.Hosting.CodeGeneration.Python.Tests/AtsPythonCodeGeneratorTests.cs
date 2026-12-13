@@ -732,6 +732,7 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("mutable_collection_round_trip")]
     [InlineData("dto_nested_collections")]
     [InlineData("union_validates_alternatives")]
+    [InlineData("handle_collection_references")]
     [RequiresTools(["python3"])]
     [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
     public Task GeneratedCollectionParameters_PreserveJsonShapeOnUnix(string scenario)
@@ -761,6 +762,7 @@ public class AtsPythonCodeGeneratorTests
     [InlineData("mutable_collection_round_trip")]
     [InlineData("dto_nested_collections")]
     [InlineData("union_validates_alternatives")]
+    [InlineData("handle_collection_references")]
     [RequiresTools(["python"])]
     [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
     public Task GeneratedCollectionParameters_PreserveJsonShapeOnWindows(string scenario)
@@ -1076,6 +1078,21 @@ public class AtsPythonCodeGeneratorTests
                 [(_, callback_args), (_, list_args)] = calls
                 assert client._callback_registry[callback_args["items"]]({"p0": None}, client) == items
                 assert list_args["items"] == [1, 2], list_args
+            elif scenario == "handle_collection_references":
+                tags_handle = aspire_app.Handle({"$handle": "tags", "$type": "Aspire.Hosting/List<String>"})
+                counts_handle = aspire_app.Handle({"$handle": "counts", "$type": "Aspire.Hosting/Dict<String,Int32>"})
+                tags = aspire_app.AspireList(tags_handle, client)
+                counts = aspire_app.AspireDict(counts_handle, client)
+                aspire_app.ExecutableResource(handle, client, args=tags)
+                resource.with_mapping_union(tags)
+                resource.with_mapping_union(counts)
+                # Handle-backed collections are sent by reference. Reading them during validation would
+                # show up here as List/Dict capability calls.
+                assert calls == [
+                    ("Aspire.Hosting/withArgs", {"builder": handle.to_json(), "args": tags_handle.to_json()}),
+                    ("Tests/withMappingUnion", {"builder": handle.to_json(), "items": tags_handle.to_json()}),
+                    ("Tests/withMappingUnion", {"builder": handle.to_json(), "items": counts_handle.to_json()}),
+                ], calls
             elif scenario == "mutable_collection_round_trip":
                 context = aspire_app.TestMutableCollectionContext(handle, client)
                 counts_handle = aspire_app.Handle({"$handle": "counts", "$type": "Aspire.Hosting/Dict<String,Int32>"})
