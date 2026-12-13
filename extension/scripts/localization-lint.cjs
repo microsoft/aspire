@@ -29,6 +29,13 @@ function sourcePath(extensionRoot, file) {
     return relative(extensionRoot, file).split(sep).join('/');
 }
 
+function unwrapTypeExpression(node) {
+    while (['TSAsExpression', 'TSSatisfiesExpression', 'TSTypeAssertion', 'TSNonNullExpression'].includes(node?.type)) {
+        node = node.expression;
+    }
+    return node;
+}
+
 function createPromptRule(extensionRoot) {
     return {
         meta: {
@@ -97,6 +104,7 @@ function createPromptRule(extensionRoot) {
 
             // Consumers that track definite properties need a match on every possible branch.
             function visitLocalValue(node, visit) {
+                node = unwrapTypeExpression(node);
                 if (!node) {
                     return false;
                 }
@@ -112,8 +120,6 @@ function createPromptRule(extensionRoot) {
                         visiting.delete(def);
                         return matched;
                     }
-                } else if (['TSAsExpression', 'TSSatisfiesExpression', 'TSTypeAssertion', 'TSNonNullExpression'].includes(node.type)) {
-                    return visitLocalValue(node.expression, visit);
                 } else if (node.type === 'ConditionalExpression') {
                     const consequent = visitLocalValue(node.consequent, visit);
                     const alternate = visitLocalValue(node.alternate, visit);
@@ -165,6 +171,7 @@ function createPromptRule(extensionRoot) {
             }
 
             function assignedOption(expression, field) {
+                expression = unwrapTypeExpression(expression);
                 if (expression?.type !== 'Identifier') {
                     return;
                 }
@@ -224,7 +231,13 @@ function createPromptRule(extensionRoot) {
 
             function checkCallback(expression, checkValue) {
                 visitLocalValue(expression, node => {
-                    if (!['ArrowFunctionExpression', 'FunctionExpression'].includes(node.type)) {
+                    if (node.type === 'Identifier') {
+                        const def = definition(node);
+                        if (def?.type === 'FunctionName' && def.node.type === 'FunctionDeclaration') {
+                            node = def.node;
+                        }
+                    }
+                    if (!['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration'].includes(node.type)) {
                         return;
                     }
                     if (node.body.type !== 'BlockStatement') {

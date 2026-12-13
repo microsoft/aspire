@@ -145,6 +145,19 @@ suite('VS Code localization lint', () => {
         assert.deepEqual(messages.map(({ line }) => line), [2, 6]);
     });
 
+    test('checks local function declarations used as validation callbacks', async () => {
+        const messages = await lintPrompts([
+            "import { window } from 'vscode';",
+            'window.showInputBox({ validateInput: validate });',
+            'function validate(value: string) {',
+            "    function unrelated() { return 'Not a validation message'; }",
+            "    return value ? localizedValidation : 'Enter a name';",
+            '}',
+        ].join('\n'));
+
+        assert.deepEqual(messages.map(({ line }) => line), [5]);
+    });
+
     test('checks labels returned from quick-pick array maps', async () => {
         const messages = await lintPrompts([
             "import { window } from 'vscode';",
@@ -165,6 +178,18 @@ suite('VS Code localization lint', () => {
         ].join('\n'));
 
         assert.deepEqual(messages.map(({ line }) => line), [4]);
+    });
+
+    test('checks direct option assignments through type assertions', async () => {
+        const messages = await lintPrompts([
+            "import { window, InputBoxOptions } from 'vscode';",
+            "const options = { title: localizedTitle, placeHolder: 'Never shown' };",
+            "options.title = 'New title';",
+            'options.placeHolder = localizedPlaceholder;',
+            'window.showInputBox((options as InputBoxOptions)!);',
+        ].join('\n'));
+
+        assert.deepEqual(messages.map(({ line }) => line), [3]);
     });
 
     test('grandfathers an existing occurrence without hiding a new one', async () => {
