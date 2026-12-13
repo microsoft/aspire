@@ -1307,6 +1307,40 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
         await Verify(jsonOutput, "json");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DescribeCommand_Slices_ListsHiddenResourcesOnlyWithIncludeHidden(bool includeHidden)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        using var provider = CreateDescribeTestServices(
+            workspace,
+            outputWriter,
+            [],
+            configureConnection: connection =>
+            {
+                connection.SupportsSlicesV1 = true;
+                connection.SlicesResponse = CreateSlicesResponse();
+            });
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse($"describe --slices --format json --non-interactive{(includeHidden ? " --include-hidden" : "")}")
+            .InvokeAsync()
+            .DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        using var document = JsonDocument.Parse(string.Join("", outputWriter.Logs));
+        var resources = document.RootElement.GetProperty("resources").EnumerateArray()
+            .Select(resource => (Name: resource.GetProperty("name").GetString(), Hidden: resource.TryGetProperty("hidden", out var hidden) && hidden.GetBoolean()))
+            .ToArray();
+        Assert.Equal(
+            includeHidden
+                ? [("api", false), ("api-rebuilder", true), ("cache", false), ("database", false), ("helper", false), ("migration", false), ("worker", false)]
+                : [("api", false), ("cache", false), ("database", false), ("helper", false), ("migration", false), ("worker", false)],
+            resources);
+    }
+
     [Fact]
     public async Task DescribeCommand_Slices_SupportedEmptyResponse_ProducesEmptyJson()
     {
@@ -1476,7 +1510,6 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
     [InlineData("describe api --slices")]
     [InlineData("describe --slices --follow")]
     [InlineData("describe --slices --format mermaid")]
-    [InlineData("describe --slices --include-hidden")]
     [InlineData("describe --slices --include-disabled-commands")]
     public async Task DescribeCommand_Slices_RejectsIncompatibleOptions(string commandLine)
     {
@@ -2653,6 +2686,15 @@ public class DescribeCommandTests(ITestOutputHelper outputHelper)
                     ExplicitStart = true,
                     ExclusionReason = SliceExclusionReason.ExemptFromSelection,
                     BuildType = SliceBuildType.AtStartupShared
+                },
+                new SliceResourceInfo
+                {
+                    Name = "api-rebuilder",
+                    Slices = ["shared", "catalog"],
+                    InheritedFrom = "api",
+                    ExplicitStart = true,
+                    ExclusionReason = SliceExclusionReason.None,
+                    Hidden = true
                 }
             ]
         };

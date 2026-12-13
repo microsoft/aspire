@@ -498,6 +498,7 @@ Each resource has the following fields:
 | `exclusionReason` | `None`, `NotInSelectedSlice` (excluded from automatic startup by the selected slice), or `ExemptFromSelection` (keeps ordinary startup behavior instead of participating in slice filtering). |
 | `buildType` | When Aspire builds the resource's .NET project: `AtStartup`, `AtStartupPersistent` (built at startup because the resource is persistent), `AtStartupShared` (built at startup because a selected resource uses the same project build), `OnFirstStart` (built the first time the resource starts), or `NotCoordinated` (Aspire doesn't build it). |
 | `buildSharedWith` | The selected resource whose startup build also builds this resource. Only present with `AtStartupShared`, and omitted when that resource isn't known. |
+| `hidden` | `true` for hidden helpers, such as project rebuilders. Omitted otherwise. Hidden resources are listed only with `--include-hidden`. |
 
 `explicitStart` is independent of `exclusionReason`: a resource can require explicit
 startup and also be outside the selected slice or exempt from slice filtering.
@@ -508,7 +509,7 @@ evaluate another application model, invoke environment or argument callbacks, or
 start resources. An older AppHost without the
 `slices.v1` capability fails as incompatible; JSON stdout remains empty.
 When no AppHost is running, the command keeps the existing successful empty-result
-behavior. A resource name, `--follow`, Mermaid output, `--include-hidden`, and
+behavior. A resource name, `--follow`, Mermaid output, and
 `--include-disabled-commands` cannot be combined with `--slices`.
 
 ### `aspire wait`
