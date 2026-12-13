@@ -32,7 +32,7 @@ namespace Aspire.Cli.DotNet;
 internal interface IDotNetCliRunner
 {
     Task<(int ExitCode, bool IsAspireHost, string? AspireHostingVersion)> GetAppHostInformationAsync(FileInfo projectFile, ProcessInvocationOptions options, CancellationToken cancellationToken);
-    Task<(int ExitCode, JsonDocument? Output)> GetProjectItemsAndPropertiesAsync(FileInfo projectFile, string[] items, string[] properties, string[] targets, ProcessInvocationOptions options, CancellationToken cancellationToken);
+    Task<ProjectEvaluationResult> GetProjectItemsAndPropertiesAsync(FileInfo projectFile, string[] items, string[] properties, string[] targets, ProcessInvocationOptions options, CancellationToken cancellationToken);
     Task<int> RunAsync(FileInfo projectFile, bool watch, bool noBuild, bool noRestore, string[] args, IDictionary<string, string>? env, TaskCompletionSource<IAppHostCliBackchannel>? backchannelCompletionSource, ProcessInvocationOptions options, CancellationToken cancellationToken);
     Task<int> RunAppHostCommandAsync(FileInfo projectFile, string command, DirectoryInfo workingDirectory, string[] args, IDictionary<string, string>? env, TaskCompletionSource<IAppHostCliBackchannel>? backchannelCompletionSource, ProcessInvocationOptions options, CancellationToken cancellationToken);
     Task<(int ExitCode, string? TemplateVersion)> InstallTemplateAsync(string packageName, string version, FileInfo? nugetConfigFile, string? nugetSource, bool force, ProcessInvocationOptions options, CancellationToken cancellationToken);
@@ -56,13 +56,15 @@ internal sealed record DotNetPackageSearchResult(
     IReadOnlyList<string> FailedSources,
     bool HasFullSourcePage);
 
+internal readonly record struct ProjectEvaluationResult(int ExitCode, JsonDocument? Output)
+{
+    public string? FailureStandardError { get; init; }
+}
+
 internal sealed class ProcessInvocationOptions
 {
     public Action<string>? StandardOutputCallback { get; set; }
     public Action<string>? StandardErrorCallback { get; set; }
-
-    // A property/item probe may retry. Discovery needs stderr from the failed attempt only.
-    public Action<string>? ProjectEvaluationFailureCallback { get; init; }
 
     public bool NoLaunchProfile { get; set; }
 
@@ -203,7 +205,6 @@ internal sealed class ProcessInvocationOptions
     {
         StandardOutputCallback = StandardOutputCallback,
         StandardErrorCallback = StandardErrorCallback,
-        ProjectEvaluationFailureCallback = ProjectEvaluationFailureCallback,
         NoLaunchProfile = NoLaunchProfile,
         NoAutoResponse = NoAutoResponse,
         NoRestore = NoRestore,
@@ -795,7 +796,7 @@ internal sealed class DotNetCliRunner(
         }
     }
 
-    public async Task<(int ExitCode, JsonDocument? Output)> GetProjectItemsAndPropertiesAsync(FileInfo projectFile, string[] items, string[] properties, string[] targets, ProcessInvocationOptions options, CancellationToken cancellationToken)
+    public async Task<ProjectEvaluationResult> GetProjectItemsAndPropertiesAsync(FileInfo projectFile, string[] items, string[] properties, string[] targets, ProcessInvocationOptions options, CancellationToken cancellationToken)
     {
         using var activity = telemetry.StartDiagnosticActivity();
 
@@ -893,7 +894,6 @@ internal sealed class DotNetCliRunner(
 
             if (exitCode != 0)
             {
-                options.ProjectEvaluationFailureCallback?.Invoke(diagnosticStderr);
                 logger.LogError(
                     "Failed to get items and properties from project. Exit code was: {ExitCode}. See debug logs for more details. Stderr: {Stderr}, Stdout: {Stdout}",
                     exitCode,
@@ -901,7 +901,7 @@ internal sealed class DotNetCliRunner(
                     diagnosticStdout
                 );
 
-                return (exitCode, null);
+                return new(exitCode, null) { FailureStandardError = options.SuppressLogging ? null : diagnosticStderr };
             }
 
             if (string.IsNullOrWhiteSpace(stdout))
@@ -921,15 +921,15 @@ internal sealed class DotNetCliRunner(
                     "dotnet msbuild returned exit code 0 but produced no output after {MaxRetries} attempts. Stderr: {Stderr}",
                     maxRetries,
                     diagnosticStderr);
-                return (exitCode, null);
+                return new(exitCode, null);
             }
 
             var json = JsonDocument.Parse(stdout);
-            return (exitCode, json);
+            return new(exitCode, json);
         }
 
         // Should not be reached, but return failure as a safety net
-        return (1, null);
+        return new(1, null);
     }
 
     public async Task<int> RunAsync(FileInfo projectFile, bool watch, bool noBuild, bool noRestore, string[] args, IDictionary<string, string>? env, TaskCompletionSource<IAppHostCliBackchannel>? backchannelCompletionSource, ProcessInvocationOptions options, CancellationToken cancellationToken)

@@ -135,14 +135,14 @@ internal sealed partial class AppHostInfoResolver(IDotNetCliRunner runner, IAppH
         // evaluation. Requesting it preserves that extension point without causing the default
         // probe to build the AppHost. See:
         // https://github.com/dotnet/sdk/blob/main/src/Tasks/Microsoft.NET.Build.Tasks/targets/Microsoft.NET.Sdk.targets
-        string? evaluationDiagnostic = null;
-        var (exitCode, jsonDocument) = await runner.GetProjectItemsAndPropertiesAsync(
+        var evaluation = await runner.GetProjectItemsAndPropertiesAsync(
             projectFile,
             items: ["PackageReference", "AspireProjectOrPackageReference", "PackageVersion"],
             properties: ["IsAspireHost", "AspireHostingSDKVersion", "AspireUseCliBundle", "UserSecretsId", "RunCommand", "TargetPath", "RunWorkingDirectory", "RunArguments", "TargetFramework", "TargetFrameworks"],
             targets: ["ComputeRunArguments"],
-            new ProcessInvocationOptions { ProjectEvaluationFailureCallback = stderr => evaluationDiagnostic = GetEvaluationDiagnostic(stderr) },
+            new ProcessInvocationOptions(),
             cancellationToken).ConfigureAwait(false);
+        var (exitCode, jsonDocument) = evaluation;
 
         if (exitCode != 0 || jsonDocument is null)
         {
@@ -154,7 +154,7 @@ internal sealed partial class AppHostInfoResolver(IDotNetCliRunner runner, IAppH
             // negative cache entry.
             return new AppHostProjectInfo(ExitCode: exitCode, IsAspireHost: false, AspireHostingVersion: null, IsUsingCliBundle: false, UserSecretsId: null, RunCommand: null, TargetPath: null, RunWorkingDirectory: null, RunArguments: null, TargetFramework: null, TargetFrameworks: null)
             {
-                EvaluationDiagnostic = evaluationDiagnostic
+                EvaluationDiagnostic = evaluation.FailureStandardError is { } stderr ? GetEvaluationDiagnostic(stderr) : null
             };
         }
 

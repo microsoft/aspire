@@ -120,12 +120,12 @@ public sealed class AppHostInfoResolverTests(ITestOutputHelper outputHelper)
         var msbuildCalls = 0;
         var runner = new TestDotNetCliRunner
         {
-            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, options, _) =>
+            ProjectEvaluationFailureStandardError = sdkDiagnostic,
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) =>
             {
                 msbuildCalls++;
                 if (msbuildCalls == 1)
                 {
-                    options.ProjectEvaluationFailureCallback?.Invoke(sdkDiagnostic);
                     return (1, null);
                 }
                 return (0, CreateAppHostInfoJson());
@@ -154,11 +154,8 @@ public sealed class AppHostInfoResolverTests(ITestOutputHelper outputHelper)
         const string standardError = $"{warning}\n{firstError}\n{secondError}\nBuild failed.";
         var runner = new TestDotNetCliRunner
         {
-            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, options, _) =>
-            {
-                options.ProjectEvaluationFailureCallback?.Invoke(standardError);
-                return (1, null);
-            },
+            ProjectEvaluationFailureStandardError = standardError,
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => (1, null),
         };
         var resolver = new AppHostInfoResolver(runner, new NullAppHostInfoDiskCache());
 

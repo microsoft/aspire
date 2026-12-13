@@ -1432,14 +1432,11 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
 
         // A non-zero exit with no JSON payload is what DotNetCliRunner returns when MSBuild cannot
         // evaluate the project at all, which is what produces the possibly-unbuildable classification.
-        runner.GetProjectItemsAndPropertiesAsyncCallbackWithTargets = (_, _, _, _, options, _) =>
-        {
-            options.ProjectEvaluationFailureCallback?.Invoke(string.Join(Environment.NewLine,
-                "AppHost.csproj : warning MSB4011: A project was imported twice.",
-                MissingSdkBuildError,
-                "Build failed. Properties, Items, and Target results cannot be obtained."));
-            return (1, null);
-        };
+        runner.GetProjectItemsAndPropertiesAsyncCallbackWithTargets = (_, _, _, _, _, _) => (1, null);
+        runner.ProjectEvaluationFailureStandardError = string.Join(Environment.NewLine,
+            "AppHost.csproj : warning MSB4011: A project was imported twice.",
+            MissingSdkBuildError,
+            "Build failed. Properties, Items, and Target results cannot be obtained.");
         runner.BuildAsyncCallback = (_, _, buildOptions, _) =>
         {
             buildOptions.StandardErrorCallback?.Invoke(MissingSdkBuildError);

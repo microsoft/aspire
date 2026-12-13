@@ -20,7 +20,6 @@ public sealed class ProcessInvocationOptionsTests
         {
             StandardOutputCallback = _ => { },
             StandardErrorCallback = _ => { },
-            ProjectEvaluationFailureCallback = _ => { },
             NoLaunchProfile = true,
             NoAutoResponse = true,
             NoRestore = true,
