@@ -210,7 +210,11 @@ internal class CliDownloader(
                 : timeoutSeconds;
             throw CreateTimeoutException(fileName, channelName, elapsedTimeoutSeconds, ex);
         }
-        catch (HttpRequestException ex)
+        catch (HttpIOException ex) when (ex.HttpRequestError is HttpRequestError.ResponseEnded)
+        {
+            throw CreateInterruptedException(fileName, channelName, ex);
+        }
+        catch (HttpRequestException ex) when (ex.HttpRequestError is HttpRequestError.ResponseEnded)
         {
             throw CreateInterruptedException(fileName, channelName, ex);
         }

@@ -118,6 +118,70 @@ public class CliDownloaderTests(ITestOutputHelper outputHelper)
         AssertTemporaryDirectoriesCleanedUp(temporaryStorage);
     }
 
+    [Theory]
+    [InlineData(HttpRequestError.SecureConnectionError)]
+    [InlineData(HttpRequestError.ProxyTunnelError)]
+    public async Task DownloadLatestCliAsync_WhenRequestSetupFails_PreservesOriginalDiagnostic(HttpRequestError requestError)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var temporaryStorage = new RecordingTemporaryStorage(workspace.WorkspaceRoot.FullName);
+        var requestFailure = new HttpRequestException(requestError, "The TLS connection or proxy tunnel failed.");
+        using var handler = new MockHttpMessageHandler(requestFailure);
+
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(
+            () => CreateDownloader(temporaryStorage, handler).DownloadLatestCliAsync(PackageChannelNames.Stable, CancellationToken.None));
+
+        Assert.Same(requestFailure, exception);
+        Assert.Equal("The TLS connection or proxy tunnel failed.", exception.Message);
+        AssertTemporaryDirectoriesCleanedUp(temporaryStorage);
+    }
+
+    [Fact]
+    public async Task DownloadLatestCliAsync_WhenResponseEndsBeforeHeaders_ReportsInterruptedDownload()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var temporaryStorage = new RecordingTemporaryStorage(workspace.WorkspaceRoot.FullName);
+        var requestFailure = new HttpRequestException(HttpRequestError.ResponseEnded, "The response ended prematurely.");
+        Uri? archiveUri = null;
+        using var handler = new MockHttpMessageHandler(request =>
+        {
+            archiveUri = request.RequestUri!;
+            throw requestFailure;
+        });
+
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(
+            () => CreateDownloader(temporaryStorage, handler).DownloadLatestCliAsync(PackageChannelNames.Stable, CancellationToken.None));
+
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.CliDownloadInterruptedFormat, Path.GetFileName(archiveUri!.AbsolutePath), PackageChannelNames.Stable, "aspire update --self"),
+            exception.Message);
+        Assert.Same(requestFailure, exception.InnerException);
+        AssertTemporaryDirectoriesCleanedUp(temporaryStorage);
+    }
+
+    [Fact]
+    public async Task DownloadLatestCliAsync_WhenHttpIoResponseEndsBeforeHeaders_ReportsInterruptedDownload()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var temporaryStorage = new RecordingTemporaryStorage(workspace.WorkspaceRoot.FullName);
+        var requestFailure = new HttpIOException(HttpRequestError.ResponseEnded, "The response ended prematurely.");
+        Uri? archiveUri = null;
+        using var handler = new MockHttpMessageHandler(request =>
+        {
+            archiveUri = request.RequestUri!;
+            throw requestFailure;
+        });
+
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(
+            () => CreateDownloader(temporaryStorage, handler).DownloadLatestCliAsync(PackageChannelNames.Stable, CancellationToken.None));
+
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.CliDownloadInterruptedFormat, Path.GetFileName(archiveUri!.AbsolutePath), PackageChannelNames.Stable, "aspire update --self"),
+            exception.Message);
+        Assert.Same(requestFailure, exception.InnerException);
+        AssertTemporaryDirectoriesCleanedUp(temporaryStorage);
+    }
+
     [Fact]
     public async Task CopyResponseBodyAsync_WhenDestinationWriteFails_PropagatesIOException()
     {
