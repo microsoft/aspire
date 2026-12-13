@@ -140,10 +140,10 @@
     <value>No logs match the filter</value>
   </data>
   <data name="ConsoleLogsNoLogsForSelectedResource" xml:space="preserve">
-    <value>No console logs for selected resource</value>
+    <value>No logs for the selected resource</value>
   </data>
   <data name="ConsoleLogsNoLogsForSelectedResources" xml:space="preserve">
-    <value>No console logs for selected resources</value>
+    <value>No logs for the selected resources</value>
   </data>
   <data name="ConsoleLogsTextFilter" xml:space="preserve">
     <value>Console logs filter</value>

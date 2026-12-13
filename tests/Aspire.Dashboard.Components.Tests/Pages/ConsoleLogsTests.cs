@@ -77,7 +77,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("No console logs for selected resource", cut.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
+            Assert.Equal("No logs for the selected resource", cut.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
             Assert.Empty(cut.FindComponents<LogViewer>());
         });
     }
@@ -120,7 +120,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(multipleParameters ? "No console logs for selected resources" : "No console logs for selected resource", cut.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
+            Assert.Equal(multipleParameters ? "No logs for the selected resources" : "No logs for the selected resource", cut.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
             Assert.Empty(cut.FindComponents<LogViewer>());
         });
         Assert.Empty(subscribedResources);
@@ -174,7 +174,7 @@ public partial class ConsoleLogsTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal("No console logs for selected resources", cut.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
+            Assert.Equal("No logs for the selected resources", cut.Find(".aspire-page-empty-content .aspire-empty-message").TextContent.Trim());
             Assert.Empty(cut.FindComponents<LogViewer>());
         });
         Assert.Empty(subscribedResources);

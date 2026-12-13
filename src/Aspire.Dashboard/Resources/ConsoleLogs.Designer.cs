@@ -106,7 +106,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to No console logs for selected resource.
+        ///   Looks up a localized string similar to No logs for the selected resource.
         /// </summary>
         public static string ConsoleLogsNoLogsForSelectedResource {
             get {
@@ -115,7 +115,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to No console logs for selected resources.
+        ///   Looks up a localized string similar to No logs for the selected resources.
         /// </summary>
         public static string ConsoleLogsNoLogsForSelectedResources {
             get {

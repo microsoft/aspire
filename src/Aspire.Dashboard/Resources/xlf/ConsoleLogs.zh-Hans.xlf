@@ -28,13 +28,13 @@
         <note />
       </trans-unit>
       <trans-unit id="ConsoleLogsNoLogsForSelectedResource">
-        <source>No console logs for selected resource</source>
-        <target state="new">No console logs for selected resource</target>
+        <source>No logs for the selected resource</source>
+        <target state="new">No logs for the selected resource</target>
         <note />
       </trans-unit>
       <trans-unit id="ConsoleLogsNoLogsForSelectedResources">
-        <source>No console logs for selected resources</source>
-        <target state="new">No console logs for selected resources</target>
+        <source>No logs for the selected resources</source>
+        <target state="new">No logs for the selected resources</target>
         <note />
       </trans-unit>
       <trans-unit id="ConsoleLogsNoLogsFound">
