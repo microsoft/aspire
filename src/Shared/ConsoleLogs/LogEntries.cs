@@ -42,11 +42,13 @@ internal sealed class LogEntries(int maximumEntryCount)
         // Retained entries are cloned: the viewer can enumerate the current buffer until the replacement is published.
         var replacement = new CircularBuffer<LogEntry>(_logEntries.Capacity);
         int? earliestTimestampIndex = null;
-        int? previousLineNumber = null;
+        int? baseLineNumber = null;
         int? nextLineNumber = null;
-        var followsRetainedPause = false;
-        var removedHiddenCount = 0;
+        var previousLineNumber = 0;
         var hasLines = false;
+        // The pause row directly above the current line, and the gap of the last retained pause since the previous line.
+        (LogPauseViewModel Pause, bool Retained)? pauseAbove = null;
+        var retainedPauseCount = 0;
         for (var i = 0; i < _logEntries.Count; i++)
         {
             var entry = _logEntries[i];
@@ -58,25 +60,33 @@ internal sealed class LogEntries(int maximumEntryCount)
 
             if (entry.Type is LogEntryType.Pause)
             {
-                if (remove(entry))
+                var retained = !remove(entry);
+                pauseAbove = (entry.Pause!, retained);
+                if (retained)
                 {
-                    removedHiddenCount += entry.Pause!.FilteredCount;
-                }
-                else
-                {
-                    followsRetainedPause = true;
+                    retainedPauseCount = entry.Pause!.FilteredCount;
                     replacement.Add(entry.Clone());
                 }
                 continue;
             }
 
-            // Removed lines no longer count. A gap for lines hidden by a pause is kept only if that pause is retained.
-            var lineNumber = nextLineNumber is { } next
-                ? next + (followsRetainedPause ? Math.Max(0, entry.LineNumber - previousLineNumber!.Value - 1) : 0)
-                : followsRetainedPause ? entry.LineNumber : Math.Max(1, entry.LineNumber - removedHiddenCount);
+            // A gap in the numbering is only left below a pause row for the lines it hid. When inserting, a line gets
+            // the gap of the pause directly above it, and later lines keep their gaps as earlier lines are inserted.
+            // - Below a retained pause, the line keeps its existing gap, which can be smaller than the pause's count
+            //   when the hidden output was logged after this line but is older.
+            // - Below a removed pause, that pause's gap no longer applies. The line keeps at most the gap of a retained
+            //   pause that is now directly above it, so removing entries closes gaps and never opens new ones.
+            // Removed lines don't use a number, so their position (including any gap) passes to the next retained line.
+            if (nextLineNumber is null)
+            {
+                // The first line includes the lines dropped at the limit. Its gap isn't part of where numbering starts.
+                baseLineNumber = Math.Max(1, entry.LineNumber - (pauseAbove?.Pause.FilteredCount ?? 0));
+            }
+            var gap = nextLineNumber is null ? entry.LineNumber - baseLineNumber!.Value : Math.Max(0, entry.LineNumber - previousLineNumber - 1);
+            var lineNumber = (nextLineNumber ?? baseLineNumber!.Value) + (pauseAbove is { Retained: true } ? gap : Math.Min(gap, retainedPauseCount));
             previousLineNumber = entry.LineNumber;
-            followsRetainedPause = false;
-            removedHiddenCount = 0;
+            pauseAbove = null;
+            retainedPauseCount = 0;
 
             if (remove(entry))
             {
@@ -93,10 +103,13 @@ internal sealed class LogEntries(int maximumEntryCount)
 
         // A pause can still filter replayed logs after its visible row has fallen out of the buffer.
         _pauseViewModels.RemoveAll(pause => !retainPause(pause));
+
+        // A line older than every retained line is inserted at the start, so it continues from where the retained
+        // numbering starts rather than from a base that counts lines dropped from the start of the buffer.
+        // With no lines left, the next line logged sets the numbering and insertion point, as in an empty view.
+        BaseLineNumber = hasLines ? baseLineNumber : null;
         if (!hasLines)
         {
-            // With no lines left, the next line logged sets the numbering and insertion point, as in an empty view.
-            BaseLineNumber = null;
             earliestTimestampIndex = null;
         }
         _earliestTimestampIndex = earliestTimestampIndex < replacement.Count ? earliestTimestampIndex : null;
