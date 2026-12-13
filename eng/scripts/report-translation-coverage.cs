@@ -862,7 +862,8 @@ static class Output
             }
         }
 
-        return builder.ToString();
+        // AppendLine uses Environment.NewLine; keep the report byte-identical across operating systems.
+        return builder.ToString().ReplaceLineEndings("\n");
     }
 
     public static string Json(Report report)
