@@ -22,9 +22,10 @@ internal static class HardcodedTextDetector
     private const int MaxDisplayLength = 80;
 
     // Composite format holes such as "{0}", "{0,-10}" or "{1:N2}". Only numbered holes are removed, so JSON like
-    // {"message":"Connection failed"} and escaped braces like "{{Warning}}" still count as text.
+    // {"message":"Connection failed"} still counts as text. Escaped braces are matched first and kept, so
+    // "{{0:Warning}}", which displays as "{0:Warning}", isn't mistaken for a hole.
     // See https://learn.microsoft.com/dotnet/standard/base-types/composite-formatting.
-    private static readonly Regex s_formatHole = new(@"\{\d+(\s*,\s*-?\d+)?(:[^{}]*)?\}", RegexOptions.CultureInvariant);
+    private static readonly Regex s_formatHole = new(@"\{\{|\}\}|\{\d+(\s*,\s*-?\d+)?(:[^{}]*)?\}", RegexOptions.CultureInvariant);
 
     // Spectre.Console markup tags such as "[bold]", "[/]", "[bold {1}]" or "[link=https://aka.ms/aspire]". Only
     // stripped when the sink renders markup; otherwise "[Connection failed]" is shown as written. Format holes are
@@ -55,7 +56,7 @@ internal static class HardcodedTextDetector
 
     internal static bool IsHumanText(string text, bool rendersMarkup)
     {
-        var stripped = s_formatHole.Replace(text, " ");
+        var stripped = s_formatHole.Replace(text, static match => match.Value is "{{" or "}}" ? match.Value : " ");
         if (rendersMarkup)
         {
             stripped = s_markupTag.Replace(stripped.Replace("[[", "(").Replace("]]", ")"), " ");
@@ -199,23 +200,7 @@ internal static class HardcodedTextDetector
 
         foreach (var part in parts)
         {
-            switch (part)
-            {
-                case string text:
-                    builder.Append(text);
-                    break;
-
-                case IOperation partOperation when Unwrap(partOperation) is var unwrapped &&
-                    unwrapped is not INameOfOperation &&
-                    unwrapped.ConstantValue is { HasValue: true, Value: string constant }:
-                    builder.Append(constant);
-                    break;
-
-                case IOperation partOperation:
-                    builder.Append('{').Append(holes.Count).Append('}');
-                    holes.Add(partOperation);
-                    break;
-            }
+            Append(part);
         }
 
         var template = builder.ToString();
@@ -227,6 +212,38 @@ internal static class HardcodedTextDetector
         foreach (var hole in holes)
         {
             Collect(hole, rendersMarkup, results);
+        }
+
+        void Append(object part)
+        {
+            switch (part)
+            {
+                case string text:
+                    builder.Append(text);
+                    break;
+
+                // A concatenation inside an interpolation hole, such as $"{nameof(Ui) + "."}", is folded by the
+                // compiler into the constant "Ui.". Expand it so nameof parts stay holes.
+                case IOperation partOperation when Unwrap(partOperation) is IBinaryOperation { OperatorKind: BinaryOperatorKind.Add } binary &&
+                    binary.Type?.SpecialType == SpecialType.System_String:
+                    foreach (var nested in FlattenConcatenation(binary))
+                    {
+                        Append(nested);
+                    }
+
+                    break;
+
+                case IOperation partOperation when Unwrap(partOperation) is var unwrapped &&
+                    unwrapped is not INameOfOperation and not IInterpolatedStringOperation &&
+                    unwrapped.ConstantValue is { HasValue: true, Value: string constant }:
+                    builder.Append(constant);
+                    break;
+
+                case IOperation partOperation:
+                    builder.Append('{').Append(holes.Count).Append('}');
+                    holes.Add(partOperation);
+                    break;
+            }
         }
     }
 

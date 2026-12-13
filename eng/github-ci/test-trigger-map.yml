@@ -129,8 +129,7 @@ ignore:
   # Other inputs with no PR-CI consumer.
   - eng/refreshManifests.ps1                           # manifest regeneration in schedule/dispatch-only refresh-manifests.yml
   - benchmarks/**                                    # local profiling harnesses; outside Aspire.slnx and PR build/test inputs
-  # Report-only ASPIRELOC001 tooling: run by hand to summarize SARIF logs; no PR-CI consumer.
-  - tools/scripts/HardcodedTextReport.cs
+  # Report-only ASPIRELOC001 baseline: written by hand from a report build; no PR-CI consumer.
   - src/HardcodedTextBaseline.json
   # Used only by the independently scheduled outerloop Podman deployment scenario.
   - tests/Shared/Docker/Dockerfile.e2e-podman
@@ -612,6 +611,7 @@ path_rules:
       # Repository tools and selector inputs.
       - tools/CreateFailingTestIssue/**
       - tools/SelectTests/**
+      - tools/scripts/HardcodedTextReport.cs
       - eng/github-ci/test-trigger-map.yml
       - eng/github-ci/ci-skip-entirely-patterns.txt
       - eng/github-ci/resolve-comparison-base.sh

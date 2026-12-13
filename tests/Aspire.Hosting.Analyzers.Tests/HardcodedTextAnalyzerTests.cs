@@ -135,6 +135,7 @@ public class HardcodedTextAnalyzerTests
             Ui.Show("--");
             Ui.Show(nameof(Ui) + ".");
             Ui.Show($"{nameof(Ui)}:");
+            Ui.Show($"{nameof(Ui) + "."}");
             Ui.Show(string.Format("{0}", "apphost.cs"));
             Ui.Show("x");
             Ui.Show("");
@@ -168,6 +169,7 @@ public class HardcodedTextAnalyzerTests
             Ui.Show(string.Join(" ", new[] { {|#12:"Third warning."|}, name }));
             Ui.Show({|#15:"{\"message\":\"Connection failed\"}"|});
             Ui.Show(string.Format({|#16:"{{Warning}} {0}"|}, name));
+            Ui.Show(string.Format({|#17:"{{0:Warning}}"|}, name));
             Ui.Show(string.Concat((string[])[{|#13:"Fourth warning."|}, name]));
             Ui.Step(new Text({|#14:"Deploying the resource"|}));
             """,
@@ -187,7 +189,8 @@ public class HardcodedTextAnalyzerTests
             Expected(13, "Fourth warning.", "Ui.Show(message)"),
             Expected(14, "Deploying the resource", "Ui.Step(text)"),
             Expected(15, "{\"message\":\"Connection failed\"}", "Ui.Show(message)"),
-            Expected(16, "{{Warning}} {0}", "Ui.Show(message)"));
+            Expected(16, "{{Warning}} {0}", "Ui.Show(message)"),
+            Expected(17, "{{0:Warning}}", "Ui.Show(message)"));
 
         await test.RunAsync();
     }
