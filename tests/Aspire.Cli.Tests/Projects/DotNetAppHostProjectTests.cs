@@ -1971,13 +1971,15 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
     }
 
     [Theory]
-    [InlineData(false, "--Aspire:CliSlice=basket", "catalog", "17.1.0", false)]
-    [InlineData(true, "exec \"{0}\" --Aspire:CliSlice=basket", "catalog", "17.1.0", false)]
-    [InlineData(false, "--Aspire:Slice=catalog", null, "13.6.0", false)]
-    [InlineData(true, "exec \"{0}\" /Aspire:Slice catalog", null, "13.6.0", false)]
-    [InlineData(false, "--environment Development", "catalog", "17.1.0", true)]
+    [InlineData(false, "--Aspire:CliSlice=basket", "catalog", "17.1.0", false, null)]
+    [InlineData(true, "exec \"{0}\" --Aspire:CliSlice=basket", "catalog", "17.1.0", false, null)]
+    [InlineData(false, "--Aspire:Slice=catalog", null, "13.6.0", false, null)]
+    [InlineData(true, "exec \"{0}\" /Aspire:Slice catalog", null, "13.6.0", false, null)]
+    [InlineData(false, "--environment Development", "catalog", "17.1.0", true, null)]
+    [InlineData(false, "--environment Development --Aspire:CliSlice", "catalog", "17.1.0", false, "basket")]
+    [InlineData(false, "--environment Development", "catalog", "17.1.0", true, "basket")]
     public async Task RunAsync_RunArgumentsAreCheckedForSliceSelectors(
-        bool dotnetMuxer, string runArguments, string? slice, string hostingVersion, bool expectedSuccess)
+        bool dotnetMuxer, string runArguments, string? slice, string hostingVersion, bool expectedSuccess, string? applicationArgument)
     {
         var appHostFile = CreateProjectAppHost();
         var appHostCommand = CreateBuiltAppHostCommand(OperatingSystem.IsWindows() ? "AppHost.exe" : "AppHost");
@@ -2018,6 +2020,7 @@ public class DotNetAppHostProjectTests(ITestOutputHelper outputHelper) : IDispos
         {
             AppHostFile = appHostFile,
             Slices = slice is null ? [] : [slice],
+            UnmatchedTokens = applicationArgument is null ? [] : [applicationArgument],
             BuildCompletionSource = new TaskCompletionSource<bool>(),
             WorkingDirectory = _workspace.WorkspaceRoot
         }, TestContext.Current.CancellationToken);

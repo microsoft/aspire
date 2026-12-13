@@ -7,7 +7,7 @@ import * as nodePath from 'path';
 import { PassThrough } from 'stream';
 import * as sinon from 'sinon';
 import * as vscode from 'vscode';
-import { createProjectDebuggerExtension, createProjectResourceAttachProvider, DotNetService, externalBuildProjectDebuggerExtension, projectDebuggerExtension, quoteCommandLineArgument } from '../debugger/languages/dotnet';
+import { argumentsSetCliSlice, createProjectDebuggerExtension, createProjectResourceAttachProvider, DotNetService, externalBuildProjectDebuggerExtension, projectDebuggerExtension, quoteCommandLineArgument } from '../debugger/languages/dotnet';
 import { AspireExtendedDebugConfiguration, AspireResourceExtendedDebugConfiguration, ExecutableLaunchConfiguration, ProjectLaunchConfiguration } from '../dcp/types';
 import * as io from '../utils/io';
 import { createDebugSessionConfiguration, getResourceDebuggerExtensions, ResourceDebuggerExtension } from '../debugger/debuggerExtensions';
@@ -3646,6 +3646,18 @@ suite('Dotnet Debugger Extension Tests', () => {
         } finally {
             fs.rmSync(tempRoot, { recursive: true, force: true });
         }
+    });
+
+    test('argumentsSetCliSlice reads arguments the way .NET command-line configuration does', () => {
+        assert.strictEqual(argumentsSetCliSlice(['--Aspire:CliSlice=basket']), true);
+        assert.strictEqual(argumentsSetCliSlice(['/aspire__clislice', 'basket']), true);
+        assert.strictEqual(argumentsSetCliSlice(['Aspire:CliSlice:0=basket']), true);
+        assert.strictEqual(argumentsSetCliSlice('--environment Development --Aspire:CliSlice basket'), true);
+        // The token after an option is its value, not another key.
+        assert.strictEqual(argumentsSetCliSlice(['--message', '--Aspire:CliSlice=basket']), false);
+        assert.strictEqual(argumentsSetCliSlice('--message "--Aspire:CliSlice=basket"'), false);
+        assert.strictEqual(argumentsSetCliSlice(['--Aspire:Slice=basket']), false);
+        assert.strictEqual(argumentsSetCliSlice(undefined), false);
     });
 
     test('AppHost CLI slices reject launch.json profile arguments that set Aspire:CliSlice', async () => {
