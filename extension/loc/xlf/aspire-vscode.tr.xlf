@@ -275,12 +275,12 @@
         <target state="translated">Bu çalışma alanında zaten bulunan uygulamaların yanına bir AppHost ve Aspire yapılandırması ekleyin.</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.nextSteps.description">
-        <source xml:lang="en">Add integrations, move toward production, or go deeper in the Aspire docs.
+        <source xml:lang="en">Add integrations, get ready for production, or go deeper in the Aspire docs.
 
 [Add an integration](command:aspire-vscode.add)
 
 [Open Aspire docs](https://aspire.dev/docs/)</source>
-        <target state="translated">Tümleştirmeler ekleyin, üretime doğru geçiş yapın veya Aspire belgelerini daha ayrıntılı inceleyin.
+        <target state="needs-review-translation">Tümleştirmeler ekleyin, üretime doğru geçiş yapın veya Aspire belgelerini daha ayrıntılı inceleyin.
 
 [Bir tümleştirme ekleyin](command:aspire-vscode.add)
 
@@ -472,19 +472,19 @@
         <target state="translated">Değişiklik Günlüğü</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.installCli.description">
-        <source xml:lang="en">Choose a package manager, install the Aspire CLI, and get ready to run your first app.
+        <source xml:lang="en">Pick a package manager, install the Aspire CLI, and get ready to run your first app.
 
 [Install the Aspire CLI](command:aspire-vscode.installCli)</source>
-        <target state="translated">Bir paket yöneticisi seçin, Aspire CLI'yi yükleyin ve ilk uygulamanızı çalıştırmaya hazırlanın.
+        <target state="needs-review-translation">Bir paket yöneticisi seçin, Aspire CLI'yi yükleyin ve ilk uygulamanızı çalıştırmaya hazırlanın.
 
 [Aspire CLI'yi yükleyin](command:aspire-vscode.installCli)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.createProject.description">
-        <source xml:lang="en">Choose a starter for your stack, or begin with an empty AppHost.
+        <source xml:lang="en">Pick a starter for your stack, or start with an empty AppHost.
 
 [Create a new Aspire project](command:aspire-vscode.new)</source>
-        <target state="translated">Yığınınız için bir başlatıcı seçin veya boş bir AppHost ile başlayın.
+        <target state="needs-review-translation">Yığınınız için bir başlatıcı seçin veya boş bir AppHost ile başlayın.
 
 [Yeni bir Aspire projesi oluşturun](command:aspire-vscode.new)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
@@ -834,10 +834,10 @@
         <target state="translated">Önceki AppHost izleyicisi durdurulamadı: {0}</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.dashboard.description">
-        <source xml:lang="en">Follow resources, endpoints, logs, traces, and metrics from one dashboard.
+        <source xml:lang="en">Follow resources, endpoints, logs, traces, and metrics in one dashboard.
 
 [Open dashboard](command:aspire-vscode.openDashboard)</source>
-        <target state="translated">Kaynakları, uç noktaları, günlükleri, izlemeleri ve ölçümleri tek bir panodan takip edin.
+        <target state="needs-review-translation">Kaynakları, uç noktaları, günlükleri, izlemeleri ve ölçümleri tek bir panodan takip edin.
 
 [Open dashboard](command:aspire-vscode.openDashboard)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
@@ -1027,9 +1027,9 @@
         <target state="translated">Aspire ayar dosyasında AppHost bulunamadı.</target>
       </trans-unit>
       <trans-unit id="views.appHosts.welcome">
-        <source xml:lang="en">No Aspire AppHosts detected in this workspace.
+        <source xml:lang="en">No Aspire AppHosts were found in this workspace.
 [Set up Aspire](command:aspire-vscode.createWithAspire)</source>
-        <target state="translated">Bu çalışma alanında Aspire AppHosts algılanmadı.
+        <target state="needs-review-translation">Bu çalışma alanında Aspire AppHosts algılanmadı.
 [Set up Aspire](command:aspire-vscode.createWithAspire)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
@@ -1046,9 +1046,9 @@
         <target state="translated">Ardışık düzen adımı bulunamadı.</target>
       </trans-unit>
       <trans-unit id="views.appHosts.globalWelcome">
-        <source xml:lang="en">No running Aspire AppHosts detected on this machine.
+        <source xml:lang="en">No running Aspire AppHosts were found on this machine.
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
-        <target state="translated">Bu makinede çalışan Aspire AppHosts algılanmadı.
+        <target state="needs-review-translation">Bu makinede çalışan Aspire AppHosts algılanmadı.
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
@@ -1281,12 +1281,12 @@
         <target state="translated">AppHost'u çalıştır</target>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.runApp.description">
-        <source xml:lang="en">Run or debug your AppHost and let Aspire start every resource in the right order.
+        <source xml:lang="en">Run or debug your AppHost, and Aspire starts every resource in the right order.
 
 [Run AppHost](command:aspire-vscode.runAppHostCommand)
 
 [Debug AppHost](command:aspire-vscode.debugAppHostCommand)</source>
-        <target state="translated">AppHost'unuzu çalıştırın veya hatalarını ayıklayın ve Aspire'ın her kaynağı doğru sırayla başlatmasını sağlayın.
+        <target state="needs-review-translation">AppHost'unuzu çalıştırın veya hatalarını ayıklayın ve Aspire'ın her kaynağı doğru sırayla başlatmasını sağlayın.
 
 [AppHost'u çalıştırın](command:aspire-vscode.runAppHostCommand)
 
@@ -1550,17 +1550,17 @@
         <target state="translated">Aspire uygulama konağı, {0} içindeki Rust uygulamasının hangi yürütülebilir dosyayı ürettiğini bildirmedi. Bu nedenle hataları ayıklanacak bir şey yok.</target>
       </trans-unit>
       <trans-unit id="views.appHosts.genericErrorWelcome">
-        <source xml:lang="en">The Aspire panel couldn't load AppHost data right now. See Aspire Extension output for details.
+        <source xml:lang="en">The Aspire panel couldn't load AppHost data right now. For details, see the Aspire Extension output.
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
-        <target state="translated">Aspire paneli şu anda AppHost verilerini yükleyemedi. Ayrıntılar için Aspire Uzantısı çıkışına bakın.
+        <target state="needs-review-translation">Aspire paneli şu anda AppHost verilerini yükleyemedi. Ayrıntılar için Aspire Uzantısı çıkışına bakın.
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="views.appHosts.errorWelcome">
-        <source xml:lang="en">The Aspire panel workspace view requires Aspire CLI 13.2.0 or newer and an AppHost that references Aspire.Hosting 13.2.0 or newer. Install or update the Aspire CLI and update your AppHost package to get started.
+        <source xml:lang="en">The Aspire panel workspace view requires Aspire CLI 13.2.0 or newer and an AppHost that references Aspire.Hosting 13.2.0 or newer. To get started, install or update the Aspire CLI and update your AppHost package.
 [Update Aspire CLI](command:aspire-vscode.updateSelf)
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
-        <target state="translated">TAspireAspire paneli çalışma alanı görünümü, AspireAspire CLI 13.2.0 veya daha yeni bir sürüm ve AspireAspire'a başvuran bir AppHost gerektirir. Barındırma 13.2.0 veya daha yenisi. Başlamak için Aspire CLI'yi yükleyin veya güncelleştirin ve AppHost paketinizi güncelleştirin.
+        <target state="needs-review-translation">TAspireAspire paneli çalışma alanı görünümü, AspireAspire CLI 13.2.0 veya daha yeni bir sürüm ve AspireAspire'a başvuran bir AppHost gerektirir. Barındırma 13.2.0 veya daha yenisi. Başlamak için Aspire CLI'yi yükleyin veya güncelleştirin ve AppHost paketinizi güncelleştirin.
 [Update Aspire CLI](command:aspire-vscode.updateSelf)
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
