@@ -80,7 +80,9 @@ option. Put AppHost arguments after `--` so they aren't read as slice names.
 An explicit CLI selection takes precedence over `Aspire:Slice` defaults from environment variables, JSON, and launch profiles. The CLI
 passes it as `Aspire:CliSlice`, so AppHost arguments that set that key, such as
 `"commandLineArgs": "--Aspire:CliSlice=basket"`, would replace `--slice`. The CLI
-rejects that launch. Use `Aspire:Slice` for a default selection. Without a CLI
+rejects that launch. It also rejects profile arguments that use MSBuild properties,
+such as `"commandLineArgs": "$(SliceArgs)"`, because `dotnet run` expands them after
+the check; pass AppHost arguments after `--` instead. Use `Aspire:Slice` for a default selection. Without a CLI
 selection, standard AppHost configuration still applies:
 
 ```powershell
