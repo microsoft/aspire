@@ -50,7 +50,7 @@ static int Report(string dashboard)
     {
         "title", "label", "placeholder", "alt", "text",
         "aria-label", "aria-description", "aria-roledescription", "aria-valuetext", "AriaLabel", "AccessibleLabel",
-        "AdditionalText", "CaptureType", "Description", "DetailsTitle", "FallbackTitle", "Header", "Message", "MobileToolbarButtonText",
+        "AdditionalText", "CaptureType", "Description", "DetailsTitle", "FallbackTitle", "Header", "Markdown", "Message", "MobileToolbarButtonText",
         "NameColumnTitle", "NoLogsMessage", "PartialText", "PauseCaptureType", "PluralText", "SingularText", "TextVisualizerTitle",
         "Tooltip", "TooltipText", "ValueColumnTitle", "ValueDescription"
     };

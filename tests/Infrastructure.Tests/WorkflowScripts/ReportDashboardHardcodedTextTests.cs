@@ -88,6 +88,7 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
             <TotalItemsFooter PluralText="@Loc[nameof(Resources.TotalItemsFooterParametersPluralText)]" />
             <PauseWarning CaptureType="@Loc[nameof(ConsoleLogs.ConsoleLogsHeader)]" />
             <TotalItemsFooter PauseCaptureType="@Loc[nameof(Traces.TracesHeader)]" />
+            <MarkdownRenderer Markdown="@Description" />
             <meta content="Not a label" />
             <a href="/example" aria-label="https://example.com/docs">@link</a>
             <span>stderr</span>
@@ -124,6 +125,7 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
             <GridValue ValueDescription="Log value" TextVisualizerTitle="Full log" />
             <PauseWarning CaptureType="Console logs" />
             <TotalItemsFooter PauseCaptureType="Traces" />
+            <MarkdownRenderer Markdown="Read the **docs**" />
             """);
 
         var result = await RunAsync(workspace);
@@ -144,7 +146,8 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
                 $"{path}:8:62: TextVisualizerTitle: \"Full log\"",
                 $"{path}:9:28: CaptureType: \"Console logs\"",
                 $"{path}:10:37: PauseCaptureType: \"Traces\"",
-                "12 candidate(s) in 1 of 1 Razor file(s).",
+                $"{path}:11:29: Markdown: \"Read the **docs**\"",
+                "13 candidate(s) in 1 of 1 Razor file(s).",
             ],
             result.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
     }
