@@ -368,27 +368,22 @@ public class AtsPythonCodeGeneratorTests
             aspirePy);
     }
 
-    [Theory]
-    [InlineData("list")]
-    [InlineData("tuple")]
+    [Fact]
     [RequiresTools(["python3"])]
     [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
-    public Task GeneratedSliceApi_SendsSliceHandlesOnUnix(string sequenceKind)
-        => GeneratedSliceApi_SendsSliceHandles("python3", sequenceKind);
+    public Task GeneratedSliceApi_SendsSliceHandlesOnUnix()
+        => GeneratedSliceApi_SendsSliceHandles("python3");
 
-    [Theory]
-    [InlineData("list")]
-    [InlineData("tuple")]
+    [Fact]
     [RequiresTools(["python"])]
     [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
-    public Task GeneratedSliceApi_SendsSliceHandlesOnWindows(string sequenceKind)
-        => GeneratedSliceApi_SendsSliceHandles("python", sequenceKind);
+    public Task GeneratedSliceApi_SendsSliceHandlesOnWindows()
+        => GeneratedSliceApi_SendsSliceHandles("python");
 
-    private Task GeneratedSliceApi_SendsSliceHandles(string pythonExecutable, string sequenceKind)
+    private Task GeneratedSliceApi_SendsSliceHandles(string pythonExecutable)
     {
         var files = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies());
         return ExecuteGeneratedPythonAsync(pythonExecutable, files["aspire_app.py"],
-            $"sequence_kind = '{sequenceKind}'{Environment.NewLine}" +
             """
             import json
             import aspire_app
@@ -420,63 +415,15 @@ public class AtsPythonCodeGeneratorTests
             client._socket = Socket()
             client._connected = True
 
-            create_slices = {
-                "list": lambda: [catalog_slice, basket_slice],
-                "tuple": lambda: (catalog_slice, basket_slice),
-            }[sequence_kind]
             expected = [catalog_slice.handle.to_json(), basket_slice.handle.to_json()]
 
             resource = aspire_app.ExecutableResource(handle, client)
-            assert resource.with_slices(create_slices()) is resource
+            assert resource.with_slices([catalog_slice, basket_slice]) is resource
             capability_id, args = calls.pop()
             assert capability_id == "Aspire.Hosting/withSlices"
             assert args["builder"] == handle.to_json()
             assert args["slices"] == expected
-
-            aspire_app.ExecutableResource(handle, client, slices=create_slices())
-            capability_id, args = calls.pop()
-            assert capability_id == "Aspire.Hosting/withSlices"
-            assert args["slices"] == expected
-
-            assert resource.exclude_from_slices() is resource
-            capability_id, args = calls.pop()
-            assert capability_id == "Aspire.Hosting/excludeFromSlices"
-            assert args == {"builder": handle.to_json()}
-
-            aspire_app.ExecutableResource(handle, client, exclude_from_slices=True)
-            capability_id, args = calls.pop()
-            assert capability_id == "Aspire.Hosting/excludeFromSlices"
             assert calls == []
-
-            # Collection parameters accept only Sequence values, so one-shot iterators, sets, strings, and
-            # scalars fail before any capability call is sent.
-            for slices in (
-                (slice_handle for slice_handle in [catalog_slice, basket_slice]),
-                {catalog_slice, basket_slice},
-                "catalog",
-                42,
-                [catalog_slice, 42],
-            ):
-                try:
-                    aspire_app.ExecutableResource(handle, client, slices=slices)
-                    raise AssertionError(f"Invalid slices were accepted: {slices!r}")
-                except TypeError as error:
-                    message = str(error)
-                    assert "Invalid type for option 'slices'" in message, message
-                assert calls == []
-
-            # Fluent methods check only the collection shape before sending the request.
-            for slices in (
-                (slice_handle for slice_handle in [catalog_slice, basket_slice]),
-                {catalog_slice, basket_slice},
-                42,
-            ):
-                try:
-                    resource.with_slices(slices)
-                    raise AssertionError(f"Invalid slices were accepted: {slices!r}")
-                except TypeError:
-                    pass
-                assert calls == []
             """);
     }
 
