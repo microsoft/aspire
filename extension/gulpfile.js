@@ -26,20 +26,20 @@ const xlfDir = path.join(rootDir, 'loc', 'xlf')
 //   zh-Hans: [Refresh](command：aspire-vscode.globalRefreshAppHosts)
 // Link text stays translated; every broken target is matched back to its English target by identity
 // (the command ID or the URL), so links that translators reorder keep their own actions.
-const englishLink = /\[([^\]\n]*)\]\(((?:command:|https?:\/\/)[^)\s]+)\)/g;
+//
+// VS Code renders links in these strings with parseLinkedText, which uses this regex (copied from VS Code
+// 1.131). It decides whether a repaired translation is kept:
+// https://github.com/microsoft/vscode/blob/main/src/vs/base/common/linkedText.ts
+const vscodeLink = /\[([^\]]+)\]\(((?:https?:\/\/|command:|file:)[^\)\s]+)(?: (["'])(.+?)(\3))?\)/gi;
 
-// Links VS Code already renders are matched first, so a label that contains brackets
-// ("[Depurar [F5]](command:...)" or "[実行［F5］ (デバッグなし)](command:...)") is read as one link.
-// Malformed links are then matched leniently: full-width brackets, and whitespace between ']' and '('.
-// Targets can't contain brackets or parentheses, so a link nested inside bracketed prose such as
-// "[F5] (or click [Debug](command:...))" is still found on its own. Candidates that don't look like a
-// link (for example "[F5] (debug)") are ordinary prose and stay untouched.
-const translatedLink = /\[((?:[^[\]\n]|\[[^[\]\n]*\])*)\]\(([^()\s]*)\)|[[［]([^[\]\n]*?)[\]］]\s*[(（]([^()（）[\]\n]*)[)）]/g;
+// Candidates for repair: also accept full-width brackets, and whitespace between ']' and '('. Targets
+// can't contain brackets or parentheses, so a link nested inside bracketed prose such as
+// "[F5] (or click [Debug](command:...))" is still found on its own. Candidates whose target isn't one
+// of the English targets (for example "[F5] (debug)") are left as they are.
+const candidateLink = /[[［]([^\]\n]*?)[\]］]\s*[(（]([^()（）[\]\n]*)[)）]/g;
 
-// Any URL or "<scheme>:<something>" target is a link, and every link must correspond to an English one.
-function looksLikeLink(candidate) {
-	const normalized = candidate.replace(/[\s：]/g, match => match === '：' ? ':' : '');
-	return /^https?:\/\//.test(normalized) || /^[\p{L}\p{M}-]+:\S/u.test(normalized);
+function renderedTargets(text) {
+	return [...text.matchAll(vscodeLink)].map(match => match[2]).sort();
 }
 
 function matchesTarget(candidate, target) {
@@ -57,30 +57,25 @@ function matchesTarget(candidate, target) {
 
 /**
  * Returns the translation with each Markdown link target replaced by its English target, or undefined
- * when the translated links don't correspond one-to-one with the English links (the caller should then
+ * when the links VS Code would render don't match the English links exactly (the caller should then
  * fall back to the English source).
  */
 function restoreLinkTargets(source, translation) {
-	const targets = [...source.matchAll(englishLink)].map(match => match[2]);
+	const targets = renderedTargets(source);
 	if (targets.length === 0) {
 		return translation;
 	}
 
 	const remaining = [...targets];
-	let extraLink = false;
-	const restored = translation.replace(translatedLink, (link, validText, validTarget, malformedText, malformedTarget) => {
-		const text = validText ?? malformedText;
-		const candidate = validTarget ?? malformedTarget;
+	let duplicate = false;
+	const restored = translation.replace(candidateLink, (link, text, candidate) => {
 		if (!targets.some(target => matchesTarget(candidate, target))) {
-			// A stale translation can still carry a link that the English source no longer has.
-			extraLink ||= looksLikeLink(candidate);
 			return link;
 		}
 
 		const index = remaining.findIndex(target => matchesTarget(candidate, target));
-		// VS Code ignores links with an empty label, so they can't stand in for an English link.
-		if (index === -1 || text.trim() === '') {
-			extraLink = true;
+		if (index === -1) {
+			duplicate = true;
 			return link;
 		}
 
@@ -88,7 +83,8 @@ function restoreLinkTargets(source, translation) {
 		return `[${text}](${target})`;
 	});
 
-	return remaining.length === 0 && !extraLink ? restored : undefined;
+	// Rejects missing, extra, stale, and empty-label links, and anything else VS Code wouldn't render.
+	return !duplicate && JSON.stringify(renderedTargets(restored)) === JSON.stringify(targets) ? restored : undefined;
 }
 
 /**

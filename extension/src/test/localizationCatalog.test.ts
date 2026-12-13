@@ -176,7 +176,7 @@ suite('VS Code localization catalogs', () => {
             'views.appHosts.welcome': 'Aucun AppHost.\n[Configurer](voir la documentation:aspire-vscode.createWithAspire)',
             'walkthrough.getStarted.dashboard.description': 'Suivez le tableau de bord.\n\n[Ouvrir](commande:aspire-vscode.openDashboard)\n\n[Mettre à jour](command:aspire-vscode.updateSelf)',
             'walkthrough.getStarted.installCli.description': '[CLI をインストール［F5］](コマンド：aspire-vscode.installCli)',
-            'walkthrough.getStarted.createProject.description': '[Crear [F5]](comando:aspire-vscode.new)',
+            'walkthrough.getStarted.createProject.description': 'Appuyez sur [F5] (macOS : Fn+F5).\n[Créer](commande:aspire-vscode.new)',
             'views.appHosts.errorWelcome': '[実行［F5］ (更新)](command:aspire-vscode.updateSelf)\n[更新](command:aspire-vscode.globalRefreshAppHosts)',
             'walkthrough.getStarted.nextSteps.description': '[Ajouter](command:aspire-vscode.add)\n[Docs](https://aspire.dev/docs/)\n[Ancienne option](command:example.removed)',
         }, key => dropped.push(key));
@@ -184,7 +184,7 @@ suite('VS Code localization catalogs', () => {
         assert.deepStrictEqual(restored, {
             'walkthrough.getStarted.runApp.description': 'Appuyez sur [F5] (ou cliquez sur [Déboguer](command:aspire-vscode.debugAppHostCommand)) et [Exécuter](command:aspire-vscode.runAppHostCommand).',
             'walkthrough.getStarted.installCli.description': '[CLI をインストール［F5］](command:aspire-vscode.installCli)',
-            'walkthrough.getStarted.createProject.description': '[Crear [F5]](command:aspire-vscode.new)',
+            'walkthrough.getStarted.createProject.description': 'Appuyez sur [F5] (macOS : Fn+F5).\n[Créer](command:aspire-vscode.new)',
             'views.appHosts.errorWelcome': '[実行［F5］ (更新)](command:aspire-vscode.updateSelf)\n[更新](command:aspire-vscode.globalRefreshAppHosts)',
         });
         assert.deepStrictEqual(dropped, [
@@ -194,6 +194,11 @@ suite('VS Code localization catalogs', () => {
             'walkthrough.getStarted.dashboard.description',
             'walkthrough.getStarted.nextSteps.description',
         ]);
+
+        // An extra link that VS Code renders, here with a tooltip, isn't in the English source.
+        assert.deepStrictEqual(restoreCatalogLinkTargets(packageNls, {
+            'walkthrough.getStarted.runApp.description': '[Exécuter](command:aspire-vscode.runAppHostCommand)\n[Déboguer](command:aspire-vscode.debugAppHostCommand)\n[Ancienne option](command:example.removed "Ancienne option (retirée)")',
+        }), {});
     });
 
     test('every package.nls Markdown link has a translator note', () => {
