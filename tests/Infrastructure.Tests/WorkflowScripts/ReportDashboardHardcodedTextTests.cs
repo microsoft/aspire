@@ -105,6 +105,36 @@ public sealed class ReportDashboardHardcodedTextTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task ReportsTextPassedThroughDashboardComponentParameters()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        const string path = $"{Dashboard}/Components/Example.razor";
+        Write(workspace, path, """
+            <IconCheckbox AccessibleLabel="Select logs" />
+            <AspirePageContentLayout MobileToolbarButtonText="View filters" />
+            <TotalItemsFooter PartialText="Showing {0} of {1}" />
+            <PropertyGrid NameColumnTitle="Name" ValueColumnTitle="Value" />
+            <LogViewer NoLogsMessage="No logs found" />
+            """);
+
+        var result = await RunAsync(workspace);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("", result.StandardError);
+        Assert.Equal(
+            [
+                $"{path}:1:32: AccessibleLabel: \"Select logs\"",
+                $"{path}:2:51: MobileToolbarButtonText: \"View filters\"",
+                $"{path}:3:32: PartialText: \"Showing {{0}} of {{1}}\"",
+                $"{path}:4:32: NameColumnTitle: \"Name\"",
+                $"{path}:4:56: ValueColumnTitle: \"Value\"",
+                $"{path}:5:27: NoLogsMessage: \"No logs found\"",
+                "6 candidate(s) in 1 of 1 Razor file(s).",
+            ],
+            result.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [Fact]
     public async Task MissingDashboardDoesNotLookLikeAnEmptyReport()
     {
         using var workspace = TemporaryWorkspace.Create(output);

@@ -48,9 +48,10 @@ static int Report(string dashboard)
     });
     var displayAttributes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "title", "label", "placeholder", "alt", "text", "aria-label", "AriaLabel",
-        "aria-description", "aria-roledescription", "aria-valuetext",
-        "AdditionalText", "Description", "Header", "Message", "PluralText", "SingularText", "Tooltip", "TooltipText"
+        "title", "label", "placeholder", "alt", "text",
+        "aria-label", "aria-description", "aria-roledescription", "aria-valuetext", "AriaLabel", "AccessibleLabel",
+        "AdditionalText", "Description", "Header", "Message", "MobileToolbarButtonText", "NameColumnTitle",
+        "NoLogsMessage", "PartialText", "PluralText", "SingularText", "Tooltip", "TooltipText", "ValueColumnTitle"
     };
     var fileCount = 0;
     var filesWithFindings = 0;
