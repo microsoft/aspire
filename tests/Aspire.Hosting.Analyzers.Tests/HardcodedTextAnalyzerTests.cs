@@ -14,10 +14,12 @@ public class HardcodedTextAnalyzerTests
         # Sinks used by the test sources below.
         Sample.Ui.Show(message)
         Sample.Ui.Prompt(title, message)
+        Sample.Ui.Markup(markup); markup
         Sample.IConsole.Write(text)
         Sample.UiExtensions.Toast(caption)
         Sample.BaseDialog.Open(header)
         Sample.Card..ctor(caption)
+        Sample.IDialog.Open(header)
         Sample.Options.Description
         """;
 
@@ -28,6 +30,7 @@ public class HardcodedTextAnalyzerTests
             {
                 public static void Show(string message, string id = "") { }
                 public static void Prompt(string title, string? message) { }
+                public static void Markup(string markup) { }
             }
 
             public interface IConsole
@@ -53,6 +56,21 @@ public class HardcodedTextAnalyzerTests
             public sealed class DerivedDialog : BaseDialog
             {
                 public override void Open(string header) { }
+            }
+
+            public interface IDialog
+            {
+                void Open(string header);
+            }
+
+            public class DialogBase : IDialog
+            {
+                public virtual void Open(string header) { }
+            }
+
+            public sealed class CustomDialog : DialogBase
+            {
+                public override void Open(string title) { }
             }
 
             public sealed class Card
@@ -103,8 +121,8 @@ public class HardcodedTextAnalyzerTests
             Ui.Show(nameof(Ui));
             Ui.Show($"{name}");
             Ui.Show(Format);
-            Ui.Show("[bold]{0}[/]");
-            Ui.Show("{0}[bold {1}]{2}[/]");
+            Ui.Markup("[bold]{0}[/]");
+            Ui.Markup("{0}[bold {1}]{2}[/]");
             Ui.Show("--");
             Ui.Show("x");
             Ui.Show("");
@@ -127,12 +145,14 @@ public class HardcodedTextAnalyzerTests
 
             Ui.Show({|#0:$"Failed to start {name}."|});
             Ui.Show({|#1:"Started " + name|});
-            Ui.Show({|#2:ok ? name : "Not started"|});
-            Ui.Show({|#3:maybe ?? "Unknown resource"|});
-            Ui.Show({|#4:string.Format("Stopped {0}", name)|});
-            Ui.Show({|#5:$"{(ok ? "Running" : name)}"|});
+            Ui.Show(ok ? name : {|#2:"Not started"|});
+            Ui.Show(maybe ?? {|#3:"Unknown resource"|});
+            Ui.Show(string.Format({|#4:"Stopped {0}"|}, name));
+            Ui.Show($"{(ok ? {|#5:"Running"|} : name)}");
             Ui.Show({|#6:Saved|});
-            Ui.Show({|#7:args.Length switch { 0 => "No arguments", _ => name }|});
+            Ui.Show(args.Length switch { 0 => {|#7:"No arguments"|}, _ => name });
+            Ui.Show(ok ? {|#8:"Old text"|} : {|#9:"New text"|});
+            Ui.Show(string.Join(" ", {|#10:"First warning."|}, {|#11:"Second warning."|}));
             """,
             Expected(0, "Failed to start {0}.", "Ui.Show(message)"),
             Expected(1, "Started {0}", "Ui.Show(message)"),
@@ -141,7 +161,11 @@ public class HardcodedTextAnalyzerTests
             Expected(4, "Stopped {0}", "Ui.Show(message)"),
             Expected(5, "Running", "Ui.Show(message)"),
             Expected(6, "Saved", "Ui.Show(message)"),
-            Expected(7, "No arguments", "Ui.Show(message)"));
+            Expected(7, "No arguments", "Ui.Show(message)"),
+            Expected(8, "Old text", "Ui.Show(message)"),
+            Expected(9, "New text", "Ui.Show(message)"),
+            Expected(10, "First warning.", "Ui.Show(message)"),
+            Expected(11, "Second warning.", "Ui.Show(message)"));
 
         await test.RunAsync();
     }
@@ -174,12 +198,30 @@ public class HardcodedTextAnalyzerTests
             console.Toast({|#2:"Toast message"|});
             new DerivedDialog().Open({|#3:"Settings"|});
             _ = new Card("card-id", {|#4:"Card caption"|});
+            new CustomDialog().Open({|#5:"Custom title"|});
             """,
             Expected(0, "Written through the implementation.", "IConsole.Write(text)"),
             Expected(1, "Written through the interface.", "IConsole.Write(text)"),
             Expected(2, "Toast message", "UiExtensions.Toast(caption)"),
             Expected(3, "Settings", "BaseDialog.Open(header)"),
-            Expected(4, "Card caption", "Card(caption)"));
+            Expected(4, "Card caption", "Card(caption)"),
+            Expected(5, "Custom title", "IDialog.Open(header)"));
+
+        await test.RunAsync();
+    }
+
+    [Fact]
+    public async Task StripsMarkupOnlyForMarkupSinks()
+    {
+        var test = CreateTest("""
+            using Sample;
+
+            Ui.Markup("[dim]{0}[/]");
+            Ui.Markup({|#0:"[bold]Trace:[/] {0}"|});
+            Ui.Show({|#1:"[Connection failed]"|});
+            """,
+            Expected(0, "[bold]Trace:[/] {0}", "Ui.Markup(markup)"),
+            Expected(1, "[Connection failed]", "Ui.Show(message)"));
 
         await test.RunAsync();
     }

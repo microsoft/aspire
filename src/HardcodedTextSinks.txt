@@ -7,6 +7,9 @@
 #   Namespace.Type..ctor(parameter, ...)    constructor parameters
 #   Namespace.Type.Property                 property assignments, including object and 'with' initializers
 #
+# Add "; markup" after an entry whose text is rendered as Spectre.Console markup, so tags like "[bold]" aren't
+# treated as words. Other sinks show brackets as written, so "[Connection failed]" is still reported there.
+#
 # Overrides and implementations of a listed member are matched too. Generic types are written without type
 # arguments. Only list members whose text is shown to people; IDs, machine output and logs don't belong here.
 
@@ -52,22 +55,22 @@ Aspire.Hosting.Pipelines.IReportingTask.CompleteAsync(completionMessage)
 
 # Aspire CLI console output and prompts. DisplayRawText, DisplayLines and WriteConsoleLog carry machine
 # output or process logs and aren't listed.
-Aspire.Cli.Interaction.IInteractionService.ShowStatusAsync(statusText)
-Aspire.Cli.Interaction.IInteractionService.ShowStatus(statusText)
+Aspire.Cli.Interaction.IInteractionService.ShowStatusAsync(statusText); markup
+Aspire.Cli.Interaction.IInteractionService.ShowStatus(statusText); markup
 Aspire.Cli.Interaction.IInteractionService.ShowDynamicStatusAsync(initialStatusText)
 Aspire.Cli.Interaction.IInteractionService.PromptForStringAsync(promptText)
 Aspire.Cli.Interaction.IInteractionService.PromptForFilePathAsync(promptText)
 Aspire.Cli.Interaction.IInteractionService.PromptConfirmAsync(promptText)
 Aspire.Cli.Interaction.IInteractionService.PromptForSelectionAsync(promptText)
 Aspire.Cli.Interaction.IInteractionService.PromptForSelectionsAsync(promptText)
-Aspire.Cli.Interaction.IInteractionService.DisplayError(errorMessage)
-Aspire.Cli.Interaction.IInteractionService.DisplayWarning(message)
-Aspire.Cli.Interaction.IInteractionService.DisplayMessage(message)
+Aspire.Cli.Interaction.IInteractionService.DisplayError(errorMessage); markup
+Aspire.Cli.Interaction.IInteractionService.DisplayWarning(message); markup
+Aspire.Cli.Interaction.IInteractionService.DisplayMessage(message); markup
 Aspire.Cli.Interaction.IInteractionService.DisplayPlainText(text)
 Aspire.Cli.Interaction.IInteractionService.DisplayMarkdown(markdown)
-Aspire.Cli.Interaction.IInteractionService.DisplayMarkupLine(markup)
-Aspire.Cli.Interaction.IInteractionService.DisplaySuccess(message)
-Aspire.Cli.Interaction.IInteractionService.DisplaySubtleMessage(message)
+Aspire.Cli.Interaction.IInteractionService.DisplayMarkupLine(markup); markup
+Aspire.Cli.Interaction.IInteractionService.DisplaySuccess(message); markup
+Aspire.Cli.Interaction.IInteractionService.DisplaySubtleMessage(message); markup
 Aspire.Cli.Interaction.IInteractionService.DisplayCancellationMessage(message)
 
 # Command-line help text.

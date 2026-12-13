@@ -59,7 +59,7 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        var sink = catalog.GetSinkName(argument.Parameter);
+        var sink = catalog.GetSink(argument.Parameter);
         if (sink is not null)
         {
             Report(context, argument.Value, sink);
@@ -74,25 +74,22 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        var sink = catalog.GetSinkName(propertyReference.Property);
+        var sink = catalog.GetSink(propertyReference.Property);
         if (sink is not null)
         {
             Report(context, assignment.Value, sink);
         }
     }
 
-    private static void Report(OperationAnalysisContext context, IOperation value, string sink)
+    private static void Report(OperationAnalysisContext context, IOperation value, HardcodedTextSink sink)
     {
-        var text = HardcodedTextDetector.FindHardcodedText(value);
-        if (text is null)
+        foreach (var (operation, text) in HardcodedTextDetector.FindHardcodedText(value, sink.RendersMarkup))
         {
-            return;
+            var properties = ImmutableDictionary<string, string?>.Empty
+                .Add(SinkPropertyName, sink.Name)
+                .Add(TextPropertyName, text);
+
+            context.ReportDiagnostic(Diagnostic.Create(s_hardcodedText, operation.Syntax.GetLocation(), properties, HardcodedTextDetector.Truncate(text), sink.Name));
         }
-
-        var properties = ImmutableDictionary<string, string?>.Empty
-            .Add(SinkPropertyName, sink)
-            .Add(TextPropertyName, text);
-
-        context.ReportDiagnostic(Diagnostic.Create(s_hardcodedText, value.Syntax.GetLocation(), properties, HardcodedTextDetector.Truncate(text), sink));
     }
 }

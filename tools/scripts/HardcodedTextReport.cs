@@ -60,6 +60,15 @@ if (!Directory.Exists(sarifDirectory))
     return 1;
 }
 
+// A reused directory keeps logs from projects or target frameworks that no longer build, and their findings
+// would leak into the report. Logs from one build are written within minutes of each other, so a wide spread
+// in write times means old logs are mixed in.
+var sarifWriteTimes = Directory.EnumerateFiles(sarifDirectory, "*.sarif").Select(File.GetLastWriteTimeUtc).ToList();
+if (sarifWriteTimes.Count > 0 && sarifWriteTimes.Max() - sarifWriteTimes.Min() > TimeSpan.FromHours(1))
+{
+    Console.Error.WriteLine($"warning: SARIF logs in '{sarifDirectory}' were written more than an hour apart. Delete the directory and rebuild so old logs don't add stale findings.");
+}
+
 var repoRoot = FindRepoRoot(sarifDirectory) ?? FindRepoRoot(Directory.GetCurrentDirectory()) ?? Directory.GetCurrentDirectory();
 var findings = ReadFindings(sarifDirectory, repoRoot);
 

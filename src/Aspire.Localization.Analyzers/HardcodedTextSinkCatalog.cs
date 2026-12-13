@@ -8,6 +8,17 @@ using Microsoft.CodeAnalysis.Text;
 namespace Aspire.Localization.Analyzers;
 
 /// <summary>
+/// A matched sink: its display name, such as <c>CommandResults.Failure(errorMessage)</c>, and whether it renders
+/// Spectre.Console markup.
+/// </summary>
+internal sealed class HardcodedTextSink(string name, bool rendersMarkup)
+{
+    public string Name { get; } = name;
+
+    public bool RendersMarkup { get; } = rendersMarkup;
+}
+
+/// <summary>
 /// The set of user-facing API members whose string inputs are shown to people. Loaded from the
 /// <c>HardcodedTextSinks.txt</c> additional file so the list can grow without changing the analyzer.
 /// </summary>
@@ -15,21 +26,25 @@ internal sealed class HardcodedTextSinkCatalog
 {
     public const string FileName = "HardcodedTextSinks.txt";
 
+    private const string MarkupOption = "markup";
+
     // Types are matched by their namespace-qualified name without generic arguments, for example
     // "Aspire.Hosting.ResourceBuilderExtensions" or "Aspire.Hosting.ApplicationModel.IResourceBuilder".
     private static readonly SymbolDisplayFormat s_typeNameFormat = new(
         typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
         genericsOptions: SymbolDisplayGenericsOptions.None);
 
-    // Key: "<type>|<member>". Value: parameter names for methods and constructors, or null for properties.
-    private readonly Dictionary<string, HashSet<string>?> _entries;
+    // Stands in for "not a sink" because ConcurrentDictionary.GetOrAdd can't cache a null result.
+    private static readonly HardcodedTextSink s_notASink = new(string.Empty, rendersMarkup: false);
+
+    // Key: "<type>|<member>".
+    private readonly Dictionary<string, Entry> _entries;
     private readonly HashSet<string> _memberNames;
 
     // Sink lookups repeat for every call site of the same API, so cache the answer per symbol.
-    // An empty string means "not a sink" because ConcurrentDictionary values can't distinguish null from missing.
-    private readonly ConcurrentDictionary<ISymbol, string> _cache = new(SymbolEqualityComparer.Default);
+    private readonly ConcurrentDictionary<ISymbol, HardcodedTextSink> _cache = new(SymbolEqualityComparer.Default);
 
-    private HardcodedTextSinkCatalog(Dictionary<string, HashSet<string>?> entries)
+    private HardcodedTextSinkCatalog(Dictionary<string, Entry> entries)
     {
         _entries = entries;
         _memberNames = new HashSet<string>(StringComparer.Ordinal);
@@ -51,14 +66,14 @@ internal sealed class HardcodedTextSinkCatalog
             foreach (var entry in _entries)
             {
                 var separator = entry.Key.IndexOf('|');
-                yield return (entry.Key.Substring(0, separator), entry.Key.Substring(separator + 1), entry.Value);
+                yield return (entry.Key.Substring(0, separator), entry.Key.Substring(separator + 1), entry.Value.Parameters);
             }
         }
     }
 
-    public static HardcodedTextSinkCatalog Load(IEnumerable<AdditionalText> additionalFiles, System.Threading.CancellationToken cancellationToken)
+    public static HardcodedTextSinkCatalog Load(IEnumerable<AdditionalText> additionalFiles, CancellationToken cancellationToken)
     {
-        var entries = new Dictionary<string, HashSet<string>?>(StringComparer.Ordinal);
+        var entries = new Dictionary<string, Entry>(StringComparer.Ordinal);
         foreach (var file in additionalFiles)
         {
             if (!string.Equals(Path.GetFileName(file.Path), FileName, StringComparison.OrdinalIgnoreCase))
@@ -78,7 +93,7 @@ internal sealed class HardcodedTextSinkCatalog
 
     public static HardcodedTextSinkCatalog Parse(string text)
     {
-        var entries = new Dictionary<string, HashSet<string>?>(StringComparer.Ordinal);
+        var entries = new Dictionary<string, Entry>(StringComparer.Ordinal);
         Parse(SourceText.From(text), entries);
         return new HardcodedTextSinkCatalog(entries);
     }
@@ -88,8 +103,9 @@ internal sealed class HardcodedTextSinkCatalog
     //   Aspire.Hosting.IInteractionService.PromptConfirmationAsync(title, message)  several parameters
     //   Aspire.Hosting.ApplicationModel.ResourceCommandAnnotation..ctor(displayName) constructor parameter
     //   Aspire.Hosting.ApplicationModel.CommandOptions.Description                  property assignment
+    //   Aspire.Cli.Interaction.IInteractionService.DisplayMarkupLine(markup); markup  renders Spectre markup
     // '#' starts a comment. Malformed lines are ignored rather than failing the build.
-    private static void Parse(SourceText text, Dictionary<string, HashSet<string>?> entries)
+    private static void Parse(SourceText text, Dictionary<string, Entry> entries)
     {
         foreach (var textLine in text.Lines)
         {
@@ -98,6 +114,18 @@ internal sealed class HardcodedTextSinkCatalog
             if (commentIndex >= 0)
             {
                 line = line.Substring(0, commentIndex);
+            }
+
+            var rendersMarkup = false;
+            var optionsIndex = line.IndexOf(';');
+            if (optionsIndex >= 0)
+            {
+                foreach (var option in line.Substring(optionsIndex + 1).Split(','))
+                {
+                    rendersMarkup |= string.Equals(option.Trim(), MarkupOption, StringComparison.Ordinal);
+                }
+
+                line = line.Substring(0, optionsIndex);
             }
 
             line = line.Trim();
@@ -154,78 +182,75 @@ internal sealed class HardcodedTextSinkCatalog
             }
 
             var key = typeName + "|" + memberName;
-            if (parameters is null)
+            if (entries.TryGetValue(key, out var existing) && existing.Parameters is not null && parameters is not null)
             {
-                entries[key] = null;
-            }
-            else if (entries.TryGetValue(key, out var existing) && existing is not null)
-            {
-                existing.UnionWith(parameters);
+                existing.Parameters.UnionWith(parameters);
+                existing.RendersMarkup |= rendersMarkup;
             }
             else
             {
-                entries[key] = parameters;
+                entries[key] = new Entry(parameters, rendersMarkup);
             }
         }
     }
 
     /// <summary>
-    /// Returns a display name such as <c>CommandResults.Failure(errorMessage)</c> when the parameter is a configured sink.
+    /// Returns the sink when the parameter belongs to a configured member.
     /// </summary>
-    public string? GetSinkName(IParameterSymbol parameter)
+    public HardcodedTextSink? GetSink(IParameterSymbol parameter)
     {
         if (parameter.ContainingSymbol is not IMethodSymbol method || !_memberNames.Contains(method.Name))
         {
             return null;
         }
 
-        var result = _cache.GetOrAdd(parameter.OriginalDefinition, _ => FindParameterSink(method, parameter.Ordinal) ?? string.Empty);
-        return result.Length == 0 ? null : result;
+        var result = _cache.GetOrAdd(parameter.OriginalDefinition, _ => FindParameterSink(method, parameter.Ordinal) ?? s_notASink);
+        return ReferenceEquals(result, s_notASink) ? null : result;
     }
 
     /// <summary>
-    /// Returns a display name such as <c>CommandOptions.Description</c> when the property is a configured sink.
+    /// Returns the sink when the property is a configured member.
     /// </summary>
-    public string? GetSinkName(IPropertySymbol property)
+    public HardcodedTextSink? GetSink(IPropertySymbol property)
     {
         if (!_memberNames.Contains(property.Name))
         {
             return null;
         }
 
-        var result = _cache.GetOrAdd(property.OriginalDefinition, _ => FindPropertySink(property) ?? string.Empty);
-        return result.Length == 0 ? null : result;
+        var result = _cache.GetOrAdd(property.OriginalDefinition, _ => FindPropertySink(property) ?? s_notASink);
+        return ReferenceEquals(result, s_notASink) ? null : result;
     }
 
-    private string? FindParameterSink(IMethodSymbol method, int ordinal)
+    private HardcodedTextSink? FindParameterSink(IMethodSymbol method, int ordinal)
     {
         // Implementations and overrides inherit the user-facing contract of the configured member even when they
         // rename the parameter, so match the configured member's parameter at the same position.
         foreach (var candidate in GetCandidates(method))
         {
-            if (!_entries.TryGetValue(GetKey(candidate), out var parameters) || parameters is null || ordinal >= candidate.Parameters.Length)
+            if (!_entries.TryGetValue(GetKey(candidate), out var entry) || entry.Parameters is null || ordinal >= candidate.Parameters.Length)
             {
                 continue;
             }
 
             var parameterName = candidate.Parameters[ordinal].Name;
-            if (parameters.Contains(parameterName))
+            if (entry.Parameters.Contains(parameterName))
             {
                 var memberName = candidate.MethodKind == MethodKind.Constructor ? candidate.ContainingType.Name : candidate.ContainingType.Name + "." + candidate.Name;
-                return memberName + "(" + parameterName + ")";
+                return new HardcodedTextSink(memberName + "(" + parameterName + ")", entry.RendersMarkup);
             }
         }
 
         return null;
     }
 
-    private string? FindPropertySink(IPropertySymbol property)
+    private HardcodedTextSink? FindPropertySink(IPropertySymbol property)
     {
         foreach (var candidate in GetCandidates(property))
         {
-            if (_entries.TryGetValue(GetKey(candidate), out var parameters) && parameters is null)
+            if (_entries.TryGetValue(GetKey(candidate), out var entry) && entry.Parameters is null)
             {
-                return candidate.ContainingType.Name + "." + candidate.Name;
+                return new HardcodedTextSink(candidate.ContainingType.Name + "." + candidate.Name, entry.RendersMarkup);
             }
         }
 
@@ -237,30 +262,28 @@ internal sealed class HardcodedTextSinkCatalog
         // Extension methods called with instance syntax arrive in reduced form; the catalog names the declaration.
         method = (method.ReducedFrom ?? method).OriginalDefinition;
 
+        var chain = new List<IMethodSymbol>();
         for (var current = method; current is not null; current = current.OverriddenMethod?.OriginalDefinition)
         {
-            yield return current;
+            chain.Add(current);
         }
 
-        foreach (var implemented in GetImplementedInterfaceMembers(method))
-        {
-            yield return implemented;
-        }
+        // An override inherits the interface mapping of the base method it overrides, so check the interfaces
+        // implemented by every method in the chain, not only the most derived one.
+        return chain.Concat(chain.SelectMany(GetImplementedInterfaceMembers));
     }
 
     private static IEnumerable<IPropertySymbol> GetCandidates(IPropertySymbol property)
     {
         property = property.OriginalDefinition;
 
+        var chain = new List<IPropertySymbol>();
         for (var current = property; current is not null; current = current.OverriddenProperty?.OriginalDefinition)
         {
-            yield return current;
+            chain.Add(current);
         }
 
-        foreach (var implemented in GetImplementedInterfaceMembers(property))
-        {
-            yield return implemented;
-        }
+        return chain.Concat(chain.SelectMany(GetImplementedInterfaceMembers));
     }
 
     private static IEnumerable<T> GetImplementedInterfaceMembers<T>(T member) where T : class, ISymbol
@@ -288,4 +311,12 @@ internal sealed class HardcodedTextSinkCatalog
     }
 
     private static string GetKey(ISymbol member) => member.ContainingType.ToDisplayString(s_typeNameFormat) + "|" + member.Name;
+
+    private sealed class Entry(HashSet<string>? parameters, bool rendersMarkup)
+    {
+        // Parameter names for methods and constructors, or null for properties.
+        public HashSet<string>? Parameters { get; } = parameters;
+
+        public bool RendersMarkup { get; set; } = rendersMarkup;
+    }
 }

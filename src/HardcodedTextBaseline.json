@@ -20,6 +20,36 @@
       "count": 1
     },
     {
+      "file": "src/Aspire.Cli/Commands/AgentInitCommand.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "all",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/AgentInitCommand.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "none",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/AgentInitCommand.cs",
+      "sink": "Symbol.Description",
+      "text": "all",
+      "count": 2
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/AgentInitCommand.cs",
+      "sink": "Symbol.Description",
+      "text": "none",
+      "count": 2
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/AppHostStartupTimeout.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "ASPIRE_CLI_START_TIMEOUT",
+      "count": 1
+    },
+    {
       "file": "src/Aspire.Cli/Commands/ConfigCommand.cs",
       "sink": "IInteractionService.DisplayMarkupLine(markup)",
       "text": "  [cyan]{0}[/] - {1} [dim](default: {2})[/]",
@@ -35,6 +65,36 @@
       "file": "src/Aspire.Cli/Commands/DescribeCommand.cs",
       "sink": "IInteractionService.DisplayMessage(message)",
       "text": "No resources found.",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/InitCommand.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "aspire.config.json",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/InitCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "apphost.cs",
+      "count": 2
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/InitCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "apphost.run.json",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/InitCommand.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "aspire.config.json",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/InitCommand.cs",
+      "sink": "IInteractionService.DisplayWarning(message)",
+      "text": "aspire.config.json",
       "count": 1
     },
     {
@@ -416,6 +476,12 @@
       "count": 1
     },
     {
+      "file": "src/Aspire.Cli/Commands/RestoreCommand.cs",
+      "sink": "IInteractionService.DisplaySuccess(message)",
+      "text": "aspire.config.json",
+      "count": 1
+    },
+    {
       "file": "src/Aspire.Cli/Commands/RunCommand.cs",
       "sink": "IInteractionService.DisplayWarning(message)",
       "text": "No longer receiving logs from AppHost.",
@@ -639,6 +705,12 @@
     },
     {
       "file": "src/Aspire.Cli/Commands/TerminalAttachCommand.cs",
+      "sink": "IInteractionService.DisplayWarning(message)",
+      "text": "unknown",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Commands/TerminalAttachCommand.cs",
       "sink": "Symbol.Description",
       "text": "Connect as a viewer (secondary) instead of taking primary control. Viewers see the terminal output but do not drive its dimensions. Useful when another peer (e.g., the dashboard) is currently driving the session.",
       "count": 1
@@ -789,6 +861,12 @@
     },
     {
       "file": "src/Aspire.Cli/Projects/GuestAppHostProject.cs",
+      "sink": "IInteractionService.DisplayError(errorMessage)",
+      "text": "guest",
+      "count": 2
+    },
+    {
+      "file": "src/Aspire.Cli/Projects/GuestAppHostProject.cs",
       "sink": "IInteractionService.DisplayMessage(message)",
       "text": "[bold yellow]Aspire SDK[/] [bold green]{0}[/] to [bold green]{1}[/]",
       "count": 1
@@ -845,6 +923,18 @@
       "file": "src/Aspire.Cli/Projects/LanguageService.cs",
       "sink": "IInteractionService.DisplayMessage(message)",
       "text": "Language preference saved to local configuration: {0}",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Projects/RepositoryToolUpdater.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "dotnet tool restore",
+      "count": 1
+    },
+    {
+      "file": "src/Aspire.Cli/Projects/RepositoryToolUpdater.cs",
+      "sink": "IInteractionService.DisplayMessage(message)",
+      "text": "npm install",
       "count": 1
     },
     {
