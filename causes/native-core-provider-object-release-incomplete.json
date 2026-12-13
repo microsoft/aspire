@@ -1,0 +1,15 @@
+{
+  "id": "native-core-provider-object-release-incomplete",
+  "type": "main-repository-breakage",
+  "title": "NativeProviderClientTests OneUseActivation test fails with provider object release did not complete on Windows",
+  "error_pattern": "Aspire.Hosting.Native.Client.NativeCapabilityException : The provider object release did not complete.",
+  "occurrences": [
+    {
+      "run_id": 49043030517,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/49043030517",
+      "job": "Tests / No-package tests (regular, Aspire.Hosting.Native.Core.Tests, Hosting.Native.Core, Hosting.Native.... / Hosting.Native.Core (windows-latest)",
+      "observed_at": "2026-12-13T00:39:21Z",
+      "pr_number": 0
+    }
+  ]
+}

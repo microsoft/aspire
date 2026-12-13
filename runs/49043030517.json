@@ -1,0 +1,120 @@
+{
+  "run_id": 49043030517,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/49043030517",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-13T00:39:21Z",
+  "verdict": "mixed",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 22102,
+    "title": "Preserve local template parser diagnostics",
+    "author": "adamint",
+    "state": "closed",
+    "head_branch": "adamint-template-parse-diagnostics",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/22102",
+    "merged_at": "2026-12-12T23:58:05Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "5c72fe79ccef1419fb04ee2c1a3527499687a58b",
+    "failed_sha": "895b4f56c180bfb460e71591a3ed85e9dbc3dab1",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "895b4f56c180bfb460e71591a3ed85e9dbc3dab1",
+        "message": "Preserve local template parser diagnostics (#22102) ## Description Malformed local template configs currently look like empty template sources. This preserves the template engine's parser diagnostics so users see the config path and parser details instead of the generic \"No .NET templates were found\" message. The CLI captures only `Error` entries from the template engine's `RunnableProjectGenerator` category. Other engine categories are excluded because they can log resolved environment-bound va",
+        "html_url": "https://github.com/microsoft/aspire/commit/895b4f56c180bfb460e71591a3ed85e9dbc3dab1",
+        "pull_request": {
+          "number": 22102,
+          "title": "Preserve local template parser diagnostics",
+          "url": "https://github.com/microsoft/aspire/pull/22102",
+          "merged_at": "2026-12-12T23:58:05Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Hosting.Native.Core.Tests, Hosting.Native.Core, Hosting.Native.... / Hosting.Native.Core (windows-latest)",
+      "id": 150855985715,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49043030517/job/150855985715",
+      "classification": "main-repository-breakage",
+      "reason": "Deterministic-looking NativeCapabilityException on provider object release with no independent transient evidence",
+      "failed_steps": [
+        "Run tests (Windows)"
+      ]
+    },
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (macos-latest)",
+      "id": 150856006131,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49043030517/job/150856006131",
+      "classification": "flaky-test",
+      "reason": "DCP connection probe timed out after 20s on macOS runner, matching a recorded mechanism",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    },
+    {
+      "name": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Windows, resource-debug-tools)",
+      "id": 150860584973,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49043030517/job/150860584973",
+      "classification": "flaky-test",
+      "reason": "Go resource first traffic attempt timed out, matching a recorded mechanism",
+      "failed_steps": [
+        "Run extension E2E tests"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire resource debug language model tool E2E attaches to a Go resource launched with Run Without Debugging, hits a breakpoint, and detaches",
+      "job": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Windows, resource-debug-tools)",
+      "error": "Failed to apply E2E control revision 1797121518543: E2E control command failed.",
+      "stack_trace": "Error: Failed to apply E2E control revision 1797121518543: E2E control command failed.\n    at applyE2eControl (out\\test-e2e\\test-e2e\\helpers\\assertions.js:395:15)\n    at async executeE2eControlCommand (out\\test-e2e\\test-e2e\\helpers\\fixtures.js:171:12)\n    at async Context.<anonymous> (out\\test-e2e\\test-e2e\\resourceDebugTools.e2e.test.js:376:24)",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "Traffic attempt TimeoutError preceded the control command failure",
+      "job_id": 150860584973,
+      "result_file": "00001.json",
+      "result_format": "mocha"
+    },
+    {
+      "name": "Aspire.Cli.Tests.Utils.DcpConnectionLifetimeTests.TestConnectionAsync_WhenProbeCompletes_StopsDcpBeforeCallerExits",
+      "job": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (macos-latest)",
+      "error": "Developer Control Plane (DCP) connection using an ephemeral DCP-managed certificate failed: Timed out after 20 seconds while checking Developer Control Plane (DCP) connection health.",
+      "stack_trace": "   at Aspire.Cli.Tests.Utils.DcpConnectionLifetimeTests.TestConnectionAsync_WhenProbeCompletes_StopsDcpBeforeCallerExits() in /Users/runner/work/aspire/aspire/tests/Aspire.Cli.Tests/Utils/DcpConnectionLifetimeTests.cs:line 97\n--- End of stack trace from previous location ---",
+      "standard_output": "Temporary workspace created at: /var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/Aspire.Cli.Tests/Workspace/n5czvhmf.zb1\nDisposing temporary workspace at: /var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/Aspire.Cli.Tests/Workspace/n5czvhmf.zb1\n",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "20s probe timeout on macOS",
+      "job_id": 150856006131,
+      "execution_id": "df7d2486-7c3e-48da-8f6d-5cd7062e2433",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    },
+    {
+      "name": "Aspire.Hosting.Native.Core.Tests.NativeProviderClientTests.OneUseActivationRejectsReplayAndProviderDisconnectDoesNotRetireCallerModel",
+      "job": "Tests / No-package tests (regular, Aspire.Hosting.Native.Core.Tests, Hosting.Native.Core, Hosting.Native.... / Hosting.Native.Core (windows-latest)",
+      "error": "Aspire.Hosting.Native.Client.NativeCapabilityException : The provider object release did not complete.",
+      "stack_trace": "   at Aspire.Hosting.Native.Client.NativeCapabilityResult.Parse(JsonElement result) in /_/src/Aspire.Hosting.Native.Client/NativeCapabilityResult.cs:line 20\n   at Aspire.Hosting.Native.Client.NativeClient.InvokeAsync(String capability, Dictionary`2 arguments, CancellationToken cancellationToken) in /_/src/Aspire.Hosting.Native.Client/NativeClient.cs:line 198\n   at Aspire.Hosting.Native.Client.CompositionSession.RetireGenerationAsync(Composition composition, CancellationToken cancellationToken) in /_/artifacts/obj/Aspire.Hosting.Native.Client/Debug/native-client/NativeClient.g.cs:line 851\n   at Aspire.Hosting.Native.Core.Tests.NativeProviderClientTests.OneUseActivationRejectsReplayAndProviderDisconnectDoesNotRetireCallerModel() in D:\\a\\aspire\\aspire\\tests\\Aspire.Hosting.Native.Core.Tests\\NativeProviderClientTests.cs:line 214\n   at Aspire.Hosting.Native.Core.Tests.NativeProviderClientTests.OneUseActivationRejectsReplayAndProviderDisconnectDoesNotRetireCallerModel() in D:\\a\\aspire\\aspire\\tests\\Aspire.Hosting.Native.Core.Tests\\NativeProviderClientTests.cs:line 214\n   at Aspire.Hosting.Native.Core.Tests.NativeProviderClientTests.OneUseActivationRejectsReplayAndProviderDisconnectDoesNotRetireCallerModel() in D:\\a\\aspire\\aspire\\tests\\Aspire.Hosting.Native.Core.Tests\\NativeProviderClientTests.cs:line 214\n   at Aspire.Hosting.Native.Core.Tests.NativeProviderClientTests.OneUseActivationRejectsReplayAndProviderDisconnectDoesNotRetireCallerModel() in D:\\a\\aspire\\aspire\\tests\\Aspire.Hosting.Native.Core.Tests\\NativeProviderClientTests.cs:line 214\n--- End of stack trace from previous location ---",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "code-issue",
+      "reason": "Provider object release did not complete; no transient evidence",
+      "job_id": 150855985715,
+      "execution_id": "ff87902a-7156-40f0-867e-cc93dffe9497",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "vscode-e2e-resource-debug-go-control-command-timeout",
+    "cli-dcpconnectionlifetime-testconnection-probe-timeout-macos",
+    "native-core-provider-object-release-incomplete"
+  ]
+}

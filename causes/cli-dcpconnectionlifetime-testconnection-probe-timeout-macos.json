@@ -24,6 +24,27 @@
           "execution_id": "6219a22a-7b56-43fa-a33e-610c75b3eef7"
         }
       ]
+    },
+    {
+      "run_id": 49043030517,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/49043030517",
+      "job": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (macos-latest)",
+      "observed_at": "2026-12-13T00:39:21Z",
+      "pr_number": 0,
+      "tests": [
+        {
+          "name": "Aspire.Cli.Tests.Utils.DcpConnectionLifetimeTests.TestConnectionAsync_WhenProbeCompletes_StopsDcpBeforeCallerExits",
+          "job_id": 150856006131,
+          "job": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (macos-latest)",
+          "error": "Developer Control Plane (DCP) connection using an ephemeral DCP-managed certificate failed: Timed out after 20 seconds while checking Developer Control Plane (DCP) connection health.",
+          "stack_trace": "   at Aspire.Cli.Tests.Utils.DcpConnectionLifetimeTests.TestConnectionAsync_WhenProbeCompletes_StopsDcpBeforeCallerExits() in /Users/runner/work/aspire/aspire/tests/Aspire.Cli.Tests/Utils/DcpConnectionLifetimeTests.cs:line 97\n--- End of stack trace from previous location ---",
+          "standard_output": "Temporary workspace created at: /var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/Aspire.Cli.Tests/Workspace/n5czvhmf.zb1\nDisposing temporary workspace at: /var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/Aspire.Cli.Tests/Workspace/n5czvhmf.zb1\n",
+          "standard_error": "",
+          "result_file": "00001.trx",
+          "result_format": "trx",
+          "execution_id": "df7d2486-7c3e-48da-8f6d-5cd7062e2433"
+        }
+      ]
     }
   ],
   "issue_url": "https://github.com/microsoft/aspire/issues/22769"
