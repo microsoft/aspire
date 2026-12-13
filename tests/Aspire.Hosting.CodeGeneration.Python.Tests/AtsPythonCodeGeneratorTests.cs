@@ -577,6 +577,14 @@ public class AtsPythonCodeGeneratorTests
             callback_id = client.register_callback(lambda value: None)
             assert client._callback_registry[callback_id]({"p0": {"value": 1}}, client) is None
 
+            # Builder options use the JSON shape of the options DTO, even for sequence subclasses.
+            import collections
+            builder_calls = []
+            client.invoke_capability = lambda capability_id, args, kwargs=None: builder_calls.append((capability_id, args)) or "builder"
+            aspire_app.DistributedApplicationBuilder(client, {"args": collections.UserList(["--help"])}).__enter__()
+            assert builder_calls == [("Aspire.Hosting/createBuilder", {"argsOrOptions": {"args": ["--help"]}})], builder_calls
+            json.dumps(builder_calls[0][1])
+
             # Builder defaults must use the same wire names as the generated options DTO.
             aspire_app._get_client = lambda **kwargs: client
             aspire_app.DistributedApplicationBuilder = lambda client, options: options
@@ -1042,6 +1050,10 @@ public class AtsPythonCodeGeneratorTests
                 assert aspire_app._normalize_argument(("a",), union, "items") == ["a"]
                 # No alternative validates, so the first shape that fits is sent for the server to reject.
                 assert aspire_app._normalize_argument([1.5], union, "items") == [1.5]
+                assert aspire_app._normalize_argument([range(2), "bad"], union, "items") == [[0, 1], "bad"]
+                assert_type_error(
+                    lambda: aspire_app._normalize_argument([iter([1, 2])], union, "items"),
+                    sequence_error("items", "a list_iterator"))
 
                 class CallableList(list):
                     def __call__(self, context):

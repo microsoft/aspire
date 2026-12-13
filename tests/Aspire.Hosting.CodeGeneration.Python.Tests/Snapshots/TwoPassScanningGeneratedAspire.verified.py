@@ -1582,8 +1582,9 @@ def _normalize_union_argument(value: typing.Any, subtypes: tuple[typing.Any, ...
         fallback = fallback or [normalized]
     if fallback:
         # No alternative validates locally, so send the first shape that fits and let the server
-        # report the item type mismatch.
-        return fallback[0]
+        # report the item type mismatch. Items that the chosen alternative left untouched, such as
+        # a range under Sequence[str], still need their JSON shape; iterators raise here.
+        return _normalize_argument(fallback[0], typing.Any, name)
     if error is not None:
         raise error
     expected = [description for subtype in subtypes if (description := _describe_collection_type(subtype))]
@@ -2482,7 +2483,7 @@ class DistributedApplicationBuilder:
     def __enter__(self) -> DistributedApplicationBuilder:
         self._handle = self._client.invoke_capability(
             'Aspire.Hosting/createBuilder',
-            {'argsOrOptions': self._options}
+            {'argsOrOptions': _normalize_argument(self._options, CreateBuilderOptions, 'options')}
         )
         return self
 
