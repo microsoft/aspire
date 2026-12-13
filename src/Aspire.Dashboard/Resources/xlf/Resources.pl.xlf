@@ -718,9 +718,9 @@
         <note />
       </trans-unit>
       <trans-unit id="ResourceOverviewSliceBlockerExplicitStart">
-        <source>{0} must be started explicitly.</source>
-        <target state="new">{0} must be started explicitly.</target>
-        <note>Explains why the blocking resource didn't start: it's excluded from slice selection, so a user has to start it manually. {0} is a resource name and must not be translated. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</note>
+        <source>{0} needs explicit start.</source>
+        <target state="new">{0} needs explicit start.</target>
+        <note>Explains why the blocking resource didn't start: it starts only when a user starts it, even when it's in a selected slice. {0} is a resource name and must not be translated. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewSliceBlockerNotInSlice">
         <source>{0} isn't in a selected slice.</source>
@@ -795,7 +795,7 @@
       <trans-unit id="ResourceSlicesExplicitStart">
         <source>Explicit start</source>
         <target state="new">Explicit start</target>
-        <note>Property name in resource details. Its value says whether the resource is excluded from slice selection and must be started manually. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</note>
+        <note>Property name in resource details. Its value says whether the resource starts only when a user starts it, even when it's in a selected slice. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</note>
       </trans-unit>
       <trans-unit id="ResourceSlicesHeader">
         <source>Slices</source>

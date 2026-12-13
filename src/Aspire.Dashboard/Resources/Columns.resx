@@ -193,6 +193,6 @@ For more information, see https://aka.ms/aspire/container-runtime-unhealthy.</va
   </data>
   <data name="StateColumnSliceBlockerMustStartExplicitly" xml:space="preserve">
     <value>needs explicit start</value>
-    <comment>Lowercase reason inserted as {1} in "Waiting for {0} ({1})". It means the blocking resource is excluded from slice selection, so a user has to start it manually. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
+    <comment>Lowercase reason inserted as {1} in "Waiting for {0} ({1})". It means the blocking resource is configured to start only when a user starts it, even when it's in a selected slice. A slice is a named group of resources that the AppHost starts together. Translate "slice" consistently. Don't translate "AppHost".</comment>
   </data>
 </root>

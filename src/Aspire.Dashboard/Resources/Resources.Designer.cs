@@ -1456,7 +1456,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to {0} must be started explicitly..
+        ///   Looks up a localized string similar to {0} needs explicit start..
         /// </summary>
         public static string ResourceOverviewSliceBlockerExplicitStart {
             get {
