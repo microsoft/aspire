@@ -283,8 +283,8 @@ internal sealed class GitCommandRunner(ICliHostEnvironment hostEnvironment, ILog
             async (process, token) =>
             {
                 process.StandardInput.Close();
-                var stdout = ReadOutputAsync(process.StandardOutput, token);
-                var stderr = ReadOutputAsync(process.StandardError, token);
+                var stdout = ReadOutputAsync(process.StandardOutput, new StringBuilder(), token);
+                var stderr = ReadOutputAsync(process.StandardError, new StringBuilder(), token);
                 await Task.WhenAll(stdout, stderr);
                 return (await stdout + await stderr).Trim();
             },
@@ -346,6 +346,8 @@ internal sealed class GitCommandRunner(ICliHostEnvironment hostEnvironment, ILog
         // Log lifecycle metadata only; the generic capture runner must keep its diagnostics off.
         logger.LogDebug("Starting Git process.");
         using var registration = cancellationToken.Register(() => logger.LogDebug("Git cancellation requested after {Elapsed}.", stopwatch.Elapsed));
+        var stdoutBuffer = new StringBuilder();
+        var stderrBuffer = new StringBuilder();
         var result = await ProcessCaptureRunner.RunAsync<GitOutput?>(
             startInfo, Timeout.InfiniteTimeSpan,
             async (process, token) =>
@@ -361,9 +363,9 @@ internal sealed class GitCommandRunner(ICliHostEnvironment hostEnvironment, ILog
                 {
                     return new GitOutput(string.Empty, string.Empty);
                 }
-                var stdout = ReadOutputAsync(process.StandardOutput, token);
+                var stdout = ReadOutputAsync(process.StandardOutput, stdoutBuffer, token);
                 var stderr = startInfo.RedirectStandardError
-                    ? ReadOutputAsync(process.StandardError, token)
+                    ? ReadOutputAsync(process.StandardError, stderrBuffer, token)
                     : Task.FromResult(string.Empty);
                 await Task.WhenAll(stdout, stderr);
                 logger.LogDebug("Git process {ProcessId} output drained after {Elapsed}.", process.Id, stopwatch.Elapsed);
@@ -372,9 +374,20 @@ internal sealed class GitCommandRunner(ICliHostEnvironment hostEnvironment, ILog
             () => null, NullLogger.Instance, cancellationToken);
         logger.LogDebug("Git process completed after {Elapsed}; exit code {ExitCode}, failure {Failure}, cancelled {Cancelled}.",
             stopwatch.Elapsed, result.ExitCode, result.FailureKind, result.Cancelled);
-        if (cancellationToken.IsCancellationRequested && captureCancellationOutput && result.Capture is { } interrupted)
+        if (cancellationToken.IsCancellationRequested && captureCancellationOutput)
         {
-            throw new GitProcessCanceledException(interrupted.StandardOutput + interrupted.StandardError, cancellationToken);
+            if (result.Capture is { } interrupted)
+            {
+                throw new GitProcessCanceledException(interrupted.StandardOutput + interrupted.StandardError, cancellationToken);
+            }
+
+            // Shutdown is bounded even if a pipe read has not completed. Keep the output
+            // already decoded without waiting for both readers to finish.
+            var partial = SnapshotOutput(stdoutBuffer) + SnapshotOutput(stderrBuffer);
+            if (partial.Length != 0)
+            {
+                throw new GitProcessCanceledException(partial, cancellationToken);
+            }
         }
         cancellationToken.ThrowIfCancellationRequested();
         if (result.FailureKind is ProcessCaptureFailureKind.StartFailed)
@@ -407,9 +420,8 @@ internal sealed class GitCommandRunner(ICliHostEnvironment hostEnvironment, ILog
             : unavailable ? GitFailure.RepositoryUnavailable : GitFailure.CommandFailed, exitCode);
     }
 
-    private static async Task<string> ReadOutputAsync(StreamReader reader, CancellationToken cancellationToken)
+    private static async Task<string> ReadOutputAsync(StreamReader reader, StringBuilder output, CancellationToken cancellationToken)
     {
-        var output = new StringBuilder();
         var buffer = new char[4096];
         try
         {
@@ -422,7 +434,10 @@ internal sealed class GitCommandRunner(ICliHostEnvironment hostEnvironment, ILog
                 {
                     break;
                 }
-                output.Append(buffer, 0, count);
+                lock (output)
+                {
+                    output.Append(buffer, 0, count);
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -430,7 +445,15 @@ internal sealed class GitCommandRunner(ICliHostEnvironment hostEnvironment, ILog
             // The capture runner bounds tree shutdown and draining. Retain partial diagnostics.
         }
 
-        return output.ToString();
+        return SnapshotOutput(output);
+    }
+
+    private static string SnapshotOutput(StringBuilder output)
+    {
+        lock (output)
+        {
+            return output.ToString();
+        }
     }
 
     private sealed record GitOutput(string StandardOutput, string StandardError);
