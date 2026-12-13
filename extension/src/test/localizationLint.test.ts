@@ -210,6 +210,48 @@ suite('VS Code localization lint', () => {
         assert.deepEqual(messages.map(({ line }) => line), [3, 4]);
     });
 
+    test('checks text passed to configured prompt wrappers', async () => {
+        const messages = await lintPrompts([
+            "import { showNotice } from './notices';",
+            "showNotice('Restart?', { title: 'Restart AppHost', detail: localizedDetail });",
+            "notices.showNotice(localizedText, { title: localizedTitle, detail: 'Still running' });",
+            "showNotice(localizedText, { source: 'tree' });",
+            "showOther('Not a wrapper');",
+        ].join('\n'), {
+            rules: {
+                'localization/no-hardcoded-prompts': ['error', {}, { wrappers: { showNotice: ['0', '1.title', '1.detail'] } }],
+            },
+        });
+
+        assert.deepEqual(messages.map(({ line, message }) => [line, message]), [
+            [2, 'Use src/loc/strings.ts for showNotice argument 0: Restart?'],
+            [2, 'Use src/loc/strings.ts for showNotice argument 1.title: Restart AppHost'],
+            [3, 'Use src/loc/strings.ts for showNotice argument 1.detail: Still running'],
+        ]);
+    });
+
+    test('reports raw error text in notifications and prompt wrappers', async () => {
+        const messages = await lintPrompts([
+            "import * as vscode from 'vscode';",
+            'vscode.window.showErrorMessage(error.message);',
+            'vscode.window.showWarningMessage(`${(err as Error).message}`);',
+            'vscode.window.showErrorMessage(failedToStart(error.message));',
+            'vscode.window.showInformationMessage(localized, { detail: error.message });',
+            'showNotice(err.message);',
+        ].join('\n'), {
+            rules: {
+                'localization/no-hardcoded-prompts': ['error', {}, { wrappers: { showNotice: ['0'] } }],
+            },
+        });
+
+        assert.deepEqual(messages.map(({ line, message }) => [line, message]), [
+            [2, 'Pass error text through a localized string from src/loc/strings.ts for showErrorMessage message: error.message'],
+            [3, 'Pass error text through a localized string from src/loc/strings.ts for showWarningMessage message: (err as Error).message'],
+            [5, 'Pass error text through a localized string from src/loc/strings.ts for showInformationMessage options/action.detail: error.message'],
+            [6, 'Pass error text through a localized string from src/loc/strings.ts for showNotice argument 0: err.message'],
+        ]);
+    });
+
     test('runs the manifest catalog rule in the default ESLint configuration', async () => {
         const baseline = JSON.parse(readFileSync(join(extensionRoot, 'scripts', 'localization-lint-baseline.json'), 'utf8'));
         const config = await new ESLint({ cwd: extensionRoot }).calculateConfigForFile(join(extensionRoot, 'src/loc/strings.ts'));

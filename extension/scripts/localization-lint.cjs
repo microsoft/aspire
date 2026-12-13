@@ -39,15 +39,32 @@ function createPromptRule(extensionRoot) {
                     type: 'object',
                     additionalProperties: { type: 'integer', minimum: 1 },
                 },
+            }, {
+                type: 'object',
+                properties: {
+                    // Helpers that pass their arguments on to a notification or prompt. Each entry
+                    // lists the text arguments by position, or a field of an options argument:
+                    //   { showNotice: ['0', '1.title'] } checks showNotice(text, { title }).
+                    wrappers: {
+                        type: 'object',
+                        additionalProperties: {
+                            type: 'array',
+                            items: { type: 'string', pattern: '^[0-9]+(\\.[A-Za-z_$][A-Za-z0-9_$]*)?$' },
+                        },
+                    },
+                },
+                additionalProperties: false,
             }],
             messages: {
                 hardcoded: 'Use src/loc/strings.ts for {{target}}: {{text}}',
+                rawError: 'Pass error text through a localized string from src/loc/strings.ts for {{target}}: {{text}}',
             },
         },
         create(context) {
             const source = context.sourceCode;
             const file = sourcePath(extensionRoot, context.filename);
             const remaining = new Map(Object.entries(context.options[0]?.[file] ?? {}));
+            const wrappers = context.options[1]?.wrappers ?? {};
 
             function definition(identifier) {
                 for (let scope = source.getScope(identifier); scope; scope = scope.upper) {
@@ -125,14 +142,35 @@ function createPromptRule(extensionRoot) {
                 return visit(node);
             }
 
-            function report(node, target, text) {
+            function report(node, target, text, messageId = 'hardcoded') {
                 const key = `${target}: ${text}`;
                 const count = remaining.get(key) ?? 0;
                 if (count > 0) {
                     remaining.set(key, count - 1);
                 } else {
-                    context.report({ node, messageId: 'hardcoded', data: { target, text } });
+                    context.report({ node, messageId, data: { target, text } });
                 }
+            }
+
+            // Error text from Node, the CLI or DCP is English and has no context, for example
+            // showErrorMessage(error.message). A strings.ts function such as failedToStart(error.message)
+            // puts it inside a translated sentence, so a .message nested in a call isn't reported.
+            function checkRawError(expression, target) {
+                visitLocalValue(expression, node => {
+                    if (node.type === 'MemberExpression' && propertyName(node) === 'message') {
+                        report(node, target, source.getText(node), 'rawError');
+                    } else if (node.type === 'TemplateLiteral') {
+                        node.expressions.forEach(expression => checkRawError(expression, target));
+                    } else if (node.type === 'BinaryExpression' && node.operator === '+') {
+                        checkRawError(node.left, target);
+                        checkRawError(node.right, target);
+                    }
+                });
+            }
+
+            function checkMessage(expression, target) {
+                checkText(expression, target);
+                checkRawError(expression, target);
             }
 
             function checkText(expression, target) {
@@ -157,9 +195,9 @@ function createPromptRule(extensionRoot) {
                 });
             }
 
-            function checkFields(expression, fields, target) {
+            function checkFields(expression, fields, target, checkValue = checkText) {
                 for (const field of fields) {
-                    checkField(expression, field, `${target}.${field}`);
+                    checkField(expression, field, `${target}.${field}`, checkValue);
                 }
             }
 
@@ -287,12 +325,27 @@ function createPromptRule(extensionRoot) {
 
             return {
                 CallExpression(node) {
+                    const callee = node.callee.type === 'Identifier' ? node.callee.name
+                        : node.callee.type === 'MemberExpression' ? propertyName(node.callee) : undefined;
+                    if (callee !== undefined && Object.hasOwn(wrappers, callee)) {
+                        for (const path of wrappers[callee]) {
+                            const [index, field] = path.split('.');
+                            const argument = node.arguments[Number(index)];
+                            const target = `${callee} argument ${path}`;
+                            if (field === undefined) {
+                                checkMessage(argument, target);
+                            } else {
+                                checkField(argument, field, target, checkMessage);
+                            }
+                        }
+                        return;
+                    }
                     const api = vscodeApi(node, 'window');
                     if (notificationApis.has(api)) {
-                        checkText(node.arguments[0], `${api} message`);
+                        checkMessage(node.arguments[0], `${api} message`);
                         function checkAction(arg) {
                             checkText(arg, `${api} action`);
-                            checkFields(arg, ['detail', 'title'], `${api} options/action`);
+                            checkFields(arg, ['detail', 'title'], `${api} options/action`, checkMessage);
                         }
                         for (const arg of node.arguments.slice(1)) {
                             if (arg.type === 'SpreadElement') {

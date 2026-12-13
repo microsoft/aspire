@@ -260,8 +260,11 @@ All user-facing text must be localized:
 - Strings shown from extension code: add to **both** `src/loc/strings.ts` and `package.nls.json`.
 - `package.json` contribution strings (command titles, setting descriptions, …): use a `%placeholder%` key defined in `package.nls.json`.
 
-`yarn lint` checks VS Code notifications, prompts, and related UI calls for hardcoded text. It also
-checks for missing manifest labels and unused manifest keys in `package.nls.json`. Existing
+`yarn lint` checks VS Code notifications, prompts, and related UI calls for hardcoded text, and for
+error text such as `error.message` shown without a localized sentence around it. If you add a helper
+that passes its arguments on to a notification or prompt, add it to `promptWrappers` in
+`eslint.config.mjs` so its callers are checked too. Lint also checks for missing manifest labels and
+unused manifest keys in `package.nls.json`. Existing
 findings are listed in `scripts/localization-lint-baseline.json`; remove an entry when you fix it
 rather than adding new exceptions.
 

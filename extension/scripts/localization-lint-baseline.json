@@ -1,5 +1,8 @@
 {
   "hardcodedPrompts": {
+    "src/debugger/AspireDebugSession.ts": {
+      "showErrorMessage message: err.message": 1
+    },
     "src/utils/pipelineStep.ts": {
       "showInputBox options.placeHolder: deploy": 1
     }
