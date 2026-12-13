@@ -195,7 +195,7 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
                 await Assertions.Expect(DashboardResourceAssertions.RowState(row, "Not started")).ToBeVisibleAsync();
                 trackedResourceNames.UnionWith(await GetActualResourceNamesAsync(row));
             }
-            Assert.Equal(8, trackedResourceNames.Count);
+            Assert.Equal(9, trackedResourceNames.Count);
             var initialStates = await GetResourceStatesAsync(page, trackedResourceNames);
 
             await SetResourcesNotInSlicesVisibleAsync(sliceToggle, visible: false);
@@ -273,7 +273,7 @@ public sealed class SliceRealAppHostTests(PlaywrightFixture playwrightFixture, I
 
             // Hiding resources outside the selected slices keeps the resource the user is viewing visible.
             await SetResourcesNotInSlicesVisibleAsync(sliceToggle, visible: false);
-            await Assertions.Expect(GetRowsByDisplayName(page, BackendResourceName)).ToHaveCountAsync(1);
+            await Assertions.Expect(GetRowsByDisplayName(page, DeferredResourceName)).ToHaveCountAsync(1);
             await OpenResourceAsync(page, ChildResourceName);
             await Assertions.Expect(GetRowsByDisplayName(page, ReplicaResourceName)).ToHaveCountAsync(2);
             foreach (var resourceName in visibleNotStartedResources)
