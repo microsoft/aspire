@@ -49,7 +49,7 @@
       </trans-unit>
       <trans-unit id="DashboardConnectionLost">
         <source>The connection to the dashboard was lost. The dashboard might have stopped or restarted, or it might have failed while reading telemetry. Check the dashboard logs for details.</source>
-        <target state="new">The connection to the dashboard was lost. The dashboard might have stopped or restarted, or it might have failed while reading telemetry. Check the dashboard logs for details.</target>
+        <target state="translated">ダッシュボードへの接続が失われました。ダッシュボードが停止または再起動したか、テレメトリの読み取り中に失敗した可能性があります。詳細については、ダッシュボード ログを確認してください。</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailed">
@@ -79,12 +79,12 @@
       </trans-unit>
       <trans-unit id="DashboardRequestTimedOut">
         <source>Could not fetch telemetry data from the dashboard. The request to '{0}' timed out.</source>
-        <target state="new">Could not fetch telemetry data from the dashboard. The request to '{0}' timed out.</target>
+        <target state="translated">ダッシュボードからテレメトリ データをフェッチできませんでした。'{0}' 要求がタイムアウトしました。</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardRequestTimedOutHint">
         <source>Verify the dashboard is running and responsive.</source>
-        <target state="new">Verify the dashboard is running and responsive.</target>
+        <target state="translated">ダッシュボードが実行中で、応答することを確認してください。</target>
         <note />
       </trans-unit>
       <trans-unit id="DashboardUrlAndAppHostExclusive">
