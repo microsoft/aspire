@@ -244,8 +244,14 @@ suite('VS Code translator notes', () => {
             write('extension/package.nls.json', '{');
             assert.equal(check('--base', base).status, 2);
         } finally {
-            // Windows can briefly hold handles on files git just wrote, failing removal with EPERM or EBUSY.
-            rmSync(repo, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+            // On Windows CI, removing the temp repo can keep failing with EPERM after the test, while
+            // something still holds a handle on it. Cleanup is best effort so that error can't hide or
+            // replace the test result; the runner's temp folder is discarded with the job.
+            try {
+                rmSync(repo, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+            } catch {
+                // Leave the folder behind.
+            }
         }
     });
 });
