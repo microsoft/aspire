@@ -9,7 +9,7 @@ using Aspire.Hosting.ApplicationModel;
 namespace Aspire.Hosting;
 
 /// <summary>
-/// Provides methods for configuring named subsets of resources for local application runs.
+/// Provides methods for configuring named subsets of resources for local application runs and scoped deployments.
 /// </summary>
 [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
 public static class SliceExtensions
@@ -120,7 +120,8 @@ public static class SliceExtensions
     /// and display parent links; their own membership adds to what they inherit. References and waits do not
     /// add membership. Select one or more slices with <c>aspire run --slice</c>, for example
     /// <c>aspire run --slice catalog basket</c>; the selection is the union of the named slices.
-    /// No selection preserves normal startup, and publishing is unaffected.
+    /// No selection preserves normal startup. <c>aspire deploy --slice</c> scopes a deployment to the same
+    /// members, but the <c>Aspire:Slice</c> configuration default never does. Publishing is unaffected.
     /// </remarks>
     /// <example>
     /// <code lang="csharp">

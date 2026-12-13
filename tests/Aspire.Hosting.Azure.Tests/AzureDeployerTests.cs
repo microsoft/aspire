@@ -85,6 +85,30 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
     }
 
     [Theory]
+    [InlineData("resource app 'Microsoft.App/containerApps@2024-03-01' = {\n  name: 'orders'\n}\noutput value string = 'test'", "contains application compute ('Microsoft.App/containerApps')")]
+    [InlineData("module storage 'br/public:avm/res/storage/storage-account:0.9.0' = {\n  name: 'storage'\n}\noutput value string = 'test'", "uses Bicep modules that can't be read and checked for application compute")]
+    public async Task ScopedDeployNeverChangesOutOfSliceBicepThatCanDeployCompute(string template, string reason)
+    {
+        using var builder = CreateScopedBuilder(allowChanges: true);
+        var reporter = new TestPipelineActivityReporter(testOutputHelper);
+        var provisioner = new NoOpBicepProvisioner { CanReuse = _ => false };
+        ConfigureTestServices(builder, activityReporter: reporter, bicepProvisioner: provisioner, deploymentStateManager: CreateSavedAzureDeployment());
+
+        var dependency = builder.AddBicepTemplateString("dependency", template);
+        builder.AddBicepTemplateString("selected", "param value string\noutput result string = value")
+            .WithParameter("value", dependency.GetOutput("value"))
+            .WithSlices(builder.AddSlice("catalog"));
+
+        using var app = builder.Build();
+        await app.RunAsync().DefaultTimeout();
+
+        Assert.Equal(CompletionState.CompletedWithError, reporter.ResultCompletionState);
+        Assert.Empty(provisioner.ProvisionedResources);
+        Assert.Contains(reporter.CompletedTasks, task => task.CompletionState == CompletionState.CompletedWithError &&
+            task.CompletionMessage?.Contains($"requires changes to Bicep template 'dependency', which is outside the slice and {reason}.", StringComparison.Ordinal) == true);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task StrictScopedDeployDoesNotCreateAMissingResourceGroup(bool hasSavedDeployment)

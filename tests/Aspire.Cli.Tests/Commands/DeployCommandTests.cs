@@ -82,6 +82,20 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("\u00A0")]
+    [InlineData("\v")]
+    public void DeployRejectsSlicesThatContainOnlyWhitespace(string slice)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper).BuildServiceProvider();
+
+        // An explicit selection that normalizes to nothing must not fall back to a full deployment.
+        var result = provider.GetRequiredService<RootCommand>().Parse(["deploy", "--slice", slice]);
+
+        Assert.Contains(result.Errors, error => error.Message == SharedCommandStrings.InvalidSliceName);
+    }
+
+    [Theory]
     [InlineData("publish --slice catalog")]
     [InlineData("destroy --slice catalog orders")]
     [InlineData("deploy -- --slice catalog")]

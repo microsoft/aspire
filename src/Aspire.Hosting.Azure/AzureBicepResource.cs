@@ -386,6 +386,14 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
                             throw new DistributedApplicationException($"Deploying {slices} requires creating or updating the Aspire dashboard in Azure environment '{resource.Name}'. Re-run with --allow-dependency-changes to apply it, run a full 'aspire deploy', or disable the dashboard with WithDashboard(false).");
                         }
 
+                        // Generated provisioning resources are typed, but a raw Bicep template can declare anything.
+                        // Allowing dependency changes must not redeploy an application outside the slice through one.
+                        if (!slice.Resources.Contains(resource) && resource is not AzureProvisioningResource &&
+                            BicepUtilities.GetScopedDeploymentRejection(resource) is { } rejection)
+                        {
+                            throw new DistributedApplicationException($"Deploying {slices} requires changes to Bicep template '{resource.Name}', which is outside {scope} and {rejection}. Run a full 'aspire deploy'.");
+                        }
+
                         if (!slice.AllowDependencyChanges && !slice.Resources.Contains(resource))
                         {
                             throw new DistributedApplicationException($"Deploying {slices} requires changes to '{resource.Name}', which is outside {scope}. Re-run with --allow-dependency-changes to apply them, or run a full 'aspire deploy'.");

@@ -84,6 +84,20 @@ internal sealed class BicepProvisioner(
             return false;
         }
 
+        // The main checksum covers only the top-level template. A scoped deployment reuses out-of-slice
+        // dependencies, so it also requires the module files to match the ones last deployed. State written
+        // without a module checksum can't be verified and is treated as changed.
+        if (context is not null && BicepUtilities.ReadTemplateSources(resource).HasModules)
+        {
+            var currentModulesChecksum = BicepUtilities.GetModulesChecksum(resource);
+            var configModulesChecksum = stateSection.Data[BicepUtilities.DeploymentStateModulesChecksumKey]?.GetValue<string>();
+            if (currentModulesChecksum is null || !string.Equals(currentModulesChecksum, configModulesChecksum, StringComparison.Ordinal))
+            {
+                logger.LogDebug("Module checksum mismatch for resource {ResourceName}. Expected cached checksum {ExpectedChecksum}, computed checksum {ActualChecksum}", resource.Name, configModulesChecksum, currentModulesChecksum);
+                return false;
+            }
+        }
+
         logger.LogDebug("Configuring resource {ResourceName} from existing deployment state.", resource.Name);
 
         if (stateSection.Data[BicepUtilities.DeploymentStateOutputsKey]?.GetValue<string>() is { Length: > 0 } outputJson)
@@ -594,6 +608,7 @@ internal sealed class BicepProvisioner(
         var deploymentName = ResourceNameHelpers.TruncateWithHash(resource.Name, 64 - deploymentSuffix.Length) + deploymentSuffix;
         var deploymentId = GetDeploymentId(isTenantScoped, isSubscriptionScoped, subscription, resourceGroup, deploymentName);
         var checksum = BicepUtilities.GetChecksum(resource, parameters, scope);
+        var modulesChecksum = BicepUtilities.GetModulesChecksum(resource);
         var sw = Stopwatch.StartNew();
 
         await notificationService.PublishUpdateAsync(resource, state =>
@@ -813,6 +828,10 @@ internal sealed class BicepProvisioner(
         }
 
         UpdateDeploymentState(stateSection, locationOverride, deployment.Id, parameters, outputObj, scope, checksum, effectiveLocation, provisioningState: null);
+        if (modulesChecksum is not null)
+        {
+            stateSection.Data[BicepUtilities.DeploymentStateModulesChecksumKey] = modulesChecksum;
+        }
         await deploymentStateManager.SaveSectionAsync(stateSection, statePersistenceCancellationToken).ConfigureAwait(false);
 
         if (outputObj is not null)

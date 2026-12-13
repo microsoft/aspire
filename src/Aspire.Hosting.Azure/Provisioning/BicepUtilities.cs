@@ -3,6 +3,7 @@
 
 using System.IO.Hashing;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Text.Json.Nodes;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure.Provisioning.Internal;
@@ -23,6 +24,25 @@ internal static class BicepUtilities
     internal const string DeploymentStateOutputsKey = "Outputs";
     internal const string DeploymentStateScopeKey = "Scope";
     internal const string DeploymentStateChecksumKey = "CheckSum";
+    internal const string DeploymentStateModulesChecksumKey = "ModulesCheckSum";
+
+    // A Bicep module statement names a local file or a registry/template spec reference:
+    //   module storage './modules/storage.bicep' = { ... }
+    //   module storage 'br/public:avm/res/storage/storage-account:0.9.0' = { ... }
+    //   module storage 'ts:00000000-0000-0000-0000-000000000000/rg/spec:1.0' = { ... }
+    // Only local files can be read. References with a ':' scheme are treated as unreadable.
+    // https://learn.microsoft.com/azure/azure-resource-manager/bicep/modules#path-to-a-module
+    private static readonly Regex s_moduleReference = new(@"^\s*module\s+\w+\s+'(?<path>[^']+)'", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+
+    // Resource types that run application workloads. A scoped deployment must not create or update
+    // these outside the selected slices.
+    private static readonly string[] s_computeResourceTypes =
+    [
+        "Microsoft.App/containerApps",
+        "Microsoft.App/jobs",
+        "Microsoft.Web/sites",
+        "Microsoft.ContainerInstance/containerGroups",
+    ];
 
     // Known values since they will be filled in by the provisioner
     private static readonly string[] s_knownParameterNames =
@@ -119,6 +139,102 @@ internal static class BicepUtilities
         {
             scope["tenant"] = "current";
         }
+    }
+
+    /// <summary>
+    /// Reads a template and the local module files it references, transitively.
+    /// </summary>
+    /// <returns>
+    /// The (path, contents) of each source, whether the template uses modules, and whether every module
+    /// could be read. Templates built from a string or embedded resource have no directory to resolve
+    /// relative module paths from, so their modules are unreadable.
+    /// </returns>
+    internal static (IReadOnlyList<(string Path, string Contents)> Sources, bool HasModules, bool IsComplete) ReadTemplateSources(AzureBicepResource resource)
+    {
+        var main = resource.GetBicepTemplateString();
+        var sources = new List<(string Path, string Contents)> { ("", main) };
+        var directory = resource.TemplateFile is { } templateFile ? Path.GetDirectoryName(Path.GetFullPath(templateFile)) : null;
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Queue<(string Contents, string? Directory)>();
+        pending.Enqueue((main, directory));
+        var hasModules = false;
+        var isComplete = true;
+
+        while (pending.TryDequeue(out var item))
+        {
+            foreach (Match match in s_moduleReference.Matches(item.Contents))
+            {
+                hasModules = true;
+                var path = match.Groups["path"].Value;
+                if (item.Directory is null || path.Contains(':'))
+                {
+                    isComplete = false;
+                    continue;
+                }
+
+                var fullPath = Path.GetFullPath(Path.Combine(item.Directory, path));
+                if (!visited.Add(fullPath))
+                {
+                    continue;
+                }
+
+                if (!File.Exists(fullPath))
+                {
+                    isComplete = false;
+                    continue;
+                }
+
+                var contents = File.ReadAllText(fullPath);
+                sources.Add((Path.GetRelativePath(directory!, fullPath).Replace('\\', '/'), contents));
+                pending.Enqueue((contents, Path.GetDirectoryName(fullPath)));
+            }
+        }
+
+        return (sources, hasModules, isComplete);
+    }
+
+    /// <summary>
+    /// Gets a checksum of the local module files a template references, or <see langword="null"/> when the
+    /// template has no modules or some of them can't be read.
+    /// </summary>
+    /// <remarks>
+    /// This is stored separately from <see cref="DeploymentStateChecksumKey"/> so existing deployment state stays
+    /// valid. Only scoped deployments require it, because they reuse out-of-slice dependencies instead of
+    /// redeploying them.
+    /// </remarks>
+    internal static string? GetModulesChecksum(AzureBicepResource resource)
+    {
+        var (sources, hasModules, isComplete) = ReadTemplateSources(resource);
+        if (!hasModules || !isComplete)
+        {
+            return null;
+        }
+
+        var input = new StringBuilder();
+        foreach (var (path, contents) in sources.Skip(1))
+        {
+            input.Append(path).Append('\0').Append(contents).Append('\0');
+        }
+
+        return Convert.ToHexString(Crc32.Hash(Encoding.UTF8.GetBytes(input.ToString()))).ToLowerInvariant();
+    }
+
+    /// <summary>
+    /// Describes why a template can't be changed by a scoped deployment, or returns <see langword="null"/>.
+    /// </summary>
+    internal static string? GetScopedDeploymentRejection(AzureBicepResource resource)
+    {
+        var (sources, _, isComplete) = ReadTemplateSources(resource);
+        if (!isComplete)
+        {
+            return "uses Bicep modules that can't be read and checked for application compute";
+        }
+
+        // Matches both declarations and 'existing' references. A false positive only means the user
+        // runs a full deployment, while a miss would redeploy an application outside the slice.
+        var computeType = s_computeResourceTypes.FirstOrDefault(type =>
+            sources.Any(source => source.Contents.Contains(type, StringComparison.OrdinalIgnoreCase)));
+        return computeType is null ? null : $"contains application compute ('{computeType}')";
     }
 
     /// <summary>
