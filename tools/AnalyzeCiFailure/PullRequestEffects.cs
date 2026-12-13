@@ -66,19 +66,26 @@ internal sealed partial class PullRequestEffects(AnalysisGitHubClient github, An
 
     /// <summary>
     /// Returns why the commit of a failed pull-request run already passed CI, or <see langword="null"/> when no earlier
-    /// attempt of the run and no other pull-request run of the same workflow passed at that commit.
+    /// attempt of the run passed.
     /// </summary>
     /// <remarks>
-    /// A commit that passed once is proven good, so a later failure comes from a manual rerun of a passing commit. The
-    /// person who reran it sees the result; analyzing, retrying, or reporting it would only replace the comment that
-    /// records the passing retry.
+    /// <para>
+    /// An earlier passing attempt proves the commit good, so a later failure comes from a manual rerun of a passing
+    /// run. The person who reran it sees the result; analyzing, retrying, or reporting it would only replace the
+    /// comment that records the passing retry.
+    /// </para>
+    /// <para>
+    /// Other runs at the same commit are deliberately not considered. A run's tested inputs come from its event payload,
+    /// so another run at the same head SHA can select different tests: reopening a PR after adding the
+    /// <c>run-full-ci</c> label runs the full matrix at an unchanged SHA (see the <c>forceAll</c> input in
+    /// <c>.github/workflows/tests.yml</c>). A narrower earlier success must not hide failures from those extra tests.
+    /// </para>
     /// </remarks>
     internal static async Task<string?> GetCommitPassedReasonAsync(AnalysisGitHubClient github, string repository, JsonObject run)
     {
         if (!GitHubJson.TryReadId(run["id"], out var runId) ||
             run["run_attempt"] is not JsonValue attemptValue || !attemptValue.TryGetValue<int>(out var attempt) || attempt <= 0 ||
-            Text(run["head_sha"]) is not { Length: > 0 } headSha ||
-            !GitHubJson.TryReadId(run["workflow_id"], out var workflowId))
+            Text(run["head_sha"]) is not { Length: > 0 } headSha)
         {
             throw new ValidationException("Invalid workflow run metadata for the passed-commit check.");
         }
@@ -89,24 +96,6 @@ internal sealed partial class PullRequestEffects(AnalysisGitHubClient github, An
             if (Text(Field(await github.GetAsync($"repos/{repository}/actions/runs/{runIdText}/attempts/{earlierText}"), "conclusion")) == "success")
             {
                 return $"commit {headSha} already passed CI in attempt {earlierText} of run {runIdText}";
-            }
-        }
-        // The list reports each run's latest attempt. Earlier attempts of the analyzed run are checked above.
-        // https://docs.github.com/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
-        var runs = await github.GetAsync(
-            $"repos/{repository}/actions/workflows/{workflowId.ToString(CultureInfo.InvariantCulture)}/runs" +
-            $"?head_sha={Uri.EscapeDataString(headSha)}&event=pull_request&status=success&per_page=100");
-        if (Field(runs, "workflow_runs") is not JsonArray rows)
-        {
-            throw new ValidationException($"Invalid workflow runs for commit {headSha}.");
-        }
-        foreach (var row in rows)
-        {
-            if (string.Equals(Text(Field(row, "head_sha")), headSha, StringComparison.OrdinalIgnoreCase) &&
-                Text(Field(row, "conclusion")) == "success" &&
-                GitHubJson.TryReadId(Field(row, "id"), out var passedId) && passedId != runId)
-            {
-                return $"commit {headSha} already passed CI in run {passedId.ToString(CultureInfo.InvariantCulture)}";
             }
         }
         return null;

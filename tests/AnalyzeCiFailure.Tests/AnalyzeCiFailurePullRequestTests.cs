@@ -51,8 +51,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("in-progress", "no longer a completed failure")]
     [InlineData("new-commits", "newer commits")]
     [InlineData("earlier-attempt-passed", "already passed CI in attempt 1 of run 123")]
-    [InlineData("other-run-passed", "already passed CI in run 456")]
-    [InlineData("unrelated-runs-passed", null)]
+    // Another run passing at the same commit may have selected fewer tests, so it never suppresses this run.
+    [InlineData("other-run-passed", null)]
     public async Task PullRequestEffectsSkipStaleRunAttempts(string scenario, string? expected)
     {
         var attempt = scenario is "advanced" or "earlier-attempt-passed" ? 2 : 1;
@@ -67,8 +67,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             CommitRuns = scenario switch
             {
                 "other-run-passed" => [CreateCommitRun(456, "A", "success")],
-                // The analyzed run itself, another commit, and an unfinished run never count as the commit passing.
-                "unrelated-runs-passed" => [CreateCommitRun(123, "A", "success"), CreateCommitRun(789, "B", "success"), CreateCommitRun(790, "A", null)],
                 _ => [],
             },
         };
@@ -322,12 +320,14 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         if (prNumbers.Length == 0 && expected != "none")
         {
             // An unknown PR is recovered from the live run and then revalidated like a known one.
+            string[] expectedLookups =
+            [
+                "GET /repos/microsoft/aspire/actions/runs/123", "GET /repos/microsoft/aspire/pulls/42", "GET /repos/microsoft/aspire/actions/runs/123",
+                .. FakePullRequestGitHub.CommitPassedRequests(attempt), "GET /repos/microsoft/aspire/issues/42/comments",
+            ];
             Assert.Equal(
-                [
-                    "GET /repos/microsoft/aspire/actions/runs/123", "GET /repos/microsoft/aspire/pulls/42", "GET /repos/microsoft/aspire/actions/runs/123",
-                    .. FakePullRequestGitHub.CommitPassedRequests(attempt), "GET /repos/microsoft/aspire/issues/42/comments",
-                ],
-                github.Requests.Where(request => request.StartsWith("GET ", StringComparison.Ordinal)).Take(attempt + 4));
+                expectedLookups,
+                github.Requests.Where(request => request.StartsWith("GET ", StringComparison.Ordinal)).Take(expectedLookups.Length));
         }
     }
 
@@ -468,8 +468,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
 
         /// <summary>Returns the requests that check whether the run's commit already passed CI.</summary>
         internal static IEnumerable<string> CommitPassedRequests(int attempt)
-            => Enumerable.Range(1, attempt - 1).Select(earlier => $"GET {AttemptsPath}{earlier}")
-                .Append("GET /repos/microsoft/aspire/actions/workflows/7/runs");
+            => Enumerable.Range(1, attempt - 1).Select(earlier => $"GET {AttemptsPath}{earlier}");
 
         public string PrState { get; init; } = "open";
         public bool PrLocked { get; init; }

@@ -607,15 +607,17 @@ with it is edited. The second records each attempt's outcome and verdict so the
 attempt links can be rebuilt; an attempt that is already recorded is not
 published again. Before any effect the publisher checks that the PR is open and
 unlocked, the run attempt is still current and a completed failure, the PR
-head still matches the run, and the commit has not already passed CI; stale
+head still matches the run, and no earlier attempt of the run passed; stale
 effects are skipped with a notice.
 
-A commit that passed CI once is proven good, so a later failure of that commit
-can only come from a manual rerun of a passing run. Collection skips such a PR
-run as `commit-already-passed`, so it gets no analysis, retry or comment, and
-the comment keeps recording the passing retry. The commit has passed when an
-earlier attempt of the run succeeded, or when another `pull_request` run of the
-same workflow succeeded at the same head SHA.
+An earlier passing attempt proves the commit good, so a later failure of that
+run can only come from a manual rerun of a passing attempt. Collection skips
+such a PR run as `commit-already-passed`, so it gets no analysis, retry or
+comment, and the comment keeps recording the passing retry. Other runs at the
+same head SHA do not count: a run's test selection comes from its event
+payload, so reopening a PR after adding the `run-full-ci` label runs the full
+matrix at an unchanged SHA, and an earlier narrower success must not hide those
+failures.
 
 When a retried run passes, the `mark-pr-retry-passed` job in
 `auto-rerun-transient-ci-failures.yml` runs `workflow pr-retry-passed`. It

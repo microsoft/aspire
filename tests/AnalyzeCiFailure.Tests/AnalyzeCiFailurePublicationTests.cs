@@ -308,7 +308,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         [
             "api repos/microsoft/aspire/pulls/42",
             "api repos/microsoft/aspire/actions/runs/123",
-            "api --method GET repos/microsoft/aspire/actions/workflows/7/runs -f head_sha=pr-head -f event=pull_request -f status=success -f per_page=100",
         ];
         string[] commentLookup = ["api --method GET --paginate --slurp repos/microsoft/aspire/issues/42/comments?per_page=100"];
         string[] expected = scenario switch
@@ -933,8 +932,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                 fi
               elif [[ "$2" = */actions/runs/123 ]]; then
                 printf '%s' '{"id":123,"run_attempt":1,"status":"completed","conclusion":"failure","head_sha":"pr-head","workflow_id":7}'
-              elif [[ "$*" = *"/actions/workflows/7/runs"* ]]; then
-                printf '%s' '{"total_count":0,"workflow_runs":[]}'
               elif [[ "$*" = *"issues/42/comments"* ]]; then
                 if [ -f comments.json ]; then cat comments.json; else printf '[[]]'; fi
               elif [[ "$*" = *"issues/77/comments"* ]]; then
@@ -1305,7 +1302,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             calls,
             call => Assert.Equal("api repos/microsoft/aspire/pulls/42", call),
             call => Assert.Equal("api repos/microsoft/aspire/actions/runs/123", call),
-            call => Assert.Equal("api --method GET repos/microsoft/aspire/actions/workflows/7/runs -f head_sha=pr-head -f event=pull_request -f status=success -f per_page=100", call),
             call => Assert.Equal("api --method GET --paginate --slurp repos/microsoft/aspire/issues/42/comments?per_page=100", call),
             call => Assert.StartsWith("pr comment 42 --repo microsoft/aspire --body-file ", call, StringComparison.Ordinal));
         var comment = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "pr-comment.md"));
