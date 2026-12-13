@@ -72,6 +72,16 @@
         <target state="translated">正在检查更新...</target>
         <note />
       </trans-unit>
+      <trans-unit id="CliDownloadInterruptedFormat">
+        <source>The download of the Aspire CLI file '{0}' from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry '{2}'.</source>
+        <target state="new">The download of the Aspire CLI file '{0}' from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry '{2}'.</target>
+        <note>{0} = archive or checksum file name; {1} = channel name; {2} = command to retry the update.</note>
+      </trans-unit>
+      <trans-unit id="CliDownloadTimedOutFormat">
+        <source>The download of the Aspire CLI file '{0}' from the {1} channel timed out after {2} seconds. The installed CLI was not changed. Check your network connection and retry '{3}'.</source>
+        <target state="new">The download of the Aspire CLI file '{0}' from the {1} channel timed out after {2} seconds. The installed CLI was not changed. Check your network connection and retry '{3}'.</target>
+        <note>{0} = archive or checksum file name; {1} = channel name; {2} = timeout in seconds; {3} = command to retry the update.</note>
+      </trans-unit>
       <trans-unit id="CommandFailedWithExitCodeAndOutputFormat">
         <source>Command '{0}' failed with exit code {1}:</source>
         <target state="new">Command '{0}' failed with exit code {1}:</target>

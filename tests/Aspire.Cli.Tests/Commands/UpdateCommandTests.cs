@@ -3,6 +3,7 @@
 
 using System.Collections;
 using System.Formats.Tar;
+using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Runtime.InteropServices;
@@ -1622,6 +1623,7 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         var interactionService = new TestInteractionService();
         var temporaryStorage = new RecordingTemporaryStorage(workspace.WorkspaceRoot.FullName);
         var interruption = new HttpRequestException("The response ended prematurely.", new IOException("Unexpected end of stream."));
+        string? interruptedFileName = null;
 
         using var handler = new MockHttpMessageHandler(request =>
         {
@@ -1629,6 +1631,7 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
             if ((isChecksum && interruptedTransfer == "checksum")
                 || (!isChecksum && interruptedTransfer == "archive"))
             {
+                interruptedFileName = Path.GetFileName(request.RequestUri!.AbsolutePath);
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StreamContent(new FaultingReadStream([0x1, 0x2, 0x3], interruption))
@@ -1664,9 +1667,10 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
         var error = Assert.Single(interactionService.DisplayedErrors);
-        Assert.Contains(interruptedTransfer, error, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("The installed CLI was not changed", error, StringComparison.Ordinal);
-        Assert.Contains("retry 'aspire update --self'", error, StringComparison.Ordinal);
+        Assert.NotNull(interruptedFileName);
+        Assert.Equal(
+            $"Failed to update CLI: {string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.CliDownloadInterruptedFormat, interruptedFileName, PackageChannelNames.Stable, "aspire update --self")}",
+            error);
         Assert.Equal(originalExecutable, await File.ReadAllTextAsync(processPath));
         Assert.Empty(Directory.GetDirectories(workspace.WorkspaceRoot.FullName, "download-*"));
     }

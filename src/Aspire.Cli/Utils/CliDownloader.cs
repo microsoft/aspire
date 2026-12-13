@@ -1,11 +1,12 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using Aspire.Cli.Exceptions;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Packaging;
+using Aspire.Cli.Resources;
 using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 
@@ -29,6 +30,7 @@ internal class CliDownloader(
 {
     private const int ArchiveDownloadTimeoutSeconds = 600;
     private const int ChecksumDownloadTimeoutSeconds = 120;
+    private const string SelfUpdateCommand = "aspire update --self";
 
     public async Task<string> DownloadLatestCliAsync(string channelName, CancellationToken cancellationToken)
     {
@@ -66,7 +68,7 @@ internal class CliDownloader(
 
         try
         {
-            using var httpClient = httpClientFactory.CreateClient(nameof(CliDownloader));
+            using var httpClient = httpClientFactory.CreateClient();
             var archivePath = Path.Combine(tempDir, archiveFilename);
             var checksumPath = Path.Combine(tempDir, checksumFilename);
             var archiveDescriptor = GetDownloadDescriptor(archiveUrl, $"the {channel.Name} channel");
@@ -74,10 +76,10 @@ internal class CliDownloader(
             _ = await interactionService.ShowStatusAsync($"Downloading {archiveDescriptor}", async () =>
             {
                 logger.LogDebug("Downloading archive from {Url} to {Path}", archiveUrl, archivePath);
-                await DownloadFileAsync(httpClient, archiveUrl, archivePath, CliDownloadTransfer.Archive, archiveFilename, channel.Name, ArchiveDownloadTimeoutSeconds, cancellationToken);
+                await DownloadFileAsync(httpClient, archiveUrl, archivePath, archiveFilename, channel.Name, ArchiveDownloadTimeoutSeconds, cancellationToken);
 
                 logger.LogDebug("Downloading checksum from {Url} to {Path}", checksumUrl, checksumPath);
-                await DownloadFileAsync(httpClient, checksumUrl, checksumPath, CliDownloadTransfer.Checksum, checksumFilename, channel.Name, ChecksumDownloadTimeoutSeconds, cancellationToken);
+                await DownloadFileAsync(httpClient, checksumUrl, checksumPath, checksumFilename, channel.Name, ChecksumDownloadTimeoutSeconds, cancellationToken);
 
                 return 0; // Return dummy value for ShowStatusAsync
             });
@@ -178,7 +180,6 @@ internal class CliDownloader(
         HttpClient httpClient,
         string url,
         string outputPath,
-        CliDownloadTransfer transfer,
         string fileName,
         string channelName,
         int timeoutSeconds,
@@ -200,13 +201,11 @@ internal class CliDownloader(
         }
         catch (OperationCanceledException ex)
         {
-            // The linked token is only cancelled by the caller or CancelAfter. Caller cancellation
-            // was handled above, so this transfer exceeded its own timeout.
-            throw CreateTimeoutException(transfer, fileName, channelName, timeoutSeconds, ex);
+            throw CreateTimeoutException(fileName, channelName, timeoutSeconds, ex);
         }
         catch (HttpRequestException ex)
         {
-            throw CreateInterruptedException(transfer, fileName, channelName, ex);
+            throw CreateInterruptedException(fileName, channelName, ex);
         }
 
         using (response)
@@ -224,32 +223,30 @@ internal class CliDownloader(
             }
             catch (OperationCanceledException ex)
             {
-                throw CreateTimeoutException(transfer, fileName, channelName, timeoutSeconds, ex);
+                throw CreateTimeoutException(fileName, channelName, timeoutSeconds, ex);
             }
             catch (Exception ex) when (ex is HttpRequestException or IOException)
             {
                 // A connection dropped after the response headers arrived surfaces here. Identify
                 // the failed transfer so telemetry and the command output no longer show only a
                 // generic self-update error.
-                throw CreateInterruptedException(transfer, fileName, channelName, ex);
+                throw CreateInterruptedException(fileName, channelName, ex);
             }
         }
     }
 
-    private static CliDownloadException CreateInterruptedException(
-        CliDownloadTransfer transfer,
+    private static HttpRequestException CreateInterruptedException(
         string fileName,
         string channelName,
         Exception innerException)
-        => new(transfer, fileName, channelName, "was interrupted before it completed", innerException);
+        => new(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.CliDownloadInterruptedFormat, fileName, channelName, SelfUpdateCommand), innerException);
 
-    private static CliDownloadException CreateTimeoutException(
-        CliDownloadTransfer transfer,
+    private static TimeoutException CreateTimeoutException(
         string fileName,
         string channelName,
         int timeoutSeconds,
         Exception innerException)
-        => new(transfer, fileName, channelName, $"timed out after {timeoutSeconds} seconds", innerException);
+        => new(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.CliDownloadTimedOutFormat, fileName, channelName, timeoutSeconds, SelfUpdateCommand), innerException);
 
     private static async Task ValidateChecksumAsync(string archivePath, string checksumPath, CancellationToken cancellationToken)
     {
