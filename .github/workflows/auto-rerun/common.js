@@ -2,7 +2,6 @@
 const failureConclusions = new Set(['failure', 'cancelled', 'timed_out', 'startup_failure']);
 const ignoredJobs = new Set(['Final Results', 'Tests / Final Test Results']);
 const defaultMaxRetryableJobs = 5;
-const defaultMaxRunAttempt = 2;
 const defaultDelay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 
 const postTestCleanupFailureStepPatterns = [
@@ -20,10 +19,6 @@ const windowsProcessInitializationFailurePatterns = [
 
 function matchesAny(value, patterns) {
     return patterns.some(pattern => pattern.test(value));
-}
-
-function findMatchingPattern(value, patterns) {
-    return patterns.find(pattern => pattern.test(value)) ?? null;
 }
 
 function parseCheckRunId(checkRunUrl) {
@@ -82,32 +77,14 @@ function computeRerunEligibility({
     retryableCount,
     maxRetryableJobs = defaultMaxRetryableJobs,
     runAttempt = 1,
-    maxRunAttempt = defaultMaxRunAttempt,
-    forceRerunAll = false
+    maxRunAttempt,
 }) {
-    // The attempt cap applies in every mode: never rerun past maxRunAttempt
-    // failed source attempts.
-    if (runAttempt > maxRunAttempt) {
+    // Never rerun past maxRunAttempt failed source attempts.
+    if (!Number.isInteger(maxRunAttempt) || runAttempt > maxRunAttempt) {
         return false;
     }
 
-    // FORCE_RERUN_ALL short-circuit: the PR policy has already confirmed that the run
-    // failed and has an open PR, so it is eligible — only the attempt cap above matters.
-    // There is no job-count analysis. To disable, see docs/ci/auto-rerun-transient-ci-failures.md.
-    if (forceRerunAll) {
-        return true;
-    }
-
-    if (retryableCount <= 0) {
-        return false;
-    }
-
-    // For attempts after the first (runAttempt > 1) apply a stricter cap:
-    // fewer than maxRetryableJobs jobs (i.e. strictly less than the cap rather
-    // than less-than-or-equal).
-    return runAttempt <= 1
-        ? retryableCount <= maxRetryableJobs
-        : retryableCount < maxRetryableJobs;
+    return retryableCount > 0 && retryableCount <= maxRetryableJobs;
 }
 
 function buildSummaryReference(url, text) {
@@ -127,41 +104,15 @@ function addSummaryReference(summary, label, reference) {
     return summary.addBreak();
 }
 
-function addSummaryCommentReferences(summary, postedComments) {
-    if (!postedComments?.length) {
-        summary.addRaw('Pull request comments: none posted').addBreak();
-        return summary;
-    }
-
-    summary.addRaw('Pull request comments:').addBreak();
-
-    for (const comment of postedComments) {
-        summary.addRaw('- ');
-
-        if (comment.htmlUrl) {
-            summary.addLink(`PR #${comment.pullRequestNumber} comment`, comment.htmlUrl);
-        }
-        else {
-            summary.addRaw(`PR #${comment.pullRequestNumber} comment`);
-        }
-
-        summary.addBreak();
-    }
-
-    return summary;
-}
-
 async function writeAnalysisSummary({
     summary,
     failedJobs,
     retryableJobs,
     skippedJobs,
     maxRetryableJobs = defaultMaxRetryableJobs,
-    dryRun,
     rerunEligible,
     sourceRunUrl,
     sourceRunAttempt,
-    testPatternMatchedTests = [],
 }) {
     const analyzedRunReference = buildSummaryReference(
         buildWorkflowRunAttemptUrl(sourceRunUrl, sourceRunAttempt),
@@ -171,9 +122,7 @@ async function writeAnalysisSummary({
     );
     const outcome = rerunEligible ? 'Rerun eligible' : 'Rerun skipped';
     const outcomeDetails = rerunEligible
-        ? dryRun
-            ? `Matched ${retryableJobs.length} retry-safe job${retryableJobs.length === 1 ? '' : 's'} that would be rerun if dry run were disabled.`
-            : `Matched ${retryableJobs.length} retry-safe job${retryableJobs.length === 1 ? '' : 's'} for rerun.`
+        ? `Matched ${retryableJobs.length} retry-safe job${retryableJobs.length === 1 ? '' : 's'} for rerun.`
         : retryableJobs.length === 0
             ? 'No retry-safe jobs were found in the analyzed run.'
             : retryableJobs.length > maxRetryableJobs
@@ -186,7 +135,6 @@ async function writeAnalysisSummary({
         ['Retryable jobs', String(retryableJobs.length)],
         ['Skipped jobs', String(skippedJobs.length)],
         ['Max retryable jobs', String(maxRetryableJobs)],
-        ['Dry run', String(dryRun)],
         ['Eligible to rerun', String(rerunEligible)],
     ];
 
@@ -205,19 +153,6 @@ async function writeAnalysisSummary({
             [{ data: 'Job', header: true }, { data: 'Reason', header: true }],
             ...retryableJobs.map(job => [job.name, job.reason]),
         ]);
-    }
-
-    if (testPatternMatchedTests.length > 0) {
-        await summary.addHeading('Matched test failure patterns', 2);
-        const displayedTests = testPatternMatchedTests.slice(0, 25);
-        await summary.addTable([
-            [{ data: 'Test', header: true }, { data: 'Reason', header: true }],
-            ...displayedTests.map(test => [test.testName, test.reason]),
-        ]);
-
-        if (testPatternMatchedTests.length > 25) {
-            summary.addRaw(`...and ${testPatternMatchedTests.length - 25} more matched test(s).`).addBreak();
-        }
     }
 
     if (skippedJobs.length > 0) {
@@ -270,8 +205,6 @@ async function writeRerunRequestedSummary({
     sourceRunAttempt,
     rerunAttemptNumber,
     retryableJobs = [],
-    postedComments = [],
-    forceRerunAll = false,
 }) {
     const normalizedSourceRunAttempt = Number.isInteger(sourceRunAttempt) && sourceRunAttempt > 0
         ? sourceRunAttempt
@@ -283,18 +216,6 @@ async function writeRerunRequestedSummary({
 
     addSummaryReference(summaryBuilder, 'Failed attempt', failedAttemptReference);
     addSummaryReference(summaryBuilder, 'Rerun attempt', rerunAttemptReference);
-    addSummaryCommentReferences(summaryBuilder, postedComments);
-
-    // Force mode does not enumerate jobs, so there is no retry-safe job table to show.
-    if (forceRerunAll) {
-        summaryBuilder
-            .addBreak()
-            .addRaw('Force-rerun mode: the CI run failed, so GitHub was asked to rerun all failed jobs for the failed attempt. Transient-failure analysis was bypassed.')
-            .addBreak();
-
-        await summaryBuilder.write();
-        return;
-    }
 
     summaryBuilder
         .addBreak()
@@ -320,37 +241,14 @@ async function requestFailedJobsRerun({ github, owner, repo, sourceRunId }) {
     });
 }
 
-function formatMatchedPatternForMarkdown(matchedPattern) {
-    if (!matchedPattern) {
-        return '';
-    }
-
-    const patternText = String(matchedPattern);
-    let maxBacktickRun = 0;
-    const backtickRunRegex = /`+/g;
-    let match;
-
-    while ((match = backtickRunRegex.exec(patternText)) !== null) {
-        if (match[0].length > maxBacktickRun) {
-            maxBacktickRun = match[0].length;
-        }
-    }
-
-    const fence = '`'.repeat(maxBacktickRun + 1);
-    return ` Matched pattern: ${fence}${patternText}${fence}.`;
-}
-
-
 module.exports = {
     failureConclusions,
     ignoredJobs,
     defaultMaxRetryableJobs,
-    defaultMaxRunAttempt,
     defaultDelay,
     postTestCleanupFailureStepPatterns,
     windowsProcessInitializationFailurePatterns,
     matchesAny,
-    findMatchingPattern,
     parseCheckRunId,
     getCheckRunIdForJob,
     getFailedSteps,
@@ -359,12 +257,10 @@ module.exports = {
     computeRerunEligibility,
     buildSummaryReference,
     addSummaryReference,
-    addSummaryCommentReferences,
     writeAnalysisSummary,
     buildWorkflowRunAttemptUrl,
     buildWorkflowRunReference,
     writeRerunOutcomeSummary,
     writeRerunRequestedSummary,
     requestFailedJobsRerun,
-    formatMatchedPatternForMarkdown,
 };

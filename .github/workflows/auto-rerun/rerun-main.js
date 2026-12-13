@@ -165,8 +165,6 @@ async function analyzeMainFailures({ github, core, owner, repo, workflowRun: run
     const result = {
         run,
         policy: 'main',
-        forceRerunAll: false,
-        dryRun: false,
         executionEligible: false,
         retryableJobs: [],
     };
@@ -201,7 +199,6 @@ async function analyzeMainFailures({ github, core, owner, repo, workflowRun: run
         summary: core.summary,
         ...analysis,
         maxRetryableJobs: defaultMaxRetryableJobs,
-        dryRun: false,
         sourceRunUrl: run.html_url,
         sourceRunAttempt: run.run_attempt,
     });
@@ -398,7 +395,6 @@ async function rerunMainFailures(options) {
         sourceRunAttempt,
         rerunAttemptNumber: sourceRunAttempt + 1,
         retryableJobs,
-        postedComments: [],
     });
     return { outcome: 'requested', reason: 'eligible' };
 }

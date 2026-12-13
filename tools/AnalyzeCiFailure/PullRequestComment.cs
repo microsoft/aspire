@@ -11,7 +11,7 @@ namespace AnalyzeCiFailure;
 /// <summary>What the analysis did for one failed attempt of a pull-request run, or that a later attempt passed.</summary>
 internal enum AttemptOutcome
 {
-    /// <summary>The failed jobs were retried.</summary>
+    /// <summary>The failed jobs were retried, by the analysis or by the fallback when no analysis was published.</summary>
     Retried = 1,
     /// <summary>A final report was posted without retrying.</summary>
     Reported,
@@ -22,7 +22,10 @@ internal enum AttemptOutcome
 }
 
 /// <summary>One attempt in a pull-request run's comment history.</summary>
-/// <param name="Verdict">The analysis verdict for <see cref="AttemptOutcome.Retried"/> and <see cref="AttemptOutcome.Reported"/>.</param>
+/// <param name="Verdict">
+/// The analysis verdict, required for <see cref="AttemptOutcome.Reported"/>. A <see cref="AttemptOutcome.Retried"/>
+/// record has no verdict when the fallback retried a run that has no published analysis.
+/// </param>
 internal sealed record AttemptRecord(int Attempt, AttemptOutcome Outcome, AnalysisVerdict? Verdict = null);
 
 /// <summary>Builds and reads the one analysis comment kept for each pull-request CI run.</summary>
@@ -145,7 +148,7 @@ internal static partial class PullRequestComment
                 }
                 verdict = parsed;
             }
-            if ((outcome is AttemptOutcome.Retried or AttemptOutcome.Reported) != verdict.HasValue)
+            if (verdict.HasValue ? outcome is not (AttemptOutcome.Retried or AttemptOutcome.Reported) : outcome == AttemptOutcome.Reported)
             {
                 return [];
             }

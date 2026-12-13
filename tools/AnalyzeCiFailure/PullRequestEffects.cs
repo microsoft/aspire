@@ -26,9 +26,6 @@ internal sealed partial class PullRequestEffects(AnalysisGitHubClient github, An
 {
     internal const string CommentAuthor = "github-actions[bot]";
 
-    /// <summary>The workflow that retries failed pull-request runs by pattern when no validated analysis decides.</summary>
-    internal const string AutoRerunWorkflow = "auto-rerun-transient-ci-failures.yml";
-
     /// <summary>
     /// Returns why effects for <paramref name="run"/> would be stale, or <see langword="null"/> when the PR is open,
     /// unlocked, still at the run's head commit, the run attempt is the latest completed failed attempt, and the
@@ -147,42 +144,6 @@ internal sealed partial class PullRequestEffects(AnalysisGitHubClient github, An
         }
         diagnostics.Receipt("pr-rerun", "confirmed", new { url = run.RunUrl, attempt = run.Attempt });
         Console.WriteLine($"::notice::Requested rerun of failed jobs for {run.RunUrl} attempt={run.AttemptText}.");
-    }
-
-    /// <summary>
-    /// Starts <see cref="AutoRerunWorkflow"/> for a run attempt through its manual dispatch. The expected attempt marks
-    /// the dispatch as an automatic retry: that workflow keeps its own retry policy even in enforce mode, reruns only
-    /// this attempt within the automatic attempt cap, requires the pull request to still point at the failed commit
-    /// immediately before rerunning, and comments on the PR when it retries.
-    /// </summary>
-    internal async Task DispatchAutoRerunAsync(string repository, long runId, int attempt, string reference)
-    {
-        var runIdText = runId.ToString(CultureInfo.InvariantCulture);
-        try
-        {
-            // https://docs.github.com/rest/actions/workflows#create-a-workflow-dispatch-event
-            await github.SendAsync(
-                HttpMethod.Post,
-                $"repos/{repository}/actions/workflows/{AutoRerunWorkflow}/dispatches",
-                new JsonObject
-                {
-                    ["ref"] = reference,
-                    ["inputs"] = new JsonObject
-                    {
-                        ["run_id"] = runIdText,
-                        ["expected_run_attempt"] = attempt.ToString(CultureInfo.InvariantCulture),
-                    },
-                },
-                HttpStatusCode.NoContent);
-        }
-        catch (Exception error)
-        {
-            diagnostics.Receipt("auto-rerun-dispatch", "unknown", new { run = runId, reason = error.Message });
-            throw new ValidationException($"Unable to dispatch {AutoRerunWorkflow} for run {runIdText}: " +
-                Display(DiagnosticTextSanitizer.Sanitize(error.Message, limit: 500)), error);
-        }
-        diagnostics.Receipt("auto-rerun-dispatch", "confirmed", new { run = runId });
-        Console.WriteLine($"::notice::Dispatched {AutoRerunWorkflow} for run {runIdText}.");
     }
 
     /// <summary>Returns whether the run attempt is already in the run's comment, which means a decision was already reported.</summary>

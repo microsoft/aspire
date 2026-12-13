@@ -14,8 +14,8 @@ internal static class PullRequestRetryPolicy
 {
     /// <summary>
     /// Automatic retries per run. Attempts 1 and 2 may be retried, so attempt 3 is the last automatic attempt.
-    /// This matches <c>defaultMaxRunAttempt</c> in <c>.github/workflows/auto-rerun/common.js</c>, and
-    /// <c>dispatch-pr-analysis</c> in <c>auto-rerun-transient-ci-failures.yml</c> analyzes attempts up to this value plus one.
+    /// <c>dispatch-pr-analysis</c> in <c>auto-rerun-transient-ci-failures.yml</c> analyzes attempts up to this value
+    /// plus one, and <see cref="PullRequestFallback"/> uses the same cap when no analysis was published.
     /// </summary>
     internal const int MaxAutomaticRetries = 2;
 
@@ -35,8 +35,8 @@ internal static class PullRequestAnalysisMode
     internal const string EnvironmentVariable = "CI_PR_ANALYSIS_MODE";
 
     /// <summary>
-    /// Only the explicit value <c>enforce</c> enables PR effects. Any other value, including an unset repository
-    /// variable, keeps shadow mode, where the existing auto-rerun workflow still owns PR retries.
+    /// Only the explicit value <c>enforce</c> enables PR effects. Any other value keeps shadow mode, where pull-request
+    /// runs are analyzed but never retried or commented on automatically.
     /// </summary>
     internal static bool IsEnforced(string? value) => string.Equals(value?.Trim(), "enforce", StringComparison.OrdinalIgnoreCase);
 

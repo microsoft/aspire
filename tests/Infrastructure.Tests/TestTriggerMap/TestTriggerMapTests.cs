@@ -202,7 +202,6 @@ public sealed class TestTriggerMapTests
     [InlineData(".github/workflows/auto-rerun/common.js")]
     [InlineData(".github/workflows/auto-rerun/github.js")]
     [InlineData(".github/workflows/auto-rerun/rerun-main.js")]
-    [InlineData(".github/workflows/auto-rerun/rerun-pull-request.js")]
     public void AutoRerunWorkflowInputsReachInfrastructureTests(string path)
     {
         var result = SelectWithRealMap(path);

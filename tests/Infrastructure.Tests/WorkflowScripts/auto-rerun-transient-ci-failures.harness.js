@@ -1,16 +1,8 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const dispatcher = require('../../../.github/workflows/auto-rerun-transient-ci-failures.js');
-const pullRequest = require('../../../.github/workflows/auto-rerun/rerun-pull-request.js');
 const mainPolicy = require('../../../.github/workflows/auto-rerun/rerun-main.js');
 const common = require('../../../.github/workflows/auto-rerun/common.js');
-const rerunWorkflow = {
-    ...common, ...pullRequest, ...mainPolicy, ...dispatcher,
-    // Existing fixtures cover each policy's execution independently.
-    rerunMatchedJobs: options => options.sourceRunScope === 'main'
-        ? mainPolicy.rerunMainFailures(options)
-        : pullRequest.rerunPullRequestFailures(options),
-};
 
 class SummaryRecorder {
     constructor() {
@@ -62,7 +54,7 @@ async function main() {
 async function dispatch(operation, payload) {
     switch (operation) {
         case 'selectPolicy':
-            return rerunWorkflow.selectPolicy(payload);
+            return dispatcher.selectPolicy(payload);
 
         case 'dispatchWorkflow': {
             const requests = [];
@@ -70,14 +62,6 @@ async function dispatch(operation, payload) {
             const messages = [];
             const summary = new SummaryRecorder();
             const github = createGitHubRecorder(payload, requests);
-            github.rest = {
-                actions: {
-                    getWorkflowRun: async options => {
-                        requests.push({ route: 'getWorkflowRun', payload: options });
-                        return { data: payload.workflowRun };
-                    },
-                },
-            };
             const core = {
                 summary,
                 setOutput: (name, value) => { outputs[name] = value; },
@@ -108,12 +92,6 @@ async function dispatch(operation, payload) {
                 const analysis = await dispatcher.run({
                     phase: 'analyze',
                     github, core, context,
-                    runId: payload.runId,
-                    expectedRunAttempt: payload.expectedRunAttempt,
-                    dryRun: payload.dryRun ?? false,
-                    forceRerunAll: payload.forceRerunAll ?? false,
-                    pullRequestAnalysisMode: payload.pullRequestAnalysisMode,
-                    pullRequestAnalysisDispatchResult: payload.pullRequestAnalysisDispatchResult,
                     workspace: path.resolve(__dirname, '../../..'),
                 });
                 const analysisRequests = [...requests];
@@ -130,28 +108,11 @@ async function dispatch(operation, payload) {
             }
         }
 
-        case 'analyzeFailedJobs':
-            {
-                const logRequestJobIds = [];
-                const result = await rerunWorkflow.analyzeFailedJobs({
-                    jobs: payload.jobs ?? [],
-                    getAnnotationsForJob: async job => payload.annotationTextByJobId?.[String(job.id)] ?? '',
-                    getJobLogTextForJob: async job => {
-                        logRequestJobIds.push(job.id);
-                        return payload.jobLogTextByJobId?.[String(job.id)] ?? '';
-                    },
-                    maxRetryableJobs: payload.maxRetryableJobs,
-                    retryPatternsConfig: payload.retryPatternsConfig ?? null,
-                });
-
-                return { ...result, logRequestJobIds };
-            }
-
         case 'analyzeMainFailedJobs':
             {
                 const annotationRequestJobIds = [];
                 const logRequestJobIds = [];
-                const result = await rerunWorkflow.analyzeMainFailedJobs({
+                const result = await mainPolicy.analyzeMainFailedJobs({
                     jobs: payload.jobs ?? [],
                     getAnnotationsForJob: async job => {
                         annotationRequestJobIds.push(job.id);
@@ -168,93 +129,18 @@ async function dispatch(operation, payload) {
                 return { ...result, annotationRequestJobIds, logRequestJobIds };
             }
 
-        case 'formatMatchedPatternForMarkdown':
-            return rerunWorkflow.formatMatchedPatternForMarkdown(payload.matchedPattern);
-
-        case 'buildPullRequestCommentBody':
-            return rerunWorkflow.buildPullRequestCommentBody(payload);
-
-        case 'promoteTestExecutionFailureJobs':
-            return rerunWorkflow.promoteTestExecutionFailureJobs(
-                payload.retryableJobs ?? [],
-                payload.skippedJobs ?? [],
-                payload.allMatchedTests ?? []);
-
         case 'getCheckRunIdForJob':
-            return rerunWorkflow.getCheckRunIdForJob({
+            return common.getCheckRunIdForJob({
                 job: payload.job,
                 getJobForWorkflowRun: payload.workflowJob ? async () => payload.workflowJob : undefined,
             });
 
-        case 'getAssociatedPullRequestNumbers': {
-            const requests = [];
-            const github = createGitHubRecorder(payload, requests);
-            const pullRequestNumbers = await rerunWorkflow.getAssociatedPullRequestNumbers({
-                github,
-                owner: payload.owner ?? 'dotnet',
-                repo: payload.repo ?? 'aspire',
-                workflowRun: payload.workflowRun,
-            });
-
-            return { pullRequestNumbers, requests };
-        }
-
         case 'computeRerunEligibility':
-            return rerunWorkflow.computeRerunEligibility(payload);
-
-        case 'computeRerunExecutionEligibility':
-            return rerunWorkflow.computeRerunExecutionEligibility(payload);
-
-        case 'getDefaultMaxRunAttempt':
-            return rerunWorkflow.defaultMaxRunAttempt;
-
-        case 'getMainMaxRunAttempt':
-            return rerunWorkflow.mainMaxRunAttempt;
-
-        case 'validateRetryPatternsConfig':
-            return rerunWorkflow.validateRetryPatternsConfig(payload.config);
-
-        case 'loadRetryPatternsConfig':
-            return rerunWorkflow.loadRetryPatternsConfig(payload.configPath);
-
-        case 'extractFailedTestsFromTrx':
-            return rerunWorkflow.extractFailedTestsFromTrx(payload.trxContent);
-
-        case 'matchesRetryPattern':
-            return rerunWorkflow.matchesRetryPattern(payload.text, payload.patternValue);
-
-        case 'matchTestFailurePatterns':
-            return rerunWorkflow.matchTestFailurePatterns(
-                payload.failedTests,
-                payload.testProject,
-                payload.patterns);
-
-        case 'matchJobLogPattern':
-            return rerunWorkflow.matchJobLogPattern(
-                payload.jobName,
-                payload.jobLogText,
-                payload.patterns);
-
-        case 'analyzeTrxFiles':
-            return rerunWorkflow.analyzeTrxFiles(
-                payload.trxFileContents,
-                payload.testFailurePatterns);
-
-        case 'selectTestResultsArtifact':
-            return rerunWorkflow.selectTestResultsArtifact(payload.artifacts);
-
-        case 'hasTestExecutionFailureStep':
-            return rerunWorkflow.hasTestExecutionFailureStep(payload.failedSteps ?? []);
-
-        case 'validateRetryPatternsConfigFromFile': {
-            const configPath = path.resolve(payload.configPath);
-            const result = rerunWorkflow.loadRetryPatternsConfig(configPath);
-            return result;
-        }
+            return common.computeRerunEligibility(payload);
 
         case 'writeAnalysisSummary': {
             const summary = new SummaryRecorder();
-            await rerunWorkflow.writeAnalysisSummary({
+            await common.writeAnalysisSummary({
                 ...payload,
                 summary,
             });
@@ -262,13 +148,13 @@ async function dispatch(operation, payload) {
             return { events: summary.events };
         }
 
-        case 'rerunMatchedJobs': {
+        case 'rerunMainFailures': {
             const requests = [];
             const messages = [];
             const summary = new SummaryRecorder();
             const github = createGitHubRecorder(payload, requests);
 
-            const returnValue = await rerunWorkflow.rerunMatchedJobs({
+            const returnValue = await mainPolicy.rerunMainFailures({
                 ...payload,
                 github,
                 summary,
@@ -311,46 +197,10 @@ function createGitHubRecorder(payload, requests) {
             if (route === 'GET /repos/{owner}/{repo}/check-runs/{check_run_id}/annotations') {
                 return { data: payload.annotations ?? [], headers: {} };
             }
-            if (route === 'GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts') {
-                const pages = payload.artifactsByPage;
-                const page = Number(requestPayload.page ?? 1);
-                const artifacts = Array.isArray(pages) ? pages[page - 1] ?? [] : payload.artifacts ?? [];
-                const hasNextPage = Array.isArray(pages) && page < pages.length;
-                return {
-                    data: {
-                        total_count: Array.isArray(pages) ? pages.flat().length : artifacts.length,
-                        artifacts,
-                    },
-                    headers: {
-                        link: hasNextPage ? '<https://api.github.com/next>; rel="next"' : '',
-                    },
-                };
-            }
 
             const requestError = payload.requestErrorsByRoute?.[route];
             if (requestError) {
                 throw Object.assign(new Error(requestError.message), { status: requestError.status });
-            }
-
-            if (payload.failedRequestRoutes?.includes(route)) {
-                throw new Error(`Simulated request failure for ${route}`);
-            }
-
-            if (route === 'GET /repos/{owner}/{repo}/pulls/{pull_number}') {
-                return { data: payload.pullRequestsByNumber?.[String(requestPayload.pull_number)] ?? {} };
-            }
-
-            if (route === 'GET /repos/{owner}/{repo}/issues/{issue_number}') {
-                const issueNumber = String(requestPayload.issue_number);
-                const state = payload.issueStatesByNumber?.[issueNumber] ?? 'closed';
-                return {
-                    data: {
-                        state,
-                        pull_request: {
-                            url: `https://api.github.com/repos/${requestPayload.owner}/${requestPayload.repo}/pulls/${issueNumber}`,
-                        },
-                    },
-                };
             }
 
             if (route === 'GET /repos/{owner}/{repo}/actions/runs/{run_id}') {
@@ -390,36 +240,6 @@ function createGitHubRecorder(payload, requests) {
                 return {
                     data: {
                         workflow_runs: workflowRuns ?? [],
-                    },
-                };
-            }
-
-            if (route === 'GET /repos/{owner}/{repo}/pulls') {
-                if (payload.failPullRequestLookup) {
-                    throw new Error(payload.failPullRequestLookup);
-                }
-
-                const page = Number(requestPayload.page ?? 1);
-                const pullRequestPages = payload.pullRequestsByHeadPages?.[requestPayload.head];
-                const pullRequests = pullRequestPages
-                    ? pullRequestPages[page - 1] ?? []
-                    : payload.pullRequestsByHead?.[requestPayload.head] ?? [];
-                const hasNextPage = Array.isArray(pullRequestPages) && page < pullRequestPages.length;
-
-                return {
-                    data: pullRequests,
-                    headers: {
-                        link: hasNextPage ? '<https://api.github.com/next>; rel="next"' : '',
-                    },
-                };
-            }
-            if (route === 'POST /repos/{owner}/{repo}/issues/{issue_number}/comments') {
-                const issueNumber = String(requestPayload.issue_number);
-                const htmlUrl = payload.commentHtmlUrlByNumber?.[issueNumber] ?? null;
-
-                return {
-                    data: {
-                        html_url: htmlUrl,
                     },
                 };
             }

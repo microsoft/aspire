@@ -1,4 +1,4 @@
-// Attempt-scoped job, annotation, and log access shared by both policies.
+// Attempt-scoped job, annotation, and log access for the current-main rerun policy.
 const common = require('./common.js');
 
 function createJobReader({ github, owner, repo, core, token }) {

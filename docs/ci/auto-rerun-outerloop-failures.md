@@ -50,11 +50,11 @@ outerloop CI.
 
 The whole workflow is the eligibility `if` plus a single `rerun-failed-jobs` API
 call — there is no script logic to maintain. This is deliberately separate from
-the PR-facing
-[auto-rerun-transient-ci-failures](auto-rerun-transient-ci-failures.md) workflow,
-which classifies failures and posts PR comments: that one's unconditional
-behavior is a temporary `FORCE_RERUN_ALL` measure and its normal path is
-PR-shaped, whereas outerloop's unconditional rerun is the permanent intent.
+the [auto-rerun-transient-ci-failures](auto-rerun-transient-ci-failures.md)
+workflow, which retries only narrowly allowlisted current-`main` failures and
+hands failed PR runs to the agentic
+[Analyze CI Failure](analyze-ci-failure.md#pull-request-runs) workflow, whereas
+outerloop's unconditional rerun is the permanent intent.
 
 ```text
 Outerloop Tests run fails

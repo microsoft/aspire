@@ -34,7 +34,7 @@ on:
 
 jobs:
   # Reports a relevant CI failure that did not reach a published analysis decision. For a pull-request run, the
-  # fallback hands the run back to the auto-rerun workflow, or explains it once retries are exhausted, so enforce mode
+  # fallback retries the failed jobs, or explains the failure once retries are exhausted, so enforce mode
   # never leaves the PR silent. This covers every unpublished outcome: activation or collection failed, collection
   # found incomplete evidence, the daily AI credit cap was reached, the agent failed, or threat detection rejected the
   # proposal or could not run.
@@ -51,7 +51,7 @@ jobs:
     if: always()
     permissions:
       contents: read
-      # The pull-request fallback dispatches the auto-rerun workflow, or comments once retries are exhausted.
+      # The pull-request fallback reruns failed jobs and comments on the PR.
       actions: write
       pull-requests: write
     env:
@@ -89,7 +89,6 @@ jobs:
         id: pr-fallback
         if: env.FALLBACK_NEEDED == 'true'
         env:
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           CI_PR_ANALYSIS_MODE: ${{ vars.CI_PR_ANALYSIS_MODE || 'enforce' }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -271,8 +270,7 @@ safe-outputs:
       env:
         GH_TOKEN: ${{ github.token }}
         # 'enforce' (the default when the variable is unset) lets this workflow retry and comment on PRs.
-        # Any other value is shadow mode, which only reports the decision while
-        # auto-rerun-transient-ci-failures keeps owning PR retries.
+        # Any other value is shadow mode, which only reports the decision; PR runs are then not retried automatically.
         CI_PR_ANALYSIS_MODE: ${{ vars.CI_PR_ANALYSIS_MODE || 'enforce' }}
       steps:
         - name: Download CI analysis files

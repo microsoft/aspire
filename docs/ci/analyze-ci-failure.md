@@ -527,9 +527,9 @@ The repository variable `CI_PR_ANALYSIS_MODE` controls PR analysis:
 
 | Value | Behavior |
 | --- | --- |
-| unset or `enforce` | The analyzer retries and comments. The JavaScript auto-rerun skips automatic PR runs whose analysis was dispatched but still serves manual dispatch. |
-| `shadow` | PR runs are analyzed; the decision is written to the step summary and a notice. The JavaScript auto-rerun still owns PR retries. |
-| any other value, such as `off` | PR runs are not dispatched. |
+| unset or `enforce` | The analyzer retries and comments. It is the only automatic retry for PR runs. |
+| `shadow` | PR runs are analyzed; the decision is written to the step summary and a notice. PR runs are not retried automatically. |
+| any other value, such as `off` | PR runs are not dispatched or retried automatically. |
 
 Main analyses share the `analyze-ci-failure` concurrency group so history and
 issue writes stay serialized; the name is stable so queued and in-progress main
@@ -539,8 +539,7 @@ parallel. That is safe because PR analysis never writes the memory branch,
 cause issues or run summaries; it only reads the prior-cause catalogue.
 
 `PullRequestRetryPolicy` retries only `transient-infra` and `flaky-test`
-verdicts, at most twice per run (attempts 1 and 2), matching the JavaScript
-auto-rerun budget. `code-issue` and `mixed` verdicts are never retried. A retry
+verdicts, at most twice per run (attempts 1 and 2). `code-issue` and `mixed` verdicts are never retried. A retry
 shows the agent's summary, and a final report gives the summary when the
 failure is not retryable or retries are exhausted. Only a `code-issue` report
 also states why it was not retried, because it asks the author to push a fix.
@@ -629,8 +628,8 @@ has not already recorded a passing attempt. A newer push does not stop it,
 because the comment describes this run.
 
 When a PR run in enforce mode has work but no published analysis decision, the
-`require-publication` job runs `workflow pr-fallback`, which hands the run back
-to the pattern-based policy that applies when no analysis runs. One condition
+`require-publication` job runs `workflow pr-fallback`, which retries the failed
+jobs without a verdict. One condition
 covers every unpublished outcome: activation or collection failed, collection
 found incomplete evidence, the daily AI credit cap was reached, the agent
 failed, or threat detection rejected the proposal or could not run.
@@ -646,15 +645,13 @@ run is stale or the run's comment already records this attempt, because a decisi
 was already published stands. When collection failed before resolving the
 subject PR, the fallback reads the live run, stops if it is not a PR run, and
 resolves the PR the same way collection does; a PR that still cannot be resolved
-skips the revalidation and the final comment. Within the two-retry budget it
-dispatches `auto-rerun-transient-ci-failures.yml` with the run ID and
-`expected_run_attempt`. That workflow treats the dispatch as an automatic retry:
-it applies its retry policy and attempt cap, reruns nothing if the attempt has
-advanced, requires the PR head to still match the run, and comments when it
-retries. Once retries are exhausted the fallback records in the run's comment
-that analysis was unavailable and the run was not retried. A successful fallback, including a
+is left alone with a notice, because a retry or comment needs a PR. Within the
+two-retry budget it reruns the run's failed jobs and records in the run's
+comment that analysis was unavailable and the jobs were retried, so every
+attempt of a run shares one comment. Once retries are exhausted the fallback
+records that analysis was unavailable and the run was not retried. A successful fallback, including a
 deliberate skip, is an accepted terminal outcome, so the completion check passes
-with a notice. A failed dispatch or comment fails the job; the completion check
+with a notice. A failed rerun or comment fails the job; the completion check
 still runs and reports the fallback outcome.
 
 PR runs do not create gh-aw operational issues. The frontmatter sets
@@ -669,12 +666,11 @@ comment and the analyzer run's status instead.
 
 The analyzer cannot cover a run whose analysis was never admitted (for example a
 skipped activation) or is cancelled. A threat-detection failure leaves the run
-unanalyzed, but the `require-publication` fallback still handles it. The
-auto-rerun workflow hands automatic PR retries to the analyzer only when its
-`dispatch-pr-analysis` job succeeded; when the dispatch fails it keeps the retry.
+unanalyzed, but the `require-publication` fallback still handles it. A failed
+`dispatch-pr-analysis` job leaves the PR run without an automatic retry.
 The job analyzes attempts up to `MaxAutomaticRetries` + 1, so the last automatic
 attempt still gets a report. Later attempts come from manual reruns and are not
-analyzed; the auto-rerun attempt cap already declines to retry them.
+analyzed.
 
 IDs enter HTTP requests as canonical endpoint text, without JavaScript conversion.
 Manual workflow inputs use strings.
