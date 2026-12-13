@@ -46,6 +46,8 @@ internal static partial class DotnetProjectBuildCoordinator
     private const string HasSliceSelectionKey = "Aspire.Hosting.Slices.HasSelection";
     private const string BuildPlanFinalizerKey = "Aspire.Hosting.Slices.BuildPlanFinalizer";
     private const string BuildPlanStartupKey = "Aspire.Hosting.Slices.BuildPlanStartup";
+    // Matches the Hosting-internal keyed delegate that hides a resource until it starts.
+    private const string HiddenBeforeStartServiceKey = "Aspire.Hosting.HiddenBeforeStart";
 
     internal sealed record CoordinatedBuildDependencyAnnotation(IResource Resource) : IResourceAnnotation;
 
@@ -1312,19 +1314,10 @@ internal static partial class DotnetProjectBuildCoordinator
                     if (index >= initialBuildSteps.Count)
                     {
                         // Deferred build helpers have no useful pending action of their own.
-                        // Keep them out of default lists until they start, but expose failures.
-                        var originalHidden = buildResource.Annotations.OfType<HiddenAnnotation>().Single();
-                        var hidden = new HiddenAnnotation(HiddenBehavior.BeforeStartOrOnCompletion)
-                        {
-                            SuccessfulExitCodes = originalHidden.SuccessfulExitCodes
-                        };
-                        buildResource.Annotations.Remove(originalHidden);
-                        buildResource.Annotations.Add(hidden);
-                        rollbackActions.Push(() =>
-                        {
-                            buildResource.Annotations.Remove(hidden);
-                            buildResource.Annotations.Add(originalHidden);
-                        });
+                        // Keep them out of default lists until they start. The existing hidden-on-completion
+                        // annotation still hides a successful build and keeps a failed one visible.
+                        var hideBeforeStart = services.GetRequiredKeyedService<Func<IResource, Action>>(HiddenBeforeStartServiceKey);
+                        rollbackActions.Push(hideBeforeStart(buildResource));
 
                         if (!buildResource.HasAnnotationOfType<ExplicitStartupAnnotation>())
                         {

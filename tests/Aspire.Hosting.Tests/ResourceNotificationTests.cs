@@ -1473,6 +1473,26 @@ public class ResourceNotificationTests
     }
 
     [Fact]
+    public async Task HiddenBeforeStart_HidesUntilStartThenFollowsHiddenOnCompletion()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var resourceBuilder = builder.AddResource(new CustomResource("myResource"))
+            .WithHiddenOnCompletion();
+        var remove = HiddenBeforeStartAnnotation.Add(resourceBuilder.Resource);
+
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+
+        Assert.True(await PublishAndGetIsHiddenAsync(notificationService, resourceBuilder, KnownResourceStates.NotStarted));
+        Assert.False(await PublishAndGetIsHiddenAsync(notificationService, resourceBuilder, KnownResourceStates.Starting));
+        Assert.False(await PublishAndGetIsHiddenAsync(notificationService, resourceBuilder, KnownResourceStates.Finished, exitCode: 1));
+        Assert.True(await PublishAndGetIsHiddenAsync(notificationService, resourceBuilder, KnownResourceStates.Finished, exitCode: 0));
+
+        remove();
+
+        Assert.False(await PublishAndGetIsHiddenAsync(notificationService, resourceBuilder, KnownResourceStates.NotStarted));
+    }
+
+    [Fact]
     public async Task WaitForResourceHealthyAsyncWaitsForResourceReadyEvent()
     {
         var resource = new CustomResource("myResource");

@@ -427,6 +427,9 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
         _innerBuilder.Services.AddKeyedSingleton<Func<bool>>(
             SliceMetadataService.HasSelectionKey,
             (services, _) => () => services.GetRequiredService<SliceMetadataService>().HasSelection);
+        _innerBuilder.Services.AddKeyedSingleton<Func<IResource, Action>>(
+            HiddenBeforeStartAnnotation.AddServiceKey,
+            (_, _) => HiddenBeforeStartAnnotation.Add);
         _innerBuilder.Services.AddSingleton<PipelineExecutor>();
         _innerBuilder.Services.AddHostedService<PipelineExecutor>(sp => sp.GetRequiredService<PipelineExecutor>());
         _innerBuilder.Services.AddSingleton<DistributedApplicationLifecycle>();

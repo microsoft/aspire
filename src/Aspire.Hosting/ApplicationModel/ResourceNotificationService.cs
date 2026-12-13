@@ -1634,17 +1634,23 @@ public class ResourceNotificationService : IDisposable
     /// </summary>
     private static CustomResourceSnapshot UpdateDashboardVisibility(IResource resource, CustomResourceSnapshot previousState)
     {
+        if (resource.HasAnnotationOfType<HiddenBeforeStartAnnotation>()
+            && (previousState.State is null || previousState.State.Text == KnownResourceStates.NotStarted))
+        {
+            return previousState with { IsHidden = true };
+        }
+
         if (!resource.TryGetLastAnnotation<HiddenAnnotation>(out var annotation))
         {
-            return previousState;
+            return resource.HasAnnotationOfType<HiddenBeforeStartAnnotation>()
+                ? previousState with { IsHidden = false }
+                : previousState;
         }
 
         var isHidden = annotation.Behavior switch
         {
             HiddenBehavior.Always => true,
-            HiddenBehavior.BeforeStartOrOnCompletion when previousState.State is null
-                || previousState.State.Text == KnownResourceStates.NotStarted => true,
-            HiddenBehavior.OnCompletion or HiddenBehavior.BeforeStartOrOnCompletion => IsCompletionState(previousState.State?.Text)
+            HiddenBehavior.OnCompletion => IsCompletionState(previousState.State?.Text)
                 && previousState.ExitCode is not null
                 && annotation.SuccessfulExitCodes.Contains(previousState.ExitCode.Value),
             _ => previousState.IsHidden
