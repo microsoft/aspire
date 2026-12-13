@@ -1553,7 +1553,7 @@
         <source xml:lang="en">The Aspire panel couldn't load AppHost data right now. For details, see the Aspire Extension output.
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
         <target state="needs-review-translation">Aspire 面板目前無法載入 AppHost 資料。如需詳細資料，請參閱 Aspire 延伸模組輸出。
-[Refresh](command:aspire-vscode.globalRefreshAppHosts)</target>
+[Refresh](command：aspire-vscode.globalRefreshAppHosts)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="views.appHosts.errorWelcome">

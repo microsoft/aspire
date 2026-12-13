@@ -839,7 +839,7 @@
 [Open dashboard](command:aspire-vscode.openDashboard)</source>
         <target state="needs-review-translation">Suivez les ressources, les points de terminaison, les journaux, les traces et les métriques à partir d’un tableau de bord.
 
-[Open dashboard](command:aspire-vscode.openDashboard)</target>
+[Open dashboard](command :aspire-vscode.openDashboard)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="aspire-vscode.strings.aspireCliPathEnvironmentDescription">
