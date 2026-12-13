@@ -1,15 +1,19 @@
-// Summarizes ASPIRELOC001 (hardcoded user-facing text) findings from the SARIF logs written by a build with
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+// Reports ASPIRELOC001 (hardcoded user-facing C# text) findings from the SARIF logs written by a build with
 // /p:AspireHardcodedTextReportDir=<dir>, and compares them with a counted baseline.
 //
-// Usage:
-//   dotnet run tools/scripts/HardcodedTextReport.cs -- <sarif-dir> [--baseline <file>] [--write-baseline <file>] [--summary <file.md>]
+// Usage (from the repository root):
+//   dotnet run eng/scripts/report-hardcoded-text.cs -- [<sarif-dir>] [--baseline <file>] [--write-baseline <file>] [--summary <file.md>]
 //
-// --baseline        Lists findings that aren't covered by the baseline, and baseline entries that can be removed.
+// <sarif-dir>       Defaults to artifacts/hardcoded-text.
+// --baseline        Lists only findings that aren't covered by the baseline, and counts entries that can be removed.
 // --write-baseline  Writes the current findings as a new baseline.
 // --summary         Writes a markdown summary grouped by sink, project and file.
 //
-// The check is report-only: it always exits 0 unless the arguments are invalid or there are no SARIF logs.
-// See docs/localization/hardcoded-text-analyzer.md.
+// Findings never change the exit code. It's 2 when the report can't run: bad arguments or no SARIF logs.
+// See "Report hardcoded C# text" in docs/contributing.md.
 
 using System.Globalization;
 using System.Text.Encodings.Web;
@@ -17,24 +21,32 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 
 const string RuleId = "ASPIRELOC001";
+const string Usage = "Usage (from the repository root): dotnet run eng/scripts/report-hardcoded-text.cs -- [<sarif-dir>] [--baseline <file>] [--write-baseline <file>] [--summary <file.md>]";
 
-if (args.Length == 0 || args[0].StartsWith("--", StringComparison.Ordinal))
-{
-    Console.Error.WriteLine("Usage: dotnet run tools/scripts/HardcodedTextReport.cs -- <sarif-dir> [--baseline <file>] [--write-baseline <file>] [--summary <file.md>]");
-    return 1;
-}
-
-var sarifDirectory = Path.GetFullPath(args[0]);
+string? sarifArgument = null;
 string? baselinePath = null;
 string? writeBaselinePath = null;
 string? summaryPath = null;
 
-for (var i = 1; i < args.Length; i++)
+for (var i = 0; i < args.Length; i++)
 {
+    if (!args[i].StartsWith("--", StringComparison.Ordinal))
+    {
+        if (sarifArgument is not null)
+        {
+            Console.Error.WriteLine(Usage);
+            return 2;
+        }
+
+        sarifArgument = args[i];
+        continue;
+    }
+
     if (i + 1 >= args.Length)
     {
         Console.Error.WriteLine($"Missing value for '{args[i]}'.");
-        return 1;
+        Console.Error.WriteLine(Usage);
+        return 2;
     }
 
     switch (args[i])
@@ -50,14 +62,16 @@ for (var i = 1; i < args.Length; i++)
             break;
         default:
             Console.Error.WriteLine($"Unknown option '{args[i]}'.");
-            return 1;
+            Console.Error.WriteLine(Usage);
+            return 2;
     }
 }
 
+var sarifDirectory = Path.GetFullPath(sarifArgument ?? Path.Combine("artifacts", "hardcoded-text"));
 if (!Directory.Exists(sarifDirectory))
 {
-    Console.Error.WriteLine($"SARIF directory '{sarifDirectory}' doesn't exist. Build with /p:AspireHardcodedTextReportDir=<dir> first.");
-    return 1;
+    Console.Error.WriteLine($"C# hardcoded text report could not run: '{sarifDirectory}' doesn't exist. Build with /p:AspireHardcodedTextReportDir=<dir> first.");
+    return 2;
 }
 
 // A reused directory keeps logs from projects or target frameworks that no longer build, and their findings
@@ -69,8 +83,8 @@ var sarifWriteTimes = Directory.EnumerateFiles(sarifDirectory, "*.sarif").Select
 // entry as removable, and --write-baseline would replace the baseline with an empty one.
 if (sarifWriteTimes.Count == 0)
 {
-    Console.Error.WriteLine($"No SARIF logs found in '{sarifDirectory}'. Build with /p:AspireHardcodedTextReportDir=<dir> first.");
-    return 1;
+    Console.Error.WriteLine($"C# hardcoded text report could not run: no SARIF logs in '{sarifDirectory}'. Build with /p:AspireHardcodedTextReportDir=<dir> first.");
+    return 2;
 }
 
 if (sarifWriteTimes.Max() - sarifWriteTimes.Min() > TimeSpan.FromHours(1))
@@ -85,34 +99,39 @@ var findings = ReadFindings(sarifDirectory, repoRoot);
 // a count still catches a second copy of the same text added to a file that already has a baselined one.
 var current = findings
     .GroupBy(f => new BaselineKey(f.File, f.Sink, f.Text))
-    .ToDictionary(g => g.Key, g => g.OrderBy(f => f.Line).ToList());
+    .ToDictionary(g => g.Key, g => g.OrderBy(f => f.Line).ThenBy(f => f.Column).ToList());
 
-Console.WriteLine($"{RuleId}: {findings.Count} hardcoded user-facing strings in {current.Keys.Select(k => k.File).Distinct().Count()} files.");
-
+var listed = findings;
+var removable = 0;
 if (baselinePath is not null)
 {
     var baseline = ReadBaseline(baselinePath);
-    var newFindings = new List<Finding>();
+    listed = [];
     foreach (var (key, items) in current)
     {
-        var allowed = baseline.GetValueOrDefault(key);
-        if (items.Count > allowed)
-        {
-            // The baseline can't tell which copies are old, so report the last ones in the file as new.
-            newFindings.AddRange(items.Skip(allowed));
-        }
+        // The baseline can't tell which copies are old, so report the last ones in the file as new.
+        listed.AddRange(items.Skip(baseline.GetValueOrDefault(key)));
     }
 
-    var removable = baseline
-        .Where(b => b.Value > (current.TryGetValue(b.Key, out var items) ? items.Count : 0))
-        .Select(b => b.Key)
-        .ToList();
+    removable = baseline.Count(b => b.Value > (current.TryGetValue(b.Key, out var items) ? items.Count : 0));
+}
 
-    Console.WriteLine($"{newFindings.Count} not in the baseline; {removable.Count} baseline entries can be lowered or removed.");
-    foreach (var finding in newFindings.OrderBy(f => f.File, StringComparer.Ordinal).ThenBy(f => f.Line))
-    {
-        Console.WriteLine($"  {finding.File}({finding.Line},{finding.Column}): \"{Shorten(finding.Text)}\" -> {finding.Sink}");
-    }
+// Same shape as eng/scripts/report-dashboard-hardcoded-text.cs, so both reports read alike:
+//   src/Aspire.Cli/Commands/AddCommand.cs:84:41: IInteractionService.DisplayError(errorMessage): "No packages found."
+foreach (var finding in listed
+    .OrderBy(f => f.File, StringComparer.Ordinal)
+    .ThenBy(f => f.Line)
+    .ThenBy(f => f.Column))
+{
+    var encoded = JsonEncodedText.Encode(finding.Text, JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
+    Console.WriteLine($"{finding.File}:{finding.Line}:{finding.Column}: {finding.Sink}: \"{encoded}\"");
+}
+
+Console.WriteLine($"{findings.Count} candidate(s) in {current.Keys.Select(k => k.File).Distinct().Count()} of {CountSourceFiles(repoRoot)} C# file(s).");
+
+if (baselinePath is not null)
+{
+    Console.WriteLine($"{listed.Count} not in the baseline; {removable} baseline entries can be lowered or removed.");
 }
 
 if (writeBaselinePath is not null)
@@ -128,6 +147,28 @@ if (summaryPath is not null)
 }
 
 return 0;
+
+// C# files under src/ that a report build can analyze. Generated files under bin/ and obj/ aren't checked.
+static int CountSourceFiles(string repoRoot)
+{
+    var src = Path.Combine(repoRoot, "src");
+    return Directory.Exists(src) ? Count(src) : 0;
+
+    static int Count(string directory)
+    {
+        var options = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint };
+        var count = Directory.EnumerateFiles(directory, "*.cs", options).Count();
+        foreach (var child in Directory.EnumerateDirectories(directory, "*", options))
+        {
+            if (Path.GetFileName(child) is not ("bin" or "obj"))
+            {
+                count += Count(child);
+            }
+        }
+
+        return count;
+    }
+}
 
 static List<Finding> ReadFindings(string sarifDirectory, string repoRoot)
 {
@@ -273,12 +314,6 @@ static string? FindRepoRoot(string start)
     }
 
     return null;
-}
-
-static string Shorten(string text)
-{
-    var singleLine = text.Replace("\r", "\\r").Replace("\n", "\\n");
-    return singleLine.Length <= 80 ? singleLine : singleLine[..77] + "...";
 }
 
 record Finding(string File, int Line, int Column, string Sink, string Text);

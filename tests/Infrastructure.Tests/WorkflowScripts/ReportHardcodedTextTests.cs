@@ -7,19 +7,19 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>
-/// Runs tools/scripts/HardcodedTextReport.cs against synthetic SARIF logs.
+/// Runs eng/scripts/report-hardcoded-text.cs against synthetic SARIF logs.
 /// </summary>
-public sealed class HardcodedTextReportToolTests : IDisposable
+public sealed class ReportHardcodedTextTests : IDisposable
 {
     private const string Sink = "Ui.Show(message)";
 
-    private static readonly string s_appPath = Path.Combine(RepoRoot.Path, "tools", "scripts", "HardcodedTextReport.cs");
+    private static readonly string s_appPath = Path.Combine(RepoRoot.Path, "eng", "scripts", "report-hardcoded-text.cs");
 
     private readonly TemporaryWorkspace _workspace;
     private readonly ITestOutputHelper _output;
     private readonly string _sarifDirectory;
 
-    public HardcodedTextReportToolTests(ITestOutputHelper output)
+    public ReportHardcodedTextTests(ITestOutputHelper output)
     {
         _output = output;
         _workspace = TemporaryWorkspace.Create(output);
@@ -28,9 +28,37 @@ public sealed class HardcodedTextReportToolTests : IDisposable
         File.WriteAllText(Path.Combine(_workspace.Path, "Aspire.slnx"), "<Solution />");
         _sarifDirectory = Path.Combine(_workspace.Path, "sarif");
         Directory.CreateDirectory(_sarifDirectory);
+
+        // The summary line counts C# files under src/; bin/ and obj/ are skipped.
+        foreach (var file in new[] { "src/App/X.cs", "src/App/Y.cs", "src/App/Z.cs", "src/App/obj/Generated.cs" })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(_workspace.Path, file))!);
+            File.WriteAllText(Path.Combine(_workspace.Path, file), "");
+        }
     }
 
     public void Dispose() => _workspace.Dispose();
+
+    [Fact]
+    public async Task ListsEveryFindingWithoutBaseline()
+    {
+        WriteSarif("App.net10.0.sarif",
+            ("src/App/Y.cs", 5, "Say \"Bye\""),
+            ("src/App/X.cs", 20, "Hello"),
+            ("src/App/X.cs", 10, "Hello"));
+
+        var result = await RunToolAsync(_sarifDirectory);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(
+            [
+                $"src/App/X.cs:10:1: {Sink}: \"Hello\"",
+                $"src/App/X.cs:20:1: {Sink}: \"Hello\"",
+                $"src/App/Y.cs:5:1: {Sink}: \"Say \\\"Bye\\\"\"",
+                "3 candidate(s) in 2 of 3 C# file(s)."
+            ],
+            Lines(result.StandardOutput));
+    }
 
     [Fact]
     public async Task ComparesCountsWithBaselineAndRoundTrips()
@@ -55,9 +83,9 @@ public sealed class HardcodedTextReportToolTests : IDisposable
         Assert.Equal(0, result.ExitCode);
         Assert.Equal(
             [
-                "ASPIRELOC001: 3 hardcoded user-facing strings in 2 files.",
+                $"src/App/X.cs:20:1: {Sink}: \"Hello\"",
+                "3 candidate(s) in 2 of 3 C# file(s).",
                 "1 not in the baseline; 2 baseline entries can be lowered or removed.",
-                $"  src/App/X.cs(20,1): \"Hello\" -> {Sink}",
                 $"Wrote baseline to {newBaselinePath}."
             ],
             Lines(result.StandardOutput));
@@ -89,7 +117,7 @@ public sealed class HardcodedTextReportToolTests : IDisposable
         Assert.Equal(0, roundTrip.ExitCode);
         Assert.Equal(
             [
-                "ASPIRELOC001: 3 hardcoded user-facing strings in 2 files.",
+                "3 candidate(s) in 2 of 3 C# file(s).",
                 "0 not in the baseline; 0 baseline entries can be lowered or removed."
             ],
             Lines(roundTrip.StandardOutput));
@@ -104,8 +132,8 @@ public sealed class HardcodedTextReportToolTests : IDisposable
 
         var result = await RunToolAsync(_sarifDirectory, "--write-baseline", baselinePath);
 
-        Assert.Equal(1, result.ExitCode);
-        Assert.Contains("No SARIF logs found", result.StandardError, StringComparison.Ordinal);
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("no SARIF logs", result.StandardError, StringComparison.Ordinal);
         Assert.Equal(original, File.ReadAllText(baselinePath));
     }
 
