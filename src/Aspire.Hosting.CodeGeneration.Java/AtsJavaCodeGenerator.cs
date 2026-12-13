@@ -6,7 +6,6 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Aspire.Shared.CodeGeneration;
 using Aspire.Shared.Json;
 using Aspire.TypeSystem;
 
@@ -1743,7 +1742,10 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
             ? $"{optionsClassName} optionsBag"
             : $"{requiredParameterList}, {optionsClassName} optionsBag";
 
-        WriteCapabilityJavadoc(capability);
+        if (!string.IsNullOrEmpty(capability.Description))
+        {
+            WriteLine($"    /** {capability.Description} */");
+        }
 
         WriteLine($"    public {returnInfo.ReturnType} {methodName}({publicParameterList}) {{");
         foreach (var parameter in optionalParameters)
@@ -1807,7 +1809,10 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
             paramList.Append(CultureInfo.InvariantCulture, $"{MapParameterToJava(parameter)} {ToCamelCase(parameter.Name)}");
         }
 
-        WriteCapabilityJavadoc(capability);
+        if (!string.IsNullOrEmpty(capability.Description))
+        {
+            WriteLine($"    /** {capability.Description} */");
+        }
 
         var accessibility = isPublic ? "public" : "private";
         WriteLine($"    {accessibility} {returnInfo.ReturnType} {methodName}({paramList}) {{");
@@ -2275,7 +2280,10 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
         var fieldName = methodName + "Field";
 
         // Generate Javadoc
-        WriteCapabilityJavadoc(capability);
+        if (!string.IsNullOrEmpty(capability.Description))
+        {
+            WriteLine($"    /** {capability.Description} */");
+        }
 
         // Generate private field and getter
         WriteLine($"    private {fullType} {fieldName};");
@@ -2867,29 +2875,4 @@ internal sealed class AtsJavaCodeGenerator : ICodeGenerator
         string? ResourceWrapperType = null,
         string? ResourceWrapperParameterType = null);
     private sealed record JavaCapabilityReturnInfo(string ReturnType, bool HasReturn, bool ReturnsCurrentBuilder);
-
-    // Mirrors the experimental notice in the TypeScript (@experimental) and Go (# Experimental)
-    // SDKs, so every language flags APIs marked [Experimental] in .NET.
-    private void WriteCapabilityJavadoc(AtsCapabilityInfo capability)
-    {
-        if (!AtsTypeSystemCompatibility.IsExperimental(capability))
-        {
-            if (!string.IsNullOrEmpty(capability.Description))
-            {
-                WriteLine($"    /** {capability.Description} */");
-            }
-            return;
-        }
-
-        WriteLine("    /**");
-        if (!string.IsNullOrEmpty(capability.Description))
-        {
-            WriteLine($"     * {capability.Description}");
-            WriteLine("     *");
-        }
-        WriteLine($"     * <p>{ExperimentalNotice}");
-        WriteLine("     */");
-    }
-
-    private const string ExperimentalNotice = "Notice: This API is EXPERIMENTAL and may be changed or removed in a later release.";
 }

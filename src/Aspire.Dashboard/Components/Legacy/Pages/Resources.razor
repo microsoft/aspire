@@ -89,29 +89,12 @@
                                 OnResize="@(r => _manager.SetWidthFraction(r.Orientation == Orientation.Horizontal ? r.Panel1Fraction : 1))">
                 <Summary>
                     <div class="resources-summary-layout">
-                        @if (GetSliceBanner() is { } banner)
+                        @if (DashboardClient.Slices is { SelectedSlices.Length: > 0 } slices)
                         {
                             <div class="resource-slice-banner">
-                                @if (banner.SelectedSlices.Count > 0)
-                                {
-                                    <span class="resource-slice-label">@Loc[banner.SelectedSlices.Count == 1 ? nameof(Dashboard.Resources.Resources.ResourceSlicesSelectedOne) : nameof(Dashboard.Resources.Resources.ResourceSlicesSelected)]</span>
-                                    <span class="resource-slice-name">@string.Join(", ", banner.SelectedSlices)</span>
-                                }
-                                @if (banner.NotInSlicesCount > 0)
-                                {
-                                    @if (banner.SelectedSlices.Count > 0)
-                                    {
-                                        <span class="resource-slice-separator" aria-hidden="true">·</span>
-                                    }
-                                    <span class="resource-slice-count">@GetResourcesNotInSlicesText(banner.NotInSlicesCount)</span>
-                                    <button type="button"
-                                            class="resource-slice-toggle"
-                                            aria-pressed="@(PageViewModel.ShowResourcesNotInSlices ? "true" : "false")"
-                                            @onclick="ToggleShowResourcesNotInSlicesAsync">
-                                        @Loc[PageViewModel.ShowResourcesNotInSlices ? nameof(Dashboard.Resources.Resources.ResourceSlicesHideNotRunning) : nameof(Dashboard.Resources.Resources.ResourceSlicesShowNotRunning)]
-                                    </button>
-                                }
-                                @if (banner.Description is { Length: > 0 } description)
+                                <span class="resource-slice-label">@Loc[slices.SelectedSlices.Length == 1 ? nameof(Dashboard.Resources.Resources.ResourceSlicesSelectedOne) : nameof(Dashboard.Resources.Resources.ResourceSlicesSelected)]</span>
+                                <span class="resource-slice-name">@string.Join(", ", slices.SelectedSliceDisplayNames)</span>
+                                @if (slices.SelectedSliceDescription is { Length: > 0 } description)
                                 {
                                     <span class="resource-slice-description">@description</span>
                                 }

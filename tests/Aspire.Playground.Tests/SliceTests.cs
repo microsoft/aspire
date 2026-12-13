@@ -122,15 +122,13 @@ public class SliceTests(ITestOutputHelper output)
         await AssertSliceSelectionAsync(
             "order-worker",
             ["orderprocessor"],
-            ["catalogservice", "frontend", "messaging"],
-            verifyOrderWorkerWait: true);
+            ["catalogservice", "frontend", "messaging"]);
     }
 
     private static async Task AssertSliceSelectionAsync(
         string slice,
         string[] selectedResourceNames,
-        string[] excludedResourceNames,
-        bool verifyOrderWorkerWait = false)
+        string[] excludedResourceNames)
     {
         await using var factory = new PreflightOnlyDistributedApplicationFactory(
             typeof(Projects.TestShop_AppHost),
@@ -163,31 +161,6 @@ public class SliceTests(ITestOutputHelper output)
                 Assert.True(
                     GetResource(model, name).HasAnnotationOfType<ExplicitStartupAnnotation>(),
                     $"Resource '{name}' should be excluded by slice '{slice}'.")));
-
-        if (verifyOrderWorkerWait)
-        {
-            var notifications = app.ResourceNotifications;
-            var messaging = GetResource(model, "messaging");
-            var worker = GetResource(model, "orderprocessor");
-            await notifications.PublishUpdateAsync(messaging, snapshot => snapshot with { State = KnownResourceStates.NotStarted });
-            using var waitCancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-            waitCancellation.CancelAfter(TimeSpan.FromSeconds(15));
-            var wait = notifications.WaitForDependenciesAsync(worker, waitCancellation.Token);
-            try
-            {
-                var waiting = await notifications.WaitForResourceAsync(worker.Name,
-                    e => e.Snapshot.State?.Text == KnownResourceStates.Waiting, waitCancellation.Token);
-                var properties = waiting.Snapshot.Properties;
-                Assert.Equal(["messaging"], Assert.IsType<string[]>(Assert.Single(properties, p => p.Name == "resource.sliceBlockedBy").Value));
-                Assert.Equal(["not-in-slice"], Assert.IsType<string[]>(Assert.Single(properties, p => p.Name == "resource.sliceBlockedByReason").Value));
-                Assert.Equal(["orderprocessor --health wait--> messaging"], Assert.IsType<string[]>(Assert.Single(properties, p => p.Name == "resource.sliceBlockedByPath").Value));
-            }
-            finally
-            {
-                await waitCancellation.CancelAsync();
-                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => wait);
-            }
-        }
     }
 
     // TestShop adds the Redis tools inside `#if !SKIP_DASHBOARD_REFERENCE`. CI builds playground AppHosts with

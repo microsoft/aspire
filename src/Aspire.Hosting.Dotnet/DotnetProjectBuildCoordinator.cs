@@ -690,7 +690,6 @@ internal static partial class DotnetProjectBuildCoordinator
                     // Group membership and dependencies can change in later final actions.
                     // Keep the existing timing for AppHosts that do not use slices.
                     if (builder.Configuration.GetSection("Aspire:Slice").Exists() ||
-                        builder.Configuration.GetSection("Aspire:CliSlice").Exists() ||
                         stepContext.Services.GetRequiredKeyedService<Func<DistributedApplicationModel, bool>>(ModelUsesSlicesKey)(stepContext.Model))
                     {
                         return Task.CompletedTask;
@@ -1263,7 +1262,7 @@ internal static partial class DotnetProjectBuildCoordinator
 
                 ValidateBuildEntries(buildEntries);
                 // Hosting resolves the selection before this late materialization runs, so ask it rather than
-                // re-reading Aspire:Slice and Aspire:CliSlice with different precedence or parsing rules.
+                // reading the selection again with different precedence or parsing rules.
                 var hasSelectedSlice = services.GetRequiredKeyedService<Func<bool>>(HasSliceSelectionKey)();
                 var initialBuildEntries = GetInitialBuildEntries(buildEntries, hasSelectedSlice);
                 var initialBuildRegistrations = initialBuildEntries

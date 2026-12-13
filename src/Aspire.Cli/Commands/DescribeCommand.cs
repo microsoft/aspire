@@ -72,29 +72,6 @@ internal sealed partial class ResourcesCommandJsonContext : JsonSerializerContex
     });
 }
 
-[JsonSerializable(typeof(GetSlicesResponse))]
-[JsonSerializable(typeof(SliceResourceInfo))]
-[JsonSerializable(typeof(SliceResourceInfo[]))]
-[JsonSerializable(typeof(SliceBuildType))]
-[JsonSerializable(typeof(SliceExclusionReason))]
-[JsonSourceGenerationOptions(
-    WriteIndented = true,
-    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
-    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-    UseStringEnumConverter = true)]
-internal sealed partial class SlicesCommandJsonContext : JsonSerializerContext
-{
-    private static SlicesCommandJsonContext? s_relaxedEscaping;
-
-    public static SlicesCommandJsonContext RelaxedEscaping => s_relaxedEscaping ??= new(new JsonSerializerOptions
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-    });
-}
-
 internal sealed class DescribeCommand : BaseCommand
 {
     internal override HelpGroup HelpGroup => HelpGroup.Monitoring;
@@ -114,10 +91,6 @@ internal sealed class DescribeCommand : BaseCommand
     private static readonly Option<bool> s_followOption = new("--follow", "-f")
     {
         Description = DescribeCommandStrings.FollowOptionDescription
-    };
-    private static readonly Option<bool> s_slicesOption = new("--slices")
-    {
-        Description = DescribeCommandStrings.SlicesOptionDescription
     };
     private static readonly Option<ResourceOutputFormat> s_formatOption = new("--format")
     {
@@ -154,7 +127,6 @@ internal sealed class DescribeCommand : BaseCommand
         Arguments.Add(s_resourceArgument);
         Options.Add(s_appHostOption);
         Options.Add(s_followOption);
-        Options.Add(s_slicesOption);
         Options.Add(s_formatOption);
         Options.Add(s_includeHiddenOption);
         Options.Add(s_includeDisabledCommandsOption);
@@ -171,15 +143,6 @@ internal sealed class DescribeCommand : BaseCommand
                 result.GetValue(s_appHostOption.LegacyOption) is null)
             {
                 result.AddError("--apphost-pid requires --apphost.");
-            }
-
-            if (result.GetValue(s_slicesOption) &&
-                (result.GetValue(s_resourceArgument) is not null ||
-                 result.GetValue(s_followOption) ||
-                 result.GetValue(s_formatOption) == ResourceOutputFormat.Mermaid ||
-                 result.GetValue(s_includeDisabledCommandsOption)))
-            {
-                result.AddError(DescribeCommandStrings.SlicesOptionsNotSupported);
             }
         });
     }
@@ -199,7 +162,6 @@ internal sealed class DescribeCommand : BaseCommand
         var resourceName = parseResult.GetValue(s_resourceArgument);
         var passedAppHostProjectFile = parseResult.GetValue(s_appHostOption);
         var follow = parseResult.GetValue(s_followOption);
-        var slices = parseResult.GetValue(s_slicesOption);
         var format = parseResult.GetValue(s_formatOption);
         var includeHidden = parseResult.GetValue(s_includeHiddenOption);
         var includeDisabledCommands = parseResult.GetValue(s_includeDisabledCommandsOption);
@@ -228,12 +190,6 @@ internal sealed class DescribeCommand : BaseCommand
         }
 
         var connection = result.Connection!;
-
-        if (slices)
-        {
-            // Read only the finalized startup plan, without subscribing to resource snapshots.
-            return await ExecuteSlicesAsync(connection, format, includeHidden, cancellationToken).ConfigureAwait(false);
-        }
 
         // Get dashboard info while the watcher loads initial snapshots. One read serves both the dashboard links
         // and the telemetry status lookup, so the lookup costs no extra backchannel round trip.
@@ -292,142 +248,6 @@ internal sealed class DescribeCommand : BaseCommand
             return CommandResult.Success();
         }
     }
-
-    private async Task<CommandResult> ExecuteSlicesAsync(
-        IAppHostAuxiliaryBackchannel connection,
-        ResourceOutputFormat format,
-        bool includeHidden,
-        CancellationToken cancellationToken)
-    {
-        if (!connection.SupportsSlicesV1)
-        {
-            return CommandResult.Failure(CliExitCodes.AppHostIncompatible, DescribeCommandStrings.SlicesNotSupported);
-        }
-
-        var response = await connection.GetSlicesAsync(cancellationToken).ConfigureAwait(false);
-        if (response is null)
-        {
-            return CommandResult.Failure(CliExitCodes.AppHostIncompatible, DescribeCommandStrings.SlicesNotSupported);
-        }
-
-        var normalizedResponse = NormalizeSlicesResponse(response, includeHidden);
-        if (format == ResourceOutputFormat.Json)
-        {
-            var json = JsonSerializer.Serialize(normalizedResponse, SlicesCommandJsonContext.RelaxedEscaping.GetSlicesResponse);
-            InteractionService.DisplayRawText(json, ConsoleOutput.Standard);
-        }
-        else
-        {
-            DisplaySlicesTable(normalizedResponse);
-        }
-
-        return CommandResult.Success();
-    }
-
-    private void DisplaySlicesTable(GetSlicesResponse response)
-    {
-        var selectedSlices = response.SelectedSlices is { Length: > 0 } selected
-            ? string.Join(", ", selected.Select(slice => slice.EscapeMarkup()))
-            : "-";
-        var groups = response.Slices.Length == 0
-            ? "-"
-            : string.Join(", ", response.Slices.Select(group => group.EscapeMarkup()));
-
-        var selectedLabel = response.SelectedSlices is { Length: 1 }
-            ? DescribeCommandStrings.SelectedSliceLabelOne
-            : DescribeCommandStrings.SelectedSliceLabel;
-        InteractionService.DisplayMarkupLine($"[bold]{selectedLabel.EscapeMarkup()}[/] {selectedSlices}");
-        InteractionService.DisplayMarkupLine($"[bold]{DescribeCommandStrings.SlicesLabel.EscapeMarkup()}[/] {groups}");
-
-        var table = new Table();
-        table.AddBoldColumn(DescribeCommandStrings.HeaderSliceResource);
-        table.AddBoldColumn(DescribeCommandStrings.HeaderSlices);
-        table.AddBoldColumn(DescribeCommandStrings.HeaderInheritedFrom);
-        table.AddBoldColumn(DescribeCommandStrings.HeaderStartup);
-        table.AddBoldColumn(DescribeCommandStrings.HeaderBuild);
-
-        foreach (var resource in response.Resources)
-        {
-            var resourceGroups = resource.Slices.Length == 0
-                ? "-"
-                : string.Join(", ", resource.Slices.Select(group => group.EscapeMarkup()));
-            var inheritedFrom = resource.InheritedFrom?.EscapeMarkup() ?? "-";
-
-            table.AddRow(
-                resource.Name.EscapeMarkup(),
-                resourceGroups,
-                inheritedFrom,
-                GetStartupDescription(resource),
-                GetBuildDescription(resource).EscapeMarkup());
-        }
-
-        InteractionService.DisplayRenderable(table);
-    }
-
-    private static string GetStartupDescription(SliceResourceInfo resource)
-    {
-        var reasons = new List<string>(3);
-        if (resource.ExplicitStart)
-        {
-            reasons.Add(DescribeCommandStrings.StartupExplicitStart);
-        }
-        if (resource.ExclusionReason == SliceExclusionReason.NotInSelectedSlice)
-        {
-            reasons.Add(DescribeCommandStrings.StartupExcludedBySelectedSlice);
-        }
-        if (resource.ExclusionReason == SliceExclusionReason.ExemptFromSelection)
-        {
-            reasons.Add(DescribeCommandStrings.StartupExemptFromSelection);
-        }
-
-        return reasons.Count == 0
-            ? DescribeCommandStrings.StartupAutomatic
-            : string.Join("; ", reasons);
-    }
-
-    private static string GetBuildDescription(SliceResourceInfo resource) => resource.BuildType switch
-    {
-        SliceBuildType.NotCoordinated => "-",
-        SliceBuildType.AtStartup => DescribeCommandStrings.BuildAtStartup,
-        SliceBuildType.AtStartupPersistent => DescribeCommandStrings.BuildAtStartupPersistent,
-        SliceBuildType.AtStartupShared when resource.BuildSharedWith is { Length: > 0 } sharedWith =>
-            string.Format(CultureInfo.CurrentCulture, DescribeCommandStrings.BuildAtStartupShared, sharedWith),
-        SliceBuildType.AtStartupShared => DescribeCommandStrings.BuildAtStartupSharedUnknown,
-        SliceBuildType.OnFirstStart => DescribeCommandStrings.BuildOnFirstStart,
-        _ => resource.BuildType.ToString()
-    };
-
-    private static GetSlicesResponse NormalizeSlicesResponse(GetSlicesResponse response, bool includeHidden)
-    {
-        return new GetSlicesResponse
-        {
-            // Keep the selection order: it is the order the user passed to --slice.
-            SelectedSlices = response.SelectedSlices ?? [],
-            Slices = OrderNames(response.Slices).ToArray(),
-            SliceMetadata = response.SliceMetadata is { Length: > 0 } metadata ? metadata : null,
-            // Match ordinary describe: hidden helpers, such as project rebuilders, appear only with --include-hidden.
-            Resources = response.Resources
-                .Where(resource => includeHidden || !resource.Hidden)
-                .OrderBy(resource => resource.Name, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(resource => resource.Name, StringComparer.Ordinal)
-                .Select(resource => new SliceResourceInfo
-                {
-                    Name = resource.Name,
-                    Slices = OrderNames(resource.Slices).ToArray(),
-                    InheritedFrom = resource.InheritedFrom,
-                    ExplicitStart = resource.ExplicitStart,
-                    ExclusionReason = resource.ExclusionReason,
-                    BuildType = resource.BuildType,
-                    BuildSharedWith = resource.BuildSharedWith,
-                    Hidden = resource.Hidden
-                })
-                .ToArray()
-        };
-    }
-
-    private static IOrderedEnumerable<string> OrderNames(IEnumerable<string> names) =>
-        names.OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(name => name, StringComparer.Ordinal);
 
     private async Task<int> ExecuteSnapshotAsync(GetDashboardInfoResponse? dashboardInfo, IReadOnlyList<ResourceSnapshot> snapshots, IReadOnlyList<ResourceSnapshot> appHostSnapshots, string? dashboardBaseUrl, string? resourceName, ResourceOutputFormat format, bool includeDisabledCommands, CancellationToken cancellationToken)
     {
@@ -604,11 +424,9 @@ internal sealed class DescribeCommand : BaseCommand
         }
 
         // Get display names for all resources
-        var orderedItems = snapshots.Select(s => (Snapshot: s, DisplayName: ResourceSnapshotMapper.GetResourceName(s, snapshots),
-                Blockers: ResourceSnapshotMapper.GetSliceBlockers(s).ToArray()))
+        var orderedItems = snapshots.Select(s => (Snapshot: s, DisplayName: ResourceSnapshotMapper.GetResourceName(s, snapshots)))
             .OrderBy(x => x.DisplayName)
             .ToList();
-        var showBlockers = orderedItems.Any(item => item.Blockers.Length > 0);
 
         var rowLinkDashboardUrl = TelemetryCommandHelpers.GetRowLinkDashboardUrl(HostEnvironment, dashboardBaseUrl);
 
@@ -618,12 +436,7 @@ internal sealed class DescribeCommand : BaseCommand
         table.AddBoldColumn(DescribeCommandStrings.HeaderState);
         table.AddBoldColumn(DescribeCommandStrings.HeaderHealth);
         table.AddBoldColumn(DescribeCommandStrings.HeaderURLs);
-        if (showBlockers)
-        {
-            table.AddBoldColumn(DescribeCommandStrings.HeaderBlockedBy);
-        }
-
-        foreach (var (snapshot, displayName, blockers) in orderedItems)
+        foreach (var (snapshot, displayName) in orderedItems)
         {
             var endpoints = snapshot.Urls.Length > 0
                 ? string.Join(", ", OrderUrls(snapshot.Urls.Where(e => !e.IsInternal))
@@ -645,14 +458,7 @@ internal sealed class DescribeCommand : BaseCommand
                 nameMarkup = displayName.EscapeMarkup();
             }
 
-            string[] columns = [ColorResourceName(displayName, nameMarkup), type, stateText, healthText, endpoints];
-            if (showBlockers)
-            {
-                var details = blockers.Length == 0 ? "-" : string.Join('\n', blockers.Select(blocker => $"{blocker.Reason}: {blocker.Path}"));
-                columns = [.. columns, details.EscapeMarkup()];
-            }
-
-            table.AddRow(columns);
+            table.AddRow(ColorResourceName(displayName, nameMarkup), type, stateText, healthText, endpoints);
         }
 
         InteractionService.DisplayRenderable(table);
@@ -725,7 +531,6 @@ internal sealed class DescribeCommand : BaseCommand
 
     internal static string GetSnapshotStateMarkup(ResourceSnapshot snapshot)
     {
-        // A deferred .NET build failed before the resource could start. Name the resource that has the compiler output.
         if (snapshot.State?.ToUpperInvariant() is "FAILEDTOSTART" &&
             snapshot.Properties.GetValueOrDefault(KnownProperties.Resource.SliceBuildFailedIn) is JsonValue buildFailedIn &&
             buildFailedIn.TryGetValue<string>(out var buildResource) &&

@@ -170,7 +170,7 @@ public class ResourceStateViewModelTests
     }
 
     [Fact]
-    public void WaitingResourceTooltipIncludesWaitingForDependenciesWhenNoSliceBlockerIsPresent()
+    public void WaitingResourceTooltipIncludesWaitingForDependencies()
     {
         var properties = new Dictionary<string, ResourcePropertyViewModel>
         {
@@ -191,42 +191,6 @@ public class ResourceStateViewModelTests
 
         Assert.Equal($"Localized:{nameof(Columns.StateColumnResourceWaitingFor)}:nginx, redis", tooltip);
     }
-
-    [Theory]
-    [InlineData(
-        "not-in-slice",
-        "web --health wait--> redis",
-        "Localized:StateColumnResourceWaitingForBlockerWithReason:redis+Localized:StateColumnSliceBlockerNotInSelectedSlices")]
-    [InlineData(
-        "explicit-start",
-        "web --wait--> api --wait-for-completion--> setup",
-        "Localized:StateColumnResourceWaitingForBlockerWithReason:setup+Localized:StateColumnSliceBlockerMustStartExplicitly")]
-    [InlineData(
-        "future-reason",
-        "web --wait--> api --wait-for-completion--> setup",
-        "Localized:StateColumnResourceWaitingForBlocker:setup")]
-    public void WaitingResourceTooltipExplainsSliceBlocker(string reason, string path, string expectedText)
-    {
-        var blockerName = path.Split("-->", StringSplitOptions.None)[^1].Trim();
-        var properties = new Dictionary<string, ResourcePropertyViewModel>
-        {
-            [KnownProperties.Resource.SliceBlockedBy] = CreateStringArrayProperty(KnownProperties.Resource.SliceBlockedBy, blockerName),
-            [KnownProperties.Resource.SliceBlockedByReason] = CreateStringArrayProperty(KnownProperties.Resource.SliceBlockedByReason, reason),
-            [KnownProperties.Resource.SliceBlockedByPath] = CreateStringArrayProperty(KnownProperties.Resource.SliceBlockedByPath, path)
-        };
-        var resource = ModelTestHelpers.CreateResource(state: KnownResourceState.Waiting, properties: properties);
-        var localizer = new TestStringLocalizer<Columns>();
-
-        var tooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, localizer);
-        var state = ResourceStateViewModel.GetStateViewModel(resource, localizer, showSliceBlockerReason: true);
-
-        // The state and its details share one sentence; the dependency path is shown separately next to the blocker.
-        Assert.Equal(expectedText, tooltip);
-        Assert.Equal(expectedText, state.Text);
-    }
-
-    private static ResourcePropertyViewModel CreateStringArrayProperty(string name, params string[] values) =>
-        new(name, Value.ForList(values.Select(Value.ForString).ToArray()), false, null, 0, displayName: null, isHighlighted: false);
 
     [Fact]
     public void WaitingResourceTooltipUsesDisplayNamesForNonReplicaDependencies()

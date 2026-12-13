@@ -86,16 +86,12 @@ internal sealed class SliceTestDashboardClient : TestDashboardClient, IDashboard
         IList<ResourceViewModel> initialResources,
         Func<Channel<IReadOnlyList<ResourceViewModelChange>>> resourceChannelProvider,
         string? applicationName = null,
-        Func<string, Channel<IReadOnlyList<ResourceLogLine>>>? consoleLogsChannelProvider = null,
-        Channel<ResourceCommandResponseViewModel>? resourceCommandsChannel = null,
-        Func<string, string, CommandViewModel, ExecuteResourceCommandOptions, CancellationToken, Task<ResourceCommandResponseViewModel>>? executeResourceCommand = null)
+        Func<string, Channel<IReadOnlyList<ResourceLogLine>>>? consoleLogsChannelProvider = null)
         : base(
             isEnabled: true,
             applicationName: applicationName,
             consoleLogsChannelProvider: consoleLogsChannelProvider,
             resourceChannelProvider: resourceChannelProvider,
-            resourceCommandsChannel: resourceCommandsChannel,
-            executeResourceCommand: executeResourceCommand,
             initialResources: initialResources)
     {
         Slices = SliceInformationViewModel.Create(information);

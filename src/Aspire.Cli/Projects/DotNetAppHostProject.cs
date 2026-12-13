@@ -1549,9 +1549,6 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         var isSingleFileAppHost = !IsProjectFile(effectiveAppHostFile);
 
         var env = new Dictionary<string, string>(context.EnvironmentVariables);
-        // The debugger launches the AppHost directly; it only gets the selectors from this environment.
-        AppHostServerEnvironment.ApplyExplicitSlice(env, context);
-
         // Enable debug logging in the app host so that debug-level output is
         // captured in the CLI log file for diagnostics. Defaults to Debug but
         // can be overridden via --log-level.
@@ -1580,17 +1577,12 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
 
             var fileEnvironment = new Dictionary<string, string>(env);
             ConfigureSingleFileRunEnvironment(effectiveAppHostFile, fileEnvironment, args: context.UnmatchedTokens);
-            AppHostServerEnvironment.ApplyExplicitSlice(fileEnvironment, context);
             return fileEnvironment;
         }
 
         var launchEnvironment = GetLaunchEnvironment();
-        var (launchProfile, launchProfileEnvironment, selectorOption, profileUnverified, argumentsRejection) =
+        var (launchProfile, selectorOption, profileUnverified) =
             GetSliceLaunchSettings(context, effectiveAppHostFile, launchEnvironment);
-        if (argumentsRejection is not null)
-        {
-            return RejectSliceArguments(context, argumentsRejection);
-        }
 
         if (selectorOption is not null && profileUnverified)
         {
@@ -1629,26 +1621,14 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             // MSBuild can generate launch settings. Check the profile the launcher will see,
             // not just the profile used to decide who owns the build.
             launchEnvironment = GetLaunchEnvironment();
-            (launchProfile, launchProfileEnvironment, selectorOption, profileUnverified, argumentsRejection) =
+            (launchProfile, selectorOption, profileUnverified) =
                 GetSliceLaunchSettings(context, effectiveAppHostFile, launchEnvironment);
-            if (argumentsRejection is not null)
-            {
-                return RejectSliceArguments(context, argumentsRejection);
-            }
         }
 
         env = launchEnvironment;
 
-        // Both launch paths also forward MSBuild RunArguments to the AppHost, followed by the arguments
-        // after "--". Check them as one list: RunArguments ending in "--Aspire:CliSlice" followed by
-        // "-- basket" sets the key even though neither part does on its own.
-        IReadOnlyList<string> runApplicationArguments = [.. GetRunApplicationArguments(appHostInfo), .. context.UnmatchedTokens];
-        if (context.Slices.Count > 0 && AppHostServerEnvironment.SetsCliSlice(runApplicationArguments))
-        {
-            return RejectSliceArguments(context, ErrorStrings.AppHostArgumentsSetCliSlice);
-        }
-
-        selectorOption ??= AppHostServerEnvironment.GetArgumentSliceOption(runApplicationArguments);
+        selectorOption ??= AppHostServerEnvironment.GetDefaultArgumentSliceOption(
+            [.. GetRunApplicationArguments(appHostInfo), .. context.UnmatchedTokens]);
 
         if (selectorOption is not null && (profileUnverified || !SupportsSliceLaunch(effectiveAppHostFile, appHostInfo, isSingleFileAppHost)))
         {
@@ -1671,7 +1651,7 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         }
 
         var hasExplicitSlice = context.Slices.Count > 0;
-        // Older extensions can replace the CLI selectors with launch-profile values.
+        // Only delegate if the extension applies the explicit selection after the launch profile.
         var useCliForSliceLaunch = hasExplicitSlice && isExtensionHost && extensionBackchannel is not null &&
             !await extensionBackchannel.HasCapabilityAsync(KnownCapabilities.AppHostSliceEnvironment, cancellationToken);
         var runOptions = new ProcessInvocationOptions
@@ -1700,9 +1680,6 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             // Preserve that selection for both direct launch and the dotnet run fallback,
             // while allowing an explicit Aspire CLI option to take precedence.
             LaunchProfile = launchProfile,
-            EnvironmentVariableFilter = hasExplicitSlice
-                ? AppHostServerEnvironment.IsSliceSelectionVariable
-                : null,
             ExtensionAppHostLaunchCompletedAsync = deferBuildCompletion
                 ? () =>
                 {
@@ -1800,7 +1777,14 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
             }
 
             await _appHostConfigurationProjector.ApplyEnvironmentVariablesAsync(env, appHostDirectory, cancellationToken);
-            runOptions.SdkRunEnvironmentOverrides = AppHostServerEnvironment.GetSdkRunSliceOverrides(context, launchProfileEnvironment);
+            AppHostServerEnvironment.ApplyExplicitSlice(env, context);
+            if (hasExplicitSlice)
+            {
+                runOptions.SdkRunEnvironmentOverrides = new Dictionary<string, string>
+                {
+                    [KnownConfigNames.SliceSelection] = env[KnownConfigNames.SliceSelection]
+                };
+            }
 
             var appHostArguments = context.UnmatchedTokens.ToList();
 
@@ -1833,24 +1817,23 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         return CliExitCodes.FailedToDotnetRunAppHost;
     }
 
-    private int RejectSliceArguments(AppHostProjectContext context, string error)
-    {
-        _interactionService.DisplayError(error);
-        context.BuildCompletionSource?.TrySetResult(false);
-        return CliExitCodes.FailedToDotnetRunAppHost;
-    }
-
-    private (string? Name, IReadOnlyDictionary<string, string>? Environment, string? SelectorOption, bool Unverified, string? ArgumentsRejection) GetSliceLaunchSettings(
+    private (string? Name, string? SelectorOption, bool Unverified) GetSliceLaunchSettings(
         AppHostProjectContext context, FileInfo appHostFile, Dictionary<string, string> env)
     {
         var name = context.LaunchProfile ?? GetEffectiveEnvironmentValue(env, "DOTNET_LAUNCH_PROFILE");
         var (profile, unverified) = ReadSelectedLaunchProfile(appHostFile, name);
+        unverified |= profile is not null && !IsProjectLaunchProfile(profile);
+        if (context.Slices.Count > 0)
+        {
+            return (name, "--slice", unverified);
+        }
+
         var profileSelectors = new Dictionary<string, string>(StringComparer.Ordinal);
         if (profile?.EnvironmentVariables is { } profileEnvironment)
         {
             foreach (var (key, value) in profileEnvironment)
             {
-                if (value is not null && AppHostServerEnvironment.IsSliceSelectionVariable(key))
+                if (value is not null && AppHostServerEnvironment.IsSliceNameVariable(key))
                 {
                     profileSelectors[key] = Environment.ExpandEnvironmentVariables(value);
                 }
@@ -1860,42 +1843,13 @@ internal sealed partial class DotNetAppHostProject : IAppHostProject
         // Both launch paths overlay variables one at a time on the inherited environment. A direct
         // launch applies the profile before the CLI environment, while dotnet run receives the CLI
         // environment as its process environment and then applies the profile on top.
-        var arguments = GetEffectiveAppHostArguments(context, profile);
         var selectorOption =
             AppHostServerEnvironment.GetOverlaidSliceOption(_environment, profileSelectors, env) ??
             AppHostServerEnvironment.GetOverlaidSliceOption(_environment, env, profileSelectors) ??
-            AppHostServerEnvironment.GetArgumentSliceOption(arguments);
+            AppHostServerEnvironment.GetDefaultArgumentSliceOption(GetEffectiveAppHostArguments(context, profile));
 
-        return (name, profile?.EnvironmentVariables, selectorOption,
-            unverified || profile is not null && !IsProjectLaunchProfile(profile),
-            GetSliceArgumentsRejection(context, profile, arguments));
+        return (name, selectorOption, unverified);
     }
-
-    private static string? GetSliceArgumentsRejection(AppHostProjectContext context, AppHostLaunchProfile? profile, IReadOnlyList<string> arguments)
-    {
-        if (context.Slices.Count == 0)
-        {
-            return null;
-        }
-
-        if (AppHostServerEnvironment.SetsCliSlice(arguments))
-        {
-            return ErrorStrings.AppHostArgumentsSetCliSlice;
-        }
-
-        // dotnet run expands MSBuild properties in the profile's commandLineArgs after this check runs,
-        // so "commandLineArgs": "$(SliceArgs)" could still set Aspire:CliSlice. The pattern matches the
-        // SDK's own expansion check:
-        // https://github.com/dotnet/sdk/blob/b30a646cb33f3f2699335778e9edf23ef27f461c/src/Microsoft.DotNet.ProjectTools/LaunchSettings/LaunchProfileParser.cs#L18
-        return context.UnmatchedTokens.Length == 0 &&
-            profile?.CommandLineArgs is { } profileArguments &&
-            MSBuildExpressionRegex().IsMatch(profileArguments)
-            ? ErrorStrings.AppHostProfileArgumentsUseMSBuildProperties
-            : null;
-    }
-
-    [GeneratedRegex(@"\$\([^)]+\)")]
-    private static partial Regex MSBuildExpressionRegex();
 
     // RunArguments for a framework-dependent AppHost without an apphost executable start with the
     // muxer's own arguments, which the AppHost doesn't see:

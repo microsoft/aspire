@@ -18,13 +18,20 @@ internal static class SliceMembership
 
     internal static SliceSelection Resolve(DistributedApplicationModel model, IConfiguration configuration)
     {
-        // Read both keys before choosing one so an unsupported shape in either key fails even
-        // when the other key decides the selection.
-        var cliSlices = ReadSliceNames(configuration.GetSection(KnownConfigNames.CliSlice));
-        var configuredSlices = ReadSliceNames(configuration.GetSection(SelectionKey));
+        // Read the launcher's selection outside configuration so AppHost arguments can't override it.
+        if (Environment.GetEnvironmentVariable(KnownConfigNames.SliceSelection) is { } selection)
+        {
+            var slices = ParseSliceNames(selection);
+            if (slices.Count == 0)
+            {
+                throw new DistributedApplicationException(
+                    $"Environment variable '{KnownConfigNames.SliceSelection}' must contain at least one slice name, for example \"catalog basket\".");
+            }
 
-        // A CLI selection replaces the AppHost's configured selection rather than adding to it.
-        return ResolveMembership(model, cliSlices.Count > 0 ? cliSlices : configuredSlices);
+            return ResolveMembership(model, slices);
+        }
+
+        return ResolveMembership(model, ReadSliceNames(configuration.GetSection(SelectionKey)));
     }
 
     // Accepts one string and splits it on whitespace and commas:
@@ -114,7 +121,7 @@ internal static class SliceMembership
             }
         }
 
-        return new SliceSelection(selectedSlices, names, members, memberships);
+        return new SliceSelection(selectedSlices, members, memberships);
     }
 
     internal static EffectiveSliceMembership GetMembership(IResource resource)
@@ -209,6 +216,5 @@ internal sealed record EffectiveSliceMembership(IReadOnlySet<SliceHandle> Slices
 
 internal sealed record SliceSelection(
     IReadOnlyList<string> Names,
-    IReadOnlySet<string> DefinedNames,
     IReadOnlySet<IResource> Members,
     IReadOnlyDictionary<IResource, EffectiveSliceMembership> Memberships);

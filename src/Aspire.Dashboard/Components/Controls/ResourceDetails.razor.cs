@@ -147,8 +147,7 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
             foreach (var property in _resource.Properties.Values)
             {
                 // Slice properties are shown through ResourceSliceViewModel below, so they aren't listed twice.
-                if (property.Name is KnownProperties.Resource.SliceBlockedBy or KnownProperties.Resource.SliceBlockedByReason or KnownProperties.Resource.SliceBlockedByPath or KnownProperties.Resource.SliceBlockedByHops ||
-                    SliceDisplayHelpers.IsSliceProperty(property.Name))
+                if (SliceDisplayHelpers.IsSliceProperty(property.Name))
                 {
                     continue;
                 }
@@ -203,11 +202,7 @@ public partial class ResourceDetails : IComponentWithTelemetry, IDisposable
                 [KnownProperties.Resource.State] = new ComponentMetadata
                 {
                     Type = typeof(ResourceStateValue),
-                    Parameters =
-                    {
-                        ["Resource"] = _resource,
-                        ["ShowSliceBlockerReason"] = true
-                    }
+                    Parameters = { ["Resource"] = _resource }
                 },
                 [KnownProperties.Resource.DisplayName] = new ComponentMetadata
                 {

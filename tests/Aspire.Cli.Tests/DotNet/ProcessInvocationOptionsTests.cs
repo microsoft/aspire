@@ -27,7 +27,7 @@ public sealed class ProcessInvocationOptionsTests
             NuGetRestoreTargetsFile = new FileInfo(Path.Combine(Path.GetFullPath("."), "Candidate.targets")),
             IsolatedRestorePackagesDirectory = new DirectoryInfo(Path.Combine(Path.GetFullPath("."), "packages")),
             LaunchProfile = "E2E",
-            SdkRunEnvironmentOverrides = new Dictionary<string, string> { ["Aspire__CliSlice"] = "catalog" },
+            SdkRunEnvironmentOverrides = new Dictionary<string, string> { ["ASPIRE_SLICE_SELECTION"] = "catalog" },
             StartDebugSession = true,
             DisableExtensionLaunch = true,
             Debug = true,

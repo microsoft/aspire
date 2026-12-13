@@ -19,7 +19,7 @@ public partial class OverviewStatusCard
     private List<StatusProperty> _properties = [];
     private string? _resourceName;
     private string? _revealedSourcePropertyName;
-    private ResourceViewModelExtensions.SliceBlockerViewModel? _sliceBlocker;
+    private IReadOnlyList<string> _waitingFor = [];
 
     [Inject]
     public required IStringLocalizer<ResourceStrings> Loc { get; init; }
@@ -32,9 +32,6 @@ public partial class OverviewStatusCard
 
     [Inject]
     public required BrowserTimeProvider TimeProvider { get; init; }
-
-    [Inject]
-    public required IDashboardClient DashboardClient { get; init; }
 
     [Parameter]
     public ResourceViewModel? Resource { get; set; }
@@ -63,7 +60,7 @@ public partial class OverviewStatusCard
             case (null, { } sourceName):
                 _resourceName = null;
                 _revealedSourcePropertyName = null;
-                _sliceBlocker = null;
+                _waitingFor = [];
                 _properties =
                 [
                     CreateDisplayNameProperty(sourceName),
@@ -83,15 +80,18 @@ public partial class OverviewStatusCard
             _revealedSourcePropertyName = null;
         }
 
-        _sliceBlocker = resource.TryGetSliceBlockers(out var blockers) ? blockers[0] : null;
+        _waitingFor = resource.KnownState == KnownResourceState.Waiting && resource.TryGetWaitingForDependencies(out var dependencies) ? dependencies : [];
         _properties = [CreateDisplayNameProperty(resource.DisplayName)];
         if (!string.IsNullOrWhiteSpace(resource.State))
         {
             var stateText = ResourceStateViewModel.GetStateViewModel(resource, ColumnsLoc).Text;
             _properties.Add(new(KnownProperties.Resource.State, Loc[nameof(ResourceStrings.ResourcesDetailsStateProperty)], stateText, StatusPropertyKind.State));
-            // The Blocked by section already explains a slice blocker, so don't repeat it as a state description.
-            var description = _sliceBlocker is null ? ResourceStateViewModel.GetResourceStateTooltip(resource, ColumnsLoc, Resources) : null;
-            if (!string.IsNullOrWhiteSpace(description) && !string.Equals(description, stateText, StringComparison.Ordinal))
+            if (_waitingFor.Count > 0)
+            {
+                _properties.Add(new(KnownProperties.Resource.WaitingFor, Loc[nameof(ResourceStrings.ResourceOverviewWaitingFor)], string.Join(", ", _waitingFor), StatusPropertyKind.WaitingFor));
+            }
+            else if (ResourceStateViewModel.GetResourceStateTooltip(resource, ColumnsLoc, Resources) is { } description &&
+                !string.IsNullOrWhiteSpace(description) && !string.Equals(description, stateText, StringComparison.Ordinal))
             {
                 _properties.Add(new(StateDescriptionPropertyKey, ControlsLoc[nameof(ControlsStrings.ResourceDetailsStateDescriptionHeader)], description));
             }
@@ -153,50 +153,19 @@ public partial class OverviewStatusCard
 
     private string FormatName(ResourceViewModel resource) => ResourceViewModel.GetResourceName(resource, Resources);
 
-    private (ResourceViewModel? Resource, CommandViewModel? StartCommand) FindSliceBlockerAction(
-        ResourceViewModelExtensions.SliceBlockerViewModel blocker)
+    private (string Name, string? Label) GetWaitingForTarget(string name)
     {
-        ResourceViewModel? viewTarget = null;
-        var readOnly = DashboardClient.IsReadOnly;
-        foreach (var resource in Resources)
+        if (ResourcesLayout is not { } layout || !ResourceViewModel.TryGetResourceByName(name, layout.ResourceByName, out var resource))
         {
-            if (!string.Equals(resource.Name, blocker.Name, StringComparisons.ResourceName) &&
-                !string.Equals(resource.DisplayName, blocker.Name, StringComparisons.ResourceName))
-            {
-                continue;
-            }
-
-            viewTarget ??= resource;
-            // The blocker names the model resource, but Start targets an individual replica.
-            if (!readOnly && resource.Commands.FirstOrDefault(command =>
-                string.Equals(command.Name, CommandViewModel.StartCommand, StringComparisons.CommandName) &&
-                command.State == CommandViewModelState.Enabled) is { } startCommand)
-            {
-                return (resource, startCommand);
-            }
+            return (name, null);
         }
 
-        return (viewTarget, null);
-    }
-
-    private string GetSliceBlockerReason(ResourceViewModelExtensions.SliceBlockerViewModel blocker) =>
-        blocker.Reason switch
-        {
-            ResourceViewModelExtensions.SliceBlockerViewModel.NotInSliceReason =>
-                Loc.GetString(nameof(ResourceStrings.ResourceOverviewSliceBlockerNotInSlice), blocker.Name),
-            ResourceViewModelExtensions.SliceBlockerViewModel.ExplicitStartReason =>
-                Loc.GetString(nameof(ResourceStrings.ResourceOverviewSliceBlockerExplicitStart), blocker.Name),
-            _ => Loc.GetString(nameof(ResourceStrings.ResourceOverviewSliceBlockerUnknown), blocker.Name)
-        };
-
-    private async Task ExecuteSliceBlockerStartAsync(
-        ResourceViewModel blockerResource,
-        CommandViewModel startCommand)
-    {
-        if (ResourcesLayout is { } layout)
-        {
-            await layout.ExecuteResourceCommandAsync(blockerResource, startCommand);
-        }
+        var label = SliceInformationViewModel.IsExcludedFromSelection(resource)
+            ? Loc[nameof(ResourceStrings.ResourceSlicesNotInSelected)].Value
+            : resource.KnownState == KnownResourceState.NotStarted
+                ? Loc[nameof(ResourceStrings.ResourceOverviewNeedsExplicitStart)].Value
+                : null;
+        return (FormatName(resource), label);
     }
 
     private StatusProperty CreateDisplayNameProperty(string name) =>
@@ -227,5 +196,6 @@ internal enum StatusPropertyKind
     Lifetime,
     ExitError,
     Source,
-    Slices
+    Slices,
+    WaitingFor
 }

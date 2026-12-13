@@ -79,15 +79,6 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Build.
-        /// </summary>
-        internal static string HeaderBuild {
-            get {
-                return ResourceManager.GetString("HeaderBuild", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to Health.
         /// </summary>
         internal static string HeaderHealth {
@@ -97,47 +88,11 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Inherited from.
-        /// </summary>
-        internal static string HeaderInheritedFrom {
-            get {
-                return ResourceManager.GetString("HeaderInheritedFrom", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Resource.
-        /// </summary>
-        internal static string HeaderSliceResource {
-            get {
-                return ResourceManager.GetString("HeaderSliceResource", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Slices.
-        /// </summary>
-        internal static string HeaderSlices {
-            get {
-                return ResourceManager.GetString("HeaderSlices", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to Name.
         /// </summary>
         internal static string HeaderName {
             get {
                 return ResourceManager.GetString("HeaderName", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Startup.
-        /// </summary>
-        internal static string HeaderStartup {
-            get {
-                return ResourceManager.GetString("HeaderStartup", resourceCulture);
             }
         }
 
@@ -156,15 +111,6 @@ namespace Aspire.Cli.Resources {
         internal static string HeaderType {
             get {
                 return ResourceManager.GetString("HeaderType", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Blocked by.
-        /// </summary>
-        internal static string HeaderBlockedBy {
-            get {
-                return ResourceManager.GetString("HeaderBlockedBy", resourceCulture);
             }
         }
 
@@ -214,42 +160,6 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to All slices:.
-        /// </summary>
-        internal static string SlicesLabel {
-            get {
-                return ResourceManager.GetString("SlicesLabel", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to The running AppHost does not support slice inspection. Update the AppHost&apos;s Aspire.Hosting.AppHost package and restart it..
-        /// </summary>
-        internal static string SlicesNotSupported {
-            get {
-                return ResourceManager.GetString("SlicesNotSupported", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Describe slices and resource startup decisions.
-        /// </summary>
-        internal static string SlicesOptionDescription {
-            get {
-                return ResourceManager.GetString("SlicesOptionDescription", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to --slices cannot be combined with a resource name, --follow, Mermaid output, or --include-disabled-commands..
-        /// </summary>
-        internal static string SlicesOptionsNotSupported {
-            get {
-                return ResourceManager.GetString("SlicesOptionsNotSupported", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to The Mermaid output format does not support --follow. Omit --follow to export a resource graph snapshot..
         /// </summary>
         internal static string MermaidFollowNotSupported {
@@ -294,60 +204,6 @@ namespace Aspire.Cli.Resources {
             }
         }
 
-        /// <summary>
-        ///   Looks up a localized string similar to Selected slices:.
-        /// </summary>
-        internal static string SelectedSliceLabel {
-            get {
-                return ResourceManager.GetString("SelectedSliceLabel", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Selected slice:.
-        /// </summary>
-        internal static string SelectedSliceLabelOne {
-            get {
-                return ResourceManager.GetString("SelectedSliceLabelOne", resourceCulture);
-            }
-        }
-
-
-        /// <summary>
-        ///   Looks up a localized string similar to Automatic.
-        /// </summary>
-        internal static string StartupAutomatic {
-            get {
-                return ResourceManager.GetString("StartupAutomatic", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Not in slice.
-        /// </summary>
-        internal static string StartupExcludedBySelectedSlice {
-            get {
-                return ResourceManager.GetString("StartupExcludedBySelectedSlice", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Ignores slices.
-        /// </summary>
-        internal static string StartupExemptFromSelection {
-            get {
-                return ResourceManager.GetString("StartupExemptFromSelection", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Explicit start.
-        /// </summary>
-        internal static string StartupExplicitStart {
-            get {
-                return ResourceManager.GetString("StartupExplicitStart", resourceCulture);
-            }
-        }
 
         /// <summary>
         ///   Looks up a localized string similar to {0} (build failed, see {1}).
@@ -364,51 +220,6 @@ namespace Aspire.Cli.Resources {
         internal static string StateWithExitCode {
             get {
                 return ResourceManager.GetString("StateWithExitCode", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to At startup.
-        /// </summary>
-        internal static string BuildAtStartup {
-            get {
-                return ResourceManager.GetString("BuildAtStartup", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to At startup (persistent).
-        /// </summary>
-        internal static string BuildAtStartupPersistent {
-            get {
-                return ResourceManager.GetString("BuildAtStartupPersistent", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to At startup (shared with {0}).
-        /// </summary>
-        internal static string BuildAtStartupShared {
-            get {
-                return ResourceManager.GetString("BuildAtStartupShared", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to At startup (shared build).
-        /// </summary>
-        internal static string BuildAtStartupSharedUnknown {
-            get {
-                return ResourceManager.GetString("BuildAtStartupSharedUnknown", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to On first start.
-        /// </summary>
-        internal static string BuildOnFirstStart {
-            get {
-                return ResourceManager.GetString("BuildOnFirstStart", resourceCulture);
             }
         }
     }

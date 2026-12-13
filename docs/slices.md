@@ -45,8 +45,8 @@ default in the AppHost's `appsettings.json`:
 }
 ```
 
-To select more than one slice, put the names in one string separated by spaces or
-commas (`"catalog basket"` or `"catalog,basket"`). Arrays aren't supported: a value
+To select more than one slice by default, put the names in one string separated by
+spaces or commas (`"catalog basket"` or `"catalog,basket"`). Arrays aren't supported: a value
 such as `"Slice": ["catalog", "basket"]` or an indexed key such as `Aspire__Slice__0`
 fails before resources start. Configuration overrides one key at a time, so an
 override such as `Aspire__Slice=""` couldn't clear entries an array defines.
@@ -82,13 +82,10 @@ aspire run --slice catalog basket -- --my-apphost-arg
 `--slice` accepts several names, separated by spaces or commas or by repeating the
 option. Put AppHost arguments after `--` so they aren't read as slice names.
 
-An explicit CLI selection takes precedence over `Aspire:Slice` defaults from environment variables, JSON, and launch profiles. The CLI
-passes it as `Aspire:CliSlice`, so AppHost arguments that set that key, such as
-`"commandLineArgs": "--Aspire:CliSlice=basket"`, would replace `--slice`. The CLI
-rejects that launch. It also rejects profile arguments that use MSBuild properties,
-such as `"commandLineArgs": "$(SliceArgs)"`, because `dotnet run` expands them after
-the check; pass AppHost arguments after `--` instead. Use `Aspire:Slice` for a default selection. Without a CLI
-selection, standard AppHost configuration still applies:
+`--slice` takes precedence over `Aspire:Slice` defaults from any configuration
+source, including launch profiles and AppHost arguments. The launcher passes the
+explicit selection in `ASPIRE_SLICE_SELECTION`, which the AppHost reads directly
+from its process environment. Use `Aspire:Slice` to set a default:
 
 ```powershell
 $env:Aspire__Slice = "catalog"
@@ -139,10 +136,9 @@ for explicit start, including resources in other slices and resources with no sl
 membership. Slice membership does not override an existing `WithExplicitStart`.
 Integrations that initialize independently and do not honor `WithExplicitStart`,
 such as cloud provisioning, can still run when their resources are outside the
-selected slice. Named container volumes are created at startup for every container,
-including containers outside the selected slices. .NET projects outside the selected
-slices usually build the first time they start; see [Project builds](#project-builds).
-Discovery reports the selection decision, not whether an integration actually initialized.
+selected slice. Projects can still build and named container volumes can still
+be created at startup for resources outside the selected slice. Discovery reports the
+selection decision, not whether an integration actually initialized.
 
 ### Membership, inheritance, and overrides
 
@@ -183,23 +179,18 @@ var diagnostics = builder.AddExecutable("diagnostics", "dotnet", ".")
 ```
 
 `messaging` is eligible in any of its three slices. `diagnostics` remains user-started
-in both slices. Its memberships are available to discovery tools, but selecting either
-slice does not start it or its dependencies.
+in both slices. Selecting either slice does not start it or its dependencies.
 
-Aspire reports the local dependencies a starting resource is still waiting for,
-including transitive dependencies. Only authored waits count:
-`WaitFor`, `WaitForStart`, and `WaitForCompletion`. A reference such as `WithReference`
-wires configuration but never holds a resource in **Waiting**. If an automatically
-started resource only references a local dependency outside the slice, Aspire warns
-at startup but starts the resource normally. Add the dependency to the slice or run
-`aspire resource <name> start` before connecting. If a waited-for local
-dependency would not start automatically, the dependent resource stays in **Waiting**.
-Start the dependency manually and the dependent resumes automatically once its wait
-is satisfied. Aspire records the dependency path through waits, connection-string
-redirects, and passive-child lifetime owners. This includes dependencies marked with
-`WithExplicitStart`, even if they belong to the slice. These paths explain the current
-wait; they don't add startup conditions. A resource only waits for its own declared
-dependencies, even if an intermediate resource was force-started.
+A resource in **Waiting** shows which resources it's waiting for. If one is outside
+the selected slices or marked with `WithExplicitStart`, start it with
+`aspire resource <name> start`. The waiting resource resumes once its waits are
+satisfied. If a dependency is also waiting, check what that resource is waiting for.
+
+Only authored waits count: `WaitFor`, `WaitForStart`, and `WaitForCompletion`.
+`WithReference` wires configuration but doesn't hold a resource in **Waiting**. If
+an automatically started resource only references a local dependency outside the
+slice, Aspire warns at startup but starts the resource normally.
+
 Parameters, connection-string resources, external services, and standalone resources
 without a lifetime are not local execution dependencies. Cloud resources initialized
 independently of local processes are not local execution dependencies either, but an
@@ -208,20 +199,13 @@ require its local lifetime owner; select the owner, not the child, for automatic
 startup. A `WaitForCompletion` on a resource without a lifetime is ignored. `WaitFor`
 and `WaitForStart` can still add a separate wait for its parent.
 
-For example, if `frontend` waits for `database` and its server is excluded, the
-dependency path is:
-
-```text
-frontend --wait--> database --lifetime owner--> server
-```
-
 Add required dependencies to the slice if you want them to start automatically, and
 use `WaitFor` when a dependent must not start before its dependency is ready.
 
 After startup, manual Start and Restart use the ordinary resource lifecycle. They
 do not enforce the slice or automatically start dependencies. Start those
 dependencies yourself if the resource needs them. Starting the waiting resource
-itself forces it past its dependency waits; it doesn't start the blockers or
+itself forces it past its dependency waits; it doesn't start the dependencies or
 bypass unresolved parameters.
 
 A Start command doesn't return while its resource is **Waiting**. For example,
@@ -231,7 +215,7 @@ with only `catalog` selected:
 # Blocks: frontend waits for basketservice, which isn't in the slice
 aspire resource frontend start
 
-# From another terminal, either start the blocker...
+# From another terminal, either start the dependency...
 aspire resource basketservice start
 # ...or start frontend again to skip its waits
 aspire resource frontend start
@@ -253,18 +237,6 @@ Slice 'frontend': starts automatically: frontend; not in slice: backend, manual;
 
 The summary reports decisions, not dependency activation. A required dependency that
 is missing from the slice stays excluded; the selected resource waits for it.
-
-When at least one .NET project builds on first start, a second line lists when
-each project builds:
-
-```text
-Project builds: at startup: frontend; on first start: backend.
-```
-
-Empty groups are left out. Projects that the AppHost project references can also
-build at startup, as part of the AppHost build.
-
-Without a deferred build, the build plan matches a normal run and isn't logged.
 
 Resources marked with `ExcludeFromSlices()` keep their existing startup
 configuration regardless of slice membership. Use it for shared support resources
@@ -288,212 +260,32 @@ resource retains the selection. Restarting the AppHost process recomputes it;
 in-process hot reload does not rerun startup. Editing the configuration does not
 dynamically switch slices in an already running AppHost.
 
-## Inspecting slices from the CLI
+### Project builds
 
-Start the AppHost with a slice, then inspect its startup plan from another terminal:
-
-```bash
-aspire run --slice catalog
-```
-
-```bash
-aspire describe --slices
-aspire describe --slices --format json
-```
+When slices are selected, .NET projects outside the selected slices normally
+build the first time you start them. Persistent resources and projects that share
+a startup build can still build at startup. The Dashboard shows when each
+coordinated project builds. If a build is deferred, the AppHost logs the plan:
 
 ```text
-Selected slice: catalog
-All slices: catalog, empty, shared
-┌───────────┬─────────────────┬────────────────┬────────────────────────────────┬──────────────────────────────┐
-│ Resource  │ Slices          │ Inherited from │ Startup                        │ Build                        │
-├───────────┼─────────────────┼────────────────┼────────────────────────────────┼──────────────────────────────┤
-│ api       │ catalog, shared │ frontend       │ Automatic                      │ At startup                   │
-│ cache     │ catalog         │ -              │ Explicit start; Not in slice   │ At startup (persistent)      │
-│ database  │ shared          │ -              │ Not in slice                   │ At startup (shared with api) │
-│ helper    │ -               │ -              │ Ignores slices                 │ -                            │
-│ worker    │ shared          │ -              │ Automatic                      │ On first start               │
-└───────────┴─────────────────┴────────────────┴────────────────────────────────┴──────────────────────────────┘
+Project builds: at startup: frontend; on first start: backend.
 ```
 
-**All slices** includes declared empty slices. Explicit start and slice exclusion are
-independent, so `cache` needs both a manual Start and is outside the selection.
-**Automatic** means the resource keeps its ordinary startup behavior, not that a
-passive child resource starts a process of its own. **Build** shows when each .NET
-project builds, and **-** for resources Aspire doesn't build. JSON output writes the
-same values as `AtStartup`, `AtStartupPersistent`, `AtStartupShared` (with
-`buildSharedWith`), `OnFirstStart`, and `NotCoordinated`.
-
-This is the finalized startup plan, not live resource state. Starting an excluded
-resource later does not rewrite the plan. Use ordinary `aspire describe` to see
-what is running now. Its **Blocked by** column appears when a resource is waiting
-on a slice blocker. JSON output and the MCP resource list include the blocker
-name, reason, and dependency path while the wait is pending. Inspection does not
-evaluate callbacks, start resources, or trigger builds.
-
-Like ordinary `describe`, the inspection leaves out hidden helpers such as project
-rebuilders, terminal hosts, and generated project builds; add `--include-hidden` to list them. A resource name, `--follow`, Mermaid
-output, and `--include-disabled-commands` are unsupported in this mode.
-An older AppHost reports that slice inspection is unsupported rather than
-falling back to the ordinary resource list.
+MSBuild `ProjectReference` dependencies can still build as part of the AppHost
+build or a selected project's build. That doesn't start their resources.
 
 ## Inspecting slices in the Dashboard
 
-The Dashboard Resources page shows a banner with the selected slices, the number
-of other resources, and a **Show** toggle, for example
-**Slice: Catalog · 17 other resources · Show**. Parameters outside the
-slices still resolve and show as running. The slice description appears when one slice is selected.
-Resources outside the selected slices are hidden until you select **Show**; then
-they're marked **Not in slice**. **Show hidden resources** doesn't reveal them.
-A resource you open or link to directly stays visible either way. The
-all-resources graph follows the same toggle and draws separate boundaries for
-slices and resource tags, with one node per resource. Showing or hiding
-resources doesn't change which resources started.
+The Resources banner shows the selected slices and, if only one is selected, its
+description. Resources outside the selection still appear in the table and graph.
+If a resource didn't start because it wasn't selected, its state details say
+**Not in slice**. The graph outlines slice groups, and hovering over or focusing
+a slice in a resource's **Status** card shows its members.
 
-Resource details show **Slices** in the Status card (the resource's effective
-memberships, or **None**). Hover over or focus a slice to see its members,
-including resources that inherit membership. Hidden members appear when
-**Show hidden resources** is enabled. Status also shows **Inherited from** and
-**Explicit start** when they apply, and **Build** shows when a .NET project
-builds, using the same values as `aspire describe --slices`. For a resource that
-didn't start because it's outside the selected slices, **State details** says
-**Not in slice**. Resources that use `ExcludeFromSlices()` show only their
-membership.
-
-The Dashboard reads these facts from each resource's properties, so a resource
-added after startup isn't treated as outside the selected slices. A read-only
-Dashboard and historical runs don't have the current selection, so they show
-every resource without the banner.
-
-When a selected resource is waiting on a blocker, the resource list's tooltip and
-full-width view read **Waiting for messaging (not in slice)** or
-**Waiting for messaging (needs explicit start)**. The overview shows
-**Blocked by** with the reason, such as **messaging isn't in a selected slice.**,
-and the dependency path when the blocker is indirect. Use the blocker's **Start**
-action (for example, **Start messaging**) to start just that resource. For a
-replicated blocker, Start targets one replica at a time. If Start isn't
-available, **View** opens the blocker's details. The dependent resumes when its
-wait is satisfied.
-
-### Try it in TestShop
-
-From the repository root, with a container runtime running:
-
-```bash
-app=playground/TestShop/TestShop.AppHost/TestShop.AppHost.csproj
-aspire start --apphost "$app" --slice order-worker --isolated
-aspire describe orderprocessor --apphost "$app"
-```
-
-In the Dashboard, `orderprocessor` waits for `messaging`, which isn't in
-`order-worker`. Select **Show** in the slice banner to see it, or open
-`orderprocessor` and start `messaging` from **Blocked by**. To do the same from
-the terminal:
-
-```bash
-aspire resource messaging start --apphost "$app"
-aspire wait orderprocessor --status up --timeout 120 --apphost "$app"
-aspire stop --apphost "$app"
-```
-
-## Project builds
-
-When slices are selected, the AppHost's .NET build coordinator builds only what
-the selected run needs at startup: the .NET projects that start automatically and
-their MSBuild `ProjectReference` dependencies. A .NET project outside the selected
-slices builds the first time you start it. You don't need a separate Rebuild.
-Without a selection, builds work the same as a normal run. Publishing is unchanged.
-
-Some projects outside the selected slices still build at startup:
-
-- Projects with a persistent lifetime, including an inherited one, build at startup
-  because DCP needs their build output to register them. Building one doesn't
-  start it. **Build** shows **At startup (persistent)**.
-- Registrations that point at the same project file share one build. If any of them
-  starts automatically, the shared build runs at startup. **Build** shows
-  **At startup (shared with frontend)**, naming the resource that needs it.
-- Projects that the AppHost project references with `ProjectReference` build as part
-  of the AppHost build, outside the coordinator. **Build** doesn't track them.
-
-A compile-time `ProjectReference` can build a project whose resource is outside the
-selected slices. That builds it but doesn't start it or add a readiness wait.
-
-While a first-start build runs, the resource stays **Starting**. Build progress
-and compiler output belong to the build resource, `__dotnet-project-build` or a
-numbered variant. Build resources for first-start builds are hidden until they
-start, stay visible while they build or after they fail, and hide again after a
-successful build. Build-completion consumers, such as EF migration commands, start
-or join the build they need without waiting for the application to be ready.
-
-Coordinated builds are serialized, so the startup build, first-start builds, and
-Rebuild commands don't race while writing shared `bin` and `obj` directories.
-
-### When a build fails
-
-The resource that couldn't start shows **Failed to start**. Its console log names
-the build resource and copies the first five compiler errors:
-
-```text
-Build failed. See __dotnet-project-build-2 for compiler output:
-/src/Beta/Program.cs(1,6): error CS1002: ; expected [/src/Beta/Beta.csproj]
-```
-
-In the Dashboard, hover over the state for the same message. `aspire describe`
-shows **FailedToStart (build failed, see __dotnet-project-build-2)**. The
-`resource.sliceBuildFailedIn` property holds the build resource name, and the next
-start clears it. For the full compiler output, read the build resource's logs:
-
-```bash
-aspire describe --include-hidden
-aspire logs __dotnet-project-build-2
-```
-
-Fix the error and start the resource again. The next start retries the build
-before launching.
-
-### Try first-start builds
-
-In an AppHost with `Aspire.Hosting.Dotnet`, use two independent .NET projects and
-no AppHost `ProjectReference` to either one. Replace the paths with your projects
-and run the commands from the AppHost directory.
-
-```csharp
-#pragma warning disable ASPIRESLICES001
-
-var builder = DistributedApplication.CreateBuilder(args);
-var alpha = builder.AddSlice("alpha");
-var beta = builder.AddSlice("beta");
-builder.AddDotnetProject("alpha", "../Alpha/Alpha.csproj").WithSlices(alpha);
-builder.AddDotnetProject("beta", "../Beta/Beta.csproj").WithSlices(beta);
-builder.Build().Run();
-```
-
-```bash
-aspire run --slice alpha
-```
-
-The startup build includes `alpha` but not `beta`, and `aspire describe --slices`
-shows **On first start** for `beta`. Existing build output from an earlier run
-isn't evidence that a project built in this one, so check the build resource's
-logs. Then start `beta` from the Dashboard or another terminal:
-
-```bash
-aspire resource beta start
-```
-
-`beta` builds and then launches. To try the failure path, add a compile error to
-`Beta`, start it, fix the error, and start it again.
-
-To see a persistent project build at startup, replace the `beta` registration:
-
-```csharp
-#pragma warning disable ASPIREPERSISTENCE001
-
-builder.AddDotnetProject("beta", "../Beta/Beta.csproj")
-    .WithSlices(beta)
-    .WithPersistentLifetime();
-```
-
-`beta` now builds at startup but still waits for you to start it.
+When a resource is waiting, its **Status** card lists the dependencies under
+**Waiting for**. Select a dependency to open it. Dependencies outside the
+selection are marked **Not in slice**; other dependencies that haven't started
+are marked **Needs explicit start**. Use the dependency's normal **Start** command.
 
 ## TestShop
 
@@ -517,13 +309,6 @@ The `orders` slice contains messaging and the order processor.
 `WithExplicitStart`, so it remains user-started. Redis Commander and Redis Insight
 also declare `basket` directly; their management relationships do not inherit the
 Redis server's `frontend` membership.
-
-TestShop's AppHost references its projects with `ProjectReference`, so they build
-with the AppHost and it doesn't show first-start builds. Use the example in
-[Project builds](#project-builds) for that.
-
-In the Dashboard, the slice banner lists the selected slices. Select **Show** to
-see the resources outside them. Showing them doesn't start them.
 
 To start `basketservice` after a catalog-only run, manually start its dependencies
 (`basketcache` and `messaging`) as well. Start does not automatically start them:

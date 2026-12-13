@@ -2,31 +2,6 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
   <file datatype="xml" source-language="en" target-language="pl" original="../DescribeCommandStrings.resx">
     <body>
-      <trans-unit id="BuildAtStartup">
-        <source>At startup</source>
-        <target state="new">At startup</target>
-        <note>Build column value in the slices table. The resource's .NET project is built before the selected resources start.</note>
-      </trans-unit>
-      <trans-unit id="BuildAtStartupPersistent">
-        <source>At startup (persistent)</source>
-        <target state="new">At startup (persistent)</target>
-        <note>Build column value in the slices table. The project is built at startup because the resource is persistent. "persistent" refers to a resource that keeps running after the AppHost stops.</note>
-      </trans-unit>
-      <trans-unit id="BuildAtStartupShared">
-        <source>At startup (shared with {0})</source>
-        <target state="new">At startup (shared with {0})</target>
-        <note>Build column value in the slices table. {0} is the name of another resource whose startup build also builds this resource's project.</note>
-      </trans-unit>
-      <trans-unit id="BuildAtStartupSharedUnknown">
-        <source>At startup (shared build)</source>
-        <target state="new">At startup (shared build)</target>
-        <note>Build column value in the slices table. The project is built at startup because another resource uses the same project build.</note>
-      </trans-unit>
-      <trans-unit id="BuildOnFirstStart">
-        <source>On first start</source>
-        <target state="new">On first start</target>
-        <note>Build column value in the slices table. The resource's .NET project is built the first time the resource is started, not at AppHost startup.</note>
-      </trans-unit>
       <trans-unit id="Description">
         <source>Describe resources in a running AppHost</source>
         <target state="translated">Opisz zasoby w działającym środowisku AppHost</target>
@@ -37,45 +12,15 @@
         <target state="translated">Ciągłe przesyłanie strumieniowo zmian stanu zasobów</target>
         <note />
       </trans-unit>
-      <trans-unit id="HeaderBlockedBy">
-        <source>Blocked by</source>
-        <target state="new">Blocked by</target>
-        <note>Table column header listing the resources and dependency paths that keep a resource from starting, for example "not-in-slice: web --wait--&gt; inventory".</note>
-      </trans-unit>
-      <trans-unit id="HeaderBuild">
-        <source>Build</source>
-        <target state="new">Build</target>
-        <note>Column header in the slices table. The column says when Aspire builds the resource's .NET project.</note>
-      </trans-unit>
       <trans-unit id="HeaderHealth">
         <source>Health</source>
         <target state="translated">Kondycja</target>
         <note />
       </trans-unit>
-      <trans-unit id="HeaderInheritedFrom">
-        <source>Inherited from</source>
-        <target state="new">Inherited from</target>
-        <note>Table column header naming the parent resource a resource inherits its slice membership from.</note>
-      </trans-unit>
       <trans-unit id="HeaderName">
         <source>Name</source>
         <target state="translated">Nazwa</target>
         <note />
-      </trans-unit>
-      <trans-unit id="HeaderSliceResource">
-        <source>Resource</source>
-        <target state="new">Resource</target>
-        <note>Table column header for the resource name in 'aspire describe --slices' output.</note>
-      </trans-unit>
-      <trans-unit id="HeaderSlices">
-        <source>Slices</source>
-        <target state="new">Slices</target>
-        <note>Table column header listing the slices (named groups of resources) a resource belongs to.</note>
-      </trans-unit>
-      <trans-unit id="HeaderStartup">
-        <source>Startup</source>
-        <target state="new">Startup</target>
-        <note>Table column header describing whether a resource starts automatically in this run.</note>
       </trans-unit>
       <trans-unit id="HeaderState">
         <source>State</source>
@@ -136,56 +81,6 @@
         <source>describe</source>
         <target state="translated">opisz</target>
         <note />
-      </trans-unit>
-      <trans-unit id="SelectedSliceLabel">
-        <source>Selected slices:</source>
-        <target state="new">Selected slices:</target>
-        <note>Label before the comma-separated names of the slices selected for this run, used when zero or several are selected. A slice is a named group of AppHost resources.</note>
-      </trans-unit>
-      <trans-unit id="SelectedSliceLabelOne">
-        <source>Selected slice:</source>
-        <target state="new">Selected slice:</target>
-        <note>Label before the name of the one slice selected for this run. A slice is a named group of AppHost resources.</note>
-      </trans-unit>
-      <trans-unit id="SlicesLabel">
-        <source>All slices:</source>
-        <target state="new">All slices:</target>
-        <note>Label before the comma-separated names of all slices declared by the AppHost. A slice is a named group of AppHost resources.</note>
-      </trans-unit>
-      <trans-unit id="SlicesNotSupported">
-        <source>The running AppHost does not support slice inspection. Update the AppHost's Aspire.Hosting.AppHost package and restart it.</source>
-        <target state="new">The running AppHost does not support slice inspection. Update the AppHost's Aspire.Hosting.AppHost package and restart it.</target>
-        <note>Error shown when the running AppHost is too old to report slices. 'AppHost' and 'Aspire.Hosting.AppHost' are product and package names; do not translate them.</note>
-      </trans-unit>
-      <trans-unit id="SlicesOptionDescription">
-        <source>Describe slices and resource startup decisions</source>
-        <target state="new">Describe slices and resource startup decisions</target>
-        <note>Help text for the 'aspire describe --slices' option. A slice is a named group of AppHost resources that can be started on its own. '--slices' is a command-line option and must not be translated.</note>
-      </trans-unit>
-      <trans-unit id="SlicesOptionsNotSupported">
-        <source>--slices cannot be combined with a resource name, --follow, Mermaid output, or --include-disabled-commands.</source>
-        <target state="new">--slices cannot be combined with a resource name, --follow, Mermaid output, or --include-disabled-commands.</target>
-        <note>Validation error. '--slices', '--follow' and '--include-disabled-commands' are command-line options and 'Mermaid' is a diagram format name; do not translate them.</note>
-      </trans-unit>
-      <trans-unit id="StartupAutomatic">
-        <source>Automatic</source>
-        <target state="new">Automatic</target>
-        <note>Table cell: the resource starts as it would with no slice selected.</note>
-      </trans-unit>
-      <trans-unit id="StartupExcludedBySelectedSlice">
-        <source>Not in slice</source>
-        <target state="new">Not in slice</target>
-        <note>Table cell: the resource doesn't start automatically because it isn't in any selected slice.</note>
-      </trans-unit>
-      <trans-unit id="StartupExemptFromSelection">
-        <source>Ignores slices</source>
-        <target state="new">Ignores slices</target>
-        <note>Table cell: the resource ignores slice selection and starts as it would in a full run.</note>
-      </trans-unit>
-      <trans-unit id="StartupExplicitStart">
-        <source>Explicit start</source>
-        <target state="new">Explicit start</target>
-        <note>Table cell: the resource only starts when the user starts it manually.</note>
       </trans-unit>
       <trans-unit id="StateBuildFailed">
         <source>{0} (build failed, see {1})</source>

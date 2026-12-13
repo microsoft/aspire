@@ -983,8 +983,8 @@ public class GuestAppHostProjectTests : IDisposable
     {
         var envVars = GuestAppHostProject.CreateGuestEnvironmentVariables(
             contextEnvironmentVariables: new Dictionary<string, string>(),
-            launchProfileEnvironmentVariables: new Dictionary<string, string> { ["ASPIRE_APPHOST_ARGS"] = "--Aspire:CliSlice\nbasket" },
-            inheritedEnvironmentVariables: new Dictionary<string, string?> { ["ASPIRE_APPHOST_ARGS"] = "--Aspire:CliSlice\nbasket" },
+            launchProfileEnvironmentVariables: new Dictionary<string, string> { ["ASPIRE_APPHOST_ARGS"] = "--operation\npublish" },
+            inheritedEnvironmentVariables: new Dictionary<string, string?> { ["ASPIRE_APPHOST_ARGS"] = "--operation\npublish" },
             args: []);
 
         Assert.Equal(string.Empty, envVars["ASPIRE_APPHOST_ARGS"]);
@@ -2134,54 +2134,10 @@ public class GuestAppHostProjectTests : IDisposable
             Assert.Single(interactionService.DisplayedErrors));
     }
 
-    [Fact]
-    public async Task RunAsync_SliceRejectsAppHostArgumentsThatSetCliSlice()
-    {
-        var directory = _workspace.WorkspaceRoot;
-        var appHostPath = Path.Combine(directory.FullName, "apphost.mts");
-        await File.WriteAllTextAsync(appHostPath, "// test apphost", TestContext.Current.CancellationToken);
-        new AspireConfigFile { SdkVersion = "17.1.0" }.Save(directory.FullName);
-
-        var interactionService = new TestInteractionService();
-        var projectFactory = new TestAppHostServerProjectFactory
-        {
-            CreateAsyncCallback = (path, _) => Task.FromResult<IAppHostServerProject>(new FakeSucceedingAppHostServerProject(path) { SupportsSlices = true })
-        };
-        var serverSession = new FakeAppHostServerSession();
-        var project = CreateGuestAppHostProject(
-            interactionService: interactionService,
-            appHostServerProjectFactory: projectFactory,
-            serverSessionFactory: new FakeAppHostServerSessionFactory { Session = serverSession },
-            identityVersion: "17.1.0");
-        var buildCompletion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        var exitCode = await project.RunAsync(new AppHostProjectContext
-        {
-            AppHostFile = new FileInfo(appHostPath),
-            Slices = ["catalog"],
-            UnmatchedTokens = ["--Aspire:CliSlice=basket"],
-            WorkingDirectory = directory,
-            BuildCompletionSource = buildCompletion
-        }, TestContext.Current.CancellationToken);
-
-        Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
-        Assert.False(await buildCompletion.Task.DefaultTimeout());
-        Assert.False(serverSession.StartAsyncCalled);
-        Assert.Equal(ErrorStrings.AppHostArgumentsSetCliSlice, Assert.Single(interactionService.DisplayedErrors));
-    }
-
     [Theory]
-    [InlineData(null, null)]
-    [InlineData("catalog", null)]
-    [InlineData(null, "Aspire__Slice")]
-    [InlineData("catalog", "Aspire__Slice")]
-    [InlineData(null, "ASPIRE__SLICE")]
-    [InlineData("catalog", "ASPIRE__SLICE")]
-    [InlineData(null, "Aspire:Slice")]
-    [InlineData("catalog", "Aspire:Slice")]
-    [InlineData(null, "ASPIRE:SLICE")]
-    [InlineData("catalog", "ASPIRE:SLICE")]
-    public async Task RunAsync_PassesWorkloadIdAndSliceToAppHostServerEnvironment(string? slice, string? profileVariableName)
+    [InlineData(null)]
+    [InlineData("catalog")]
+    public async Task RunAsync_PassesWorkloadIdAndSliceToAppHostServerEnvironment(string? slice)
     {
         const string image = "example.com/aspire-tunnel:configured";
 
@@ -2189,22 +2145,20 @@ public class GuestAppHostProjectTests : IDisposable
         await File.WriteAllTextAsync(appHostPath, "// test apphost");
         var appHostFile = new FileInfo(appHostPath);
         var expectedWorkloadId = AppHostWorkloadId.Create(appHostFile);
-        if (profileVariableName is not null)
-        {
-            var propertiesDirectory = Directory.CreateDirectory(Path.Combine(appHostFile.DirectoryName!, "Properties"));
-            await File.WriteAllTextAsync(Path.Combine(propertiesDirectory.FullName, "launchSettings.json"),
-                $$"""
-                {
-                  "profiles": {
-                    "https": {
-                      "environmentVariables": {
-                        "{{profileVariableName}}": "basket"
-                      }
-                    }
+        var propertiesDirectory = Directory.CreateDirectory(Path.Combine(appHostFile.DirectoryName!, "Properties"));
+        await File.WriteAllTextAsync(Path.Combine(propertiesDirectory.FullName, "launchSettings.json"),
+            """
+            {
+              "profiles": {
+                "https": {
+                  "environmentVariables": {
+                    "Aspire__Slice": "basket",
+                    "ASPIRE_SLICE_SELECTION": "profile-selection"
                   }
                 }
-                """);
-        }
+              }
+            }
+            """, TestContext.Current.CancellationToken);
 
         var projectFactory = new TestAppHostServerProjectFactory
         {
@@ -2247,20 +2201,8 @@ public class GuestAppHostProjectTests : IDisposable
         Assert.NotNull(sessionFactory.CapturedEnvironmentVariables);
         Assert.Equal(expectedWorkloadId, sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.DcpWorkloadId]);
         Assert.Equal(image, sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.ContainerTunnelBaseImage]);
-        var sliceVariables = sessionFactory.CapturedEnvironmentVariables
-            .Where(kvp => kvp.Key.Replace("__", ":", StringComparison.Ordinal).Equals("Aspire:Slice", StringComparison.OrdinalIgnoreCase))
-            .ToArray();
-        var expectedSlice = slice ?? (profileVariableName is not null ? "basket" : null);
-        if (expectedSlice is null)
-        {
-            Assert.Empty(sliceVariables);
-        }
-        else
-        {
-            Assert.Equal(
-                new KeyValuePair<string, string>(slice is not null ? "Aspire__Slice" : profileVariableName!, expectedSlice),
-                Assert.Single(sliceVariables));
-        }
+        Assert.Equal("basket", sessionFactory.CapturedEnvironmentVariables["Aspire__Slice"]);
+        Assert.Equal(slice ?? "profile-selection", sessionFactory.CapturedEnvironmentVariables[KnownConfigNames.SliceSelection]);
         Assert.Equal("true", sessionFactory.CapturedEnvironmentVariables["DcpPublisher__RandomizePorts"]);
         Assert.False(sessionFactory.CapturedEnvironmentVariables.ContainsKey(KnownConfigNames.PersistPortsInIsolatedMode));
     }

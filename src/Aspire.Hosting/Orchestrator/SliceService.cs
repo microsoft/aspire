@@ -2,8 +2,10 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIRESLICES001 // Internal use of slice membership annotations.
+#pragma warning disable ASPIRERESOURCETRAITS001 // Slice membership is exposed as a built-in trait.
 
 using Aspire.Dashboard.Model;
+using Aspire.DashboardService.Proto.V1;
 using Aspire.Hosting.ApplicationModel;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -13,13 +15,23 @@ namespace Aspire.Hosting.Orchestrator;
 internal sealed class SliceService(
     IConfiguration configuration,
     DistributedApplicationExecutionContext executionContext,
-    SliceMetadataService metadata,
     ILogger<SliceService> logger)
 {
+    // The .NET build coordinator uses keyed delegates so Hosting doesn't need to expose a public API for build planning.
+    internal const string BuildPlanReporterKey = "Aspire.Hosting.Slices.BuildPlanReporter";
+    internal const string BuildPlanFinalizerKey = "Aspire.Hosting.Slices.BuildPlanFinalizer";
+    internal const string BuildPlanStartupKey = "Aspire.Hosting.Slices.BuildPlanStartup";
+    internal const string ModelUsesSlicesKey = "Aspire.Hosting.Slices.ModelUsesSlices";
+    internal const string HasSelectionKey = "Aspire.Hosting.Slices.HasSelection";
+
     private readonly Dictionary<IResource, ExplicitStartupAnnotation> _selectionAnnotations =
         new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<IResource, SliceBlockAnnotation> _blockAnnotations =
-        new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<IResource, ProjectBuild> _builds = new(ReferenceEqualityComparer.Instance);
+    private SliceSelection? _selection;
+
+    internal bool HasSelection => _selection is { Names.Count: > 0 };
+
+    internal SliceInformation? DashboardSliceInformation { get; private set; }
 
     public void Configure(DistributedApplicationModel model)
     {
@@ -29,14 +41,18 @@ internal sealed class SliceService(
         }
 
         var selection = SliceMembership.Resolve(model, configuration);
-        metadata.ValidateBuildSelection(selection, HasUserExplicitStart);
+        ValidateBuildSelection(selection);
         ClearSelectionAnnotations();
-        ClearBlockAnnotations();
-        // Keep user-requested explicit start distinct from the annotation applied by selection.
-        metadata.CaptureSelection(model.Resources, selection);
+        _selection = selection;
+        ConfigureDashboard(model, selection);
 
         if (selection.Names.Count == 0)
         {
+            if (model.Resources.OfType<SliceDefinitionResource>().Any())
+            {
+                logger.LogInformation("No slice selected; all resources start normally.");
+            }
+
             return;
         }
 
@@ -53,8 +69,164 @@ internal sealed class SliceService(
             }
         }
 
-        AddSliceBlockAnnotations(model.Resources, selection.Members);
         WarnAboutExcludedReferences(model.Resources, selection.Members);
+        LogStartupSummary(model.Resources, selection);
+    }
+
+    internal void RecordBuild(IResource resource, bool isInitial, bool hasPersistentLifetime, bool isGeneratedBuild, string? sharedWith)
+    {
+        var timing = isInitial switch
+        {
+            false => SliceSnapshotAnnotation.BuildOnFirstStart,
+            true when !isGeneratedBuild && _selection is { Names.Count: > 0 } selection &&
+                (HasUserExplicitStart(resource) || IsExcluded(resource, selection.Members)) =>
+                hasPersistentLifetime ? SliceSnapshotAnnotation.BuildAtStartupPersistent : SliceSnapshotAnnotation.BuildAtStartupShared,
+            true => SliceSnapshotAnnotation.BuildAtStartup
+        };
+
+        _builds[resource] = new ProjectBuild(timing, timing == SliceSnapshotAnnotation.BuildAtStartupShared ? sharedWith : null, isGeneratedBuild);
+    }
+
+    internal void CompleteBuildPlan(DistributedApplicationModel model)
+    {
+        if (!HasSelection)
+        {
+            return;
+        }
+
+        foreach (var resource in model.Resources)
+        {
+            if (!_builds.TryGetValue(resource, out var build))
+            {
+                continue;
+            }
+
+            // Build helpers can be added after slice selection. They are exempt, and their explicit start is coordinator-owned.
+            resource.TryGetLastAnnotation<SliceSnapshotAnnotation>(out var snapshot);
+            if (snapshot is not null)
+            {
+                resource.Annotations.Remove(snapshot);
+            }
+
+            resource.Annotations.Add(new SliceSnapshotAnnotation(
+                snapshot?.InheritedFrom,
+                !build.IsGenerated && snapshot?.ExplicitStart == true,
+                build.IsGenerated ? SliceSnapshotAnnotation.ExcludedFromSlices : snapshot?.Exclusion,
+                build.Timing,
+                build.SharedWith));
+        }
+
+        var projects = model.Resources
+            .Where(IsVisibleLocalExecutionResource)
+            .Where(resource => _builds.TryGetValue(resource, out var build) && !build.IsGenerated)
+            .OrderBy(resource => resource.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(resource => resource.Name, StringComparer.Ordinal)
+            .Select(resource => (resource.Name, Build: _builds[resource]))
+            .ToArray();
+
+        // Only report the plan when it differs from a normal run.
+        // Example: Project builds: at startup: api; at startup (shared build): worker (shared with api); on first start: web.
+        if (projects.Any(project => project.Build.Timing == SliceSnapshotAnnotation.BuildOnFirstStart))
+        {
+            var groups = string.Join("; ", new[]
+            {
+                FormatBuildGroup("at startup", SliceSnapshotAnnotation.BuildAtStartup),
+                FormatBuildGroup("at startup (persistent)", SliceSnapshotAnnotation.BuildAtStartupPersistent),
+                FormatBuildGroup("at startup (shared build)", SliceSnapshotAnnotation.BuildAtStartupShared),
+                FormatBuildGroup("on first start", SliceSnapshotAnnotation.BuildOnFirstStart)
+            }.OfType<string>());
+            logger.LogInformation("Project builds: {Builds}.", groups);
+        }
+
+        string? FormatBuildGroup(string label, string timing) => FormatGroup(label, projects
+            .Where(project => project.Build.Timing == timing)
+            .Select(project => project.Build.SharedWith is { Length: > 0 } sharedWith
+                ? $"{project.Name} (shared with {sharedWith})"
+                : project.Name));
+    }
+
+    private void ValidateBuildSelection(SliceSelection selection)
+    {
+        if (_builds.Count == 0)
+        {
+            return;
+        }
+
+        // Order and casing do not change membership.
+        var previousNames = _selection?.Names ?? [];
+        if (!previousNames.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(selection.Names))
+        {
+            throw new DistributedApplicationException(
+                "The slice selection changed after the coordinated .NET build plan was materialized. " +
+                "Set Aspire:Slice before the before-start pipeline runs.");
+        }
+
+        if (!HasSelection)
+        {
+            return;
+        }
+
+        foreach (var (resource, build) in _builds)
+        {
+            if (build.IsGenerated)
+            {
+                continue;
+            }
+
+            resource.TryGetLastAnnotation<SliceSnapshotAnnotation>(out var snapshot);
+            if ((snapshot?.ExplicitStart == true) != HasUserExplicitStart(resource) ||
+                snapshot?.Exclusion != GetExclusion(resource, selection))
+            {
+                throw new DistributedApplicationException(
+                    $"The launch eligibility for resource '{resource.Name}' changed after the coordinated .NET build plan was materialized. " +
+                    "Configure slices and explicit start before the before-start pipeline completes.");
+            }
+        }
+    }
+
+    private void ConfigureDashboard(DistributedApplicationModel model, SliceSelection selection)
+    {
+        foreach (var resource in model.Resources)
+        {
+            var oldAnnotations = resource.Annotations
+                .Where(annotation => annotation is SliceSnapshotAnnotation or TraitAnnotation { Name: KnownResourceTraits.Slice })
+                .ToArray();
+            foreach (var annotation in oldAnnotations)
+            {
+                resource.Annotations.Remove(annotation);
+            }
+
+            var membership = selection.Memberships.GetValueOrDefault(resource) ?? SliceMembership.GetMembership(resource);
+            foreach (var slice in membership.Slices.OrderBy(slice => slice.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                resource.Annotations.Add(new TraitAnnotation(KnownResourceTraits.Slice, slice.Name));
+            }
+
+            var explicitStart = resource.HasAnnotationOfType<ExplicitStartupAnnotation>();
+            var exclusion = GetExclusion(resource, selection);
+            if (membership.InheritedFrom is not null || explicitStart || exclusion is not null)
+            {
+                resource.Annotations.Add(new SliceSnapshotAnnotation(membership.InheritedFrom, explicitStart, exclusion, null, null));
+            }
+        }
+
+        var information = new SliceInformation();
+        information.SelectedSlices.AddRange(selection.Names);
+        foreach (var resource in model.Resources.OfType<SliceDefinitionResource>())
+        {
+            var definition = resource.Definition;
+            var metadata = new SliceMetadata { Name = definition.Name, Id = definition.Id };
+            if (definition.DisplayName is { } displayName)
+            {
+                metadata.DisplayName = displayName;
+            }
+            if (definition.Description is { } description)
+            {
+                metadata.Description = description;
+            }
+            information.SliceMetadata.Add(metadata);
+        }
+        DashboardSliceInformation = information;
     }
 
     private void ClearSelectionAnnotations()
@@ -74,35 +246,34 @@ internal sealed class SliceService(
             .Any(annotation => !ReferenceEquals(annotation, selectionAnnotation));
     }
 
-    private void ClearBlockAnnotations()
+    private void LogStartupSummary(IEnumerable<IResource> resources, SliceSelection selection)
     {
-        foreach (var (resource, annotation) in _blockAnnotations)
-        {
-            resource.Annotations.Remove(annotation);
-        }
-
-        _blockAnnotations.Clear();
-    }
-
-    private void AddSliceBlockAnnotations(IEnumerable<IResource> resources, IReadOnlySet<IResource> members)
-    {
-        var modelResources = resources.ToHashSet<IResource>(ReferenceEqualityComparer.Instance);
-        var blockedResources = resources
-            .Where(IsLocalExecutionResource)
-            .Where(resource => resource is not IResourceWithParent || ApplicationOrchestrator.ResourceHasOwnLifetime(resource))
-            .Select(resource => (Resource: resource, Blockers: FindSliceBlockers(resource, members, modelResources)))
-            .Where(item => item.Blockers.Count > 0)
+        var localResources = resources
+            .Where(IsVisibleLocalExecutionResource)
+            .OrderBy(resource => resource.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(resource => resource.Name, StringComparer.Ordinal)
+            .Select(resource => (resource.Name, ExplicitStart: HasUserExplicitStart(resource), Excluded: IsExcluded(resource, selection.Members)))
             .ToArray();
 
-        foreach (var (resource, blockers) in blockedResources)
+        // Example: Slice 'catalog': starts automatically: api, db; not in slice: web; explicit start: tools.
+        var groups = string.Join("; ", new[]
         {
-            var annotation = new SliceBlockAnnotation(blockers, (isPending, isBlockerEndpoint) =>
-                FindSliceBlockers(resource, members, modelResources, isPending, isBlockerEndpoint));
-            resource.Annotations.Add(annotation);
-            _blockAnnotations.Add(resource, annotation);
-        }
+            FormatGroup("starts automatically", localResources.Where(resource => !resource.ExplicitStart && !resource.Excluded).Select(resource => resource.Name)),
+            FormatGroup("not in slice", localResources.Where(resource => resource.Excluded).Select(resource => resource.Name)),
+            FormatGroup("explicit start", localResources.Where(resource => resource.ExplicitStart).Select(resource => resource.Name))
+        }.OfType<string>());
+        logger.LogInformation(
+            "{SliceLabel} {Slices}: {Groups}.",
+            selection.Names.Count == 1 ? "Slice" : "Slices",
+            string.Join(", ", selection.Names.Select(slice => $"'{slice}'")),
+            groups.Length > 0 ? groups : "no local resources");
     }
 
+    private static string? FormatGroup(string label, IEnumerable<string> resources)
+    {
+        var names = resources.ToArray();
+        return names.Length == 0 ? null : $"{label}: {string.Join(", ", names)}";
+    }
     private void WarnAboutExcludedReferences(IEnumerable<IResource> resources, IReadOnlySet<IResource> members)
     {
         var localResources = resources.Where(IsLocalExecutionResource).ToHashSet<IResource>(ReferenceEqualityComparer.Instance);
@@ -126,6 +297,19 @@ internal sealed class SliceService(
     private static bool IsExcluded(IResource resource, IReadOnlySet<IResource> members) =>
         !members.Contains(resource) && !SliceMembership.IsExcludedFromSelection(resource);
 
+    private static string? GetExclusion(IResource resource, SliceSelection selection) =>
+        SliceMembership.IsExcludedFromSelection(resource)
+            ? SliceSnapshotAnnotation.ExcludedFromSlices
+            : selection.Names.Count > 0 && !selection.Members.Contains(resource)
+                ? SliceSnapshotAnnotation.NotInSelectedSlices
+                : null;
+
+    private static bool IsVisibleLocalExecutionResource(IResource resource) =>
+        IsLocalExecutionResource(resource) &&
+        (resource is not IResourceWithParent || ApplicationOrchestrator.ResourceHasOwnLifetime(resource)) &&
+        !resource.Annotations.OfType<HiddenAnnotation>().Any(annotation => annotation.Behavior == HiddenBehavior.Always) &&
+        !resource.Annotations.OfType<ResourceSnapshotAnnotation>().Any(annotation => annotation.InitialSnapshot.IsHidden);
+
     private static bool DependsOnByWait(IResource resource, IResource dependency)
     {
         var visited = new HashSet<IResource>(ReferenceEqualityComparer.Instance);
@@ -148,173 +332,6 @@ internal sealed class SliceService(
         }
 
         return false;
-    }
-
-    private List<SliceBlocker> FindSliceBlockers(
-        IResource root,
-        IReadOnlySet<IResource> members,
-        IReadOnlySet<IResource> modelResources,
-        Func<IResource, IResource, WaitType, bool>? isPending = null,
-        Func<IResource, bool>? isBlockerEndpoint = null)
-    {
-        var blockers = new List<SliceBlocker>();
-        var pending = new Queue<(IResource Resource, IReadOnlyList<SliceBlockerHop> Hops, IResource? FirstHop)>();
-        var visitedByFirstHop = new Dictionary<IResource, HashSet<IResource>>(ReferenceEqualityComparer.Instance);
-        pending.Enqueue((root, [new SliceBlockerHop(root, null)], null));
-
-        while (pending.TryDequeue(out var item))
-        {
-            foreach (var edge in GetDependencies(item.Resource))
-            {
-                const DependencyKind waitKinds = DependencyKind.Wait | DependencyKind.HealthWait | DependencyKind.CompletionWait;
-                var kind = edge.Kind;
-                if (isPending is not null)
-                {
-                    if ((kind & DependencyKind.Wait) != 0 && !isPending(item.Resource, edge.Target, WaitType.WaitUntilStarted))
-                    {
-                        kind &= ~DependencyKind.Wait;
-                    }
-                    if ((kind & DependencyKind.HealthWait) != 0 && !isPending(item.Resource, edge.Target, WaitType.WaitUntilHealthy))
-                    {
-                        kind &= ~DependencyKind.HealthWait;
-                    }
-                    if ((kind & DependencyKind.CompletionWait) != 0 && !isPending(item.Resource, edge.Target, WaitType.WaitForCompletion))
-                    {
-                        kind &= ~DependencyKind.CompletionWait;
-                    }
-                }
-                if (kind == 0 || (item.FirstHop is null && (kind & waitKinds) == 0))
-                {
-                    continue;
-                }
-
-                var firstHop = item.FirstHop ?? edge.Target;
-                if (!visitedByFirstHop.TryGetValue(firstHop, out var visited))
-                {
-                    visited = new HashSet<IResource>(ReferenceEqualityComparer.Instance) { root };
-                    visitedByFirstHop.Add(firstHop, visited);
-                }
-
-                var lifetimeChain = GetLifetimeChain(edge.Target);
-                var lifetimeOwner = lifetimeChain[^1];
-                IReadOnlyList<SliceBlockerHop> hops = [.. item.Hops, new SliceBlockerHop(edge.Target, DescribeDependencyKind(kind))];
-                var excluded = IsExcluded(lifetimeOwner, members);
-                if (!ReferenceEquals(lifetimeOwner, root) && IsLocalExecutionResource(lifetimeOwner) &&
-                    (excluded || HasUserExplicitStart(lifetimeOwner)) && (isBlockerEndpoint?.Invoke(lifetimeOwner) ?? true))
-                {
-                    var blocker = new SliceBlocker(lifetimeOwner, excluded,
-                        [.. hops, .. lifetimeChain.Skip(1).Select(owner => new SliceBlockerHop(owner, "lifetime owner"))], firstHop);
-
-                    if (!modelResources.Contains(lifetimeOwner))
-                    {
-                        throw new DistributedApplicationException(
-                            $"The slice dependency path '{blocker.Path}' requires '{lifetimeOwner.Name}', which is not registered in the application model.");
-                    }
-
-                    if (!ReferenceEquals(firstHop, lifetimeOwner))
-                    {
-                        if (DependsOnByWait(lifetimeOwner, root))
-                        {
-                            if (isPending is null)
-                            {
-                                logger.LogWarning("Skipping a transitive slice blocker that already waits for '{Resource}': {Path}.",
-                                    root.Name, blocker.Path);
-                            }
-                            continue;
-                        }
-                    }
-
-                    // Keep the shortest path for each first hop so another authored wait
-                    // can still report this blocker after the first path is no longer waiting.
-                    if (!blockers.Any(existing => ReferenceEquals(existing.Resource, lifetimeOwner) && ReferenceEquals(existing.FirstHop, firstHop)))
-                    {
-                        blockers.Add(blocker);
-                    }
-
-                    continue;
-                }
-
-                if (visited.Add(edge.Target))
-                {
-                    pending.Enqueue((edge.Target, hops, firstHop));
-                }
-            }
-        }
-
-        return blockers;
-    }
-
-    private static List<DependencyEdge> GetDependencies(IResource current)
-    {
-        var dependencies = new List<DependencyEdge>();
-
-        void Add(IResource target, DependencyKind kind)
-        {
-            var index = dependencies.FindIndex(edge => ReferenceEquals(edge.Target, target));
-            if (index < 0)
-            {
-                dependencies.Add(new DependencyEdge(target, kind));
-            }
-            else
-            {
-                dependencies[index] = dependencies[index] with { Kind = dependencies[index].Kind | kind };
-            }
-        }
-
-        // References only wire configuration. Only authored waits hold a resource in Waiting.
-        // ResourceNotificationService ignores waits on resources without a lifetime.
-        // WaitFor and WaitForStart can also record a separate wait on the parent.
-        foreach (var annotation in current.Annotations.OfType<WaitAnnotation>())
-        {
-            if (annotation.Resource is not IResourceWithoutLifetime)
-            {
-                Add(annotation.Resource, annotation.WaitType switch
-                {
-                    WaitType.WaitUntilHealthy => DependencyKind.HealthWait,
-                    WaitType.WaitForCompletion => DependencyKind.CompletionWait,
-                    _ => DependencyKind.Wait
-                });
-            }
-        }
-
-        foreach (var annotation in current.Annotations.OfType<ConnectionStringRedirectAnnotation>())
-        {
-            Add(annotation.Resource, DependencyKind.Redirect);
-        }
-
-        if (!ApplicationOrchestrator.ResourceHasOwnLifetime(current) && current is IResourceWithParent child)
-        {
-            Add(child.Parent, DependencyKind.LifetimeOwner);
-        }
-
-        return dependencies;
-    }
-
-    private static string DescribeDependencyKind(DependencyKind kind)
-    {
-        var parts = new List<string>();
-        if (kind.HasFlag(DependencyKind.Wait))
-        {
-            parts.Add("wait");
-        }
-        if (kind.HasFlag(DependencyKind.HealthWait))
-        {
-            parts.Add("health wait");
-        }
-        if (kind.HasFlag(DependencyKind.CompletionWait))
-        {
-            parts.Add("wait-for-completion");
-        }
-        if (kind.HasFlag(DependencyKind.Redirect))
-        {
-            parts.Add("redirect");
-        }
-        if (kind.HasFlag(DependencyKind.LifetimeOwner))
-        {
-            parts.Add("lifetime owner");
-        }
-
-        return string.Join("/", parts);
     }
 
     private static List<IResource> GetLifetimeChain(IResource resource)
@@ -341,19 +358,9 @@ internal sealed class SliceService(
 
     // Custom and cloud resources can initialize independently of DCP, so slice
     // exclusion does not necessarily prevent them from becoming available.
-    internal static bool IsLocalExecutionResource(IResource resource) =>
+    private static bool IsLocalExecutionResource(IResource resource) =>
         resource is not IResourceWithoutLifetime &&
         (resource.IsContainer() || resource is ProjectResource or ExecutableResource or ContainerExecutableResource);
 
-    [Flags]
-    private enum DependencyKind
-    {
-        Wait = 2,
-        Redirect = 4,
-        LifetimeOwner = 8,
-        HealthWait = 16,
-        CompletionWait = 32
-    }
-
-    private readonly record struct DependencyEdge(IResource Target, DependencyKind Kind);
+    private readonly record struct ProjectBuild(string Timing, string? SharedWith, bool IsGenerated);
 }
