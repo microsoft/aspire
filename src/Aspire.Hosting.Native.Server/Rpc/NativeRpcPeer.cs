@@ -3,6 +3,7 @@
 
 using System.Collections.Concurrent;
 using System.Net.Sockets;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Hosting.Native.Server;
@@ -21,25 +22,29 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
     private readonly CancellationTokenSource _closed = new();
     private readonly SemaphoreSlim _writes = new(1);
     private readonly SemaphoreSlim _outbound = new(options.MaximumConcurrentRequests);
-    private readonly ConcurrentDictionary<string, TaskCompletionSource<RequestOutcome>> _pending = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, PendingRequest> _pending = new(StringComparer.Ordinal);
     private readonly Lock _outcomeGate = new();
     private long _nextId;
     private int _running;
     private StopCause _closeCause;
+    private long _closedAt;
     public CancellationToken Closed => _closed.Token;
 
     public async Task<JsonNode?> RequestAsync(string method, JsonArray arguments, CancellationToken cancellationToken)
     {
-        var completion = new TaskCompletionSource<RequestOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
         var id = $"native:{Interlocked.Increment(ref _nextId)}";
         if (!_outbound.Wait(0, cancellationToken))
         {
             throw RpcFault.RpcBusy("The peer request limit was reached.");
         }
-        _pending.TryAdd(id, completion);
+        var pending = new PendingRequest(options.TimeProvider.GetTimestamp());
+        var completion = pending.Completion;
+        _pending.TryAdd(id, pending);
         try
         {
             using var lifetime = new CancellationTokenSource();
+            var writeFinished = false;
+            Task? cancelWrite = null;
             using var callerStopped = cancellationToken.Register(() => Stop(StopCause.CallerCanceled));
             using var peerStopped = _closed.Token.Register(() => Stop(StopCause.Disconnected));
             await using var deadline = options.TimeProvider.CreateTimer(_ => Stop(StopCause.TimedOut), null,
@@ -66,12 +71,26 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
                 {
                     if (!completion.Task.IsCompleted)
                     {
-                        if (_closeCause == StopCause.None)
+                        var cause = GetStopCause(pending.StartedAt, StopCause.None);
+                        if (cause == StopCause.None)
                         {
                             throw;
                         }
-                        completion.TrySetResult(new(Cause: _closeCause));
+                        completion.TrySetResult(new(Cause: cause));
                     }
+                }
+            }
+            finally
+            {
+                Task? cancellation;
+                lock (_outcomeGate)
+                {
+                    writeFinished = true;
+                    cancellation = cancelWrite;
+                }
+                if (cancellation is not null)
+                {
+                    await cancellation.ConfigureAwait(false);
                 }
             }
 
@@ -91,9 +110,14 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
                 // deadline firing during that fan-out cannot replace it.
                 lock (_outcomeGate)
                 {
-                    completion.TrySetResult(new(Cause: _closeCause == StopCause.None ? cause : _closeCause));
+                    completion.TrySetResult(new(Cause: GetStopCause(pending.StartedAt, cause)));
+                    if (!writeFinished)
+                    {
+                        // Keep the write CTS alive until its callbacks finish,
+                        // even if the request outcome was already available.
+                        cancelWrite ??= lifetime.CancelAsync();
+                    }
                 }
-                lifetime.Cancel();
             }
         }
         finally
@@ -154,7 +178,8 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
                 }
             }
         }
-        catch (Exception exception) when (exception is InvalidDataException or JsonException or RpcFault)
+        catch (Exception exception) when (exception is InvalidDataException or JsonException or RpcFault ||
+            exception is InvalidOperationException { InnerException: DecoderFallbackException })
         {
             Close(StopCause.ProtocolFailure);
             logger.LogWarning("Native connection closed: {ErrorType}.", exception.GetType().Name);
@@ -195,7 +220,7 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
     {
         var envelope = NativeRpcProtocol.ParseResponse(response);
         // Late replies after local cancellation are ignored, never treated as calls.
-        if (!_pending.TryRemove(envelope.Id, out var completion))
+        if (!_pending.TryRemove(envelope.Id, out var pending))
         {
             return;
         }
@@ -211,11 +236,22 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
         }
         lock (_outcomeGate)
         {
-            if (_closeCause == StopCause.None)
-            {
-                completion.TrySetResult(outcome);
-            }
+            var cause = GetStopCause(pending.StartedAt, StopCause.None);
+            pending.Completion.TrySetResult(cause == StopCause.None ? outcome : new(Cause: cause));
         }
+    }
+
+    private StopCause GetStopCause(long startedAt, StopCause cause)
+    {
+        // Use the time closure started, not the time its callback reached this
+        // request. This also covers a deadline whose timer callback is delayed.
+        var stoppedAt = _closeCause == StopCause.None ? options.TimeProvider.GetTimestamp() : _closedAt;
+        if (options.TimeProvider.GetElapsedTime(startedAt, stoppedAt) >= options.ProviderInvocationTimeout)
+        {
+            return StopCause.TimedOut;
+        }
+
+        return _closeCause == StopCause.None ? cause : _closeCause;
     }
 
     public Task SendAsync(byte[] payload, CancellationToken cancellationToken) => WriteAsync(payload, cancellationToken);
@@ -243,12 +279,19 @@ internal sealed class NativeRpcPeer(Stream stream, NativeServerOptions options, 
             {
                 return;
             }
+            _closedAt = options.TimeProvider.GetTimestamp();
             _closeCause = cause;
         }
         _closed.Cancel();
     }
 
     private readonly record struct RequestOutcome(JsonNode? Result = null, RpcFault? Fault = null, StopCause Cause = StopCause.None);
+
+    private sealed class PendingRequest(long startedAt)
+    {
+        public long StartedAt { get; } = startedAt;
+        public TaskCompletionSource<RequestOutcome> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
 
     private enum StopCause
     {

@@ -90,6 +90,33 @@ public class NativeFramingTests
     }
 
     [Fact]
+    public async Task PeerPreservesElapsedDeadlineEvenWhenClosePrecedesTimerCallback()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var clock = new AdjustableFakeTimeProvider();
+        using var stream = new PausedFlushStream([]);
+        using var peer = new NativeRpcPeer(stream, new NativeServerOptions
+        {
+            TimeProvider = clock,
+            ProviderInvocationTimeout = TimeSpan.FromSeconds(5)
+        }, NullLogger.Instance);
+        var request = peer.RequestAsync("releaseIntegrationResource", [], cancellationToken);
+        try
+        {
+            await stream.Flushing.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+            clock.TimestampOffset = 6 * clock.TimestampFrequency;
+            await peer.RunAsync(_ => throw new InvalidOperationException("Expected end of stream."), cancellationToken);
+        }
+        finally
+        {
+            stream.ResumeFlush.TrySetResult();
+        }
+
+        var fault = await Assert.ThrowsAsync<RpcFault>(() => request);
+        Assert.Equal(RpcFault.ProviderTimeoutCode, fault.FaultCode);
+    }
+
+    [Fact]
     public async Task PeerKeepsSuccessfulReplyWhenRemoteClosesWhileWriteCompletes()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -155,13 +182,19 @@ public class NativeFramingTests
     }
 
     [Theory]
-    [InlineData("""{"jsonrpc":"2.0","id":"native:1","error":{"code":-1}}""")]
-    [InlineData("""{"jsonrpc":"2.0","id":"native:1"}""")]
-    public async Task PeerPreservesProtocolFailureWhenMalformedReplyClosesConnection(string reply)
+    [InlineData("""{"jsonrpc":"2.0","id":"native:1","error":{"code":-1}}""", false)]
+    [InlineData("""{"jsonrpc":"2.0","id":"native:1"}""", false)]
+    [InlineData("""{"jsonrpc":"2.0","id":"native:1","result":true,"!":null}""", true)]
+    public async Task PeerPreservesProtocolFailureWhenMalformedReplyClosesConnection(string reply, bool invalidUtf8)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         using var incoming = new MemoryStream();
-        await NativeRpcFraming.WriteAsync(incoming, Encoding.UTF8.GetBytes(reply), cancellationToken);
+        var payload = Encoding.UTF8.GetBytes(reply);
+        if (invalidUtf8)
+        {
+            payload[Array.IndexOf(payload, (byte)'!')] = 0xff;
+        }
+        await NativeRpcFraming.WriteAsync(incoming, payload, cancellationToken);
         using var stream = new PausedFlushStream(incoming.ToArray());
         using var peer = new NativeRpcPeer(stream, new NativeServerOptions(), NullLogger.Instance);
         var request = peer.RequestAsync("releaseIntegrationResource", [], cancellationToken);
