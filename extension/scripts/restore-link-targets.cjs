@@ -5,29 +5,50 @@
 //   pl:      [Odśwież](polecenie:aspire-vscode.globalRefreshAppHosts)
 //   fr:      [Open dashboard](command\u00a0:aspire-vscode.openDashboard)
 //   zh-Hans: [Refresh](command：aspire-vscode.globalRefreshAppHosts)
-// Link text stays translated; every target is copied back from the English source by position.
-const englishLink = /\[([^\]\n]*)\]\(([^)\s]+)\)/g;
+// Link text stays translated; every broken target is matched back to its English target by identity
+// (the command ID or the URL), so links that translators reorder keep their own actions.
+const englishLink = /\[([^\]\n]*)\]\(((?:command:|https?:\/\/)[^)\s]+)\)/g;
 
 // Also accept full-width brackets and whitespace between ']' and '(' so a reformatted link is still
-// recognized and rewritten instead of silently surviving as plain text.
+// recognized. Candidates that don't resolve to an English target (for example "[F5] (debug)") are
+// ordinary prose and stay untouched.
 const translatedLink = /[[［]([^\]］\n]*)[\]］]\s*[(（]([^)）\n]*)[)）]/g;
 
+function normalizeTarget(target) {
+    return target.replace(/[\s：]/g, match => match === '：' ? ':' : '');
+}
+
+function matchesTarget(candidate, target) {
+    const normalized = normalizeTarget(candidate);
+    if (normalized === target) {
+        return true;
+    }
+
+    // A translated scheme such as "polecenie:" still ends with ":<command ID>".
+    return target.startsWith('command:') && normalized.endsWith(`:${target.slice('command:'.length)}`);
+}
+
 /**
- * Returns the translation with each Markdown link target replaced by the matching English target, or
- * undefined when the links can't be paired up (the caller should then fall back to the English source).
+ * Returns the translation with each Markdown link target replaced by its English target, or undefined
+ * when the English links can't all be found (the caller should then fall back to the English source).
  */
 function restoreLinkTargets(source, translation) {
-    const targets = [...source.matchAll(englishLink)].map(match => match[2]);
-    if (targets.length === 0) {
+    const remaining = [...source.matchAll(englishLink)].map(match => match[2]);
+    if (remaining.length === 0) {
         return translation;
     }
 
-    if ([...translation.matchAll(translatedLink)].length !== targets.length) {
-        return undefined;
-    }
+    const restored = translation.replace(translatedLink, (link, text, candidate) => {
+        const index = remaining.findIndex(target => matchesTarget(candidate, target));
+        if (index === -1) {
+            return link;
+        }
 
-    let index = 0;
-    return translation.replace(translatedLink, (_, text) => `[${text}](${targets[index++]})`);
+        const [target] = remaining.splice(index, 1);
+        return `[${text}](${target})`;
+    });
+
+    return remaining.length === 0 ? restored : undefined;
 }
 
 /**

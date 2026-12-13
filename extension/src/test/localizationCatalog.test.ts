@@ -155,6 +155,17 @@ suite('VS Code localization catalogs', () => {
         assert.deepStrictEqual(dropped, ['views.appHosts.errorWelcome']);
     });
 
+    test('keeps reordered links on their own targets and ignores bracketed prose', () => {
+        const packageNls = JSON.parse(readFileSync(join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, unknown>;
+        const restored = restoreCatalogLinkTargets(packageNls, {
+            'walkthrough.getStarted.runApp.description': 'Appuyez sur [F5] (débogage).\n\n[Déboguer](commande :aspire-vscode.debugAppHostCommand)\n\n[Exécuter](command:aspire-vscode.runAppHostCommand)',
+        });
+
+        assert.deepStrictEqual(restored, {
+            'walkthrough.getStarted.runApp.description': 'Appuyez sur [F5] (débogage).\n\n[Déboguer](command:aspire-vscode.debugAppHostCommand)\n\n[Exécuter](command:aspire-vscode.runAppHostCommand)',
+        });
+    });
+
     test('every package.nls Markdown link has a translator note', () => {
         const packageNls = JSON.parse(readFileSync(join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string | { message: string; comment: string[] }>;
         const linked = Object.entries(packageNls).filter(([, value]) => markdownLink.test(typeof value === 'string' ? value : value.message));
