@@ -30,10 +30,7 @@ public sealed class SliceHandle
     /// </summary>
     public string Name { get; }
 
-    /// <summary>
-    /// Gets the stable identifier for the slice.
-    /// </summary>
-    public string Id => $"slice:{Name}";
+    internal string Id => $"slice:{Name}";
 
     /// <summary>
     /// Gets the display name.
