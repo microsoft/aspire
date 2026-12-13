@@ -1302,9 +1302,9 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
     [InlineData(".", CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionNotSpecifiedMultipleAppHostsFound), "selection_required", new[] { "One.AppHost.csproj", "Two.AppHost.csproj" })]
     [InlineData(null, CliExitCodes.SdkNotInstalled, nameof(InteractionServiceStrings.NoSupportedAppHostsFound), "unsupported_prerequisites", new[] { "Unsupported.AppHost.csproj" })]
     [InlineData("Unsupported.AppHost.csproj", CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionDoesntExist), "unsupported_prerequisites", new[] { "Unsupported.AppHost.csproj" })]
-    [InlineData(null, CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.UnbuildableAppHostsDetected), null, new[] { "Broken.AppHost.csproj" })]
+    [InlineData(null, CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.UnbuildableAppHostsDetected), "unbuildable_apphost", new[] { "Broken.AppHost.csproj" })]
     public async Task RunCommand_LogsExpectedDiscoveryOutcomesLocallyWithoutProductTelemetry(
-        string? explicitPath, int expectedExitCode, string expectedMessageResource, string? expectedReason, string[] projectFiles)
+        string? explicitPath, int expectedExitCode, string expectedMessageResource, string expectedReason, string[] projectFiles)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         foreach (var projectFile in projectFiles)
@@ -1347,24 +1347,12 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
 
         var telemetryLogs = telemetryLogger.Collector.GetSnapshot().Skip(initialTelemetryLogCount).ToArray();
         var localLogs = localLoggerProvider.Collector.GetSnapshot();
-        if (expectedReason is not null)
-        {
-            Assert.Empty(telemetryLogs);
-            var discoveryLog = Assert.Single(localLogs, log => log.Category == typeof(BaseCommand).FullName);
-            Assert.Equal(LogLevel.Information, discoveryLog.Level);
-            Assert.Equal($"AppHost discovery outcome ({expectedReason}): {expectedMessage}", discoveryLog.Message);
-            Assert.Null(discoveryLog.Exception);
-            Assert.All(localLogs, log => Assert.True(log.Level < LogLevel.Error, log.Message));
-        }
-        else
-        {
-            var reported = Assert.Single(telemetryLogs, log => log.Id.Name == "aspire/cli/error");
-            Assert.NotNull(reported.StructuredState);
-            var properties = reported.StructuredState.ToDictionary();
-            Assert.Equal(typeof(ProjectLocatorException).FullName, properties["exception.type"]);
-            Assert.Equal(ErrorStrings.AppHostsMayNotBeBuildable, properties["exception.message"]);
-            Assert.IsType<ProjectLocatorException>(Assert.Single(telemetryLogs, log => log.Level >= LogLevel.Error).Exception);
-        }
+        Assert.Empty(telemetryLogs);
+        var discoveryLog = Assert.Single(localLogs, log => log.Category == typeof(BaseCommand).FullName);
+        Assert.Equal(LogLevel.Information, discoveryLog.Level);
+        Assert.Equal($"AppHost discovery outcome ({expectedReason}): {expectedMessage}", discoveryLog.Message);
+        Assert.Null(discoveryLog.Exception);
+        Assert.All(localLogs, log => Assert.True(log.Level < LogLevel.Error, log.Message));
     }
 
     [Fact]
@@ -1505,8 +1493,6 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task RunCommand_WhenAmbientDiscoveryOnlyFindsUnbuildableAppHosts_ReportsProjectResolutionFailure()
     {
-        // Discovery hasn't built anything. The terminal can include project-specific details
-        // while the reported exception retains its stable, path-free message.
         var logger = new FakeLogger<AspireCliTelemetry>();
         using var fixture = new TelemetryFixture(logger: logger);
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -1525,6 +1511,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
 
         var command = provider.GetRequiredService<RootCommand>();
         var result = command.Parse("run");
+        var initialTelemetryLogCount = logger.Collector.GetSnapshot().Count;
 
         var stopwatch = Stopwatch.StartNew();
         outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Starting ambient project discovery for '{workspace.Path}'.");
@@ -1534,13 +1521,15 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
         Assert.Equal([InteractionServiceStrings.UnbuildableAppHostsDetected + Environment.NewLine + MissingSdkBuildError], interactionService.DisplayedErrors);
 
-        var reported = Assert.Single(logger.Collector.GetSnapshot(), log => log.Id.Name == TelemetryConstants.Events.Error);
-        Assert.NotNull(reported.StructuredState);
-        Assert.Equal(ErrorStrings.AppHostsMayNotBeBuildable, reported.StructuredState.ToDictionary()[TelemetryConstants.Tags.ExceptionMessage]);
+        Assert.Empty(logger.Collector.GetSnapshot().Skip(initialTelemetryLogCount));
 
         Assert.NotNull(fixture.CapturedActivity);
-        var tags = fixture.CapturedActivity.TagObjects.ToDictionary(t => t.Key, t => t.Value);
-        Assert.Equal("project_not_found", tags[TelemetryConstants.Tags.ErrorType]);
+        Assert.Equal(TelemetryConstants.Activities.RunAppHost, fixture.CapturedActivity.OperationName);
+        var expectedTags = (await fixture.Telemetry.GetDefaultTagsAsync()).ToDictionary(t => t.Key, t => t.Value);
+        expectedTags[TelemetryConstants.Tags.AppHostDetached] = false;
+        Assert.Equal(
+            expectedTags.OrderBy(t => t.Key, StringComparer.Ordinal),
+            fixture.CapturedActivity.TagObjects.OrderBy(t => t.Key, StringComparer.Ordinal));
     }
 
     [Fact]

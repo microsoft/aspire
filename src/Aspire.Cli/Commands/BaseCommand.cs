@@ -421,6 +421,7 @@ internal abstract class BaseCommand : Command
             ProjectLocatorFailureReason.MultipleProjectFilesFound => "selection_required",
             ProjectLocatorFailureReason.ProjectFileNotAppHostProject => "not_an_apphost",
             ProjectLocatorFailureReason.UnsupportedProjects or ProjectLocatorFailureReason.UnsupportedProjectFile => "unsupported_prerequisites",
+            ProjectLocatorFailureReason.AppHostsMayNotBeBuildable => "unbuildable_apphost",
             _ => null
         };
         if (outcomeReason is not null)
