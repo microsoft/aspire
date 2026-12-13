@@ -7,11 +7,17 @@ const extensionRoot = resolve(__dirname, '..', '..');
 const { syncLocaleXlf }: {
     syncLocaleXlf(reference: string, locale: string, localeName: string): Promise<string>;
 } = require(join(extensionRoot, 'scripts', 'sync-locale-xlf.cjs'));
-const { helpers: { restoreCatalogLinkTargets } }: { helpers: {
+const { helpers: { restoreCatalogLinkTargets, filterBundleMessages, englishCatalog: fullEnglishCatalog, vscodeLanguageId } }: { helpers: {
     restoreCatalogLinkTargets(
         englishMessages: Record<string, unknown>,
         localizedMessages: Record<string, string>,
         onDropped?: (key: string) => void): Record<string, string>;
+    filterBundleMessages(
+        bundle: Record<string, unknown>,
+        localizedMessages: Record<string, string>,
+        onDropped?: (key: string) => void): Record<string, string>;
+    englishCatalog(packageNls: Record<string, unknown>, bundle: Record<string, unknown>): string;
+    vscodeLanguageId(language: string): string;
 } } = require(join(extensionRoot, 'gulpfile.js'));
 const markdownLink = /\[[^\]\n]*\]\([^)\s]+\)/;
 const linkTranslatorNote = "Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).";
@@ -111,12 +117,77 @@ suite('VS Code localization catalogs', () => {
         assert.deepStrictEqual(await getL10nFilesFromXlf(updated), [{ name: 'package', language: 'fr', messages: {} }]);
     });
 
+    test('adds the runtime bundle section to a locale and round-trips commented, escaped, and placeholder strings', async () => {
+        // vscode.l10n.t({ message, args, comment }) is exported to bundle.l10n.json under "message/comment".
+        const commentedKey = 'Stop <{0}> & "{1}"/{0} is the resource name. {1} is the AppHost name.';
+        const bundle = {
+            'Restart': 'Restart',
+            [commentedKey]: { message: 'Stop <{0}> & "{1}"', comment: ['{0} is the resource name. {1} is the AppHost name.'] },
+        };
+        const reference = fullEnglishCatalog({ manifest: 'Open' }, bundle);
+        const locale = localeCatalog(`
+      <trans-unit id="manifest">
+        <source xml:lang="en">Open</source>
+        <target state="final">Ouvrir</target>
+      </trans-unit>
+    `);
+
+        const synced = await syncLocaleXlf(reference, locale, 'fr');
+
+        assert.match(synced, /<file original="bundle" source-language="en" datatype="plaintext" target-language="fr">/);
+        assert.match(synced, /<source xml:lang="en">Stop &lt;\{0\}&gt; &amp; "\{1\}"<\/source>\s*<note>\{0\} is the resource name\. \{1\} is the AppHost name\.<\/note>/);
+        assert.equal(await syncLocaleXlf(reference, synced, 'fr'), synced);
+
+        // Simulate a OneLoc handback that translates the commented runtime string.
+        const translated = synced.replace(
+            /(<source xml:lang="en">Stop &lt;\{0\}&gt; &amp; "\{1\}"<\/source>)/,
+            '$1<target state="translated">Arrêter &lt;{0}&gt; &amp; « {1} »</target>');
+        const files = await getL10nFilesFromXlf(translated);
+        assert.deepStrictEqual(files.map(file => file.name), ['bundle', 'package']);
+        const bundleMessages = files.find(file => file.name === 'bundle')!.messages;
+        assert.deepStrictEqual(bundleMessages, { [commentedKey]: 'Arrêter <{0}> & « {1} »' });
+        assert.deepStrictEqual(files.find(file => file.name === 'package')!.messages, { manifest: 'Ouvrir' });
+
+        const dropped: string[] = [];
+        assert.deepStrictEqual(
+            filterBundleMessages(bundle, { ...bundleMessages, 'Removed message': 'Message supprimé' }, key => dropped.push(key)),
+            bundleMessages);
+        assert.deepStrictEqual(dropped, ['Removed message']);
+    });
+
+    test('a changed runtime message or comment gets a new unit instead of keeping the old translation', async () => {
+        const before = fullEnglishCatalog({ manifest: 'Open' }, { 'Start/Button label.': { message: 'Start', comment: ['Button label.'] } });
+        const seeded = await syncLocaleXlf(before, localeCatalog(''), 'fr');
+        const translated = seeded.replace(/(<source xml:lang="en">Start<\/source>)/, '$1<target state="final">Démarrer</target>');
+
+        const after = fullEnglishCatalog({ manifest: 'Open' }, { 'Start/Action that starts a resource.': { message: 'Start', comment: ['Action that starts a resource.'] } });
+        const synced = await syncLocaleXlf(after, translated, 'fr');
+
+        assert.doesNotMatch(synced, /Démarrer/);
+        assert.deepStrictEqual(await getL10nFilesFromXlf(synced), [{ name: 'bundle', language: 'fr', messages: {} }, { name: 'package', language: 'fr', messages: {} }]);
+    });
+
+    test('drops locale sections that are no longer in the reference', async () => {
+        const withBundle = await syncLocaleXlf(fullEnglishCatalog({ manifest: 'Open' }, { Start: 'Start' }), localeCatalog(''), 'fr');
+        const synced = await syncLocaleXlf(englishCatalog({ manifest: 'Open' }), withBundle, 'fr');
+        assert.doesNotMatch(synced, /original="bundle"/);
+        assert.match(synced, /<file original="package"[^>]*target-language="fr">/);
+    });
+
+    test('names localized files after the VS Code display language', () => {
+        // @vscode/l10n-dev lowercases the XLIFF target-language; VS Code uses zh-cn and zh-tw for Chinese.
+        assert.deepStrictEqual(
+            ['de', 'pt-br', 'zh-hans', 'zh-hant'].map(vscodeLanguageId),
+            ['de', 'pt-br', 'zh-cn', 'zh-tw']);
+    });
+
     test('every checked-in OneLoc locale is current with the English reference', async () => {
         const locDir = join(extensionRoot, 'loc');
         const localeDir = join(locDir, 'xlf');
-        const packageNls = JSON.parse(readFileSync(join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
+        const packageNls = JSON.parse(readFileSync(join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, unknown>;
+        const bundle = JSON.parse(readFileSync(join(extensionRoot, 'l10n', 'bundle.l10n.json'), 'utf8')) as Record<string, unknown>;
         const reference = readFileSync(join(locDir, 'aspire-vscode.xliff'), 'utf8');
-        assert.equal(reference.replace(/\r\n/g, '\n'), englishCatalog(packageNls).replace(/\r\n/g, '\n'));
+        assert.equal(reference.replace(/\r\n/g, '\n'), fullEnglishCatalog(packageNls, bundle).replace(/\r\n/g, '\n'));
 
         const files = readdirSync(localeDir).filter(file => file.endsWith('.xlf')).sort();
         assert.deepStrictEqual(files, [

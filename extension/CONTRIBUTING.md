@@ -257,15 +257,20 @@ Language-model tool tests must assert the bridge's `invocation` field before cou
 
 All user-facing text must be localized:
 
-- Strings shown from extension code: add to **both** `src/loc/strings.ts` and `package.nls.json`.
+- Strings shown from extension code: add a `vscode.l10n.t` call to `src/loc/strings.ts`. Use the object form, `vscode.l10n.t({ message, args, comment })`, to give translators a note, and keep the comment on one line.
 - `package.json` contribution strings (command titles, setting descriptions, …): use a `%placeholder%` key defined in `package.nls.json`.
 
 After editing `package.nls.json` or `strings.ts`, run `yarn run localize` and commit the generated catalog
-changes. `loc/aspire-vscode.xliff` is the English reference exported from `package.nls.json`. Each
-`loc/xlf/aspire-vscode.<locale>.xlf` carries the same English source keys so OneLoc can seed its input
-from any locale. New keys have no translation; existing translations whose English source changed are
-retained and marked for review. OneLoc returns the translated `.xlf` files, which the build imports
-into `package.nls.*.json`. Don't hand-edit the generated catalogs or JSON.
+changes. `loc/aspire-vscode.xliff` is the English reference. It has a `package` section exported from
+`package.nls.json` and a `bundle` section exported from the `vscode.l10n.t` calls into `l10n/bundle.l10n.json`.
+Each `loc/xlf/aspire-vscode.<locale>.xlf` carries the same English sources so OneLoc can seed its input
+from any locale. New units have no translation. A `package` translation whose English changed is kept and
+marked for review. A runtime string is keyed by its English text and comment, so changing either creates a
+new unit and drops the old translation. Edit a runtime comment on purpose when you want a string
+retranslated, and avoid casual comment edits that would throw away a good translation. OneLoc returns the
+translated `.xlf` files, which the build imports into `package.nls.<language>.json` and
+`l10n/bundle.l10n.<language>.json`. Don't hand-edit the generated catalogs, the JSON, or the translations in
+the locale `.xlf` files; the next OneLoc handback overwrites them.
 
 ## Updating dependency overrides
 

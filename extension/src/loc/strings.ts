@@ -316,30 +316,34 @@ export const startDebuggingDeclined = (command: string, appHostPath: string) => 
 // The "\u200A" between the codicon and the label is U+200A HAIR SPACE; it adds
 // roughly one extra pixel of breathing room between the icon and the text in the
 // CodeLens title. The CodeLens API exposes no other typography control.
-export const codeLensDebugPipelineStep = vscode.l10n.t('$(bug)\u200A Debug pipeline step');
-export const codeLensResourceRunning = vscode.l10n.t('$(pass)\u200A Running');
-export const codeLensResourceRunningWarning = vscode.l10n.t('$(warning)\u200A Running');
-export const codeLensResourceRunningError = vscode.l10n.t('$(error)\u200A Running');
-export const codeLensResourceStarting = vscode.l10n.t('$(loading~spin)\u200A Starting');
-export const codeLensResourceStopping = vscode.l10n.t('$(loading~spin)\u200A Stopping');
-export const codeLensResourceNotStarted = vscode.l10n.t('$(circle-outline)\u200A Not Started');
-export const codeLensResourceWaiting = vscode.l10n.t('$(loading~spin)\u200A Waiting');
-export const codeLensResourceUnresolvedParameters = vscode.l10n.t('$(warning)\u200A Unresolved parameters');
-export const codeLensResourceStopped = vscode.l10n.t('$(circle-outline)\u200A Stopped');
-export const codeLensResourceStoppedWithExitCode = (exitCode: number) => vscode.l10n.t('$(circle-outline)\u200A Stopped (Exit Code: {0})', exitCode);
-export const codeLensResourceStoppedError = vscode.l10n.t('$(error)\u200A Stopped');
-export const codeLensResourceStoppedErrorWithExitCode = (exitCode: number) => vscode.l10n.t('$(error)\u200A Stopped (Exit Code: {0})', exitCode);
-export const codeLensResourceFailedToStart = vscode.l10n.t('$(warning)\u200A Failed to start');
-export const codeLensResourceFailedToStartError = vscode.l10n.t('$(error)\u200A Failed to start');
-export const codeLensResourceRuntimeUnhealthy = vscode.l10n.t('$(warning)\u200A Runtime unhealthy');
-export const codeLensResourceValueMissing = vscode.l10n.t('$(warning)\u200A Value missing');
-export const codeLensRestart = vscode.l10n.t('$(debug-restart)\u200A Restart');
-export const codeLensStop = vscode.l10n.t('$(debug-stop)\u200A Stop');
-export const codeLensStart = vscode.l10n.t('$(debug-start)\u200A Start');
-export const codeLensViewLogs = vscode.l10n.t('$(output)\u200A Logs');
-export const codeLensCommand = (name: string) => vscode.l10n.t('$(terminal)\u200A {0}', name);
-export const codeLensOpenDashboard = vscode.l10n.t('$(dashboard)\u200A Open Dashboard');
-export const codeLensViewAppHostLogs = vscode.l10n.t('$(output)\u200A View Logs');
+// The codicon and hair space stay outside vscode.l10n.t: translators shouldn't see or touch
+// "$(icon)" syntax, and @vscode/l10n-dev 0.0.35 extracts "\u200A" as "\u0200", so a message
+// containing that escape would never match its translation.
+const codeLensLabel = (icon: string, label: string) => `$(${icon})\u200A ${label}`;
+export const codeLensDebugPipelineStep = codeLensLabel('bug', vscode.l10n.t({ message: 'Debug pipeline step', comment: 'CodeLens action that debugs an AppHost pipeline step.' }));
+export const codeLensResourceRunning = codeLensLabel('pass', vscode.l10n.t({ message: 'Running', comment: 'CodeLens status shown next to a resource that is running.' }));
+export const codeLensResourceRunningWarning = codeLensLabel('warning', vscode.l10n.t({ message: 'Running', comment: 'CodeLens status shown next to a resource that is running.' }));
+export const codeLensResourceRunningError = codeLensLabel('error', vscode.l10n.t({ message: 'Running', comment: 'CodeLens status shown next to a resource that is running.' }));
+export const codeLensResourceStarting = codeLensLabel('loading~spin', vscode.l10n.t({ message: 'Starting', comment: 'CodeLens status shown next to a resource that is starting.' }));
+export const codeLensResourceStopping = codeLensLabel('loading~spin', vscode.l10n.t({ message: 'Stopping', comment: 'CodeLens status shown next to a resource that is stopping.' }));
+export const codeLensResourceNotStarted = codeLensLabel('circle-outline', vscode.l10n.t({ message: 'Not Started', comment: "CodeLens status shown next to a resource that hasn't started." }));
+export const codeLensResourceWaiting = codeLensLabel('loading~spin', vscode.l10n.t({ message: 'Waiting', comment: 'CodeLens status shown next to a resource that is waiting for its dependencies.' }));
+export const codeLensResourceUnresolvedParameters = codeLensLabel('warning', vscode.l10n.t({ message: 'Unresolved parameters', comment: 'CodeLens status shown next to a resource whose parameters have no value yet.' }));
+export const codeLensResourceStopped = codeLensLabel('circle-outline', vscode.l10n.t({ message: 'Stopped', comment: 'CodeLens status shown next to a resource that has stopped.' }));
+export const codeLensResourceStoppedWithExitCode = (exitCode: number) => codeLensLabel('circle-outline', vscode.l10n.t({ message: 'Stopped (Exit Code: {0})', args: [exitCode], comment: 'CodeLens status shown next to a resource that has stopped. {0} is the process exit code.' }));
+export const codeLensResourceStoppedError = codeLensLabel('error', vscode.l10n.t({ message: 'Stopped', comment: 'CodeLens status shown next to a resource that has stopped.' }));
+export const codeLensResourceStoppedErrorWithExitCode = (exitCode: number) => codeLensLabel('error', vscode.l10n.t({ message: 'Stopped (Exit Code: {0})', args: [exitCode], comment: 'CodeLens status shown next to a resource that has stopped. {0} is the process exit code.' }));
+export const codeLensResourceFailedToStart = codeLensLabel('warning', vscode.l10n.t({ message: 'Failed to start', comment: 'CodeLens status shown next to a resource that failed to start.' }));
+export const codeLensResourceFailedToStartError = codeLensLabel('error', vscode.l10n.t({ message: 'Failed to start', comment: 'CodeLens status shown next to a resource that failed to start.' }));
+export const codeLensResourceRuntimeUnhealthy = codeLensLabel('warning', vscode.l10n.t({ message: 'Runtime unhealthy', comment: 'CodeLens status shown when the container runtime is unhealthy.' }));
+export const codeLensResourceValueMissing = codeLensLabel('warning', vscode.l10n.t({ message: 'Value missing', comment: 'CodeLens status shown next to a parameter that has no value.' }));
+export const codeLensRestart = codeLensLabel('debug-restart', vscode.l10n.t({ message: 'Restart', comment: 'CodeLens action that restarts a resource.' }));
+export const codeLensStop = codeLensLabel('debug-stop', vscode.l10n.t({ message: 'Stop', comment: 'CodeLens action that stops a resource.' }));
+export const codeLensStart = codeLensLabel('debug-start', vscode.l10n.t({ message: 'Start', comment: 'CodeLens action that starts a resource.' }));
+export const codeLensViewLogs = codeLensLabel('output', vscode.l10n.t({ message: 'Logs', comment: "CodeLens action that shows a resource's logs." }));
+export const codeLensCommand = (name: string) => codeLensLabel('terminal', name);
+export const codeLensOpenDashboard = codeLensLabel('dashboard', vscode.l10n.t({ message: 'Open Dashboard', comment: 'CodeLens action that opens the Aspire Dashboard.' }));
+export const codeLensViewAppHostLogs = codeLensLabel('output', vscode.l10n.t({ message: 'View Logs', comment: 'CodeLens action that shows the AppHost logs.' }));
 // An emoji rather than $(warning): CodeLens titles render codicons in the lens foreground color,
 // so the codicon warning cannot be yellow.
 export const codeLensSetUpDebugger = (debuggerName: string) => vscode.l10n.t('⚠️ Set up {0} debugger', debuggerName);

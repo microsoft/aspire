@@ -259,18 +259,17 @@ For a VS Code manifest string in `extension/package.nls.json`, use a `message` a
 
 Keep `extension.description` and any other key referenced by a top-level manifest field such as `description` as a plain string. `vsce` substitutes those placeholders verbatim when it builds the Marketplace metadata, so the object form would replace the field with an object instead of text.
 
-For extension runtime text in `extension/src/loc/strings.ts`, keep the plain `vscode.l10n.t('Run {0}', projectName)` call and put the note on the matching `aspire-vscode.strings.*` entry in `extension/package.nls.json`:
+For extension runtime text in `extension/src/loc/strings.ts`, put the note on the call with the object form of `vscode.l10n.t`:
 
-```json
-{
-  "aspire-vscode.strings.runProject": {
-    "message": "Run {0}",
-    "comment": ["AppHost action in the Aspire panel. {0} is the AppHost name (for example, Shopping.AppHost)."]
-  }
-}
+```ts
+export const runProject = (projectName: string) => vscode.l10n.t({
+    message: 'Run {0}',
+    args: [projectName],
+    comment: 'AppHost action in the Aspire panel. {0} is the AppHost name (for example, Shopping.AppHost).',
+});
 ```
 
-Don't use the commented form of `vscode.l10n.t` here. A `comment` changes the runtime lookup key, but the [OneLoc export and import](../extension/gulpfile.js) only round-trip `package.nls.json`, so no runtime bundle would have a translation for that key and the string would fall back to English.
+Keep the comment on one line. VS Code looks up the translation by `message`, or by `message/comment` when there's a comment, and OneLoc drops line breaks from notes, so a multi-line comment never matches its translation. For the same reason, editing the English text or the comment of an existing string changes its key: OneLoc gets a new unit to translate and the old translation stops applying until it does. Edit a comment on purpose when you want a string retranslated, and avoid casual comment edits that would throw away a good translation. Don't hand-edit targets in the locale `.xlf` files; the next OneLoc handback overwrites them.
 
 PR CI runs the RESX check when source `.resx` files or the checker change. From the repository root, run it locally against the merge base with your PR's target branch, such as `main` or `release/13.3`:
 
@@ -316,7 +315,7 @@ yarn install --frozen-lockfile --non-interactive
 yarn compile
 ```
 
-Use `yarn watch` while editing TypeScript. When adding or changing user-facing extension text, keep the strings localized in both `extension/package.nls.json` and `extension/src/loc/strings.ts`. For VSIX signing and release packaging details, see [extension-signing.md](/docs/extension-signing.md).
+Use `yarn watch` while editing TypeScript. When adding or changing user-facing extension text, put manifest strings in `extension/package.nls.json` and runtime strings in `extension/src/loc/strings.ts`, then run `yarn run localize`. For VSIX signing and release packaging details, see [extension-signing.md](/docs/extension-signing.md).
 
 ## Trying your changes locally
 

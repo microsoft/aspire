@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as sinon from 'sinon';
 import * as vscode from 'vscode';
+import * as locStrings from '../loc/strings';
 
 import type {
     ResourceDebugger,
@@ -194,10 +195,10 @@ suite('Aspire resource debug language model tool', () => {
 
             assert.deepStrictEqual(
                 {
-                    title: packageNls['aspire-vscode.strings.resourceDebugToolConfirmationTitle'],
-                    message: packageNls['aspire-vscode.strings.resourceDebugToolConfirmationMessage'],
-                    invocation: packageNls['aspire-vscode.strings.resourceDebugToolInvocationMessage'],
-                    unresolvedInvocation: packageNls['aspire-vscode.strings.resourceDebugToolUnavailableInvocationMessage'],
+                    title: locStrings.resourceDebugToolConfirmationTitle,
+                    message: locStrings.resourceDebugToolConfirmationMessage('{0}', '{1}'),
+                    invocation: locStrings.resourceDebugToolInvocationMessage('{0}'),
+                    unresolvedInvocation: locStrings.resourceDebugToolUnavailableInvocationMessage,
                     display: packageNls['languageModelTool.aspireResourceDebug.displayName'],
                     model: packageNls['languageModelTool.aspireResourceDebug.modelDescription'],
                     user: packageNls['languageModelTool.aspireResourceDebug.userDescription'],
