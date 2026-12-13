@@ -347,7 +347,7 @@ internal sealed class TelemetryTracesCommand : BaseCommand
                     }
 
                     var duration = OtlpHelpers.CalculateDuration(span.StartTimeUnixNano, span.EndTimeUnixNano);
-                    var hasError = span.Status?.Code == 2; // ERROR status
+                    var hasError = span.Status?.Code == (int)OtlpSpanStatusCode.Error;
 
                     if (traceInfos.TryGetValue(traceIdValue, out var info))
                     {
@@ -484,7 +484,7 @@ internal sealed class TelemetryTracesCommand : BaseCommand
                 new Markup(JoinParts(
                     spanIdLink,
                     $"{source}{destination}: {name}",
-                    FormatStatus(span.Status == "Error"),
+                    FormatStatus(span.Status == OtlpSpanStatusCode.Error),
                     duration,
                     httpStatus,
                     statusMessage))
@@ -539,7 +539,7 @@ internal sealed class TelemetryTracesCommand : BaseCommand
                     var name = span.Name ?? "";
                     var duration = OtlpHelpers.CalculateDuration(span.StartTimeUnixNano, span.EndTimeUnixNano);
                     var startNano = (long)(span.StartTimeUnixNano ?? 0);
-                    var hasError = span.Status?.Code == 2; // ERROR status
+                    var hasError = span.Status?.Code == (int)OtlpSpanStatusCode.Error;
                     var dbQueryText = GetDbQueryText(span);
 
                     spans.Add(new SpanInfo(spanId, parentSpanId, resourceName, name, duration, startNano, hasError, dbQueryText));

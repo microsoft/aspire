@@ -323,7 +323,7 @@ internal static class SharedAIHelpers
         // The failed span that ended first is the closest to the origin of the failure; among spans
         // ending together, prefer the one that started last because it is the deepest.
         var firstErrorSpan = trace.Spans
-            .Where(s => s.Span.Status?.Code == 2)
+            .Where(s => GetSpanStatusCode(s.Span) == OtlpSpanStatusCode.Error)
             .OrderBy(s => s.Span.EndTimeUnixNano ?? ulong.MaxValue)
             .ThenByDescending(s => s.Span.StartTimeUnixNano ?? 0)
             .FirstOrDefault();
@@ -427,12 +427,7 @@ internal static class SharedAIHelpers
             Destination: GetAttributeStringValue(span.Attributes, OtlpHelpers.AspireDestinationNameAttribute),
             DurationMs: CalculateDurationMs(span.StartTimeUnixNano, span.EndTimeUnixNano),
             Duration: CalculateDuration(span.StartTimeUnixNano, span.EndTimeUnixNano),
-            Status: span.Status?.Code switch
-            {
-                1 => "Ok",
-                2 => "Error",
-                _ => null
-            },
+            Status: GetSpanStatusCode(span),
             StatusMessage: span.Status?.Message,
             httpStatus,
             statement,
@@ -449,7 +444,7 @@ internal static class SharedAIHelpers
             ["source"] = LimitSerializedLength(span.Source, MaximumSummaryResourceNameLength),
             ["destination"] = LimitSerializedLength(span.Destination, MaximumSummaryResourceNameLength),
             ["durationMs"] = span.DurationMs,
-            ["status"] = span.Status,
+            ["status"] = GetSpanStatusText(span.Status),
             ["statusMessage"] = LimitSerializedLength(span.StatusMessage, MaximumSummaryStringLength),
             ["httpStatus"] = span.HttpStatus,
             ["statement"] = LimitSerializedLength(span.Statement, MaximumSummaryStringLength),
@@ -457,6 +452,21 @@ internal static class SharedAIHelpers
         };
 
         return StripNullProperties(spanObj);
+    }
+
+    private static OtlpSpanStatusCode? GetSpanStatusCode(OtlpSpanJson span) => (OtlpSpanStatusCode?)span.Status?.Code;
+
+    /// <summary>
+    /// Gets the span status written to JSON. An unset or unknown status has no text, so the property is omitted.
+    /// </summary>
+    private static string? GetSpanStatusText(OtlpSpanStatusCode? statusCode)
+    {
+        return statusCode switch
+        {
+            OtlpSpanStatusCode.Ok => nameof(OtlpSpanStatusCode.Ok),
+            OtlpSpanStatusCode.Error => nameof(OtlpSpanStatusCode.Error),
+            _ => null
+        };
     }
 
     private static string? GetSpanExceptionText(OtlpSpanJson span)
@@ -633,13 +643,7 @@ internal static class SharedAIHelpers
 
         var resourceName = getResourceName?.Invoke(spanDto.Resource) ?? spanDto.Resource.ResourceName;
         var destination = GetAttributeStringValue(span.Attributes, OtlpHelpers.AspireDestinationNameAttribute);
-        var statusCode = span.Status?.Code;
-        var statusText = statusCode switch
-        {
-            1 => "Ok",
-            2 => "Error",
-            _ => null
-        };
+        var statusText = GetSpanStatusText(GetSpanStatusCode(span));
 
         var timestamp = span.StartTimeUnixNano is { } startNano
             ? OtlpHelpers.UnixNanoSecondsToDateTime(startNano)
@@ -788,7 +792,7 @@ internal static class SharedAIHelpers
         var spanArray = new JsonArray(spanObjects.ToArray());
         var traceId = trace.TraceId;
         var rootSpan = GetRootSpan(trace);
-        var hasError = trace.Spans.Any(s => s.Span.Status?.Code == 2);
+        var hasError = trace.Spans.Any(s => GetSpanStatusCode(s.Span) == OtlpSpanStatusCode.Error);
         var timestamp = rootSpan?.Span.StartTimeUnixNano is { } startNano
             ? OtlpHelpers.UnixNanoSecondsToDateTime(startNano)
             : (DateTime?)null;
@@ -1675,7 +1679,7 @@ internal sealed record TraceSummary(
 /// <param name="Destination">The name of the resource the span called, when Aspire resolved it.</param>
 /// <param name="DurationMs">The span duration, rounded to whole milliseconds.</param>
 /// <param name="Duration">The span duration unrounded, for display.</param>
-/// <param name="Status">"Ok", "Error", or null when the status is unset.</param>
+/// <param name="Status">The span status, or null when the span has none.</param>
 /// <param name="StatusMessage">The status description.</param>
 /// <param name="HttpStatus">The HTTP response status, such as "500 Internal Server Error".</param>
 /// <param name="Statement">The database statement.</param>
@@ -1688,7 +1692,7 @@ internal sealed record SpanSummary(
     string? Destination,
     int? DurationMs,
     TimeSpan? Duration,
-    string? Status,
+    OtlpSpanStatusCode? Status,
     string? StatusMessage,
     string? HttpStatus,
     string? Statement,
