@@ -437,13 +437,13 @@ internal sealed class TelemetryTracesCommand : BaseCommand
                 summary.SpanCount);
             InteractionService.DisplayMarkupLine(JoinParts(
                 timestamp,
-                $"[bold {resourceColor}]{rootResource.EscapeMarkup()}[/]: [bold]{title}[/]",
+                $"[bold {resourceColor}]{FormatSingleLine(rootResource).EscapeMarkup()}[/]: [bold]{title}[/]",
                 $"[grey]{traceLink}[/]",
                 FormatDuration(summary.Duration),
                 spanCount.EscapeMarkup(),
                 FormatStatus(summary.HasError)));
 
-            var resources = string.Join(", ", summary.Resources.Select(r => $"[{_resourceColorMap.GetColor(r)}]{r.EscapeMarkup()}[/]"));
+            var resources = string.Join(", ", summary.Resources.Select(FormatResourceName));
 
             var grid = new Grid();
             grid.AddColumn(new GridColumn { Width = labelWidth, NoWrap = true, Padding = new Padding(0, 0, 1, 0) });
@@ -468,9 +468,9 @@ internal sealed class TelemetryTracesCommand : BaseCommand
             var spanIdLink = span.SpanId is { Length: > 0 } spanId
                 ? $"[dim]{TelemetryCommandHelpers.FormatTraceLink(InteractionService, rowLinkDashboardUrl, traceId, OtlpHelpers.ToShortenedId(spanId), spanId: spanId)}[/]"
                 : "";
-            var source = $"[{_resourceColorMap.GetColor(span.Source)}]{span.Source.EscapeMarkup()}[/]";
+            var source = FormatResourceName(span.Source);
             var destination = span.Destination is { } destinationName
-                ? $" → [{_resourceColorMap.GetColor(destinationName)}]{destinationName.EscapeMarkup()}[/]"
+                ? $" → {FormatResourceName(destinationName)}"
                 : "";
             var name = FormatSingleLine(span.Name.AsSpan(), MaxSpanNameLength).EscapeMarkup();
             var duration = FormatDuration(span.Duration) is { Length: > 0 } durationText ? $"[dim]{durationText}[/]" : "";
@@ -502,6 +502,10 @@ internal sealed class TelemetryTracesCommand : BaseCommand
 
             AddRow(grid, label, new Rows(lines));
         }
+
+        // Names can come straight from telemetry: an unknown resource uses its service.name, and a destination the
+        // dashboard can't match to a resource is the span's peer service or address.
+        string FormatResourceName(string name) => $"[{_resourceColorMap.GetColor(name)}]{FormatSingleLine(name).EscapeMarkup()}[/]";
 
         static string FormatStatus(bool hasError) => hasError ? "[red]ERR[/]" : "[green]OK[/]";
 

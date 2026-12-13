@@ -1130,6 +1130,32 @@ public class TelemetryTracesCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task TelemetryTracesCommand_SummaryView_TextOutput_KeepsResourceNamesOnOneLine()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var response = CreateSummaryTraceResponse();
+        var frontend = response.Data!.ResourceSpans![0];
+        frontend.Resource = TelemetryTestHelper.CreateOtlpResource("front\nend\u001B", instanceId: null);
+        var rootSpan = frontend.ScopeSpans!.SelectMany(scope => scope.Spans!).Single(span => span.SpanId == "1000000000000001");
+        rootSpan.Attributes = [new OtlpKeyValueJson { Key = "aspire.destination", Value = new OtlpAnyValueJson { StringValue = "[peer]\r\n:80" } }];
+        var tracesJson = JsonSerializer.Serialize(response, OtlpJsonSerializerContext.Default.TelemetryApiResponse);
+        using var provider = CreateSummaryTraceServices(workspace, outputWriter, tracesJson: tracesJson);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var exitCode = await command.Parse("otel traces --view summary").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(
+            [
+                @"15:00:00.000 front\nend\u001B: GET /orders 0af7651 1.2s 4 spans ERR",
+                @"  Resources: front\nend\u001B, api",
+                @"  Root:      1000000 front\nend\u001B → [peer]\r\n:80: GET /orders ERR 1.2s"
+            ],
+            GetSummaryLines(outputWriter).Take(3));
+    }
+
+    [Fact]
     public async Task TelemetryTracesCommand_SummaryView_TextOutput_EscapesControlCharacters()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
