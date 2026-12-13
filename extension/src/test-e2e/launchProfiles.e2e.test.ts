@@ -208,6 +208,11 @@ builder.Build().Run();`);
     });
 
     test('starts the union of CLI slices over conflicting launch profile and debugger slice settings', async function () {
+        // Older CLIs don't have --slice.
+        if (process.env.ASPIRE_EXTENSION_E2E_SKIP_CURRENT_CLI_REGRESSIONS === 'true') {
+            return;
+        }
+
         this.timeout(600000);
         originalLaunchSettings = captureFile(launchSettingsPath);
         originalLaunchJson = captureFile(launchJsonPath);
