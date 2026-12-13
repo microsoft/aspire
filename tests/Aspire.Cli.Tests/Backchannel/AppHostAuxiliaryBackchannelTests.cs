@@ -62,37 +62,6 @@ public class AppHostAuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task GetSlicesAsync_WhenCapabilityAdvertised_ReturnsResponse()
-    {
-        using var server = TestAppHostBackchannelServer.Start(supportsSlices: true);
-        using var backchannel = await server.ConnectAsync().DefaultTimeout();
-
-        var response = await backchannel.GetSlicesAsync().DefaultTimeout();
-
-        Assert.True(backchannel.SupportsSlicesV1);
-        Assert.NotNull(response);
-        Assert.Equal(["catalog"], response.SelectedSlices);
-        Assert.Equal(["catalog", "empty"], response.Slices);
-        var resource = Assert.Single(response.Resources);
-        Assert.Equal("api", resource.Name);
-        Assert.Equal(["catalog"], resource.Slices);
-        Assert.Equal(1, server.Target.GetSlicesCallCount);
-    }
-
-    [Fact]
-    public async Task GetSlicesAsync_WhenCapabilityMissing_ReturnsNullWithoutCallingRpc()
-    {
-        using var server = TestAppHostBackchannelServer.Start();
-        using var backchannel = await server.ConnectAsync().DefaultTimeout();
-
-        var response = await backchannel.GetSlicesAsync().DefaultTimeout();
-
-        Assert.False(backchannel.SupportsSlicesV1);
-        Assert.Null(response);
-        Assert.Equal(0, server.Target.GetSlicesCallCount);
-    }
-
-    [Fact]
     public async Task GetTerminalInfoAsync_WhenTerminalsCapabilityMissing_ReturnsUnavailableWithoutCallingRpc()
     {
         // Terminals_V1 is absent from the server capabilities. The
@@ -189,17 +158,17 @@ public class AppHostAuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
         private readonly List<IDisposable> _disposables = [];
         private readonly TaskCompletionSource _clientDisconnected = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        private TestAppHostBackchannelServer(string? stalledMethod, bool supportsSlices)
+        private TestAppHostBackchannelServer(string? stalledMethod)
         {
             _listener = new TcpListener(IPAddress.Loopback, 0);
-            Target = new TestAppHostRpcTarget(stalledMethod, supportsSlices);
+            Target = new TestAppHostRpcTarget(stalledMethod);
         }
 
         public TestAppHostRpcTarget Target { get; }
 
-        public static TestAppHostBackchannelServer Start(string? stalledMethod = null, bool supportsSlices = false)
+        public static TestAppHostBackchannelServer Start(string? stalledMethod = null)
         {
-            var server = new TestAppHostBackchannelServer(stalledMethod, supportsSlices);
+            var server = new TestAppHostBackchannelServer(stalledMethod);
             server._listener.Start();
 
             return server;
@@ -259,32 +228,21 @@ public class AppHostAuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
         private readonly TaskCompletionSource _releaseStall = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly string[] _capabilities;
 
-        public TestAppHostRpcTarget(string? stalledMethod, bool supportsSlices)
+        public TestAppHostRpcTarget(string? stalledMethod)
         {
             _stalledMethod = stalledMethod;
-            _capabilities = supportsSlices
-                ?
-                [
-                    AuxiliaryBackchannelCapabilities.V1,
-                    AuxiliaryBackchannelCapabilities.V2,
-                    AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1,
-                    AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1,
-                    AuxiliaryBackchannelCapabilities.Slices_V1
-                ]
-                :
-                [
-                    AuxiliaryBackchannelCapabilities.V1,
-                    AuxiliaryBackchannelCapabilities.V2,
-                    AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1,
-                    AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1
-                ];
+            _capabilities =
+            [
+                AuxiliaryBackchannelCapabilities.V1,
+                AuxiliaryBackchannelCapabilities.V2,
+                AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1,
+                AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1
+            ];
         }
 
         public GetResourcesRequest? GetResourcesRequest { get; private set; }
 
         public WatchResourcesRequest? WatchResourcesRequest { get; private set; }
-
-        public int GetSlicesCallCount { get; private set; }
 
         public async Task<AppHostInformation> GetAppHostInformationAsync(CancellationToken cancellationToken = default)
         {
@@ -318,27 +276,6 @@ public class AppHostAuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
             return Task.FromResult(new GetResourcesResponse
             {
                 Resources = [CreateResourceSnapshot()]
-            });
-        }
-
-        public Task<GetSlicesResponse> GetSlicesAsync(GetSlicesRequest? request = null, CancellationToken cancellationToken = default)
-        {
-            _ = request;
-            _ = cancellationToken;
-            GetSlicesCallCount++;
-
-            return Task.FromResult(new GetSlicesResponse
-            {
-                SelectedSlices = ["catalog"],
-                Slices = ["catalog", "empty"],
-                Resources =
-                [
-                    new SliceResourceInfo
-                    {
-                        Name = "api",
-                        Slices = ["catalog"]
-                    }
-                ]
             });
         }
 

@@ -146,23 +146,18 @@ var diagnostics = builder.AddExecutable("diagnostics", "dotnet", ".")
 ```
 
 `messaging` is eligible in any of its three slices. `diagnostics` remains user-started
-in both slices. Its memberships are available to discovery tools, but selecting either
-slice does not start it or its dependencies.
+in both slices. Selecting either slice does not start it or its dependencies.
 
-Aspire reports the local dependencies a starting resource is still waiting for,
-including transitive dependencies. Only authored waits count:
-`WaitFor`, `WaitForStart`, and `WaitForCompletion`. A reference such as `WithReference`
-wires configuration but never holds a resource in **Waiting**. If an automatically
-started resource only references a local dependency outside the slice, Aspire warns
-at startup but starts the resource normally. Add the dependency to the slice or run
-`aspire resource <name> start` before connecting. If a waited-for local
-dependency would not start automatically, the dependent resource stays in **Waiting**.
-Start the dependency manually and the dependent resumes automatically once its wait
-is satisfied. Aspire records the dependency path through waits, connection-string
-redirects, and passive-child lifetime owners. This includes dependencies marked with
-`WithExplicitStart`, even if they belong to the slice. These paths explain the current
-wait; they don't add startup conditions. A resource only waits for its own declared
-dependencies, even if an intermediate resource was force-started.
+A resource in **Waiting** shows which resources it's waiting for. If one is outside
+the selected slices or marked with `WithExplicitStart`, start it with
+`aspire resource <name> start`. The waiting resource resumes once its waits are
+satisfied. If a dependency is also waiting, check what that resource is waiting for.
+
+Only authored waits count: `WaitFor`, `WaitForStart`, and `WaitForCompletion`.
+`WithReference` wires configuration but doesn't hold a resource in **Waiting**. If
+an automatically started resource only references a local dependency outside the
+slice, Aspire warns at startup but starts the resource normally.
+
 Parameters, connection-string resources, external services, and standalone resources
 without a lifetime are not local execution dependencies. Cloud resources initialized
 independently of local processes are not local execution dependencies either, but an
@@ -171,20 +166,13 @@ require its local lifetime owner; select the owner, not the child, for automatic
 startup. A `WaitForCompletion` on a resource without a lifetime is ignored. `WaitFor`
 and `WaitForStart` can still add a separate wait for its parent.
 
-For example, if `frontend` waits for `database` and its server is excluded, the
-dependency path is:
-
-```text
-frontend --wait--> database --lifetime owner--> server
-```
-
 Add required dependencies to the slice if you want them to start automatically, and
 use `WaitFor` when a dependent must not start before its dependency is ready.
 
 After startup, manual Start and Restart use the ordinary resource lifecycle. They
 do not enforce the slice or automatically start dependencies. Start those
 dependencies yourself if the resource needs them. Starting the waiting resource
-itself forces it past its dependency waits; it doesn't start the blockers or
+itself forces it past its dependency waits; it doesn't start the dependencies or
 bypass unresolved parameters.
 
 A Start command doesn't return while its resource is **Waiting**. For example,
@@ -194,7 +182,7 @@ with only `catalog` selected:
 # Blocks: frontend waits for basketservice, which isn't in the slice
 aspire resource frontend start
 
-# From another terminal, either start the blocker...
+# From another terminal, either start the dependency...
 aspire resource basketservice start
 # ...or start frontend again to skip its waits
 aspire resource frontend start
@@ -238,50 +226,6 @@ The selection lasts for the AppHost session. Watching, rebuilding, or restarting
 resource retains the selection. Restarting the AppHost process recomputes it;
 in-process hot reload does not rerun startup. Editing the configuration does not
 dynamically switch slices in an already running AppHost.
-
-## Inspecting slices from the CLI
-
-Start the AppHost with a slice, then inspect its startup plan from another terminal:
-
-```bash
-aspire run --slice catalog
-```
-
-```bash
-aspire describe --slices
-aspire describe --slices --format json
-```
-
-```text
-Selected slice: catalog
-All slices: catalog, empty, shared
-┌───────────┬─────────────────┬────────────────┬────────────────────────────────┐
-│ Resource  │ Slices          │ Inherited from │ Startup                        │
-├───────────┼─────────────────┼────────────────┼────────────────────────────────┤
-│ api       │ catalog, shared │ frontend       │ Automatic                      │
-│ cache     │ catalog         │ -              │ Explicit start; Not in slice   │
-│ database  │ shared          │ -              │ Not in slice                   │
-│ helper    │ -               │ -              │ Ignores slices                 │
-└───────────┴─────────────────┴────────────────┴────────────────────────────────┘
-```
-
-**All slices** includes declared empty slices. Explicit start and slice exclusion are
-independent, so `cache` needs both a manual Start and is outside the selection.
-**Automatic** means the resource keeps its ordinary startup behavior, not that a
-passive child resource starts a process of its own.
-
-This is the finalized startup plan, not live resource state. Starting an excluded
-resource later does not rewrite the plan. Use ordinary `aspire describe` to see
-what is running now. Its **Blocked by** column appears when a resource is waiting
-on a slice blocker. JSON output and the MCP resource list include the blocker
-name, reason, and dependency path while the wait is pending. Inspection does not
-evaluate callbacks, start resources, or trigger builds.
-
-Like ordinary `describe`, the inspection leaves out hidden helpers such as project
-rebuilders and terminal hosts; add `--include-hidden` to list them. A resource name, `--follow`, Mermaid
-output, and `--include-disabled-commands` are unsupported in this mode.
-An older AppHost reports that slice inspection is unsupported rather than
-falling back to the ordinary resource list.
 
 ## TestShop
 
