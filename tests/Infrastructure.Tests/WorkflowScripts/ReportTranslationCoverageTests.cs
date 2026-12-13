@@ -43,6 +43,9 @@ public sealed class ReportTranslationCoverageTests : IDisposable
               <data name="Outdated"><value>Delete {0}</value></data>
               <data name="New"><value>Open</value></data>
               <data name="Absent"><value>Close</value></data>
+              <data name="Stateless"><value>Save</value></data>
+              <data name="Locked"><value>aspire</value><comment>{Locked}</comment></data>
+              <data name="Blank"><value> </value></data>
               <data name="Count" type="System.Int32, mscorlib"><value>5</value></data>
             </root>
             """);
@@ -54,6 +57,7 @@ public sealed class ReportTranslationCoverageTests : IDisposable
                 <trans-unit id="Provisional"><source>Restart</source><target state="needs-review-translation">Neu starten</target></trans-unit>
                 <trans-unit id="Outdated"><source>Remove {0}</source><target state="translated">{0} entfernen</target></trans-unit>
                 <trans-unit id="New"><source>Open</source><target state="new">Open</target></trans-unit>
+                <trans-unit id="Stateless"><source>Save</source><target>Speichern</target></trans-unit>
                 <trans-unit id="Removed"><source>Gone</source><target state="translated">Weg</target></trans-unit>
               </body></file>
             </xliff>
@@ -64,7 +68,9 @@ public sealed class ReportTranslationCoverageTests : IDisposable
 
             class Command
             {
-                string[] Labels => [Strings.Current, CliStrings.Reviewed, nameof(Provisional), Get("Outdated"), Strings . New];
+                /// <param name="Absent">Comments don't count as references.</param>
+                // Strings.Absent
+                string[] Labels => [Strings.Current, CliStrings.Reviewed, nameof(Provisional), Get("Outdated"), Strings . New, Strings.Stateless];
             }
             """);
         // A stale XLF whose RESX was deleted still counts as orphaned translations.
@@ -77,10 +83,10 @@ public sealed class ReportTranslationCoverageTests : IDisposable
         var report = await RunJsonAsync();
 
         var cli = Product(report, "CLI");
-        Assert.Equal("""{"current":2,"provisional":1,"outdated":1,"missing":2,"unverified":0,"total":6,"fluentReviewed":1}""", cli["languages"]!["de"]!.ToJsonString());
-        Assert.Equal("""{"current":0,"provisional":0,"outdated":0,"missing":6,"unverified":0,"total":6,"fluentReviewed":0}""", cli["languages"]!["fr"]!.ToJsonString());
-        Assert.Equal(6, (int)cli["keys"]!);
-        Assert.Equal(1, (int)report["fluentReviewed"]!);
+        Assert.Equal("""{"current":2,"provisional":1,"outdated":1,"missing":3,"unverified":0,"total":7,"signedOff":1}""", cli["languages"]!["de"]!.ToJsonString());
+        Assert.Equal("""{"current":0,"provisional":0,"outdated":0,"missing":7,"unverified":0,"total":7,"signedOff":0}""", cli["languages"]!["fr"]!.ToJsonString());
+        Assert.Equal(7, (int)cli["keys"]!);
+        Assert.Equal(1, (int)report["signedOff"]!);
         var unused = Assert.Single(report["unusedEntries"]!.AsArray())!;
         Assert.Equal(
             ("CLI", $"{CliResources}/Strings.resx", "Absent", "no static reference to Strings.Absent or \"Absent\" in source code"),
@@ -98,11 +104,17 @@ public sealed class ReportTranslationCoverageTests : IDisposable
               "command.add": "Add an integration",
               "command.unused": "Unused",
               "aspire-vscode.strings.yesLabel": { "message": "Yes", "comment": ["Button label"] },
+              "aspire-vscode.strings.noLabel": "No",
               "aspire-vscode.strings.removed": "Removed"
             }
             """);
         Write("extension/package.json", """{ "contributes": { "commands": [{ "title": "%command.add%" }] } }""");
-        Write("extension/src/loc/strings.ts", """export const yesLabel = vscode.l10n.t('Yes');""");
+        Write("extension/src/loc/strings.ts", """
+            export const yesLabel = vscode.l10n.t('Yes');
+            export const noLabel = vscode.l10n.t('No');
+            """);
+        Write("extension/src/prompt.ts", """import { yesLabel } from './loc/strings';""");
+        Write("extension/src/test/prompt.test.ts", """import { noLabel } from '../loc/strings';""");
         Write("extension/loc/xlf/aspire-vscode.de.xlf", """
             <xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2"><file original="package"><body>
               <trans-unit id="command.add"><source xml:lang="en">Add integration</source><target state="translated">Integration hinzufügen</target></trans-unit>
@@ -113,10 +125,10 @@ public sealed class ReportTranslationCoverageTests : IDisposable
 
         var report = await RunJsonAsync();
 
-        Assert.Equal("""{"current":0,"provisional":0,"outdated":1,"missing":1,"unverified":0,"total":2,"fluentReviewed":0}""", Product(report, "VS Code manifest")["languages"]!["de"]!.ToJsonString());
-        Assert.Equal("""{"current":1,"provisional":0,"outdated":0,"missing":0,"unverified":1,"total":2,"fluentReviewed":0}""", Product(report, "VS Code runtime strings")["languages"]!["de"]!.ToJsonString());
+        Assert.Equal("""{"current":0,"provisional":0,"outdated":1,"missing":1,"unverified":0,"total":2,"signedOff":0}""", Product(report, "VS Code manifest")["languages"]!["de"]!.ToJsonString());
+        Assert.Equal("""{"current":1,"provisional":0,"outdated":0,"missing":1,"unverified":1,"total":3,"signedOff":0}""", Product(report, "VS Code runtime strings")["languages"]!["de"]!.ToJsonString());
         Assert.Equal(
-            ["command.unused", "aspire-vscode.strings.removed"],
+            ["command.unused", "aspire-vscode.strings.noLabel", "aspire-vscode.strings.removed"],
             report["unusedEntries"]!.AsArray().Select(entry => (string)entry!["key"]!));
     }
 
@@ -136,8 +148,8 @@ public sealed class ReportTranslationCoverageTests : IDisposable
         Assert.Equal(
             """[{"product":"Project templates","catalog":"src/Aspire.ProjectTemplates/templates/removed/.template.config/localize/templatestrings.fr.json","language":"fr","entries":1}]""",
             report["orphanedTranslations"]!.ToJsonString());
-        Assert.Equal("""{"current":0,"provisional":0,"outdated":0,"missing":1,"unverified":1,"total":2,"fluentReviewed":0}""", templates["languages"]!["de"]!.ToJsonString());
-        Assert.Equal("""{"current":0,"provisional":0,"outdated":0,"missing":2,"unverified":0,"total":2,"fluentReviewed":0}""", templates["languages"]!["ja"]!.ToJsonString());
+        Assert.Equal("""{"current":0,"provisional":0,"outdated":0,"missing":1,"unverified":1,"total":2,"signedOff":0}""", templates["languages"]!["de"]!.ToJsonString());
+        Assert.Equal("""{"current":0,"provisional":0,"outdated":0,"missing":2,"unverified":0,"total":2,"signedOff":0}""", templates["languages"]!["ja"]!.ToJsonString());
     }
 
     [Fact]
@@ -163,7 +175,21 @@ public sealed class ReportTranslationCoverageTests : IDisposable
         var result = await RunAsync();
 
         Assert.Equal(2, result.ExitCode);
-        Assert.StartsWith($"Translation coverage report could not run: {Path.Combine(_workspace.Path, CliResources, "Strings.resx")}:", result.StandardError);
+        Assert.StartsWith($"Translation coverage report could not run: {Path.GetFullPath(Path.Combine(_workspace.Path, CliResources, "Strings.resx"))}:", result.StandardError);
+    }
+
+    [Fact]
+    public async Task MissingRootOrUnwritableOutputFails()
+    {
+        var missingRoot = await RunAsync("--root", Path.Combine(_workspace.Path, "missing"));
+        Write($"{CliResources}/Strings.Designer.cs", "internal class Strings { }");
+        Write($"{CliResources}/Strings.resx", "<root />");
+        var unwritable = await RunAsync("--json", Path.Combine(_workspace.Path, "missing", "coverage.json"));
+
+        Assert.Equal(2, missingRoot.ExitCode);
+        Assert.StartsWith("Translation coverage report could not run:", missingRoot.StandardError);
+        Assert.Equal(2, unwritable.ExitCode);
+        Assert.StartsWith("Translation coverage report could not run:", unwritable.StandardError);
     }
 
     private static JsonNode Product(JsonNode report, string name) =>

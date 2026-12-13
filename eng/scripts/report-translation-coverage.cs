@@ -55,7 +55,16 @@ for (var i = 0; i < args.Length; i++)
 try
 {
     var root = Path.GetFullPath(rootArgument ?? GitOutput(Directory.GetCurrentDirectory(), "rev-parse", "--show-toplevel") ?? Directory.GetCurrentDirectory());
-    var report = new Report(languages, GitOutput(root, "rev-parse", "HEAD"));
+    if (!Directory.Exists(Path.Combine(root, "src")) && !Directory.Exists(Path.Combine(root, "extension")))
+    {
+        // An empty report would look like valid data with zero coverage, so refuse to write one.
+        throw new CatalogException($"{root} has neither a src nor an extension directory");
+    }
+
+    // Catalogs are read from disk, so record whether they differ from the commit they're reported against.
+    var commit = GitOutput(root, "rev-parse", "HEAD");
+    var hasLocalChanges = commit is not null && GitOutput(root, "status", "--porcelain", "--", "src", "extension") is not null;
+    var report = new Report(languages, commit, hasLocalChanges);
     ResxCatalogs.Collect(root, report);
     VsCodeCatalog.Collect(root, report);
     TemplateCatalogs.Collect(root, report);
@@ -79,7 +88,7 @@ try
 
     return 0;
 }
-catch (CatalogException error)
+catch (Exception error) when (error is CatalogException or IOException or UnauthorizedAccessException)
 {
     Console.Error.WriteLine($"Translation coverage report could not run: {error.Message}");
     return 2;
@@ -140,7 +149,7 @@ sealed class Counts
 {
     public int[] States { get; } = new int[Enum.GetValues<State>().Length];
 
-    public int FluentReviewed { get; set; }
+    public int SignedOff { get; set; }
 
     public int Total => States.Sum();
 
@@ -151,7 +160,7 @@ sealed class Counts
             States[i] += other.States[i];
         }
 
-        FluentReviewed += other.FluentReviewed;
+        SignedOff += other.SignedOff;
     }
 }
 
@@ -177,13 +186,15 @@ sealed class ProductCoverage(Product product)
     }
 }
 
-sealed class Report(string[] languages, string? commit)
+sealed class Report(string[] languages, string? commit, bool hasLocalChanges)
 {
     private readonly Dictionary<string, ProductCoverage> _products = new(StringComparer.Ordinal);
 
     public string[] Languages { get; } = languages;
 
     public string? Commit { get; } = commit;
+
+    public bool HasLocalChanges { get; } = hasLocalChanges;
 
     public List<UnusedEntry> Unused { get; } = [];
 
@@ -223,7 +234,10 @@ static class Xliff
     //     <target state="translated">Translated text {0}</target>
     //   </trans-unit>
     // A unit can also omit <target> or use state="new" until it is translated.
-    public static Dictionary<string, Unit> Read(string path)
+    // stateWhenMissing applies to a <target> without a state attribute. XLIFF 1.2 leaves it undefined;
+    // XliffTasks treats it as "new" (XElementExtensions.GetTargetState).
+    // https://github.com/dotnet/arcade/blob/65c499e0d476a6fc4bc78cdca4df9f6e9308b6f2/src/Microsoft.DotNet.XliffTasks/Model/XElementExtensions.cs#L50-L55
+    public static Dictionary<string, Unit> Read(string path, string? stateWhenMissing)
     {
         var document = LoadXml(path);
         var units = new Dictionary<string, Unit>(StringComparer.Ordinal);
@@ -237,7 +251,7 @@ static class Xliff
             }
 
             var target = unit.Elements().FirstOrDefault(e => e.Name.LocalName == "target");
-            if (!units.TryAdd(id, new Unit(source.Value, target?.Value, (string?)target?.Attribute("state"))))
+            if (!units.TryAdd(id, new Unit(source.Value, target?.Value, target is null ? null : (string?)target.Attribute("state") ?? stateWhenMissing)))
             {
                 throw new CatalogException($"{path}:{id}: found more than one <trans-unit> with this id");
             }
@@ -250,7 +264,7 @@ static class Xliff
     // provisional: needs-review-translation and the source matches.
     // outdated: a translation exists but the source no longer matches, or it needs another review.
     // missing: no unit, no target text, or a new/needs-translation state.
-    // unverified: a target with no state, so the catalog doesn't say whether it was translated.
+    // unverified: a VS Code target with no state, so the catalog doesn't say whether it was translated.
     public static State Classify(string english, Unit? unit)
     {
         if (unit is null || string.IsNullOrEmpty(unit.Target) || unit.State is "new" or "needs-translation")
@@ -272,10 +286,10 @@ static class Xliff
         };
     }
 
-    // XLIFF 1.2 marks reviewed text as final or signed-off. Count those separately so fluent review
-    // is never inferred from the "translated" state that tooling writes.
-    public static bool IsReviewed(State state, Unit? unit) =>
-        state == State.Current && unit?.State is "final" or "signed-off";
+    // XLIFF 1.2 defines signed-off as reviewed and approved; final only ends the workflow. Neither says
+    // who reviewed it, so this is the closest catalog signal, not proof of fluent review.
+    public static bool IsSignedOff(State state, Unit? unit) =>
+        state == State.Current && unit?.State == "signed-off";
 
     // Empty English strings, such as a template post-action with no manual instructions, have nothing
     // to translate. They are left out of the totals but still count as known keys for orphan checks.
@@ -306,9 +320,9 @@ static class Xliff
             units?.TryGetValue(key, out unit);
             var state = Classify(value, unit);
             counts.States[(int)state]++;
-            if (IsReviewed(state, unit))
+            if (IsSignedOff(state, unit))
             {
-                counts.FluentReviewed++;
+                counts.SignedOff++;
             }
         }
 
@@ -379,7 +393,7 @@ static class ResxCatalogs
             xlfByCatalog.TryGetValue(resx, out var locales);
             foreach (var language in report.Languages)
             {
-                var units = locales is not null && locales.TryGetValue(language, out var xlf) ? Xliff.Read(xlf) : null;
+                var units = locales is not null && locales.TryGetValue(language, out var xlf) ? Xliff.Read(xlf, stateWhenMissing: "new") : null;
                 Xliff.Count(report, coverage, relative, english, language, units);
             }
 
@@ -397,7 +411,7 @@ static class ResxCatalogs
             var relative = Relative(root, resx);
             foreach (var (language, xlf) in locales.OrderBy(pair => pair.Key, StringComparer.Ordinal))
             {
-                var count = Xliff.Read(xlf).Count;
+                var count = Xliff.Read(xlf, stateWhenMissing: "new").Count;
                 if (count > 0)
                 {
                     report.Orphaned.Add(new OrphanedTranslations(ProductFor(relative).Name, relative, language, count));
@@ -450,19 +464,28 @@ static class ResxCatalogs
         var entries = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var entry in root.Elements("data"))
         {
-            // XliffTasks only translates string resources, so skip typed and binary entries.
-            var resourceType = ((string?)entry.Attribute("type") ?? "System.String").Split(',', 2)[0];
-            if (resourceType != "System.String" || entry.Attribute("mimetype") is not null)
+            // Count only what XliffTasks sends for translation: it skips entries with any type or
+            // mimetype, WinForms designer metadata, {Locked} strings, and blank values.
+            // https://github.com/dotnet/arcade/blob/65c499e0d476a6fc4bc78cdca4df9f6e9308b6f2/src/Microsoft.DotNet.XliffTasks/Model/ResxDocument.cs#L16-L48
+            if (entry.Attribute("type") is not null || entry.Attribute("mimetype") is not null)
             {
                 continue;
             }
 
             var key = (string?)entry.Attribute("name");
             var value = (string?)entry.Element("value");
-            if (string.IsNullOrEmpty(key) || value is null || !entries.TryAdd(key, value))
+            if (string.IsNullOrEmpty(key) || value is null || entries.ContainsKey(key))
             {
                 throw new CatalogException($"{path}:{key}: expected one named string entry with a <value>");
             }
+
+            if (key.StartsWith(">>", StringComparison.Ordinal) || key.EndsWith(".LayoutSettings", StringComparison.Ordinal)
+                || (string?)entry.Element("comment") == "{Locked}" || string.IsNullOrWhiteSpace(value))
+            {
+                continue;
+            }
+
+            entries[key] = value;
         }
 
         return entries;
@@ -492,6 +515,7 @@ static class ResxCatalogs
 sealed class CodeReferences
 {
     private static readonly Regex s_dottedName = new(@"[A-Za-z_]\w*(?:\s*\.\s*[A-Za-z_]\w*)+", RegexOptions.Compiled);
+    private static readonly Regex s_comment = new(@"""(?:\\.|[^""\\\n])*""|//[^\n]*|/\*.*?\*/", RegexOptions.Compiled | RegexOptions.Singleline);
     private static readonly Regex s_literal = new("\"([A-Za-z_]\\w*)\"", RegexOptions.Compiled);
 
     // Files often alias a designer class:
@@ -516,7 +540,7 @@ sealed class CodeReferences
         _src = src;
         foreach (var file in files.Where(IsCode))
         {
-            var text = File.ReadAllText(file);
+            var text = WithoutComments(File.ReadAllText(file));
             foreach (Match match in s_dottedName.Matches(text))
             {
                 var parts = match.Value.Split('.').Select(part => part.Trim()).ToArray();
@@ -584,6 +608,12 @@ sealed class CodeReferences
 
     private string ProjectOf(string path) => Path.GetRelativePath(_src, path).Replace('\\', '/').Split('/')[0];
 
+    // Drop C# comments so names in XML docs, such as <param name="Type">, don't count as references.
+    // Strings are matched first so "http://example" keeps the rest of its line. Verbatim and raw
+    // strings aren't parsed exactly; at worst that hides a comment-only name, which is still a lead.
+    private static string WithoutComments(string text) =>
+        s_comment.Replace(text, match => match.Value[0] == '/' ? " " : match.Value);
+
     private static bool IsCode(string path) =>
         (path.EndsWith(".cs", StringComparison.Ordinal) && !path.EndsWith(".Designer.cs", StringComparison.Ordinal))
         || path.EndsWith(".razor", StringComparison.Ordinal)
@@ -620,7 +650,7 @@ static class VsCodeCatalog
         foreach (var language in report.Languages)
         {
             var xlf = Path.Combine(extension, "loc", "xlf", $"aspire-vscode.{language}.xlf");
-            var units = File.Exists(xlf) ? Xliff.Read(xlf) : null;
+            var units = File.Exists(xlf) ? Xliff.Read(xlf, stateWhenMissing: null) : null;
             // Count each half against its own keys; orphans are counted once against all English keys.
             Xliff.Count(report, manifestCoverage, Catalog, manifest, language, units?.Where(u => manifest.ContainsKey(u.Key)).ToDictionary(StringComparer.Ordinal));
             Xliff.Count(report, runtimeCoverage, Catalog, runtime, language, units?.Where(u => runtime.ContainsKey(u.Key)).ToDictionary(StringComparer.Ordinal));
@@ -646,9 +676,26 @@ static class VsCodeCatalog
         var exports = File.Exists(stringsPath)
             ? Regex.Matches(File.ReadAllText(stringsPath), @"export\s+(?:const|function)\s+([A-Za-z_$][\w$]*)").Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal)
             : [];
-        foreach (var key in runtime.Keys.Where(key => !exports.Contains(key[RuntimePrefix.Length..])).Order(StringComparer.Ordinal))
+        // An export is only used if production code refers to it, for example strings.noCsprojFound or
+        // `import { noCsprojFound } from './loc/strings'`. Tests and strings.ts itself don't count.
+        var src = Path.Combine(extension, "src");
+        var identifiers = Directory.Exists(src)
+            ? ResxCatalogs.EnumerateFiles(src)
+                .Where(f => f.EndsWith(".ts", StringComparison.Ordinal) && f != stringsPath && !ResxCatalogs.Relative(src, f).StartsWith("test/", StringComparison.Ordinal))
+                .SelectMany(f => Regex.Matches(File.ReadAllText(f), @"[A-Za-z_$][\w$]*").Select(m => m.Value))
+                .ToHashSet(StringComparer.Ordinal)
+            : [];
+        foreach (var key in runtime.Keys.Order(StringComparer.Ordinal))
         {
-            report.Unused.Add(new UnusedEntry(runtimeProduct.Name, Catalog, key, $"src/loc/strings.ts doesn't export {key[RuntimePrefix.Length..]}"));
+            var name = key[RuntimePrefix.Length..];
+            if (!exports.Contains(name))
+            {
+                report.Unused.Add(new UnusedEntry(runtimeProduct.Name, Catalog, key, $"src/loc/strings.ts doesn't export {name}"));
+            }
+            else if (!identifiers.Contains(name))
+            {
+                report.Unused.Add(new UnusedEntry(runtimeProduct.Name, Catalog, key, $"no production code under src/ uses the {name} export"));
+            }
         }
     }
 
@@ -774,7 +821,12 @@ static class Output
         var builder = new StringBuilder();
         builder.AppendLine("# Translation coverage");
         builder.AppendLine();
-        builder.AppendLine(report.Commit is null ? "Source snapshot of the working tree." : $"Source snapshot at commit `{report.Commit}`.");
+        builder.AppendLine(report switch
+        {
+            { Commit: null } => "Source snapshot of the working tree.",
+            { HasLocalChanges: true } => $"Source snapshot of the working tree at commit `{report.Commit}`, including uncommitted catalog changes.",
+            _ => $"Source snapshot at commit `{report.Commit}`.",
+        });
         builder.AppendLine();
         builder.AppendLine("These are source counts from the translation catalogs in the repository. They don't prove that wording is right, that a package ships the translations, or that a product loads them at runtime. Hardcoded text and text without a catalog isn't counted.");
         builder.AppendLine();
@@ -782,7 +834,7 @@ static class Output
         builder.AppendLine("- **Provisional:** marked `needs-review-translation` and its source matches today's English.");
         builder.AppendLine("- **Outdated:** a translation exists, but its source no longer matches the English, or it's marked for another review.");
         builder.AppendLine("- **Missing:** no translation, an empty one, or one marked `new`.");
-        builder.AppendLine("- **Unverified:** a translation exists in a format without translation state (project template strings), so it may still be English.");
+        builder.AppendLine("- **Unverified:** a translation exists without a translation state (project template strings, or a VS Code entry with no state), so it may still be English.");
         builder.AppendLine();
         builder.AppendLine("VS Code runtime strings are mirrored in the manifest catalog (`package.nls.json`). Counting them there doesn't prove the extension shows them translated.");
         builder.AppendLine();
@@ -831,10 +883,8 @@ static class Output
 
         builder.AppendLine("## Fluent-reviewed samples");
         builder.AppendLine();
-        var reviewed = grand.FluentReviewed;
-        builder.AppendLine(reviewed == 0
-            ? "No translation is marked `final` or `signed-off`, so no fluent review is recorded in the catalogs. Review samples tracked elsewhere aren't counted here."
-            : string.Create(CultureInfo.InvariantCulture, $"{reviewed:N0} current translations are marked `final` or `signed-off`. Review samples tracked elsewhere aren't counted here."));
+        var reviewed = grand.SignedOff;
+        builder.AppendLine(string.Create(CultureInfo.InvariantCulture, $"The catalogs don't record who reviewed a translation, so fluent-reviewed samples tracked elsewhere aren't counted here. The closest catalog signal is the `signed-off` state (reviewed and approved in XLIFF 1.2): {reviewed:N0} current translations have it."));
         builder.AppendLine();
 
         builder.AppendLine("## Unused entries");
@@ -914,12 +964,13 @@ static class Output
         {
             ["schemaVersion"] = 1,
             ["commit"] = report.Commit,
+            ["hasLocalChanges"] = report.HasLocalChanges,
             ["note"] = "Source counts from translation catalogs; not proof of wording, packaging, or runtime behavior.",
             ["languages"] = new JsonArray([.. report.Languages.Select(l => (JsonNode)l)]),
             ["totals"] = CountsJson(grand),
             ["products"] = products,
             ["byLanguage"] = byLanguage,
-            ["fluentReviewed"] = grand.FluentReviewed,
+            ["signedOff"] = grand.SignedOff,
             ["unusedEntries"] = new JsonArray([.. SortedUnused(report).Select(u => (JsonNode)new JsonObject
             {
                 ["product"] = u.Product,
@@ -955,7 +1006,7 @@ static class Output
         }
 
         json["total"] = counts.Total;
-        json["fluentReviewed"] = counts.FluentReviewed;
+        json["signedOff"] = counts.SignedOff;
         return json;
     }
 
