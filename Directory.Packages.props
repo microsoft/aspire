@@ -221,8 +221,8 @@
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
   </ItemGroup>
 
-  <!-- Common dotnet/extensions dependencies use Arcade dependency flow.
-       Framework packages use manual .NET 10 servicing pins and Darc-managed .NET 11 overrides. -->
+  <!-- dotnet/extensions and framework package versions are maintained manually in eng/Versions.props.
+       Framework packages use .NET 10 servicing pins with .NET 11 overrides. -->
   <ItemGroup>
     <!-- dotnet/extensions dependencies ** Common between net10 and net11 ** -->
     <PackageVersion Include="Microsoft.Extensions.AI" Version="$(MicrosoftExtensionsAIVersion)" />
