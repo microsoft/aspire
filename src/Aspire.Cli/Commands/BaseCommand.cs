@@ -101,9 +101,11 @@ internal abstract class BaseCommand : Command
         }
         catch (IOException)
         {
-            // The cancellation notice is best-effort; a broken output stream must not replace the
-            // command's cancellation result with an unrelated CLI failure. Other output paths still
-            // surface I/O errors so genuine failures to report remain visible.
+            // The notice goes to stdout by default, or stderr when stdout is reserved for
+            // machine-readable output or the caller selects stderr. Either write can fail
+            // if the terminal disconnects or a redirected destination stops accepting writes.
+            // The notice is best-effort: keep waiting for cleanup or return the already-chosen
+            // exit code. I/O failures from ordinary command output still surface.
         }
     }
 
