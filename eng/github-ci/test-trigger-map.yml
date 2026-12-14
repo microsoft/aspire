@@ -580,7 +580,7 @@ path_rules:
       - .github/workflows/analyze-ci-failure*
       - eng/test-retry-patterns.json
     targets: [test:AnalyzeCiFailure.Tests]
-    reason: analyzer commands, sparse-build fixtures, and workflow examples and adapters
+    reason: analyzer commands, sparse-build fixtures, workflow examples and adapters, and retry-pattern evidence
 
   # The job identifies neutral resources by their matching designers; OneLoc XLF handbacks
   # are not source inputs. Keep dotted neutral RESX names eligible.
@@ -629,7 +629,6 @@ path_rules:
       - eng/scripts/validate-npm-package-signatures.ps1
       - eng/scripts/validate-npm-release-aliases.ps1
       - eng/scripts/aspire-skills-bundle.common.ps1
-      - eng/test-retry-patterns.json
       - eng/scripts/pack-cli-npm-package.pointer.README.md
       - eng/scripts/generate-template-cgmanifest.ps1
       - src/Aspire.ProjectTemplates/Aspire.ProjectTemplates.csproj

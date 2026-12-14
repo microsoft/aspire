@@ -81,6 +81,15 @@ internal sealed partial class AnalysisPublisher
             await PublishPullRequestAsync(analysis, cancellationToken);
             return;
         }
+
+        // History and issues are the purpose of main analysis, so they are published before the retry. A failed rerun
+        // request then fails the job visibly without losing the published causes.
+        await PublishMainAsync(analysis, cancellationToken);
+        await RetryMainAsync(analysis, cancellationToken);
+    }
+
+    private async Task PublishMainAsync(ValidatedAnalysis analysis, CancellationToken cancellationToken)
+    {
         _diagnostics.Record("publication", "recurring-history", new { verdict = analysis.Report.Verdict, causes = analysis.Causes.Length });
 
         // Preflight every cause and destination against fresh history before persistent writes.
@@ -117,12 +126,24 @@ internal sealed partial class AnalysisPublisher
         await history.CommitAndPushAsync(GetValueText(runId), prepared.Select(p => p.Path));
     }
 
+    /// <summary>Retries a main run whose failures are all transient infrastructure failures, according to the retry policy.</summary>
+    private async Task RetryMainAsync(ValidatedAnalysis analysis, CancellationToken cancellationToken)
+    {
+        var run = analysis.Bundle.Run;
+        var verdict = analysis.Report.Verdict!.Value;
+        var described = await new MainBranchEffects(_github, _diagnostics).RetryAsync(run, verdict, cancellationToken);
+        await GitHubActionsIntegration.AppendStepSummaryAsync(
+            $"### Main CI failure decision\n\n- Verdict: `{EnumText(verdict)}`\n- Attempt: {run.Attempt.ToString(System.Globalization.CultureInfo.InvariantCulture)}\n" +
+            $"- Decision: {described}\n",
+            cancellationToken);
+    }
+
     /// <summary>Retries a transient PR failure or posts the final report, according to the retry policy and mode.</summary>
     private async Task PublishPullRequestAsync(ValidatedAnalysis analysis, CancellationToken cancellationToken)
     {
         var bundle = analysis.Bundle;
         var report = analysis.Report;
-        var decision = PullRequestRetryPolicy.Decide(report.Verdict!.Value, bundle.Run.Attempt);
+        var decision = CiRetryPolicy.Decide(RunScope.PullRequest, report.Verdict!.Value, bundle.Run.Attempt);
         var enforced = PullRequestAnalysisMode.IsEnforced();
         _diagnostics.Record("publication", "pull-request", new
         {
@@ -133,7 +154,7 @@ internal sealed partial class AnalysisPublisher
             mode = enforced ? "enforce" : "shadow",
         });
         var described = decision.Retry
-            ? $"retry failed jobs (retry {decision.RetryNumber.ToString(System.Globalization.CultureInfo.InvariantCulture)} of {PullRequestRetryPolicy.MaxAutomaticRetries.ToString(System.Globalization.CultureInfo.InvariantCulture)})"
+            ? $"retry failed jobs (retry {decision.RetryNumber.ToString(System.Globalization.CultureInfo.InvariantCulture)} of {CiRetryPolicy.MaxPullRequestRetries.ToString(System.Globalization.CultureInfo.InvariantCulture)})"
             : $"post the final report without retrying: {decision.Reason}";
         await GitHubActionsIntegration.AppendStepSummaryAsync(
             $"### Pull request CI failure decision\n\n- Verdict: `{EnumText(report.Verdict!.Value)}`\n- Attempt: {bundle.Run.Attempt.ToString(System.Globalization.CultureInfo.InvariantCulture)}\n" +

@@ -100,7 +100,7 @@ internal static class PrCommentRenderer
             level,
             "CommentRetry",
             ("RETRY_NUMBER", retryNumber.ToString(CultureInfo.InvariantCulture)),
-            ("MAX_RETRIES", PullRequestRetryPolicy.MaxAutomaticRetries.ToString(CultureInfo.InvariantCulture)),
+            ("MAX_RETRIES", CiRetryPolicy.MaxPullRequestRetries.ToString(CultureInfo.InvariantCulture)),
             ("SUMMARY", description)));
     }
 

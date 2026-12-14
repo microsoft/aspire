@@ -42,10 +42,12 @@ The implementation is in `tools/AnalyzeCiFailure/`:
   and replay, while `EvidencePackageStore` reads validated inputs and writes or
   invalidates generated evidence views. Neither calls back into CLI registration.
 - `GitHubActionsIntegration` writes output batches and optional step summaries,
-  and interprets completion job results. `PullRequestRetryPolicy` decides PR
-  retries from the validated verdict, `PullRequestEffects` performs fresh-state
-  checks, reruns and comment upserts, and `PullRequestFallback` hands PR runs
-  without a published analysis decision back to the auto-rerun workflow. Invocation directory announcements and inline
+  and interprets completion job results. `CiRetryPolicy` decides PR and main
+  retries from the validated verdict. `WorkflowRunEffects` holds the shared live
+  run checks and failed-job rerun request. `PullRequestEffects` performs PR
+  fresh-state checks, reruns and comment upserts, `MainBranchEffects` checks that
+  a main run is still current before retrying it, and `PullRequestFallback`
+  retries or reports PR runs without a published analysis decision. Invocation directory announcements and inline
   error annotations remain at their existing lifetime/error boundaries.
 - `WorkflowRunEvidenceCollector` acquires external data and parses selected test
   artifacts. It is single-use, including after failure or cancellation.
@@ -66,9 +68,9 @@ The implementation is in `tools/AnalyzeCiFailure/`:
 - `AnalysisValidator.Validate(evidence, proposal, expectedRepository)` binds
   decisions to immutable evidence and derives the uniquely permitted verdict.
 - `AnalysisPublisher` checks fresh history and destinations, records
-  occurrences, publishes issues, then records issue links for main runs. PR runs
-  only retry or comment through `PullRequestEffects`, using accepted facts and
-  fresh PR state; they never write history or issues.
+  occurrences, publishes issues, records issue links, and then decides the retry
+  for main runs. PR runs only retry or comment through `PullRequestEffects`,
+  using accepted facts and fresh PR state; they never write history or issues.
 - `PublicationEvidenceProjection` maps collected tests to publication-compatible
   evidence for validation. `MarkdownFormatting` handles code spans and
   indentation; it does not redact secrets.
@@ -514,6 +516,43 @@ obsolete managed pages are marked superseded while retaining operator notes.
 Validation and publication use compact aggregate-mode PR comments so an oversized
 ordinary comment cannot reject overflow before publication.
 
+## Retry policies
+
+The analyzer is the only automatic retry for failed `CI` runs on pull requests
+and `main`. `CiRetryPolicy` decides from the validated verdict, so a retry never
+depends on a regular expression matching a log line. The policies differ because
+a PR author is waiting on the result, while a `main` failure must stay visible
+to the cause history and issues that track it.
+
+| | Pull request runs | `main` runs |
+| --- | --- | --- |
+| Trigger | `workflow_dispatch` with `scope: pull-request`, sent by `auto-rerun-transient-ci-failures.yml` | `workflow_run` for completed `CI` push runs on `main` |
+| Verdicts retried | `transient-infra` and `flaky-test` | `transient-infra` only. Flaky tests are tracked by cause issues instead. |
+| Never retried | `code-issue`, `mixed`, `main-repository-breakage` | `flaky-test`, `code-issue`, `mixed`, `main-repository-breakage` |
+| Retries per run | 2 (`CiRetryPolicy.MaxPullRequestRetries`) | 1 (`CiRetryPolicy.MaxMainRetries`) |
+| Order of effects | Retry or report, with no shared state written | History and cause issues are published first, then the retry |
+| Freshness checks | The run is the current, completed, failed attempt of `ci.yml`; the PR is open and unlocked and its head still matches the run; no earlier attempt of the run passed | The run is the current, completed, failed attempt of a `ci.yml` push to `main`, and `main` still points at the run's commit |
+| No published analysis | `require-publication` retries within the same budget and records that analysis was unavailable | Not retried |
+| Concurrency | One group per run, so analyses run in parallel | One shared group, so analyses and retries are serialized |
+| Mode switch | `CI_PR_ANALYSIS_MODE`: `enforce` (default), `shadow` or off | None |
+| Output | One edited PR comment per run, and "Retry Passed" when a retry passes | Cause issues, run history and the publish job's step summary |
+
+Because `transient-infra` requires every failed job and test observation to be
+an infrastructure failure, a `main` retry needs every failure to be
+infrastructure, and one deterministic failure prevents it. GitHub's
+`rerun-failed-jobs` endpoint reruns the whole failed set of an attempt, which is
+why a partial match is never enough.
+
+When `main` has moved past the failed commit, the newer push already runs CI, so
+the retry is skipped. If history or issue publication fails, the run is not
+retried. A failed rerun request fails the publish job after history and issues
+are published, so the failure stays visible.
+
+[`eng/test-retry-patterns.json`](../../eng/test-retry-patterns.json) lists known
+transient failure patterns. It is included in the evidence for the agent to
+consult; nothing matches it mechanically. See
+[Test failure retry patterns](auto-rerun-transient-ci-failures.md#test-failure-retry-patterns).
+
 ## Pull-request runs
 
 Main pushes trigger the analyzer through `workflow_run`. Failed PR CI runs are
@@ -538,7 +577,7 @@ runs stay serialized across workflow updates. Each PR run has its own
 parallel. That is safe because PR analysis never writes the memory branch,
 cause issues or run summaries; it only reads the prior-cause catalogue.
 
-`PullRequestRetryPolicy` retries only `transient-infra` and `flaky-test`
+`CiRetryPolicy` retries only `transient-infra` and `flaky-test`
 verdicts, at most twice per run (attempts 1 and 2). `code-issue` and `mixed` verdicts are never retried. A retry
 shows the agent's summary, and a final report gives the summary when the
 failure is not retryable or retries are exhausted. Only a `code-issue` report
@@ -671,7 +710,7 @@ The analyzer cannot cover a run whose analysis was never admitted (for example a
 skipped activation) or is cancelled. A threat-detection failure leaves the run
 unanalyzed, but the `require-publication` fallback still handles it. A failed
 `dispatch-pr-analysis` job leaves the PR run without an automatic retry.
-The job analyzes attempts up to `MaxAutomaticRetries` + 1, so the last automatic
+The job analyzes attempts up to `CiRetryPolicy.MaxPullRequestRetries` + 1, so the last automatic
 attempt still gets a report. Later attempts come from manual reruns and are not
 analyzed.
 

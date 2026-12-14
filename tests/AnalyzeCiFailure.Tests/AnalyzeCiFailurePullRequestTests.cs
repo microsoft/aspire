@@ -16,18 +16,23 @@ namespace Infrastructure.Tests;
 public sealed partial class AnalyzeCiFailureWorkflowTests
 {
     [Theory]
-    [InlineData("TransientInfrastructure", 1, true)]
-    [InlineData("TransientInfrastructure", 2, true)]
-    [InlineData("TransientInfrastructure", 3, false)]
-    [InlineData("FlakyTest", 1, true)]
-    [InlineData("FlakyTest", 2, true)]
-    [InlineData("FlakyTest", 3, false)]
-    [InlineData("CodeIssue", 1, false)]
-    [InlineData("CodeIssue", 3, false)]
-    [InlineData("Mixed", 1, false)]
-    public void PullRequestRetryPolicyRetriesOnlyTransientFailuresWithinTheBudget(string verdict, int attempt, bool retry)
+    [InlineData("PullRequest", "TransientInfrastructure", 1, true)]
+    [InlineData("PullRequest", "TransientInfrastructure", 2, true)]
+    [InlineData("PullRequest", "TransientInfrastructure", 3, false)]
+    [InlineData("PullRequest", "FlakyTest", 1, true)]
+    [InlineData("PullRequest", "FlakyTest", 2, true)]
+    [InlineData("PullRequest", "FlakyTest", 3, false)]
+    [InlineData("PullRequest", "CodeIssue", 1, false)]
+    [InlineData("PullRequest", "CodeIssue", 3, false)]
+    [InlineData("PullRequest", "Mixed", 1, false)]
+    [InlineData("Main", "TransientInfrastructure", 1, true)]
+    [InlineData("Main", "TransientInfrastructure", 2, false)]
+    [InlineData("Main", "FlakyTest", 1, false)]
+    [InlineData("Main", "MainRepositoryBreakage", 1, false)]
+    [InlineData("Main", "Mixed", 1, false)]
+    public void CiRetryPolicyRetriesOnlyTransientFailuresWithinTheBudget(string scope, string verdict, int attempt, bool retry)
     {
-        var decision = PullRequestRetryPolicy.Decide(Enum.Parse<AnalysisVerdict>(verdict), attempt);
+        var decision = CiRetryPolicy.Decide(Enum.Parse<RunScope>(scope), Enum.Parse<AnalysisVerdict>(verdict), attempt);
 
         Assert.Equal(retry, decision.Retry);
         Assert.Equal(retry ? attempt : 0, decision.RetryNumber);
@@ -85,6 +90,75 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             Assert.Contains(expected, reason, StringComparison.Ordinal);
         }
     }
+
+    [Theory]
+    [InlineData("fresh", null)]
+    [InlineData("advanced", "attempt advanced from 1 to 2")]
+    [InlineData("in-progress", "no longer a completed failure")]
+    [InlineData("other-workflow", "belongs to workflow '.github/workflows/other.yml'")]
+    [InlineData("pull-request", "not a push to main")]
+    [InlineData("other-branch", "not a push to main")]
+    [InlineData("main-moved", "main moved from A to B")]
+    public async Task MainBranchEffectsSkipStaleRunAttempts(string scenario, string? expected)
+    {
+        var github = CreateMainGitHub(scenario);
+
+        var reason = await github.CreateMainEffects().GetStaleReasonAsync(MainRun);
+
+        if (expected is null)
+        {
+            Assert.Null(reason);
+        }
+        else
+        {
+            Assert.Contains(expected, reason, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("TransientInfrastructure", 1, "fresh", true, "retried failed jobs (retry 1 of 1)")]
+    [InlineData("TransientInfrastructure", 2, "fresh", false, "not retried:")]
+    [InlineData("FlakyTest", 1, "fresh", false, "not retried:")]
+    [InlineData("Mixed", 1, "fresh", false, "not retried:")]
+    [InlineData("TransientInfrastructure", 1, "main-moved", false, "retry skipped: main moved from A to B")]
+    public async Task MainBranchRetriesOnlyFreshTransientInfrastructureFailures(
+        string verdict, int attempt, string scenario, bool rerun, string decision)
+    {
+        var github = CreateMainGitHub(scenario, attempt);
+
+        var result = await github.CreateMainEffects().RetryAsync(
+            MainRun with { Attempt = attempt }, Enum.Parse<AnalysisVerdict>(verdict), CancellationToken.None);
+
+        Assert.StartsWith(decision, result, StringComparison.Ordinal);
+        Assert.Equal(rerun, github.Requests.Contains("POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs"));
+        if (!rerun && result.StartsWith("not retried", StringComparison.Ordinal))
+        {
+            Assert.Empty(github.Requests);
+        }
+    }
+
+    [Fact]
+    public async Task MainBranchRetryFailsWhenGitHubRejectsTheRerun()
+    {
+        var github = new FakePullRequestGitHub { RunEvent = "push", RunHeadBranch = "main", FailRerun = true };
+
+        var error = await Assert.ThrowsAsync<ValidationException>(() => github.CreateMainEffects().RetryAsync(
+            MainRun, AnalysisVerdict.TransientInfrastructure, CancellationToken.None));
+
+        Assert.Contains("Unable to request rerun", error.Message, StringComparison.Ordinal);
+    }
+
+    private static CollectedWorkflowRun MainRun => AnalyzeCiFailureFixtures.CreateEvidence(RunScope.Main).Run;
+
+    private static FakePullRequestGitHub CreateMainGitHub(string scenario, int attempt = 1) => new()
+    {
+        RunAttempt = scenario == "advanced" ? attempt + 1 : attempt,
+        RunStatus = scenario == "in-progress" ? "in_progress" : "completed",
+        RunPath = scenario == "other-workflow" ? ".github/workflows/other.yml" : ".github/workflows/ci.yml",
+        RunEvent = scenario == "pull-request" ? "pull_request" : "push",
+        RunHeadBranch = scenario == "other-branch" ? "release/13.0" : "main",
+        MainHead = scenario == "main-moved" ? "B" : "A",
+    };
 
     [Theory]
     [InlineData("none", 1, "POST /repos/microsoft/aspire/issues/42/comments", "1=reported/code-issue")]
@@ -497,6 +571,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         public string RunConclusion { get; init; } = "failure";
         public string RunPath { get; init; } = ".github/workflows/ci.yml";
         public string RunEvent { get; init; } = "pull_request";
+        public string RunHeadBranch { get; init; } = "feature";
+        public string MainHead { get; init; } = "A";
         public JsonArray RunPullRequests { get; init; } =
             [new JsonObject { ["number"] = 42, ["base"] = new JsonObject { ["repo"] = new JsonObject { ["url"] = "https://api.github.com/repos/microsoft/aspire" } } }];
         public int[] PassedAttempts { get; init; } = [];
@@ -507,6 +583,9 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         public string? CommentBody { get; private set; }
 
         public PullRequestEffects CreateEffects()
+            => new(new AnalysisGitHubClient(CreateApi(), CancellationToken.None), new AnalysisDiagnostics());
+
+        public MainBranchEffects CreateMainEffects()
             => new(new AnalysisGitHubClient(CreateApi(), CancellationToken.None), new AnalysisDiagnostics());
 
         public GitHubApiClient CreateApi()
@@ -527,7 +606,13 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                     return GitHubHttpMessageHandler.Json(new JsonObject
                     {
                         ["id"] = 123, ["run_attempt"] = RunAttempt, ["status"] = RunStatus, ["conclusion"] = RunConclusion, ["head_sha"] = "A",
-                        ["workflow_id"] = 7, ["path"] = RunPath, ["event"] = RunEvent, ["pull_requests"] = RunPullRequests.DeepClone(),
+                        ["workflow_id"] = 7, ["path"] = RunPath, ["event"] = RunEvent, ["head_branch"] = RunHeadBranch,
+                        ["pull_requests"] = RunPullRequests.DeepClone(),
+                    }.ToJsonString());
+                case ("GET", "/repos/microsoft/aspire/git/ref/heads/main"):
+                    return GitHubHttpMessageHandler.Json(new JsonObject
+                    {
+                        ["ref"] = "refs/heads/main", ["object"] = new JsonObject { ["sha"] = MainHead },
                     }.ToJsonString());
                 case ("GET", _) when path.StartsWith(AttemptsPath, StringComparison.Ordinal):
                     var earlier = int.Parse(path[AttemptsPath.Length..], CultureInfo.InvariantCulture);

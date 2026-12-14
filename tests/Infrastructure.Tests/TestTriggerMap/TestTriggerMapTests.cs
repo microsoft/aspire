@@ -196,15 +196,10 @@ public sealed class TestTriggerMapTests
         });
     }
 
-    [Theory]
-    [InlineData(".github/workflows/auto-rerun-transient-ci-failures.js")]
-    [InlineData(".github/workflows/auto-rerun-transient-ci-failures.yml")]
-    [InlineData(".github/workflows/auto-rerun/common.js")]
-    [InlineData(".github/workflows/auto-rerun/github.js")]
-    [InlineData(".github/workflows/auto-rerun/rerun-main.js")]
-    public void AutoRerunWorkflowInputsReachInfrastructureTests(string path)
+    [Fact]
+    public void AutoRerunWorkflowReachesInfrastructureTests()
     {
-        var result = SelectWithRealMap(path);
+        var result = SelectWithRealMap(".github/workflows/auto-rerun-transient-ci-failures.yml");
 
         Assert.False(result.SelectsAll);
         Assert.Empty(result.UnmatchedFiles);
@@ -298,7 +293,7 @@ public sealed class TestTriggerMapTests
         },
         {
             "eng/test-retry-patterns.json",
-            ["test:AnalyzeCiFailure.Tests", "test:Infrastructure.Tests"]
+            ["test:AnalyzeCiFailure.Tests"]
         },
         {
             "eng/scripts/smoke-installed-cli.ps1",

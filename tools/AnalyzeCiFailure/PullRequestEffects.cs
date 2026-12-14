@@ -33,9 +33,8 @@ internal sealed partial class PullRequestEffects(AnalysisGitHubClient github, An
     /// </summary>
     /// <remarks>
     /// A newer push, a manual or automatic rerun, a closed PR, or a commit that already passed all make a retry or
-    /// report for this attempt misleading, so effects are skipped rather than failed. The workflow path is checked here
-    /// because the fallback acts on runs that collection rejected, including a manual dispatch for another workflow's
-    /// failed PR run, and only CI runs may be retried or reported.
+    /// report for this attempt misleading, so effects are skipped rather than failed. The fallback acts on runs that
+    /// collection rejected, so the shared run checks also reject runs of other workflows.
     /// </remarks>
     internal async Task<string?> GetStaleReasonAsync(PullRequestRun run)
     {
@@ -44,30 +43,16 @@ internal sealed partial class PullRequestEffects(AnalysisGitHubClient github, An
         {
             return closed;
         }
-        var current = await GetObjectAsync($"repos/{run.Repository}/actions/runs/{run.RunIdText}", $"run {run.RunUrl}");
-        if (!GitHubJson.TryReadId(current["id"], out var currentId) || currentId != run.RunId ||
-            current["run_attempt"] is not JsonValue attemptValue || !attemptValue.TryGetValue<int>(out var currentAttempt) || currentAttempt <= 0 ||
-            Text(current["head_sha"]) is not { } runHead)
+        var current = await WorkflowRunEffects.GetCurrentRunAsync(github, run.Repository, run.RunId, run.Attempt, run.RunUrl);
+        if (current.StaleReason is { } stale)
         {
-            throw new ValidationException($"Invalid current workflow run metadata for {run.RunUrl}.");
+            return stale;
         }
-        if (Text(current["path"]) is var workflowPath && workflowPath != AspireCiWorkflowConventions.CiWorkflowPath)
-        {
-            return $"the run belongs to workflow '{workflowPath}', not '{AspireCiWorkflowConventions.CiWorkflowPath}'";
-        }
-        if (currentAttempt != run.Attempt)
-        {
-            return $"run attempt advanced from {run.AttemptText} to {currentAttempt.ToString(CultureInfo.InvariantCulture)}";
-        }
-        if (Text(current["status"]) != "completed" || Text(current["conclusion"]) != "failure")
-        {
-            return "the run attempt is no longer a completed failure";
-        }
-        if (!string.Equals(prHead, runHead, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(prHead, current.HeadSha, StringComparison.OrdinalIgnoreCase))
         {
             return $"PR #{run.PrNumber} has newer commits than the analyzed run";
         }
-        return await GetCommitPassedReasonAsync(github, run.Repository, current);
+        return await GetCommitPassedReasonAsync(github, run.Repository, current.Json);
     }
 
     /// <summary>
@@ -121,25 +106,8 @@ internal sealed partial class PullRequestEffects(AnalysisGitHubClient github, An
         return (state != "open" || isLocked ? $"PR #{prNumber} is closed or locked" : null, head);
     }
 
-    internal async Task RerunFailedJobsAsync(PullRequestRun run)
-    {
-        try
-        {
-            await github.SendAsync(
-                HttpMethod.Post,
-                $"repos/{run.Repository}/actions/runs/{run.RunIdText}/rerun-failed-jobs",
-                body: null,
-                HttpStatusCode.Created);
-        }
-        catch (Exception error)
-        {
-            diagnostics.Receipt("pr-rerun", "unknown", new { url = run.RunUrl, attempt = run.Attempt, reason = error.Message });
-            throw new ValidationException($"Unable to request rerun for {run.RunUrl} attempt={run.AttemptText}: " +
-                Display(DiagnosticTextSanitizer.Sanitize(error.Message, limit: 500)), error);
-        }
-        diagnostics.Receipt("pr-rerun", "confirmed", new { url = run.RunUrl, attempt = run.Attempt });
-        Console.WriteLine($"::notice::Requested rerun of failed jobs for {run.RunUrl} attempt={run.AttemptText}.");
-    }
+    internal Task RerunFailedJobsAsync(PullRequestRun run)
+        => WorkflowRunEffects.RerunFailedJobsAsync(github, diagnostics, run.Repository, run.RunId, run.Attempt, run.RunUrl);
 
     /// <summary>Returns whether the run attempt is already in the run's comment, which means a decision was already reported.</summary>
     internal async Task<bool> HasCommentAsync(PullRequestRun run)

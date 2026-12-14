@@ -16,7 +16,7 @@ namespace AnalyzeCiFailure;
 /// nor an explanation.
 /// </summary>
 /// <remarks>
-/// Within <see cref="PullRequestRetryPolicy.MaxAutomaticRetries"/> the failed jobs are retried without a verdict,
+/// Within <see cref="CiRetryPolicy.MaxPullRequestRetries"/> the failed jobs are retried without a verdict,
 /// because an unanalyzed failure is more often transient than not and a retry is cheap. After that the run's comment
 /// explains that the failure needs review.
 /// </remarks>
@@ -81,7 +81,7 @@ internal static class PullRequestFallback
         }
         ct.ThrowIfCancellationRequested();
 
-        if (attempt <= PullRequestRetryPolicy.MaxAutomaticRetries)
+        if (attempt <= CiRetryPolicy.MaxPullRequestRetries)
         {
             // Rerun before commenting so a "retrying" comment is only posted once GitHub accepted the rerun.
             await effects.RerunFailedJobsAsync(run);
@@ -89,7 +89,7 @@ internal static class PullRequestFallback
                 run,
                 PrCommentRenderer.RenderAnalysisUnavailable(
                     $"The failed jobs were retried automatically (retry {run.AttemptText} of " +
-                    $"{PullRequestRetryPolicy.MaxAutomaticRetries.ToString(CultureInfo.InvariantCulture)})."),
+                    $"{CiRetryPolicy.MaxPullRequestRetries.ToString(CultureInfo.InvariantCulture)})."),
                 AttemptOutcome.Retried);
         }
         else

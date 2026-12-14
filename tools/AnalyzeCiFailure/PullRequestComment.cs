@@ -54,7 +54,7 @@ internal static partial class PullRequestComment
     /// </remarks>
     internal const int ReservedBytes = 4000;
 
-    // Analysis covers at most MaxAutomaticRetries + 1 attempts and a run passes once, so this only bounds the
+    // Analysis covers at most MaxPullRequestRetries + 1 attempts and a run passes once, so this only bounds the
     // history of a comment that was edited unexpectedly.
     private const int MaximumHistoryEntries = 10;
 
