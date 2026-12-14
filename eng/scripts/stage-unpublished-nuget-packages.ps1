@@ -11,6 +11,28 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+function ConvertTo-NormalizedPackageVersion([string] $Version, [string] $PackageName) {
+    # The flat container indexes normalized, lowercased versions, e.g. 01.2.3.0-BETA+ci -> 1.2.3-beta.
+    # https://learn.microsoft.com/nuget/api/package-base-address-resource#enumerate-package-versions
+    $pattern = '\A(?<core>[0-9]+(?:\.[0-9]+){1,3})(?:-(?<prerelease>[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\z'
+    $parts = [regex]::Match($Version.Trim(), $pattern)
+    $core = $null
+    $label = $parts.Groups['prerelease'].Value
+    if (-not $parts.Success -or -not [version]::TryParse($parts.Groups['core'].Value, [ref] $core) -or
+        $label -match '(?:\A|\.)0[0-9]+(?:\.|\z)') {
+        throw "Missing or invalid package version in '$PackageName'."
+    }
+
+    $normalized = "$($core.Major).$($core.Minor).$([Math]::Max(0, $core.Build))"
+    if ($core.Revision -gt 0) {
+        $normalized += ".$($core.Revision)"
+    }
+    if ($label) {
+        $normalized += '-' + $label.ToLowerInvariant()
+    }
+    return $normalized
+}
+
 function Get-PackageIdentity([System.IO.FileInfo] $Package) {
     $archive = [System.IO.Compression.ZipFile]::OpenRead($Package.FullName)
     try {
@@ -31,15 +53,13 @@ function Get-PackageIdentity([System.IO.FileInfo] $Package) {
         $metadata = "/*[local-name()='package']/*[local-name()='metadata']"
         $id = $navigator.Evaluate("string($metadata/*[local-name()='id'])")
         $version = $navigator.Evaluate("string($metadata/*[local-name()='version'])")
-        $parsedVersion = $null
-        if ($id -notmatch '\A[A-Za-z0-9_]+(?:[.-][A-Za-z0-9_]+)*\z' -or
-            -not [NuGet.Versioning.NuGetVersion]::TryParse($version, [ref] $parsedVersion)) {
-            throw "Missing or invalid package ID/version in '$($Package.Name)'."
+        if ($id -notmatch '\A[A-Za-z0-9_]+(?:[.-][A-Za-z0-9_]+)*\z') {
+            throw "Missing or invalid package ID in '$($Package.Name)'."
         }
 
         return [pscustomobject] @{
             Id = $id.ToLowerInvariant()
-            Version = $parsedVersion.ToNormalizedString().ToLowerInvariant()
+            Version = ConvertTo-NormalizedPackageVersion $version $Package.Name
             Package = $Package
         }
     } finally {
@@ -60,30 +80,6 @@ foreach ($package in $packages) {
         throw "PackageArtifacts contains legacy symbol package '$($package.Name)'; refusing to submit symbols."
     }
 }
-
-# The flat container indexes normalized versions (e.g. 1.2.3+build -> 1.2.3).
-# Use the installed SDK's NuGet implementation rather than reimplementing normalization.
-# https://learn.microsoft.com/nuget/api/package-base-address-resource#enumerate-package-versions
-$sdkVersion = & dotnet --version
-if ($LASTEXITCODE -ne 0) {
-    throw "Unable to determine the active .NET SDK (exit $LASTEXITCODE)."
-}
-$installedSdks = & dotnet --list-sdks
-if ($LASTEXITCODE -ne 0) {
-    throw "Unable to list installed .NET SDKs (exit $LASTEXITCODE)."
-}
-$nugetVersioning = $null
-foreach ($sdk in $installedSdks) {
-    # dotnet --list-sdks emits lines like: 10.0.400 [C:\Program Files\dotnet\sdk]
-    if ($sdk -match '^(\S+) \[(.+)\]$' -and $Matches[1] -eq $sdkVersion) {
-        $nugetVersioning = Join-Path $Matches[2] $sdkVersion 'NuGet.Versioning.dll'
-        break
-    }
-}
-if (-not $nugetVersioning) {
-    throw "Unable to locate the active .NET SDK '$sdkVersion' to load NuGet.Versioning."
-}
-Add-Type -Path $nugetVersioning
 
 $identities = [System.Collections.Generic.HashSet[string]]::new()
 $inventory = foreach ($package in $packages) {

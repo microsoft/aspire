@@ -982,7 +982,8 @@ extends:
               image: windows.vs2026preview.scout.amd64
               os: windows
             variables:
-              NuGetPublishPath: '$(Agent.TempDirectory)/nuget-submission'
+              # Keep staging under the pipeline workspace without reusing a prior job attempt's files.
+              NuGetPublishPath: '$(Pipeline.Workspace)/nuget-submission-$(System.JobId)'
             templateContext:
               type: releaseJob
               isProduction: true

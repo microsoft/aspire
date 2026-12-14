@@ -29,7 +29,7 @@ public sealed class StageUnpublishedNuGetPackagesTests : IDisposable
     public void Dispose() => _workspace.Dispose();
 
     [Fact]
-    [RequiresTools(["pwsh", "dotnet"])]
+    [RequiresTools(["pwsh"])]
     public async Task StagesOnlyMissingVersionsUsingNuspecIdentityAndPreservesOriginalBytes()
     {
         CreatePackage("published.nupkg", "Test.Existing", "1.2.3-BETA+ci");
@@ -60,14 +60,16 @@ public sealed class StageUnpublishedNuGetPackagesTests : IDisposable
         Assert.Contains("variable=HasPendingPackages;isOutput=true]True", result.Output);
     }
 
-    [Fact]
-    [RequiresTools(["pwsh", "dotnet"])]
-    public async Task ReportsNoPendingPackagesWhenEveryVersionIsPublished()
+    [Theory]
+    [InlineData("01.002.003.0+ci", "1.2.3")]
+    [InlineData("01.002.003.04", "1.2.3.4")]
+    [RequiresTools(["pwsh"])]
+    public async Task ReportsNoPendingPackagesWhenEveryVersionIsPublished(string nuspecVersion, string registryVersion)
     {
-        CreatePackage("test.nupkg", "Test.Existing", "1.2.3+ci");
+        CreatePackage("test.nupkg", "Test.Existing", nuspecVersion);
         await using var registry = new FlatContainerStub(new Dictionary<string, (int, string)>
         {
-            ["/v3-flatcontainer/test.existing/index.json"] = (200, """{"versions":["1.2.3"]}""")
+            ["/v3-flatcontainer/test.existing/index.json"] = (200, $$"""{"versions":["{{registryVersion}}"]}""")
         });
 
         var result = await RunStaging(registry.BaseUrl);
@@ -83,7 +85,7 @@ public sealed class StageUnpublishedNuGetPackagesTests : IDisposable
     [InlineData(503, "", "HTTP 503")]
     [InlineData(200, """{"versions":"1.0.0"}""", "valid versions array")]
     [InlineData(0, "", "lookup at")]
-    [RequiresTools(["pwsh", "dotnet"])]
+    [RequiresTools(["pwsh"])]
     public async Task UnknownRegistryResultFailsWithoutStagingAnyPackages(int status, string body, string diagnostic)
     {
         CreatePackage("new.nupkg", "Test.New", "1.0.0");
@@ -103,7 +105,7 @@ public sealed class StageUnpublishedNuGetPackagesTests : IDisposable
     }
 
     [Fact]
-    [RequiresTools(["pwsh", "dotnet"])]
+    [RequiresTools(["pwsh"])]
     public async Task RejectsInvalidPackageIdentityBeforeAnyRegistryLookup()
     {
         CreatePackage("valid.nupkg", "Test.New", "1.0.0");
@@ -113,7 +115,7 @@ public sealed class StageUnpublishedNuGetPackagesTests : IDisposable
         var result = await RunStaging(registry.BaseUrl);
 
         Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("Missing or invalid package ID/version", result.Output);
+        Assert.Contains("Missing or invalid package version", result.Output);
         Assert.Empty(registry.Requests);
         Assert.False(Directory.Exists(_submissionPath));
     }
