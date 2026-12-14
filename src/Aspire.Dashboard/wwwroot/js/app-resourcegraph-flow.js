@@ -1,9 +1,10 @@
 // The calls between resources, drawn over the resource graph.
 //
 // Traces record which resource called which, how long it took and whether it failed. The graph draws that as an edge for
-// every pair of resources that talk, as thick as the traffic is busy, with the latency on it. This module has what can be
-// worked out without the DOM or D3, so that it can be tested with node:test: how thick an edge is, how wide its label is
-// and the line it follows when the layered layout has no route for it.
+// every pair of resources that talk, with the latency on it. All edges are drawn alike; how busy an edge is shows in how
+// fast light moves along it. This module has what can be worked out without the DOM or D3, so that it can be tested
+// with node:test: how fast an edge moves, how wide its label is, where its label goes and the line it follows when the
+// layered layout has no route for it.
 
 // The label of an edge sits in a pill of this height.
 export const flowPillHeight = 18;
@@ -12,13 +13,26 @@ export const flowPillHeight = 18;
 // don't cover each other.
 export const flowLaneOffset = 9;
 
-const thinnestLine = 1.5;
-const thickestLine = 6;
-const minimumDotWidth = 2;
+// Every edge is drawn this thick, with an arrow of this size. Edges of different thicknesses look uneven next to each
+// other, and the traffic of an edge is in its tooltip and its movement.
+export const flowLineWidth = 2.5;
+export const flowArrowSize = { length: 10, halfWidth: 5 };
+
 const minimumPillWidth = 34;
 const pillCharacterWidth = 6.6;
 const pillPadding = 14;
 const labelClearance = 12;
+// The space kept around a label, so that the labels that don't overlap don't touch either.
+const labelMargin = 4;
+// How long the light takes to travel one length of its pattern along the quietest and the busiest edges, in seconds.
+const slowestPulse = 3.2;
+const fastestPulse = 0.8;
+
+// An arrow sits this far in front of the resource it points at.
+export const flowArrowClearance = 1;
+
+// Where along the visible part of an edge its label may go, best first.
+export const flowLabelFractions = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8];
 
 /**
  * Identifies the edge that goes from one resource to another.
@@ -41,24 +55,24 @@ export function getFlowRouteId(source, target) {
 }
 
 /**
- * How thick to draw an edge. The calls per minute grow over orders of magnitude, so the thickness follows their logarithm,
- * from a hairline for a trickle to a bold line for a busy edge.
+ * How long, in seconds, the light that moves along an edge takes to travel one length of its pattern. Busier edges move
+ * faster. The calls per minute grow over orders of magnitude, so the speed follows their logarithm. The duration is
+ * rounded to a tenth of a second, so that small changes in traffic don't restart the animation.
  *
  * @param {number} callsPerMinute
  */
-export function getFlowLineWidth(callsPerMinute) {
+export function getFlowPulseDuration(callsPerMinute) {
     const rate = Number.isFinite(callsPerMinute) && callsPerMinute > 0 ? callsPerMinute : 0;
-    return Math.min(thickestLine, thinnestLine + Math.log10(1 + rate) * 2.2);
+    const duration = slowestPulse - Math.log10(1 + rate) * 0.8;
+    return Math.round(Math.min(slowestPulse, Math.max(fastestPulse, duration)) * 10) / 10;
 }
 
 /**
- * How thick to draw the dots that run along a busy edge. They are narrower than the edge, so that they read as traffic
- * moving inside the line rather than as gaps in it.
- *
- * @param {number} callsPerMinute
+ * The outline of an arrow whose tip is at the origin and that points along +x. The arrow is moved and turned into place
+ * with a transform.
  */
-export function getFlowDotWidth(callsPerMinute) {
-    return Math.max(minimumDotWidth, getFlowLineWidth(callsPerMinute) * 0.45);
+export function getFlowArrowPath() {
+    return `M0,0L${-flowArrowSize.length},${-flowArrowSize.halfWidth}L${-flowArrowSize.length},${flowArrowSize.halfWidth}Z`;
 }
 
 /**
@@ -71,9 +85,10 @@ export function getFlowPillWidth(label) {
 }
 
 /**
- * The straight line an edge follows from the center of one resource to the center of the other. Resources cover the ends
- * of it, so the label goes halfway along what is left. The line is moved to the right of its direction of travel, like the
- * lanes of a road, when the resources call each other.
+ * The straight line an edge follows from the center of one resource to the other. Resources cover the ends of it, so the
+ * label goes halfway along what is left. The line is moved to the right of its direction of travel, like the lanes of a
+ * road, when the resources call each other. With an arrow, the line stops where the arrow starts, so that it doesn't
+ * show around the arrow or past its tip.
  *
  * @param {{ x: number, y: number }} source
  * @param {{ x: number, y: number }} target
@@ -81,15 +96,19 @@ export function getFlowPillWidth(label) {
  * @param {number} targetRadius How far the target covers the line from its center.
  * @param {number} laneOffset
  * @param {number} labelWidth
- * @returns {{ path: string, middle: { x: number, y: number }, canLabel: boolean }}
- * The path, the point the label is centered on, and whether the label has the room to be shown.
+ * @param {number} [arrowLength] The length of the arrow at the end of the line. Without one, the line ends at the center
+ * of the target.
+ * @returns {{ path: string, middle: { x: number, y: number }, candidates: { x: number, y: number }[], canLabel: boolean, arrow: { x: number, y: number, angle: number } | null }}
+ * The path, the point the label is centered on, the places the label could go instead (the middle first), whether the
+ * label has the room to be shown, and where the tip of the arrow is and which way it points, in degrees.
  */
-export function getDirectFlowLine(source, target, sourceRadius, targetRadius, laneOffset, labelWidth) {
+export function getDirectFlowLine(source, target, sourceRadius, targetRadius, laneOffset, labelWidth, arrowLength = 0) {
     const dx = target.x - source.x;
     const dy = target.y - source.y;
     const length = Math.hypot(dx, dy);
     if (!Number.isFinite(length) || length === 0) {
-        return { path: "", middle: { x: source.x, y: source.y }, canLabel: false };
+        const middle = { x: source.x, y: source.y };
+        return { path: "", middle, candidates: [middle], canLabel: false, arrow: null };
     }
 
     const unitX = dx / length;
@@ -97,18 +116,82 @@ export function getDirectFlowLine(source, target, sourceRadius, targetRadius, la
     // Screen coordinates grow downward, so the right of a line that points right is down.
     const offsetX = -unitY * laneOffset;
     const offsetY = unitX * laneOffset;
+    const getPoint = distance => ({ x: source.x + unitX * distance + offsetX, y: source.y + unitY * distance + offsetY });
 
-    const visibleLength = length - sourceRadius - targetRadius;
-    const distanceToMiddle = sourceRadius + visibleLength / 2;
+    const tipDistance = length - targetRadius - flowArrowClearance;
+    const end = arrowLength > 0 ? tipDistance - arrowLength : length;
+    const visibleLength = length - sourceRadius - targetRadius - arrowLength;
+    const middle = getPoint(sourceRadius + visibleLength / 2);
+    const tip = getPoint(tipDistance);
     return {
         path: `M${roundCoordinate(source.x + offsetX)},${roundCoordinate(source.y + offsetY)}` +
-            `L${roundCoordinate(target.x + offsetX)},${roundCoordinate(target.y + offsetY)}`,
-        middle: {
-            x: source.x + unitX * distanceToMiddle + offsetX,
-            y: source.y + unitY * distanceToMiddle + offsetY
-        },
-        canLabel: visibleLength >= labelWidth + labelClearance
+            `L${roundCoordinate(source.x + unitX * end + offsetX)},${roundCoordinate(source.y + unitY * end + offsetY)}`,
+        middle,
+        candidates: flowLabelFractions.map(fraction => getPoint(sourceRadius + visibleLength * fraction)),
+        canLabel: visibleLength >= labelWidth + labelClearance,
+        arrow: { x: tip.x, y: tip.y, angle: Math.atan2(dy, dx) * 180 / Math.PI }
     };
+}
+
+/**
+ * Chooses where the labels of the edges go, so that they don't cover each other or the resources. Each label has places
+ * along its edge where it could go, best first. It takes the first of them that is clear, or the one that it overlaps
+ * the least when none is. The labels are placed in the order they are given, so the same input always gets the same
+ * placement and labels don't jump between refreshes.
+ *
+ * @param {{ key: string, width: number, height: number, candidates: { x: number, y: number }[] }[]} labels
+ * @param {{ x: number, y: number, radius: number }[] | { left: number, right: number, top: number, bottom: number }[]} obstacles
+ * What labels should keep clear of: the resources, as circles, and their names, as boxes.
+ * @returns {Map<string, { x: number, y: number }>} The center of every label that has a candidate.
+ */
+export function placeFlowLabels(labels, obstacles) {
+    const placed = [];
+    const result = new Map();
+    for (const label of labels) {
+        let best = null;
+        let bestOverlap = Infinity;
+        for (const candidate of label.candidates) {
+            const box = {
+                left: candidate.x - label.width / 2 - labelMargin,
+                right: candidate.x + label.width / 2 + labelMargin,
+                top: candidate.y - label.height / 2 - labelMargin,
+                bottom: candidate.y + label.height / 2 + labelMargin
+            };
+            let overlap = 0;
+            for (const other of placed) {
+                overlap += getBoxOverlap(box, other);
+            }
+            for (const obstacle of obstacles) {
+                overlap += "radius" in obstacle ? getCircleOverlap(box, obstacle) : getBoxOverlap(box, obstacle);
+            }
+            if (overlap < bestOverlap) {
+                best = { candidate, box };
+                bestOverlap = overlap;
+                if (overlap === 0) {
+                    break;
+                }
+            }
+        }
+        if (best) {
+            placed.push(best.box);
+            result.set(label.key, best.candidate);
+        }
+    }
+    return result;
+}
+
+function getBoxOverlap(a, b) {
+    const width = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+    const height = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+    return width > 0 && height > 0 ? width * height : 0;
+}
+
+// How deep a box reaches into a circle, squared so that it weighs like an area. Zero when they don't touch.
+function getCircleOverlap(box, circle) {
+    const nearestX = Math.max(box.left, Math.min(circle.x, box.right));
+    const nearestY = Math.max(box.top, Math.min(circle.y, box.bottom));
+    const depth = circle.radius - Math.hypot(circle.x - nearestX, circle.y - nearestY);
+    return depth > 0 ? depth * depth : 0;
 }
 
 function roundCoordinate(value) {

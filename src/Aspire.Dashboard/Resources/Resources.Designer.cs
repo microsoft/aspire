@@ -241,6 +241,24 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Pause trace flow animation.
+        /// </summary>
+        public static string GraphFlowAnimationPause {
+            get {
+                return ResourceManager.GetString("GraphFlowAnimationPause", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Resume trace flow animation.
+        /// </summary>
+        public static string GraphFlowAnimationResume {
+            get {
+                return ResourceManager.GetString("GraphFlowAnimationResume", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Calls: {0} ({1} per minute).
         /// </summary>
         public static string GraphFlowTooltipCalls {

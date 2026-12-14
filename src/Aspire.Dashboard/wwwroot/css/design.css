@@ -20,7 +20,7 @@
 }
 
 .resource-graph-container .resource-graph-game-launch {
-    left: var(--resource-graph-control-inset);
+    left: var(--resource-graph-control-inset-override, var(--resource-graph-control-inset));
     right: auto;
 }
 
@@ -33,12 +33,14 @@
     align-items: center;
 }
 
-/* What the calls on the graph mean sits at the bottom, next to the button that starts the game. */
+/* What the calls on the graph mean sits at the bottom right, just before the zoom controls. Their group is 140px wide:
+   four 32px buttons, three 2px gaps, 2px of padding and a 1px border on each side. The button that starts the game is
+   at the bottom left, in a 38px group. */
 .resource-graph-container .resource-graph-controls.graph-flow-status {
-    left: calc(var(--resource-graph-control-inset) + 52px);
-    right: auto;
+    --graph-flow-status-inset: var(--resource-graph-control-inset-override, var(--resource-graph-control-inset));
+    right: calc(var(--graph-flow-status-inset) + 140px + var(--aspire-space-2));
     align-items: center;
-    max-width: calc(100% - var(--resource-graph-control-inset) * 2 - 52px - 200px);
+    max-width: calc(100% - var(--graph-flow-status-inset) * 2 - 140px - 38px - var(--aspire-space-2) * 2);
 }
 
 /* The details of a call are at the top, opposite the toolbar. */
@@ -82,9 +84,9 @@
     }
 }
 
-/* The calls between resources. Healthy calls take the accent color, slow ones and ones that sometimes fail the warning
-   color, and failing ones the error color. Status colors don't reach text contrast on every theme, so they only color
-   lines, outlines and swatches. */
+/* The calls between resources. Healthy calls take the colors of the resources they connect, slow ones and ones that
+   sometimes fail the warning color, and failing ones the error color. Status colors don't reach text contrast on every
+   theme, so they only color lines, outlines and swatches. */
 .resource-graph .flow-edge-ok,
 .resource-graph .flow-pill-ok,
 .graph-flow-swatch.ok {
@@ -104,115 +106,90 @@
 }
 
 .resource-graph .flow-edge-line,
-.resource-graph .flow-edge-dots,
 .resource-graph .flow-edge-hit {
     fill: none;
-    stroke-linecap: round;
+    /* The arrow covers the end of the line. A round cap would show at its base where the arrow is thinner than the line
+       is wide. */
+    stroke-linecap: butt;
 }
 
-.resource-graph .flow-edge-line {
-    stroke: var(--flow-color);
-    stroke-opacity: 0.75;
+.resource-graph .flow-edge-line,
+.resource-graph .flow-edge-arrow {
     pointer-events: none;
-    transition: stroke-opacity 150ms ease-out;
 }
 
-.resource-graph .flow-edge-active .flow-edge-line,
-.resource-graph .flow-edge:focus-visible .flow-edge-line,
-.resource-graph .flow-edge:hover .flow-edge-line,
-.resource-graph .flow-edge-selected .flow-edge-line {
-    stroke-opacity: 1;
-}
-
-.resource-graph .flow-edge:hover .flow-edge-line,
-.resource-graph .flow-edge:focus-visible .flow-edge-line,
-.resource-graph .flow-edge-selected .flow-edge-line {
-    filter: drop-shadow(0 0 3px var(--flow-color));
-}
-
-.resource-graph .flow-edge-ok .flow-edge-line {
-    marker-end: url(#arrow-flow-ok);
-}
-
-.resource-graph .flow-edge-warning .flow-edge-line {
-    marker-end: url(#arrow-flow-warning);
-}
-
+/* Healthy calls are drawn with the gradient from the caller's color to the callee's that the graph sets on them. The
+   others take the color of their status. */
+.resource-graph .flow-edge-warning .flow-edge-line,
 .resource-graph .flow-edge-error .flow-edge-line {
-    marker-end: url(#arrow-flow-error);
+    stroke: var(--flow-color);
 }
 
-.resource-graph .flow-edge-expand.flow-edge-ok .flow-edge-line {
-    marker-end: url(#arrow-flow-ok-expand);
+.resource-graph .flow-edge-warning .flow-edge-arrow,
+.resource-graph .flow-edge-error .flow-edge-arrow {
+    fill: var(--flow-color);
 }
 
-.resource-graph .flow-edge-expand.flow-edge-warning .flow-edge-line {
-    marker-end: url(#arrow-flow-warning-expand);
+.resource-graph .flow-edge-shape {
+    --flow-glow: var(--flow-color);
+    opacity: 0.75;
+    transition: opacity 150ms ease-out;
 }
 
-.resource-graph .flow-edge-expand.flow-edge-error .flow-edge-line {
-    marker-end: url(#arrow-flow-error-expand);
+.resource-graph .flow-edge-ok .flow-edge-shape {
+    --flow-glow: color-mix(in srgb, var(--colorNeutralForeground1) 45%, transparent);
 }
 
-.resource-graph .arrow-flow-ok,
-.resource-graph .arrow-flow-ok-expand {
-    fill: var(--colorBrandForeground1);
+.resource-graph .flow-edge-active .flow-edge-shape,
+.resource-graph .flow-edge:focus-visible .flow-edge-shape,
+.resource-graph .flow-edge:hover .flow-edge-shape,
+.resource-graph .flow-edge-selected .flow-edge-shape {
+    opacity: 1;
 }
 
-.resource-graph .arrow-flow-warning,
-.resource-graph .arrow-flow-warning-expand {
-    fill: var(--warning);
-}
-
-.resource-graph .arrow-flow-error,
-.resource-graph .arrow-flow-error-expand {
-    fill: var(--error);
+.resource-graph .flow-edge:hover .flow-edge-shape,
+.resource-graph .flow-edge:focus-visible .flow-edge-shape,
+.resource-graph .flow-edge-selected .flow-edge-shape {
+    filter: drop-shadow(0 0 3px var(--flow-glow));
 }
 
 /* Messages that are sent and received later are drawn dashed. */
 .resource-graph .flow-edge-async .flow-edge-line {
     stroke-dasharray: 7 5;
-    stroke-linecap: butt;
 }
 
-/* The pattern is 18.1 long. Moving it that far in an animation cycle makes it loop seamlessly, in the direction that
-   the line is drawn: from the caller to the callee. */
-.resource-graph .flow-edge-dots {
+/* Light moves along a call while it has traffic, from the caller to the callee: short streaks that travel the length of
+   their pattern (60) in an animation cycle, so they loop seamlessly. The graph sets the duration from how busy the call
+   is. Every call is as thick as every other, so the streaks are what tell busy calls from quiet ones at a glance. */
+.resource-graph .flow-edge-pulse {
     display: none;
+    fill: none;
     stroke: #fff;
-    stroke-opacity: 0.9;
-    stroke-dasharray: 0.1 18;
-    pointer-events: none;
+    stroke-opacity: 0.55;
+    stroke-dasharray: 12 48;
+    stroke-linecap: round;
+    animation: flow-edge-pulse 2s linear infinite;
 }
 
-.resource-graph .flow-edge-active:not(.flow-edge-async) .flow-edge-dots {
+.resource-graph .flow-edge-active .flow-edge-pulse {
     display: inline;
-    animation: flow-edge-travel 1.2s linear infinite;
 }
 
-.resource-graph .flow-edge-active.flow-edge-async .flow-edge-line {
-    animation: flow-edge-march 0.8s linear infinite;
+/* The pause button in the graph's toolbar stops the light where it is. */
+.graph-flow-paused .resource-graph .flow-edge-pulse {
+    animation-play-state: paused;
 }
 
-@keyframes flow-edge-travel {
+@keyframes flow-edge-pulse {
     to {
-        stroke-dashoffset: -18.1;
+        stroke-dashoffset: -60;
     }
 }
 
-@keyframes flow-edge-march {
-    to {
-        stroke-dashoffset: -12;
-    }
-}
-
+/* Without motion, the light would only be a pattern on the line, so it isn't drawn at all. */
 @media (prefers-reduced-motion: reduce) {
-    .resource-graph .flow-edge-active:not(.flow-edge-async) .flow-edge-dots {
+    .resource-graph .flow-edge-active .flow-edge-pulse {
         display: none;
-        animation: none;
-    }
-
-    .resource-graph .flow-edge-active.flow-edge-async .flow-edge-line {
         animation: none;
     }
 }
@@ -271,6 +248,11 @@
 .graph-flow-swatch.async {
     --flow-color: var(--colorNeutralForeground3);
     background: repeating-linear-gradient(90deg, var(--flow-color) 0 4px, transparent 4px 7px);
+}
+
+/* Healthy calls blend from one resource's color into another's. */
+.graph-flow-swatch.ok {
+    background: linear-gradient(90deg, var(--accent-teal), var(--accent-orchid));
 }
 
 /* A link that has calls is drawn as the calls instead. */

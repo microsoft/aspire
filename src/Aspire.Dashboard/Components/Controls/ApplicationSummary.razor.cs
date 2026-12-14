@@ -1048,6 +1048,8 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
 
     private Task ToggleGraphFlowAsync() => ViewPreferences.SetShowGraphFlowAsync(!ViewPreferences.ShowGraphFlow);
 
+    private Task ToggleGraphFlowAnimationAsync() => ViewPreferences.SetAnimateGraphFlowAsync(!ViewPreferences.AnimateGraphFlow);
+
     private Task SelectGraphFlowWindowAsync(GraphFlowWindow window) => ViewPreferences.SetGraphFlowWindowAsync(window);
 
     private Task SelectFlowEdgeAsync(string source, string target) => InvokeAsync(async () =>

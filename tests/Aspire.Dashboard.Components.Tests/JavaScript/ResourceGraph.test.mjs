@@ -37,6 +37,7 @@ class Selection {
     style() { return this; }
     text() { return this; }
     attr(name, value) { this.attributes.set(name, value); return this; }
+    attrIfChanged(name, value) { return this.attr(name, value); }
     call(fn, ...args) { this.calledBehavior = fn; this.environment?.calls.push({ fn, args }); return this; }
     on(name, handler) { this.handlers.set(name, handler); return this; }
     node() { return this.element; }
@@ -140,6 +141,7 @@ function createGraph(environment = null, enableTagSelection = true, layout = und
                 line: geometry.line,
                 mean: geometry.mean,
                 polygonHull: geometry.polygonHull,
+                selection: { prototype: {} },
                 select: selector => environment && selector === ".resource-graph"
                     ? new Selection({ parentElement: environment.viewport }, environment)
                     : new Selection(),
@@ -1086,7 +1088,7 @@ test("routes follow the layout until a resource is dragged away from it", () => 
     // The frontend reaches the cache over a resource in the layer between them, so the route bends around it.
     assert.ok(route.points.length > 2);
     graph.updateRoutes();
-    assert.equal(graph.routeElements.attributes.get("d")(link), buildRoutePath(route.points, graph.getRouteArrival(getNode(graph, "cache"))));
+    assert.equal(graph.routeElements.attributes.get("d")(link), buildRoutePath(route.points, graph.getRouteArrival(getNode(graph, "cache")), route.bends));
 
     const subject = getNode(graph, "frontend");
     const simulation = countRestarts(graph);
@@ -1106,7 +1108,7 @@ test("routes follow the layout until a resource is dragged away from it", () => 
 
     // A link between resources that are both in place keeps its route.
     const apiLink = graph.links.find(candidate => candidate.id === "api-cache");
-    assert.equal(graph.routeElements.attributes.get("d")(apiLink), buildRoutePath(graph.routes.get("api-cache").points, graph.getRouteArrival(cache)));
+    assert.equal(graph.routeElements.attributes.get("d")(apiLink), buildRoutePath(graph.routes.get("api-cache").points, graph.getRouteArrival(cache), graph.routes.get("api-cache").bends));
 });
 
 test("switching to the layered layout moves the resources there while the routes wait", () => {
@@ -1344,18 +1346,23 @@ test("a call is drawn as active and async, selected, and as dimmed when a resour
     assert.equal(flowEdgeClass(graph, "api", "cache"), "flow-edge flow-edge-warning flow-edge-async flow-edge-selected");
 });
 
-test("the arrow of a call stops short of a selected resource, which is drawn larger", () => {
+test("the arrow of a call ends in front of its resource, further out when the resource is selected and drawn larger", () => {
     const graph = createGraph();
     graph.updateResources(createLayeredResources());
-    graph.updateFlow(createFlow([["frontend", "api"], ["api", "cache"]]));
+    const cache = getNode(graph, "cache");
+    Object.assign(getNode(graph, "api"), { x: 0, y: 0 });
+    Object.assign(cache, { x: 400, y: 0 });
+    graph.updateFlow(createFlow([["api", "cache"]]));
+    const arrow = () => graph.flowEdgeElements.attributes.get("transform")(getFlowEdge(graph, "api", "cache"));
 
-    graph.selectedNode = getNode(graph, "cache");
+    // The radius the resource covers and the clearance in front of it.
+    assert.equal(arrow(), "translate(343,0) rotate(0)");
+
+    graph.selectedNode = cache;
     graph.updateNodeHighlights(null);
 
-    assert.equal(flowEdgeClass(graph, "api", "cache"), "flow-edge flow-edge-ok flow-edge-expand");
-    assert.equal(flowEdgeClass(graph, "frontend", "api"), "flow-edge flow-edge-ok flow-edge-dim");
+    assert.equal(arrow(), "translate(331.8,0) rotate(0)");
 });
-
 test("calls are drawn along the line between their resources, with the latency in the middle", () => {
     const graph = createGraph();
     graph.updateResources(createLayeredResources());
@@ -1370,9 +1377,10 @@ test("calls are drawn along the line between their resources, with the latency i
     const transform = graph.flowPillElements.attributes.get("transform");
     const display = graph.flowPillElements.attributes.get("display");
     const frontendToApi = getFlowEdge(graph, "frontend", "api");
-    assert.equal(path(frontendToApi), "M-300,0L0,0");
-    // The resources cover 56 of the line at each end, so the label is in the middle of what is left.
-    assert.equal(transform(frontendToApi), "translate(-150,0)");
+    // The line stops where the arrow starts: 56 for the resource, 1 in front of it and 10 for the arrow.
+    assert.equal(path(frontendToApi), "M-300,0L-67,0");
+    // The resources and the arrow cover the ends of the line, so the label is in the middle of what is left.
+    assert.equal(transform(frontendToApi), "translate(-155,0)");
     assert.equal(display(frontendToApi), null);
     // The resources are so close that there is no room left for a label.
     assert.equal(display(getFlowEdge(graph, "api", "cache")), "none");
@@ -1388,8 +1396,8 @@ test("resources that call each other get a line each, side by side", () => {
 
     const path = graph.flowEdgeElements.attributes.get("d");
     assert.equal(getFlowEdge(graph, "frontend", "api").hasOpposite, true);
-    assert.equal(path(getFlowEdge(graph, "frontend", "api")), "M-300,9L0,9");
-    assert.equal(path(getFlowEdge(graph, "api", "frontend")), "M0,-9L-300,-9");
+    assert.equal(path(getFlowEdge(graph, "frontend", "api")), "M-300,9L-67,9");
+    assert.equal(path(getFlowEdge(graph, "api", "frontend")), "M0,-9L-233,-9");
 });
 
 test("the layered layout follows the calls between resources that don't reference each other", () => {
@@ -1411,9 +1419,11 @@ test("the layered layout follows the calls between resources that don't referenc
     const middle = graph.flowPillElements.attributes.get("transform")(getFlowEdge(graph, "api", "worker"));
     assert.match(middle, /^translate\(-?[\d.]+,-?[\d.]+\)$/);
     const apiToWorker = getFlowEdge(graph, "api", "worker");
+    const flowRoute = graph.routes.get(`flow${separator}api${separator}worker`);
+    // The line stops in front of the resource, where the arrow starts.
     assert.equal(
         graph.flowEdgeElements.attributes.get("d")(apiToWorker),
-        buildRoutePath(graph.routes.get(`flow${separator}api${separator}worker`).points, graph.getRouteArrival(getNode(graph, "worker"))));
+        buildRoutePath(flowRoute.points, { center: getNode(graph, "worker"), radius: 56, run: 10, inset: 11 }, flowRoute.bends));
 });
 
 test("the layered layout keeps making room for calls that stopped, until the flow is turned off", () => {
@@ -1523,7 +1533,21 @@ function getArrowTipDistance(path, node, radius, clearance) {
     return Math.hypot(end.x - (radius + clearance) - node.x, end.y - node.y);
 }
 
-test("the arrow of a call in the layered layout sits on a straight end of the line, on the border of the resource", () => {
+// Where the arrow of a call is, from the translate and rotate of its transform.
+function readFlowArrow(graph, source, target) {
+    const transform = graph.flowEdgeElements.attributes.get("transform")(getFlowEdge(graph, source, target));
+    const match = /^translate\((-?[\d.]+),(-?[\d.]+)\) rotate\((-?[\d.]+)\)$/.exec(transform);
+    assert.ok(match, `${transform} should place an arrow`);
+    return { x: Number(match[1]), y: Number(match[2]), angle: Number(match[3]) };
+}
+
+// How far the tip of a call's arrow is from the middle of a resource.
+function getFlowArrowDistance(graph, source, target, node) {
+    const tip = readFlowArrow(graph, source, target);
+    return Math.hypot(tip.x - node.x, tip.y - node.y);
+}
+
+test("the arrow of a call in the layered layout points straight into the resource, at the end of its line", () => {
     const graph = createGraph(null, true, "hierarchical");
     graph.updateResources(createLayeredResources());
     graph.updateFlow(createFlow([["frontend", "api"], ["api", "cache"], ["frontend", "cache"]]));
@@ -1531,21 +1555,22 @@ test("the arrow of a call in the layered layout sits on a straight end of the li
 
     const cache = getNode(graph, "cache");
     const path = graph.flowEdgeElements.attributes.get("d");
-    const ends = [["api", "cache"], ["frontend", "cache"]].map(([source, target]) => {
-        const text = path(getFlowEdge(graph, source, target));
-        const { entry, end } = readStraightEnd(text);
-        // The line is horizontal where the arrow is, for as long as the arrow and the resource under it are wide.
-        assert.equal(entry.y, end.y);
-        assert.ok(end.x - entry.x >= normalMaskRadius + 15);
-        const distance = getArrowTipDistance(text, cache, normalMaskRadius, 1);
+    const tips = [["api", "cache"], ["frontend", "cache"]].map(([source, target]) => {
+        const tip = readFlowArrow(graph, source, target);
+        assert.equal(tip.angle, 0);
+        // The tip is just in front of the border of the resource.
+        const distance = getFlowArrowDistance(graph, source, target, cache);
         assert.ok(distance >= normalMaskRadius - 1e-6 && distance <= normalMaskRadius + 1 + 1e-6, `${source} to ${target}: ${distance}`);
-        return end;
+        // The line comes in level and stops where the arrow starts.
+        const { entry, end } = readStraightEnd(path(getFlowEdge(graph, source, target)));
+        assert.equal(entry.y, end.y);
+        assert.ok(Math.abs(end.x - (tip.x - 10)) < 0.01 && Math.abs(end.y - tip.y) < 0.01, `${source} to ${target}`);
+        return tip;
     });
 
     // The calls that reach a resource each have their own line to it, instead of sharing one.
-    assert.ok(Math.abs(ends[0].y - ends[1].y) >= 16 - 1e-6);
+    assert.ok(Math.abs(tips[0].y - tips[1].y) >= 16 - 1e-6);
 });
-
 test("the routes that meet at a resource are apart, in the order of the resources they come from or go to", () => {
     const graph = createGraph(null, true, "hierarchical");
     graph.updateResources(createLayeredResources());
@@ -1570,20 +1595,16 @@ test("selecting a resource moves the arrows of the routes that end at it with it
     graph.updateFlow(createFlow([["api", "cache"]]));
     graph.animation.advance(1000);
     const cache = getNode(graph, "cache");
-    const flowPath = () => graph.flowEdgeElements.attributes.get("d")(getFlowEdge(graph, "api", "cache"));
     const route = () => graph.routeElements.attributes.get("d")(graph.links.find(link => link.id === "api-cache"));
 
-    const normal = readStraightEnd(flowPath());
-    assert.ok(Math.abs(getArrowTipDistance(flowPath(), cache, normalMaskRadius, 1) - normalMaskRadius) <= 1);
-    assert.ok(normal.end.x - normal.entry.x >= normalMaskRadius + 15);
+    const normal = getFlowArrowDistance(graph, "api", "cache", cache);
+    assert.ok(normal >= normalMaskRadius - 1e-6 && normal <= normalMaskRadius + 1 + 1e-6, `${normal}`);
 
     graph.selectedNode = cache;
     graph.updateNodeHighlights(null);
 
-    const selected = readStraightEnd(flowPath());
-    assert.ok(selected.end.x - selected.entry.x >= selectedMaskRadius + 15);
-    const distance = getArrowTipDistance(flowPath(), cache, selectedMaskRadius, 1.8);
-    assert.ok(distance >= selectedMaskRadius - 1e-6 && distance <= selectedMaskRadius + 1.8 + 1e-6, `${distance}`);
+    const selected = getFlowArrowDistance(graph, "api", "cache", cache);
+    assert.ok(selected >= selectedMaskRadius - 1e-6 && selected <= selectedMaskRadius + 1 + 1e-6, `${selected}`);
     // The line of the reference follows.
     const highlighted = readStraightEnd(route());
     assert.ok(highlighted.end.x - highlighted.entry.x >= selectedMaskRadius + 15);
@@ -1591,5 +1612,5 @@ test("selecting a resource moves the arrows of the routes that end at it with it
 
     graph.selectedNode = undefined;
     graph.updateNodeHighlights(null);
-    assert.deepEqual(readStraightEnd(flowPath()), normal);
+    assert.equal(getFlowArrowDistance(graph, "api", "cache", cache), normal);
 });

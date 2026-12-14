@@ -537,6 +537,14 @@
     <value>Show trace flow</value>
     <comment>Tooltip and accessible name of the button that makes the resource graph draw the calls between resources that traces recorded.</comment>
   </data>
+  <data name="GraphFlowAnimationPause" xml:space="preserve">
+    <value>Pause trace flow animation</value>
+    <comment>Tooltip and accessible name of the button that stops the calls drawn on the resource graph from moving.</comment>
+  </data>
+  <data name="GraphFlowAnimationResume" xml:space="preserve">
+    <value>Resume trace flow animation</value>
+    <comment>Tooltip and accessible name of the button that makes the calls drawn on the resource graph move again to show their traffic.</comment>
+  </data>
   <data name="GraphFlowHide" xml:space="preserve">
     <value>Hide trace flow</value>
     <comment>Tooltip and accessible name of the button that stops the resource graph from drawing the calls between resources that traces recorded.</comment>

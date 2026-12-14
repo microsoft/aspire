@@ -220,6 +220,25 @@ public class DashboardViewPreferencesTests : DashboardTestContext
     }
 
     [Theory]
+    [InlineData(null, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task Load_AnimateGraphFlow_DefaultsToMovingUnlessPausedIsSaved(bool? stored, bool expected)
+    {
+        var storage = new TestLocalStorage
+        {
+            OnGetUnprotectedAsync = key => key == BrowserStorageKeys.GraphFlowAnimation && stored is not null ? (true, stored) : (false, null),
+            OnSetUnprotectedAsync = (_, _) => Assert.Fail("Loading the trace flow animation choice should not write a preference.")
+        };
+        FluentUISetupHelpers.AddCommonDashboardServices(this, localStorage: storage);
+        var preferences = Services.GetRequiredService<DashboardViewPreferences>();
+
+        await preferences.EnsureLoadedAsync();
+
+        Assert.Equal(expected, preferences.AnimateGraphFlow);
+    }
+
+    [Theory]
     [InlineData(null, GraphFlowWindow.FiveMinutes)]
     [InlineData("invalid", GraphFlowWindow.FiveMinutes)]
     [InlineData("0", GraphFlowWindow.FiveMinutes)]
@@ -256,15 +275,18 @@ public class DashboardViewPreferencesTests : DashboardTestContext
         await preferences.SetGraphLayoutAsync(GraphLayout.Hierarchical);
         await preferences.SetShowGraphFlowAsync(false);
         await preferences.SetShowGraphFlowAsync(false);
+        await preferences.SetAnimateGraphFlowAsync(false);
+        await preferences.SetAnimateGraphFlowAsync(false);
         await preferences.SetGraphFlowWindowAsync(GraphFlowWindow.OneHour);
         await preferences.SetGraphFlowWindowAsync(GraphFlowWindow.OneHour);
         // A value that isn't one of the choices is ignored.
         await preferences.SetGraphLayoutAsync((GraphLayout)99);
         await preferences.SetGraphFlowWindowAsync((GraphFlowWindow)99);
 
-        Assert.Equal(3, changes);
+        Assert.Equal(4, changes);
         Assert.Equal(GraphLayout.Hierarchical, preferences.GraphLayout);
         Assert.False(preferences.ShowGraphFlow);
+        Assert.False(preferences.AnimateGraphFlow);
         Assert.Equal(GraphFlowWindow.OneHour, preferences.GraphFlowWindow);
         await using var reopened = new DashboardViewPreferencesTests();
         FluentUISetupHelpers.AddCommonDashboardServices(reopened, localStorage: storage);
@@ -272,6 +294,7 @@ public class DashboardViewPreferencesTests : DashboardTestContext
         await reopenedPreferences.EnsureLoadedAsync();
         Assert.Equal(GraphLayout.Hierarchical, reopenedPreferences.GraphLayout);
         Assert.False(reopenedPreferences.ShowGraphFlow);
+        Assert.False(reopenedPreferences.AnimateGraphFlow);
         Assert.Equal(GraphFlowWindow.OneHour, reopenedPreferences.GraphFlowWindow);
     }
 

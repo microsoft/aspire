@@ -2,6 +2,16 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
   <file datatype="xml" source-language="en" target-language="it" original="../Resources.resx">
     <body>
+      <trans-unit id="GraphFlowAnimationPause">
+        <source>Pause trace flow animation</source>
+        <target state="new">Pause trace flow animation</target>
+        <note>Tooltip and accessible name of the button that stops the calls drawn on the resource graph from moving.</note>
+      </trans-unit>
+      <trans-unit id="GraphFlowAnimationResume">
+        <source>Resume trace flow animation</source>
+        <target state="new">Resume trace flow animation</target>
+        <note>Tooltip and accessible name of the button that makes the calls drawn on the resource graph move again to show their traffic.</note>
+      </trans-unit>
       <trans-unit id="GraphFlowDetailsCalls">
         <source>Calls</source>
         <target state="new">Calls</target>

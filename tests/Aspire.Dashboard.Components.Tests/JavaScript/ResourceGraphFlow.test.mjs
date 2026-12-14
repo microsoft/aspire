@@ -4,13 +4,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+    flowArrowClearance,
     flowLaneOffset,
     getDirectFlowLine,
-    getFlowDotWidth,
     getFlowKey,
-    getFlowLineWidth,
     getFlowPillWidth,
-    getFlowRouteId
+    getFlowPulseDuration,
+    getFlowRouteId,
+    placeFlowLabels
 } from "../../../src/Aspire.Dashboard/wwwroot/js/app-resourcegraph-flow.js";
 
 test("an edge is identified by its direction, and so is its route", () => {
@@ -21,33 +22,23 @@ test("an edge is identified by its direction, and so is its route", () => {
     assert.ok(!getFlowRouteId("a", "b").includes("a-b"));
 });
 
-test("busier edges are thicker, within bounds that keep them drawable", () => {
-    const widths = [0, 0.5, 1, 10, 60, 600, 100000].map(getFlowLineWidth);
+test("busier edges move faster, within bounds that keep the movement readable", () => {
+    const durations = [0, 0.5, 1, 10, 60, 600, 100000].map(getFlowPulseDuration);
 
-    for (let i = 1; i < widths.length; i++) {
-        assert.ok(widths[i] >= widths[i - 1], `${widths[i]} follows ${widths[i - 1]}`);
+    for (let i = 1; i < durations.length; i++) {
+        assert.ok(durations[i] <= durations[i - 1], `${durations[i]} follows ${durations[i - 1]}`);
     }
-    assert.equal(widths[0], 1.5);
-    assert.equal(widths.at(-1), 6);
-    // Ten times the traffic doesn't take ten times the room.
-    assert.ok(getFlowLineWidth(100) - getFlowLineWidth(10) < 3);
+    assert.equal(durations[0], 3.2);
+    assert.equal(durations.at(-1), 0.8);
+    // Small changes in traffic keep the same duration, so the animation doesn't restart on every refresh.
+    assert.equal(getFlowPulseDuration(60), getFlowPulseDuration(61));
 });
 
-test("edges without usable traffic are drawn as thin as the quietest edge", () => {
+test("edges without usable traffic move as slowly as the quietest edge", () => {
     for (const callsPerMinute of [undefined, null, NaN, -5, Infinity]) {
-        assert.equal(getFlowLineWidth(callsPerMinute), 1.5);
+        assert.equal(getFlowPulseDuration(callsPerMinute), 3.2);
     }
 });
-
-test("the dots that run along a busy edge are narrower than the edge, and a quiet edge still gets visible dots", () => {
-    // Narrower dots read as traffic inside the line. Dots as wide as the line would read as gaps in it.
-    for (const callsPerMinute of [10, 60, 1000]) {
-        assert.ok(getFlowDotWidth(callsPerMinute) < getFlowLineWidth(callsPerMinute));
-    }
-    assert.equal(getFlowDotWidth(0), 2);
-    assert.ok(getFlowDotWidth(1000) > getFlowDotWidth(1));
-});
-
 test("a latency label gets a pill as wide as its text, but not narrower than a minimum", () => {
     assert.equal(getFlowPillWidth("1ms"), 34);
     assert.ok(getFlowPillWidth("1.23s") > getFlowPillWidth("42ms"));
@@ -108,4 +99,45 @@ test("resources in the same place have no line to draw", () => {
         assert.equal(result.path, "");
         assert.equal(result.canLabel, false);
     }
+});
+
+test("with an arrow, a direct line stops where the arrow starts, and the arrow ends in front of the target", () => {
+    const line = getDirectFlowLine({ x: 0, y: 0 }, { x: 400, y: 0 }, 56, 56, 0, 40, 10);
+
+    // The tip is the radius of the target and the clearance in front of its center, and the line ends an arrow before it.
+    const tip = 400 - 56 - flowArrowClearance;
+    assert.deepEqual(line.arrow, { x: tip, y: 0, angle: 0 });
+    assert.equal(line.path, `M0,0L${tip - 10},0`);
+    // The label is in the middle of what the resources and the arrow leave visible.
+    assert.deepEqual(line.middle, { x: 56 + (400 - 56 - 56 - 10) / 2, y: 0 });
+    assert.deepEqual(line.candidates[0], line.middle);
+});
+
+test("a label takes the middle of its edge when it is free, and slides along the edge when it isn't", () => {
+    const candidates = [{ x: 0, y: 0 }, { x: -60, y: 0 }, { x: 60, y: 0 }];
+    const placed = placeFlowLabels([
+        { key: "a", width: 40, height: 18, candidates },
+        { key: "b", width: 40, height: 18, candidates }
+    ], []);
+
+    assert.deepEqual(placed.get("a"), { x: 0, y: 0 });
+    assert.deepEqual(placed.get("b"), { x: -60, y: 0 });
+});
+
+test("a label keeps clear of resources and their names", () => {
+    const candidates = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 200, y: 0 }];
+    const placed = placeFlowLabels([{ key: "a", width: 40, height: 18, candidates }], [
+        { x: 0, y: 0, radius: 56 },
+        { left: 80, right: 120, top: -10, bottom: 10 }
+    ]);
+
+    assert.deepEqual(placed.get("a"), { x: 200, y: 0 });
+});
+
+test("a label that can't be clear of everything takes the place it overlaps least", () => {
+    const placed = placeFlowLabels([{ key: "a", width: 40, height: 18, candidates: [{ x: 0, y: 0 }, { x: 40, y: 0 }] }], [
+        { x: 0, y: 0, radius: 56 }
+    ]);
+
+    assert.deepEqual(placed.get("a"), { x: 40, y: 0 });
 });

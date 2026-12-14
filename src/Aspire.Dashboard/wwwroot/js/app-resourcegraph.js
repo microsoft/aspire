@@ -1,16 +1,39 @@
 import './d3.v7.min.js'
 import { attachResourceGraphGame } from './app-resourcegraph-game.js'
-import { computeLayeredLayout, assignRoutePorts, buildRoutePath, getRouteMidpoint } from './app-resourcegraph-layout.js'
+import { computeLayeredLayout, assignRouteChannels, assignRoutePorts, buildRoutePath, getRouteArrow, getRouteLabelPoints } from './app-resourcegraph-layout.js'
 import {
+    flowArrowClearance,
+    flowArrowSize,
+    flowLabelFractions,
     flowLaneOffset,
+    flowLineWidth,
     flowPillHeight,
     getDirectFlowLine,
-    getFlowDotWidth,
+    getFlowArrowPath,
     getFlowKey,
-    getFlowLineWidth,
+    getFlowPulseDuration,
     getFlowPillWidth,
-    getFlowRouteId
+    getFlowRouteId,
+    placeFlowLabels
 } from './app-resourcegraph-flow.js'
+
+// Like selection.attr(name, value), but only writes the attributes whose values change. Writing an attribute is
+// observable even when its value stays the same, and the dashboard's tooltips close when an attribute of the element they
+// point at, or of one of its ancestors, is written. The calls are refreshed every few seconds, usually unchanged, which
+// would otherwise close their tooltips moments after they open. Adding a method to selections is how D3 is extended:
+// https://d3js.org/d3-selection/selecting#selection
+d3.selection.prototype.attrIfChanged = function (name, value) {
+    return this.each(function (data, index, elements) {
+        const next = typeof value === "function" ? value.call(this, data, index, elements) : value;
+        if (next === null || next === undefined) {
+            if (this.hasAttribute(name)) {
+                this.removeAttribute(name);
+            }
+        } else if (this.getAttribute(name) !== String(next)) {
+            this.setAttribute(name, next);
+        }
+    });
+};
 
 let resourceGraph = null;
 const resourceNodeRadius = 53;
@@ -25,11 +48,12 @@ const tagBoundaryBasePadding = 24;
 const tagBoundaryPaddingPerLevel = 28;
 const tagGroupGap = 24;
 
-const flowSeverities = ['ok', 'warning', 'error'];
-const flowArrowSize = 11;
 // The tallest arrow marker and the gap in front of it. The last stretch of a route is straight for the radius of the
 // resource it ends at plus this much, so that the arrow sits on the line.
 const arrowRoom = 20;
+// The ends of the calls that meet at a resource are further apart than those of links, because the calls are thicker
+// and so are their arrows.
+const flowPortOptions = { portSpacing: 22, portExtent: 36 };
 
 const forceLayout = 'force';
 const hierarchicalLayout = 'hierarchical';
@@ -244,10 +268,10 @@ class ResourceGraph {
         this.createArrowMarker(defs, "arrow-normal", 10, resourceLinkMaskRadius, 0);
         this.createArrowMarker(defs, "arrow-highlight", highlightedArrowSize, resourceLinkMaskRadius, 1);
         this.createArrowMarker(defs, "arrow-highlight-expand", highlightedArrowSize, selectedResourceLinkMaskRadius, 1.8);
-        for (const severity of flowSeverities) {
-            this.createArrowMarker(defs, `arrow-flow-${severity}`, flowArrowSize, resourceLinkMaskRadius, 1);
-            this.createArrowMarker(defs, `arrow-flow-${severity}-expand`, flowArrowSize, selectedResourceLinkMaskRadius, 1.8);
-        }
+        // The calls are colored with gradients from the color of the caller to the color of the callee.
+        this.flowGradientDefs = defs;
+        this.flowGradientIds = new Map();
+        this.nextFlowGradientId = 0;
 
         // Mask only links, including in the transparent gap just outside each node's border.
         this.linkMask = defs.append("mask")
@@ -311,6 +335,7 @@ class ResourceGraph {
         this.routeElements = this.routeElementsG.selectAll(".resource-link");
         this.flowEdgeElements = this.flowEdgesG.selectAll(".flow-edge");
         this.flowPillElements = this.flowPillsG.selectAll(".flow-pill");
+        this.flowGradientElements = defs.selectAll("linearGradient.flow-gradient");
         this.nodeElements = this.nodeElementsG.selectAll(".resource-group");
 
         this.applyLayoutModeVisuals();
@@ -1234,8 +1259,8 @@ class ResourceGraph {
             edges.push({ id: getFlowRouteId(source, target), source, target });
         }
         const layout = computeLayeredLayout(this.nodes.map(node => this.getNodeFootprint(node)), edges, { pairOffset: flowLaneOffset });
-        // Every edge gets its own course into and out of a resource.
-        const layoutRoutes = assignRoutePorts(layout.nodes, edges, layout.edges);
+        // Every edge gets its own course into and out of a resource, and its own lane between layers.
+        const layoutRoutes = assignRouteChannels(assignRoutePorts(layout.nodes, edges, layout.edges, this.flowPairs.size > 0 ? flowPortOptions : undefined));
         this.layoutNeedsMeasurement = this.nodes.some(node => !this.hasMeasuredBounds(node));
 
         // Like the force-directed layout, center the graph on the origin.
@@ -1251,7 +1276,7 @@ class ResourceGraph {
         let routeBounds = null;
         for (const [id, route] of layoutRoutes) {
             const points = route.points.map(point => ({ x: point.x - offsetX, y: point.y - offsetY }));
-            this.routes.set(id, { points, reversed: route.reversed });
+            this.routes.set(id, { points, reversed: route.reversed, bends: route.bends.map(bend => bend === undefined ? undefined : bend - offsetX) });
             for (const point of points) {
                 routeBounds = routeBounds ?? { minX: point.x, maxX: point.x, minY: point.y, maxY: point.y };
                 routeBounds.minX = Math.min(routeBounds.minX, point.x);
@@ -1404,7 +1429,7 @@ class ResourceGraph {
         const route = this.routes.get(link.id);
         const arrival = this.getRouteArrival(target);
         if (route && !this.isNodeDisplaced(source) && !this.isNodeDisplaced(target)) {
-            return buildRoutePath(route.points, arrival);
+            return buildRoutePath(route.points, arrival, route.bends);
         }
 
         // A resource that was dragged away from the layout has no route to follow. Link it directly.
@@ -1510,6 +1535,10 @@ class ResourceGraph {
     }
 
     // Creates and removes what is drawn for the calls to match the flow. Where it goes is up to updateFlowGeometry.
+    //
+    // The calls are refreshed every few seconds while traffic flows, usually with nothing visibly different. Attributes
+    // are only written when they change: the tooltip of a call closes when an attribute of it or its ancestors is
+    // written, so rewriting the same values would close it shortly after it opens.
     updateFlowElements() {
         const edges = this.getVisibleFlowEdges();
         this.flowEdges = edges;
@@ -1523,16 +1552,19 @@ class ResourceGraph {
             .attr("tabindex", 0)
             .on("click", this.selectFlowEdge)
             .on("keydown", this.selectFlowEdgeWithKeyboard);
-        newEdges.append("path").attr("class", "flow-edge-line");
-        // Traffic that is moving right now is shown by dots that run along the line.
-        newEdges.append("path").attr("class", "flow-edge-dots");
+        // The line and its arrow are faded together, so that the arrow doesn't look darker where it covers the line.
+        const newShapes = newEdges.append("g").attr("class", "flow-edge-shape");
+        newShapes.append("path").attr("class", "flow-edge-line").attr("stroke-width", flowLineWidth);
+        // Light that moves along the line while it has traffic, faster the busier it is.
+        newShapes.append("path").attr("class", "flow-edge-pulse").attr("stroke-width", flowLineWidth);
+        newShapes.append("path").attr("class", "flow-edge-arrow").attr("d", getFlowArrowPath());
         // A thin line is hard to point at. This one is wider and invisible.
         newEdges.append("path").attr("class", "flow-edge-hit");
-        this.flowEdgeElements = newEdges.merge(edgeElements)
-            .attr("aria-label", edge => edge.tooltip.split("\n").join(". "));
-        this.flowEdgeElements.select(".flow-edge-line").attr("stroke-width", edge => getFlowLineWidth(edge.callsPerMinute));
-        this.flowEdgeElements.select(".flow-edge-dots").attr("stroke-width", edge => getFlowDotWidth(edge.callsPerMinute));
-        this.flowEdgeElements.select(".flow-edge-hit").attr("data-tooltip", edge => edge.tooltip);
+        this.flowEdgeElements = newEdges.merge(edgeElements);
+        this.flowEdgeElements.attrIfChanged("aria-label", edge => edge.tooltip.split("\n").join(". "));
+        this.flowEdgeElements.select(".flow-edge-pulse").attrIfChanged("style", edge => `animation-duration: ${getFlowPulseDuration(edge.callsPerMinute)}s`);
+        this.flowEdgeElements.select(".flow-edge-hit").attrIfChanged("data-tooltip", edge => edge.tooltip);
+        this.updateFlowGradients(edges);
 
         const pillElements = this.flowPillsG.selectAll(".flow-pill").data(edges, edge => edge.key);
         pillElements.exit().remove();
@@ -1546,14 +1578,51 @@ class ResourceGraph {
             .attr("rx", flowPillHeight / 2);
         newPills.append("text").attr("dy", "0.32em");
         this.flowPillElements = newPills.merge(pillElements);
-        this.flowPillElements.attr("data-tooltip", edge => edge.tooltip);
-        this.flowPillElements.select("rect")
-            .attr("x", edge => -getFlowPillWidth(edge.label) / 2)
-            .attr("width", edge => getFlowPillWidth(edge.label));
+        this.flowPillElements.attrIfChanged("data-tooltip", edge => edge.tooltip);
+        this.flowPillElements.select("rect").attrIfChanged("x", edge => -getFlowPillWidth(edge.label) / 2);
+        this.flowPillElements.select("rect").attrIfChanged("width", edge => getFlowPillWidth(edge.label));
         this.flowPillElements.select("text").text(edge => edge.label);
 
         this.updateFlowStates();
         this.applyFlowedLinks();
+    }
+
+    // Every call has a gradient from the color of its caller to the color of its callee. The colors are those of the
+    // resources' icons. Only healthy calls show it: the others take the color of their status, which matters more.
+    updateFlowGradients(edges) {
+        for (const edge of edges) {
+            let id = this.flowGradientIds.get(edge.key);
+            if (id === undefined) {
+                // Resource names can contain characters that aren't allowed in an ID, so number the gradients instead.
+                id = `resource-graph-flow-gradient-${this.nextFlowGradientId++}`;
+                this.flowGradientIds.set(edge.key, id);
+            }
+            edge.gradientId = id;
+        }
+        const keys = new Set(edges.map(edge => edge.key));
+        for (const key of [...this.flowGradientIds.keys()]) {
+            if (!keys.has(key)) {
+                this.flowGradientIds.delete(key);
+            }
+        }
+
+        const gradients = this.flowGradientDefs.selectAll("linearGradient.flow-gradient").data(edges, edge => edge.key);
+        gradients.exit().remove();
+        const newGradients = gradients.enter().append("linearGradient")
+            .attr("class", "flow-gradient")
+            .attr("id", edge => edge.gradientId)
+            // A gradient in the units of the bounding box would have no height to spread over on a horizontal line.
+            .attr("gradientUnits", "userSpaceOnUse");
+        newGradients.append("stop").attr("class", "flow-gradient-source").attr("offset", 0);
+        newGradients.append("stop").attr("class", "flow-gradient-target").attr("offset", 1);
+        this.flowGradientElements = newGradients.merge(gradients);
+        const getColor = name => this.getLinkNode(name)?.resourceIcon.color ?? "currentColor";
+        this.flowGradientElements.select(".flow-gradient-source").attrIfChanged("style", edge => `stop-color: ${getColor(edge.source)}`);
+        this.flowGradientElements.select(".flow-gradient-target").attrIfChanged("style", edge => `stop-color: ${getColor(edge.target)}`);
+
+        const paint = edge => `url(#${edge.gradientId})`;
+        this.flowEdgeElements.select(".flow-edge-line").attrIfChanged("stroke", paint);
+        this.flowEdgeElements.select(".flow-edge-arrow").attrIfChanged("fill", paint);
     }
 
     // The classes that tell the calls apart: how healthy they are, whether they are moving and what is in focus.
@@ -1575,15 +1644,11 @@ class ResourceGraph {
             if (this.flowFocus.size > 0 && !this.flowFocus.has(edge.source) && !this.flowFocus.has(edge.target)) {
                 classNames.push(`${prefix}-dim`);
             }
-            // The arrow has to stop short of a resource that is drawn larger because it is selected.
-            if (prefix === "flow-edge" && this.nodeEquals(this.getLinkNode(edge.target), this.selectedNode)) {
-                classNames.push(`${prefix}-expand`);
-            }
             return classNames.join(" ");
         };
-        this.flowEdgeElements.attr("class", edge => getClass(edge, "flow-edge"))
-            .attr("aria-pressed", edge => edge.key === selectedKey);
-        this.flowPillElements.attr("class", edge => getClass(edge, "flow-pill"));
+        this.flowEdgeElements.attrIfChanged("class", edge => getClass(edge, "flow-edge"));
+        this.flowEdgeElements.attrIfChanged("aria-pressed", edge => edge.key === selectedKey);
+        this.flowPillElements.attrIfChanged("class", edge => getClass(edge, "flow-pill"));
     }
 
     // A link that has calls is drawn as the calls instead.
@@ -1599,22 +1664,31 @@ class ResourceGraph {
     }
 
     // Where a call is drawn: along the route of the layered layout when there is one, between the resources otherwise.
+    // The line stops where its arrow starts, and the arrow ends just in front of the resource it points at.
     getFlowGeometry(edge) {
         const source = this.getLinkNode(edge.source);
         const target = this.getLinkNode(edge.target);
         const route = this.isHierarchical ? this.routes.get(getFlowRouteId(edge.source, edge.target)) : null;
         if (route && !this.isNodeDisplaced(source) && !this.isNodeDisplaced(target)) {
-            const arrival = this.getRouteArrival(target);
+            const arrival = {
+                center: target,
+                radius: this.getLinkMaskRadius(target),
+                run: flowArrowSize.length,
+                inset: flowArrowClearance + flowArrowSize.length
+            };
+            const candidates = getRouteLabelPoints(route.points, arrival, route.bends, this.getLinkMaskRadius(source), flowLabelFractions);
             return {
-                path: buildRoutePath(route.points, arrival),
+                path: buildRoutePath(route.points, arrival, route.bends),
+                middle: candidates[0],
+                candidates,
                 // The layers are far enough apart to hold a label between them.
-                middle: getRouteMidpoint(route.points, arrival),
-                canLabel: true
+                canLabel: candidates.length > 0,
+                arrow: getRouteArrow(route.points, arrival, flowArrowSize.length)
             };
         }
 
         return getDirectFlowLine(source, target, this.getLinkMaskRadius(source), this.getLinkMaskRadius(target),
-            edge.hasOpposite ? flowLaneOffset : 0, getFlowPillWidth(edge.label));
+            edge.hasOpposite ? flowLaneOffset : 0, getFlowPillWidth(edge.label), flowArrowSize.length);
     }
 
     updateFlowGeometry() {
@@ -1625,12 +1699,60 @@ class ResourceGraph {
         for (const edge of this.flowEdges) {
             edge.geometry = this.getFlowGeometry(edge);
         }
-        for (const selector of [".flow-edge-line", ".flow-edge-dots", ".flow-edge-hit"]) {
-            this.flowEdgeElements.select(selector).attr("d", edge => edge.geometry.path);
+        for (const selector of [".flow-edge-line", ".flow-edge-pulse", ".flow-edge-hit"]) {
+            this.flowEdgeElements.select(selector).attrIfChanged("d", edge => edge.geometry.path);
         }
-        this.flowPillElements
-            .attr("transform", edge => `translate(${edge.geometry.middle.x},${edge.geometry.middle.y})`)
-            .attr("display", edge => edge.geometry.canLabel ? null : "none");
+        const arrows = this.flowEdgeElements.select(".flow-edge-arrow");
+        arrows.attrIfChanged("transform", edge => edge.geometry.arrow
+            ? `translate(${round(edge.geometry.arrow.x)},${round(edge.geometry.arrow.y)}) rotate(${round(edge.geometry.arrow.angle)})`
+            : null);
+        arrows.attrIfChanged("display", edge => edge.geometry.arrow ? null : "none");
+
+        // The gradient runs from the center of the caller to the tip of the arrow, so the arrow takes the callee's color.
+        const getSource = edge => this.getLinkNode(edge.source);
+        const getEnd = edge => edge.geometry.arrow ?? this.getLinkNode(edge.target);
+        this.flowGradientElements.attrIfChanged("x1", edge => round(getSource(edge).x));
+        this.flowGradientElements.attrIfChanged("y1", edge => round(getSource(edge).y));
+        this.flowGradientElements.attrIfChanged("x2", edge => round(getEnd(edge).x));
+        this.flowGradientElements.attrIfChanged("y2", edge => round(getEnd(edge).y));
+
+        const labels = this.placeFlowLabels();
+        this.flowPillElements.attrIfChanged("transform", edge => {
+            const center = labels.get(edge.key);
+            return center ? `translate(${round(center.x)},${round(center.y)})` : null;
+        });
+        this.flowPillElements.attrIfChanged("display", edge => labels.has(edge.key) ? null : "none");
+    }
+
+    // Puts the labels of the calls where they don't cover each other or the resources, if possible. A label prefers the
+    // middle of its line and otherwise slides along it.
+    placeFlowLabels() {
+        const obstacles = [];
+        for (const node of this.nodes) {
+            if (!Number.isFinite(node.x) || !Number.isFinite(node.y)) {
+                continue;
+            }
+            obstacles.push({ x: node.x, y: node.y, radius: this.getLinkMaskRadius(node) });
+            if (node.bounds) {
+                // The name of the resource is below its circle.
+                obstacles.push({
+                    left: node.x + node.bounds.x,
+                    right: node.x + node.bounds.x + node.bounds.width,
+                    top: node.y + resourceNodeRadius,
+                    bottom: node.y + node.bounds.y + node.bounds.height
+                });
+            }
+        }
+
+        const labels = [];
+        for (const edge of this.flowEdges) {
+            if (edge.geometry.canLabel) {
+                labels.push({ key: edge.key, width: getFlowPillWidth(edge.label), height: flowPillHeight, candidates: edge.geometry.candidates });
+            }
+        }
+        // A fixed order keeps the labels where they are when the calls are refreshed.
+        labels.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+        return placeFlowLabels(labels, obstacles);
     }
 
     selectFlowEdge = (event, edge) => {
@@ -1928,8 +2050,9 @@ class ResourceGraph {
         if (this.isHierarchical) {
             // A selected resource covers more of the routes that end at it, and their arrows move with it.
             this.updateRoutes();
-            this.updateFlowGeometry();
         }
+        // The arrows of the calls stop in front of what a resource covers, which grows when it is selected.
+        this.updateFlowGeometry();
     };
 };
 
@@ -1941,4 +2064,8 @@ function easeInOut(progress) {
     return progress < 0.5
         ? 4 * progress * progress * progress
         : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+}
+
+function round(value) {
+    return Math.round(value * 100) / 100;
 }
