@@ -12,26 +12,6 @@
         <target state="translated">在寫入記錄時即時串流這些記錄</target>
         <note />
       </trans-unit>
-      <trans-unit id="HeadAndTailCannotBeCombined">
-        <source>The --head and --tail options can't be combined.</source>
-        <target state="new">The --head and --tail options can't be combined.</target>
-        <note>Error from 'aspire logs' when both options are used. Do not translate --head or --tail; they are command-line options.</note>
-      </trans-unit>
-      <trans-unit id="HeadCannotBeCombinedWithFollow">
-        <source>The --head option can't be combined with --follow.</source>
-        <target state="new">The --head option can't be combined with --follow.</target>
-        <note>Error from 'aspire logs' when both options are used. Do not translate --head or --follow; they are command-line options.</note>
-      </trans-unit>
-      <trans-unit id="HeadMustBePositive">
-        <source>The --head value must be a positive number.</source>
-        <target state="new">The --head value must be a positive number.</target>
-        <note>Error from 'aspire logs' when the number given to --head is zero or negative. Do not translate --head; it is a command-line option.</note>
-      </trans-unit>
-      <trans-unit id="HeadOptionDescription">
-        <source>Number of lines to show from the start of logs (default: all)</source>
-        <target state="new">Number of lines to show from the start of logs (default: all)</target>
-        <note>Description of the --head option in the help of 'aspire logs'. "Start" means the beginning of the logs (the oldest lines), not an action.</note>
-      </trans-unit>
       <trans-unit id="IncludeHiddenOptionDescription">
         <source>Include hidden resources in the output</source>
         <target state="translated">在輸出中包含隱藏的資源</target>
