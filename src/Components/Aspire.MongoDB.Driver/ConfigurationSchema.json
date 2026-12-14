@@ -35,17 +35,28 @@
               "type": "object",
               "properties": {
                 "ConnectionString": {
+                  "description": "Gets or sets the connection string of the MongoDB database to connect to.",
+                  "type": [
+                    "string",
+                    "object"
+                  ],
                   "anyOf": [
                     {
                       "type": "string",
                       "description": "Gets or sets the connection string of the MongoDB database to connect to."
                     },
                     {
-                      "$ref": "#/properties/Aspire/properties/MongoDB/properties/Driver/additionalProperties/anyOf/1"
+                      "$ref": "#/properties/Aspire/properties/MongoDB/properties/Driver/allOf/0/additionalProperties/anyOf/1"
                     }
                   ]
                 },
                 "DisableHealthChecks": {
+                  "description": "Gets or sets a boolean value that indicates whether the MongoDB health check is disabled or not.",
+                  "default": false,
+                  "type": [
+                    "boolean",
+                    "object"
+                  ],
                   "anyOf": [
                     {
                       "type": "boolean",
@@ -53,11 +64,17 @@
                       "default": false
                     },
                     {
-                      "$ref": "#/properties/Aspire/properties/MongoDB/properties/Driver/additionalProperties/anyOf/1"
+                      "$ref": "#/properties/Aspire/properties/MongoDB/properties/Driver/allOf/0/additionalProperties/anyOf/1"
                     }
                   ]
                 },
                 "DisableTracing": {
+                  "description": "Gets or sets a boolean value that indicates whether the OpenTelemetry tracing is disabled or not.",
+                  "default": false,
+                  "type": [
+                    "boolean",
+                    "object"
+                  ],
                   "anyOf": [
                     {
                       "type": "boolean",
@@ -65,56 +82,71 @@
                       "default": false
                     },
                     {
-                      "$ref": "#/properties/Aspire/properties/MongoDB/properties/Driver/additionalProperties/anyOf/1"
+                      "$ref": "#/properties/Aspire/properties/MongoDB/properties/Driver/allOf/0/additionalProperties/anyOf/1"
                     }
                   ]
                 },
                 "HealthCheckTimeout": {
+                  "description": "Gets or sets a integer value that indicates the MongoDB health check timeout in milliseconds.",
+                  "type": [
+                    "integer",
+                    "object"
+                  ],
                   "anyOf": [
                     {
                       "type": "integer",
                       "description": "Gets or sets a integer value that indicates the MongoDB health check timeout in milliseconds."
                     },
                     {
-                      "$ref": "#/properties/Aspire/properties/MongoDB/properties/Driver/additionalProperties/anyOf/1"
+                      "$ref": "#/properties/Aspire/properties/MongoDB/properties/Driver/allOf/0/additionalProperties/anyOf/1"
                     }
                   ]
                 }
               },
               "description": "Provides the client configuration settings for connecting to a MongoDB database using MongoDB driver.",
-              "additionalProperties": {
-                "anyOf": [
-                  {
-                    "not": {
-                      "type": "object"
-                    }
+              "allOf": [
+                {
+                  "properties": {
+                    "ConnectionString": true,
+                    "DisableHealthChecks": true,
+                    "DisableTracing": true,
+                    "HealthCheckTimeout": true
                   },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "ConnectionString": {
-                        "type": "string",
-                        "description": "Gets or sets the connection string of the MongoDB database to connect to."
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "not": {
+                          "type": "object"
+                        }
                       },
-                      "DisableHealthChecks": {
-                        "type": "boolean",
-                        "description": "Gets or sets a boolean value that indicates whether the MongoDB health check is disabled or not.",
-                        "default": false
-                      },
-                      "DisableTracing": {
-                        "type": "boolean",
-                        "description": "Gets or sets a boolean value that indicates whether the OpenTelemetry tracing is disabled or not.",
-                        "default": false
-                      },
-                      "HealthCheckTimeout": {
-                        "type": "integer",
-                        "description": "Gets or sets a integer value that indicates the MongoDB health check timeout in milliseconds."
+                      {
+                        "type": "object",
+                        "properties": {
+                          "ConnectionString": {
+                            "type": "string",
+                            "description": "Gets or sets the connection string of the MongoDB database to connect to."
+                          },
+                          "DisableHealthChecks": {
+                            "type": "boolean",
+                            "description": "Gets or sets a boolean value that indicates whether the MongoDB health check is disabled or not.",
+                            "default": false
+                          },
+                          "DisableTracing": {
+                            "type": "boolean",
+                            "description": "Gets or sets a boolean value that indicates whether the OpenTelemetry tracing is disabled or not.",
+                            "default": false
+                          },
+                          "HealthCheckTimeout": {
+                            "type": "integer",
+                            "description": "Gets or sets a integer value that indicates the MongoDB health check timeout in milliseconds."
+                          }
+                        },
+                        "description": "Provides the client configuration settings for connecting to a MongoDB database using MongoDB driver."
                       }
-                    },
-                    "description": "Provides the client configuration settings for connecting to a MongoDB database using MongoDB driver."
+                    ]
                   }
-                ]
-              }
+                }
+              ]
             }
           }
         }

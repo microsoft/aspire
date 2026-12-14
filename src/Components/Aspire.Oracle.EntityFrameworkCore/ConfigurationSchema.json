@@ -53,28 +53,44 @@
               "type": "object",
               "properties": {
                 "CommandTimeout": {
+                  "description": "Gets or sets the time in seconds to wait for the command to execute.",
+                  "type": [
+                    "integer",
+                    "object"
+                  ],
                   "anyOf": [
                     {
                       "type": "integer",
                       "description": "Gets or sets the time in seconds to wait for the command to execute."
                     },
                     {
-                      "$ref": "#/properties/Aspire/properties/Oracle/properties/EntityFrameworkCore/additionalProperties/anyOf/1"
+                      "$ref": "#/properties/Aspire/properties/Oracle/properties/EntityFrameworkCore/allOf/0/additionalProperties/anyOf/1"
                     }
                   ]
                 },
                 "ConnectionString": {
+                  "description": "The connection string of the Oracle database to connect to.",
+                  "type": [
+                    "string",
+                    "object"
+                  ],
                   "anyOf": [
                     {
                       "type": "string",
                       "description": "The connection string of the Oracle database to connect to."
                     },
                     {
-                      "$ref": "#/properties/Aspire/properties/Oracle/properties/EntityFrameworkCore/additionalProperties/anyOf/1"
+                      "$ref": "#/properties/Aspire/properties/Oracle/properties/EntityFrameworkCore/allOf/0/additionalProperties/anyOf/1"
                     }
                   ]
                 },
                 "DisableHealthChecks": {
+                  "description": "Gets or sets a boolean value that indicates whether the database health check is disabled or not.",
+                  "default": false,
+                  "type": [
+                    "boolean",
+                    "object"
+                  ],
                   "anyOf": [
                     {
                       "type": "boolean",
@@ -82,11 +98,17 @@
                       "default": false
                     },
                     {
-                      "$ref": "#/properties/Aspire/properties/Oracle/properties/EntityFrameworkCore/additionalProperties/anyOf/1"
+                      "$ref": "#/properties/Aspire/properties/Oracle/properties/EntityFrameworkCore/allOf/0/additionalProperties/anyOf/1"
                     }
                   ]
                 },
                 "DisableRetry": {
+                  "description": "Gets or sets whether retries should be disabled.",
+                  "default": false,
+                  "type": [
+                    "boolean",
+                    "object"
+                  ],
                   "anyOf": [
                     {
                       "type": "boolean",
@@ -94,11 +116,17 @@
                       "default": false
                     },
                     {
-                      "$ref": "#/properties/Aspire/properties/Oracle/properties/EntityFrameworkCore/additionalProperties/anyOf/1"
+                      "$ref": "#/properties/Aspire/properties/Oracle/properties/EntityFrameworkCore/allOf/0/additionalProperties/anyOf/1"
                     }
                   ]
                 },
                 "DisableTracing": {
+                  "description": "Gets or sets a boolean value that indicates whether the OpenTelemetry tracing is disabled or not.",
+                  "default": false,
+                  "type": [
+                    "boolean",
+                    "object"
+                  ],
                   "anyOf": [
                     {
                       "type": "boolean",
@@ -106,50 +134,61 @@
                       "default": false
                     },
                     {
-                      "$ref": "#/properties/Aspire/properties/Oracle/properties/EntityFrameworkCore/additionalProperties/anyOf/1"
+                      "$ref": "#/properties/Aspire/properties/Oracle/properties/EntityFrameworkCore/allOf/0/additionalProperties/anyOf/1"
                     }
                   ]
                 }
               },
               "description": "Provides the client configuration settings for connecting to a Oracle database using EntityFrameworkCore.",
-              "additionalProperties": {
-                "anyOf": [
-                  {
-                    "not": {
-                      "type": "object"
-                    }
+              "allOf": [
+                {
+                  "properties": {
+                    "CommandTimeout": true,
+                    "ConnectionString": true,
+                    "DisableHealthChecks": true,
+                    "DisableRetry": true,
+                    "DisableTracing": true
                   },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "CommandTimeout": {
-                        "type": "integer",
-                        "description": "Gets or sets the time in seconds to wait for the command to execute."
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "not": {
+                          "type": "object"
+                        }
                       },
-                      "ConnectionString": {
-                        "type": "string",
-                        "description": "The connection string of the Oracle database to connect to."
-                      },
-                      "DisableHealthChecks": {
-                        "type": "boolean",
-                        "description": "Gets or sets a boolean value that indicates whether the database health check is disabled or not.",
-                        "default": false
-                      },
-                      "DisableRetry": {
-                        "type": "boolean",
-                        "description": "Gets or sets whether retries should be disabled.",
-                        "default": false
-                      },
-                      "DisableTracing": {
-                        "type": "boolean",
-                        "description": "Gets or sets a boolean value that indicates whether the OpenTelemetry tracing is disabled or not.",
-                        "default": false
+                      {
+                        "type": "object",
+                        "properties": {
+                          "CommandTimeout": {
+                            "type": "integer",
+                            "description": "Gets or sets the time in seconds to wait for the command to execute."
+                          },
+                          "ConnectionString": {
+                            "type": "string",
+                            "description": "The connection string of the Oracle database to connect to."
+                          },
+                          "DisableHealthChecks": {
+                            "type": "boolean",
+                            "description": "Gets or sets a boolean value that indicates whether the database health check is disabled or not.",
+                            "default": false
+                          },
+                          "DisableRetry": {
+                            "type": "boolean",
+                            "description": "Gets or sets whether retries should be disabled.",
+                            "default": false
+                          },
+                          "DisableTracing": {
+                            "type": "boolean",
+                            "description": "Gets or sets a boolean value that indicates whether the OpenTelemetry tracing is disabled or not.",
+                            "default": false
+                          }
+                        },
+                        "description": "Provides the client configuration settings for connecting to a Oracle database using EntityFrameworkCore."
                       }
-                    },
-                    "description": "Provides the client configuration settings for connecting to a Oracle database using EntityFrameworkCore."
+                    ]
                   }
-                ]
-              }
+                }
+              ]
             }
           }
         }

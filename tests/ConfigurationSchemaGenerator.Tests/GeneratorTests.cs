@@ -1538,35 +1538,38 @@ public partial class GeneratorTests
                   "type": "object",
                   "properties": {
                     "PrivateKey": {
+                      "description": "The private key of the certificate, in base64 format.",
+                      "type": ["string", "object"],
                       "anyOf": [
                         {
                           "type": "string",
                           "description": "The private key of the certificate, in base64 format."
                         },
                         {
-                          "$ref": "#/properties/Certificates/additionalProperties/anyOf/1"
+                          "$ref": "#/properties/Certificates/allOf/0/additionalProperties/anyOf/1"
                         }
                       ]
                     }
                   },
-                  "additionalProperties": {
-                    "anyOf": [
-                      {
-                        "not": {
-                          "type": "object"
-                        }
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "PrivateKey": {
-                            "type": "string",
-                            "description": "The private key of the certificate, in base64 format."
+                  "allOf": [
+                    {
+                      "properties": { "PrivateKey": true },
+                      "additionalProperties": {
+                        "anyOf": [
+                          { "not": { "type": "object" } },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "PrivateKey": {
+                                "type": "string",
+                                "description": "The private key of the certificate, in base64 format."
+                              }
+                            }
                           }
-                        }
+                        ]
                       }
-                    ]
-                  }
+                    }
+                  ]
                 }
               }
             }
@@ -1605,6 +1608,7 @@ public partial class GeneratorTests
                   "type": "object",
                   "properties": {
                     "ClientOptions": {
+                      "type": "object",
                       "anyOf": [
                         {
                           "type": "object",
@@ -1628,13 +1632,13 @@ public partial class GeneratorTests
                             ]
                           },
                           "then": {
-                            "$ref": "#/properties/Components/additionalProperties/anyOf/1"
+                            "$ref": "#/properties/Components/allOf/0/additionalProperties/anyOf/1"
                           }
                         },
                         {
                           "allOf": [
                             {
-                              "$ref": "#/properties/Components/additionalProperties/anyOf/1"
+                              "$ref": "#/properties/Components/allOf/0/additionalProperties/anyOf/1"
                             },
                             {
                               "not": {
@@ -1652,41 +1656,37 @@ public partial class GeneratorTests
                       ]
                     },
                     "ConnectionString": {
+                      "type": ["string", "object"],
                       "anyOf": [
                         {
                           "type": "string"
                         },
                         {
-                          "$ref": "#/properties/Components/additionalProperties/anyOf/1"
+                          "$ref": "#/properties/Components/allOf/0/additionalProperties/anyOf/1"
                         }
                       ]
                     }
                   },
-                  "additionalProperties": {
-                    "anyOf": [
-                      {
-                        "not": {
-                          "type": "object"
-                        }
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "ClientOptions": {
+                  "allOf": [
+                    {
+                      "properties": { "ClientOptions": true, "ConnectionString": true },
+                      "additionalProperties": {
+                        "anyOf": [
+                          { "not": { "type": "object" } },
+                          {
                             "type": "object",
                             "properties": {
-                              "RetryCount": {
-                                "type": "integer"
-                              }
+                              "ClientOptions": {
+                                "type": "object",
+                                "properties": { "RetryCount": { "type": "integer" } }
+                              },
+                              "ConnectionString": { "type": "string" }
                             }
-                          },
-                          "ConnectionString": {
-                            "type": "string"
                           }
-                        }
+                        ]
                       }
-                    ]
-                  }
+                    }
+                  ]
                 }
               }
             }
@@ -1727,6 +1727,7 @@ public partial class GeneratorTests
 
             public class Settings
             {
+                /// <value>The default value is false.</value>
                 public bool Enabled { get; set; }
             }
             """;
@@ -1734,7 +1735,8 @@ public partial class GeneratorTests
         var schema = GenerateSchemaFromCode(source, []);
         var schemaNode = JsonNode.Parse(schema)!;
 
-        Assert.Equal("#/additionalProperties/anyOf/1", (string?)schemaNode["properties"]!["Enabled"]!["anyOf"]![1]!["$ref"]);
+        Assert.False(schemaNode["properties"]!["Enabled"]!["default"]!.GetValue<bool>());
+        Assert.Equal("#/allOf/0/additionalProperties/anyOf/1", (string?)schemaNode["properties"]!["Enabled"]!["anyOf"]![1]!["$ref"]);
 
         var validator = CreateSchemaValidator(schema);
         AssertSchemaValidation(validator, """{"Enabled":{"Enabled":true}}""", valid: true);
@@ -1780,17 +1782,81 @@ public partial class GeneratorTests
         var schema = GenerateSchemaFromCode(source, []);
         var schemaNode = JsonNode.Parse(schema)!;
         var outer = schemaNode["properties"]!["Outer/~#% name"]!;
-        var named = outer["additionalProperties"]!["anyOf"]![1]!;
+        var named = outer["allOf"]![0]!["additionalProperties"]!["anyOf"]![1]!;
         var shared = outer["properties"]!["Group"]!["anyOf"]![0]!;
 
-        Assert.Equal("#/properties/Outer~1~0%23%25%20name/additionalProperties/anyOf/1/additionalProperties/anyOf/1",
+        Assert.Equal("#/properties/Outer~1~0%23%25%20name/allOf/0/additionalProperties/anyOf/1/allOf/0/additionalProperties/anyOf/1",
             (string?)named["properties"]!["Enabled"]!["anyOf"]![1]!["$ref"]);
-        Assert.Equal("#/properties/Outer~1~0%23%25%20name/properties/Group/anyOf/0/additionalProperties/anyOf/1",
+        Assert.Equal("#/properties/Outer~1~0%23%25%20name/properties/Group/anyOf/0/allOf/0/additionalProperties/anyOf/1",
             (string?)shared["properties"]!["Enabled"]!["anyOf"]![1]!["$ref"]);
 
         var validator = CreateSchemaValidator(schema);
         AssertSchemaValidation(validator, """{"Outer/~#% name":{"resource":{"Enabled":{"Enabled":true}},"Group":{"Enabled":{"Enabled":true}}}}""", valid: true);
         AssertSchemaValidation(validator, """{"Outer/~#% name":{"resource":{"Enabled":{"Enabled":"invalid"}}}}""", valid: false);
+    }
+
+    [Fact]
+    public void NamedServiceKeysValidateWhenConnectionNameMatchesSharedOptions()
+    {
+        var source =
+            """
+            [assembly: Aspire.ConfigurationSchema("WebPubSub", typeof(Settings))]
+            [assembly: Aspire.ConfigurationSchema("WebPubSub:ClientOptions", typeof(ClientOptions))]
+            [assembly: Aspire.ConfigurationSchema("WebPubSub:*", typeof(Settings))]
+            [assembly: Aspire.ConfigurationSchema("WebPubSub:*:ClientOptions", typeof(ClientOptions))]
+            [assembly: Aspire.ConfigurationSchema("WebPubSub:*:*", typeof(Settings))]
+
+            public class Settings
+            {
+                public bool DisableTracing { get; set; }
+            }
+
+            public class ClientOptions
+            {
+                public int RetryCount { get; set; }
+            }
+            """;
+
+        var validator = CreateSchemaValidator(GenerateSchemaFromCode(source, []));
+        AssertSchemaValidation(validator, """{"WebPubSub":{"ClientOptions":{"RetryCount":3}}}""", valid: true);
+        AssertSchemaValidation(validator, """{"WebPubSub":{"ClientOptions":{"myHub":{"DisableTracing":true}}}}""", valid: true);
+        AssertSchemaValidation(validator, """{"WebPubSub":{"ClientOptions":{"myHub":{"DisableTracing":42}}}}""", valid: false);
+        AssertSchemaValidation(validator, """{"WebPubSub":{"notifications":{"myHub":{"DisableTracing":42}}}}""", valid: false);
+    }
+
+    [Fact]
+    public void MergingSiblingPropertiesPreservesNamedSettingsValidation()
+    {
+        var clientSource =
+            """
+            [assembly: Aspire.ConfigurationSchema("Npgsql", typeof(ClientSettings))]
+            [assembly: Aspire.ConfigurationSchema("Npgsql:*", typeof(ClientSettings))]
+
+            public class ClientSettings
+            {
+                public bool DisableHealthChecks { get; set; }
+            }
+            """;
+        var efSource =
+            """
+            [assembly: Aspire.ConfigurationSchema("Npgsql:EntityFrameworkCore:PostgreSQL", typeof(EfSettings))]
+
+            public class EfSettings
+            {
+                public bool DisableTracing { get; set; }
+            }
+            """;
+
+        var clientSchema = JsonNode.Parse(GenerateSchemaFromCode(clientSource, []))!;
+        var efSchema = JsonNode.Parse(GenerateSchemaFromCode(efSource, []))!;
+        // Visual Studio merges the sibling's explicit property into the existing Npgsql properties.
+        clientSchema["properties"]!["Npgsql"]!["properties"]!["EntityFrameworkCore"] =
+            efSchema["properties"]!["Npgsql"]!["properties"]!["EntityFrameworkCore"]!.DeepClone();
+
+        var validator = CreateSchemaValidator(clientSchema.ToJsonString());
+        AssertSchemaValidation(validator, """{"Npgsql":{"EntityFrameworkCore":{"DisableHealthChecks":true,"PostgreSQL":{"DisableTracing":true}}}}""", valid: true);
+        AssertSchemaValidation(validator, """{"Npgsql":{"EntityFrameworkCore":{"DisableHealthChecks":42}}}""", valid: false);
+        AssertSchemaValidation(validator, """{"Npgsql":{"EntityFrameworkCore":{"PostgreSQL":{"DisableTracing":42}}}}""", valid: false);
     }
 
     private static string GenerateSchemaFromCode(string sourceText, IEnumerable<MetadataReference> references)

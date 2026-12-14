@@ -20,6 +20,12 @@
               "type": "object",
               "properties": {
                 "DisableHealthChecks": {
+                  "description": "Gets or sets a boolean value that indicates whether the Qdrant client health check is disabled or not.",
+                  "default": false,
+                  "type": [
+                    "boolean",
+                    "object"
+                  ],
                   "anyOf": [
                     {
                       "type": "boolean",
@@ -27,11 +33,16 @@
                       "default": false
                     },
                     {
-                      "$ref": "#/properties/Aspire/properties/Qdrant/properties/Client/additionalProperties/anyOf/1"
+                      "$ref": "#/properties/Aspire/properties/Qdrant/properties/Client/allOf/0/additionalProperties/anyOf/1"
                     }
                   ]
                 },
                 "Endpoint": {
+                  "description": "The endpoint URI string of the Qdrant server to connect to.",
+                  "type": [
+                    "string",
+                    "object"
+                  ],
                   "anyOf": [
                     {
                       "type": "string",
@@ -39,11 +50,16 @@
                       "description": "The endpoint URI string of the Qdrant server to connect to."
                     },
                     {
-                      "$ref": "#/properties/Aspire/properties/Qdrant/properties/Client/additionalProperties/anyOf/1"
+                      "$ref": "#/properties/Aspire/properties/Qdrant/properties/Client/allOf/0/additionalProperties/anyOf/1"
                     }
                   ]
                 },
                 "HealthCheckTimeout": {
+                  "description": "Gets or sets the timeout duration for the health check.",
+                  "type": [
+                    "string",
+                    "object"
+                  ],
                   "anyOf": [
                     {
                       "type": "string",
@@ -51,57 +67,72 @@
                       "description": "Gets or sets the timeout duration for the health check."
                     },
                     {
-                      "$ref": "#/properties/Aspire/properties/Qdrant/properties/Client/additionalProperties/anyOf/1"
+                      "$ref": "#/properties/Aspire/properties/Qdrant/properties/Client/allOf/0/additionalProperties/anyOf/1"
                     }
                   ]
                 },
                 "Key": {
+                  "description": "The API Key of the Qdrant server to connect to.",
+                  "type": [
+                    "string",
+                    "object"
+                  ],
                   "anyOf": [
                     {
                       "type": "string",
                       "description": "The API Key of the Qdrant server to connect to."
                     },
                     {
-                      "$ref": "#/properties/Aspire/properties/Qdrant/properties/Client/additionalProperties/anyOf/1"
+                      "$ref": "#/properties/Aspire/properties/Qdrant/properties/Client/allOf/0/additionalProperties/anyOf/1"
                     }
                   ]
                 }
               },
               "description": "Provides the client configuration settings for connecting to a Qdrant server using QdrantClient.",
-              "additionalProperties": {
-                "anyOf": [
-                  {
-                    "not": {
-                      "type": "object"
-                    }
+              "allOf": [
+                {
+                  "properties": {
+                    "DisableHealthChecks": true,
+                    "Endpoint": true,
+                    "HealthCheckTimeout": true,
+                    "Key": true
                   },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "DisableHealthChecks": {
-                        "type": "boolean",
-                        "description": "Gets or sets a boolean value that indicates whether the Qdrant client health check is disabled or not.",
-                        "default": false
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "not": {
+                          "type": "object"
+                        }
                       },
-                      "Endpoint": {
-                        "type": "string",
-                        "format": "uri",
-                        "description": "The endpoint URI string of the Qdrant server to connect to."
-                      },
-                      "HealthCheckTimeout": {
-                        "type": "string",
-                        "pattern": "^-?(\\d{1,7}|((\\d{1,7}[\\.:])?(([01]?\\d|2[0-3]):[0-5]?\\d|([01]?\\d|2[0-3]):[0-5]?\\d:[0-5]?\\d)(\\.\\d{1,7})?))$",
-                        "description": "Gets or sets the timeout duration for the health check."
-                      },
-                      "Key": {
-                        "type": "string",
-                        "description": "The API Key of the Qdrant server to connect to."
+                      {
+                        "type": "object",
+                        "properties": {
+                          "DisableHealthChecks": {
+                            "type": "boolean",
+                            "description": "Gets or sets a boolean value that indicates whether the Qdrant client health check is disabled or not.",
+                            "default": false
+                          },
+                          "Endpoint": {
+                            "type": "string",
+                            "format": "uri",
+                            "description": "The endpoint URI string of the Qdrant server to connect to."
+                          },
+                          "HealthCheckTimeout": {
+                            "type": "string",
+                            "pattern": "^-?(\\d{1,7}|((\\d{1,7}[\\.:])?(([01]?\\d|2[0-3]):[0-5]?\\d|([01]?\\d|2[0-3]):[0-5]?\\d:[0-5]?\\d)(\\.\\d{1,7})?))$",
+                            "description": "Gets or sets the timeout duration for the health check."
+                          },
+                          "Key": {
+                            "type": "string",
+                            "description": "The API Key of the Qdrant server to connect to."
+                          }
+                        },
+                        "description": "Provides the client configuration settings for connecting to a Qdrant server using QdrantClient."
                       }
-                    },
-                    "description": "Provides the client configuration settings for connecting to a Qdrant server using QdrantClient."
+                    ]
                   }
-                ]
-              }
+                }
+              ]
             }
           }
         }

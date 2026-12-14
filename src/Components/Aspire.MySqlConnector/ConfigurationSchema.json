@@ -32,17 +32,28 @@
           "type": "object",
           "properties": {
             "ConnectionString": {
+              "description": "The connection string of the MySQL database to connect to.",
+              "type": [
+                "string",
+                "object"
+              ],
               "anyOf": [
                 {
                   "type": "string",
                   "description": "The connection string of the MySQL database to connect to."
                 },
                 {
-                  "$ref": "#/properties/Aspire/properties/MySqlConnector/additionalProperties/anyOf/1"
+                  "$ref": "#/properties/Aspire/properties/MySqlConnector/allOf/0/additionalProperties/anyOf/1"
                 }
               ]
             },
             "DisableHealthChecks": {
+              "description": "Gets or sets a boolean value that indicates whether the database health check is disabled or not.",
+              "default": false,
+              "type": [
+                "boolean",
+                "object"
+              ],
               "anyOf": [
                 {
                   "type": "boolean",
@@ -50,11 +61,17 @@
                   "default": false
                 },
                 {
-                  "$ref": "#/properties/Aspire/properties/MySqlConnector/additionalProperties/anyOf/1"
+                  "$ref": "#/properties/Aspire/properties/MySqlConnector/allOf/0/additionalProperties/anyOf/1"
                 }
               ]
             },
             "DisableMetrics": {
+              "description": "Gets or sets a boolean value that indicates whether the OpenTelemetry metrics are disabled or not.",
+              "default": false,
+              "type": [
+                "boolean",
+                "object"
+              ],
               "anyOf": [
                 {
                   "type": "boolean",
@@ -62,11 +79,17 @@
                   "default": false
                 },
                 {
-                  "$ref": "#/properties/Aspire/properties/MySqlConnector/additionalProperties/anyOf/1"
+                  "$ref": "#/properties/Aspire/properties/MySqlConnector/allOf/0/additionalProperties/anyOf/1"
                 }
               ]
             },
             "DisableTracing": {
+              "description": "Gets or sets a boolean value that indicates whether the OpenTelemetry tracing is disabled or not.",
+              "default": false,
+              "type": [
+                "boolean",
+                "object"
+              ],
               "anyOf": [
                 {
                   "type": "boolean",
@@ -74,46 +97,56 @@
                   "default": false
                 },
                 {
-                  "$ref": "#/properties/Aspire/properties/MySqlConnector/additionalProperties/anyOf/1"
+                  "$ref": "#/properties/Aspire/properties/MySqlConnector/allOf/0/additionalProperties/anyOf/1"
                 }
               ]
             }
           },
           "description": "Provides the client configuration settings for connecting to a MySQL database using MySqlConnector.",
-          "additionalProperties": {
-            "anyOf": [
-              {
-                "not": {
-                  "type": "object"
-                }
+          "allOf": [
+            {
+              "properties": {
+                "ConnectionString": true,
+                "DisableHealthChecks": true,
+                "DisableMetrics": true,
+                "DisableTracing": true
               },
-              {
-                "type": "object",
-                "properties": {
-                  "ConnectionString": {
-                    "type": "string",
-                    "description": "The connection string of the MySQL database to connect to."
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "not": {
+                      "type": "object"
+                    }
                   },
-                  "DisableHealthChecks": {
-                    "type": "boolean",
-                    "description": "Gets or sets a boolean value that indicates whether the database health check is disabled or not.",
-                    "default": false
-                  },
-                  "DisableMetrics": {
-                    "type": "boolean",
-                    "description": "Gets or sets a boolean value that indicates whether the OpenTelemetry metrics are disabled or not.",
-                    "default": false
-                  },
-                  "DisableTracing": {
-                    "type": "boolean",
-                    "description": "Gets or sets a boolean value that indicates whether the OpenTelemetry tracing is disabled or not.",
-                    "default": false
+                  {
+                    "type": "object",
+                    "properties": {
+                      "ConnectionString": {
+                        "type": "string",
+                        "description": "The connection string of the MySQL database to connect to."
+                      },
+                      "DisableHealthChecks": {
+                        "type": "boolean",
+                        "description": "Gets or sets a boolean value that indicates whether the database health check is disabled or not.",
+                        "default": false
+                      },
+                      "DisableMetrics": {
+                        "type": "boolean",
+                        "description": "Gets or sets a boolean value that indicates whether the OpenTelemetry metrics are disabled or not.",
+                        "default": false
+                      },
+                      "DisableTracing": {
+                        "type": "boolean",
+                        "description": "Gets or sets a boolean value that indicates whether the OpenTelemetry tracing is disabled or not.",
+                        "default": false
+                      }
+                    },
+                    "description": "Provides the client configuration settings for connecting to a MySQL database using MySqlConnector."
                   }
-                },
-                "description": "Provides the client configuration settings for connecting to a MySQL database using MySqlConnector."
+                ]
               }
-            ]
-          }
+            }
+          ]
         }
       }
     }

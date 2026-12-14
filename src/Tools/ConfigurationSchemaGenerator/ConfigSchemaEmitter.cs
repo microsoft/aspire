@@ -203,45 +203,70 @@ internal sealed partial class ConfigSchemaEmitter(SchemaGenerationSpec spec, Com
                 continue;
             }
 
-            var namedSettingsReference = $"{GetJsonPointer(parentNode)}/additionalProperties/anyOf/1";
+            var namedSettingsReference = $"{GetJsonPointer(parentNode)}/allOf/0/additionalProperties/anyOf/1";
             var namedProperties = namedSettingsNode["properties"] as JsonObject;
+            var hasNestedWildcard = _wildcardParentNodes.Contains(namedSettingsNode);
+            var sharedPropertyNames = new JsonObject();
             foreach (var (key, defaultSettingsNode) in propertiesNode.ToArray())
             {
-                var namedAlternative = CreateNamedSettingsAlternative(defaultSettingsNode, namedProperties, namedSettingsReference);
+                sharedPropertyNames[key] = true;
+                var namedAlternative = CreateNamedSettingsAlternative(defaultSettingsNode, namedProperties, hasNestedWildcard, namedSettingsReference);
+                var wrapper = new JsonObject();
+                if (defaultSettingsNode is JsonObject sharedSchema)
+                {
+                    // Property completion reads metadata from the wrapper and prefers the first type.
+                    // https://github.com/microsoft/vscode-json-languageservice/blob/main/src/services/jsonCompletion.ts
+                    foreach (var keyword in new[] { "description", "default" })
+                    {
+                        if (sharedSchema.TryGetPropertyValue(keyword, out var value))
+                        {
+                            wrapper[keyword] = value?.DeepClone();
+                        }
+                    }
+
+                    if (sharedSchema["type"] is JsonNode sharedType)
+                    {
+                        var types = sharedType.DeepClone() as JsonArray ?? new JsonArray(sharedType.DeepClone());
+                        if (!types.Any(type => type?.GetValue<string>() == "object"))
+                        {
+                            types.Add("object");
+                        }
+
+                        wrapper["type"] = types.Count == 1 ? types[0]!.DeepClone() : types;
+                    }
+                }
+
                 // Move the existing node so tracked wildcard parents inside it remain attached.
                 propertiesNode[key] = null;
-                propertiesNode[key] = new JsonObject
-                {
-                    ["anyOf"] = new JsonArray
-                    {
-                        defaultSettingsNode,
-                        namedAlternative
-                    }
-                };
+                wrapper["anyOf"] = new JsonArray { defaultSettingsNode, namedAlternative };
+                propertiesNode[key] = wrapper;
             }
 
             parentNode.Remove("additionalProperties");
-            parentNode["additionalProperties"] = new JsonObject
+            // Keep the wildcard's exclusions local to this fragment. A sibling package merged into
+            // the outer properties (for example Npgsql's EntityFrameworkCore) must not shadow it.
+            parentNode["allOf"] = new JsonArray(new JsonObject
             {
-                ["anyOf"] = new JsonArray
+                ["properties"] = sharedPropertyNames,
+                ["additionalProperties"] = new JsonObject
                 {
-                    // Configuration schemas have historically permitted undeclared scalar values.
-                    // Restrict only undeclared objects, which represent named resource settings.
-                    new JsonObject
+                    ["anyOf"] = new JsonArray
                     {
-                        ["not"] = new JsonObject
+                        // Configuration schemas have historically permitted undeclared scalar values.
+                        // Restrict only undeclared objects, which represent named resource settings.
+                        new JsonObject
                         {
-                            ["type"] = "object"
-                        }
-                    },
-                    namedSettingsNode
+                            ["not"] = new JsonObject { ["type"] = "object" }
+                        },
+                        namedSettingsNode
+                    }
                 }
-            };
+            });
         }
     }
 
     private static JsonObject CreateNamedSettingsAlternative(
-        JsonNode? defaultSettingsNode, JsonObject? namedProperties, string namedSettingsReference)
+        JsonNode? defaultSettingsNode, JsonObject? namedProperties, bool hasNestedWildcard, string namedSettingsReference)
     {
         var referenceNode = new JsonObject
         {
@@ -256,9 +281,33 @@ internal sealed partial class ConfigSchemaEmitter(SchemaGenerationSpec spec, Com
 
         // A shared options object can also be a named resource. Neither branch should hide
         // validation errors for keys recognized by the other branch.
-        if (namedProperties is { Count: > 0 })
+        var namedConditions = CreateRecognizedPropertyConditions(namedProperties);
+        if (hasNestedWildcard)
         {
-            defaultSettingsObject["if"] = CreateRecognizedPropertiesCondition(namedProperties);
+            // An object under an unknown shared option (such as ClientOptions:myHub) can
+            // be a named service even when none of the literal named setting keys are present.
+            var sharedPropertyNames = new JsonObject();
+            foreach (var (key, _) in defaultProperties)
+            {
+                sharedPropertyNames[key] = true;
+            }
+
+            namedConditions.Add(new JsonObject
+            {
+                ["not"] = new JsonObject
+                {
+                    ["properties"] = sharedPropertyNames,
+                    ["additionalProperties"] = new JsonObject
+                    {
+                        ["not"] = new JsonObject { ["type"] = "object" }
+                    }
+                }
+            });
+        }
+
+        if (namedConditions.Count > 0)
+        {
+            defaultSettingsObject["if"] = new JsonObject { ["anyOf"] = namedConditions };
             defaultSettingsObject["then"] = new JsonObject
             {
                 ["$ref"] = namedSettingsReference
@@ -272,21 +321,24 @@ internal sealed partial class ConfigSchemaEmitter(SchemaGenerationSpec spec, Com
                 referenceNode,
                 new JsonObject
                 {
-                    ["not"] = CreateRecognizedPropertiesCondition(defaultProperties)
+                    ["not"] = new JsonObject { ["anyOf"] = CreateRecognizedPropertyConditions(defaultProperties) }
                 }
             }
         };
     }
 
-    private static JsonObject CreateRecognizedPropertiesCondition(JsonObject properties)
+    private static JsonArray CreateRecognizedPropertyConditions(JsonObject? properties)
     {
         var recognizedProperties = new JsonArray();
-        foreach (var (key, _) in properties)
+        if (properties is not null)
         {
-            recognizedProperties.Add(new JsonObject { ["required"] = new JsonArray { key } });
+            foreach (var (key, _) in properties)
+            {
+                recognizedProperties.Add(new JsonObject { ["required"] = new JsonArray { key } });
+            }
         }
 
-        return new JsonObject { ["anyOf"] = recognizedProperties };
+        return recognizedProperties;
     }
 
     private static int GetDepth(JsonNode node)
