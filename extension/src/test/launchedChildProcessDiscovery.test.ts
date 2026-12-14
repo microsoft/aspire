@@ -752,8 +752,12 @@ suite('Launched child process discovery', () => {
             this.skip();
         }
 
+        this.timeout(60_000);
+        // The resolver supplies its own remaining deadline. These direct queries
+        // need an explicit budget for cold PowerShell startup and Add-Type on CI.
+        const queryTimeoutMs = 10_000;
         const child = childProcess.spawn(
-            'powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', 'Start-Sleep -Seconds 30'],
+            'powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', 'Start-Sleep -Seconds 60'],
             { windowsHide: true });
         await once(child, 'spawn');
         try {
@@ -761,13 +765,13 @@ suite('Launched child process discovery', () => {
             const parentPid = globalThis.process.pid;
             assert.ok(child.pid);
             const [parent, application] = await Promise.all([
-                query.getProcess(parentPid),
-                query.getProcess(child.pid),
+                query.getProcess(parentPid, undefined, queryTimeoutMs),
+                query.getProcess(child.pid, undefined, queryTimeoutMs),
             ]);
             assert.ok(parent);
             assert.ok(application);
-            assert.strictEqual(await query.verifyProcessBirthOrder([application, parent]), true);
-            assert.strictEqual(await query.verifyProcessBirthOrder([parent, application]), false);
+            assert.strictEqual(await query.verifyProcessBirthOrder([application, parent], undefined, queryTimeoutMs), true);
+            assert.strictEqual(await query.verifyProcessBirthOrder([parent, application], undefined, queryTimeoutMs), false);
         }
         finally {
             if (child.exitCode === null && child.signalCode === null) {
