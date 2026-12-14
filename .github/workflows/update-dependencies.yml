@@ -99,7 +99,7 @@ jobs:
           branch: ${{ matrix.group.branch }}
           commit-message: "[Automated] Updating ${{ matrix.group.name }} package dependencies"
           title: "[Automated] Update ${{ matrix.group.name }} dependencies"
-          body: "Auto-generated update to the ${{ matrix.group.name }} package dependencies. In order for this PR to be green, it will require all of the new dependencies to be [mirrored to our AzDO NuGet feeds](https://github.com/dotnet/arcade/blob/main/Documentation/MirroringPackages.md). Any updates made outside of the first itemgroup in Directory.Packages.props should be reverted as those are packages that get updated through arcade's dependency flow."
+          body: "Auto-generated update to the ${{ matrix.group.name }} package dependencies. In order for this PR to be green, it will require all of the new dependencies to be [mirrored to our AzDO NuGet feeds](https://github.com/dotnet/arcade/blob/main/Documentation/MirroringPackages.md). Any updates made outside of the first itemgroup in Directory.Packages.props should be reverted as those packages are updated through other processes (Arcade dependency flow or manual .NET servicing updates)."
 
       # Only the catch-all group reports a missing PR. The smaller groups often
       # have no updates, which is expected rather than a failure.
