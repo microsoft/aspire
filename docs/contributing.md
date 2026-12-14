@@ -272,7 +272,9 @@ For extension runtime text in `extension/src/loc/strings.ts`, keep the plain `vs
 
 Don't use the commented form of `vscode.l10n.t` here. A `comment` changes the runtime lookup key, but the [OneLoc export and import](../extension/gulpfile.js) only round-trip `package.nls.json`, so no runtime bundle would have a translation for that key and the string would fall back to English.
 
-PR CI runs the RESX check when source `.resx` files or the checker change. From the repository root, run it locally against the merge base with your PR's target branch, such as `main` or `release/13.3`:
+`dotnet build` checks RESX notes as part of every project build and reports `RESXNOTE001` in the build output and the IDE error list, at the RESX entry. It checks strings that are waiting for translation in the project's `xlf` files: a local build marks new and changed strings this way when it updates the `xlf` files, so you see the error before you push. Strings that are already translated aren't checked. Strings that were waiting for translation without a note when the check was added are listed in [`eng/ResxTranslatorNotes/baseline.txt`](/eng/ResxTranslatorNotes/baseline.txt); don't add entries, add a note instead.
+
+PR CI also runs a Git-based check, which compares your PR with its merge base, when source `.resx` files or the checker change. From the repository root, run it locally against the merge base with your PR's target branch, such as `main` or `release/13.3`:
 
 ```bash
 target=origin/main  # use origin/release/X.Y for a PR targeting a release branch

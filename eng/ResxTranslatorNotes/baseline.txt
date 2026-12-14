@@ -1,0 +1,5 @@
+# Neutral RESX strings that were waiting for translation without a translator note when the
+# build-time check was added. The check skips these entries. Don't add new entries: add a
+# <comment> to the string instead. Entries stop mattering once the string is translated or has a
+# note, so they can be removed at any time.
+src/Aspire.Cli/Resources/CertificatesCommandStrings.resx:TrustPartialSuccess
