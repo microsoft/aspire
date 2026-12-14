@@ -238,6 +238,11 @@ extends:
                   displayName: 'Publish PackageArtifacts with SBOM'
                   targetPath: '$(Pipeline.Workspace)/packages/PackageArtifacts'
                   artifactName: 'PackageArtifacts'
+                - ${{ if eq(parameters.SkipNuGetPublish, false) }}:
+                  - output: pipelineArtifact
+                    displayName: 'Publish NuGet staging script'
+                    targetPath: '$(Pipeline.Workspace)/nuget-release-tools'
+                    artifactName: 'NuGetReleaseTools'
                 - output: pipelineArtifact
                   displayName: 'Publish npm RID Package Artifacts with SBOM'
                   targetPath: '$(Pipeline.Workspace)/npm/rid-packages'
@@ -265,7 +270,16 @@ extends:
                     targetPath: '$(Pipeline.Workspace)/vscode/aspire-vscode-extension'
                     artifactName: 'aspire-vscode-extension'
             steps:
-              - checkout: none
+              - ${{ if eq(parameters.SkipNuGetPublish, false) }}:
+                # The production release job cannot check out source, but must run this script on every retry.
+                - checkout: self
+                - pwsh: |
+                    $ErrorActionPreference = 'Stop'
+                    $tools = New-Item -ItemType Directory -Force -Path "$(Pipeline.Workspace)/nuget-release-tools"
+                    Copy-Item -LiteralPath "$(Build.SourcesDirectory)/eng/scripts/stage-unpublished-nuget-packages.ps1" -Destination $tools.FullName
+                  displayName: 'Prepare NuGet staging script'
+              - ${{ else }}:
+                - checkout: none
 
               - powershell: |
                   Write-Host "=== Prepare Artifacts Stage ==="
@@ -797,8 +811,8 @@ extends:
 
                     # The alias-validation helpers below are mirrored in
                     # eng/scripts/validate-npm-release-aliases.ps1, which is exercised directly by
-                    # ValidateNpmReleaseAliasesTests. PrepareJob runs with `checkout: none`, so these
-                    # functions are inlined here instead of dot-sourced. Manually keep the helper
+                    # ValidateNpmReleaseAliasesTests. This step also runs when PrepareJob skips
+                    # checkout, so these functions are inlined here. Manually keep the helper
                     # bodies in sync with the script; the script tests do not enforce synchronization.
                     # >>> BEGIN npm release alias helpers (keep in sync with eng/scripts/validate-npm-release-aliases.ps1) >>>
                     function Format-NpmReleaseAliasForError([string] $value) {
@@ -968,10 +982,7 @@ extends:
               image: windows.vs2026preview.scout.amd64
               os: windows
             variables:
-              ${{ if eq(parameters.NuGetPublishRoute, 'esrp') }}:
-                NuGetPublishPath: '$(Pipeline.Workspace)/nuget-esrp-submission'
-              ${{ else }}:
-                NuGetPublishPath: '$(Pipeline.Workspace)/packages/PackageArtifacts'
+              NuGetPublishPath: '$(Agent.TempDirectory)/nuget-submission'
             templateContext:
               type: releaseJob
               isProduction: true
@@ -984,6 +995,10 @@ extends:
                 - input: pipelineArtifact
                   artifactName: PackageArtifacts
                   targetPath: '$(Pipeline.Workspace)/packages/PackageArtifacts'
+                - ${{ if eq(parameters.SkipNuGetPublish, false) }}:
+                  - input: pipelineArtifact
+                    artifactName: NuGetReleaseTools
+                    targetPath: '$(Pipeline.Workspace)/nuget-release-tools'
             steps:
               - checkout: none
 
@@ -994,47 +1009,15 @@ extends:
                     packageType: 'sdk'
                     version: '10.0.x'
 
-                - pwsh: |
-                    $ErrorActionPreference = 'Stop'
-                    $packagesPath = "$(Pipeline.Workspace)/packages/PackageArtifacts"
-                    Write-Host "=== Package Inventory ==="
-
-                    # The existing publish contract is root-level *.nupkg in the flattened
-                    # PackageArtifacts. SBOMs and other sidecars must not enter the ESRP folder.
-                    $packages = @(Get-ChildItem -LiteralPath $packagesPath -Filter "*.nupkg" -File)
-                    $nestedPackages = @(Get-ChildItem -LiteralPath $packagesPath -Filter "*.nupkg" -Recurse -File |
-                      Where-Object DirectoryName -ne (Get-Item -LiteralPath $packagesPath).FullName)
-                    if ($nestedPackages.Count -gt 0) {
-                      throw "Expected flat PackageArtifacts, but found nested packages: $($nestedPackages.FullName -join ', ')."
-                    }
-                    if (@($packages | Where-Object Name -like '*.symbols.nupkg').Count -gt 0) {
-                      throw 'PackageArtifacts contains legacy symbol packages; refusing to submit symbols to ESRP.'
-                    }
-                    Write-Host "Found $($packages.Count) packages:"
-
-                    foreach ($pkg in $packages) {
-                      $sizeMB = [math]::Round($pkg.Length / 1MB, 2)
-                      Write-Host "  - $($pkg.Name) ($sizeMB MB)"
-                    }
-
-                    if ($packages.Count -eq 0) {
-                      throw 'No packages found in artifacts!'
-                    }
-
-                    if ('${{ parameters.NuGetPublishRoute }}' -eq 'esrp') {
-                      $submissionPath = "$(NuGetPublishPath)"
-                      if (Test-Path -LiteralPath $submissionPath) {
-                        Remove-Item -LiteralPath $submissionPath -Recurse -Force
-                      }
-                      New-Item -ItemType Directory -Path $submissionPath | Out-Null
-                      foreach ($pkg in $packages) {
-                        Copy-Item -LiteralPath $pkg.FullName -Destination $submissionPath
-                      }
-                      Write-Host "Staged $($packages.Count) unchanged packages for NuGet ESRP submission."
-                    }
-
-                    Write-Host "==========================="
-                  displayName: 'Validate NuGet Package Inventory and Stage for ESRP'
+                - task: PowerShell@2
+                  name: stageNuGetPackages
+                  displayName: 'Stage packages not yet published on NuGet.org'
+                  inputs:
+                    targetType: filePath
+                    filePath: '$(Pipeline.Workspace)/nuget-release-tools/stage-unpublished-nuget-packages.ps1'
+                    arguments: '-PackagesPath "$(Pipeline.Workspace)/packages/PackageArtifacts" -SubmissionPath "$(NuGetPublishPath)"'
+                    pwsh: true
+                    workingDirectory: '$(Pipeline.Workspace)'
 
                 # ===== VERIFY SIGNATURES =====
                 # Verify packages in parallel via ForEach-Object -Parallel.
@@ -1089,6 +1072,8 @@ extends:
                     Write-Host "✓ All $($packages.Count) packages passed signature verification"
                     Write-Host "==========================="
                   displayName: 'Verify Package Signatures'
+                  condition: and(succeeded(), eq(variables['stageNuGetPackages.HasPendingPackages'], 'True'))
+                  workingDirectory: '$(Pipeline.Workspace)'
 
               # ===== PUBLISH TO NUGET =====
               # Dry Run: List packages that would be published (skip actual publish)
@@ -1099,7 +1084,7 @@ extends:
                     Write-Host "NuGet Publish Route: ${{ parameters.NuGetPublishRoute }}"
                     Write-Host "⚠️ The following packages would be published to NuGet.org:"
                     Write-Host ""
-                    $packages = Get-ChildItem -Path $packagesPath -Filter "*.nupkg" -Recurse
+                    $packages = @(Get-ChildItem -Path $packagesPath -Filter "*.nupkg" -Recurse)
                     foreach ($pkg in $packages) {
                       $sizeMB = [math]::Round($pkg.Length / 1MB, 2)
                       Write-Host "  - $($pkg.Name) ($sizeMB MB)"
@@ -1115,24 +1100,26 @@ extends:
               - ${{ if and(eq(parameters.DryRun, false), eq(parameters.SkipNuGetPublish, false), eq(parameters.NuGetPublishRoute, 'esrp')) }}:
                 - template: MicroBuild.Publish.yml@MicroBuildTemplate
                   parameters:
+                    condition: and(succeeded(), eq(variables['stageNuGetPackages.HasPendingPackages'], 'True'))
                     intent: 'PackageDistribution'
                     contentType: 'NuGet'
                     organizationName: 'aspire'
                     contentSource: 'Folder'
-                    folderLocation: '$(Pipeline.Workspace)\nuget-esrp-submission'
+                    folderLocation: '$(NuGetPublishPath)'
                     waitForReleaseCompletion: true
                     owners: ${{ variables.NUGET_PUBLISH_OWNER }}
                     approvers: ${{ variables.NUGET_PUBLISH_APPROVER }}
 
-              # Keep the pre-ESRP 1ES task and original prepared artifact path for the explicit opt-out.
+              # Keep the pre-ESRP 1ES task for the explicit opt-out.
               # useDotNetTask: false is required for the existing encrypted API key.
               - ${{ if and(eq(parameters.DryRun, false), eq(parameters.SkipNuGetPublish, false), eq(parameters.NuGetPublishRoute, 'direct')) }}:
                 - task: 1ES.PublishNuget@1
                   displayName: 'Push Packages to NuGet.org'
+                  condition: and(succeeded(), eq(variables['stageNuGetPackages.HasPendingPackages'], 'True'))
                   inputs:
                     useDotNetTask: false
-                    packagesToPush: '$(Pipeline.Workspace)/packages/PackageArtifacts/*.nupkg'
-                    packageParentPath: '$(Pipeline.Workspace)/packages/PackageArtifacts'
+                    packagesToPush: '$(NuGetPublishPath)/*.nupkg'
+                    packageParentPath: '$(NuGetPublishPath)'
                     nuGetFeedType: external
                     publishFeedCredentials: 'NuGet.org - dotnet/aspire'
 

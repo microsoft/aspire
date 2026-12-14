@@ -125,7 +125,7 @@ Before starting a release:
 
    | Parameter | Description | Default |
    |-----------|-------------|---------|
-   | `SkipNuGetPublish` | Set `true` if re-running after NuGet success. | `false` |
+   | `SkipNuGetPublish` | Set `true` to bypass NuGet publishing entirely after confirming all expected versions are published. | `false` |
    | `NuGetPublishRoute` | Use `esrp` for the default route or `direct` to opt out and push directly to NuGet.org. | `esrp` |
    | `SkipNpmRidPublish` | Set `true` if npm RID packages published but the pointer package did not. | `false` |
    | `SkipNpmPointerPublish` | Set `true` if the pointer package published but a later validation or promotion step failed. | `false` |
@@ -432,7 +432,11 @@ This indicates a mismatch between the expected release commit and an existing ta
 
 ### NuGet publish failures
 
-Do not retry or switch to direct publishing while an ESRP submission is still active, partially published, or has an unknown outcome. Coordinate recovery with the release owners before proceeding.
+If only npm or channel promotion failed, use **Rerun failed jobs**. The successful `NuGetPublishJob` is separate and won't run again.
+
+If NuGet publishing failed, check the ESRP release status (for the ESRP route) and confirm which versions reached NuGet.org before retrying. Don't retry or switch routes while a submission is active or its outcome is unknown. If you can't confirm the outcome, coordinate with the release owners.
+
+After publication has stopped, wait a few minutes for new versions to appear in NuGet.org's index. Rerun with the same source build artifacts. Both routes skip versions already on NuGet.org, and neither submits anything if all versions are present. A registry lookup failure stops the job rather than assuming a version is missing. If ESRP failed before publishing anything, `NuGetPublishRoute=direct` is the fallback.
 
 ### PR creation fails
 
