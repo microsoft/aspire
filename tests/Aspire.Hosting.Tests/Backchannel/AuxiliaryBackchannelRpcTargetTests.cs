@@ -2165,6 +2165,55 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task GetConsoleLogBatchesAsync_ConnectionClosed_UnsubscribesFromResourceLogs()
+    {
+        const string resourceName = "myresource";
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        builder.AddResource(new CustomResource(resourceName));
+
+        using var app = builder.Build();
+
+        var resourceLoggerService = app.Services.GetRequiredService<ResourceLoggerService>();
+        var logger = resourceLoggerService.GetLogger(resourceName);
+        var unsubscribed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        resourceLoggerService.Loggers[resourceName].OnSubscribersChanged += hasSubscribers =>
+        {
+            if (!hasSubscribers)
+            {
+                unsubscribed.TrySetResult();
+            }
+        };
+        logger.LogInformation("first");
+
+        using var connectionClosed = new CancellationTokenSource();
+        var target = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services)
+        {
+            ConnectionClosed = connectionClosed.Token
+        };
+        await using var batches = target.GetConsoleLogBatchesAsync(new GetConsoleLogsRequest
+        {
+            ResourceName = resourceName,
+            Follow = true
+        }).GetAsyncEnumerator();
+
+        Assert.True(await batches.MoveNextAsync().AsTask().DefaultTimeout());
+        AssertLogLine(resourceName, "first", Assert.Single(batches.Current.Lines));
+
+        for (var i = 0; i < 2048; i++)
+        {
+            logger.LogInformation("pending {Index}", i);
+        }
+
+        // The client has stopped reading without canceling the request or disposing the enumerator.
+        await connectionClosed.CancelAsync();
+        await unsubscribed.Task.DefaultTimeout();
+    }
+
+    [Fact]
     public async Task GetConsoleLogsAsync_DoesNotApplyTailAcrossMultipleResources()
     {
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);

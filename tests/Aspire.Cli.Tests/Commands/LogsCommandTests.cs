@@ -1720,6 +1720,30 @@ public class LogsCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("--head 1", "2026-02-30T00:00:00Z invalid date received")]
+    [InlineData("--tail 1", "ready")]
+    public async Task LogsCommand_WithOrderedStream_TreatsMalformedTimestampsAsText(string arguments, string expectedContent)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        ResourceLogLine[] logLines =
+        [
+            new ResourceLogLine { ResourceName = "apiservice-abc123", LineNumber = 1, Content = "2026-02-30T00:00:00Z invalid date received", IsError = false },
+            new ResourceLogLine { ResourceName = "apiservice-abc123", LineNumber = 2, Content = "ready", IsError = false }
+        ];
+
+        using var provider = CreateLogsTestServices(workspace, outputWriter, disableAnsi: true, logLines: logLines,
+            configureConnection: connection => connection.SendsConsoleLogsInOrder = true);
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse($"logs apiservice {arguments} --format json");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal(expectedContent, Assert.Single(ReadSnapshotContent(outputWriter)));
+    }
+
+    [Theory]
     [InlineData("logs apiservice --head 0", nameof(LogsCommandStrings.HeadMustBePositive))]
     [InlineData("logs apiservice --head 5 --tail 5", nameof(LogsCommandStrings.HeadAndTailCannotBeCombined))]
     [InlineData("logs apiservice --head 5 --follow", nameof(LogsCommandStrings.HeadCannotBeCombinedWithFollow))]

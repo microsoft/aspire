@@ -1911,8 +1911,9 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var resourceLoggerService = serviceProvider.GetRequiredService<ResourceLoggerService>();
-        using var producersCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var producersCancellationToken = producersCts.Token;
+        // A dropped connection may not dispose the remote enumerator, so the iterator's finally is not enough.
+        using var logStreamCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, ConnectionClosed);
+        var logStreamCancellationToken = logStreamCts.Token;
 
         // Every line goes through the channel, also the ones the caller's search leaves out, so bound it: producers wait
         // for the reader instead of buffering whole histories when they outpace it.
@@ -1933,7 +1934,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                     ? resourceLoggerService.WatchAsync(resource.Id)
                     : resourceLoggerService.GetAllAsync(resource.Id);
 
-                await foreach (var batch in logStream.WithCancellation(producersCancellationToken).ConfigureAwait(false))
+                await foreach (var batch in logStream.WithCancellation(logStreamCancellationToken).ConfigureAwait(false))
                 {
                     foreach (var logLine in batch)
                     {
@@ -1945,7 +1946,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                                 Content = logLine.Content,
                                 IsError = logLine.IsErrorMessage
                             }),
-                            producersCancellationToken).ConfigureAwait(false);
+                            logStreamCancellationToken).ConfigureAwait(false);
                     }
                 }
             }
@@ -1958,13 +1959,13 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                 // A replica whose logs can't be read is left out rather than failing the whole request.
                 logger.LogDebug(ex, "Error reading logs for resource {ResourceName}", resource.Id);
             }
-        }, producersCancellationToken)).ToList();
+        }, logStreamCancellationToken)).ToList();
 
         var completeWriterTask = Task.WhenAll(tasks).ContinueWith(_ => channel.Writer.Complete(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
 
         try
         {
-            await foreach (var line in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+            await foreach (var line in channel.Reader.ReadAllAsync(logStreamCancellationToken).ConfigureAwait(false))
             {
                 yield return line;
             }
@@ -1973,8 +1974,8 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         {
             // The reader can stop without cancelling the RPC token, for example when a client stops enumerating a follow
             // stream. Cancel the producers so they don't keep watching logs or stay blocked on the full channel, and wait
-            // for them before producersCts is disposed.
-            await producersCts.CancelAsync().ConfigureAwait(false);
+            // for them before disposing the token source.
+            await logStreamCts.CancelAsync().ConfigureAwait(false);
             await completeWriterTask.ConfigureAwait(false);
         }
     }
