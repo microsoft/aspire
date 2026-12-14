@@ -901,52 +901,42 @@ public class MauiBuildQueueTests(ITestOutputHelper outputHelper)
         Assert.Equal(0, env.Subscriber.AndroidDeviceQueries);
     }
 
-    [Theory]
-    [InlineData("-e", "emulator-5554")]
-    [InlineData("-d", "0A041FDD400327")]
-    public async Task BeforeResourceStarted_AndroidWithoutSerial_SelectsOnlyOnlineDeviceOfType(string adbTarget, string expectedDevice)
+    [Fact]
+    public async Task BeforeResourceStarted_AndroidDeviceWithoutSerial_SelectsTheUsbDeviceAdbResolves()
     {
         await using var env = await BuildQueueTestEnvironment.CreateAsync();
-        var deviceSelection = new MauiAndroidDeviceSelectionAnnotation(adbTarget);
+        var deviceSelection = new MauiAndroidDeviceSelectionAnnotation("-d");
         env.Android.Annotations.Add(deviceSelection);
-        env.Android.Annotations.Add(new MauiBuildInfoAnnotation("/fake/path.csproj", "/fake", "net10.0-android"));
-        env.Subscriber.AndroidDevicesJson = """
-            { "Items": { "Devices": [
-              { "Identity": "emulator-5554", "Type": "Emulator", "Status": "Online" },
-              { "Identity": "0A041FDD400327", "Type": "Device", "Status": "Online" }
-            ] } }
-            """;
+
+        // adb -d ignores emulators and devices connected over Wi-Fi, so one of those next to the USB
+        // device does not make the choice ambiguous.
+        env.Subscriber.OnlyUsbAndroidDeviceSerial = "0A041FDD400327";
 
         env.Subscriber.CompleteBuildImmediately(env.Android);
         await env.Eventing.PublishAsync(
             new BeforeResourceStartedEvent(env.Android, env.Services),
             CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal(expectedDevice, deviceSelection.SelectedDevice);
+        Assert.Equal("0A041FDD400327", deviceSelection.SelectedDevice);
         Assert.Equal(1, env.Subscriber.AndroidDeviceQueries);
     }
 
     [Fact]
-    public async Task BeforeResourceStarted_AndroidEmulatorWithSeveralOnline_LeavesDeviceUnselected()
+    public async Task BeforeResourceStarted_AndroidDeviceWithoutSingleUsbDevice_LeavesDeviceUnselected()
     {
         await using var env = await BuildQueueTestEnvironment.CreateAsync();
-        var deviceSelection = new MauiAndroidDeviceSelectionAnnotation("-e") { SelectedDevice = "emulator-5554" };
+        var deviceSelection = new MauiAndroidDeviceSelectionAnnotation("-d") { SelectedDevice = "0A041FDD400327" };
         env.Android.Annotations.Add(deviceSelection);
-        env.Android.Annotations.Add(new MauiBuildInfoAnnotation("/fake/path.csproj", "/fake", "net10.0-android"));
-        env.Subscriber.AndroidDevicesJson = """
-            { "Items": { "Devices": [
-              { "Identity": "emulator-5554", "Type": "Emulator", "Status": "Online" },
-              { "Identity": "emulator-5556", "Type": "Emulator", "Status": "Online" }
-            ] } }
-            """;
+        env.Subscriber.OnlyUsbAndroidDeviceSerial = null;
 
         env.Subscriber.CompleteBuildImmediately(env.Android);
         await env.Eventing.PublishAsync(
             new BeforeResourceStartedEvent(env.Android, env.Services),
             CancellationToken.None).DefaultTimeout();
 
-        // Like adb -e, the launch cannot pick between two emulators; the previous launch's choice must not carry over.
+        // Like adb -d, the launch cannot pick between several USB devices; the previous launch's choice must not carry over.
         Assert.Null(deviceSelection.SelectedDevice);
+        Assert.Equal(1, env.Subscriber.AndroidDeviceQueries);
     }
 
     [Fact]
@@ -1741,16 +1731,18 @@ public class MauiBuildQueueTests(ITestOutputHelper outputHelper)
         /// <summary>When true, delegates to the real <see cref="MauiBuildQueueEventSubscriber.ReleaseSemaphoreAfterLaunchAsync"/>.</summary>
         public bool UseRealLaunchHandoff { get; set; }
 
-        /// <summary>The <c>-getItem:Devices</c> output returned instead of querying the Android SDK.</summary>
-        public string? AndroidDevicesJson { get; set; }
+        /// <summary>The serial <c>adb -d</c> resolves, or null when adb cannot name a single USB device.</summary>
+        public string? OnlyUsbAndroidDeviceSerial { get; set; }
 
-        /// <summary>The number of times the Android SDK was asked for devices.</summary>
+        /// <summary>The number of times adb was asked for the USB device.</summary>
         public int AndroidDeviceQueries { get; private set; }
 
-        internal override Task<string?> GetAvailableAndroidDevicesAsync(MauiBuildInfoAnnotation buildInfo, ILogger logger, CancellationToken cancellationToken)
+        internal override Task<string> GetOnlyUsbAndroidDeviceSerialAsync(ILogger logger, CancellationToken cancellationToken)
         {
             AndroidDeviceQueries++;
-            return Task.FromResult(AndroidDevicesJson);
+            return OnlyUsbAndroidDeviceSerial is { } serial
+                ? Task.FromResult(serial)
+                : Task.FromException<string>(new DistributedApplicationException("error: more than one device"));
         }
 
         /// <summary>Waits until <see cref="RunBuildAsync"/> is entered for the given resource.</summary>

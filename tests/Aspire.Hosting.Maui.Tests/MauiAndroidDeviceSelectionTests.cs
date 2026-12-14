@@ -7,19 +7,6 @@ namespace Aspire.Hosting.Maui.Tests;
 
 public class MauiAndroidDeviceSelectionTests
 {
-    private const string DevicesJson = """
-        {
-          "Items": {
-            "Devices": [
-              { "Identity": "emulator-5554", "Type": "Emulator", "Status": "Online" },
-              { "Identity": "emulator-5556", "Type": "Emulator", "Status": "Offline" },
-              { "Identity": "0A041FDD400327", "Type": "Device", "Status": "Online" },
-              { "Identity": "Pixel_7_API_35", "Type": "Emulator", "Status": "NotRunning" }
-            ]
-          }
-        }
-        """;
-
     [Theory]
     [InlineData("-s emulator-5554", "emulator-5554")]
     [InlineData("-s 192.168.1.100:5555", "192.168.1.100:5555")]
@@ -32,36 +19,22 @@ public class MauiAndroidDeviceSelectionTests
     }
 
     [Theory]
-    [InlineData("-e", "Emulator")]
-    [InlineData("-d", "Device")]
-    [InlineData("-s emulator-5554", null)]
-    public void GetDeviceType_MapsAdbSwitches(string adbTarget, string? expectedType)
+    [InlineData("-d", true)]
+    [InlineData(" -d ", true)]
+    [InlineData("-e", false)]
+    [InlineData("-s emulator-5554", false)]
+    public void IsOnlyUsbDevice_MatchesOnlyTheUsbSwitch(string adbTarget, bool expected)
     {
-        Assert.Equal(expectedType, MauiAndroidDeviceSelection.GetDeviceType(adbTarget));
-    }
-
-    [Fact]
-    public void GetOnlineDevices_ReturnsOnlyOnlineDevicesOfType()
-    {
-        Assert.Equal(["emulator-5554"], MauiAndroidDeviceSelection.GetOnlineDevices(DevicesJson, MauiAndroidDeviceSelection.EmulatorType));
-        Assert.Equal(["0A041FDD400327"], MauiAndroidDeviceSelection.GetOnlineDevices(DevicesJson, MauiAndroidDeviceSelection.DeviceType));
-    }
-
-    [Fact]
-    public void GetOnlineDevices_IgnoresOutputBeforeJson()
-    {
-        var output = "warning NU1903: vulnerable package" + Environment.NewLine + DevicesJson;
-
-        Assert.Equal(["emulator-5554"], MauiAndroidDeviceSelection.GetOnlineDevices(output, MauiAndroidDeviceSelection.EmulatorType));
+        Assert.Equal(expected, MauiAndroidDeviceSelection.IsOnlyUsbDevice(adbTarget));
     }
 
     [Theory]
-    [InlineData("")]
-    [InlineData("not json")]
-    [InlineData("{ \"Items\": { } }")]
-    [InlineData("{ \"Items\": { \"Devices\": [ ")]
-    public void GetOnlineDevices_ReturnsEmptyForMissingOrInvalidOutput(string output)
+    [InlineData("0A041FDD400327\n", "0A041FDD400327")]
+    [InlineData("  emulator-5554\r\n", "emulator-5554")]
+    [InlineData("unknown\n", null)]
+    [InlineData("", null)]
+    public void ParseSerialNumber_ReturnsNullWhenAdbNamesNoDevice(string output, string? expectedSerial)
     {
-        Assert.Empty(MauiAndroidDeviceSelection.GetOnlineDevices(output, MauiAndroidDeviceSelection.EmulatorType));
+        Assert.Equal(expectedSerial, AndroidEmulatorEnumerator.ParseSerialNumber(output));
     }
 }

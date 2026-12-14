@@ -68,11 +68,6 @@ internal class MauiBuildQueueEventSubscriber(
     /// </summary>
     internal TimeSpan AndroidAppStopTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
-    /// <summary>
-    /// Maximum time to wait for the Android SDK to list devices before a launch.
-    /// </summary>
-    internal TimeSpan AndroidDeviceQueryTimeout { get; set; } = TimeSpan.FromMinutes(1);
-
     /// <inheritdoc/>
     public Task SubscribeAsync(IDistributedApplicationEventing eventing, DistributedApplicationExecutionContext executionContext, CancellationToken cancellationToken)
     {
@@ -280,9 +275,8 @@ internal class MauiBuildQueueEventSubscriber(
 
     /// <summary>
     /// Resolves the device an Android launch targets so <c>dotnet run</c> does not have to choose one.
-    /// An emulator chosen for the resource and a <c>-s</c> serial are used as is; <c>-d</c> picks the only
-    /// online USB device, matching adb's behavior for that switch. Returns <see langword="null"/> when no
-    /// single device matches.
+    /// An emulator chosen for the resource and a <c>-s</c> serial are used as is; <c>-d</c> is resolved
+    /// through adb to the only USB device attached. Returns <see langword="null"/> when no single device matches.
     /// </summary>
     internal async Task<string?> SelectAndroidDeviceAsync(IResource resource, string? adbTarget, ILogger logger, CancellationToken cancellationToken)
     {
@@ -303,100 +297,31 @@ internal class MauiBuildQueueEventSubscriber(
             return serial;
         }
 
-        if (MauiAndroidDeviceSelection.GetDeviceType(adbTarget) is not { } deviceType ||
-            !resource.TryGetLastAnnotation<MauiBuildInfoAnnotation>(out var buildInfo) ||
-            await GetAvailableAndroidDevicesAsync(buildInfo, logger, cancellationToken).ConfigureAwait(false) is not { } devicesJson)
+        if (!MauiAndroidDeviceSelection.IsOnlyUsbDevice(adbTarget))
         {
             return null;
         }
 
-        var devices = MauiAndroidDeviceSelection.GetOnlineDevices(devicesJson, deviceType);
-        if (devices.Count == 1)
+        try
         {
-            logger.LogInformation("Selected Android {DeviceType} '{Device}'.", deviceType.ToLowerInvariant(), devices[0]);
-            return devices[0];
+            var device = await GetOnlyUsbAndroidDeviceSerialAsync(logger, cancellationToken).ConfigureAwait(false);
+            logger.LogInformation("Selected Android device '{Device}'.", device);
+            return device;
         }
-
-        if (devices.Count > 1)
+        catch (DistributedApplicationException ex)
         {
-            logger.LogWarning(
-                "More than one Android {DeviceType} is online ({Devices}). Pass the serial of the one to use when adding the resource.",
-                deviceType.ToLowerInvariant(),
-                string.Join(", ", devices));
+            // 'dotnet run' can still pick the device itself when the Android SDK lists exactly one.
+            logger.LogWarning("{Message}", ex.Message);
+            return null;
         }
-
-        return null;
     }
 
     /// <summary>
-    /// Lists the devices the Android SDK reports to <c>dotnet run</c>, as <c>dotnet msbuild -getItem:Devices</c> JSON.
-    /// Returns <see langword="null"/> when the SDK cannot list devices, for example when it predates device selection.
+    /// Gets the serial of the only USB device attached, as adb resolves <c>-d</c>.
     /// </summary>
-    internal virtual async Task<string?> GetAvailableAndroidDevicesAsync(MauiBuildInfoAnnotation buildInfo, ILogger logger, CancellationToken cancellationToken)
-    {
-        var psi = new ProcessStartInfo("dotnet")
-        {
-            WorkingDirectory = buildInfo.WorkingDirectory,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-
-        psi.ArgumentList.Add("msbuild");
-        psi.ArgumentList.Add(buildInfo.ProjectPath);
-        psi.ArgumentList.Add("-nologo");
-        psi.ArgumentList.Add("-t:ComputeAvailableDevices");
-        psi.ArgumentList.Add("-getItem:Devices");
-        if (!string.IsNullOrEmpty(buildInfo.TargetFramework))
-        {
-            psi.ArgumentList.Add($"-p:TargetFramework={buildInfo.TargetFramework}");
-        }
-
-        if (!string.IsNullOrEmpty(buildInfo.Configuration))
-        {
-            psi.ArgumentList.Add($"-p:Configuration={buildInfo.Configuration}");
-        }
-
-        foreach (var arg in buildInfo.AdditionalBuildArguments)
-        {
-            psi.ArgumentList.Add(arg);
-        }
-
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(AndroidDeviceQueryTimeout);
-
-        using var process = Process.Start(psi)
-            ?? throw new InvalidOperationException("Failed to start 'dotnet msbuild'.");
-
-        var stdoutTask = process.StandardOutput.ReadToEndAsync(timeoutCts.Token);
-        var stderrTask = process.StandardError.ReadToEndAsync(timeoutCts.Token);
-        try
-        {
-            await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            TryKillProcess(process, logger);
-            logger.LogWarning("Listing Android devices timed out after {Timeout}.", AndroidDeviceQueryTimeout);
-            return null;
-        }
-        catch (OperationCanceledException)
-        {
-            TryKillProcess(process, logger);
-            throw;
-        }
-
-        var output = await stdoutTask.ConfigureAwait(false);
-        var error = await stderrTask.ConfigureAwait(false);
-        if (process.ExitCode != 0)
-        {
-            logger.LogDebug("Listing Android devices failed with exit code {ExitCode}. {Output}{Error}", process.ExitCode, output, error);
-            return null;
-        }
-
-        return output;
-    }
+    /// <exception cref="DistributedApplicationException">adb could not name a single USB device.</exception>
+    internal virtual Task<string> GetOnlyUsbAndroidDeviceSerialAsync(ILogger logger, CancellationToken cancellationToken) =>
+        AndroidEmulatorEnumerator.GetOnlyUsbDeviceSerialAsync(logger, cancellationToken);
 
     internal static IReadOnlyList<string> GetBuildArguments(IResource resource, MauiBuildInfoAnnotation buildInfo)
     {
