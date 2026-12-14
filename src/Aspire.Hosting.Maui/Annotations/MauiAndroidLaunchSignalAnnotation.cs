@@ -22,8 +22,59 @@ internal sealed class MauiAndroidLaunchSignalAnnotation(IFileSystemService fileS
         fileSystemService.TempDirectory.CreateTempSubdirectory("aspire-maui-android-launch").Path,
         "launch-signal.txt"));
 
+    // Serializes the start of a launch with the cleanup that follows a stop of the previous one.
+    private readonly SemaphoreSlim _launchLock = new(1, 1);
+    private int _launchId;
+
     /// <summary>
     /// Gets the path of the launch signal file.
     /// </summary>
     public string FilePath => _filePath.Value;
+
+    /// <summary>
+    /// Gets the identifier of the resource's current launch. It changes each time a launch begins.
+    /// </summary>
+    public int LaunchId => Volatile.Read(ref _launchId);
+
+    /// <summary>
+    /// Marks the beginning of a new launch. A cleanup that is already running for the previous launch
+    /// finishes first, and one that has not started yet is skipped.
+    /// </summary>
+    public async Task BeginLaunchAsync(CancellationToken cancellationToken)
+    {
+        await _launchLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            Interlocked.Increment(ref _launchId);
+        }
+        finally
+        {
+            _launchLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="cleanup"/> for the launch identified by <paramref name="launchId"/>, unless a
+    /// newer launch has begun. A stop and the start that follows it both act on the same package on the
+    /// same device, so a cleanup that ran after that start would stop the newly launched app.
+    /// </summary>
+    /// <returns><see langword="true"/> when the cleanup ran; <see langword="false"/> when a newer launch made it obsolete.</returns>
+    public async Task<bool> RunCleanupForLaunchAsync(int launchId, Func<CancellationToken, Task> cleanup, CancellationToken cancellationToken)
+    {
+        await _launchLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (LaunchId != launchId)
+            {
+                return false;
+            }
+
+            await cleanup(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        finally
+        {
+            _launchLock.Release();
+        }
+    }
 }

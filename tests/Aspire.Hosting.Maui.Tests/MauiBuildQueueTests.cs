@@ -701,6 +701,134 @@ public class MauiBuildQueueTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    [SkipOnPlatform(TestPlatforms.Windows, "The synthetic adb uses a POSIX shell script.")]
+    public async Task StopCommand_AndroidAppStopFails_ReportsFailure()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        await using var env = await BuildQueueTestEnvironment.CreateAsync();
+        var launchSignal = AddLaunchSignal(env);
+        AddOriginalStopCommand(env.Android);
+        await StartRunningAndroidResourceAsync(env);
+
+        using var adb = FakeAdb.Create("echo \"error: more than one device/emulator\" >&2\nexit 1");
+        adb.WriteLaunchSignal(launchSignal);
+
+        var stopCommand = env.Android.Annotations
+            .OfType<ResourceCommandAnnotation>()
+            .Single(a => a.Name == KnownResourceCommands.StopCommand);
+
+        var result = await stopCommand.ExecuteCommand(CreateExecuteCommandContext(env)).DefaultTimeout();
+
+        // The launch stopped, but the app is still running on the device and the user has to know.
+        Assert.False(result.Success);
+        Assert.False(result.Canceled);
+        Assert.Contains("com.example.app", result.Message);
+        Assert.Contains("more than one device/emulator", result.Message);
+    }
+
+    [Fact]
+    [SkipOnPlatform(TestPlatforms.Windows, "The synthetic adb uses a POSIX shell script.")]
+    public async Task StopCommand_AndroidResourceStartedAgainBeforeAppStop_DoesNotStopTheNewLaunch()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        await using var env = await BuildQueueTestEnvironment.CreateAsync();
+        var launchSignal = AddLaunchSignal(env);
+        var stopEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseStop = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        AddOriginalStopCommand(env.Android, async _ =>
+        {
+            stopEntered.TrySetResult();
+            await releaseStop.Task;
+            return CommandResults.Success();
+        });
+        await StartRunningAndroidResourceAsync(env);
+
+        using var adb = FakeAdb.Create($"echo \"$@\" > \"{FakeAdb.ArgumentsFileName}\"");
+        adb.WriteLaunchSignal(launchSignal);
+
+        var stopCommand = env.Android.Annotations
+            .OfType<ResourceCommandAnnotation>()
+            .Single(a => a.Name == KnownResourceCommands.StopCommand);
+
+        var stopTask = stopCommand.ExecuteCommand(CreateExecuteCommandContext(env));
+        await stopEntered.Task.DefaultTimeout();
+
+        // The resource is started again while the stop of the previous launch is still in flight.
+        env.Subscriber.CompleteBuildImmediately(env.Android);
+        await env.Eventing.PublishAsync(
+            new BeforeResourceStartedEvent(env.Android, env.Services),
+            CancellationToken.None).DefaultTimeout();
+
+        releaseStop.TrySetResult();
+        var result = await stopTask.DefaultTimeout();
+
+        // The same package now belongs to the new launch, so the earlier stop must leave it alone.
+        Assert.True(result.Success);
+        Assert.False(File.Exists(adb.ArgumentsFile));
+    }
+
+    [Fact]
+    [SkipOnPlatform(TestPlatforms.Windows, "The synthetic adb uses a POSIX shell script.")]
+    public async Task BeforeResourceStarted_AndroidAppStopInProgress_WaitsForItBeforeBuilding()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        await using var env = await BuildQueueTestEnvironment.CreateAsync();
+        var launchSignal = AddLaunchSignal(env);
+        AddOriginalStopCommand(env.Android);
+        await StartRunningAndroidResourceAsync(env);
+
+        // adb blocks until the test releases it, as it does when the adb server or the device hangs.
+        using var adb = FakeAdb.Create("""
+            touch started
+            while [ ! -f release ]; do sleep 0.05; done
+            touch finished
+            """);
+        adb.WriteLaunchSignal(launchSignal);
+
+        var stopCommand = env.Android.Annotations
+            .OfType<ResourceCommandAnnotation>()
+            .Single(a => a.Name == KnownResourceCommands.StopCommand);
+
+        var stopTask = stopCommand.ExecuteCommand(CreateExecuteCommandContext(env));
+        await adb.WaitForFileAsync("started");
+
+        // Restart while adb is still stopping the app. Record whether adb had finished when the build began.
+        var buildStarted = env.Subscriber.WaitForBuildStartedAsync(env.Android);
+        var appStoppedBeforeBuild = buildStarted.ContinueWith(
+            _ => File.Exists(Path.Combine(adb.Directory, "finished")),
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+        var startTask = env.Eventing.PublishAsync(
+            new BeforeResourceStartedEvent(env.Android, env.Services),
+            CancellationToken.None);
+
+        Assert.False(buildStarted.IsCompleted);
+
+        File.WriteAllText(Path.Combine(adb.Directory, "release"), string.Empty);
+        var result = await stopTask.DefaultTimeout();
+        Assert.True(result.Success);
+
+        // The new launch deploys and starts the same package, so it must not begin until the stop is done.
+        Assert.True(await appStoppedBeforeBuild.DefaultTimeout());
+
+        env.Subscriber.CompleteBuild(env.Android);
+        await startTask.DefaultTimeout();
+    }
+
+    [Fact]
     public async Task StopCommand_RunningAndroidResourceWithoutLaunchSignal_OnlyStopsLaunch()
     {
         await using var env = await BuildQueueTestEnvironment.CreateAsync();
@@ -1459,6 +1587,69 @@ public class MauiBuildQueueTests(ITestOutputHelper outputHelper)
         var launchSignal = new MauiAndroidLaunchSignalAnnotation(env.Services.GetRequiredService<IFileSystemService>());
         env.Android.Annotations.Add(launchSignal);
         return launchSignal;
+    }
+
+    private static async Task StartRunningAndroidResourceAsync(BuildQueueTestEnvironment env)
+    {
+        env.Subscriber.CompleteBuildImmediately(env.Android);
+        await env.Eventing.PublishAsync(
+            new BeforeResourceStartedEvent(env.Android, env.Services),
+            CancellationToken.None).DefaultTimeout();
+
+        await env.NotificationService.PublishUpdateAsync(env.Android, s => s with
+        {
+            State = new ResourceStateSnapshot(KnownResourceStates.Running, KnownResourceStateStyles.Success)
+        }).DefaultTimeout();
+    }
+
+    /// <summary>
+    /// A POSIX shell script that stands in for adb. The script runs in its own temporary directory.
+    /// </summary>
+    private sealed class FakeAdb : IDisposable
+    {
+        public const string ArgumentsFileName = "arguments.txt";
+
+        private readonly DirectoryInfo _directory;
+
+        private FakeAdb(DirectoryInfo directory) => _directory = directory;
+
+        public string Directory => _directory.FullName;
+
+        public string ArgumentsFile => Path.Combine(Directory, ArgumentsFileName);
+
+        [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+        public static FakeAdb Create(string script)
+        {
+            var directory = System.IO.Directory.CreateTempSubdirectory("aspire-maui-fake-adb");
+            var adbPath = Path.Combine(directory.FullName, "adb");
+            File.WriteAllText(adbPath, $"#!/bin/sh\ncd \"{directory.FullName}\"\n{script}\n");
+            File.SetUnixFileMode(adbPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            return new FakeAdb(directory);
+        }
+
+        // The launch writes the signal after ComputeRunArguments, once the app is deployed.
+        public void WriteLaunchSignal(MauiAndroidLaunchSignalAnnotation launchSignal)
+        {
+            File.WriteAllLines(launchSignal.FilePath,
+            [
+                $"{MauiAndroidLaunchSignal.AdbToolPathKey}={Directory}",
+                $"{MauiAndroidLaunchSignal.AdbToolExeKey}=adb",
+                $"{MauiAndroidLaunchSignal.AdbTargetKey}=-s emulator-5554",
+                $"{MauiAndroidLaunchSignal.PackageKey}=com.example.app"
+            ]);
+        }
+
+        public async Task WaitForFileAsync(string fileName)
+        {
+            var path = Path.Combine(Directory, fileName);
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            while (!File.Exists(path))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(20), cts.Token);
+            }
+        }
+
+        public void Dispose() => _directory.Delete(recursive: true);
     }
 
     private static void AddOriginalStopCommand(IResource resource, Action? onExecute = null)

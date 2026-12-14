@@ -104,6 +104,13 @@ internal class MauiBuildQueueEventSubscriber(
             nextStartSignal.TrySetResult();
         }
 
+        // A stop of the previous Android launch may still be stopping its app on the device. Let it
+        // finish before this launch deploys and starts the same package.
+        if (resource.TryGetLastAnnotation<MauiAndroidLaunchSignalAnnotation>(out var androidLaunch))
+        {
+            await androidLaunch.BeginLaunchAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         // Replace the default stop command with one that can cancel queued/building resources.
         // This must happen here (not at app model build time) because the default lifecycle
         // commands are added by DcpExecutor.EnsureRequiredAnnotations AFTER app model building.
@@ -781,19 +788,12 @@ internal class MauiBuildQueueEventSubscriber(
                 }
 
                 // Resource is past the queue (Running) — delegate to original stop.
-                // Only a launch that is still running owns the app; once it has ended, the same package may
-                // already belong to another launch on the device.
-                var wasRunning = notificationService.TryGetCurrentState(context.ResourceName, out var resourceEvent)
-                    && string.Equals(resourceEvent.Snapshot.State?.Text, KnownResourceStates.Running, StringComparisons.ResourceState);
-
-                var result = await originalStop.ExecuteCommand(context).ConfigureAwait(false);
-                if (result.Success && wasRunning)
+                if (!resource.TryGetLastAnnotation<MauiAndroidLaunchSignalAnnotation>(out var androidLaunch))
                 {
-                    // Stopping 'dotnet run' ends Microsoft.Android.Run without stopping the app it launched.
-                    await StopAndroidAppAsync(resource, context.CancellationToken).ConfigureAwait(false);
+                    return await originalStop.ExecuteCommand(context).ConfigureAwait(false);
                 }
 
-                return result;
+                return await StopAndroidLaunchAsync(resource, androidLaunch, originalStop, context).ConfigureAwait(false);
             },
             displayDescription: null,
             parameter: null,
@@ -806,19 +806,56 @@ internal class MauiBuildQueueEventSubscriber(
     }
 
     /// <summary>
-    /// Stops the app that the resource's last Android launch started, using the device and package
-    /// recorded in its launch signal. Does nothing for non-Android resources or launches that never deployed.
+    /// Stops an Android launch and then the app it started. Stopping <c>dotnet run</c> ends
+    /// <c>Microsoft.Android.Run</c> without stopping the app, so the app is stopped through adb, using the
+    /// device and package recorded in the launch signal.
     /// </summary>
-    private async Task StopAndroidAppAsync(IResource resource, CancellationToken cancellationToken)
+    private async Task<ExecuteCommandResult> StopAndroidLaunchAsync(
+        IResource resource,
+        MauiAndroidLaunchSignalAnnotation androidLaunch,
+        ResourceCommandAnnotation originalStop,
+        ExecuteCommandContext context)
     {
-        if (!resource.TryGetLastAnnotation<MauiAndroidLaunchSignalAnnotation>(out var launchSignalAnnotation) ||
-            MauiAndroidLaunchSignal.TryRead(launchSignalAnnotation.FilePath) is not { } launchSignal)
+        // Only a launch that is still running owns the app; once it has ended, the same package may
+        // already belong to another launch on the device.
+        var wasRunning = notificationService.TryGetCurrentState(context.ResourceName, out var resourceEvent)
+            && string.Equals(resourceEvent.Snapshot.State?.Text, KnownResourceStates.Running, StringComparisons.ResourceState);
+
+        // Read the launch before stopping it: a start that follows the stop replaces the signal.
+        var launchId = androidLaunch.LaunchId;
+        var launchedApp = wasRunning ? MauiAndroidLaunchSignal.TryRead(androidLaunch.FilePath) : null;
+
+        var result = await originalStop.ExecuteCommand(context).ConfigureAwait(false);
+        if (!result.Success || launchedApp is null)
         {
-            return;
+            return result;
         }
 
         var logger = loggerService.GetLogger(resource);
-        var psi = new ProcessStartInfo(launchSignal.AdbPath)
+        string? stopAppError = null;
+        var appStopAttempted = await androidLaunch.RunCleanupForLaunchAsync(
+            launchId,
+            async cancellationToken => stopAppError = await StopAndroidAppAsync(launchedApp, logger, cancellationToken).ConfigureAwait(false),
+            context.CancellationToken).ConfigureAwait(false);
+
+        if (!appStopAttempted)
+        {
+            logger.LogDebug("Resource '{ResourceName}' was started again before its Android app '{PackageName}' was stopped; the new launch replaces the app.", resource.Name, launchedApp.PackageName);
+            return result;
+        }
+
+        return stopAppError is null
+            ? result
+            : CommandResults.Failure($"The launch was stopped, but the Android app '{launchedApp.PackageName}' is still running on the device: {stopAppError}");
+    }
+
+    /// <summary>
+    /// Stops the app an Android launch started. Returns <see langword="null"/> when adb stopped the app,
+    /// or a description of why it did not.
+    /// </summary>
+    private async Task<string?> StopAndroidAppAsync(MauiAndroidLaunchSignal launchedApp, ILogger logger, CancellationToken cancellationToken)
+    {
+        var psi = new ProcessStartInfo(launchedApp.AdbPath)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -826,18 +863,19 @@ internal class MauiBuildQueueEventSubscriber(
             CreateNoWindow = true,
         };
 
-        foreach (var arg in launchSignal.GetForceStopArguments())
+        foreach (var arg in launchedApp.GetForceStopArguments())
         {
             psi.ArgumentList.Add(arg);
         }
 
+        string failure;
         try
         {
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(AndroidAppStopTimeout);
 
             using var process = Process.Start(psi)
-                ?? throw new InvalidOperationException($"Failed to start '{launchSignal.AdbPath}'.");
+                ?? throw new InvalidOperationException($"Failed to start '{launchedApp.AdbPath}'.");
 
             var stdoutTask = process.StandardOutput.ReadToEndAsync(timeoutCts.Token);
             var stderrTask = process.StandardError.ReadToEndAsync(timeoutCts.Token);
@@ -856,17 +894,23 @@ internal class MauiBuildQueueEventSubscriber(
 
             if (process.ExitCode == 0)
             {
-                logger.LogInformation("Stopped Android app '{PackageName}'.", launchSignal.PackageName);
+                logger.LogInformation("Stopped Android app '{PackageName}'.", launchedApp.PackageName);
+                return null;
             }
-            else
-            {
-                logger.LogWarning("Failed to stop Android app '{PackageName}': adb exited with code {ExitCode}. {Error}", launchSignal.PackageName, process.ExitCode, error);
-            }
+
+            failure = $"adb exited with code {process.ExitCode}. {error}".TrimEnd();
         }
-        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning(ex, "Failed to stop Android app '{PackageName}'.", launchSignal.PackageName);
+            failure = $"adb did not finish within {AndroidAppStopTimeout.TotalSeconds:N0} seconds.";
         }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            failure = ex.Message;
+        }
+
+        logger.LogWarning("Failed to stop Android app '{PackageName}': {Failure}", launchedApp.PackageName, failure);
+        return failure;
     }
 
     private async Task WaitForLaunchSignalAsync(string filePath, CancellationToken cancellationToken)
