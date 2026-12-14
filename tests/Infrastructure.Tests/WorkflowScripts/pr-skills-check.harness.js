@@ -1,5 +1,5 @@
 const fs = require('node:fs/promises');
-const helper = require('../../../.github/workflows/pr-skills-check/pr-skills-check.js');
+const helper = require(process.argv[3]);
 
 async function main() {
     const inputPath = process.argv[2];
@@ -15,6 +15,9 @@ function dispatch(operation, payload) {
     switch (operation) {
         case 'findExistingProposals':
             return helper.findExistingProposals(payload.pulls, payload.sourcePr);
+
+        case 'isPriorStatusComment':
+            return helper.isPriorStatusComment(payload.comment, payload.botSlug);
 
         case 'validateCreateRequest':
             try {

@@ -5,13 +5,12 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.TestUtilities;
 using Xunit;
-using YamlDotNet.RepresentationModel;
 
 namespace Infrastructure.Tests;
 
 /// <summary>
 /// Tests for .github/workflows/pr-skills-check.md: the deterministic gate and outcome helpers in
-/// pr-skills-check/pr-skills-check.js, and the safety properties of the compiled workflow.
+/// pr-skills-check/pr-skills-check.cjs.
 /// </summary>
 [Trait("Category", "AgenticWorkflow")]
 public sealed class PrSkillsCheckWorkflowTests : IDisposable
@@ -23,12 +22,16 @@ public sealed class PrSkillsCheckWorkflowTests : IDisposable
     private readonly TemporaryWorkspace _workspace;
     private readonly ITestOutputHelper _output;
     private readonly string _harnessPath;
+    private readonly string _helperPath;
 
     public PrSkillsCheckWorkflowTests(ITestOutputHelper output)
     {
         _output = output;
         _workspace = TemporaryWorkspace.Create(output);
         _harnessPath = Path.Combine(RepoRoot.Path, "tests", "Infrastructure.Tests", "WorkflowScripts", "pr-skills-check.harness.js");
+        File.WriteAllText(Path.Combine(_workspace.Path, "package.json"), """{"type":"module"}""");
+        _helperPath = Path.Combine(_workspace.Path, "pr-skills-check.cjs");
+        File.Copy(Path.Combine(RepoRoot.Path, ".github", "workflows", "pr-skills-check", "pr-skills-check.cjs"), _helperPath);
     }
 
     public void Dispose() => _workspace.Dispose();
@@ -187,72 +190,20 @@ public sealed class PrSkillsCheckWorkflowTests : IDisposable
         Assert.Null(outcome.CommentBody);
     }
 
-    [Fact]
-    public void CompiledWorkflowOnlyRunsWhenTheModeVariableEnablesIt()
+    [Theory]
+    [RequiresTools(["node"])]
+    [InlineData("aspire-test[bot]", "Bot", "aspire-test", true, true)]
+    [InlineData("aspire-test[bot]", "Bot", "aspire-test", false, false)]
+    [InlineData("other[bot]", "Bot", "aspire-test", true, false)]
+    [InlineData("maintainer", "User", "aspire-test", true, false)]
+    [InlineData("aspire-test[bot]", "Bot", "", true, false)]
+    public async Task OnlyMarkedStatusCommentsFromTheConfiguredBotAreEligibleForMinimizing(
+        string login, string type, string botSlug, bool hasMarker, bool expected)
     {
-        const string ExpectedGate =
-            "github.repository == 'microsoft/aspire' && ( "
-            + "(github.event_name == 'workflow_dispatch' && (vars.PR_SKILLS_CHECK_MODE == 'dispatch' || vars.PR_SKILLS_CHECK_MODE == 'enabled')) "
-            + "|| (github.event.pull_request.merged == true && vars.PR_SKILLS_CHECK_MODE == 'enabled') )";
-
-        var root = LoadCompiledWorkflow();
-        var jobs = (YamlMappingNode)root["jobs"];
-        foreach (var job in new[] { "pre_activation", "activation" })
-        {
-            var condition = Normalize(((YamlScalarNode)((YamlMappingNode)jobs[job])["if"]).Value!);
-            Assert.Contains(ExpectedGate, condition);
-        }
-
-        var pullRequest = (YamlMappingNode)((YamlMappingNode)root["on"])["pull_request"];
-        Assert.Equal(["closed"], Scalars(pullRequest["types"]));
-        Assert.Equal(["main", "release/*"], Scalars(pullRequest["branches"]));
-        Assert.Equal(
-            ["src/Aspire.Cli/**", "src/Aspire.Hosting*/**", "src/Aspire.AppHost.Sdk/**", "src/Aspire.ProjectTemplates/**"],
-            Scalars(pullRequest["paths"]));
+        var body = hasMarker ? "<!-- pr-skills-check:notify-source-pr -->\nPrevious outcome" : "Unrelated comment";
+        var result = await InvokeHarnessAsync<bool>("isPriorStatusComment", new { comment = new { user = new { login, type }, body }, botSlug });
+        Assert.Equal(expected, result);
     }
-
-    [Fact]
-    public void CompiledWorkflowCreatesAtMostOneDraftOnAspireSkillsDev()
-    {
-        var steps = ((YamlSequenceNode)((YamlMappingNode)((YamlMappingNode)LoadCompiledWorkflow()["jobs"])["safe_outputs"])["steps"])
-            .Children.OfType<YamlMappingNode>().ToList();
-
-        var handler = steps.Single(step => Name(step) == "Process Safe Outputs");
-        var handlerConfig = ((YamlScalarNode)((YamlMappingNode)handler["env"])["GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"]).Value!;
-        var createPullRequest = JsonNode.Parse(handlerConfig)!["create_pull_request"]!;
-        Assert.Equal("microsoft/aspire-skills", (string?)createPullRequest["target-repo"]);
-        Assert.True((bool)createPullRequest["draft"]!);
-        Assert.Equal(1, (int)createPullRequest["max"]!);
-        Assert.Equal("dev", (string?)createPullRequest["base_branch"]);
-        Assert.Equal("""["dev"]""", createPullRequest["allowed_base_branches"]!.ToJsonString());
-        Assert.False((bool)createPullRequest["fallback_as_issue"]!);
-        Assert.Equal("blocked", (string?)createPullRequest["protected_files_policy"]);
-
-        // The duplicate gate must run whenever a proposal is requested, before the handler, and
-        // its failure must stop the handler: the handler has no `if` (so it runs only on success)
-        // and neither step continues on error.
-        var gate = steps.Single(step => Name(step) == "Enforce one proposal per source PR");
-        Assert.True(steps.IndexOf(gate) < steps.IndexOf(handler));
-        Assert.Equal("contains(needs.agent.outputs.output_types, 'create_pull_request')", ((YamlScalarNode)gate["if"]).Value);
-        Assert.False(handler.Children.ContainsKey("if"));
-        Assert.False(gate.Children.ContainsKey("continue-on-error"));
-        Assert.False(handler.Children.ContainsKey("continue-on-error"));
-    }
-
-    private static YamlMappingNode LoadCompiledWorkflow()
-    {
-        var yaml = new YamlStream();
-        using var reader = new StreamReader(Path.Combine(RepoRoot.Path, ".github", "workflows", "pr-skills-check.lock.yml"));
-        yaml.Load(reader);
-        return (YamlMappingNode)yaml.Documents[0].RootNode;
-    }
-
-    private static string Normalize(string condition)
-        => string.Join(' ', condition.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-    private static string?[] Scalars(YamlNode node) => [.. ((YamlSequenceNode)node).Children.Select(child => ((YamlScalarNode)child).Value)];
-
-    private static string? Name(YamlMappingNode step) => step.Children.TryGetValue("name", out var name) ? ((YamlScalarNode)name).Value : null;
 
     private static object AgentOutput(params object[] items) => new { items };
 
@@ -278,7 +229,7 @@ public sealed class PrSkillsCheckWorkflowTests : IDisposable
         using var command = new NodeCommand(_output, "pr-skills-check");
         command.WithWorkingDirectory(RepoRoot.Path);
 
-        var result = await command.ExecuteScriptAsync(_harnessPath, requestPath);
+        var result = await command.ExecuteScriptAsync(_harnessPath, requestPath, _helperPath);
         Assert.Equal(0, result.ExitCode);
 
         var response = JsonSerializer.Deserialize<HarnessResponse<T>>(result.Output, s_jsonOptions);

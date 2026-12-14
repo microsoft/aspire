@@ -101,7 +101,7 @@ tools:
     - "ls *"
     - "npm ci --ignore-scripts"
     - "npm run catalog"
-    - "npm run catalog:check"
+    - "node _repos/aspire/.github/workflows/pr-skills-check/pr-skills-check.cjs check-catalog"
     - "wc *"
 
 jobs:
@@ -151,7 +151,7 @@ jobs:
           fi
 
           OUTCOME="${RUNNER_TEMP}/outcome.json"
-          node .github/workflows/pr-skills-check/pr-skills-check.js outcome \
+          node .github/workflows/pr-skills-check/pr-skills-check.cjs outcome \
             /tmp/gh-aw/agent_output.json "${SOURCE_PR_NUMBER}" "${OUTCOME}" \
             "${CREATED_PR_URL}" "${CREATED_PR_JSON}"
 
@@ -208,7 +208,7 @@ safe-outputs:
         PULLS="${RUNNER_TEMP}/aspire-skills-pulls.json"
         gh api --paginate "/repos/microsoft/aspire-skills/pulls?state=all&per_page=100" \
           | jq -s 'add // []' > "${PULLS}"
-        node _gate/.github/workflows/pr-skills-check/pr-skills-check.js gate \
+        node _gate/.github/workflows/pr-skills-check/pr-skills-check.cjs gate \
           /tmp/gh-aw/agent_output.json "${SOURCE_PR_NUMBER}" "${PULLS}"
   create-pull-request:
     title-prefix: "[skills] "
@@ -270,6 +270,8 @@ safe-outputs:
             permission-pull-requests: read
         - name: Prepare trusted skills outcome
           id: outcome
+          # The detection job can succeed even when its verdict rejects the output.
+          if: needs.detection.outputs.detection_success == 'true'
           env:
             CREATED_PR_URL: ${{ needs.safe_outputs.outputs.created_pr_url }}
             GH_TOKEN: ${{ steps.skills-token.outputs.token }}
@@ -283,7 +285,7 @@ safe-outputs:
             fi
 
             OUTCOME="${RUNNER_TEMP}/pr-skills-check-outcome.json"
-            node _notify/.github/workflows/pr-skills-check/pr-skills-check.js outcome \
+            node _notify/.github/workflows/pr-skills-check/pr-skills-check.cjs outcome \
               "${GH_AW_AGENT_OUTPUT}" "${SOURCE_PR_NUMBER}" "${OUTCOME}" \
               "${CREATED_PR_URL}" "${CREATED_PR_JSON}"
             echo "comment=$(jq -r '.comment' "${OUTCOME}")" >> "${GITHUB_OUTPUT}"
@@ -304,7 +306,8 @@ safe-outputs:
           uses: actions/github-script@v9.0.0
           env:
             OUTCOME_PATH: ${{ runner.temp }}/pr-skills-check-outcome.json
-            HELPER_PATH: ${{ github.workspace }}/_notify/.github/workflows/pr-skills-check/pr-skills-check.js
+            HELPER_PATH: ${{ github.workspace }}/_notify/.github/workflows/pr-skills-check/pr-skills-check.cjs
+            ASPIRE_BOT_SLUG: ${{ steps.aspire-token.outputs.app-slug }}
           with:
             github-token: ${{ steps.aspire-token.outputs.token }}
             script: |
@@ -325,7 +328,7 @@ safe-outputs:
                   owner: 'microsoft', repo: 'aspire', issue_number, per_page: 100,
                 });
                 for (const comment of existing) {
-                  if (comment.body?.includes(helper.COMMENT_MARKER)) {
+                  if (helper.isPriorStatusComment(comment, process.env.ASPIRE_BOT_SLUG)) {
                     await github.graphql(
                       'mutation($id: ID!) { minimizeComment(input: { subjectId: $id, classifier: OUTDATED }) { minimizedComment { isMinimized } } }',
                       { id: comment.node_id });
@@ -380,7 +383,7 @@ pre-agent-steps:
         exit 1
       fi
 
-      HELPER=_repos/aspire/.github/workflows/pr-skills-check/pr-skills-check.js
+      HELPER=_repos/aspire/.github/workflows/pr-skills-check/pr-skills-check.cjs
       OUT=.pr-skills-check
       mkdir -p "${OUT}"
       # Keep runtime inputs out of anything the agent stages.
@@ -488,17 +491,20 @@ requires after changing shipped skills:
 ```bash
 npm ci --ignore-scripts
 npm run catalog
-npm run catalog:check
+git add skills opencode
+git diff --cached --name-only
+node _repos/aspire/.github/workflows/pr-skills-check/pr-skills-check.cjs check-catalog
 ```
 
 If any command fails, emit `result: "draft_failed"` with the failing command and
 error, and stop. The draft proposal's own aspire-skills CI runs the full test
 suite; maintainers review its results.
 
-Stage only the files you intended to change plus regenerated catalog files
-(`git add skills opencode`), and confirm with `git diff --cached --name-only`
-that at least one change is staged. If nothing is staged, emit `draft_failed`
-stating that there are no changes to commit.
+Confirm the staged files contain only the intended skill changes and regenerated
+catalogs. If nothing is staged, emit `draft_failed` stating that there are no
+changes to commit. The helper runs the upstream `catalog:check` script against
+a detached snapshot of the staged files, because the checker reads `HEAD`.
+Do not commit in the proposal checkout; safe outputs needs the staged patch.
 
 ## Step 5: Emit the outcome, then create the proposal and stop
 

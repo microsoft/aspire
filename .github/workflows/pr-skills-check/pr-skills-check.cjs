@@ -7,6 +7,9 @@
 'use strict';
 
 const fs = require('node:fs');
+const { execFileSync } = require('node:child_process');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
 
 const SOURCE_REPO = 'microsoft/aspire';
 const TARGET_REPO = 'microsoft/aspire-skills';
@@ -262,6 +265,33 @@ function renderComment(outcome, runUrl) {
     return lines.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd();
 }
 
+function isPriorStatusComment(comment, botSlug) {
+    return Boolean(botSlug && comment.user?.type === 'Bot'
+        && comment.user.login === `${botSlug}[bot]`
+        && comment.body?.startsWith(`${COMMENT_MARKER}\n`));
+}
+
+function checkCatalog() {
+    const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+    // The upstream checker reads HEAD. Validate the staged tree without advancing
+    // the proposal checkout's HEAD or consuming the patch needed by safe outputs.
+    const tree = git('write-tree');
+    const snapshot = git('-c', 'user.name=Skills Check', '-c', 'user.email=skills-check@users.noreply.github.com',
+        'commit-tree', tree, '-p', 'HEAD', '-m', 'Validate staged skills catalogs');
+    const temporaryDirectory = fs.mkdtempSync(join(tmpdir(), 'pr-skills-catalog-'));
+    const worktree = join(temporaryDirectory, 'snapshot');
+    try {
+        git('worktree', 'add', '--detach', worktree, snapshot);
+        try {
+            execFileSync(process.execPath, ['scripts/check-opencode-catalog.mjs'], { cwd: worktree, stdio: 'inherit' });
+        } finally {
+            git('worktree', 'remove', worktree);
+        }
+    } finally {
+        fs.rmdirSync(temporaryDirectory);
+    }
+}
+
 function readJson(path) {
     return JSON.parse(fs.readFileSync(path, 'utf8'));
 }
@@ -302,8 +332,11 @@ function main(argv) {
             process.stdout.write(`${JSON.stringify(outcome)}\n`);
             return 0;
         }
+        case 'check-catalog':
+            checkCatalog();
+            return 0;
         default:
-            process.stderr.write('Usage: pr-skills-check.js <context|existing|gate|outcome> ...\n');
+            process.stderr.write('Usage: pr-skills-check.cjs <context|existing|gate|outcome|check-catalog> ...\n');
             return 2;
     }
 }
@@ -314,6 +347,7 @@ module.exports = {
     buildContext,
     evaluateOutcome,
     findExistingProposals,
+    isPriorStatusComment,
     proposalMarker,
     renderComment,
     validateCreateRequest,
