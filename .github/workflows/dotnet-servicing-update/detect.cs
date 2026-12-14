@@ -109,8 +109,8 @@ public static partial class ServicingDetector
         if (IsStableVersion(currentSdk))
         {
             var major = Version.Parse(currentSdk!).Major;
-            // The .NET <major> framework packages flow through eng/Version.Details.xml with
-            // canonical properties; System.Text.Json is part of every servicing release.
+            // The .NET <major> framework packages use canonical properties in eng/Versions.props;
+            // System.Text.Json is part of every servicing release.
             var runtime = ReadProperty(versionsProps, "SystemTextJsonVersion");
             if (!lines.Any(line => line.Major == major))
             {

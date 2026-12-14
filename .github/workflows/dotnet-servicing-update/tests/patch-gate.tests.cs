@@ -13,18 +13,13 @@ using Xunit;
 public sealed class PatchGateTests
 {
     private const string ValidTitle = "Update .NET servicing dependencies to 10.0.17 and 11.0.2";
-    private const string OldSha = "d203efbcc95e6e682202de9bfe890a1bfd20a3f9";
-    private const string NewSha = "0123456789abcdef0123456789abcdef01234567";
     private static readonly HashSet<string> s_targets = ["10.0.17", "10.0.406", "11.0.2", "11.0.102"];
     private static readonly IReadOnlySet<string> s_allowedFiles = PatchGate.ReadAllowedFiles(WorkflowPath());
 
     [Fact]
-    public void AcceptsForwardVersionAndShaEdits()
+    public void AcceptsForwardVersionEdits()
     {
         var patch = Patch(
-            ("eng/Version.Details.xml",
-                ["    <Dependency Name=\"System.Text.Json\" Version=\"11.0.1\">", $"      <Sha>{OldSha}</Sha>"],
-                ["    <Dependency Name=\"System.Text.Json\" Version=\"11.0.2\">", $"      <Sha>{NewSha}</Sha>"]),
             ("global.json",
                 ["    \"version\": \"11.0.101\","],
                 ["    \"version\": \"11.0.102\","]),
@@ -49,6 +44,8 @@ public sealed class PatchGateTests
     [Theory]
     [InlineData("NuGet.config", "    <add key=\"dotnet10\" value=\"https://pkgs.dev.azure.com/a/10.0.1\" />", "    <add key=\"dotnet10\" value=\"https://pkgs.dev.azure.com/a/10.0.2\" />", "file-not-allowed")]
     [InlineData(".github/workflows/pr-docs-check/global.json", "    \"version\": \"11.0.101\",", "    \"version\": \"11.0.102\",", "file-not-allowed")]
+    [InlineData("eng/Version.Details.xml", "      <Sha>d203efbcc95e6e682202de9bfe890a1bfd20a3f9</Sha>", "      <Sha>0123456789abcdef0123456789abcdef01234567</Sha>", "file-not-allowed")]
+    [InlineData("eng/Versions.props", "    <SystemTextJsonVersion>11.0.1</SystemTextJsonVersion> <!-- d203efbcc95e6e682202de9bfe890a1bfd20a3f9 -->", "    <SystemTextJsonVersion>11.0.1</SystemTextJsonVersion> <!-- 0123456789abcdef0123456789abcdef01234567 -->", "non-version-change")]
     [InlineData("Directory.Packages.props", "    <PackageVersion Include=\"A\" Version=\"1.0.0\" />", "    <PackageVersion Include=\"B\" Version=\"1.0.1\" />", "non-version-change")]
     [InlineData("eng/Versions.props", "    <AVersion>1.0.0</AVersion>", "      <AVersion>1.0.0</AVersion>", "non-version-change")]
     [InlineData("eng/Versions.props", "    <AVersion>1.0.0-preview.1</AVersion>", "    <AVersion>1.0.0-preview.2</AVersion>", "non-version-change")]

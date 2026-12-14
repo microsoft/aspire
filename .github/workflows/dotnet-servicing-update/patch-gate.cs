@@ -10,8 +10,7 @@
 //
 //   * every changed file is listed in the workflow's `allowed-files` (no new, deleted, renamed,
 //     binary, or mode-changed files),
-//   * every changed line is replaced by a line that is identical except for version numbers and
-//     40-character commit SHAs,
+//   * every changed line is replaced by a line that is identical except for version numbers,
 //   * every changed version keeps its major.minor, moves strictly forward, and belongs to a .NET
 //     package or property, or equals a detected .NET runtime or SDK version, and
 //   * the PR title matches the fixed template.
@@ -83,7 +82,7 @@ public static partial class PatchGate
     //     ...
     //     allowed-files:
     //       - Directory.Packages.props
-    //       - eng/Version.Details.xml
+    //       - eng/Versions.props
     // gh-aw's create_pull_request handler enforces the same list.
     [GeneratedRegex(@"^    allowed-files:\n(?<items>(?:      - [^\n]+\n)+)", RegexOptions.Multiline)]
     private static partial Regex AllowedFilesBlock();
@@ -111,17 +110,13 @@ public static partial class PatchGate
     [GeneratedRegex(@"\AUpdate \.NET servicing dependencies to [0-9]+\.[0-9]+\.[0-9]+(?: and [0-9]+\.[0-9]+\.[0-9]+)*\z")]
     public static partial Regex PrTitle();
 
-    // Either a commit SHA as recorded in eng/Version.Details.xml (<Sha>d203...a3f9</Sha>) or a three-
-    // or four-part version (10.0.16, 11.0.101, 7.1.2). A prerelease suffix such as -beta.26577.3 is
-    // not part of the token, so it must be identical on both sides. Explicit ASCII classes keep
-    // non-ASCII digits and letters (and a byte-order mark) in the compared text.
-    [GeneratedRegex(@"(?<![0-9A-Za-z])[0-9a-f]{40}(?![0-9A-Za-z])|(?<![0-9A-Za-z_.])[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?(?![0-9A-Za-z_.])")]
-    private static partial Regex Token();
+    // A three- or four-part version (10.0.16, 11.0.101, 7.1.2). A prerelease suffix such as
+    // -beta.26577.3 is not part of the token, so it must be identical on both sides. Explicit ASCII
+    // classes keep non-ASCII digits and letters (and a byte-order mark) in the compared text.
+    [GeneratedRegex(@"(?<![0-9A-Za-z_.])[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?(?![0-9A-Za-z_.])")]
+    private static partial Regex VersionToken();
 
-    [GeneratedRegex(@"\A[0-9a-f]{40}\z")]
-    private static partial Regex Sha();
-
-    [GeneratedRegex(@"\b(?:Include|Update|Name)=""(?<id>[^""]+)""")]
+    [GeneratedRegex(@"\b(?:Include|Update)=""(?<id>[^""]+)""")]
     private static partial Regex PackageItem();
 
     [GeneratedRegex(@"\A\s*<(?<name>[A-Za-z_][\w.-]*)>")]
@@ -145,16 +140,15 @@ public static partial class PatchGate
     [GeneratedRegex(@"\A[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}\z")]
     private static partial Regex StableVersion();
 
-    private static (string Shape, List<(bool IsSha, string Value)> Tokens) Tokenize(string line)
+    private static (string Shape, List<string> Versions) Tokenize(string line)
     {
-        var tokens = new List<(bool IsSha, string Value)>();
-        var shape = Token().Replace(line, match =>
+        var versions = new List<string>();
+        var shape = VersionToken().Replace(line, match =>
         {
-            var isSha = Sha().IsMatch(match.Value);
-            tokens.Add((isSha, match.Value));
-            return isSha ? "\0SHA\0" : "\0VERSION\0";
+            versions.Add(match.Value);
+            return "\0VERSION\0";
         });
-        return (shape, tokens);
+        return (shape, versions);
     }
 
     // Compares unbounded digit strings without overflow.
@@ -194,7 +188,6 @@ public static partial class PatchGate
     /// of the detected .NET runtime or SDK versions:
     /// <code>
     /// &lt;PackageVersion Include="Microsoft.Data.SqlClient" Version="7.1.2" /&gt;   package
-    /// &lt;Dependency Name="System.Text.Json" Version="11.0.2"&gt;                    package
     /// &lt;SystemTextJsonNet10Version&gt;10.0.17&lt;/SystemTextJsonNet10Version&gt;        property
     /// &lt;BlazorSdkImageTag&gt;11.0.102&lt;/BlazorSdkImageTag&gt;                         property
     /// FROM mcr.microsoft.com/dotnet/sdk:11.0.102 AS build                     target only
@@ -227,20 +220,16 @@ public static partial class PatchGate
         }
 
         var changed = false;
-        for (var index = 0; index < left.Tokens.Count; index++)
+        for (var index = 0; index < left.Versions.Count; index++)
         {
-            var (isSha, from) = left.Tokens[index];
-            var to = right.Tokens[index].Value;
+            var from = left.Versions[index];
+            var to = right.Versions[index];
             if (from == to)
             {
                 continue;
             }
 
             changed = true;
-            if (isSha)
-            {
-                continue;
-            }
 
             if (!IsServicingIncrease(from, to))
             {
