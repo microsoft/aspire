@@ -19,16 +19,18 @@ internal static class DcpPipelineBuilder
         // DCP can spend 26 seconds stopping a monitored Windows process, before reconciling its final state.
         // https://github.com/microsoft/dcp/blob/v0.27.4/pkg/process/process_context.go#L13-L28
         return new ResiliencePipelineBuilder<bool> { TimeProvider = timeProvider }
+            // Bound API calls as well as retry delays so a stalled DCP cannot hold up later commands.
+            .AddTimeout(TimeSpan.FromSeconds(35))
             .AddRetry(new RetryStrategyOptions<bool>
             {
                 BackoffType = DelayBackoffType.Exponential,
                 Delay = TimeSpan.FromMilliseconds(200),
                 MaxDelay = TimeSpan.FromSeconds(3),
                 MaxRetryAttempts = 13, // 3 seconds of ramp-up and nine 3-second delays.
-                ShouldHandle = args => ValueTask.FromResult(!args.Outcome.Result),
+                ShouldHandle = args => ValueTask.FromResult(args.Outcome.Exception is null && !args.Outcome.Result),
                 OnRetry = retry =>
                 {
-                    logger.LogDebug("Retrying check for stopped executable. Attempt: {Attempt}. Error message: {ErrorMessage}", retry.AttemptNumber, retry.Outcome.Exception?.Message);
+                    logger.LogDebug("Retrying check for stopped executable. Attempt: {Attempt}.", retry.AttemptNumber);
                     return ValueTask.CompletedTask;
                 }
             })
