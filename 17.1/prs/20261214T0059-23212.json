@@ -1,0 +1,9 @@
+{
+  "author": "gabisonia",
+  "comment": "User-facing change: Clearer aspire add empty-search messages",
+  "mergedAt": "2026-12-14T00:59:59Z",
+  "number": 23212,
+  "runDate": "2026-12-14T06:10:00Z",
+  "status": "included",
+  "title": "Distinguish empty catalogs from incomplete searches in aspire add"
+}

@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "New features",
+  "communityContributors": [],
+  "description": "aspire logs gains --head <n> to show a resource's earliest console lines, and head/tail snapshots are now served directly from the AppHost.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "⏮️",
+  "firstMergedAt": "2026-12-14T05:16:38Z",
+  "lastMergedAt": "2026-12-14T05:16:38Z",
+  "name": "aspire logs --head",
+  "owner": "sebastienros",
+  "prs": [
+    22833
+  ]
+}

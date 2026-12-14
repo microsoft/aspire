@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "New features",
+  "communityContributors": [],
+  "description": "aspire otel traces --view summary prints one compact summary per trace (duration, spans, resources, slowest and first failed span); --view full remains the default.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🧵",
+  "firstMergedAt": "2026-12-14T04:33:45Z",
+  "lastMergedAt": "2026-12-14T04:33:45Z",
+  "name": "Trace summary view for aspire otel traces",
+  "owner": "sebastienros",
+  "prs": [
+    22835
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [
+    "@gabisonia"
+  ],
+  "description": "aspire add now distinguishes a complete search with no packages from an incomplete one (feed failure or result limit), giving accurate guidance and preserving warnings.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🔎",
+  "firstMergedAt": "2026-12-14T00:59:59Z",
+  "lastMergedAt": "2026-12-14T00:59:59Z",
+  "name": "Clearer aspire add empty-search messages",
+  "owner": "JamesNK",
+  "prs": [
+    23212
+  ]
+}

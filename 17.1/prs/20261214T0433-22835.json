@@ -1,0 +1,9 @@
+{
+  "author": "sebastienros",
+  "comment": "User-facing change: Trace summary view for aspire otel traces",
+  "mergedAt": "2026-12-14T04:33:45Z",
+  "number": 22835,
+  "runDate": "2026-12-14T06:10:00Z",
+  "status": "included",
+  "title": "Add a trace summary view to aspire otel traces"
+}

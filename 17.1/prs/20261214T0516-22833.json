@@ -1,0 +1,9 @@
+{
+  "author": "sebastienros",
+  "comment": "User-facing change: aspire logs --head",
+  "mergedAt": "2026-12-14T05:16:38Z",
+  "number": 22833,
+  "runDate": "2026-12-14T06:10:00Z",
+  "status": "included",
+  "title": "Add aspire logs --head and serve head and tail console log snapshots from the AppHost"
+}

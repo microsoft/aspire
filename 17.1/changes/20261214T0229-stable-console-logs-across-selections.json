@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "Changing resource selection in Console logs no longer clears the viewer or restarts existing streams, and selecting Parameters keeps users on Console logs.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "📜",
+  "firstMergedAt": "2026-12-14T02:29:11Z",
+  "lastMergedAt": "2026-12-14T02:29:11Z",
+  "name": "Stable Console logs across selections",
+  "owner": "adamint",
+  "prs": [
+    23002
+  ]
+}
