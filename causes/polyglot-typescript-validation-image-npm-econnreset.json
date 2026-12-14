@@ -1,0 +1,15 @@
+{
+  "id": "polyglot-typescript-validation-image-npm-econnreset",
+  "type": "infra-failure",
+  "title": "TypeScript SDK validation image build fails with npm ECONNRESET from dnceng npm feed",
+  "error_pattern": "npm error code ECONNRESET\nnpm error network Invalid response body while trying to fetch https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public-npm/npm/registry/npm: read ECONNRESET",
+  "occurrences": [
+    {
+      "run_id": 49337530043,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/49337530043",
+      "job": "Tests / Polyglot SDK Validation / TypeScript SDK Validation (Node 24.x), Tests / Polyglot SDK Validation / Polyglot Validation Results",
+      "observed_at": "2026-12-14T17:56:37Z",
+      "pr_number": 0
+    }
+  ]
+}

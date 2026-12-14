@@ -1,0 +1,29 @@
+{
+  "id": "hosting-dotnet-sdkpublish-test-taskcanceled-timeout",
+  "type": "flaky-test",
+  "title": "Aspire.Hosting.Dotnet.Tests SDK publish test cancelled after 6 minutes on Windows",
+  "error_pattern": "System.Threading.Tasks.TaskCanceledException : A task was canceled.\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.ExecuteDotnetPublishAsync",
+  "occurrences": [
+    {
+      "run_id": 49337530043,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/49337530043",
+      "job": "Tests / No-package tests (regular, Aspire.Hosting.Dotnet.Tests, Hosting.Dotnet, Hosting.Dotnet, tests/Asp... / Hosting.Dotnet (windows-latest)",
+      "observed_at": "2026-12-14T17:56:37Z",
+      "pr_number": 0,
+      "tests": [
+        {
+          "name": "Aspire.Hosting.Dotnet.Tests.DotnetProjectResourceTests.AddDotnetProject_ProjectBuildEnvironmentFlowsToSdkPublish(extension: \".fsproj\")",
+          "job_id": 151825039306,
+          "job": "Tests / No-package tests (regular, Aspire.Hosting.Dotnet.Tests, Hosting.Dotnet, Hosting.Dotnet, tests/Asp... / Hosting.Dotnet (windows-latest)",
+          "error": "System.Threading.Tasks.TaskCanceledException : A task was canceled.",
+          "stack_trace": "   at Aspire.Hosting.Publishing.ResourceContainerImageManager.ExecuteDotnetPublishAsync(IResource resource, IProjectMetadata projectMetadata, ResolvedContainerBuildOptions options, DotnetProgramBuildContext buildContext, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 688\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.ExecuteDotnetPublishAsync(IResource resource, IProjectMetadata projectMetadata, ResolvedContainerBuildOptions options, DotnetProgramBuildContext buildContext, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 719\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.BuildDotnetProgramImageAsync(IResource resource, IReadOnlyList`1 buildEnvironmentCallbacks, Func`3 ensureContainerRuntimeRunning, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 519\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.BuildDotnetProgramImageAsync(IResource resource, IReadOnlyList`1 buildEnvironmentCallbacks, Func`3 ensureContainerRuntimeRunning, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 575\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.BuildImageAsync(IResource resource, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 359\n   at Aspire.Hosting.Dotnet.Tests.DotnetProjectResourceTests.VerifySdkProjectPublishAsync(String extension, Boolean runContainer) in D:\\a\\aspire\\aspire\\tests\\Aspire.Hosting.Dotnet.Tests\\DotnetProjectResourceTests.cs:line 1174\n--- End of stack trace from previous location ---",
+          "standard_output": "Temporary workspace created at: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\Aspire.Hosting.TestUtilities\\Workspace\\1mlwpow2.u35\nDisposing temporary workspace at: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\Aspire.Hosting.TestUtilities\\Workspace\\1mlwpow2.u35\n",
+          "standard_error": "",
+          "result_file": "00001.trx",
+          "result_format": "trx",
+          "execution_id": "e086dcca-8d36-45fc-a8e2-967f3f5c797a"
+        }
+      ]
+    }
+  ]
+}

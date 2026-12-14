@@ -1,0 +1,102 @@
+{
+  "run_id": 49337530043,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/49337530043",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-14T17:56:37Z",
+  "verdict": "flaky-test",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23225,
+    "title": "[Automated] Update Microsoft Foundry Models",
+    "author": "aspire-repo-bot[bot]",
+    "state": "closed",
+    "head_branch": "update-ai-foundry-models",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23225",
+    "merged_at": "2026-12-14T16:39:06Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "d15dc2ec217f773a9e4a87e4a407f071ee6a0ba2",
+    "failed_sha": "65cf1fb88b27932abdc06a10ebd5eb3b77fc35a5",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "65cf1fb88b27932abdc06a10ebd5eb3b77fc35a5",
+        "message": "[Automated] Update Microsoft Foundry Models (#23225) Auto-generated update of Microsoft Foundry model descriptors (FoundryModel.Generated.cs). Co-authored-by: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>",
+        "html_url": "https://github.com/microsoft/aspire/commit/65cf1fb88b27932abdc06a10ebd5eb3b77fc35a5",
+        "pull_request": {
+          "number": 23225,
+          "title": "[Automated] Update Microsoft Foundry Models",
+          "url": "https://github.com/microsoft/aspire/pull/23225",
+          "merged_at": "2026-12-14T16:39:06Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Hosting.Dotnet.Tests, Hosting.Dotnet, Hosting.Dotnet, tests/Asp... / Hosting.Dotnet (windows-latest)",
+      "id": 151825039306,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49337530043/job/151825039306",
+      "classification": "flaky-test",
+      "reason": "Single test hit a 6 minute cancellation during dotnet publish; no deterministic compile or assertion failure",
+      "failed_steps": [
+        "Run tests (Windows)"
+      ]
+    },
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "id": 151825054637,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49337530043/job/151825054637",
+      "classification": "transient-infra",
+      "reason": "Hosted runner lost communication with the server; no test results observed",
+      "failed_steps": []
+    },
+    {
+      "name": "Tests / Polyglot SDK Validation / TypeScript SDK Validation (Node 24.x)",
+      "id": 151831054372,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49337530043/job/151831054372",
+      "classification": "transient-infra",
+      "reason": "npm install in Docker image build failed with ECONNRESET fetching from the dnceng feed",
+      "failed_steps": [
+        "Build TypeScript validation image"
+      ]
+    },
+    {
+      "name": "Tests / Polyglot SDK Validation / Polyglot Validation Results",
+      "id": 151855080145,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49337530043/job/151855080145",
+      "classification": "transient-infra",
+      "reason": "Downstream results check failed because the TypeScript SDK validation job failed from the network error",
+      "failed_steps": [
+        "Check validation results"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire.Hosting.Dotnet.Tests.DotnetProjectResourceTests.AddDotnetProject_ProjectBuildEnvironmentFlowsToSdkPublish(extension: \".fsproj\")",
+      "job": "Tests / No-package tests (regular, Aspire.Hosting.Dotnet.Tests, Hosting.Dotnet, Hosting.Dotnet, tests/Asp... / Hosting.Dotnet (windows-latest)",
+      "error": "System.Threading.Tasks.TaskCanceledException : A task was canceled.",
+      "stack_trace": "   at Aspire.Hosting.Publishing.ResourceContainerImageManager.ExecuteDotnetPublishAsync(IResource resource, IProjectMetadata projectMetadata, ResolvedContainerBuildOptions options, DotnetProgramBuildContext buildContext, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 688\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.ExecuteDotnetPublishAsync(IResource resource, IProjectMetadata projectMetadata, ResolvedContainerBuildOptions options, DotnetProgramBuildContext buildContext, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 719\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.BuildDotnetProgramImageAsync(IResource resource, IReadOnlyList`1 buildEnvironmentCallbacks, Func`3 ensureContainerRuntimeRunning, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 519\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.BuildDotnetProgramImageAsync(IResource resource, IReadOnlyList`1 buildEnvironmentCallbacks, Func`3 ensureContainerRuntimeRunning, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 575\n   at Aspire.Hosting.Publishing.ResourceContainerImageManager.BuildImageAsync(IResource resource, CancellationToken cancellationToken) in /_/src/Aspire.Hosting/Publishing/ResourceContainerImageManager.cs:line 359\n   at Aspire.Hosting.Dotnet.Tests.DotnetProjectResourceTests.VerifySdkProjectPublishAsync(String extension, Boolean runContainer) in D:\\a\\aspire\\aspire\\tests\\Aspire.Hosting.Dotnet.Tests\\DotnetProjectResourceTests.cs:line 1174\n--- End of stack trace from previous location ---",
+      "standard_output": "Temporary workspace created at: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\Aspire.Hosting.TestUtilities\\Workspace\\1mlwpow2.u35\nDisposing temporary workspace at: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\Aspire.Hosting.TestUtilities\\Workspace\\1mlwpow2.u35\n",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "Test was cancelled after a 6 minute stall in dotnet publish, with the rest of the run passing; timing-related stall rather than a deterministic failure",
+      "job_id": 151825039306,
+      "execution_id": "e086dcca-8d36-45fc-a8e2-967f3f5c797a",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "hosting-dotnet-sdkpublish-test-taskcanceled-timeout",
+    "hosted-runner-lost-communication-windows-template-tests",
+    "polyglot-typescript-validation-image-npm-econnreset"
+  ]
+}
