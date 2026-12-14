@@ -1,7 +1,7 @@
 <Project>
   <!--
-    Reports new or changed English RESX strings that have no translator note while they wait for
-    translation. See CheckResxTranslatorNotes.cs for how a string is identified as waiting.
+    Reports neutral RESX strings without a usable translator note in every build, at the RESX entry.
+    See CheckResxTranslatorNotes.cs for the rule and the baseline format.
     Set CheckResxTranslatorNotes=false to skip the check.
   -->
   <UsingTask TaskName="CheckResxTranslatorNotes"
@@ -9,7 +9,6 @@
       AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
       <Resources ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
-      <Languages ParameterType="System.String" Required="true" />
       <RepositoryRoot ParameterType="System.String" Required="true" />
       <BaselineFile ParameterType="System.String" />
     </ParameterGroup>
@@ -22,34 +21,43 @@
     <ResxTranslatorNotesBaseline Condition="'$(ResxTranslatorNotesBaseline)' == ''">$(MSBuildThisFileDirectory)baseline.txt</ResxTranslatorNotesBaseline>
   </PropertyGroup>
 
-  <!--
-    Runs after BeforeBuild, where Arcade's UpdateXlfOnBuild refreshes XLF states in local builds.
-    Design-time builds skip it so the IDE isn't slowed down; full builds report findings in the
-    error list at the RESX entry.
-  -->
   <Target Name="_CollectResxTranslatorNotesInputs"
-          Condition="'$(CheckResxTranslatorNotes)' != 'false' and '$(EnableXlfLocalization)' == 'true' and '$(XlfLanguages)' != '' and '$(DesignTimeBuild)' != 'true'">
+          Condition="'$(CheckResxTranslatorNotes)' != 'false' and '$(DesignTimeBuild)' != 'true'">
     <ItemGroup>
       <_ResxTranslatorNotesSource Include="@(EmbeddedResource)" Condition="'%(Extension)' == '.resx' and Exists('%(RootDir)%(Directory)%(Filename).Designer.cs')" />
-      <_ResxTranslatorNotesXlf Include="%(_ResxTranslatorNotesSource.RootDir)%(_ResxTranslatorNotesSource.Directory)xlf\%(_ResxTranslatorNotesSource.Filename).*.xlf" />
+    </ItemGroup>
+
+    <!-- Adding or removing a designer changes which RESX files are checked without touching the
+         RESX file, so record the list and make it an input of the check. -->
+    <MakeDir Directories="$(IntermediateOutputPath)" Condition="'@(_ResxTranslatorNotesSource)' != ''" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)ResxTranslatorNotes.sources.txt"
+                      Lines="@(_ResxTranslatorNotesSource->'%(FullPath)')"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true"
+                      Condition="'@(_ResxTranslatorNotesSource)' != ''" />
+    <ItemGroup Condition="'@(_ResxTranslatorNotesSource)' != ''">
+      <FileWrites Include="$(IntermediateOutputPath)ResxTranslatorNotes.sources.txt" />
     </ItemGroup>
   </Target>
 
+  <!--
+    Design-time builds skip the check so the IDE stays responsive; full builds report findings in
+    the error list. The marker is written only when the check passes, so a failing build keeps
+    reporting until the notes are fixed.
+  -->
   <Target Name="CheckResxTranslatorNotes"
           BeforeTargets="CoreCompile"
           DependsOnTargets="_CollectResxTranslatorNotesInputs"
-          Condition="'$(CheckResxTranslatorNotes)' != 'false' and '$(EnableXlfLocalization)' == 'true' and '$(XlfLanguages)' != '' and '$(DesignTimeBuild)' != 'true'"
-          Inputs="@(_ResxTranslatorNotesSource);@(_ResxTranslatorNotesXlf);$(ResxTranslatorNotesBaseline);$(MSBuildThisFileFullPath);$(MSBuildThisFileDirectory)CheckResxTranslatorNotes.cs"
+          Condition="'$(CheckResxTranslatorNotes)' != 'false' and '$(DesignTimeBuild)' != 'true'"
+          Inputs="@(_ResxTranslatorNotesSource);$(IntermediateOutputPath)ResxTranslatorNotes.sources.txt;$(ResxTranslatorNotesBaseline);$(MSBuildThisFileFullPath);$(MSBuildThisFileDirectory)CheckResxTranslatorNotes.cs"
           Outputs="$(IntermediateOutputPath)ResxTranslatorNotes.lastrun">
     <CheckResxTranslatorNotes Resources="@(_ResxTranslatorNotesSource)"
-                              Languages="$(XlfLanguages)"
                               RepositoryRoot="$(RepoRoot)"
                               BaselineFile="$(ResxTranslatorNotesBaseline)"
                               Condition="'@(_ResxTranslatorNotesSource)' != ''" />
 
-    <MakeDir Directories="$(IntermediateOutputPath)" />
-    <Touch Files="$(IntermediateOutputPath)ResxTranslatorNotes.lastrun" AlwaysCreate="true" />
-    <ItemGroup>
+    <Touch Files="$(IntermediateOutputPath)ResxTranslatorNotes.lastrun" AlwaysCreate="true" Condition="'@(_ResxTranslatorNotesSource)' != ''" />
+    <ItemGroup Condition="'@(_ResxTranslatorNotesSource)' != ''">
       <FileWrites Include="$(IntermediateOutputPath)ResxTranslatorNotes.lastrun" />
     </ItemGroup>
   </Target>

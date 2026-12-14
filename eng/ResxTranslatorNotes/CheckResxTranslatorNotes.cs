@@ -7,27 +7,27 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 
-// Reports neutral RESX strings that are waiting for translation but have no usable translator note.
+// Reports neutral RESX strings without a usable translator note: a non-empty <comment> that
+// mentions every {N} placeholder. This is the same rule PR CI applies to changed strings with
+// eng/scripts/check-resx-translator-notes.cs, but it runs in every build so contributors see it
+// before they push.
 //
-// A string is waiting for translation when any language's XLF file is missing its trans-unit, has a
-// target state other than translated or final, or has a <source> that no longer matches the RESX
-// value. Arcade's UpdateXlfOnBuild marks new and changed strings this way in local builds, and CI
-// builds fail earlier when XLF files are out of date, so the <source> comparison only matters when
-// the check runs without either. This is the same signal OneLoc uses, so the check needs no Git
-// history or target branch. Translated strings are never reported, and OneLoc handbacks only move strings to
-// translated, so a handback can't add findings.
+// The build has no reliable Git history to diff against (shallow clones, source tarballs, unknown
+// target branch), so existing strings without notes are listed in a baseline with a hash of their
+// English value. A string is exempt only while its value still matches, so changing the English
+// text of a baselined string requires a note, just like a new string. The check doesn't read XLF
+// files, so OneLoc handbacks, which only change XLF files, can't affect it.
 //
 // Compiled by RoslynCodeTaskFactory from ResxTranslatorNotes.targets.
 public class CheckResxTranslatorNotes : Task
 {
-    private static readonly XNamespace s_xliff = "urn:oasis:names:tc:xliff:document:1.2";
-
     // Match .NET composite format items such as {0,-8:N2}. Consume escaped opening braces first:
     // {{0}} is literal, while {{{1:D}}} contains an item for index 1. Keep in sync with
     // eng/scripts/check-resx-translator-notes.cs.
@@ -38,9 +38,6 @@ public class CheckResxTranslatorNotes : Task
     public ITaskItem[] Resources { get; set; } = Array.Empty<ITaskItem>();
 
     [Required]
-    public string Languages { get; set; } = "";
-
-    [Required]
     public string RepositoryRoot { get; set; } = "";
 
     public string BaselineFile { get; set; } = "";
@@ -48,51 +45,41 @@ public class CheckResxTranslatorNotes : Task
     public override bool Execute()
     {
         var baseline = ReadBaseline();
-        var languages = Languages.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Select(language => language.Trim()).ToArray();
+        var sourceRoot = Path.Combine(Path.GetFullPath(RepositoryRoot), "src") + Path.DirectorySeparatorChar;
         var checkedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var resource in Resources)
         {
             var path = resource.GetMetadata("FullPath");
-            // Only neutral RESX files have a checked-in designer (see Directory.Build.targets).
-            // Culture-specific RESX files and resources without XLF files aren't sent to OneLoc.
-            if (!checkedPaths.Add(path) || !File.Exists(Path.ChangeExtension(path, ".Designer.cs")))
+            // Match the CI check: neutral RESX files under src/ are the ones with a checked-in
+            // designer (see Directory.Build.targets). Culture-specific RESX files have none.
+            if (!checkedPaths.Add(path) ||
+                !path.StartsWith(sourceRoot, StringComparison.OrdinalIgnoreCase) ||
+                !File.Exists(Path.ChangeExtension(path, ".Designer.cs")))
             {
                 continue;
             }
 
-            var xlfDirectory = Path.Combine(Path.GetDirectoryName(path), "xlf");
-            var name = Path.GetFileNameWithoutExtension(path);
-            var catalogs = languages.Select(language => ReadXlf(Path.Combine(xlfDirectory, name + "." + language + ".xlf"))).ToList();
-            if (catalogs.All(catalog => catalog is null))
-            {
-                continue;
-            }
-
-            var relativePath = GetRelativePath(path);
+            var relativePath = "src/" + path.Substring(sourceRoot.Length).Replace('\\', '/');
             foreach (var entry in ReadStrings(path))
             {
-                if (!catalogs.Any(catalog => IsWaitingForTranslation(catalog, entry.Key, entry.Value)) ||
-                    baseline.Contains(relativePath + ":" + entry.Key))
+                var message = GetFinding(entry.Key, entry.Value, entry.Note);
+                if (message is null || baseline.Contains(GetBaselineEntry(relativePath, entry.Key, entry.Value)))
                 {
                     continue;
                 }
 
-                var message = GetFinding(entry.Key, entry.Value, entry.Note);
-                if (message is not null)
-                {
-                    Log.LogError(
-                        subcategory: null,
-                        errorCode: "RESXNOTE001",
-                        helpKeyword: null,
-                        helpLink: "https://github.com/microsoft/aspire/blob/main/docs/contributing.md#translator-notes",
-                        file: path,
-                        lineNumber: entry.Line,
-                        columnNumber: entry.Column,
-                        endLineNumber: 0,
-                        endColumnNumber: 0,
-                        message: message);
-                }
+                Log.LogError(
+                    subcategory: null,
+                    errorCode: "RESXNOTE001",
+                    helpKeyword: null,
+                    helpLink: "https://github.com/microsoft/aspire/blob/main/docs/contributing.md#translator-notes",
+                    file: path,
+                    lineNumber: entry.Line,
+                    columnNumber: entry.Column,
+                    endLineNumber: 0,
+                    endColumnNumber: 0,
+                    message: message);
             }
         }
 
@@ -117,14 +104,22 @@ public class CheckResxTranslatorNotes : Task
         return $"The translator note for '{key}' doesn't mention {placeholders}. Say what each placeholder contains.";
     }
 
-    private static bool IsWaitingForTranslation(Dictionary<string, (string Source, string? State)>? catalog, string key, string value)
+    // Baseline lines look like
+    //   src/Aspire.Cli/Resources/AddCommandStrings.resx:Description:9f3c0c5e1a2b4d68
+    // where the last field is the 64-bit FNV-1a hash of the UTF-8 English value, as 16 lowercase
+    // hex digits. FNV-1a is used because the hash only detects edits, isn't security-related, and
+    // is small enough to inline here without referencing a hashing package from an inline task.
+    // http://www.isthe.com/chongo/tech/comp/fnv/
+    private static string GetBaselineEntry(string relativePath, string key, string value)
     {
-        if (catalog is null || !catalog.TryGetValue(key, out var unit))
+        var hash = 14695981039346656037UL;
+        foreach (var b in Encoding.UTF8.GetBytes(value))
         {
-            return true;
+            hash ^= b;
+            hash *= 1099511628211UL;
         }
 
-        return unit.Source != value || unit.State is not ("translated" or "final");
+        return relativePath + ":" + key + ":" + hash.ToString("x16");
     }
 
     private HashSet<string> ReadBaseline()
@@ -135,10 +130,9 @@ public class CheckResxTranslatorNotes : Task
             return entries;
         }
 
-        // Each line is "<repo-relative RESX path>:<key>", for example
-        //   src/Aspire.Cli/Resources/AddCommandStrings.resx:Description
-        // Lines that start with # are comments. Entries for strings that are translated or have a
-        // note are ignored, so OneLoc handbacks and note backfills never need a baseline edit.
+        // Lines that start with # are comments. Entries that no longer match a string, because it
+        // was removed, renamed, got a note, or its English changed, are ignored, so note backfills
+        // and deletions never need a baseline edit.
         foreach (var line in File.ReadAllLines(BaselineFile))
         {
             var entry = line.Trim();
@@ -151,51 +145,23 @@ public class CheckResxTranslatorNotes : Task
         return entries;
     }
 
-    private string GetRelativePath(string path)
-    {
-        var root = Path.GetFullPath(RepositoryRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        var relative = path.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? path.Substring(root.Length) : path;
-        return relative.Replace('\\', '/');
-    }
-
-    private static Dictionary<string, (string Source, string? State)>? ReadXlf(string path)
-    {
-        if (!File.Exists(path))
-        {
-            return null;
-        }
-
-        // XliffTasks writes trans-units such as:
-        //   <trans-unit id="Key">
-        //     <source>English text</source>
-        //     <target state="translated">Translated text</target>
-        //     <note>Translator note</note>
-        //   </trans-unit>
-        // New strings use state="new"; strings whose English changed use
-        // state="needs-review-translation".
-        var units = new Dictionary<string, (string Source, string? State)>(StringComparer.Ordinal);
-        foreach (var unit in Load(path).Descendants(s_xliff + "trans-unit"))
-        {
-            var id = (string?)unit.Attribute("id");
-            if (id is not null)
-            {
-                units[id] = ((string?)unit.Element(s_xliff + "source") ?? "", (string?)unit.Element(s_xliff + "target")?.Attribute("state"));
-            }
-        }
-
-        return units;
-    }
-
     private static List<(string Key, string Value, string Note, int Line, int Column)> ReadStrings(string path)
     {
         var strings = new List<(string Key, string Value, string Note, int Line, int Column)>();
-        var root = Load(path).Root;
-        if (root is null)
+
+        // Preserve whitespace: RESX values use xml:space="preserve", and the baseline hashes them exactly.
+        XDocument document;
+        using (var reader = XmlReader.Create(path, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }))
+        {
+            document = XDocument.Load(reader, LoadOptions.PreserveWhitespace | LoadOptions.SetLineInfo);
+        }
+
+        if (document.Root is null)
         {
             return strings;
         }
 
-        foreach (var entry in root.Elements("data"))
+        foreach (var entry in document.Root.Elements("data"))
         {
             // Match the CI check: only plain strings are translated.
             var resourceType = ((string?)entry.Attribute("type") ?? "System.String").Split(',')[0];
@@ -211,13 +177,6 @@ public class CheckResxTranslatorNotes : Task
         }
 
         return strings;
-    }
-
-    private static XDocument Load(string path)
-    {
-        // Preserve whitespace: RESX values use xml:space="preserve", and XLF <source> must match them exactly.
-        using var reader = XmlReader.Create(path, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
-        return XDocument.Load(reader, LoadOptions.PreserveWhitespace | LoadOptions.SetLineInfo);
     }
 
     private static HashSet<string> PlaceholderIndices(string text)

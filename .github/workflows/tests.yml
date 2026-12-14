@@ -873,7 +873,17 @@ jobs:
           #   src/Aspire.Cli/Resources/AddCommandStrings.resx:Key: missing translator context; add a non-empty <comment>.
           # into annotations so they show on the PR Files tab and run summary, not only in this log.
           # https://docs.github.com/actions/reference/workflows-and-actions/workflow-commands#setting-an-error-message
-          sed -nE 's/^(src\/[^:]+\.resx):([^:]+): (.*)$/::error file=\1,title=RESX translator note::\2: \3/p' findings.txt
+          # Escape workflow command data: % in messages and properties, and , and : in properties.
+          while IFS= read -r line; do
+            if [[ $line =~ ^(src/[^:]+\.resx):([^:]+):\ (.*)$ ]]; then
+              # Point at the entry's <data> line; GitHub otherwise annotates line 1.
+              entry_line=$(grep -n -m1 -F "name=\"${BASH_REMATCH[2]}\"" "${BASH_REMATCH[1]}" | cut -d: -f1 || true)
+              file=${BASH_REMATCH[1]//%/%25}
+              file=${file//,/%2C}
+              message="${BASH_REMATCH[2]}: ${BASH_REMATCH[3]}"
+              echo "::error file=${file//:/%3A},line=${entry_line:-1},title=RESX translator note::${message//%/%25}"
+            fi
+          done < findings.txt
           exit "$status"
 
   results:

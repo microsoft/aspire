@@ -464,7 +464,7 @@ dotnet build /t:UpdateXlf <path-to-project.csproj>
 
 Do not manually edit `*.xlf` files. They are updated by the `UpdateXlf` MSBuild target (provided by [Microsoft.DotNet.XliffTasks](https://github.com/dotnet/arcade/tree/main/src/Microsoft.DotNet.XliffTasks)).
 
-When you add a string to a neutral `.resx` file (one with a matching `*.Designer.cs`) or change its English value, add or update its `<comment>` translator note in the same change. Say where the text appears, describe each `{N}` placeholder by index with an example, and call out literal commands, flags, or URLs that must stay unchanged. See [Translator notes](docs/contributing.md#translator-notes) for examples. `dotnet build` reports `RESXNOTE001` for a new or changed string that is missing a note or doesn't mention every placeholder, and PR CI runs the same rule, so build the project before you push.
+When you add a string to a neutral `.resx` file (one with a matching `*.Designer.cs`) or change its English value, add or update its `<comment>` translator note in the same change. Say where the text appears, describe each `{N}` placeholder by index with an example, and call out literal commands, flags, or URLs that must stay unchanged. See [Translator notes](docs/contributing.md#translator-notes) for examples. `dotnet build` reports `RESXNOTE001` for a new or changed string that is missing a note or doesn't mention every placeholder, and PR CI runs the same rule, so build the project before you push. Fix it by writing the note; don't add entries to `eng/ResxTranslatorNotes/baseline.txt`.
 
 ## Markdown files
 

@@ -18,4 +18,4 @@ Every new or changed string in a neutral `.resx` file (one with a matching `*.De
 </data>
 ```
 
-Also update the matching `*.Designer.cs` and let the build update the `xlf` files; don't edit `*.xlf` by hand. `dotnet build` reports `RESXNOTE001` at the entry when a new or changed string has no note or its note skips a placeholder, and PR CI enforces the same rule. Build the project before you push. See [Translator notes](../../docs/contributing.md#translator-notes) for more guidance.
+Also update the matching `*.Designer.cs` and let the build update the `xlf` files; don't edit `*.xlf` by hand. `dotnet build` reports `RESXNOTE001` at the entry when a new or changed string has no note or its note skips a placeholder, and PR CI enforces the same rule. Build the project before you push. Fix it by writing the note; don't add entries to `eng/ResxTranslatorNotes/baseline.txt`. See [Translator notes](../../docs/contributing.md#translator-notes) for more guidance.
