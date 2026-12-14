@@ -957,6 +957,23 @@ public class ApplicationSummaryTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task GraphFlow_StopsRefreshingWhenTheGraphBecomesHidden()
+    {
+        var context = await RenderGraphFlowAsync();
+        await WaitForGraphFlowAsync(context.Summary, () => Assert.NotNull(context.GetLastFlow()));
+        var requestCount = context.Requests.Count;
+
+        await context.Summary.InvokeAsync(() => context.Summary.Render(builder => builder.Add(p => p.IsTelemetrySourceSummary, true)));
+        context.Timers.Advance(TimeSpan.FromSeconds(30));
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+
+        Assert.Equal(requestCount, context.Requests.Count);
+
+        await context.Summary.InvokeAsync(() => context.Summary.Render(builder => builder.Add(p => p.IsTelemetrySourceSummary, false)));
+        await WaitForGraphFlowAsync(context.Summary, () => Assert.True(context.Requests.Count > requestCount));
+    }
+
+    [Fact]
     public async Task GraphFlow_DisposalStopsPeriodicRefresh()
     {
         var context = await RenderGraphFlowAsync();

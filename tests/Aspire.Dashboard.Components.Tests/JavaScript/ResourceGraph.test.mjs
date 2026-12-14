@@ -1319,6 +1319,18 @@ test("calls to resources the graph doesn't show or to the same resource are left
     assert.deepEqual([...graph.flowEdges.map(edge => edge.key)], [`frontend${separator}api`]);
 });
 
+test("removing a resource prunes its flow edges before the hierarchical layout redraws", () => {
+    const graph = createGraph(null, true, "hierarchical");
+    graph.animation.reducedMotion = true;
+    graph.updateResources(createLayeredResources());
+    graph.updateFlow(createFlow([["api", "cache"]]));
+    graph.onTick = () => graph.updateFlowGeometry();
+
+    graph.updateResources(createLayeredResources().filter(resource => resource.name !== "cache"));
+
+    assert.equal(graph.flowEdges.length, 0);
+});
+
 test("a call is drawn as active and async, selected, and as dimmed when a resource it doesn't touch is in focus", () => {
     const graph = createGraph();
     graph.updateResources(createLayeredResources());

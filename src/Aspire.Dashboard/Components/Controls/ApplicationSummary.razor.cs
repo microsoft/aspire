@@ -348,6 +348,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         }
 
         UpdateTelemetryRefresh(resourceNamesChanged || telemetryKeysChanged);
+        UpdateFlowRefresh();
         if (resourceNamesChanged || _showHiddenGraphResources != ShowHiddenResources)
         {
             _showHiddenGraphResources = ShowHiddenResources;

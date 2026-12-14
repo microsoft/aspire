@@ -1114,6 +1114,8 @@ class ResourceGraph {
             this.updateLinks(resourcesByName);
             this.simulation.stop().nodes(this.nodes).on('tick', this.onTick);
             this.linkForce.links(this.links);
+            // The hierarchical layout can redraw synchronously, so remove edges to departed nodes before moving them.
+            this.updateFlowElements();
 
             if (this.isHierarchical) {
                 this.applyHierarchicalLayout(true);
@@ -1132,7 +1134,6 @@ class ResourceGraph {
         }
 
         // Resources that came or went change which calls can be drawn.
-        this.updateFlowElements();
         // Redraw measured outlines after a display update without advancing the simulation.
         this.onTick();
         if (hasStructureChanged && !this.hasFitGraph) {
