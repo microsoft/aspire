@@ -15,6 +15,8 @@
 // tested without a browser. See tests/Aspire.Dashboard.Components.Tests/JavaScript/ResourceGraphGame.test.mjs.
 
 const TAU = Math.PI * 2;
+// The corner radius of a resource on the graph relative to half its size (22 of 53, see app-resourcegraph.js).
+const NODE_CORNER_RATIO = 22 / 53;
 
 const BEST_SCORE_KEY = 'aspire-resource-graph-game-best-score';
 const MUTED_KEY = 'aspire-resource-graph-game-muted';
@@ -2159,7 +2161,12 @@ class ResourceGraphGame {
         if (ringAlpha > 0 && radius > 0) {
             ctx.globalAlpha = ringAlpha * alpha;
             ctx.beginPath();
-            ctx.arc(x, y, radius, 0, TAU);
+            // Resources are squares with round corners on the graph, so they keep that shape as they morph in and out.
+            if (typeof ctx.roundRect === 'function') {
+                ctx.roundRect(x - radius, y - radius, radius * 2, radius * 2, radius * NODE_CORNER_RATIO);
+            } else {
+                ctx.arc(x, y, radius, 0, TAU);
+            }
             ctx.fillStyle = entry.fill;
             ctx.fill();
             ctx.lineWidth = Math.max(1, radius * 0.08);
@@ -2191,7 +2198,7 @@ class ResourceGraphGame {
         ctx.globalAlpha = 1;
     }
 
-    // A node's icon fills about 43% of its circle, so this is the sprite scale that matches the node's on-screen icon.
+    // A node's icon fills about 43% of its square, so this is the sprite scale that matches the node's on-screen icon.
     nodeSpriteScale(radius) {
         return Math.max(1, (radius * 0.86) / SPRITE);
     }
