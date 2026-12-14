@@ -980,11 +980,23 @@ internal partial class ChildProcess : IChildProcess
             {
                 await ShutdownOnCancelAsync(process).ConfigureAwait(false);
             }
+            // Close input before draining: a descendant can wait for stdin EOF before closing its output.
             await CompleteStandardInputAsync(process, allowDrainGrace: false, CancellationToken.None).ConfigureAwait(false);
             await DrainOutputAsync(CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {
+            // Failed shutdown skips the call above. Process.Dispose does not close an accessed
+            // stdin stream and disposal cannot be retried, so a blocked write would otherwise
+            // hold the pipe open. This is a no-op once input has completed or its stop timed out.
+            try
+            {
+                await CompleteStandardInputAsync(process, allowDrainGrace: false, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "{FileName}({ProcessId}) failed to stop standard input during disposal", FileName, _processId);
+            }
             if (!_options.Detached)
             {
                 await StopOutputReadersAsync(process).ConfigureAwait(false);

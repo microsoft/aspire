@@ -595,6 +595,40 @@ public class ChildProcessTests(ProcessTestFixture fixture)
         await ProcessTestFixture.AssertExitedAsync(identity);
     }
 
+    [Fact]
+    public async Task DisposeAsync_StopsBlockedStandardInputWhenShutdownFails()
+    {
+        using var readiness = new ProcessTestReadiness();
+        var shutdownFailure = new InvalidOperationException("test graceful window failure");
+        var sink = new TestSink();
+        var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("wait", readiness.Name),
+            new TestLogger("failed disposal", sink, enabled: true),
+            new ChildProcessOptions
+            {
+                TerminationTimeout = TimeSpan.FromSeconds(2),
+                BeginGracefulShutdown = () => throw shutdownFailure,
+                RequestGracefulShutdownAsync = (_, _) => Task.CompletedTask,
+                // Larger than any pipe buffer, so the write blocks while the child runs without reading.
+                StandardInput = new byte[8 * 1024 * 1024]
+            });
+        await process.StartAsync(TestContext.Current.CancellationToken);
+        var identity = await readiness.ReadTargetAsync();
+        try
+        {
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => process.DisposeAsync().AsTask()).DefaultTimeout();
+
+            Assert.Same(shutdownFailure, exception);
+            // Only stopping the write reports it, because the child never reads or exits.
+            Assert.Single(sink.Writes, write =>
+                write.LogLevel == LogLevel.Debug &&
+                write.Message?.EndsWith(") standard input was not fully delivered", StringComparison.Ordinal) == true);
+        }
+        finally
+        {
+            ProcessTestFixture.KillIfRunning(identity);
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
