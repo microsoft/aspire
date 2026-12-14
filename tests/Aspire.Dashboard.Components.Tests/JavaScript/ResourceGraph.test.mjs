@@ -1116,7 +1116,7 @@ test("routes follow the layout until a resource is dragged away from it", () => 
     assert.equal(graph.routeElements.attributes.get("d")(apiLink), buildRoutePath(graph.routes.get("api-cache").points, graph.getRouteArrival(cache), graph.routes.get("api-cache").bends));
 });
 
-test("switching to the layered layout moves the resources there while the routes wait", () => {
+test("switching to the layered layout moves the resources there with their routes in view", () => {
     const graph = createGraph();
     graph.updateResources(createLayeredResources());
     placeNodes(graph);
@@ -1126,7 +1126,6 @@ test("switching to the layered layout moves the resources there while the routes
     graph.setLayout("hierarchical");
 
     assert.equal(graph.layoutMode, "hierarchical");
-    assert.equal(graph.routeElementsG.classes.get("routes-moving"), true);
     assert.equal(graph.animation.running, true);
     // The resources start from where they are.
     for (const node of graph.nodes) {
@@ -1137,11 +1136,16 @@ test("switching to the layered layout moves the resources there while the routes
     const halfway = getNode(graph, "frontend");
     assert.ok(halfway.x !== before.get("frontend").x || halfway.y !== before.get("frontend").y);
     assert.ok(halfway.x !== halfway.layoutX || halfway.y !== halfway.layoutY);
-    assert.equal(graph.routeElementsG.classes.get("routes-moving"), true);
+    // Until the resources are in place, a link takes a route of the same shape between where they are.
+    const link = graph.links.find(candidate => candidate.id === "frontend-api");
+    const api = getNode(graph, "api");
+    assert.equal(graph.routeElements.attributes.get("d")(link), buildRoutePath([
+        { x: halfway.x, y: halfway.y + link.startOffset },
+        { x: api.x, y: api.y + link.endOffset }
+    ], graph.getRouteArrival(api)));
 
     graph.animation.advance(1000);
     assert.equal(graph.animation.running, false);
-    assert.equal(graph.routeElementsG.classes.get("routes-moving"), false);
     for (const node of graph.nodes) {
         assert.deepEqual([node.x, node.y], [node.layoutX, node.layoutY]);
     }
@@ -1177,7 +1181,6 @@ test("a layout switch without animation applies at once when the user prefers re
     for (const node of graph.nodes) {
         assert.deepEqual([node.x, node.y], [node.layoutX, node.layoutY]);
     }
-    assert.equal(graph.routeElementsG.classes.get("routes-moving"), false);
 });
 
 test("choosing a layout before the resources arrive arranges them that way without moving them", () => {
@@ -1399,8 +1402,8 @@ test("calls are drawn along the line between their resources, with the latency i
     // The resources and the arrow cover the ends of the line, so the label is in the middle of what is left.
     assert.equal(transform(frontendToApi), "translate(-155,0)");
     assert.equal(display(frontendToApi), null);
-    // The resources are so close that there is no room left for a label.
-    assert.equal(display(getFlowEdge(graph, "api", "cache")), "none");
+    // The resources are so close that the label covers them, but every call keeps its label.
+    assert.equal(display(getFlowEdge(graph, "api", "cache")), null);
 });
 
 test("resources that call each other get a line each, side by side", () => {
@@ -1480,24 +1483,52 @@ test("calls don't rearrange the force-directed layout, but are laid out when the
     assert.ok(graph.routes.has(`flow${separator}api${separator}worker`));
 });
 
-test("the calls wait with the routes while the resources move", () => {
+test("the calls stay in view and follow the resources while they move", () => {
     const graph = createGraph();
     graph.updateResources(createLayeredResources());
     placeNodes(graph);
     graph.updateFlow(createFlow([["frontend", "api"]]));
 
     graph.setLayout("hierarchical");
+    graph.animation.advance(300);
 
-    for (const layer of [graph.routeElementsG, graph.flowEdgesG, graph.flowPillsG]) {
-        assert.equal(layer.classes.get("routes-moving"), true);
-    }
-    graph.animation.advance(1000);
-    for (const layer of [graph.routeElementsG, graph.flowEdgesG, graph.flowPillsG]) {
-        assert.equal(layer.classes.get("routes-moving"), false);
-    }
+    const [frontend, api] = ["frontend", "api"].map(name => getNode(graph, name));
+    assert.ok(frontend.x !== frontend.layoutX || frontend.y !== frontend.layoutY);
+    const edge = getFlowEdge(graph, "frontend", "api");
+    const route = graph.routes.get(`flow${separator}frontend${separator}api`);
+    assert.equal(graph.flowEdgeElements.attributes.get("d")(edge), buildRoutePath([
+        { x: frontend.x, y: frontend.y + route.points[0].y - frontend.layoutY },
+        { x: api.x, y: api.y + route.points.at(-1).y - api.layoutY }
+    ], { center: api, radius: 56, cornerRadius: 25, run: 10, inset: 11 }));
+    assert.equal(graph.flowPillElements.attributes.get("display")(edge), null);
 });
 
-test("a call remains a named keyboard target when its latency pill is hidden", async () => {
+test("calls that a refresh no longer has stay drawn at rest until the window changes or the flow is turned off", () => {
+    const graph = createGraph();
+    graph.updateResources(createLayeredResources());
+    const flow = (calls, window = "FiveMinutes") => ({ ...createFlow(calls), window });
+
+    graph.updateFlow(flow([["frontend", "api", { isActive: true }], ["api", "cache"]]));
+    graph.updateFlow(flow([["frontend", "api", { isActive: true }]]));
+
+    // The calls from the API to the cache are still drawn, faded and without traffic, with what was last known of them.
+    assert.deepEqual([...graph.flowEdges.map(edge => edge.key)], [`frontend${separator}api`, `api${separator}cache`]);
+    assert.equal(flowEdgeClass(graph, "api", "cache"), "flow-edge flow-edge-ok flow-edge-stale");
+    assert.equal(flowEdgeClass(graph, "frontend", "api"), "flow-edge flow-edge-ok flow-edge-active");
+
+    // Calls that come back are drawn as they are now.
+    graph.updateFlow(flow([["frontend", "api"], ["api", "cache", { severity: "error" }]]));
+    assert.equal(flowEdgeClass(graph, "api", "cache"), "flow-edge flow-edge-error");
+
+    // Another window starts over, and so does turning the flow off and on.
+    graph.updateFlow(flow([["frontend", "api"]], "OneHour"));
+    assert.deepEqual([...graph.flowEdges.map(edge => edge.key)], [`frontend${separator}api`]);
+    graph.updateFlow(flow([["api", "cache"]], "OneHour"));
+    graph.updateFlow(null);
+    graph.updateFlow(flow([["frontend", "api"]], "OneHour"));
+    assert.deepEqual([...graph.flowEdges.map(edge => edge.key)], [`frontend${separator}api`]);
+});
+test("a call is a named keyboard target, and its label next to it isn't", async () => {
     const graph = createGraph();
     const invocations = [];
     graph.resourcesInterop = { invokeMethodAsync: async (...args) => { invocations.push(args); } };
@@ -1507,7 +1538,8 @@ test("a call remains a named keyboard target when its latency pill is hidden", a
     graph.updateFlow(createFlow([["frontend", "api"]]));
     const edge = getFlowEdge(graph, "frontend", "api");
     const control = graph.flowEdgeElements;
-    assert.equal(graph.flowPillElements.attributes.get("display")(edge), "none");
+    // The label is shown even where the resources leave little room for it.
+    assert.equal(graph.flowPillElements.attributes.get("display")(edge), null);
     assert.equal(graph.flowPillElements.attributes.has("tabindex"), false);
     assert.equal(control.attributes.get("role"), "button");
     assert.equal(control.attributes.get("tabindex"), 0);

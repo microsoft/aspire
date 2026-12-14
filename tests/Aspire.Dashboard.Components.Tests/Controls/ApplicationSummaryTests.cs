@@ -911,7 +911,9 @@ public class ApplicationSummaryTests : DashboardTestContext
         await WaitForGraphFlowAsync(context.Summary, () =>
         {
             Assert.Equal(["frontend", "api"], context.Summary.FindAll(".graph-flow-details-name").Select(name => name.TextContent));
-            Assert.Equal(["View latest trace", "View latest failed trace", "View traces"], context.Summary.FindAll(".graph-flow-details-links a").Select(link => link.TextContent));
+            // Each resource is shown with its icon, as elsewhere in the dashboard.
+            Assert.Equal(2, context.Summary.FindAll(".graph-flow-details-resource svg").Count);
+            Assert.Equal(["View latest trace", "View latest failed trace", "View traces"], context.Summary.FindAll(".graph-flow-details-links a").Select(link => link.TextContent.Trim()));
             var flow = Assert.IsType<GraphFlowDto>(context.GetLastFlow());
             Assert.Equal(("frontend-TestId", "api-TestId"), (flow.SelectedSource, flow.SelectedTarget));
         });

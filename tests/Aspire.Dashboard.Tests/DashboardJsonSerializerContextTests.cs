@@ -44,12 +44,13 @@ public class DashboardJsonSerializerContextTests
         var value = new GraphFlowDto(
             [new GraphFlowEdgeDto("frontend", "api", "warning", IsAsync: true, IsActive: false, CallsPerMinute: 12.5, "42ms", "frontend to api\n2 calls")],
             SelectedSource: "frontend",
-            SelectedTarget: "api");
+            SelectedTarget: "api",
+            Window: "FiveMinutes");
 
         var json = JsonSerializer.Serialize(value, DashboardJsonSerializerContext.Default.GraphFlowDto);
 
         Assert.Equal(
-            """{"edges":[{"source":"frontend","target":"api","severity":"warning","isAsync":true,"isActive":false,"callsPerMinute":12.5,"label":"42ms","tooltip":"frontend to api\n2 calls"}],"selectedSource":"frontend","selectedTarget":"api"}""",
+            """{"edges":[{"source":"frontend","target":"api","severity":"warning","isAsync":true,"isActive":false,"callsPerMinute":12.5,"label":"42ms","tooltip":"frontend to api\n2 calls"}],"selectedSource":"frontend","selectedTarget":"api","window":"FiveMinutes"}""",
             json);
     }
 

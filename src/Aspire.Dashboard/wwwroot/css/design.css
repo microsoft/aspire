@@ -43,11 +43,14 @@
     max-width: calc(100% - var(--graph-flow-status-inset) * 2 - 140px - 38px - var(--aspire-space-2) * 2);
 }
 
-/* The details of a call are at the top, opposite the toolbar. */
+/* The details of a call open next to its label. The graph sets where; this is only the starting point. */
 .resource-graph-container .resource-graph-controls.graph-flow-details {
-    top: var(--resource-graph-control-inset-override, var(--resource-graph-control-inset));
+    top: 0;
+    left: 0;
+    right: auto;
     bottom: auto;
     display: block;
+    z-index: 1;
 }
 
 .resource-graph-container .resource-graph-controls fluent-button > svg {
@@ -61,27 +64,6 @@
 
 .resource-graph .resource-group-selected .resource-scale {
     transform: scale(var(--resource-graph-selected-scale));
-}
-
-/* The routes of the layered layout are only valid once the resources are in place. They and everything that follows them
-   are hidden while the resources move and fade in afterwards. */
-.resource-graph .routes,
-.resource-graph .flow-edges,
-.resource-graph .flow-pills {
-    transition: opacity 250ms ease-out;
-}
-
-.resource-graph .routes-moving {
-    opacity: 0;
-    transition: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .resource-graph .routes,
-    .resource-graph .flow-edges,
-    .resource-graph .flow-pills {
-        transition: none;
-    }
 }
 
 /* The calls between resources. Healthy calls take the colors of the resources they connect, slow ones and ones that
@@ -160,9 +142,24 @@
 
 /* While a call or its label is hovered, the other calls and labels fade, so that it is plain which label belongs to
    which line where they cross. */
-.resource-graph .flow-edge-shape-muted,
-.resource-graph .flow-pill-muted {
+.resource-graph .flow-edge-shape-muted {
     opacity: 0.25;
+}
+
+/* A faded label keeps its background solid: the lines under it would otherwise show through, as if drawn over it. Only
+   its outline and text fade. */
+.resource-graph .flow-pill-muted {
+    --flow-pill-fade: 0.25;
+}
+
+/* Calls that had traffic earlier in the window but none in the latest refresh stay in view, faded, until they are
+   called again or the window changes. */
+.resource-graph .flow-edge-stale:not(:hover, :focus-visible, .flow-edge-selected) .flow-edge-shape:not(.flow-edge-shape-hover, .flow-edge-shape-muted) {
+    opacity: 0.4;
+}
+
+.resource-graph .flow-pill-stale:not(.flow-pill-hover, .flow-pill-muted, .flow-pill-selected) {
+    --flow-pill-fade: 0.4;
 }
 
 /* Messages that are sent and received later are drawn dashed, and their dashes march from the sender to the receiver
@@ -235,9 +232,20 @@
     cursor: pointer;
 }
 
-.resource-graph .flow-edge-dim,
-.resource-graph .flow-pill-dim {
+.resource-graph .flow-edge-dim {
     opacity: 0.2;
+}
+
+.resource-graph .flow-pill-dim {
+    --flow-pill-fade: 0.2;
+}
+
+.resource-graph .flow-pill rect {
+    stroke-opacity: var(--flow-pill-fade, 1);
+}
+
+.resource-graph .flow-pill text {
+    fill-opacity: var(--flow-pill-fade, 1);
 }
 
 .resource-graph .flow-edge,

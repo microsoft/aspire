@@ -71,6 +71,7 @@ const minimumHierarchicalFitScale = 0.45;
 export function initializeResourcesGraph(resourcesInterop, graphIcons, enableTagSelection, layout) {
     resourceGraph = new ResourceGraph(resourcesInterop, graphIcons, enableTagSelection, layout);
     resourceGraph.resize();
+    resourceGraph.watchFlowDetails();
     // Pages that don't offer the Aspire Outage game (the previous dashboard experience) pass no game strings. Don't
     // attach it there: besides the Play button, it would also take the O key from the dashboard's global shortcuts.
     if (graphIcons?.game) {
@@ -144,6 +145,10 @@ class ResourceGraph {
         this.flowFocus = new Set();
         // The call whose line or label is under the pointer.
         this.flowHoverKey = null;
+        // The last known calls of every pair of resources that called each other in the current window. See
+        // retainFlowEdges.
+        this.retainedFlowEdges = new Map();
+        this.retainedFlowWindow = undefined;
 
         // Static icon (SVG path + tooltip) shared by every node's context-menu affordance (cog).
         this.menuIcon = graphIcons ? graphIcons.menu : null;
@@ -166,6 +171,7 @@ class ResourceGraph {
         // scaleExtent limits zoom to reasonable values
         this.zoom = d3.zoom().scaleExtent([0.2, 4]).on('zoom', (event) => {
             this.baseGroup.attr('transform', event.transform);
+            this.positionFlowDetails();
         });
         this.svg.call(this.zoom).on('dblclick.zoom', null);
 
@@ -1354,8 +1360,9 @@ class ResourceGraph {
         });
     }
 
-    // Moves the resources to their targets. Edges follow in the force-directed layout. The routes of the layered layout
-    // are only valid between resources that are in place, so they wait for the move to finish.
+    // Moves the resources to their targets, and the edges with them. The routes of the layered layout are only valid
+    // between resources that are in place, so until the resources get there, edges take routes of the same shape between
+    // where the resources are. They stay in view rather than disappearing for the length of the move.
     animateNodes(targets, animate, completed) {
         const moves = this.nodes.map(node => {
             const target = targets.get(node.id);
@@ -1371,7 +1378,6 @@ class ResourceGraph {
                 move.node.y = move.toY;
             }
             this.layoutAnimation = null;
-            this.setRoutesMoving(false);
             this.onTick();
             completed?.();
         };
@@ -1381,7 +1387,6 @@ class ResourceGraph {
             return;
         }
 
-        this.setRoutesMoving(true);
         const startTime = performance.now();
         const step = timestamp => {
             const progress = Math.min(1, (timestamp - startTime) / layoutTransitionDuration);
@@ -1406,14 +1411,6 @@ class ResourceGraph {
         if (this.layoutAnimation !== null) {
             cancelAnimationFrame(this.layoutAnimation);
             this.layoutAnimation = null;
-            this.setRoutesMoving(false);
-        }
-    }
-
-    // Everything that follows the routes of the layered layout waits for the resources to be in place.
-    setRoutesMoving(moving) {
-        for (const layer of [this.routeElementsG, this.flowEdgesG, this.flowPillsG]) {
-            layer.classed("routes-moving", moving);
         }
     }
 
@@ -1492,7 +1489,7 @@ class ResourceGraph {
 
     // Shows the calls between the resources, or stops showing them when there is no flow.
     updateFlow(flow) {
-        this.flow = flow ?? null;
+        this.flow = this.retainFlowEdges(flow ?? null);
 
         let layoutChanged = false;
         if (this.flow) {
@@ -1518,6 +1515,37 @@ class ResourceGraph {
             this.applyHierarchicalLayout(true);
         }
         this.onTick();
+    }
+
+    // Calls that a refresh no longer has, because their resources stopped calling each other within the window, stay
+    // drawn with what was last known of them, at rest and faded, instead of vanishing. Calls come and go between refreshes
+    // as traffic varies, and a graph whose lines appear and disappear is hard to follow. They go when the window changes
+    // or the flow is turned off.
+    retainFlowEdges(flow) {
+        if (!flow) {
+            this.retainedFlowEdges.clear();
+            this.retainedFlowWindow = undefined;
+            return null;
+        }
+        if (flow.window !== this.retainedFlowWindow) {
+            this.retainedFlowEdges.clear();
+            this.retainedFlowWindow = flow.window;
+        }
+
+        const edges = flow.edges ?? [];
+        const current = new Set();
+        for (const edge of edges) {
+            const key = getFlowKey(edge.source, edge.target);
+            current.add(key);
+            this.retainedFlowEdges.set(key, edge);
+        }
+        const stale = [];
+        for (const [key, edge] of this.retainedFlowEdges) {
+            if (!current.has(key)) {
+                stale.push({ ...edge, isActive: false, isStale: true });
+            }
+        }
+        return stale.length === 0 ? flow : { ...flow, edges: [...edges, ...stale] };
     }
 
     // The calls whose resources are both in the graph, with what it takes to draw them.
@@ -1678,6 +1706,9 @@ class ResourceGraph {
             if (edge.isActive) {
                 classNames.push(`${prefix}-active`);
             }
+            if (edge.isStale) {
+                classNames.push(`${prefix}-stale`);
+            }
             if (edge.key === selectedKey) {
                 classNames.push(`${prefix}-selected`);
             }
@@ -1787,6 +1818,7 @@ class ResourceGraph {
         this.flowGradientElements.attrIfChanged("y2", edge => round(getEnd(edge).y));
 
         const labels = this.placeFlowLabels();
+        this.flowLabelCenters = labels;
         this.flowPillElements.attrIfChanged("transform", edge => {
             const center = labels.get(edge.key);
             return center ? `translate(${round(center.x)},${round(center.y)})` : null;
@@ -1800,6 +1832,116 @@ class ResourceGraph {
             return `--flow-source-color: ${this.getFlowColor(edge.source)}; --flow-target-color: ${this.getFlowColor(edge.target)}; ` +
                 `--flow-gradient-position: ${Math.round(fraction * 100)}%`;
         });
+        this.positionFlowDetails();
+    }
+
+    // Watches for the details of a selected call, which the server renders into the graph's container, to place them
+    // next to the call as soon as they appear and again whenever their size changes.
+    watchFlowDetails() {
+        const viewport = this.getViewportElement();
+        if (!viewport || typeof MutationObserver === "undefined" || typeof ResizeObserver === "undefined") {
+            return;
+        }
+
+        const resizeObserver = new ResizeObserver(() => this.positionFlowDetails());
+        let observed = null;
+        const observe = () => {
+            const card = viewport.querySelector(":scope > .graph-flow-details");
+            if (card !== observed) {
+                if (observed) {
+                    resizeObserver.unobserve(observed);
+                }
+                observed = card;
+                if (card) {
+                    // Observing reports the size right away, which places the details.
+                    resizeObserver.observe(card);
+                }
+            }
+        };
+        new MutationObserver(observe).observe(viewport, { childList: true });
+        observe();
+    }
+
+    // Places the details of the selected call beside its label, on the side with room, and keeps them clear of the
+    // graph's controls and inside the graph. In a narrow graph, they span its width above the controls at the bottom.
+    positionFlowDetails() {
+        const viewport = this.getViewportElement();
+        const card = typeof viewport?.querySelector === "function" ? viewport.querySelector(":scope > .graph-flow-details") : null;
+        if (!card) {
+            return;
+        }
+
+        const bounds = viewport.getBoundingClientRect();
+        const width = bounds.width;
+        const height = bounds.height;
+        if (width <= 0 || height <= 0) {
+            return;
+        }
+
+        const margin = 12;
+        const gap = 12;
+        let minTop = margin;
+        let maxBottom = height - margin;
+        for (const controls of viewport.querySelectorAll(":scope > .resource-graph-controls:not(.graph-flow-details)")) {
+            const rect = controls.getBoundingClientRect();
+            if (rect.height <= 0) {
+                continue;
+            }
+            if (rect.top - bounds.top < height / 2) {
+                minTop = Math.max(minTop, rect.bottom - bounds.top + gap);
+            } else {
+                maxBottom = Math.min(maxBottom, rect.top - bounds.top - gap);
+            }
+        }
+
+        const narrow = width < 560;
+        const cardWidth = narrow ? width - margin * 2 : Math.min(card.offsetWidth, width - margin * 2);
+        const cardHeight = card.offsetHeight;
+        let left;
+        let top;
+        const anchor = this.getFlowDetailsAnchor();
+        if (narrow) {
+            left = margin;
+            top = maxBottom - cardHeight;
+        } else if (anchor) {
+            const matrix = this.baseGroup.node().getScreenCTM();
+            const x = anchor.point.x * matrix.a + anchor.point.y * matrix.c + matrix.e - bounds.left;
+            const y = anchor.point.x * matrix.b + anchor.point.y * matrix.d + matrix.f - bounds.top;
+            const reach = anchor.halfWidth * matrix.a + gap;
+            // To the right of the label, or to its left when there isn't room on the right.
+            left = x + reach + cardWidth <= width - margin ? x + reach : x - reach - cardWidth;
+            top = y - cardHeight / 2;
+        } else {
+            left = width - margin - cardWidth;
+            top = minTop;
+        }
+        left = Math.max(margin, Math.min(left, width - margin - cardWidth));
+        top = Math.max(minTop, Math.min(top, maxBottom - cardHeight));
+
+        // Only write what changes. The close button's tooltip closes when an ancestor's style is written.
+        const style = `left: ${Math.round(left)}px; top: ${Math.round(top)}px;${narrow ? ` width: ${Math.round(cardWidth)}px;` : ""}`;
+        if (card.getAttribute("style") !== style) {
+            card.setAttribute("style", style);
+        }
+        if (!card.hasAttribute("data-placed")) {
+            card.setAttribute("data-placed", "");
+        }
+    }
+
+    // Where the details of the selected call go next to: its label, or the middle of its line when it has no label.
+    getFlowDetailsAnchor() {
+        if (this.flow?.selectedSource == null || this.flow?.selectedTarget == null) {
+            return null;
+        }
+        const key = getFlowKey(this.flow.selectedSource, this.flow.selectedTarget);
+        const edge = this.flowEdges.find(candidate => candidate.key === key);
+        if (!edge?.geometry) {
+            return null;
+        }
+        const label = this.flowLabelCenters?.get(key);
+        return label
+            ? { point: label, halfWidth: getFlowPillWidth(edge.label) / 2 }
+            : { point: edge.geometry.middle, halfWidth: 0 };
     }
 
     // The color of a resource's icon, which the calls to and from it take.
@@ -1830,7 +1972,9 @@ class ResourceGraph {
 
         const labels = [];
         for (const edge of this.flowEdges) {
-            if (edge.geometry.canLabel) {
+            // Every call with a line has its label, also where the resources leave little room: the label is what tells
+            // the calls apart, and it is placed where it covers the least.
+            if (edge.geometry.path && edge.geometry.candidates?.length > 0) {
                 labels.push({ key: edge.key, width: getFlowPillWidth(edge.label), height: flowPillHeight, candidates: edge.geometry.candidates });
             }
         }

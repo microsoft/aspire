@@ -139,8 +139,14 @@
                 }
                 @if (SelectedFlowEdge is { } selectedFlowEdge)
                 {
+                    var flowSource = GetFlowResourceAppearance(selectedFlowEdge.Source);
+                    var flowTarget = GetFlowResourceAppearance(selectedFlowEdge.Target);
                     <ResourceGraphFlowDetails Edge="@selectedFlowEdge"
                                               WindowText="@ResourceGraphFlowMapper.FormatWindow(ViewPreferences.GraphFlowWindow)"
+                                              SourceIcon="@flowSource.Icon"
+                                              SourceColor="@flowSource.Color"
+                                              TargetIcon="@flowTarget.Icon"
+                                              TargetColor="@flowTarget.Color"
                                               OnClose="@CloseFlowDetailsAsync" />
                 }
                 @* The buttons in the corners are grouped like the toolbar at the top, so that all of the graph's controls look alike. *@
