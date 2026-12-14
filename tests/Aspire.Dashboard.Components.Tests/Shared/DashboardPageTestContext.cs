@@ -44,6 +44,25 @@ public abstract class DashboardTestContext : BunitContext
         }).SetVoidResult();
         JSInterop.Setup<bool>($"{VirtualizeJsFunctionsPrefix}isFollowingBottom", _ => true).SetResult(false);
         JSInterop.Setup<bool>($"{VirtualizeJsFunctionsPrefix}isFollowingTop", _ => true).SetResult(false);
+
+        // ScrollToItemAsync aligns through a call that returns Virtualize's internal ViewportFillDirection?
+        // type, so the strongly typed setup has to be created through reflection.
+        var viewportFillDirectionType = typeof(Virtualize<>).Assembly
+            .GetType("Microsoft.AspNetCore.Components.Web.Virtualization.ViewportFillDirection")!;
+        typeof(DashboardTestContext).GetMethod(nameof(SetupNullResult), BindingFlags.NonPublic | BindingFlags.Instance)!
+            .MakeGenericMethod(typeof(Nullable<>).MakeGenericType(viewportFillDirectionType))
+            .Invoke(this, [$"{VirtualizeJsFunctionsPrefix}alignToItem"]);
+    }
+
+    private void SetupNullResult<T>(string identifier)
+    {
+        JSInterop.Setup<T>(identifier, _ => true).SetResult(default!);
+    }
+
+    protected Task DisposeOnRendererDispatcherAsync(Func<Task> disposeAsync)
+    {
+        // Off the dispatcher, bUnit can clear its list of root components before the queued removal runs.
+        return Renderer.Dispatcher.InvokeAsync(disposeAsync);
     }
 
     private void RemoveBunitVirtualizeHandler()

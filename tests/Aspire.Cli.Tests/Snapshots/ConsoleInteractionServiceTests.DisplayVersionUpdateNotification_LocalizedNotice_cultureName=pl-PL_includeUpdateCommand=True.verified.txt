@@ -1,0 +1,4 @@
+﻿
+[93mDostępna jest nowa wersja platformy Aspire: 13.2.0-preview [beta][0m
+[2mAby zaktualizować, uruchom: aspire update --channel [stable][0m
+[2mAby uzyskać więcej informacji, zobacz: [0m]8;id=link-id;https://aka.ms/aspire/update\[2mhttps://aka.ms/aspire/update[0m]8;;\

@@ -13,5 +13,5 @@ Operator notes: keep this.
 
 | Date | Build | Job | Context |
 |------|-------|-----|----|
-| 2026-10-21 | [123](https://github.com/microsoft/aspire/actions/runs/123) | ` Already displayed job ` | #42 |
+| 2026-10-21 | [123](https://github.com/microsoft/aspire/actions/runs/123) | ` Already displayed job ` | main |
 <!-- ci-failure-occurrences:end -->

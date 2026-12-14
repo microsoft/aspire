@@ -27,6 +27,11 @@
         <target state="translated">Une erreur s’est produite lors de la recherche des intégrations : {0}</target>
         <note />
       </trans-unit>
+      <trans-unit id="ExactPackageMatchSearchIncomplete">
+        <source>No exact match was found for '{0}', but the package search was incomplete, so the integration might be in results that weren't searched. Resolve the package search warnings and try again.</source>
+        <target state="translated">Aucune correspondance exacte n’a été trouvée pour '{0}', mais la recherche de package était incomplète. L’intégration peut donc se trouver dans des résultats qui n’ont pas été recherchés. Résolvez les avertissements de recherche de package et réessayez.</target>
+        <note>{0} is the integration name provided by the user.</note>
+      </trans-unit>
       <trans-unit id="FormatOptionDescription">
         <source>Output format (Table or Json)</source>
         <target state="translated">Format de sortie (Table ou JSON)</target>
@@ -87,6 +92,11 @@
         <target state="translated">Rechercher les intégrations d’hébergement Aspire disponibles</target>
         <note />
       </trans-unit>
+      <trans-unit id="IntegrationSearchIncomplete">
+        <source>The integration search was incomplete and returned no packages. Resolve the search warnings and try again.</source>
+        <target state="new">The integration search was incomplete and returned no packages. Resolve the search warnings and try again.</target>
+        <note>Shown by 'aspire add' when a package source failed or the search result limit was reached, and no integration packages were returned. 'Search warnings' refers to the warnings printed just before this message.</note>
+      </trans-unit>
       <trans-unit id="IntegrationSearchQueryArgumentDescription">
         <source>The integration search query.</source>
         <target state="translated">Requête de recherche d’intégration.</target>
@@ -94,13 +104,13 @@
       </trans-unit>
       <trans-unit id="IntegrationSourceExplanation">
         <source>One or more integration sources are configured. An integration source lets an organization share integrations to customize your development experience.</source>
-        <target state="new">One or more integration sources are configured. An integration source lets an organization share integrations to customize your development experience.</target>
+        <target state="translated">Une ou plusieurs sources d’intégration sont configurées. Une source d’intégration permet à une organization de partager des intégrations pour personnaliser votre expérience de développement.</target>
         <note />
       </trans-unit>
       <trans-unit id="NoIntegrationPackagesFound">
-        <source>No integration packages were found. Please check your internet connection or NuGet source configuration.</source>
-        <target state="translated">Aucun package d’intégration n’a été trouvé. Veuillez vérifier votre connexion Internet ou la configuration de la source NuGet.</target>
-        <note />
+        <source>No integration packages were found. Check your integration sources and package patterns.</source>
+        <target state="needs-review-translation">Aucun package d’intégration n’a été trouvé. Veuillez vérifier votre connexion Internet ou la configuration de la source NuGet.</target>
+        <note>Shown by 'aspire add' when every configured package source was searched successfully but none contained an Aspire integration package. 'Integration sources' and 'package patterns' refer to the integrationSources and patterns settings in aspire.config.json.</note>
       </trans-unit>
       <trans-unit id="NoIntegrationPackagesMatchedSearchTerm">
         <source>No integration packages matched '{0}'.</source>
@@ -129,7 +139,7 @@
       </trans-unit>
       <trans-unit id="NonInteractiveRequiresIntegrationName">
         <source>An integration name is required in non-interactive mode. Specify an exact package ID or friendly name, for example 'aspire add redis'.</source>
-        <target state="new">An integration name is required in non-interactive mode. Specify an exact package ID or friendly name, for example 'aspire add redis'.</target>
+        <target state="translated">Un nom d’intégration est requis en mode non interactif. Spécifiez l’ID exact du package ou son nom convivial, par exemple « aspire add redis ».</target>
         <note />
       </trans-unit>
       <trans-unit id="PackageAddedSuccessfully">
@@ -191,6 +201,11 @@
         <source>When --version is specified in non-interactive mode, the integration name must exactly match a package or friendly name. No exact match was found for '{0}'.</source>
         <target state="translated">Lorsque --version est spécifié en mode non interactif, le nom de l’intégration doit correspondre exactement à un nom de package ou convivial. Aucune correspondance exacte n’a été trouvée pour '{0}'.</target>
         <note>{0} is the integration name provided by the user.</note>
+      </trans-unit>
+      <trans-unit id="SpecifiedVersionSearchIncomplete">
+        <source>The requested version '{1}' was not found for package '{0}', but the version search was incomplete. Resolve the package search warnings and try again.</source>
+        <target state="translated">Le '{1}' de version demandé est introuvable pour le package '{0}', mais la recherche de version est incomplète. Résolvez les avertissements de recherche de package et réessayez.</target>
+        <note>{0} is the package name, {1} is the requested version.</note>
       </trans-unit>
       <trans-unit id="StoppedRunningInstance" translate="yes" xml:space="preserve">
           <source>Stopped a running Aspire AppHost instance to allow package modification.</source>

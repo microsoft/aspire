@@ -4,6 +4,8 @@
     <PublishAot>true</PublishAot>
     <OptimizationPreference>Size</OptimizationPreference>
     <AssemblyName>aspire-tray</AssemblyName>
+    <AssemblyTitle>Aspire tray</AssemblyTitle>
+    <Product>Aspire tray</Product>
     <ApplicationIcon>$(SharedDir)Aspire.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
@@ -13,5 +15,6 @@
     <Compile Include="$(SharedDir)BundleDiscovery.cs" Link="Shared/BundleDiscovery.cs" />
     <Compile Include="$(SharedDir)HeldFileLease.cs" Link="Shared/HeldFileLease.cs" />
     <Compile Include="$(SharedDir)DirectoryHelper.cs" Link="Shared/DirectoryHelper.cs" />
+    <Compile Include="$(SharedDir)TemporaryStorage.cs" Link="Shared/TemporaryStorage.cs" />
   </ItemGroup>
 </Project>

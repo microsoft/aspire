@@ -1,4 +1,4 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
@@ -19,6 +19,7 @@ using Aspire.Hosting.Testing;
 using Aspire.Hosting.Tests;
 using Aspire.Hosting.Tests.Publishing;
 using Aspire.Hosting.Utils;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -51,11 +52,14 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         ConfigureTestServices(builder, activityReporter: reporter, armClientProvider: CreateRegistryArmClientProvider());
         builder.Services.AddSingleton<ITokenCredentialProvider>(new TestTokenCredentialProvider(credential));
         builder.Services.AddSingleton<IAzurePrincipalProvider, DefaultAzurePrincipalProvider>();
+        // Registries are deployed alongside an Azure compute environment, which supports targeted role assignments
+        // and grants image pulls itself.
+        builder.Services.Configure<AzureProvisioningOptions>(options => options.SupportsTargetedRoleAssignments = true);
         builder.AddAzureContainerRegistry("registry").PublishAsExisting("existing-registry", "existing-rg");
         builder.AddAzureContainerRegistry("other-registry").PublishAsExisting("other-registry", "existing-rg");
 
         using var app = builder.Build();
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
 
         Assert.NotEqual(CompletionState.CompletedWithError, reporter.ResultCompletionState);
         var expected = target is "publish" or "build" or "destroy"
@@ -96,7 +100,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddAzureContainerRegistry("registry");
 
         using var app = builder.Build();
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
 
         var environment = Assert.Single(app.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<AzureEnvironmentResource>());
         Assert.False(environment.ProvisioningContextTask.Task.IsCompleted);
@@ -130,11 +134,11 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         var runTask = app.RunAsync();
         foreach (var value in new[] { s_testTenantId.ToString(), TestSubscriptionId, TestResourceGroupName, "westus2" })
         {
-            var interaction = await interactionService.Interactions.Reader.ReadAsync();
+            var interaction = await interactionService.Interactions.Reader.ReadAsync().DefaultTimeout();
             interaction.Inputs[0].Value = value;
             interaction.CompletionTcs.SetResult(InteractionResult.Ok(interaction.Inputs));
         }
-        await runTask.WaitAsync(TimeSpan.FromSeconds(10));
+        await runTask.DefaultTimeout();
 
         Assert.NotEqual(CompletionState.CompletedWithError, reporter.ResultCompletionState);
         Assert.Equal([s_testTenantId.ToString(), s_testTenantId.ToString()], requestedTenants);
@@ -185,7 +189,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         }, dependsOn: AzureEnvironmentResource.CreateProvisioningContextStepName, requiredBy: loginStepName);
 
         using var app = builder.Build();
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
 
         Assert.Equal(1, subscription.ResourceGroups.CreateOrUpdateCallCount);
         if (succeeds)
@@ -214,7 +218,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddAzureEnvironment();
 
         using var app = builder.Build();
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
 
         Assert.Equal(0, subscription.ResourceGroups.CreateOrUpdateCallCount);
         Assert.Equal(CompletionState.CompletedWithError, reporter.ResultCompletionState);
@@ -239,7 +243,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         var runTask = Task.Run(app.Run);
 
         // Wait for the first interaction (subscription selection)
-        var tenantInteraction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var tenantInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
         Assert.Equal("Azure tenant", tenantInteraction.Title);
         Assert.False(tenantInteraction.Options!.EnableMessageMarkdown);
 
@@ -255,7 +259,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         tenantInteraction.CompletionTcs.SetResult(InteractionResult.Ok(tenantInteraction.Inputs));
 
         // Wait for the next interaction (subscription selection)
-        var subscriptionInteraction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var subscriptionInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
         Assert.Equal("Azure subscription", subscriptionInteraction.Title);
         Assert.False(subscriptionInteraction.Options!.EnableMessageMarkdown);
 
@@ -273,7 +277,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         subscriptionInteraction.CompletionTcs.SetResult(InteractionResult.Ok(subscriptionInteraction.Inputs));
 
         // Wait for the resource group selection interaction
-        var resourceGroupInteraction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var resourceGroupInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
         Assert.Equal("Azure resource group", resourceGroupInteraction.Title);
         Assert.False(resourceGroupInteraction.Options!.EnableMessageMarkdown);
 
@@ -291,7 +295,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         resourceGroupInteraction.CompletionTcs.SetResult(InteractionResult.Ok(resourceGroupInteraction.Inputs));
 
         // Wait for the location selection interaction (only shown for new resource groups)
-        var locationInteraction = await testInteractionService.Interactions.Reader.ReadAsync();
+        var locationInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
         Assert.Equal("Azure location and resource group", locationInteraction.Title);
         Assert.False(locationInteraction.Options!.EnableMessageMarkdown);
 
@@ -309,7 +313,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         locationInteraction.CompletionTcs.SetResult(InteractionResult.Ok(locationInteraction.Inputs));
 
         // Wait for the run task to complete (or timeout)
-        await runTask.WaitAsync(TimeSpan.FromSeconds(10));
+        await runTask.DefaultTimeout();
     }
 
     /// <summary>
@@ -362,8 +366,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             });
 
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -417,8 +421,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         storage.AddQueue("testqueue", queueName: "test-queue");
 
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -472,8 +476,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -532,8 +536,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -598,8 +602,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -666,8 +670,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -705,7 +709,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             .WithReference(api);
 
         using var app = builder.Build();
-        await app.RunAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        await app.RunAsync().DefaultTimeout();
 
         Assert.NotEqual(CompletionState.CompletedWithError, reporter.ResultCompletionState);
 
@@ -788,8 +792,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -872,8 +876,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -949,8 +953,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddDockerfile("python-app", "python-app.Dockerfile").WithComputeEnvironment(acaEnv);
 
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         var diagnostics = string.Join(
             Environment.NewLine,
@@ -999,7 +1003,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         var runTask = Task.Run(app.Run);
 
         // Wait for the parameter inputs interaction (no notification in publish mode)
-        var parameterInputs = await testInteractionService.Interactions.Reader.ReadAsync();
+        var parameterInputs = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
         Assert.Equal("Set unresolved parameters", parameterInputs.Title);
 
         // Verify the parameter input (should not include save to secrets option in publish mode)
@@ -1016,7 +1020,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         parameterInputs.CompletionTcs.SetResult(InteractionResult.Ok(parameterInputs.Inputs));
 
         // Wait for the run task to complete (or timeout)
-        await runTask.WaitAsync(TimeSpan.FromSeconds(10));
+        await runTask.DefaultTimeout();
 
         var setValue = await param.Resource.GetValueAsync(default);
         Assert.Equal("resolved-test-value", setValue);
@@ -1038,8 +1042,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         Assert.Equal(0, testInteractionService.Interactions.Reader.Count);
     }
@@ -1070,7 +1074,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         var runTask = Task.Run(app.Run);
 
         // Wait for the parameter inputs interaction (no notification in publish mode)
-        var parameterInputs = await testInteractionService.Interactions.Reader.ReadAsync();
+        var parameterInputs = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
         Assert.Equal("Set unresolved parameters", parameterInputs.Title);
 
         // Verify the custom input generator is respected (should not include save to secrets option in publish mode)
@@ -1090,7 +1094,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         parameterInputs.CompletionTcs.SetResult(InteractionResult.Ok(parameterInputs.Inputs));
 
         // Wait for the run task to complete (or timeout)
-        await runTask.WaitAsync(TimeSpan.FromSeconds(10));
+        await runTask.DefaultTimeout();
 
         var setValue = await param.Resource.GetValueAsync(default);
         Assert.Equal("9090", setValue);
@@ -1135,8 +1139,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -1197,8 +1201,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -1234,8 +1238,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         Assert.Equal(0, testInteractionService.Interactions.Reader.Count);
     }
@@ -1262,7 +1266,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         var runTask = Task.Run(app.Run);
 
         // Wait for the parameter inputs interaction (no notification in publish mode)
-        var parameterInputs = await testInteractionService.Interactions.Reader.ReadAsync();
+        var parameterInputs = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
         Assert.Equal("Set unresolved parameters", parameterInputs.Title);
 
         // Verify the dependent parameter is discovered and prompted for (should not include save to secrets option in publish mode)
@@ -1279,7 +1283,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         parameterInputs.CompletionTcs.SetResult(InteractionResult.Ok(parameterInputs.Inputs));
 
         // Wait for the run task to complete (or timeout)
-        await runTask.WaitAsync(TimeSpan.FromSeconds(10));
+        await runTask.DefaultTimeout();
 
         var setValue = await dependentParam.GetValueAsync(default);
         Assert.Equal("discovered-param-value", setValue);
@@ -1307,7 +1311,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         var runTask = Task.Run(app.Run);
 
         // Wait for the parameter inputs interaction (no notification in publish mode)
-        var parameterInputs = await testInteractionService.Interactions.Reader.ReadAsync();
+        var parameterInputs = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
         Assert.Equal("Set unresolved parameters", parameterInputs.Title);
 
         // Verify the dependent parameter is discovered and prompted for (should not include save to secrets option in publish mode)
@@ -1324,7 +1328,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         parameterInputs.CompletionTcs.SetResult(InteractionResult.Ok(parameterInputs.Inputs));
 
         // Wait for the run task to complete (or timeout)
-        await runTask.WaitAsync(TimeSpan.FromSeconds(10));
+        await runTask.DefaultTimeout();
 
         var setValue = await portParam.GetValueAsync(default);
         Assert.Equal("8080", setValue);
@@ -1407,8 +1411,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Assert that publish completed without errors
         Assert.NotEqual(CompletionState.CompletedWithError, mockActivityReporter.ResultCompletionState);
@@ -1491,8 +1495,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         if (step == "diagnostics")
         {
@@ -1555,8 +1559,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
         // Act
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // In diagnostics mode, verify the deployment graph shows correct dependencies
         var logs = mockActivityReporter.LoggedMessages
@@ -1592,8 +1596,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             .WithComputeEnvironment(acaEnv);
 
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         var logs = mockActivityReporter.LoggedMessages
             .Where(s => s.StepTitle == "diagnostics")
@@ -1630,8 +1634,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             .WithReference(cosmos);
 
         using var app = builder.Build();
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // In diagnostics mode, verify the deployment graph shows correct dependencies
         var logs = mockActivityReporter.LoggedMessages
@@ -1661,7 +1665,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddAzureSqlServer("sql").AddDatabase("db");
 
         using var app = builder.Build();
-        await app.RunAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        await app.RunAsync().DefaultTimeout();
 
         var logs = mockActivityReporter.LoggedMessages
                 .Where(m => m.LogLevel >= LogLevel.Error)
@@ -1683,7 +1687,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddAzureSqlServer("sql").AddDatabase("db");
 
         using var app = builder.Build();
-        await app.RunAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        await app.RunAsync().DefaultTimeout();
 
         // Collect all error-level messages from the pipeline activity reporter
         var errorLogs = mockActivityReporter.LoggedMessages
@@ -1909,8 +1913,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             File.Delete(deploymentStatePath);
         }
 
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         Assert.True(File.Exists(deploymentStatePath));
         var stateContent = await File.ReadAllTextAsync(deploymentStatePath);
@@ -1961,8 +1965,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         Assert.Equal("westus2", builder.Configuration["Azure:Location"]);
         Assert.Equal("cached-rg-test", builder.Configuration["Azure:ResourceGroup"]);
 
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         // Verify that the state file still exists after deployment
         Assert.True(File.Exists(deploymentStatePath));
@@ -2000,8 +2004,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             File.Delete(deploymentStatePath);
         }
 
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         Assert.False(File.Exists(deploymentStatePath));
     }
@@ -2034,8 +2038,8 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             File.Delete(stagingStatePath);
         }
 
-        await app.StartAsync();
-        await app.WaitForShutdownAsync();
+        await app.StartAsync().DefaultTimeout();
+        await app.WaitForShutdownAsync().DefaultTimeout();
 
         Assert.True(File.Exists(stagingStatePath));
         var stateContent = await File.ReadAllTextAsync(stagingStatePath);
@@ -2096,7 +2100,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             var runTask = Task.Run(app.Run);
 
             // Wait for parameter prompting
-            var parameterInputs = await testInteractionService.Interactions.Reader.ReadAsync();
+            var parameterInputs = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
             Assert.Equal("Set unresolved parameters", parameterInputs.Title);
 
             // Verify all three parameters are prompted
@@ -2113,7 +2117,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
 
             parameterInputs.CompletionTcs.SetResult(InteractionResult.Ok(parameterInputs.Inputs));
 
-            await runTask.WaitAsync(TimeSpan.FromSeconds(10));
+            await runTask.DefaultTimeout();
 
             // Verify parameter values were set correctly
             Assert.Equal("secret-key-12345", await regularParam.Resource.GetValueAsync(default));
@@ -2165,7 +2169,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
             if (testInteractionService.Interactions.Reader.Count > 0)
             {
                 // Debug: See what's being prompted
-                var interaction = await testInteractionService.Interactions.Reader.ReadAsync();
+                var interaction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
                 var parameterNames = string.Join(", ", interaction.Inputs.Select(i => i.Label));
                 Assert.Fail($"Expected no prompting but got {interaction.Inputs.Count} parameter(s): {parameterNames}");
             }
@@ -2255,7 +2259,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddContainer("api", "myimage");
 
         using var app = builder.Build();
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
 
         // Verify the resource group was actually deleted via ARM
         Assert.True(testResourceGroup.WasDeleteCalled, "DeleteAsync should have been called on the resource group");
@@ -2276,7 +2280,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddContainer("api", "myimage");
 
         using var app = builder.Build();
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
 
         // Verify it reported nothing to destroy
         var completedSteps = mockActivityReporter.CompletedSteps;
@@ -2304,7 +2308,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddContainer("api", "myimage");
 
         using var app = builder.Build();
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
 
         // The pipeline should have failed with a message about --yes
         var completedSteps = mockActivityReporter.CompletedSteps;
@@ -2327,7 +2331,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddContainer("api", "myimage");
 
         using var app = builder.Build();
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
 
         var completedSteps = mockActivityReporter.CompletedSteps;
         var loginStep = completedSteps.FirstOrDefault(s => s.StepTitle == "validate-azure-login");
@@ -2349,7 +2353,7 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         builder.AddContainer("api", "myimage");
 
         using var app = builder.Build();
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
 
         var completedSteps = mockActivityReporter.CompletedSteps;
         var loginStep = completedSteps.FirstOrDefault(s => s.StepTitle == "validate-azure-login");

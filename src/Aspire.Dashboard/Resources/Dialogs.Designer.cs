@@ -313,42 +313,6 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Don&apos;t ask again.
-        /// </summary>
-        public static string DashboardFeedbackPromptIgnore {
-            get {
-                return ResourceManager.GetString("DashboardFeedbackPromptIgnore", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to We&apos;d love your feedback on the new experience..
-        /// </summary>
-        public static string DashboardFeedbackPromptMessage {
-            get {
-                return ResourceManager.GetString("DashboardFeedbackPromptMessage", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Share feedback.
-        /// </summary>
-        public static string DashboardFeedbackPromptShare {
-            get {
-                return ResourceManager.GetString("DashboardFeedbackPromptShare", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Welcome to the new Aspire dashboard!.
-        /// </summary>
-        public static string DashboardFeedbackPromptTitle {
-            get {
-                return ResourceManager.GetString("DashboardFeedbackPromptTitle", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to I couldn&apos;t find my application URLs.
         /// </summary>
         public static string DashboardFeedbackReasonFindingApplicationUrls {
@@ -1303,15 +1267,6 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Telemetry sources.
-        /// </summary>
-        public static string HelpDialogGoToTelemetrySources {
-            get {
-                return ResourceManager.GetString("HelpDialogGoToTelemetrySources", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Terminals.
         /// </summary>
         public static string HelpDialogGoToTerminals {
@@ -2212,11 +2167,11 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Word wrap.
+        ///   Looks up a localized string similar to Disable word wrap.
         /// </summary>
-        public static string TextVisualizerWordWrap {
+        public static string TextVisualizerWordWrapOff {
             get {
-                return ResourceManager.GetString("TextVisualizerWordWrap", resourceCulture);
+                return ResourceManager.GetString("TextVisualizerWordWrapOff", resourceCulture);
             }
         }
     }

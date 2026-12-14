@@ -18,6 +18,7 @@ using Aspire.Shared.Telemetry;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Spectre.Console;
 
@@ -110,19 +111,25 @@ public class ConfigSourceServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task TemplateSources_RespectsCreationConsent(bool? consent)
+    [InlineData(null, false, false)]
+    [InlineData(null, true, false)]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(null, false, true)]
+    [InlineData(null, true, true)]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, true)]
+    public async Task TemplateSources_RespectsCreationConsent(bool? consent, bool accept, bool microsoftDefault)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var environment = new TestEnvironment(new Dictionary<string, string?>
         {
-            [CliConfigNames.InitSourceUrl] = "https://git.example/configuration"
+            [CliConfigNames.InitSourceUrl] = microsoftDefault ? null : "https://git.example/configuration"
         });
+        var detector = new TestConfigSourceDetector { IsInternal = true };
         var interaction = new TestInteractionService
         {
-            ConfirmCallback = (_, _) => false
+            ConfirmCallback = (_, _) => accept
         };
         var git = new TestConfigSourceRepository
         {
@@ -131,15 +138,17 @@ public class ConfigSourceServiceTests(ITestOutputHelper outputHelper)
                 """)!.AsObject()))
         };
         using var service = TestConfigSourceServices.Create(workspace.CreateExecutionContext(),
-            git: git, environment: environment, interaction: interaction, interactive: true);
+            git: git, environment: environment, detector: detector, interaction: interaction, interactive: true);
 
         var source = await service.ResolveAndAcquireConfigSourceAsync(ParseConsent(consent), ConfigSourceStrings.NewUseSourcePrompt, CancellationToken.None);
         var sources = await service.GetTemplateSourcesAsync(CancellationToken.None);
         var repeatedSources = await service.GetTemplateSourcesAsync(CancellationToken.None);
 
-        if (consent is true)
+        var repository = microsoftDefault ? ConfigSourceService.MicrosoftRepository : "https://git.example/configuration";
+        if (consent ?? accept)
         {
             Assert.NotNull(source);
+            Assert.Equal(repository, source.Repository);
             Assert.Equal("enterprise", Assert.Single(sources).Key);
             Assert.Equal("enterprise", Assert.Single(repeatedSources).Key);
             Assert.Equal(1, git.Calls);
@@ -153,10 +162,11 @@ public class ConfigSourceServiceTests(ITestOutputHelper outputHelper)
             Assert.Equal(0, git.Calls);
             Assert.False(Directory.Exists(service.GetCacheDirectory(new ConfigSource
             {
-                Repository = "https://git.example/configuration",
+                Repository = repository,
                 Path = AspireConfigFile.FileName
             })));
         }
+        Assert.Equal(microsoftDefault ? 1 : 0, detector.Calls);
         Assert.False(File.Exists(Path.Combine(workspace.Path, AspireConfigFile.FileName)));
     }
 
@@ -955,26 +965,44 @@ public class ConfigSourceServiceTests(ITestOutputHelper outputHelper)
     [InlineData("ftp://docs.example/README.md")]
     [InlineData("https://docs.example/README.md\n")]
     [InlineData("https://docs.example/README.md\u001b")]
-    public async Task SelectForCreation_InvalidReadmeUrlFailsBeforeConsentOrAcquisition(string readmeUrl)
+    public async Task SelectForCreation_InvalidReadmeUrlIsIgnoredAndWarns(string readmeUrl)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var git = new TestConfigSourceRepository();
-        var interaction = new TestInteractionService();
+        var logger = new CapturingLogger<ConfigSourceService>();
+        var expectedWarning = $"[yellow]{string.Format(CultureInfo.CurrentCulture, ConfigSourceStrings.InvalidReadmeUrl, CliConfigNames.InitSourceReadmeUrl).EscapeMarkup()}[/]";
+        var interaction = new TestInteractionService { SupportsLinks = true };
+        interaction.ConfirmCallback = (_, _) =>
+        {
+            var displayedWarning = Assert.Single(interaction.DisplayedMessages, message => message.Message == expectedWarning);
+            Assert.Equal(KnownEmojis.PoliceCarLight, displayedWarning.Emoji);
+            Assert.Equal(ConsoleOutput.Error, displayedWarning.ConsoleOverride);
+            return true;
+        };
         using var service = TestConfigSourceServices.Create(workspace.CreateExecutionContext(),
-            git: git, interaction: interaction,
+            git: git, interaction: interaction, interactive: true, logger: logger,
             environment: new TestEnvironment(new Dictionary<string, string?>
             {
                 [CliConfigNames.InitSourceUrl] = s_source.Repository,
                 [CliConfigNames.InitSourceReadmeUrl] = readmeUrl
             }));
 
-        var error = await Assert.ThrowsAsync<ConfigSourceException>(() =>
-            service.ResolveAndAcquireConfigSourceAsync(ParseConsent(true), ConfigSourceStrings.NewUseSourcePrompt, CancellationToken.None));
+        var source = await service.ResolveAndAcquireConfigSourceAsync(ParseConsent(null), ConfigSourceStrings.NewUseSourcePrompt, CancellationToken.None);
 
-        Assert.Equal(string.Format(CultureInfo.CurrentCulture, ConfigSourceStrings.InvalidReadmeUrl,
-            CliConfigNames.InitSourceReadmeUrl), error.Message);
-        Assert.Empty(interaction.DisplayedMessages);
-        Assert.Equal(0, git.Calls);
+        Assert.Equal(s_source.Repository, Assert.IsType<ConfigSource>(source).Repository);
+        Assert.Single(interaction.BooleanPromptCalls);
+        Assert.Equal(1, git.Calls);
+        Assert.Equal(
+            [
+                ConfigSourceStrings.Explanation,
+                expectedWarning,
+                $"[yellow]{SharedCommandStrings.SourceTrustWarning}[/]",
+                $"[blue]{string.Format(SharedCommandStrings.FetchingSourceWithAuthentication, SharedCommandStrings.GitFetchConfigurationSource, s_source.Repository)}[/]"
+            ],
+            interaction.DisplayedMessages.Select(message => message.Message));
+        Assert.Empty(interaction.DisplayedErrors);
+        var warning = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Equal($"The configuration source README URL in {CliConfigNames.InitSourceReadmeUrl} is invalid and will be ignored.", warning.Message);
     }
 
     [Fact]
@@ -982,7 +1010,8 @@ public class ConfigSourceServiceTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var interaction = new TestInteractionService();
-        using var service = TestConfigSourceServices.Create(workspace.CreateExecutionContext(), interaction: interaction,
+        var logger = new CapturingLogger<ConfigSourceService>();
+        using var service = TestConfigSourceServices.Create(workspace.CreateExecutionContext(), interaction: interaction, logger: logger,
             environment: new TestEnvironment(new Dictionary<string, string?>
             {
                 [CliConfigNames.InitSourceReadmeUrl] = "../invalid"
@@ -990,6 +1019,7 @@ public class ConfigSourceServiceTests(ITestOutputHelper outputHelper)
 
         Assert.Null(await service.ResolveAndAcquireConfigSourceAsync(ParseConsent(null), ConfigSourceStrings.NewUseSourcePrompt, CancellationToken.None));
         Assert.Empty(interaction.DisplayedMessages);
+        Assert.DoesNotContain(logger.Entries, entry => entry.Level == LogLevel.Warning);
     }
 
     [Theory]

@@ -17,6 +17,8 @@ Config sources let organizations provide shared Aspire CLI configuration through
 1. **Acquire configuration:** select a remote source, obtain consent, acquire the file using Git, and merge allowlisted values into the application's `aspire.config.json`. Retain the fetched source and metadata in Aspire home for tracking.
 2. **Acquire content:** use the application's saved configuration to acquire skills, templates, and integrations.
 
+Debug logs trace source selection and consent, advisory-check skip reasons, version-check and snapshot cache reuse, settings application, and repository-template resolution, checkout, and discovery. Configuration-source and template-source decision logs can include local paths for project settings, template directories, and caches, but omit configuration values and raw repository addresses. Git failures are recorded by failure category and exit code rather than raw exception details.
+
 This specification covers the first phase, named agent skill sources, and runtime template-source inheritance. Other content acquisition is summarized at the end; its detailed schema and behavior are deferred.
 
 The application's `aspire.config.json` is the runtime configuration, including values previously copied from a source. Normal CLI configuration precedence and explicit parent-setting inheritance continue to apply. The source is not an additional general-purpose runtime configuration provider. Named template sources have a separate, runtime-only inheritance path described below.
@@ -28,6 +30,26 @@ Configuration sources are supported in project-local modern `aspire.config.json`
 Source-driven writes to app configuration happen only during initial materialization by `aspire new` or `aspire init`, consented adoption by `aspire update`, or an explicit `aspire update --config-source`. Configuration sources never refresh global configuration. Runtime template discovery and consented template-source listing can also acquire configuration and publish the user-directory tracking snapshot, but use only the `templateSources` overlay without saving inherited values into app or global configuration. Other commands may check for updates and report their availability, but must not apply them. This restriction does not prohibit explicit local configuration edits or a command's unrelated project bookkeeping.
 
 ## Phase 1: Acquire remote configuration
+
+### Disable config-source activity
+
+`features.configSourceEnabled` defaults to `true`. To disable it in the global CLI configuration:
+
+```shell
+aspire config set features.configSourceEnabled false --global
+```
+
+The feature uses standard CLI precedence: the nearest configuration from the working
+directory overrides global configuration, which overrides the `features__configSourceEnabled`
+environment variable. Selecting another AppHost with `--apphost` does not change where the
+flag is read.
+
+When disabled, ordinary commands skip candidate detection, consent, Git acquisition,
+background update checks and notices, and runtime template inheritance from the config
+source. `--use-config-source` (including explicit `true`) and `aspire update --config-source`
+fail with instructions to re-enable the feature. `--use-config-source false` continues
+without writing a project opt-out. Saved bindings, previously copied settings, and
+independently configured template, skill, and integration sources are unaffected.
 
 ### Select a source
 
@@ -62,8 +84,9 @@ The README URL override applies to both explicit and employee-detected candidate
 It is used when presenting the source for consent and when displaying access help
 after an acquisition error. It is not fetched by the CLI
 and is not saved in the application's configuration or source cache. An explicitly
-empty value, a non-HTTP(S) URL, or a value containing control characters is an error
-when a candidate is available. Without a candidate, the override is ignored.
+empty value, a non-HTTP(S) URL, or a value containing control characters is omitted
+and a warning is displayed and logged when the link would otherwise be used. It does
+not prevent source selection.
 
 If acquisition fails and a valid README URL is available, retain the existing
 error message and append README access help on a new line in that same error.
@@ -219,6 +242,19 @@ one source supplies choices. Directly before those pickers, the shared trust war
 is shown if templates are not all built-in or integrations come from a feed other
 than nuget.org.
 
+### Diagnose source availability
+
+`aspire doctor` reports the machine's candidate configuration source using the same environment-variable and employee-detection precedence. When a candidate exists, it shows the repository, configuration path, selected ref or default-branch behavior, and discovery origin. This reports availability, not verified Git access. When the config-source feature is disabled, doctor skips these diagnostics.
+
+For project context, doctor uses the same shallow discovery as its AppHost-version check: an AppHost configured in the working directory, or one unambiguous AppHost in that directory. It does not recursively select an AppHost or prompt between multiple candidates. If an AppHost is identified, doctor inspects its nearest local configuration:
+
+- **Saved binding:** show the saved repository, path, ref, and applied version. A binding that differs from the machine candidate is valid and does not produce an adoption warning.
+- **Explicit opt-out:** report the intentional opt-out without a warning or adoption suggestion.
+- **No choice recorded, candidate available:** emit a non-blocking warning suggesting `aspire update` to accept or decline the source.
+- **No candidate and no saved choice:** do not emit a project adoption warning.
+
+If doctor finds no AppHost, only machine source availability is reported. If the settings used to look up the configured AppHost cannot be read, doctor reports a project configuration-source warning instead. Invalid candidate settings, failed or timed-out employee detection, or an unreadable/invalid project binding also produce diagnostic warnings. Inconclusive employee detection does not report that no source exists: JSON metadata includes `detectionOutcome` (`failed` or `timed_out`) and omits `available` because availability is unknown. Saved project bindings and explicit opt-outs are still reported, without an adoption suggestion. Doctor does not prompt for source consent, acquire Git configuration, check remote versions, attempt to add new JSON values under `configSource`, or fetch a configuration source and apply its JSON to the current settings file.
+
 ### Acquire using Git
 
 Use the user's Git installation and normal credential helpers or SSH authentication. Do not introduce a separate login flow or reuse credentials from employee detection.
@@ -357,7 +393,7 @@ Directory cleanup failures are logged at debug level without displaying a UI war
 | `aspire new` / `aspire init` initially creating source-bound app configuration | After consent, fetch, validate, and materialize allowed values; save the binding, applied version, and tracking copy |
 | `aspire update --config-source` | Fetch and explicitly apply allowed values to the nearest local configuration with a saved binding, regardless of check age |
 | Other commands scoped to an existing source-bound app, including re-running initialization on an already-bound app | Check for updates when due; never apply source values or rewrite the fetched tracking copy |
-| Runtime template discovery in `aspire new` | With an explicit `ASPIRE_INIT_SOURCE_URL` and no decline during creation consent, acquire the source and publish its tracking snapshot; use only `templateSources` at runtime without saving inherited settings |
+| Runtime template discovery in `aspire new` | After creation consent accepts an environment-selected or employee-detected source, reuse its acquired snapshot; use only `templateSources` at runtime without saving inherited settings |
 | `aspire template source list` | After shared consent (or explicit `--use-config-source` opt-in for JSON), acquire the selected source and publish its tracking snapshot; overlay only `templateSources`, without materializing project files or saving inherited settings |
 | Commands scoped to an app without a `configSource` in the nearest local configuration, excluding the runtime template operations above | No source check or acquisition, regardless of global bindings |
 | Other global commands not scoped to an app, help, and completion | No source check or acquisition |
@@ -459,7 +495,7 @@ Keep no-source, declined-source materialization, unrelated global-command, help,
 
 ## Runtime template sources
 
-When `ASPIRE_INIT_SOURCE_URL` is explicitly set, template discovery/search in interactive `aspire new` also reads the remote file's `templateSources` section, unless the developer declined that source during creation consent. An interactive decline or `--use-config-source false` disables its runtime template inheritance for the rest of the command, not just project-file materialization. Discovery does not repeat the consent prompt. Employee detection alone does not enable runtime template discovery inheritance. Optional `ASPIRE_INIT_SOURCE_PATH` and `ASPIRE_INIT_SOURCE_REF` use the same validation, branch/commit selection, Git authentication, timeout, and immutable snapshot cache as configuration acquisition. Search and opted-in listing reuse a snapshot within the invocation; later invocations acquire an accepted source again rather than silently falling back to stale cached configuration.
+After the developer accepts a configuration source in `aspire new`, template discovery/search reads that source's `templateSources` section, whether the source was selected by `ASPIRE_INIT_SOURCE_URL` or Microsoft employee detection. An interactive decline or `--use-config-source false` disables its runtime template inheritance for the rest of the command, not just project-file materialization. Discovery does not repeat the consent prompt and reuses the accepted source's identity and acquired snapshot. Outside creation, runtime discovery can use an explicitly set `ASPIRE_INIT_SOURCE_URL`; employee detection without consent does not enable inheritance. Optional `ASPIRE_INIT_SOURCE_PATH` and `ASPIRE_INIT_SOURCE_REF` use the same validation, branch/commit selection, Git authentication, timeout, and immutable snapshot cache as configuration acquisition. Search and opted-in listing reuse a snapshot within the invocation; later invocations acquire an accepted source again rather than silently falling back to stale cached configuration.
 
 `aspire template source list` uses the same candidate selection and consent prompt as `aspire new`, including the detected employee candidate when no explicit URL is set. Accepting includes the selected source's template definitions; declining lists only explicit global definitions. In a non-interactive host, an available candidate requires `--use-config-source` or `--use-config-source false`, just as for `aspire new`.
 
@@ -502,7 +538,7 @@ Never save inherited template sources into the user's global configuration or th
 
 ## Phase 2: Acquire content from configuration
 
-Skills and integrations are acquired according to the application's saved configuration and normal CLI precedence. Templates use built-in choices and named sources from global configuration and the explicit environment-selected runtime overlay. Content acquisition is separate from fetching or materializing a configuration source, and must not treat previously retained tracking copies as runtime configuration providers. Runtime template inheritance uses its separately acquired snapshot as described above.
+Skills and integrations are acquired according to the application's saved configuration and normal CLI precedence. Templates use built-in choices and named sources from global configuration and the runtime overlay selected by creation consent or an explicit environment source. Content acquisition is separate from fetching or materializing a configuration source, and must not treat previously retained tracking copies as runtime configuration providers. Runtime template inheritance uses the invocation's acquired snapshot as described above.
 
 Keys in `integrationSources`, `templateSources`, and `skillSources` must be 1-64 ASCII letters, digits, dots, hyphens, or underscores, starting with a letter or digit (`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`). Names merge case-insensitively. Colons, whitespace, and other characters are not allowed. Dots remain path separators in `aspire config` edit commands, so edit dotted source keys directly in the JSON file or use the template source management commands. These restrictions apply to source keys, not NuGet package patterns, Git repository names, or explicit agent marketplace/plugin identifiers. This is an Aspire naming policy, not a NuGet package-source length limit.
 
@@ -535,7 +571,15 @@ Each additional source requires a GitHub `owner/repository` or Git repository ad
 
 Existing matching registrations and agent-side pins are retained. GitHub shorthand and the equivalent HTTPS repository URL match an existing native GitHub registration, including URLs with a `.git` suffix. HTTPS and SSH URL schemes and hostnames match case-insensitively; non-GitHub repository paths and SSH usernames remain case-sensitive. Explicitly disabled plugins, mismatched marketplace repositories, and existing marketplace policies are conflicts rather than permission to overwrite user settings. Each target file is updated atomically, so a conflict in any source leaves that target unchanged.
 
-Before skill selection, when additional enabled sources apply to the selected clients, the CLI displays **One or more skill sources are configured. A skill source lets an organization share skills to customize your development experience.** Aligned source-detail blocks identify those sources using **Name**. The `default` source's details are omitted without changing its registration. Selected plugin clients see **Git source**, an explicit **Git ref**, and **Plugins**. **Marketplace** is displayed only when it differs from the source name, compared case-insensitively like source and marketplace identifiers. OpenCode clients see configured V1/V2 catalog URLs. Disabled sources and catalogs unused by the selected clients are omitted. The shared source-trust warning follows the details on stderr, even if configuration or template onboarding already displayed it. Default-only registration does not display source onboarding.
+For Copilot and Claude marketplaces, registration sets `autoUpdate` only at the selected scope: `false` if it finds an opt-out, otherwise `true`. It keeps existing preferences and pins. An explicit `false` in any settings file the client reads at that scope is an opt-out, even if a higher-priority file sets `true`. A non-boolean `autoUpdate` on the configured marketplace is a conflict. The client performs the updates, subject to managed settings and its own limits; Copilot, for example, updates only in interactive and `-p` sessions ([Copilot CLI plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference)).
+
+At project scope, registration writes Claude's `autoUpdate` to the shared `.claude/settings.json`, so the value applies to everyone who uses the repository and overrides their user settings and cached `/plugin` choices. An opt-out in the initializing developer's other settings files or Claude cache makes the shared value `false`. Developers can override it with a complete marketplace entry, including its source, in `.claude/settings.local.json` ([share Claude settings with your team](https://code.claude.com/docs/en/settings#share-settings-with-your-team)). Copilot ignores `autoUpdate` in repository settings, so project-scope registration cannot enable Copilot updates; use Copilot user or managed settings instead ([Copilot CLI plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference)).
+
+Claude applies the highest-priority marketplace entry as a whole and uses the `/plugin` preference cached in `known_marketplaces.json` only when that entry omits `autoUpdate` ([Claude Code plugin auto-update](https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs)). Registration honors a cached `false` under the same condition. It finds the cache through `CLAUDE_CODE_PLUGIN_CACHE_DIR` and `CLAUDE_CONFIG_DIR`, including `env` values in user or file-based managed settings. It ignores a missing cache and any cached entry without a boolean `autoUpdate`. A cache that exists but is not a readable JSON object may hide an opt-out, so Claude registration then writes `autoUpdate` only if settings specify a preference; a later registration adds it once the cache is readable. Claude rewrites the cache as it runs, so concurrent cache changes do not fail registration.
+
+When a Claude target lists marketplaces only under the `additionalMarketplaces` alias, registration copies every alias entry, including unrelated marketplaces, to `extraKnownMarketplaces`, because Claude ignores the alias in a file that sets both keys ([marketplace key aliases](https://code.claude.com/docs/en/settings-reference#marketplace-key-aliases)). Copilot registration does the same when `COPILOT_HOME` points at Claude's configuration directory, because Copilot then writes to Claude's user settings file.
+
+Before interactive skill selection, or before registration when `--skills aspire` is supplied, the CLI displays **One or more skill sources are configured. A skill source lets an organization share skills to customize your development experience.** when enabled sources apply to the selected clients. Aligned source-detail blocks identify every applicable source using **Name**, including the built-in `default` source and any overrides to it. Selected plugin clients see **Git source**, an explicit **Git ref**, and **Plugins**. **Marketplace** is displayed only when it differs from the source name, compared case-insensitively like source and marketplace identifiers. OpenCode clients see configured V1/V2 catalog URLs. Disabled sources and catalogs unused by the selected clients are omitted. The shared source-trust warning follows the details on stderr, at most once per command invocation, including when chained from configuration or template onboarding. Explicitly selecting only unrelated skills, `--skills none`, or no agents skips this source notice.
 
 Successful registration is summarized as **Configured sources in {files}**, listing configuration file paths with their agent names in parentheses, for example `.github/copilot/settings.json (GitHub Copilot)`. Multiple files are separated by commas. Repository and catalog URLs are not repeated in this summary.
 

@@ -142,9 +142,11 @@ export class AspireDebugSession implements vscode.DebugAdapter, DashboardLaunche
    * with `CancellationToken.None`. `vscode.debug.stopDebugging()` resolves only once the adapter
    * acknowledges, so a single wedged debug adapter would otherwise hang the CLI's exit forever.
    * A budget shared by all three phases keeps that exit bounded no matter how many resources are
-   * involved, where per-session timeouts would scale the worst case with the resource count.
+   * involved, where per-session timeouts would scale the worst case with the resource count. It
+   * also gives the resource phase enough time for Deno's bounded 15-second inspector cleanup while
+   * retaining the final four-second reserve for the AppHost and parent stops.
    */
-  private static readonly _stopSessionsTimeoutMs = 10000;
+  private static readonly _stopSessionsTimeoutMs = 20000;
   /**
    * Portion of {@link _stopSessionsTimeoutMs} withheld from the resource and dashboard stops so the
    * AppHost stop and the Aspire parent stop always get a usable budget.

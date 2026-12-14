@@ -27,6 +27,11 @@
         <target state="translated">搜索集成时出错: {0}</target>
         <note />
       </trans-unit>
+      <trans-unit id="ExactPackageMatchSearchIncomplete">
+        <source>No exact match was found for '{0}', but the package search was incomplete, so the integration might be in results that weren't searched. Resolve the package search warnings and try again.</source>
+        <target state="translated">未找到 '{0}' 的完全匹配项，但包搜索不完整，因此集成可能位于未搜索的结果中。解决包搜索警告，然后重试。</target>
+        <note>{0} is the integration name provided by the user.</note>
+      </trans-unit>
       <trans-unit id="FormatOptionDescription">
         <source>Output format (Table or Json)</source>
         <target state="translated">输出格式(表格或 Json)</target>
@@ -87,6 +92,11 @@
         <target state="translated">搜索可用的 Aspire 托管集成</target>
         <note />
       </trans-unit>
+      <trans-unit id="IntegrationSearchIncomplete">
+        <source>The integration search was incomplete and returned no packages. Resolve the search warnings and try again.</source>
+        <target state="new">The integration search was incomplete and returned no packages. Resolve the search warnings and try again.</target>
+        <note>Shown by 'aspire add' when a package source failed or the search result limit was reached, and no integration packages were returned. 'Search warnings' refers to the warnings printed just before this message.</note>
+      </trans-unit>
       <trans-unit id="IntegrationSearchQueryArgumentDescription">
         <source>The integration search query.</source>
         <target state="translated">集成搜索查询。</target>
@@ -94,13 +104,13 @@
       </trans-unit>
       <trans-unit id="IntegrationSourceExplanation">
         <source>One or more integration sources are configured. An integration source lets an organization share integrations to customize your development experience.</source>
-        <target state="new">One or more integration sources are configured. An integration source lets an organization share integrations to customize your development experience.</target>
+        <target state="translated">配置了一个或多个集成源。集成源允许组织共享集成以自定义开发体验。</target>
         <note />
       </trans-unit>
       <trans-unit id="NoIntegrationPackagesFound">
-        <source>No integration packages were found. Please check your internet connection or NuGet source configuration.</source>
-        <target state="translated">找不到集成包。请检查 Internet 连接或 NuGet 源配置。</target>
-        <note />
+        <source>No integration packages were found. Check your integration sources and package patterns.</source>
+        <target state="needs-review-translation">找不到集成包。请检查 Internet 连接或 NuGet 源配置。</target>
+        <note>Shown by 'aspire add' when every configured package source was searched successfully but none contained an Aspire integration package. 'Integration sources' and 'package patterns' refer to the integrationSources and patterns settings in aspire.config.json.</note>
       </trans-unit>
       <trans-unit id="NoIntegrationPackagesMatchedSearchTerm">
         <source>No integration packages matched '{0}'.</source>
@@ -129,7 +139,7 @@
       </trans-unit>
       <trans-unit id="NonInteractiveRequiresIntegrationName">
         <source>An integration name is required in non-interactive mode. Specify an exact package ID or friendly name, for example 'aspire add redis'.</source>
-        <target state="new">An integration name is required in non-interactive mode. Specify an exact package ID or friendly name, for example 'aspire add redis'.</target>
+        <target state="translated">非交互模式下需要集成名称。指定确切的包 ID 或友好名称，例如 “aspire add redis”。</target>
         <note />
       </trans-unit>
       <trans-unit id="PackageAddedSuccessfully">
@@ -191,6 +201,11 @@
         <source>When --version is specified in non-interactive mode, the integration name must exactly match a package or friendly name. No exact match was found for '{0}'.</source>
         <target state="translated">在非交互模式下指定 --version 时，集成名称必须与包或友好名称完全匹配。找不到 '{0}' 的完全匹配项。</target>
         <note>{0} is the integration name provided by the user.</note>
+      </trans-unit>
+      <trans-unit id="SpecifiedVersionSearchIncomplete">
+        <source>The requested version '{1}' was not found for package '{0}', but the version search was incomplete. Resolve the package search warnings and try again.</source>
+        <target state="translated">找不到包 '{0}' 的请求版本 '{1}'，但版本搜索未完成。解决包搜索警告，然后重试。</target>
+        <note>{0} is the package name, {1} is the requested version.</note>
       </trans-unit>
       <trans-unit id="StoppedRunningInstance" translate="yes" xml:space="preserve">
           <source>Stopped a running Aspire AppHost instance to allow package modification.</source>

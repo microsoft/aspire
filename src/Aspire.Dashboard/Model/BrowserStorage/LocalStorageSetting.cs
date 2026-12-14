@@ -1,83 +1,44 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics;
+using Microsoft.JSInterop;
+
 namespace Aspire.Dashboard.Model.BrowserStorage;
 
 /// <summary>
-/// Keeps one setting that describes the application, such as resource tags, in memory for a circuit and saves it to
-/// the browser's local storage.
+/// Keeps one application preference in memory for a circuit. <see cref="UpdateAsync"/> publishes an edit only after it's
+/// saved to browser storage, and <see cref="UpdateImmediatelyAsync"/> publishes it before saving it.
 /// </summary>
 /// <remarks>
-/// <para>
-/// Every tab of the dashboard has its own circuit, and so its own copy of the setting, but they share local storage.
-/// Writing a tab's copy would replace changes another tab saved since this tab read the setting. Instead, each change
-/// is a function that's applied to the in-memory value right away and queued. Writes read the latest stored value,
-/// apply the queued changes to it and save the result, which then becomes the in-memory value, so a tab also picks up
-/// what other tabs saved. Changes must be idempotent, such as "tag api with backend", because they're applied again
-/// to every value read before they're saved.
-/// </para>
-/// <para>
-/// When storage can't be read, for example while the circuit is disconnected, nothing is written: writing then would
-/// replace the stored value with one missing everything it contained. Writes are retried a few times with increasing
-/// delays, and again with the next change or when a view loads the setting. A stored value that can't be
-/// deserialized, for example because it was saved by another version of the dashboard, can't become readable, so it's
-/// copied to <c>{key}_Unreadable</c>, unless a value was already copied there, and then replaced, rather than
-/// preventing the setting from being saved again.
-/// </para>
-/// <para>
-/// Settings are stored unprotected. Protected values are encrypted with the dashboard's data protection key, which
-/// changes between Aspire versions and on every run of the standalone dashboard, so protected settings would be lost
-/// regularly. The settings stored here are names chosen by the user or reported by the app, not secrets.
-/// </para>
-/// <para>
-/// Changes can happen on any thread, including resource subscription threads, so writes don't wait for the browser.
-/// Writes run one at a time, each saving every change queued when it starts, and saves of the same setting from
-/// different tabs run one at a time too; see <see cref="LocalStorageLocks"/>.
-/// </para>
+/// Each edit reads the latest stored value under a per-key lock to preserve edits saved by other tabs.
+/// A failed read prevents writing a partial value. Failed saves are not retried.
+/// If the stored value is invalid for the selected protection mode, the next successful edit replaces it.
 /// </remarks>
-/// <typeparam name="TValue">The stored value. It must be registered with the dashboard's JSON serializer context.</typeparam>
-internal sealed class LocalStorageSetting<TValue> where TValue : class
+internal sealed class LocalStorageSetting<TValue> : ILocalStorageSetting where TValue : class
 {
-    // Retries cover a reconnecting circuit: delays of 1, 2, 4 and 8 seconds wait about 15 seconds in all.
-    private const int MaxWriteAttempts = 5;
-    private static readonly TimeSpan s_firstRetryDelay = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan s_saveLockTimeout = TimeSpan.FromSeconds(10);
 
     private readonly ILocalStorage _localStorage;
     private readonly LocalStorageLocks _locks;
-    private readonly TimeProvider _timeProvider;
     private readonly ILogger _logger;
+    private readonly bool _protect;
     private readonly Func<TValue?, TValue> _normalize;
     private readonly Func<TValue, TValue, bool> _equals;
     private readonly Action _onChanged;
     private readonly Lock _lock = new();
-    private readonly List<Func<TValue, bool>> _pendingChanges = [];
+    private readonly List<Func<TValue, SettingUpdateResult>> _pendingChanges = [];
     private TValue _value;
     private Task? _loadTask;
-    private bool _isWriting;
+    private long _storageVersion;
 
-    // Incremented after each save. A load that read storage before a save completed has an older value than the one
-    // the save adopted, so it must not replace it.
-    private long _saveCount;
-
-    /// <param name="localStorage">The browser's local storage.</param>
-    /// <param name="locks">Makes saves of the setting from different tabs run one at a time.</param>
-    /// <param name="timeProvider">Times the delays between save retries.</param>
-    /// <param name="key">The local storage key.</param>
-    /// <param name="logger">Logs values that can't be read or saved.</param>
-    /// <param name="normalize">
-    /// Creates a value that changes can be applied to from a stored value, or from <see langword="null"/> when nothing
-    /// is stored. Stored values can be edited in the browser, so this also drops invalid entries.
-    /// </param>
-    /// <param name="equals">Returns whether two normalized values have the same content, to only notify real changes.</param>
-    /// <param name="onChanged">Invoked, on any thread, after the in-memory value changes.</param>
-    public LocalStorageSetting(ILocalStorage localStorage, LocalStorageLocks locks, TimeProvider timeProvider, string key, ILogger logger, Func<TValue?, TValue> normalize, Func<TValue, TValue, bool> equals, Action onChanged)
+    public LocalStorageSetting(ILocalStorage localStorage, LocalStorageLocks locks, string key, ILogger logger, bool protect, Func<TValue?, TValue> normalize, Func<TValue, TValue, bool> equals, Action onChanged)
     {
         _localStorage = localStorage;
         _locks = locks;
-        _timeProvider = timeProvider;
         Key = key;
         _logger = logger;
+        _protect = protect;
         _normalize = normalize;
         _equals = equals;
         _onChanged = onChanged;
@@ -97,11 +58,23 @@ internal sealed class LocalStorageSetting<TValue> where TValue : class
         }
     }
 
+    public bool IsLoadStarted
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _loadTask is not null;
+            }
+        }
+    }
+
+    public Task EnsureLoadedAsync() => EnsureLoadedAsync(snapshot: null);
+
     /// <summary>
-    /// Reads the stored value into memory, once per circuit, or again after storage couldn't be read. Also saves
-    /// changes that earlier writes couldn't save.
+    /// Loads the value from <paramref name="snapshot"/>, which must include <see cref="Key"/>, unless a load has already started.
     /// </summary>
-    public Task EnsureLoadedAsync()
+    public Task EnsureLoadedAsync(Task<ILocalStorageSnapshot>? snapshot)
     {
         TaskCompletionSource? loaded = null;
         Task loadTask;
@@ -109,67 +82,135 @@ internal sealed class LocalStorageSetting<TValue> where TValue : class
         {
             if (_loadTask is null)
             {
-                // Continuations can run inline: the task is completed outside the lock, and when storage answers
-                // synchronously the task is already complete when it's returned, so callers don't yield.
-                loaded = new TaskCompletionSource();
+                loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 _loadTask = loaded.Task;
             }
             loadTask = _loadTask;
         }
 
-        // Started outside the lock: with storage that completes synchronously, loading would otherwise raise
-        // change notifications while holding it.
+        // Even when the browser answers synchronously, notify listeners outside the state lock.
         if (loaded is not null)
         {
-            _ = LoadAsync(loaded);
-        }
-        else if (loadTask.IsCompleted)
-        {
-            StartWritingIfPending();
+            _ = LoadAsync(loaded, snapshot);
         }
 
         return loadTask;
     }
 
-    /// <summary>
-    /// Applies a change to the in-memory value and saves it in the background.
-    /// </summary>
-    /// <param name="change">Changes a value and returns whether it changed. It must be idempotent.</param>
-    /// <returns><see langword="true"/> when the in-memory value changed.</returns>
-    public bool Update(Func<TValue, bool> change)
+    // The change operates on a fresh copy. An Unchanged result must leave that copy unmodified.
+    public async Task<SettingUpdateResult> UpdateAsync(Func<TValue, SettingUpdateResult> change)
     {
-        bool startWriting;
-        lock (_lock)
+        // Hold the lock across both browser operations so another tab can't write between the read and write.
+        var saveLock = _locks.GetLock(Key);
+        if (!await saveLock.WaitAsync(s_saveLockTimeout).ConfigureAwait(false))
         {
-            if (!change(_value))
+            _logger.LogWarning("Unable to save '{Key}' because the browser storage lock timed out.", Key);
+            return SettingUpdateResult.NotSaved;
+        }
+
+        bool changed;
+        SettingUpdateResult result;
+        try
+        {
+            var stored = await ReadStoredAsync().ConfigureAwait(false);
+            if (stored.ReadFailed)
             {
-                return false;
+                _logger.LogWarning("Unable to save '{Key}' because browser local storage could not be read.", Key);
+                return SettingUpdateResult.NotSaved;
             }
 
-            _pendingChanges.Add(change);
-            startWriting = !_isWriting;
-            _isWriting = true;
+            var value = _normalize(stored.Success ? stored.Value : null);
+            result = change(value);
+            if (result == SettingUpdateResult.Changed)
+            {
+                await (_protect ? _localStorage.SetAsync(Key, value) : _localStorage.SetUnprotectedAsync(Key, value)).ConfigureAwait(false);
+            }
+            else if (result == SettingUpdateResult.LimitReached)
+            {
+                // Refresh a stale tab from storage, discarding any partial edits to the rejected candidate.
+                value = _normalize(stored.Success ? stored.Value : null);
+            }
+            else if (result != SettingUpdateResult.Unchanged)
+            {
+                return result;
+            }
+
+            changed = Adopt(value, loadVersion: null);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or JSException or OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Unable to save '{Key}' to browser local storage.", Key);
+            return SettingUpdateResult.NotSaved;
+        }
+        finally
+        {
+            saveLock.Release();
         }
 
-        _onChanged();
-        if (startWriting)
+        if (changed)
         {
-            _ = WriteAsync();
+            _onChanged();
         }
-        return true;
+
+        return result;
     }
 
-    private async Task LoadAsync(TaskCompletionSource loaded)
+    /// <summary>
+    /// Applies <paramref name="change"/> to the in-memory value and publishes it right away, then saves it like
+    /// <see cref="UpdateAsync"/>. The in-memory change is kept if it can't be saved, so the view stays usable while browser
+    /// storage is unavailable. A later stored value adopted from a load or another edit replaces it.
+    /// </summary>
+    /// <remarks>
+    /// <paramref name="change"/> must be idempotent, such as setting a state rather than toggling it, because it's applied
+    /// again over each stored value adopted while the save is pending. The setting's normalize function must return a new
+    /// instance, because it copies the in-memory value before the change.
+    /// </remarks>
+    public async Task<SettingUpdateResult> UpdateImmediatelyAsync(Func<TValue, SettingUpdateResult> change)
+    {
+        bool changed;
+        lock (_lock)
+        {
+            var value = _normalize(_value);
+            Debug.Assert(!ReferenceEquals(value, _value), "Normalize must return a copy for in-memory changes.");
+            changed = change(value) == SettingUpdateResult.Changed;
+            if (changed)
+            {
+                _value = value;
+            }
+            _pendingChanges.Add(change);
+        }
+
+        if (changed)
+        {
+            _onChanged();
+        }
+
+        try
+        {
+            return await UpdateAsync(change).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_lock)
+            {
+                _pendingChanges.Remove(change);
+            }
+        }
+    }
+
+    private async Task LoadAsync(TaskCompletionSource loaded, Task<ILocalStorageSnapshot>? snapshot)
     {
         try
         {
-            long saveCount;
+            long loadVersion;
             lock (_lock)
             {
-                saveCount = _saveCount;
+                loadVersion = _storageVersion;
             }
 
-            var result = await _localStorage.GetUnprotectedAsync<TValue>(Key).ConfigureAwait(false);
+            var result = snapshot is null
+                ? await ReadStoredAsync().ConfigureAwait(false)
+                : ReadStored(await snapshot.ConfigureAwait(false));
             if (result.ReadFailed)
             {
                 // Load again when another view asks, for example after the circuit reconnects.
@@ -181,191 +222,90 @@ internal sealed class LocalStorageSetting<TValue> where TValue : class
             }
             if (result.InvalidValue)
             {
-                _logger.LogWarning("'{Key}' in browser local storage can't be read by this version of the dashboard. It's replaced with the next change and kept as '{Key}_Unreadable'.", Key, Key);
+                _logger.LogWarning("'{Key}' in browser local storage can't be read. It's replaced with the next change.", Key);
             }
 
-            Adopt(result.Success ? result.Value : null, savedChangeCount: 0, loadedAfterSaveCount: saveCount);
+            if (Adopt(_normalize(result.Success ? result.Value : null), loadVersion))
+            {
+                _onChanged();
+            }
         }
         catch (Exception ex)
         {
-            // The setting stays as it is in memory. Not retried: an error here comes from the stored value, which
-            // would fail the same way again.
-            _logger.LogWarning(ex, "Unable to load '{Key}' from browser local storage.", Key);
+            loaded.SetException(ex);
+            return;
         }
+
+        // Read failures also complete the load attempt so the view can render.
         finally
         {
-            loaded.SetResult();
+            loaded.TrySetResult();
         }
-
-        // Changes made while the stored value couldn't be read are saved now that it can be.
-        StartWritingIfPending();
     }
 
-    private void StartWritingIfPending()
+    private Task<StorageResult<TValue>> ReadStoredAsync() => _protect
+        ? _localStorage.GetAsync<TValue>(Key)
+        : _localStorage.GetUnprotectedAsync<TValue>(Key);
+
+    private StorageResult<TValue> ReadStored(ILocalStorageSnapshot snapshot) => _protect
+        ? snapshot.Get<TValue>(Key)
+        : snapshot.GetUnprotected<TValue>(Key);
+
+    private bool Adopt(TValue value, long? loadVersion)
     {
-        bool startWriting;
         lock (_lock)
         {
-            startWriting = _pendingChanges.Count > 0 && !_isWriting;
-            _isWriting |= startWriting;
-        }
-        if (startWriting)
-        {
-            _ = WriteAsync();
-        }
-    }
-
-    private async Task WriteAsync()
-    {
-        var failedAttempts = 0;
-        while (true)
-        {
-            Func<TValue, bool>[] changes;
-            lock (_lock)
+            if (loadVersion is { } version && version != _storageVersion)
             {
-                if (_pendingChanges.Count == 0)
-                {
-                    _isWriting = false;
-                    return;
-                }
-                changes = [.. _pendingChanges];
-            }
-
-            Exception? error = null;
-            try
-            {
-                if (await TryWriteAsync(changes).ConfigureAwait(false))
-                {
-                    failedAttempts = 0;
-                    continue;
-                }
-            }
-            catch (Exception ex)
-            {
-                // Includes a disconnected circuit, which can reconnect.
-                error = ex;
-            }
-
-            failedAttempts++;
-            if (failedAttempts == MaxWriteAttempts)
-            {
-                // Settings are a convenience: changes stay applied for the rest of the circuit, and are saved with the
-                // next change or when a view loads the setting, if storage can be used again by then.
-                _logger.LogWarning(error, "Unable to save '{Key}' to browser local storage.", Key);
-                lock (_lock)
-                {
-                    _isWriting = false;
-                }
-                return;
-            }
-
-            await Task.Delay(s_firstRetryDelay * Math.Pow(2, failedAttempts - 1), _timeProvider).ConfigureAwait(false);
-        }
-    }
-
-    /// <returns><see langword="false"/> when storage couldn't be read, so nothing was written.</returns>
-    private async Task<bool> TryWriteAsync(Func<TValue, bool>[] changes)
-    {
-        // Another tab saving the same setting between this read and write would have its change replaced, so the whole
-        // save holds the setting's lock. A browser that stops answering would otherwise hold up saves in other tabs
-        // until its JavaScript call times out; giving up is retried like storage that can't be read.
-        var saveLock = _locks.GetLock(Key);
-        if (!await saveLock.WaitAsync(s_saveLockTimeout).ConfigureAwait(false))
-        {
-            return false;
-        }
-
-        try
-        {
-            return await TryWriteLockedAsync(changes).ConfigureAwait(false);
-        }
-        finally
-        {
-            saveLock.Release();
-        }
-    }
-
-    private async Task<bool> TryWriteLockedAsync(Func<TValue, bool>[] changes)
-    {
-        var result = await _localStorage.GetUnprotectedAsync<TValue>(Key).ConfigureAwait(false);
-        if (result.ReadFailed)
-        {
-            return false;
-        }
-        if (result.InvalidValue)
-        {
-            // Keep the value for the version of the dashboard that saved it, or for someone to recover it by hand.
-            // Only the first unreadable
-            // value is kept: dashboard versions that alternate on the same app would otherwise keep replacing each
-            // other's backup, until nothing of the first value is left.
-            var backupKey = $"{Key}_Unreadable";
-            var backup = await _localStorage.GetRawUnprotectedAsync(backupKey).ConfigureAwait(false);
-            if (backup.ReadFailed)
-            {
+                // An older load must not overwrite a value confirmed while it was waiting on storage.
                 return false;
             }
-            if (!backup.Success)
+            if (loadVersion is null)
             {
-                // Copied as text, so a value that isn't valid JSON, such as one cut short, is kept too.
-                var unreadable = await _localStorage.GetRawUnprotectedAsync(Key).ConfigureAwait(false);
-                if (unreadable.ReadFailed)
-                {
-                    return false;
-                }
-                if (unreadable.Success)
-                {
-                    await _localStorage.SetRawUnprotectedAsync(backupKey, unreadable.Value).ConfigureAwait(false);
-                }
+                _storageVersion++;
             }
-        }
 
-        var value = _normalize(result.Success ? result.Value : null);
-        foreach (var change in changes)
-        {
-            change(value);
-        }
+            // Changes shown before they're saved stay visible until their own save completes, instead of the view
+            // briefly reverting to a stored value that doesn't include them yet.
+            foreach (var pending in _pendingChanges)
+            {
+                pending(value);
+            }
 
-        await _localStorage.SetUnprotectedAsync(Key, value).ConfigureAwait(false);
-        Adopt(value, changes.Length, loadedAfterSaveCount: null);
-        return true;
+            var changed = !_equals(_value, value);
+            _value = value;
+            return changed;
+        }
     }
+}
+
+internal interface ILocalStorageSetting
+{
+    string Key { get; }
+
+    bool IsLoadStarted { get; }
+
+    Task EnsureLoadedAsync(Task<ILocalStorageSnapshot>? snapshot);
 
     /// <summary>
-    /// Makes a value read from storage, or just saved, the in-memory value, with changes that aren't saved yet applied.
+    /// Loads the settings that haven't started loading with one browser call.
     /// </summary>
-    /// <param name="stored">The stored value, or <see langword="null"/> when nothing is stored.</param>
-    /// <param name="savedChangeCount">The number of queued changes that <paramref name="stored"/> includes.</param>
-    /// <param name="loadedAfterSaveCount">For a load, the number of saves completed when it read storage.</param>
-    private void Adopt(TValue? stored, int savedChangeCount, long? loadedAfterSaveCount)
+    static Task EnsureAllLoadedAsync(ILocalStorage localStorage, IReadOnlyList<ILocalStorageSetting> settings)
     {
-        bool changed;
-        lock (_lock)
-        {
-            if (loadedAfterSaveCount is { } count && count != _saveCount)
-            {
-                // A save completed after this load read storage, and adopted a value read later.
-                return;
-            }
-            if (loadedAfterSaveCount is null)
-            {
-                _saveCount++;
-            }
+        var pendingKeys = settings.Where(setting => !setting.IsLoadStarted).Select(setting => setting.Key).ToArray();
+        var snapshot = pendingKeys.Length > 0 ? localStorage.ReadSnapshotAsync(pendingKeys) : null;
 
-            // Only the writer removes changes, and they're always the oldest ones, so the first ones are those it saved.
-            _pendingChanges.RemoveRange(0, savedChangeCount);
-            var value = _normalize(stored);
-            foreach (var change in _pendingChanges)
-            {
-                change(value);
-            }
-
-            changed = !_equals(_value, value);
-            _value = value;
-        }
-
-        if (changed)
-        {
-            _onChanged();
-        }
+        // A setting that started loading since the check above ignores the snapshot. A setting that wasn't pending
+        // must not be given the snapshot, because its key wasn't requested.
+        return Task.WhenAll(settings.Select(setting =>
+            setting.EnsureLoadedAsync(pendingKeys.Contains(setting.Key, StringComparer.Ordinal) ? snapshot : null)));
     }
+}
+
+internal enum SettingUpdateResult
+{
+    Unchanged,
+    Changed,
+    LimitReached,
+    NotSaved
 }

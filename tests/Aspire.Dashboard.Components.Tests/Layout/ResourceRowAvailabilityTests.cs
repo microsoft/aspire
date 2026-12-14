@@ -12,6 +12,8 @@ using Aspire.Dashboard.Tests.Shared;
 using Aspire.Tests.Shared.DashboardModel;
 using Bunit;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Sections;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -28,7 +30,7 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
 {
     [Theory]
     [InlineData("/resources", null)]
-    [InlineData("/consolelogs", "Parameters do not produce console logs. Select to view this parameter's overview.")]
+    [InlineData("/consolelogs", "Parameters do not produce console logs.")]
     [InlineData("/structuredlogs", "Parameters do not produce structured logs. Select to view this parameter's overview.")]
     [InlineData("/traces", "Parameters do not produce traces. Select to view this parameter's overview.")]
     [InlineData("/metrics", "Parameters do not produce metrics. Select to view this parameter's overview.")]
@@ -58,15 +60,44 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
         Assert.False(link.HasAttribute("disabled"));
         Assert.False(link.HasAttribute("aria-disabled"));
         Assert.False(link.HasAttribute("tabindex"));
-        Assert.Equal("/resources/key", link.GetAttribute("href"));
+        var expectedUrl = url == "/consolelogs" ? "/consolelogs/resource/key" : "/resources/key";
+        Assert.Equal(expectedUrl, link.GetAttribute("href"));
 
         await link.ClickAsync();
         cut.Render();
 
-        Assert.Equal("resources/key", navigation.ToBaseRelativePath(navigation.Uri));
+        Assert.Equal(expectedUrl.TrimStart('/'), navigation.ToBaseRelativePath(navigation.Uri));
         Assert.Equal(["key"], cut.Instance.SelectedResourceNames);
-        Assert.False(cut.Find("[data-resource-name='key']").ClassList.Contains("resource-row-unavailable"));
-        Assert.Null(cut.Find("[data-resource-name='key'] .resource-row-link").GetAttribute("data-resource-unavailable-reason"));
+        Assert.Equal(url == "/consolelogs", cut.Find("[data-resource-name='key']").ClassList.Contains("resource-row-unavailable"));
+        Assert.Equal(url == "/consolelogs" ? reason : null, cut.Find("[data-resource-name='key'] .resource-row-link").GetAttribute("data-resource-unavailable-reason"));
+    }
+
+    [Fact]
+    public async Task TelemetrySourceRow_OnConsoleLogs_IsUnavailableAndStaysOnConsoleLogs()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        await TelemetryHelpSetupHelpers.AddSignalAsync(Services.GetRequiredService<SqliteTelemetryRepository>(), AspireDataType.StructuredLogs);
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/consolelogs");
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".resource-row-kind-telemetry")));
+        await UseComfortableDensityAsync(cut);
+
+        var row = cut.Find(".resource-row-kind-telemetry");
+        var link = row.QuerySelector(".resource-row-link")!;
+        Assert.True(row.ClassList.Contains("resource-row-unavailable"));
+        Assert.Equal(Resources.Layout.ResourcePaneTelemetrySourceNoConsoleLogs, link.GetAttribute("data-resource-unavailable-reason"));
+        Assert.Equal("/consolelogs/resource/test", link.GetAttribute("href"));
+
+        await link.ClickAsync();
+        cut.Render();
+
+        Assert.Equal("consolelogs/resource/test", navigation.ToBaseRelativePath(navigation.Uri));
+        Assert.Equal(["test"], cut.Instance.SelectedResourceNames);
+        Assert.Equal("test", cut.Instance.SelectedTelemetryOnlyResource?.Name);
     }
 
     [Fact]
@@ -104,6 +135,7 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
             initialResources: [ModelTestHelpers.CreateResource("test-TestId"), ModelTestHelpers.CreateResource("key", resourceType: KnownResourceTypes.Parameter)],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         Services.GetRequiredService<NavigationManager>().NavigateTo("/structuredlogs");
+        var header = Render<SectionOutlet>(p => p.Add(o => o.SectionName, MainLayout.HeaderContextSectionName));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
         await UseComfortableDensityAsync(cut);
@@ -119,7 +151,7 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
         Assert.Null(cut.Find("[data-resource-name='test-TestId'] .resource-row-link").GetAttribute("data-tooltip"));
 
         // Opening the view again shows which rows have nothing for it.
-        await cut.InvokeAsync(() => cut.Instance.OpenTabFromFullCanvasAsync("tab-StructuredLogs"));
+        await header.Find("#tab-StructuredLogs").ClickAsync(new MouseEventArgs());
         cut.Render();
         Assert.False(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
         Assert.Equal(["test-TestId", "key"], GetUnavailableRows());
@@ -434,9 +466,7 @@ public class ResourceRowAvailabilityTests : DashboardTestContext
         Assert.Equal(unavailable, cut.Find("[data-resource-name='test-TestId']").ClassList.Contains("resource-row-unavailable"));
     }
 
-    // The "No logs" and "Not applicable" badges are on the second line of a row, so these tests use a two-line
-    // density. The list starts compact, where an unavailable row is only muted (see
-    // CompactDensity_UnavailableRowKeepsReasonWithoutBadge). Set after loading, which applies stored preferences.
+    // The "No logs" and "Not applicable" badges are on the second line of a row.
     private Task UseComfortableDensityAsync(IRenderedComponent<ResourcesLayout> cut) =>
         cut.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetDensityAsync(ResourceListDensity.Comfortable));
 }

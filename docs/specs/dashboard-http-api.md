@@ -199,7 +199,9 @@ List structured logs with optional filtering.
 
 **Severity Values:** `Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`
 
-The severity filter uses "greater than or equal" logic. For example, `severity=Error` returns both Error and Critical logs.
+For `Debug` through `Critical`, the filter includes logs at or above the given level and excludes logs with unspecified severity. For example, `severity=Error` returns Error and Critical logs. Omitting `severity` or specifying `Trace` includes all severities, including unspecified.
+
+Names are matched ignoring case, and an empty value is treated as omitted. Any other value is rejected, including `None` and numbers.
 
 **Response:** `200 OK`
 
@@ -238,6 +240,17 @@ The severity filter uses "greater than or equal" logic. For example, `severity=E
   },
   "totalCount": 5000,
   "returnedCount": 200
+}
+```
+
+**Response:** `400 Bad Request` — Unknown `severity` value. The response is problem details, and is returned instead of a stream when `follow=true`:
+
+```json
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "title": "Invalid severity",
+  "status": 400,
+  "detail": "The severity value 'Warnng' is not valid. Valid values are: Trace, Debug, Information, Warning, Error, Critical."
 }
 ```
 

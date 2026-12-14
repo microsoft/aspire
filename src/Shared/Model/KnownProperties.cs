@@ -8,7 +8,8 @@ namespace Aspire.Dashboard.Model;
 /// </summary>
 /// <remarks>
 /// Used as keys in the "properties" dictionary on resource snapshots and view models.
-/// Should be compared using <see cref="StringComparers.ResourcePropertyName"/>.
+/// Should be compared using <c>StringComparers.ResourcePropertyName</c>.
+/// The comparer is source-shared, so an assembly-specific documentation link can be ambiguous.
 /// </remarks>
 internal static class KnownProperties
 {
@@ -20,6 +21,7 @@ internal static class KnownProperties
         public const string ResourceTypeDisplayName = "resource.resourceTypeDisplayName";
         public const string DisplayName = "resource.displayName";
         public const string State = "resource.state";
+        public const string StateIsInProgress = "resource.stateIsInProgress";
         public const string ExitCode = "resource.exitCode";
         public const string CreateTime = "resource.createTime";
         public const string StartTime = "resource.startTime";
@@ -35,6 +37,7 @@ internal static class KnownProperties
         public const string AppArgsSensitivity = "resource.appArgsSensitivity";
         public const string ExcludeFromMcp = "resource.excludeFromMcp";
         public const string WaitingFor = "resource.waitingFor";
+        public const string UnresolvedParameters = "resource.unresolvedParameters";
         public const string TraitPrefix = "resource.trait.";
         public const string DisplayOrder = "resource.displayOrder";
     }
@@ -80,6 +83,7 @@ internal static class KnownProperties
     public static class Parameter
     {
         public const string Value = "Value";
+        public const string SavedToUserSecrets = "parameter.savedToUserSecrets";
     }
 
     public static class Tool

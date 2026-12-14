@@ -10,6 +10,18 @@ namespace Aspire.Dashboard.Model;
 
 public static class TraceHelpers
 {
+    internal const string MessagingSystemNameAttribute = "messaging.system.name";
+    internal const string LegacyMessagingSystemAttribute = "messaging.system";
+
+    public static string? GetMessagingSystem(KeyValuePair<string, string>[] attributes)
+    {
+        return attributes.GetValue(MessagingSystemNameAttribute) is { Length: > 0 } systemName
+            ? systemName
+            : attributes.GetValue(LegacyMessagingSystemAttribute) is { Length: > 0 } legacySystem ? legacySystem : null;
+    }
+
+    public static bool HasMessagingSystem(KeyValuePair<string, string>[] attributes) => GetMessagingSystem(attributes) is not null;
+
     /// <summary>
     /// Recursively visit spans for a trace. Start visiting spans from unrooted spans.
     /// </summary>
@@ -133,7 +145,7 @@ public static class TraceHelpers
             case OtlpSpanKind.Server:
                 return GetIcon(s_serverRegular, s_serverFilled, iconVariant);
             case OtlpSpanKind.Consumer:
-                if (span.Attributes.HasKey("messaging.system"))
+                if (HasMessagingSystem(span.Attributes))
                 {
                     return GetIcon(s_mailboxRegular, s_mailboxFilled, iconVariant);
                 }
@@ -142,7 +154,7 @@ public static class TraceHelpers
                     return GetIcon(s_contentSettingsRegular, s_contentSettingsFilled, iconVariant);
                 }
             case OtlpSpanKind.Producer:
-                if (span.Attributes.HasKey("messaging.system"))
+                if (HasMessagingSystem(span.Attributes))
                 {
                     return GetIcon(s_mailRegular, s_mailFilled, iconVariant);
                 }

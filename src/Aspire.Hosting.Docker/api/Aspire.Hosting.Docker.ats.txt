@@ -36,6 +36,7 @@ Aspire.Hosting.Docker.Resources.ComposeNodes/Network.ingress(context: Aspire.Hos
 Aspire.Hosting.Docker.Resources.ComposeNodes/Network.internal(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeNodes.Network) -> boolean
 Aspire.Hosting.Docker.Resources.ComposeNodes/Network.labels(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeNodes.Network) -> Aspire.Hosting/Dict<string,string>
 Aspire.Hosting.Docker.Resources.ComposeNodes/Network.name(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeNodes.Network) -> string
+Aspire.Hosting.Docker.Resources.ComposeNodes/Network.networkName(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeNodes.Network) -> string
 Aspire.Hosting.Docker.Resources.ComposeNodes/Network.setAttachable(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeNodes.Network, value: boolean) -> Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeNodes.Network
 Aspire.Hosting.Docker.Resources.ComposeNodes/Network.setDriver(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeNodes.Network, value: string) -> Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeNodes.Network
 Aspire.Hosting.Docker.Resources.ComposeNodes/Network.setDriverOpts(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeNodes.Network, value: Aspire.Hosting/Dict<string,string>) -> Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeNodes.Network
@@ -44,6 +45,7 @@ Aspire.Hosting.Docker.Resources.ComposeNodes/Network.setIngress(context: Aspire.
 Aspire.Hosting.Docker.Resources.ComposeNodes/Network.setInternal(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeNodes.Network, value: boolean) -> Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeNodes.Network
 Aspire.Hosting.Docker.Resources.ComposeNodes/Network.setLabels(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeNodes.Network, value: Aspire.Hosting/Dict<string,string>) -> Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeNodes.Network
 Aspire.Hosting.Docker.Resources.ComposeNodes/Network.setName(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeNodes.Network, value: string) -> Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeNodes.Network
+Aspire.Hosting.Docker.Resources.ComposeNodes/Network.setNetworkName(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeNodes.Network, value: string) -> Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeNodes.Network
 Aspire.Hosting.Docker.Resources.ComposeNodes/Secret.external(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeNodes.Secret) -> boolean
 Aspire.Hosting.Docker.Resources.ComposeNodes/Secret.file(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeNodes.Secret) -> string
 Aspire.Hosting.Docker.Resources.ComposeNodes/Secret.labels(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.Resources.ComposeNodes.Secret) -> Aspire.Hosting/Dict<string,string>
@@ -229,12 +231,15 @@ Aspire.Hosting.Docker/configureDashboard(configure: callback) -> Aspire.Hosting.
 Aspire.Hosting.Docker/configureEnvFile(configure: callback) -> Aspire.Hosting.Docker/Aspire.Hosting.Docker.DockerComposeEnvironmentResource
 Aspire.Hosting.Docker/DockerComposeAspireDashboardResource.otlpGrpcEndpoint(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.DockerComposeAspireDashboardResource) -> Aspire.Hosting/Aspire.Hosting.ApplicationModel.EndpointReference
 Aspire.Hosting.Docker/DockerComposeAspireDashboardResource.primaryEndpoint(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.DockerComposeAspireDashboardResource) -> Aspire.Hosting/Aspire.Hosting.ApplicationModel.EndpointReference
+Aspire.Hosting.Docker/DockerComposeAspireDashboardResource.resourceTypeDisplayName(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.DockerComposeAspireDashboardResource) -> string
 Aspire.Hosting.Docker/DockerComposeEnvironmentResource.dashboardEnabled(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.DockerComposeEnvironmentResource) -> boolean
 Aspire.Hosting.Docker/DockerComposeEnvironmentResource.defaultNetworkName(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.DockerComposeEnvironmentResource) -> string
 Aspire.Hosting.Docker/DockerComposeEnvironmentResource.getHostAddressExpression(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.DockerComposeEnvironmentResource, endpointReference: Aspire.Hosting/Aspire.Hosting.ApplicationModel.EndpointReference) -> Aspire.Hosting/Aspire.Hosting.ApplicationModel.ReferenceExpression
+Aspire.Hosting.Docker/DockerComposeEnvironmentResource.resourceTypeDisplayName(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.DockerComposeEnvironmentResource) -> string
 Aspire.Hosting.Docker/DockerComposeEnvironmentResource.setDashboardEnabled(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.DockerComposeEnvironmentResource, value: boolean) -> Aspire.Hosting.Docker/Aspire.Hosting.Docker.DockerComposeEnvironmentResource
 Aspire.Hosting.Docker/DockerComposeEnvironmentResource.setDefaultNetworkName(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.DockerComposeEnvironmentResource, value: string) -> Aspire.Hosting.Docker/Aspire.Hosting.Docker.DockerComposeEnvironmentResource
 Aspire.Hosting.Docker/DockerComposeServiceResource.parent(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.DockerComposeServiceResource) -> Aspire.Hosting.Docker/Aspire.Hosting.Docker.DockerComposeEnvironmentResource
+Aspire.Hosting.Docker/DockerComposeServiceResource.resourceTypeDisplayName(context: Aspire.Hosting.Docker/Aspire.Hosting.Docker.DockerComposeServiceResource) -> string
 Aspire.Hosting.Docker/publishAsDockerComposeService(configure: callback) -> Aspire.Hosting/Aspire.Hosting.ApplicationModel.IComputeResource
 Aspire.Hosting.Docker/withDashboard(enabled?: boolean) -> Aspire.Hosting.Docker/Aspire.Hosting.Docker.DockerComposeEnvironmentResource
 Aspire.Hosting.Docker/withForwardedHeaders(enabled?: boolean) -> Aspire.Hosting.Docker/Aspire.Hosting.Docker.DockerComposeAspireDashboardResource

@@ -88,11 +88,15 @@ namespace Aspire.Hosting.ApplicationModel
 
         public EndpointReference PrimaryEndpoint { get { throw null; } }
 
+        public override string ResourceTypeDisplayName { get { throw null; } }
+
         public bool TlsEnabled { get { throw null; } }
 
         public ReferenceExpression UriExpression { get { throw null; } }
 
         System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, ReferenceExpression>> IResourceWithConnectionString.GetConnectionProperties() { throw null; }
+
+        public System.Threading.Tasks.ValueTask<string?> GetConnectionStringAsync(ValueProviderContext context, System.Threading.CancellationToken cancellationToken) { throw null; }
 
         public System.Threading.Tasks.ValueTask<string?> GetConnectionStringAsync(System.Threading.CancellationToken cancellationToken = default) { throw null; }
     }
@@ -103,6 +107,10 @@ namespace Aspire.Hosting.Redis
     public partial class RedisCommanderResource : ApplicationModel.ContainerResource
     {
         public RedisCommanderResource(string name) : base(default!, default) { }
+
+        public ApplicationModel.EndpointReference PrimaryEndpoint { get { throw null; } }
+
+        public override string ResourceTypeDisplayName { get { throw null; } }
     }
 
     public partial class RedisInsightResource : ApplicationModel.ContainerResource
@@ -110,5 +118,7 @@ namespace Aspire.Hosting.Redis
         public RedisInsightResource(string name) : base(default!, default) { }
 
         public ApplicationModel.EndpointReference PrimaryEndpoint { get { throw null; } }
+
+        public override string ResourceTypeDisplayName { get { throw null; } }
     }
 }

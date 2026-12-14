@@ -58,4 +58,10 @@ internal sealed record ValidatedAnalysis(
 {
     internal required EvidenceBundle Bundle { get; init; }
     internal required PublicationEvidence CapturedPublication { get; init; }
+    /// <summary>The sanitized single-line failure summary proposed by the agent, when supplied.</summary>
+    internal string? Summary { get; init; }
+    /// <summary>Error excerpts keyed by job ID that were verified against the job's captured log or annotations.</summary>
+    internal ImmutableDictionary<long, string> ErrorExcerpts { get; init; } = ImmutableDictionary<long, string>.Empty;
+    /// <summary>Tracking-issue URLs of referenced existing causes, keyed by cause ID, read from the collected catalogue.</summary>
+    internal ImmutableDictionary<string, string> CauseIssueUrls { get; init; } = ImmutableDictionary<string, string>.Empty;
 }

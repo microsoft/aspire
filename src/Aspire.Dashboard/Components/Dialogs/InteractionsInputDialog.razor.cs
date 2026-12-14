@@ -34,7 +34,11 @@ public partial class InteractionsInputDialog : IAsyncDisposable
     [Inject]
     public required IJSRuntime JS { get; init; }
 
+    [Inject]
+    public required ILogger<InteractionsInputDialog> Logger { get; init; }
+
     private readonly CancellationTokenSource _disposalCts = new();
+    private readonly SemaphoreSlim _fileInputChangeSemaphore = new(1, 1);
     private InteractionsInputsDialogViewModel? _content;
     private EditContext _editContext = default!;
     private ValidationMessageStore _validationMessages = default!;
@@ -42,6 +46,8 @@ public partial class InteractionsInputDialog : IAsyncDisposable
     private Dictionary<InputViewModel, IFluentComponentBase?> _elementRefs = default!;
     private MarkdownProcessor _markdownProcessor = default!;
     private IJSObjectReference? _jsModule;
+    private int _pendingFileInputChanges;
+    private bool _inputUpdateDeferred;
 
     protected override void OnInitialized()
     {
@@ -141,20 +147,20 @@ public partial class InteractionsInputDialog : IAsyncDisposable
 
     private void InputValueChanged(FieldIdentifier field)
     {
-        // Combobox selection is UI state; UpdateChoiceValueState notifies the actual Value field.
-        // Processing both fields would send the same update to the AppHost twice.
-        if (field.Model is InputViewModel && field.FieldName == nameof(InputViewModel.SelectedOption))
-        {
-            return;
-        }
-
         if (field.Model is InputViewModel inputModel)
         {
             ValidateInput(inputModel);
 
             if (inputModel.Input.UpdateStateOnChange)
             {
-                _ = Content.OnSubmitCallback(Content.Interaction, true);
+                if (_pendingFileInputChanges > 0)
+                {
+                    _inputUpdateDeferred = true;
+                }
+                else
+                {
+                    _ = Content.OnSubmitCallback(Content.Interaction, true);
+                }
             }
         }
         else
@@ -200,6 +206,12 @@ public partial class InteractionsInputDialog : IAsyncDisposable
         UpdateChoiceValueState(inputModel);
     }
 
+    private void OnChoiceSelectionChanged(InputViewModel inputModel, IEnumerable<SelectViewModel<string>> options)
+    {
+        inputModel.SelectedOption = options.FirstOrDefault();
+        UpdateChoiceValueState(inputModel);
+    }
+
     private void UpdateChoiceValueState(InputViewModel inputModel)
     {
         // An unmatched native selection isn't a request to clear the typed value.
@@ -215,6 +227,11 @@ public partial class InteractionsInputDialog : IAsyncDisposable
 
     private async Task SubmitAsync()
     {
+        if (_pendingFileInputChanges > 0)
+        {
+            return;
+        }
+
         // The workflow is:
         // 1. Validate the model that required fields are present.
         // 2. Run submit callback. Sends input values to the server.
@@ -248,35 +265,91 @@ public partial class InteractionsInputDialog : IAsyncDisposable
 
     private async Task OnInputFileChangeAsync(InputViewModel inputModel, InputFileChangeEventArgs args)
     {
-        var maxFileSize = GetMaxFileSize(inputModel);
-        var fileReferences = new List<FileReferenceViewModel>();
-
-        foreach (var file in args.GetMultipleFiles(InteractionHelpers.MaxFileCount))
+        Interlocked.Increment(ref _pendingFileInputChanges);
+        var semaphoreEntered = false;
+        try
         {
-            if (file.Size > maxFileSize)
+            await InvokeAsync(StateHasChanged);
+            await _fileInputChangeSemaphore.WaitAsync(_disposalCts.Token);
+            semaphoreEntered = true;
+
+            var files = args.GetMultipleFiles(InteractionHelpers.MaxFileCount);
+            var fileReferences = new List<FileReferenceViewModel>();
+            if (inputModel.FileReferences.Any(file => file.Id is not null))
             {
-                fileReferences.Add(new FileReferenceViewModel { Name = file.Name, ErrorMessage = string.Format(CultureInfo.CurrentCulture, Loc[nameof(Resources.Dialogs.InteractionFileExceedsMaxSize)], FormatHelpers.FormatFileSize(maxFileSize)) });
-                continue;
+                try
+                {
+                    await Content.DashboardClient.ClearInputFilesAsync(
+                        Content.Interaction.InteractionId,
+                        inputModel.Input.Name,
+                        _disposalCts.Token);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Logger.LogWarning(ex, "Failed to replace uploaded files for interaction input {InputName}.", inputModel.Input.Name);
+                    fileReferences.AddRange(inputModel.FileReferences.Where(file => file.Id is not null));
+                    fileReferences.AddRange(files.Select(file => new FileReferenceViewModel
+                    {
+                        Name = file.Name,
+                        ErrorMessage = Loc[nameof(Resources.Dialogs.InteractionFileUploadFailed)]
+                    }));
+                    UpdateFileReferences(inputModel, fileReferences);
+                    return;
+                }
             }
 
-            try
+            var maxFileSize = GetMaxFileSize(inputModel);
+
+            foreach (var file in files)
             {
-                using var stream = file.OpenReadStream(maxFileSize);
-                var fileId = await Content.DashboardClient.UploadFileAsync(stream, file.Name, file.Size, Content.Interaction.InteractionId, inputModel.Input.Name, _disposalCts.Token);
-                fileReferences.Add(new FileReferenceViewModel { Id = fileId, Name = file.Name });
+                if (file.Size > maxFileSize)
+                {
+                    fileReferences.Add(new FileReferenceViewModel { Name = file.Name, ErrorMessage = string.Format(CultureInfo.CurrentCulture, Loc[nameof(Resources.Dialogs.InteractionFileExceedsMaxSize)], FormatHelpers.FormatFileSize(maxFileSize)) });
+                    continue;
+                }
+
+                try
+                {
+                    using var stream = file.OpenReadStream(maxFileSize);
+                    var fileId = await Content.DashboardClient.UploadFileAsync(stream, file.Name, file.Size, Content.Interaction.InteractionId, inputModel.Input.Name, _disposalCts.Token);
+                    fileReferences.Add(new FileReferenceViewModel { Id = fileId, Name = file.Name });
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    fileReferences.Add(new FileReferenceViewModel { Name = file.Name, ErrorMessage = Loc[nameof(Resources.Dialogs.InteractionFileUploadFailed)] });
+                }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                fileReferences.Add(new FileReferenceViewModel { Name = file.Name, ErrorMessage = Loc[nameof(Resources.Dialogs.InteractionFileUploadFailed)] });
-            }
+
+            UpdateFileReferences(inputModel, fileReferences);
         }
+        finally
+        {
+            if (semaphoreEntered)
+            {
+                _fileInputChangeSemaphore.Release();
+            }
 
+            // A dependency update sends the whole form, including file IDs. Wait until all selections are current.
+            if (Interlocked.Decrement(ref _pendingFileInputChanges) == 0 && _inputUpdateDeferred)
+            {
+                _inputUpdateDeferred = false;
+                if (!_disposalCts.IsCancellationRequested)
+                {
+                    _ = Content.OnSubmitCallback(Content.Interaction, true);
+                }
+            }
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private void UpdateFileReferences(InputViewModel inputModel, List<FileReferenceViewModel> fileReferences)
+    {
         inputModel.SetFileReferences(fileReferences);
 
         var field = GetFieldIdentifier(inputModel);
         _validationMessages.Clear(field);
 
-        foreach (var erroredFile in fileReferences.Where(f => f.ErrorMessage is not null))
+        foreach (var erroredFile in fileReferences.Where(file => file.ErrorMessage is not null))
         {
             _validationMessages.Add(field, $"{erroredFile.Name}: {erroredFile.ErrorMessage}");
         }

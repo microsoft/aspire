@@ -61,7 +61,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Added: {0}.
+        ///   Looks up a localized string similar to Add: {0}.
         /// </summary>
         internal static string AddedFeedFormat {
             get {
@@ -183,6 +183,42 @@ namespace Aspire.Cli.Resources {
         internal static string CheckingForUpdates {
             get {
                 return ResourceManager.GetString("CheckingForUpdates", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The download of the Aspire CLI file &apos;{0}&apos; from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry &apos;{2}&apos;..
+        /// </summary>
+        internal static string CliDownloadInterruptedFormat {
+            get {
+                return ResourceManager.GetString("CliDownloadInterruptedFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The download of the Aspire CLI file &apos;{0}&apos; from the {1} channel timed out after {2} seconds. The installed CLI was not changed. Check your network connection and retry &apos;{3}&apos;..
+        /// </summary>
+        internal static string CliDownloadTimedOutFormat {
+            get {
+                return ResourceManager.GetString("CliDownloadTimedOutFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Command &apos;{0}&apos; failed with exit code {1}:.
+        /// </summary>
+        internal static string CommandFailedWithExitCodeAndOutputFormat {
+            get {
+                return ResourceManager.GetString("CommandFailedWithExitCodeAndOutputFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Command &apos;{0}&apos; failed with exit code {1}..
+        /// </summary>
+        internal static string CommandFailedWithExitCodeFormat {
+            get {
+                return ResourceManager.GetString("CommandFailedWithExitCodeFormat", resourceCulture);
             }
         }
 
@@ -331,7 +367,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Failed to restore packages for project {0} after update..
+        ///   Looks up a localized string similar to Validation restore for {0} channel update failed for project {1}. The update was not applied. Review the restore output for details..
         /// </summary>
         internal static string FailedToRestoreAfterUpdateFormat {
             get {
@@ -349,7 +385,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Note: Update plan generated using fallback parsing due to unresolvable AppHost SDK. Dependency analysis may have reduced accuracy..
+        ///   Looks up a localized string similar to Note: Update plan generated using fallback parsing because MSBuild could not evaluate the AppHost project. Dependency analysis may have reduced accuracy..
         /// </summary>
         internal static string FallbackParsingWarning {
             get {
@@ -358,7 +394,25 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to    Mapping: {0} (added).
+        ///   Looks up a localized string similar to Validate an explicit .NET AppHost channel update using temporary NuGet caches, without proposing or applying changes..
+        /// </summary>
+        internal static string DryRunOptionDescription {
+            get {
+                return ResourceManager.GetString("DryRunOptionDescription", resourceCulture);
+            }
+        }
+
+        internal static string DryRunRequiresChannel => ResourceManager.GetString("DryRunRequiresChannel", resourceCulture);
+        internal static string DryRunRequiresDotNet => ResourceManager.GetString("DryRunRequiresDotNet", resourceCulture);
+        internal static string DryRunSuccessful => ResourceManager.GetString("DryRunSuccessful", resourceCulture);
+        internal static string DryRunValidating => ResourceManager.GetString("DryRunValidating", resourceCulture);
+        internal static string DryRunExistingBackupsFormat => ResourceManager.GetString("DryRunExistingBackupsFormat", resourceCulture);
+        internal static string DryRunReplaceBackupsPrompt => ResourceManager.GetString("DryRunReplaceBackupsPrompt", resourceCulture);
+        internal static string DryRunBackupsNotReplaced => ResourceManager.GetString("DryRunBackupsNotReplaced", resourceCulture);
+        internal static string DryRunBackupRecoveryFormat => ResourceManager.GetString("DryRunBackupRecoveryFormat", resourceCulture);
+
+        /// <summary>
+        ///   Looks up a localized string similar to    Mapping: {0} (add).
         /// </summary>
         internal static string MappingAddedFormat {
             get {
@@ -367,7 +421,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to    Mapping: {0} (removed).
+        ///   Looks up a localized string similar to    Mapping: {0} (remove).
         /// </summary>
         internal static string MappingRemovedFormat {
             get {
@@ -453,6 +507,15 @@ namespace Aspire.Cli.Resources {
         internal static string NoPackageFoundFormat {
             get {
                 return ResourceManager.GetString("NoPackageFoundFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Could not find an eligible Aspire.Cli version for the tool manifest &apos;{0}&apos; in channel &apos;{1}&apos;. Check that the channel&apos;s package source is reachable and contains Aspire.Cli. The manifest was not changed..
+        /// </summary>
+        internal static string NoRepositoryToolPackageFormat {
+            get {
+                return ResourceManager.GetString("NoRepositoryToolPackageFormat", resourceCulture);
             }
         }
 
@@ -628,7 +691,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Removed: {0}.
+        ///   Looks up a localized string similar to Remove: {0}.
         /// </summary>
         internal static string RemovedFeedFormat {
             get {
@@ -664,29 +727,29 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to {0}: [bold yellow]{1}[/] [bold green]{2}[/] to [bold green]{3}[/].
+        ///   Looks up a localized string similar to {0}: {1} {2} to {3}.
         /// </summary>
-        internal static string RepositoryToolUpdateFormat {
+        internal static string RepositoryToolVersionChangeFormat {
             get {
-                return ResourceManager.GetString("RepositoryToolUpdateFormat", resourceCulture);
+                return ResourceManager.GetString("RepositoryToolVersionChangeFormat", resourceCulture);
             }
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Run &apos;dotnet tool restore&apos; in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel&apos;s feed..
+        ///   Looks up a localized string similar to Run &apos;{0}&apos; in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel&apos;s feed..
         /// </summary>
-        internal static string RestoreRepositoryDotNetTool {
+        internal static string RestoreRepositoryDotNetToolFormat {
             get {
-                return ResourceManager.GetString("RestoreRepositoryDotNetTool", resourceCulture);
+                return ResourceManager.GetString("RestoreRepositoryDotNetToolFormat", resourceCulture);
             }
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Lockfiles were not changed. Run your package manager&apos;s install command (for example, &apos;npm install&apos;) to refresh the lockfile and use the updated npm tool..
+        ///   Looks up a localized string similar to Lockfiles were not changed. Run your package manager&apos;s install command (for example, &apos;{0}&apos;) to refresh the lockfile and use the updated npm tool..
         /// </summary>
-        internal static string RestoreRepositoryNpmTool {
+        internal static string RestoreRepositoryNpmToolFormat {
             get {
-                return ResourceManager.GetString("RestoreRepositoryNpmTool", resourceCulture);
+                return ResourceManager.GetString("RestoreRepositoryNpmToolFormat", resourceCulture);
             }
         }
 
@@ -700,7 +763,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Retained: {0}.
+        ///   Looks up a localized string similar to Keep: {0}.
         /// </summary>
         internal static string RetainedFeedFormat {
             get {

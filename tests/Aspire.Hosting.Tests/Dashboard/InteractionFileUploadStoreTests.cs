@@ -92,6 +92,68 @@ public class InteractionFileUploadStoreTests
         Assert.False(File.Exists(filePath));
     }
 
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(3, 3)]
+    public void ClearInputFiles_RemovesPreviousSelectionAndAllowsReplacement(int maxFileCount, int previousFileCount)
+    {
+        using var fileSystemService = new TestFileSystemService();
+        using var fileUploadStore = CreateFileUploadStore(fileSystemService);
+        StartInteraction(fileUploadStore, maxFileCount: maxFileCount);
+
+        var previousFiles = Enumerable.Range(0, previousFileCount)
+            .Select(i => fileUploadStore.CreateEntry($"previous-{i}.txt", InteractionId, InputName))
+            .ToArray();
+        foreach (var (fileId, _) in previousFiles)
+        {
+            fileUploadStore.CompleteUpload(InteractionId, fileId);
+        }
+
+        fileUploadStore.ClearInputFiles(InteractionId, InputName);
+
+        Assert.Empty(fileUploadStore.GetCompletedFiles(InteractionId, InputName));
+        Assert.All(previousFiles, file => Assert.False(File.Exists(file.FilePath)));
+
+        var (replacementId, replacementPath) = fileUploadStore.CreateEntry("replacement.txt", InteractionId, InputName);
+        fileUploadStore.CompleteUpload(InteractionId, replacementId);
+
+        Assert.Equal("replacement.txt", Assert.Single(fileUploadStore.GetCompletedFiles(InteractionId, InputName)).Name);
+        Assert.True(File.Exists(replacementPath));
+    }
+
+    [Fact]
+    public void ClearInputFiles_UploadInProgress_RemovesEntryAfterUploadCompletes()
+    {
+        using var fileSystemService = new TestFileSystemService();
+        using var fileUploadStore = CreateFileUploadStore(fileSystemService);
+        StartInteraction(fileUploadStore, maxFileCount: 1);
+        var (fileId, filePath) = fileUploadStore.CreateEntry("in-progress.txt", InteractionId, InputName);
+
+        fileUploadStore.ClearInputFiles(InteractionId, InputName);
+
+        Assert.True(File.Exists(filePath));
+        fileUploadStore.CompleteUpload(InteractionId, fileId);
+        Assert.False(File.Exists(filePath));
+
+        var (_, replacementPath) = fileUploadStore.CreateEntry("replacement.txt", InteractionId, InputName);
+        Assert.True(File.Exists(replacementPath));
+    }
+
+    [Fact]
+    public void ClearInputFiles_UnregisteredInput_ThrowsWithoutRemovingOtherFiles()
+    {
+        using var fileSystemService = new TestFileSystemService();
+        using var fileUploadStore = CreateFileUploadStore(fileSystemService);
+        var (fileId, filePath) = CreateEntry(fileUploadStore, "file.txt");
+        fileUploadStore.CompleteUpload(InteractionId, fileId);
+
+        var exception = Assert.Throws<InvalidOperationException>(() => fileUploadStore.ClearInputFiles(InteractionId, "OtherFile"));
+
+        Assert.Equal($"Interaction '{InteractionId}' is not accepting file uploads for input 'OtherFile'.", exception.Message);
+        Assert.True(File.Exists(filePath));
+        Assert.Single(fileUploadStore.GetCompletedFiles(InteractionId, InputName));
+    }
+
     [Fact]
     public void RemoveEntry_LastFile_RemovesCompletedInteraction()
     {

@@ -19,17 +19,20 @@ using Aspire.Shared;
 using Aspire.Shared.Telemetry;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Spectre.Console;
 
 namespace Aspire.Cli.Configuration;
 
 internal sealed class ConfigSourceService(
     CliExecutionContext executionContext,
     IEnvironment environment,
+    ITemporaryStorage temporaryStorage,
     IInternalMicrosoftDetector detector,
     IGitClient git,
     TimeProvider timeProvider,
     IInteractionService interaction,
     ICliHostEnvironment hostEnvironment,
+    IFeatures features,
     ILogger<ConfigSourceService> logger) : IDisposable
 {
     internal const string MicrosoftRepository = "https://msft.ghe.com/coreai/aspire-1p-init";
@@ -38,11 +41,11 @@ internal sealed class ConfigSourceService(
     private readonly Dictionary<ConfigSourceIdentity, ConfigSourceSnapshot> _snapshots = [];
     private string? _projectDirectory;
     private bool _projectChecked;
-    private readonly List<(KnownEmoji Emoji, string? Message, string? GitOutput)> _notifications = [];
+    private readonly List<(bool IsWarning, string? Message, string? GitOutput)> _notifications = [];
     private readonly Lock _checksLock = new();
     private readonly CancellationTokenSource _stopping = new();
     private Task? _check;
-    private bool _sourceDeclined;
+    private ConfigSource? _creationSource;
 
     internal static readonly Option<bool?> s_useSourceOption = new("--use-config-source")
     {
@@ -50,6 +53,24 @@ internal sealed class ConfigSourceService(
         Recursive = true,
         Arity = ArgumentArity.ZeroOrOne
     };
+
+    internal bool IsEnabled => features.IsFeatureEnabled(KnownFeatures.ConfigSourceEnabled, defaultValue: true);
+
+    internal void ValidateOptIn(ParseResult parseResult)
+    {
+        if (parseResult.GetResult(s_useSourceOption)?.GetValueOrDefault<bool?>() is true)
+        {
+            EnsureEnabled();
+        }
+    }
+
+    internal void EnsureEnabled()
+    {
+        if (!IsEnabled)
+        {
+            throw new ConfigSourceException(ConfigSourceStrings.FeatureDisabled);
+        }
+    }
 
     /// <summary>
     /// Checks the saved source in the nearest local configuration file without applying changes.
@@ -60,6 +81,11 @@ internal sealed class ConfigSourceService(
     /// <exception cref="InvalidOperationException">The service has already been used for a different project.</exception>
     public void CheckForConfigSourceUpdates(DirectoryInfo projectDirectory, CancellationToken cancellationToken)
     {
+        if (!IsEnabled)
+        {
+            return;
+        }
+
         lock (_checksLock)
         {
             EnsureSameProject(projectDirectory);
@@ -68,9 +94,12 @@ internal sealed class ConfigSourceService(
             // performs its own forced refresh and must not start a competing advisory check.
             if (_check is not null || _stopping.IsCancellationRequested || executionContext.Command is UpdateCommand { IsConfigSourceRefresh: true })
             {
+                logger.LogDebug("Skipping configuration source advisory scheduling: already scheduled {AlreadyScheduled}, stopping {Stopping}, explicit refresh {ExplicitRefresh}.",
+                    _check is not null, _stopping.IsCancellationRequested, executionContext.Command is UpdateCommand { IsConfigSourceRefresh: true });
                 return;
             }
 
+            logger.LogDebug("Scheduling configuration source advisory check for {ProjectDirectory}.", projectDirectory.FullName);
             _check = Task.Run(async () =>
             {
                 using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stopping.Token);
@@ -113,7 +142,7 @@ internal sealed class ConfigSourceService(
 
     public void NotifyIfUpdateAvailable()
     {
-        (KnownEmoji Emoji, string? Message, string? GitOutput)[] notifications;
+        (bool IsWarning, string? Message, string? GitOutput)[] notifications;
         lock (_checksLock)
         {
             notifications = _notifications.ToArray();
@@ -123,7 +152,14 @@ internal sealed class ConfigSourceService(
         {
             if (pending.Message is { } message)
             {
-                interaction.DisplayMessage(pending.Emoji, message, consoleOverride: ConsoleOutput.Error);
+                if (pending.IsWarning)
+                {
+                    interaction.DisplayWarning(message, consoleOverride: ConsoleOutput.Error);
+                }
+                else
+                {
+                    interaction.DisplayMessage(KnownEmojis.Information, message, consoleOverride: ConsoleOutput.Error);
+                }
             }
             DisplayGitOutput(interaction, pending.GitOutput);
         }
@@ -157,39 +193,29 @@ internal sealed class ConfigSourceService(
     internal async Task<ConfigSource?> ResolveAndAcquireConfigSourceAsync(
         ParseResult parseResult, string consentPrompt, bool allowInteractiveInput, CancellationToken cancellationToken)
     {
-        var repository = environment.GetEnvironmentVariable(CliConfigNames.InitSourceUrl);
-        var explicitSource = repository is not null;
-        if (!explicitSource)
+        if (!IsEnabled)
         {
-            var detection = await detector.IsInternalMicrosoftMachineAsync(cancellationToken);
-            if (!detection.IsInternalMicrosoft || detection.Outcome != InternalMicrosoftDetectorOutcome.Detected)
-            {
-                if (parseResult.GetValue(s_useSourceOption) is true)
-                {
-                    throw new ConfigSourceException(string.Format(CultureInfo.CurrentCulture,
-                        ConfigSourceStrings.NoCandidate, CliConfigNames.InitSourceUrl));
-                }
-                return null;
-            }
-            repository = MicrosoftRepository;
+            return null;
         }
 
-        var source = new ConfigSource
+        var candidate = await ResolveCandidateAsync(cancellationToken);
+        if (candidate.Source is not { } source)
         {
-            Repository = repository!,
-            Path = GetConfigSourcePath(explicitSource),
-            Ref = explicitSource ? environment.GetEnvironmentVariable(CliConfigNames.InitSourceRef) : null
-        };
-        source.Validate();
-        var readmeUrl = GetReadmeUrl(source);
-        if (readmeUrl is not null && (!UrlHelper.IsHttpUrl(readmeUrl) || readmeUrl.Any(char.IsControl)))
-        {
-            throw new ConfigSourceException(string.Format(CultureInfo.CurrentCulture,
-                ConfigSourceStrings.InvalidReadmeUrl, CliConfigNames.InitSourceReadmeUrl));
+            if (parseResult.GetValue(s_useSourceOption) is true)
+            {
+                throw new ConfigSourceException(string.Format(CultureInfo.CurrentCulture,
+                    ConfigSourceStrings.NoCandidate, CliConfigNames.InitSourceUrl));
+            }
+            return null;
         }
 
         interaction.DisplayMessage(KnownEmojis.Information, ConfigSourceStrings.Explanation);
-        DisplayConfigSourceDetails(source, explicitSource ? CliConfigNames.InitSourceUrl : ConfigSourceStrings.EmployeeOrigin);
+        DisplayConfigSourceDetails(source, candidate.IsExplicit ? CliConfigNames.InitSourceUrl : ConfigSourceStrings.EmployeeOrigin);
+        var (readmeUrl, invalidReadmeUrl) = GetReadmeUrl(source);
+        if (invalidReadmeUrl)
+        {
+            ReportInvalidReadmeUrl();
+        }
         if (readmeUrl is not null)
         {
             interaction.DisplayMessage(KnownEmojis.Information,
@@ -205,20 +231,23 @@ internal sealed class ConfigSourceService(
         {
             if (!allowInteractiveInput || !hostEnvironment.SupportsInteractiveInput)
             {
+                logger.LogDebug("Configuration source consent is required, but interactive input is disabled.");
                 throw new ConfigSourceException(ConfigSourceStrings.ConsentRequired);
             }
+            logger.LogDebug("Prompting for configuration source consent.");
             accepted = await interaction.PromptConfirmAsync(consentPrompt,
                 binding: PromptBinding.CreateDefault(true),
                 cancellationToken: cancellationToken);
         }
-        _sourceDeclined = !accepted.Value;
-        if (_sourceDeclined)
+        logger.LogDebug("Configuration source consent: {Accepted}; supplied by command option: {ExplicitConsent}.",
+            accepted.Value, parseResult.GetValue(s_useSourceOption) is not null);
+        if (!accepted.Value)
         {
-            return new ConfigSource { OptOut = true };
+            return _creationSource = new ConfigSource { OptOut = true };
         }
 
-        await AcquireAsync(source, force: false, allowInteractiveInput, cancellationToken);
-        return source;
+        await AcquireAsync(source, force: false, allowInteractiveInput, invalidReadmeUrl, cancellationToken);
+        return _creationSource = source;
     }
 
     private void DisplayConfigSourceDetails(ConfigSource source, string origin)
@@ -240,18 +269,73 @@ internal sealed class ConfigSourceService(
         interaction.DisplaySourceDetails([details]);
     }
 
-    private string? GetReadmeUrl(ConfigSource source) =>
-        environment.GetEnvironmentVariable(CliConfigNames.InitSourceReadmeUrl)
+    private (string? Url, bool IsInvalid) GetReadmeUrl(ConfigSource source)
+    {
+        var readmeUrl = environment.GetEnvironmentVariable(CliConfigNames.InitSourceReadmeUrl)
             ?? (source.Repository == MicrosoftRepository ? MicrosoftReadmeUrl : null);
+
+        var isInvalid = readmeUrl is not null && (!UrlHelper.IsHttpUrl(readmeUrl) || readmeUrl.Any(char.IsControl));
+        return isInvalid ? (null, true) : (readmeUrl, false);
+    }
+
+    private void ReportInvalidReadmeUrl()
+    {
+        logger.LogWarning("The configuration source README URL in {EnvironmentVariable} is invalid and will be ignored.",
+            CliConfigNames.InitSourceReadmeUrl);
+        var warning = string.Format(CultureInfo.CurrentCulture, ConfigSourceStrings.InvalidReadmeUrl, CliConfigNames.InitSourceReadmeUrl);
+        interaction.DisplayWarning($"[yellow]{warning.EscapeMarkup()}[/]",
+            allowMarkup: true, consoleOverride: ConsoleOutput.Error);
+    }
+
+    internal async Task<(ConfigSource? Source, bool IsExplicit, string? DetectionOutcome)> ResolveCandidateAsync(CancellationToken cancellationToken)
+    {
+        var repository = environment.GetEnvironmentVariable(CliConfigNames.InitSourceUrl);
+        var explicitSource = repository is not null;
+        string? detectionOutcome = null;
+        if (!explicitSource)
+        {
+            logger.LogDebug("No explicit configuration source URL is set; checking Microsoft machine detection.");
+            var detection = await detector.IsInternalMicrosoftMachineAsync(cancellationToken);
+            detectionOutcome = detection.Outcome;
+            if (!detection.IsInternalMicrosoft || detection.Outcome != InternalMicrosoftDetectorOutcome.Detected)
+            {
+                logger.LogDebug("No configuration source candidate was selected. Microsoft machine detection outcome: {Outcome}.", detection.Outcome);
+                return (null, false, detectionOutcome);
+            }
+            repository = MicrosoftRepository;
+        }
+
+        logger.LogDebug("Selecting configuration source from {Origin}.",
+            explicitSource ? CliConfigNames.InitSourceUrl : "Microsoft machine detection");
+        var source = new ConfigSource
+        {
+            Repository = repository!,
+            Path = GetConfigSourcePath(explicitSource),
+            Ref = explicitSource ? environment.GetEnvironmentVariable(CliConfigNames.InitSourceRef) : null
+        };
+        source.Validate();
+        return (source, explicitSource, detectionOutcome);
+    }
+
+    internal static string DescribeCandidate(ConfigSource source, bool isExplicit) =>
+        string.Format(CultureInfo.CurrentCulture, ConfigSourceStrings.Candidate,
+            source.Repository, source.Path, source.Ref ?? ConfigSourceStrings.DefaultBranch,
+            isExplicit ? CliConfigNames.InitSourceUrl : ConfigSourceStrings.EmployeeOrigin);
 
     public async Task<ConfigSource?> SelectForInitializationAsync(
         DirectoryInfo projectDirectory, ParseResult parseResult, CancellationToken cancellationToken)
     {
+        if (!IsEnabled)
+        {
+            return null;
+        }
+
         EnsureSameProject(projectDirectory);
         var path = Path.Combine(projectDirectory.FullName, AspireConfigFile.FileName);
         var configuration = await ReadProjectConfigurationAsync(path, cancellationToken);
         if (configuration is not null && configuration.ContainsKey(GetKey(configuration, ConfigSource.SectionName)))
         {
+            logger.LogDebug("Preserving existing configuration source binding during initialization in {ConfigPath}.", path);
             CheckForConfigSourceUpdates(projectDirectory, cancellationToken);
             return null;
         }
@@ -267,12 +351,18 @@ internal sealed class ConfigSourceService(
 
     public async Task SelectForUpdateAsync(DirectoryInfo projectDirectory, ParseResult parseResult, CancellationToken cancellationToken)
     {
+        if (!IsEnabled)
+        {
+            return;
+        }
+
         EnsureSameProject(projectDirectory);
         var path = ConfigurationHelper.FindNearestConfigFilePath(projectDirectory)
             ?? Path.Combine(projectDirectory.FullName, AspireConfigFile.FileName);
         var configuration = await ReadProjectConfigurationAsync(path, cancellationToken);
         if (configuration is not null && configuration.ContainsKey(GetKey(configuration, ConfigSource.SectionName)))
         {
+            logger.LogDebug("Preserving existing configuration source binding during package update in {ConfigPath}.", path);
             return;
         }
 
@@ -280,6 +370,7 @@ internal sealed class ConfigSourceService(
         // --yes authorizes package updates, not adoption of organization configuration.
         if (!hostEnvironment.SupportsInteractiveInput && parseResult.GetValue(s_useSourceOption) is null)
         {
+            logger.LogDebug("Skipping configuration source adoption during unattended package update without explicit consent.");
             return;
         }
 
@@ -304,6 +395,7 @@ internal sealed class ConfigSourceService(
             }
             configuration[GetKey(configuration, ConfigSource.SectionName)] = new JsonObject { ["optOut"] = true };
             await ConfigurationHelper.WriteSettingsFileAtomicallyAsync(path, configuration, cancellationToken);
+            logger.LogDebug("Saved configuration source opt-out in {ConfigPath}.", path);
             return;
         }
 
@@ -313,17 +405,25 @@ internal sealed class ConfigSourceService(
 
     internal async Task<JsonObject> GetTemplateSourcesAsync(CancellationToken cancellationToken)
     {
-        // Discovery runs after creation consent and must not re-enable a declined source.
-        if (_sourceDeclined)
+        if (!IsEnabled)
         {
             return new JsonObject();
         }
 
-        // An explicitly configured URL opts into optional runtime template-source inheritance,
-        // not project-file materialization. Employee detection alone does not opt in.
+        // Creation consent controls discovery for both explicit and employee-detected sources.
+        // Reuse the selected identity and snapshot, and do not re-enable a declined source.
+        if (_creationSource is not null)
+        {
+            logger.LogDebug("Using the creation-time configuration source selection for template discovery.");
+            return await GetTemplateSourcesAsync(_creationSource, cancellationToken);
+        }
+
+        // Outside creation, an explicit URL opts into runtime discovery without materializing
+        // project settings. Employee detection without consent does not opt in.
         var repository = environment.GetEnvironmentVariable(CliConfigNames.InitSourceUrl);
         if (repository is null)
         {
+            logger.LogDebug("Skipping configuration source template inheritance because no explicit source URL is set.");
             return new JsonObject();
         }
 
@@ -340,6 +440,7 @@ internal sealed class ConfigSourceService(
     {
         if (source.OptOut)
         {
+            logger.LogDebug("Skipping configuration source template inheritance because the source was declined.");
             return new JsonObject();
         }
 
@@ -361,10 +462,12 @@ internal sealed class ConfigSourceService(
                 TemplateSourceConfiguration.ValidateName(name);
                 using var document = JsonDocument.Parse(definition?.ToJsonString() ?? "null");
                 TemplateSourceConfiguration.Parse(document.RootElement, $"{AspireConfigFile.TemplateSourcesSectionName}.{name}", requireComplete: true);
+                logger.LogDebug("Inheriting template source {SourceName} from the configuration source.", name);
                 sources.Add(name, definition?.DeepClone());
             }
         }
 
+        logger.LogDebug("Loaded {SourceCount} inherited template sources from the configuration source.", sources.Count);
         return sources;
     }
 
@@ -386,6 +489,7 @@ internal sealed class ConfigSourceService(
         var configuration = await ReadConfigurationFileAsync(path, cancellationToken) ?? new JsonObject();
         if (ReadBinding(configuration) is { } current && !ConfigSource.HasSameIdentity(current, source))
         {
+            logger.LogDebug("Cannot apply configuration source because the binding changed in {ConfigPath}.", path);
             throw new ConfigSourceException(ConfigSourceStrings.BindingChanged);
         }
         var previous = configuration.ToJsonString();
@@ -395,9 +499,11 @@ internal sealed class ConfigSourceService(
                 .Where(property => property.Key.Equals(setting, StringComparison.OrdinalIgnoreCase)).ToArray();
             if (supplied.Length == 0)
             {
+                logger.LogDebug("Configuration source does not supply {Section}; preserving the local section.", setting);
                 continue;
             }
 
+            logger.LogDebug("Replacing local {Section} with the configuration source section.", setting);
             // Replace all case-equivalent local sections, preserving every source section
             // that IConfiguration combines (for example {"SKILLSOURCES":{...},"skillSources":{...}}).
             // Keep the original position so an unchanged section does not reorder the file
@@ -437,6 +543,7 @@ internal sealed class ConfigSourceService(
             }
             await ConfigurationHelper.WriteSettingsFileAtomicallyAsync(path, configuration, cancellationToken);
         }
+        logger.LogDebug("Configuration source application completed for {ConfigPath}; settings changed: {Changed}.", path, changed);
         lock (_checksLock)
         {
             _projectChecked = true;
@@ -447,11 +554,21 @@ internal sealed class ConfigSourceService(
 
     public async Task CheckProjectAsync(DirectoryInfo directory, bool force, CancellationToken cancellationToken)
     {
+        if (force)
+        {
+            EnsureEnabled();
+        }
+        else if (!IsEnabled)
+        {
+            return;
+        }
+
         EnsureSameProject(directory);
         if (!force && executionContext.Command is UpdateCommand { IsConfigSourceRefresh: true })
         {
             // Project selection must not perform an automatic fetch immediately before
             // refresh-only mode makes its one unconditional fetch.
+            logger.LogDebug("Skipping automatic configuration source check because an explicit refresh was requested.");
             return;
         }
         try
@@ -460,6 +577,7 @@ internal sealed class ConfigSourceService(
             {
                 if (!force && _projectChecked)
                 {
+                    logger.LogDebug("Skipping configuration source check because this project was already checked.");
                     return;
                 }
                 _projectChecked = true;
@@ -467,6 +585,8 @@ internal sealed class ConfigSourceService(
             cancellationToken.ThrowIfCancellationRequested();
             var configPath = ConfigurationHelper.FindNearestConfigFilePath(directory);
             var source = configPath is null ? null : await ReadBindingAsync(configPath, cancellationToken);
+            logger.LogDebug("Checking configuration source: config file found {ConfigFound}, binding found {BindingFound}, opted out {OptOut}, forced refresh {Force}.",
+                configPath is not null, source is not null, source?.OptOut is true, force);
             if (configPath is null || source is null || source.OptOut)
             {
                 if (force)
@@ -487,14 +607,17 @@ internal sealed class ConfigSourceService(
             }
             else if (string.IsNullOrEmpty(source.AppliedVersion))
             {
+                logger.LogDebug("Skipping configuration source version comparison because the binding has no applied version.");
                 ReportOnce(ConfigSourceStrings.AppliedVersionMissing);
             }
             else
             {
                 var observed = await CheckVersionAsync(source, cancellationToken);
+                logger.LogDebug("Configuration source version comparison completed; update available: {UpdateAvailable}.",
+                    observed.Version != source.AppliedVersion);
                 if (observed.Version != source.AppliedVersion)
                 {
-                    ReportOnce(ConfigSourceStrings.UpdateAvailable, emoji: KnownEmojis.Information);
+                    ReportOnce(ConfigSourceStrings.UpdateAvailable, isWarning: false);
                 }
             }
         }
@@ -581,10 +704,10 @@ internal sealed class ConfigSourceService(
     }
 
     internal Task<ConfigSourceSnapshot> AcquireAsync(ConfigSource source, bool force, CancellationToken cancellationToken) =>
-        AcquireAsync(source, force, allowInteractiveInput: true, cancellationToken);
+        AcquireAsync(source, force, allowInteractiveInput: true, invalidReadmeWarningReported: false, cancellationToken);
 
     private async Task<ConfigSourceSnapshot> AcquireAsync(
-        ConfigSource source, bool force, bool allowInteractiveInput, CancellationToken cancellationToken)
+        ConfigSource source, bool force, bool allowInteractiveInput, bool invalidReadmeWarningReported, CancellationToken cancellationToken)
     {
         source.Validate();
         var key = new ConfigSourceIdentity(source.Repository, source.Path, source.Ref);
@@ -592,12 +715,15 @@ internal sealed class ConfigSourceService(
         {
             if (!force && _snapshots.TryGetValue(key, out var existing))
             {
+                logger.LogDebug("Reusing the in-memory configuration source snapshot.");
                 return existing;
             }
         }
 
         interaction.DisplaySourceTrustWarning(executionContext);
         var cacheDirectory = GetCacheDirectory(source);
+        logger.LogDebug("Acquiring configuration source into {CacheDirectory}; forced refresh: {Force}, interactive input allowed: {Interactive}.",
+            cacheDirectory, force, allowInteractiveInput && hostEnvironment.SupportsInteractiveInput);
         DirectoryHelper.CreateWithOwnerOnlyPermissions(Path.GetDirectoryName(cacheDirectory)!);
         DirectoryHelper.CreateWithOwnerOnlyPermissions(cacheDirectory);
         using var cacheLock = await FileLock.AcquireAsync(Path.Combine(cacheDirectory, "cache.lock"), cancellationToken);
@@ -638,6 +764,8 @@ internal sealed class ConfigSourceService(
             {
                 _snapshots[key] = snapshot;
             }
+            logger.LogDebug("Published configuration source snapshot in {CacheDirectory} at commit {Commit}, version {Version}.",
+                cacheDirectory, commit, version);
             // Callers retain configuration in memory. After publication, older snapshots
             // can be removed while the cache lock excludes other acquisitions.
             try
@@ -658,14 +786,15 @@ internal sealed class ConfigSourceService(
         }
         catch (ConfigSourceException ex)
         {
-            var readmeUrl = GetReadmeUrl(source);
-            if (readmeUrl is not null && UrlHelper.IsHttpUrl(readmeUrl) && !readmeUrl.Any(char.IsControl))
+            logger.LogDebug("Configuration source acquisition failed ({FailureType}); no new snapshot was published.", ex.GetType().Name);
+            var (readmeUrl, invalidReadmeUrl) = GetReadmeUrl(source);
+            if (invalidReadmeUrl && !invalidReadmeWarningReported)
+            {
+                ReportInvalidReadmeUrl();
+            }
+            if (readmeUrl is not null)
             {
                 ex.ReadmeUrl = readmeUrl;
-            }
-            else if (readmeUrl is not null)
-            {
-                logger.LogDebug("The configuration source README URL is invalid; access help is unavailable.");
             }
             throw;
         }
@@ -701,6 +830,7 @@ internal sealed class ConfigSourceService(
             if (previous is null || previous.Source is null || !ConfigSource.HasSameIdentity(previous.Source, source)
                 || string.IsNullOrEmpty(previous.Commit) || string.IsNullOrEmpty(previous.Version))
             {
+                logger.LogDebug("Configuration source version-check cache metadata is invalid.");
                 throw new ConfigSourceException(ConfigSourceStrings.InvalidCache);
             }
             var age = timeProvider.GetUtcNow() - previous.CheckedAt;
@@ -711,10 +841,18 @@ internal sealed class ConfigSourceService(
                 && (previous.Version == source.AppliedVersion
                     || previous.ComparedAppliedVersion == source.AppliedVersion))
             {
+                logger.LogDebug("Reusing cached configuration source version check from {CheckedAt}.", previous.CheckedAt);
                 return previous;
             }
+            logger.LogDebug("Revalidating configuration source version: cache age {CacheAge}, applied version matches cached version {MatchesVersion}, applied version previously compared {PreviouslyCompared}.",
+                age, previous.Version == source.AppliedVersion, previous.ComparedAppliedVersion == source.AppliedVersion);
         }
-        var temporaryDirectory = Directory.CreateTempSubdirectory("aspire-config-source-check-");
+        else
+        {
+            logger.LogDebug("No cached configuration source version check was found.");
+        }
+        logger.LogDebug("Checking configuration source repository version without interactive input.");
+        var temporaryDirectory = temporaryStorage.CreateTempSubdirectory("cfg-");
         try
         {
             var identity = new ConfigSource
@@ -727,6 +865,7 @@ internal sealed class ConfigSourceService(
             var metadata = new ConfigSourceCheckMetadata(identity, commit, version, timeProvider.GetUtcNow(),
                 source.AppliedVersion);
             await WriteCheckMetadataAsync(cacheDirectory, metadata, cancellationToken);
+            logger.LogDebug("Saved configuration source version check at commit {Commit}, version {Version}.", commit, version);
             return metadata;
         }
         finally
@@ -774,10 +913,12 @@ internal sealed class ConfigSourceService(
         }
         catch (GitCommandException ex)
         {
+            logger.LogDebug("Configuration source repository acquisition failed: {Failure}, exit code {ExitCode}.", ex.Failure, ex.ExitCode);
             throw TranslateGitFailure(ex);
         }
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
+            logger.LogDebug("Configuration source repository acquisition timed out.");
             throw new ConfigSourceException(ConfigSourceStrings.GitTimeout)
             {
                 GitOutput = (ex as GitProcessCanceledException)?.Output
@@ -799,10 +940,12 @@ internal sealed class ConfigSourceService(
         }
         catch (GitCommandException ex)
         {
+            logger.LogDebug("Configuration source repository version check failed: {Failure}, exit code {ExitCode}.", ex.Failure, ex.ExitCode);
             throw TranslateGitFailure(ex);
         }
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
+            logger.LogDebug("Configuration source repository version check timed out.");
             throw new ConfigSourceException(ConfigSourceStrings.GitTimeout)
             {
                 GitOutput = (ex as GitProcessCanceledException)?.Output
@@ -810,11 +953,13 @@ internal sealed class ConfigSourceService(
         }
     }
 
-    private static async Task<(GitRepositoryLocation Directory, string Commit, string Version)> FetchVersionAsync(
+    private async Task<(GitRepositoryLocation Directory, string Commit, string Version)> FetchVersionAsync(
         IGitClient client, ConfigSource source, string directory, bool allowInteractive, CancellationToken cancellationToken)
     {
         var workingDirectory = new DirectoryInfo(directory);
         var mode = allowInteractive ? GitCommandMode.Interactive : GitCommandMode.Unattended;
+        logger.LogDebug("Resolving configuration source repository reference; Git mode: {Mode}, selector: {Selector}.",
+            mode, source.Ref is null ? "default branch" : GitClient.IsCommitSha(source.Ref) ? "commit" : "branch");
         string resolvedCommit;
         try
         {
@@ -822,8 +967,10 @@ internal sealed class ConfigSourceService(
         }
         catch (GitReferenceException)
         {
+            logger.LogDebug("Configuration source repository reference could not be resolved.");
             throw new ConfigSourceException(ConfigSourceStrings.RepositoryUnavailable);
         }
+        logger.LogDebug("Resolved configuration source repository reference to commit {Commit}.", resolvedCommit);
         // Git cannot fetch between SHA-1 and SHA-256 repositories. Resolve the selector
         // before initialization so branch/default selectors also choose the source format.
         // https://git-scm.com/docs/git-init#Documentation/git-init.txt---object-formatltformatgt
@@ -836,10 +983,12 @@ internal sealed class ConfigSourceService(
         await client.FetchAsync(repositoryDirectory, source.Repository, source.GetGitRef(),
             allowInteractive ? GitCommandMode.Interactive : GitCommandMode.Unattended, cancellationToken);
         var commit = await client.GetCommitAsync(repositoryDirectory, "FETCH_HEAD^{commit}", GitCommandMode.Interactive, cancellationToken);
+        logger.LogDebug("Fetched configuration source repository at commit {Commit}.", commit);
         var entry = await client.GetFileAsync(repositoryDirectory, commit, source.Path, GitCommandMode.Interactive, cancellationToken);
         // Read blob contents directly, without interpreting file modes or creating filesystem links.
         if (entry is not { Type: "blob" })
         {
+            logger.LogDebug("Configuration source file is missing or is not a blob.");
             throw new ConfigSourceException(ConfigSourceStrings.MissingFile);
         }
 
@@ -861,9 +1010,9 @@ internal sealed class ConfigSourceService(
         return ConfigurationHelper.WriteSettingsFileAtomicallyAsync(Path.Combine(directory, "check.json"), json, cancellationToken);
     }
 
-    private void ReportOnce(string? message, string? gitOutput = null, KnownEmoji? emoji = null)
+    private void ReportOnce(string? message, string? gitOutput = null, bool isWarning = true)
     {
-        var notification = (emoji ?? KnownEmojis.PoliceCarLight, message, gitOutput);
+        var notification = (isWarning, message, gitOutput);
         lock (_checksLock)
         {
             if (!_notifications.Contains(notification))

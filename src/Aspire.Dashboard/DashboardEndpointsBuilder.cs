@@ -1,9 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using Aspire.Dashboard.Api;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Model;
+using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Utils;
 using Aspire.Otlp.Serialization;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -171,6 +173,11 @@ public static class DashboardEndpointsBuilder
             [FromQuery] string? search,
             CancellationToken cancellationToken) =>
         {
+            if (ValidateLimit(limit) is { } invalidLimitResult)
+            {
+                return invalidLimitResult;
+            }
+
             if (follow == true)
             {
                 await StreamNdjsonAsync(httpContext, service.FollowSpansAsync(resource, traceId, hasError, search, cancellationToken), cancellationToken).ConfigureAwait(false);
@@ -203,13 +210,25 @@ public static class DashboardEndpointsBuilder
             [FromQuery] string? search,
             CancellationToken cancellationToken) =>
         {
+            if (ValidateLimit(limit) is { } invalidLimitResult)
+            {
+                return invalidLimitResult;
+            }
+
+            // Validate before the follow branch: once streaming starts the response headers are sent and a 400
+            // can no longer be returned.
+            if (!TryParseMinimumSeverity(severity, out var minimumSeverity, out var invalidSeverityResult))
+            {
+                return invalidSeverityResult;
+            }
+
             if (follow == true)
             {
-                await StreamNdjsonAsync(httpContext, service.FollowLogsAsync(resource, traceId, severity, search, cancellationToken), cancellationToken).ConfigureAwait(false);
+                await StreamNdjsonAsync(httpContext, service.FollowLogsAsync(resource, traceId, minimumSeverity, search, cancellationToken), cancellationToken).ConfigureAwait(false);
                 return Results.Empty;
             }
 
-            var response = await service.GetLogsAsync(resource, traceId, severity, limit, cancellationToken, search).ConfigureAwait(false);
+            var response = await service.GetLogsAsync(resource, traceId, minimumSeverity, limit, cancellationToken, search).ConfigureAwait(false);
             if (response is null)
             {
                 return Results.NotFound(new ProblemDetails
@@ -232,6 +251,11 @@ public static class DashboardEndpointsBuilder
             [FromQuery] string? search,
             CancellationToken cancellationToken) =>
         {
+            if (ValidateLimit(limit) is { } invalidLimitResult)
+            {
+                return invalidLimitResult;
+            }
+
             var response = await service.GetTracesAsync(resource, hasError, limit, cancellationToken, search).ConfigureAwait(false);
             if (response is null)
             {
@@ -264,6 +288,50 @@ public static class DashboardEndpointsBuilder
         });
     }
 
+    private static IResult? ValidateLimit(int? limit)
+    {
+        if (limit is <= 0)
+        {
+            return Results.BadRequest(new ProblemDetails
+            {
+                Title = "Invalid limit",
+                Detail = "The limit value must be greater than 0.",
+                Status = StatusCodes.Status400BadRequest
+            });
+        }
+
+        return null;
+    }
+
+    private static bool TryParseMinimumSeverity(string? severity, out LogLevel? minimumSeverity, [NotNullWhen(false)] out IResult? errorResult)
+    {
+        // An omitted or empty value means no severity filter.
+        if (string.IsNullOrEmpty(severity))
+        {
+            minimumSeverity = null;
+            errorResult = null;
+            return true;
+        }
+
+        // Reject an unknown level rather than ignoring it: ignoring it would turn a typo such as "Warnng"
+        // into a query that returns logs of every level.
+        if (!TelemetryLogSeverity.TryParse(severity, out var level))
+        {
+            minimumSeverity = null;
+            errorResult = Results.BadRequest(new ProblemDetails
+            {
+                Title = "Invalid severity",
+                Detail = $"The severity value '{severity}' is not valid. Valid values are: {string.Join(", ", TelemetryLogSeverity.Names)}.",
+                Status = StatusCodes.Status400BadRequest
+            });
+            return false;
+        }
+
+        minimumSeverity = level;
+        errorResult = null;
+        return true;
+    }
+
     private static async Task StreamNdjsonAsync(HttpContext httpContext, IAsyncEnumerable<string> items, CancellationToken cancellationToken)
     {
         // Set headers for NDJSON streaming:
@@ -276,6 +344,14 @@ public static class DashboardEndpointsBuilder
 
         try
         {
+            // Send response headers before waiting for the first item. Kestrel otherwise holds the headers
+            // until the first body write, and a follow request with no matching telemetry (for example, an
+            // idle app or a severity filter with no matches) can wait indefinitely for that write. Clients
+            // that read headers first, such as the Aspire CLI, then fail with an HTTP timeout even though
+            // the dashboard is healthy.
+            await httpContext.Response.StartAsync(cancellationToken).ConfigureAwait(false);
+            await httpContext.Response.Body.FlushAsync(cancellationToken).ConfigureAwait(false);
+
             await foreach (var json in items.WithCancellation(cancellationToken).ConfigureAwait(false))
             {
                 await httpContext.Response.WriteAsync(json, cancellationToken).ConfigureAwait(false);

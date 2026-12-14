@@ -50,7 +50,7 @@ internal static class GitHubActionsIntegration
         ct.ThrowIfCancellationRequested();
     }
 
-    internal static void EnsureExpectedCompletion(string? hasRelevantFailures, string? publicationResult, string? collectionStatus, string? collectionResult)
+    internal static void EnsureExpectedCompletion(string? hasRelevantFailures, string? publicationResult, string? collectionStatus, string? collectionResult, string? fallbackOutcome)
     {
         if (hasRelevantFailures is not (null or "" or "true" or "false"))
         {
@@ -61,14 +61,21 @@ internal static class GitHubActionsIntegration
             Console.WriteLine("::notice::Collection completed with a limited-evidence report; complete diagnosis and publication were not authorized.");
             return;
         }
+        // For a pull-request run, a successful fallback (retry dispatched, explanation posted, or a deliberate skip)
+        // is the accepted terminal outcome. Failing here would mark a handled run as failed.
+        if (hasRelevantFailures == "true" && publicationResult != "success" && fallbackOutcome == "success")
+        {
+            Console.WriteLine($"::notice::Analysis was not published (publication result: {Display(DiagnosticTextSanitizer.Sanitize(publicationResult ?? "", limit: 100))}); the pull-request fallback handled the failed run instead.");
+            return;
+        }
         if (hasRelevantFailures == "true" && publicationResult != "success")
         {
             throw new ValidationException("CI failure analysis did not reach an accepted terminal outcome " +
                 $"(collection status: {Display(DiagnosticTextSanitizer.Sanitize(collectionStatus ?? "", limit: 100))}; " +
                 $"collection result: {Display(DiagnosticTextSanitizer.Sanitize(collectionResult ?? "", limit: 100))}; " +
-                $"publication result: {Display(DiagnosticTextSanitizer.Sanitize(publicationResult ?? "", limit: 100))}). Check the collection and publication logs.");
+                $"publication result: {Display(DiagnosticTextSanitizer.Sanitize(publicationResult ?? "", limit: 100))}; " +
+                $"pull-request fallback outcome: {Display(DiagnosticTextSanitizer.Sanitize(fallbackOutcome ?? "", limit: 100))}). Check the collection, publication and fallback logs.");
         }
-
     }
 
     internal static async Task AppendStepSummaryAsync(string markdown, CancellationToken ct)

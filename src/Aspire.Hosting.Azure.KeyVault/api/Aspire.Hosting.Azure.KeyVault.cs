@@ -58,6 +58,8 @@ namespace Aspire.Hosting.Azure
 
         public BicepOutputReference NameOutputReference { get { throw null; } }
 
+        public override string ResourceTypeDisplayName { get { throw null; } }
+
         public ApplicationModel.ReferenceExpression UriExpression { get { throw null; } }
 
         public BicepOutputReference VaultUri { get { throw null; } }
@@ -69,6 +71,8 @@ namespace Aspire.Hosting.Azure
         System.Collections.Generic.IEnumerable<string> IAzurePrivateEndpointTarget.GetPrivateDnsZoneNames() { throw null; }
 
         System.Collections.Generic.IEnumerable<string> IAzurePrivateEndpointTarget.GetPrivateLinkGroupIds() { throw null; }
+
+        public System.Threading.Tasks.ValueTask<string?> GetConnectionStringAsync(ApplicationModel.ValueProviderContext context, System.Threading.CancellationToken cancellationToken) { throw null; }
 
         public System.Threading.Tasks.ValueTask<string?> GetConnectionStringAsync(System.Threading.CancellationToken cancellationToken = default) { throw null; }
 
@@ -88,9 +92,13 @@ namespace Aspire.Hosting.Azure
 
         public AzureKeyVaultResource Parent { get { throw null; } }
 
+        public override string ResourceTypeDisplayName { get { throw null; } }
+
         public string SecretName { get { throw null; } }
 
         public object Value { get { throw null; } }
+
+        System.Threading.Tasks.ValueTask<string?> ApplicationModel.IValueProvider.GetValueAsync(ApplicationModel.ValueProviderContext context, System.Threading.CancellationToken cancellationToken) { throw null; }
 
         System.Threading.Tasks.ValueTask<string?> ApplicationModel.IValueProvider.GetValueAsync(System.Threading.CancellationToken cancellationToken) { throw null; }
     }

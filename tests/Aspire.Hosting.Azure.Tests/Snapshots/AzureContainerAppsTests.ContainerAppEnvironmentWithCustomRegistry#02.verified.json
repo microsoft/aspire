@@ -1,4 +1,5 @@
 ﻿{
   "type": "azure.bicep.v0",
+  "connectionString": "{customregistry.outputs.loginServer}",
   "path": "customregistry.module.bicep"
 }
