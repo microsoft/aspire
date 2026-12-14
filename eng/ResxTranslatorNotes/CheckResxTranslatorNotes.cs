@@ -60,11 +60,10 @@ public class CheckResxTranslatorNotes : Task
                 continue;
             }
 
-            var relativePath = "src/" + path.Substring(sourceRoot.Length).Replace('\\', '/');
             foreach (var entry in ReadStrings(path))
             {
                 var message = GetFinding(entry.Key, entry.Value, entry.Note);
-                if (message is null || baseline.Contains(GetBaselineEntry(relativePath, entry.Key, entry.Value)))
+                if (message is null || baseline.Contains(GetBaselineKey(entry.Key, entry.Value)))
                 {
                     continue;
                 }
@@ -107,10 +106,12 @@ public class CheckResxTranslatorNotes : Task
     // Baseline lines look like
     //   src/Aspire.Cli/Resources/AddCommandStrings.resx:Description:9f3c0c5e1a2b4d68
     // where the last field is the 64-bit FNV-1a hash of the UTF-8 English value, as 16 lowercase
-    // hex digits. FNV-1a is used because the hash only detects edits, isn't security-related, and
-    // is small enough to inline here without referencing a hashing package from an inline task.
+    // hex digits. Matching uses only the key and hash, so renaming or moving a RESX file keeps
+    // its exemptions, like the CI check, which compares a renamed file with its old path. The path
+    // is kept to make the file readable and easy to clean up. FNV-1a is used because the hash only
+    // detects edits, isn't security-related, and is small enough to inline in this task.
     // http://www.isthe.com/chongo/tech/comp/fnv/
-    private static string GetBaselineEntry(string relativePath, string key, string value)
+    private static string GetBaselineKey(string key, string value)
     {
         var hash = 14695981039346656037UL;
         foreach (var b in Encoding.UTF8.GetBytes(value))
@@ -119,7 +120,7 @@ public class CheckResxTranslatorNotes : Task
             hash *= 1099511628211UL;
         }
 
-        return relativePath + ":" + key + ":" + hash.ToString("x16");
+        return key + ":" + hash.ToString("x16");
     }
 
     private HashSet<string> ReadBaseline()
@@ -136,10 +137,14 @@ public class CheckResxTranslatorNotes : Task
         foreach (var line in File.ReadAllLines(BaselineFile))
         {
             var entry = line.Trim();
-            if (entry.Length > 0 && !entry.StartsWith("#", StringComparison.Ordinal))
+            if (entry.Length == 0 || entry.StartsWith("#", StringComparison.Ordinal))
             {
-                entries.Add(entry);
+                continue;
             }
+
+            // Drop the path, which ends at the first ".resx:".
+            var pathEnd = entry.IndexOf(".resx:", StringComparison.OrdinalIgnoreCase);
+            entries.Add(pathEnd < 0 ? entry : entry.Substring(pathEnd + ".resx:".Length));
         }
 
         return entries;

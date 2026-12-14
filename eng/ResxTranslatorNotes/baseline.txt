@@ -1,5 +1,6 @@
 # Neutral RESX strings that had no usable translator note when the build-time check was added.
 # Each line is <RESX path>:<key>:<FNV-1a hash of the English value>; see CheckResxTranslatorNotes.cs.
+# Only the key and hash are matched, so moving or renaming a RESX file keeps its entries working.
 # A string is exempt only while its English value is unchanged. Don't add entries: add a <comment>
 # to the string instead. Stale entries are ignored and can be removed at any time.
 src/Aspire.Cli/Resources/AddCommandStrings.resx:AddingAspireIntegration:f4070bd4a28a08dc

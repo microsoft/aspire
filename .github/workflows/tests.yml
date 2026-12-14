@@ -876,8 +876,9 @@ jobs:
           # Escape workflow command data: % in messages and properties, and , and : in properties.
           while IFS= read -r line; do
             if [[ $line =~ ^(src/[^:]+\.resx):([^:]+):\ (.*)$ ]]; then
-              # Point at the entry's <data> line; GitHub otherwise annotates line 1.
-              entry_line=$(grep -n -m1 -F "name=\"${BASH_REMATCH[2]}\"" "${BASH_REMATCH[1]}" | cut -d: -f1 || true)
+              # Point at the entry's <data> line in the PR head the checker read, not the merge
+              # checkout, where base-branch edits can shift lines. GitHub otherwise uses line 1.
+              entry_line=$(grep -n -m1 -F "name=\"${BASH_REMATCH[2]}\"" <(git show "$PR_HEAD_SHA:${BASH_REMATCH[1]}" 2>/dev/null) | cut -d: -f1 || true)
               file=${BASH_REMATCH[1]//%/%25}
               file=${file//,/%2C}
               message="${BASH_REMATCH[2]}: ${BASH_REMATCH[3]}"

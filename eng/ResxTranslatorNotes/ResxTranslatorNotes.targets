@@ -28,10 +28,11 @@
     </ItemGroup>
 
     <!-- Adding or removing a designer changes which RESX files are checked without touching the
-         RESX file, so record the list and make it an input of the check. -->
+         RESX file, and an older baseline file can be selected, so record both and make the
+         record an input of the check. -->
     <MakeDir Directories="$(IntermediateOutputPath)" Condition="'@(_ResxTranslatorNotesSource)' != ''" />
     <WriteLinesToFile File="$(IntermediateOutputPath)ResxTranslatorNotes.sources.txt"
-                      Lines="@(_ResxTranslatorNotesSource->'%(FullPath)')"
+                      Lines="$(ResxTranslatorNotesBaseline);@(_ResxTranslatorNotesSource->'%(FullPath)')"
                       Overwrite="true"
                       WriteOnlyWhenDifferent="true"
                       Condition="'@(_ResxTranslatorNotesSource)' != ''" />
