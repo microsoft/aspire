@@ -5670,12 +5670,16 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         await Assert.ThrowsAsync<TimeoutRejectedException>(() => stop).DefaultTimeout();
     }
 
-    [Fact]
-    public async Task WindowsExecutableStopRetryPipeline_DcpServiceUnavailable_Retries()
+    [Theory]
+    [InlineData(HttpStatusCode.BadGateway)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.GatewayTimeout)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    public async Task WindowsExecutableStopRetryPipeline_DcpTransientHttpError_Retries(HttpStatusCode statusCode)
     {
         var attempts = 0;
-        using var response = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
-        var failure = new HttpOperationException("DCP is unavailable.")
+        using var response = new HttpResponseMessage(statusCode);
+        var failure = new HttpOperationException("DCP returned a transient HTTP error.")
         {
             Response = new HttpResponseMessageWrapper(response, string.Empty)
         };

@@ -29,8 +29,10 @@ internal static class DcpPipelineBuilder
                 MaxRetryAttempts = 13, // 3 seconds of ramp-up and nine 3-second delays.
                 ShouldHandle = new PredicateBuilder<bool>()
                     .HandleResult(stopped => !stopped)
-                    // The Kubernetes call policy does not retry an HTTP 503 response.
-                    .Handle<HttpOperationException>(ex => ex.Response?.StatusCode == HttpStatusCode.ServiceUnavailable),
+                    // Match DCP creation's transient HTTP statuses, which the inner PATCH/GET policies do not retry.
+                    .Handle<HttpOperationException>(ex => ex.Response?.StatusCode is
+                        HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or
+                        HttpStatusCode.GatewayTimeout or HttpStatusCode.TooManyRequests),
                 OnRetry = retry =>
                 {
                     logger.LogDebug(retry.Outcome.Exception, "Retrying check for stopped executable. Attempt: {Attempt}.", retry.AttemptNumber);
