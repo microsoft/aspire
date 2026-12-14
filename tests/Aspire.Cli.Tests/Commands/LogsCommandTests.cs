@@ -978,8 +978,12 @@ public class LogsCommandTests(ITestOutputHelper outputHelper)
         Assert.Contains(InteractionServiceStrings.AppHostShutDown, errorWriter.ToString(), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task LogsCommand_WhenBackchannelClosesWhileReadingLogs_WritesStatusToStderrAndSucceeds()
+    [Theory]
+    [InlineData("", null)]
+    [InlineData("--head 2", "Head")]
+    [InlineData("--tail 2", "Tail")]
+    public async Task LogsCommand_WhenBackchannelClosesWhileReadingLogs_WritesStatusToStderrAndSucceeds(
+        string arguments, string? expectedDirection)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var outputWriter = new TestOutputTextWriter(outputHelper);
@@ -987,11 +991,27 @@ public class LogsCommandTests(ITestOutputHelper outputHelper)
         using var provider = CreateLogsTestServices(workspace, outputWriter, configureConnection: connection =>
         {
             connection.AppHostInfo = CreateAppHostInfo(workspace, Environment.ProcessId);
-            connection.GetResourceLogsHandler = static (_, _, cancellationToken) => ThrowConnectionLostAsync(cancellationToken);
+            if (expectedDirection is not null)
+            {
+                connection.SupportsV3 = true;
+                connection.SupportsConsoleLogSnapshotsV1 = true;
+                connection.GetConsoleLogBatchesHandler = (request, cancellationToken) =>
+                {
+                    Assert.NotNull(request.Snapshot);
+                    Assert.Equal(expectedDirection, request.Snapshot.Direction.ToString());
+                    return ThrowConnectionLostAsync(
+                        new ResourceLogBatch { Lines = [CreateLogLine()] }, cancellationToken);
+                };
+            }
+            else
+            {
+                connection.GetResourceLogsHandler = static (_, _, cancellationToken) =>
+                    ThrowConnectionLostAsync(CreateLogLine(), cancellationToken);
+            }
         }, errorTextWriter: errorWriter);
 
         var command = provider.GetRequiredService<RootCommand>();
-        var result = command.Parse("logs --format json");
+        var result = command.Parse($"logs --format json {arguments}");
 
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
@@ -999,9 +1019,12 @@ public class LogsCommandTests(ITestOutputHelper outputHelper)
         Assert.Empty(outputWriter.Logs);
         Assert.Equal(InteractionServiceStrings.AppHostConnectionLostGeneric, errorWriter.ToString().TrimEnd().Split(Environment.NewLine)[^1]);
 
-        static async IAsyncEnumerable<ResourceLogLine> ThrowConnectionLostAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+        static ResourceLogLine CreateLogLine() =>
+            new() { ResourceName = "redis", LineNumber = 1, Content = "Ready to accept connections", IsError = false };
+
+        static async IAsyncEnumerable<T> ThrowConnectionLostAsync<T>(T entry, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
-            yield return new ResourceLogLine { ResourceName = "redis", LineNumber = 1, Content = "Ready to accept connections", IsError = false };
+            yield return entry;
             await Task.Yield();
             cancellationToken.ThrowIfCancellationRequested();
             throw new StreamJsonRpc.ConnectionLostException();

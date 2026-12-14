@@ -505,10 +505,8 @@ internal abstract class PipelineCommandBase : BaseCommand
                 return CommandResult.Cancelled(CliExitCodes.FailedToBuildArtifacts);
             }
 
-            // When an extension launches the AppHost, the run task completes with success once the launch is
-            // delegated (see WaitForBackchannelAsync), so success there doesn't show that the AppHost exited.
-            // The extension can also decline the launch, in which case the CLI runs the AppHost itself and the
-            // run task reports the real exit code, so only a success result is treated as an unknown state.
+            // An extension-owned launch can return success without observing the AppHost process exit.
+            // If the CLI launched the process itself, a nonzero exit code still proves the process exited.
             var appHostExited = appHostExitCode is { } exitCode
                 && !(exitCode == CliExitCodes.Success && ExtensionHelper.IsExtensionHost(InteractionService, out _, out _));
             if (appHostExited)
