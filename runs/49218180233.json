@@ -1,0 +1,63 @@
+{
+  "run_id": 49218180233,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/49218180233",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-14T06:27:59Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 22833,
+    "title": "Add aspire logs --head and serve head and tail console log snapshots from the AppHost",
+    "author": "sebastienros",
+    "state": "closed",
+    "head_branch": "sebros/logs-head",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/22833",
+    "merged_at": "2026-12-14T05:16:38Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "3ddfea1dbecf471d935379ba59eb7ffb0fe02176",
+    "failed_sha": "b5e2c2cbb8d08ce23c9917ae7cac6ee166f8133d",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "0852c17e6ab6e6a680e3c182a63eedfae2c0cac7",
+        "message": "Add a trace summary view to aspire otel traces (#22835) ## Problem The MCP `list_traces` tool gives agents a compact summary of each trace (#22580): duration, span count, resources, the root span, the slowest span (most self time) and the first failed span. `aspire otel traces` has no equivalent. Its JSON output always includes every span, and its table shows only one row per trace. ## Fix `aspire otel traces --view summary` prints one summary per trace. `--view full` stays the default, so exist",
+        "html_url": "https://github.com/microsoft/aspire/commit/0852c17e6ab6e6a680e3c182a63eedfae2c0cac7",
+        "pull_request": {
+          "number": 22835,
+          "title": "Add a trace summary view to aspire otel traces",
+          "url": "https://github.com/microsoft/aspire/pull/22835",
+          "merged_at": "2026-12-14T04:33:45Z"
+        }
+      },
+      {
+        "sha": "b5e2c2cbb8d08ce23c9917ae7cac6ee166f8133d",
+        "message": "Add aspire logs --head and serve head and tail console log snapshots from the AppHost (#22833) Fixes #22805. Part of epic #22511. ## Problem #22580 added `from: \"head\"` to the MCP `list_console_logs` tool, so an agent can read a resource's earliest lines, which is where startup failures are. `aspire logs` had no way to ask for that: it only had `--tail`. The MCP head path also streamed the resource's whole console-log history over the backchannel, then filtered and ordered the replicas' lines in",
+        "html_url": "https://github.com/microsoft/aspire/commit/b5e2c2cbb8d08ce23c9917ae7cac6ee166f8133d",
+        "pull_request": {
+          "number": 22833,
+          "title": "Add aspire logs --head and serve head and tail console log snapshots from the AppHost",
+          "url": "https://github.com/microsoft/aspire/pull/22833",
+          "merged_at": "2026-12-14T05:16:38Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting, Hosting, tests/Aspire.Hosting.Tests/... / Hosting (windows-latest)",
+      "id": 151418716915,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49218180233/job/151418716915",
+      "classification": "transient-infra",
+      "reason": "Hosted runner lost communication with the server; no test failures observed.",
+      "failed_steps": []
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "hosted-runner-lost-communication-windows-template-tests"
+  ]
+}
