@@ -1,6 +1,6 @@
 import * as assert from 'assert';
-import type * as childProcess from 'child_process';
-import { EventEmitter } from 'events';
+import * as childProcess from 'child_process';
+import { EventEmitter, once } from 'events';
 import * as sinon from 'sinon';
 import * as vscode from 'vscode';
 import {
@@ -310,7 +310,7 @@ suite('Launched child process discovery', () => {
                     '-NoProfile',
                     '-NonInteractive',
                     '-Command',
-                    '$OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine | ConvertTo-Json -Compress',
+                    "$OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine,@{Name='CreationTimeUtc';Expression={if ($_.CreationDate) { $_.CreationDate.ToUniversalTime().ToString('o') }}} | ConvertTo-Json -Compress",
                 ],
             },
         ]);
@@ -672,6 +672,148 @@ suite('Launched child process discovery', () => {
             20);
 
         await assert.rejects(cyclic.resolveProcessId(10, identity));
+    });
+
+    test('resolves the genuine Windows child when a recycled launcher PID creates a cycle', async () => {
+        const rows = [
+            { ProcessId: 10, ParentProcessId: 22, ExecutablePath: '/tool/launcher', CommandLine: '/tool/launcher', CreationTimeUtc: '2026-12-14T14:00:00.0000020Z' },
+            { ProcessId: 22, ParentProcessId: 10, ExecutablePath: '/tool/dcp', CommandLine: '/tool/dcp', CreationTimeUtc: '2026-12-14T14:00:00.0000010Z' },
+            { ProcessId: 42, ParentProcessId: 10, ExecutablePath: '/target/api', CommandLine: '/target/api', CreationTimeUtc: '2026-12-14T13:59:59.0000000Z' },
+        ];
+        const query = new SystemLaunchedChildProcessQuery('win32', {
+            run: async (_executable, args) => {
+                const command = args.at(-1) ?? '';
+                if (args.at(-2) === '-EncodedCommand') {
+                    return 'true';
+                }
+
+                const requestedPid = /ProcessId = (\d+)/.exec(command)?.[1];
+                return JSON.stringify(requestedPid ? rows.find(row => row.ProcessId === Number(requestedPid)) : rows);
+            },
+        });
+
+        assert.strictEqual(await createResolver(query, 20).resolveProcessId(10, {
+            ...identity,
+            canVerifyLineageInCyclicListing: true,
+        }), 42);
+    });
+
+    test('rejects stale Windows candidates in a cyclic listing even when they are on another branch', async () => {
+        const listed = [
+            { ProcessId: 10, ParentProcessId: 22, ExecutablePath: '/tool/launcher', CommandLine: '/tool/launcher', CreationTimeUtc: '2026-12-14T14:00:00.0000010Z' },
+            { ProcessId: 22, ParentProcessId: 10, ExecutablePath: '/tool/dcp', CommandLine: '/tool/dcp', CreationTimeUtc: '2026-12-14T14:00:00.0000020Z' },
+            { ProcessId: 52, ParentProcessId: 22, ExecutablePath: '/target/unrelated', CommandLine: '/target/unrelated', CreationTimeUtc: '2026-12-14T14:00:00.0000030Z' },
+        ];
+        const otherCandidate = { ProcessId: 42, ParentProcessId: 10, ExecutablePath: '/target/api', CommandLine: '/target/api', CreationTimeUtc: '2026-12-14T14:00:00.0000040Z' };
+        for (const rows of [listed, [listed[0], listed[1], otherCandidate], [...listed, otherCandidate]]) {
+            const query = new SystemLaunchedChildProcessQuery('win32', {
+                run: async (_executable, args) => {
+                    const command = args.at(-1) ?? '';
+                    if (args.at(-2) === '-EncodedCommand') {
+                        return 'false';
+                    }
+
+                    const requestedPid = /ProcessId = (\d+)/.exec(command)?.[1];
+                    return JSON.stringify(requestedPid ? rows.find(row => row.ProcessId === Number(requestedPid)) : rows);
+                },
+            });
+
+            await assert.rejects(createResolver(query, 20).resolveProcessId(10, {
+                ...identity,
+                canVerifyLineageInCyclicListing: true,
+            }));
+        }
+    });
+
+    test('still requires independent Windows verification after an ambiguous cycle disappears', async () => {
+        const launcher = process(10, 1, '/tool/launcher');
+        const application = process(42, 10, '/target/api');
+        const otherApplication = process(43, 10, '/target/api');
+        let listsRead = 0;
+        const verifyProcessBirthOrder = sinon.stub().resolves(false);
+        const query: LaunchedChildProcessQuery = {
+            canTrustListedProcessIdentity: true,
+            listProcesses: async () => ++listsRead <= 2
+                ? [{ ...launcher, parentPid: 22 }, process(22, 10, '/tool/dcp'), application, otherApplication]
+                : [launcher, application],
+            getProcess: async pid => pid === 10 ? launcher : application,
+            verifyProcessBirthOrder,
+        };
+
+        await assert.rejects(createResolver(query, 100).resolveProcessId(10, {
+            ...identity,
+            canVerifyLineageInCyclicListing: true,
+        }));
+        sinon.assert.called(verifyProcessBirthOrder);
+    });
+
+    test('verifies real Windows process birth order and rejects reversed order', async function () {
+        if (globalThis.process.platform !== 'win32') {
+            this.skip();
+        }
+
+        const child = childProcess.spawn(
+            'powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', 'Start-Sleep -Seconds 30'],
+            { windowsHide: true });
+        await once(child, 'spawn');
+        try {
+            const query = new SystemLaunchedChildProcessQuery();
+            const parentPid = globalThis.process.pid;
+            assert.ok(child.pid);
+            const [parent, application] = await Promise.all([
+                query.getProcess(parentPid),
+                query.getProcess(child.pid),
+            ]);
+            assert.ok(parent);
+            assert.ok(application);
+            assert.strictEqual(await query.verifyProcessBirthOrder([application, parent]), true);
+            assert.strictEqual(await query.verifyProcessBirthOrder([parent, application]), false);
+        }
+        finally {
+            if (child.exitCode === null && child.signalCode === null) {
+                child.kill();
+                await once(child, 'exit');
+            }
+        }
+    });
+
+    test('rejects a Windows parent PID recycled between listing and final lineage verification', async () => {
+        const rows = [
+            { ProcessId: 10, ParentProcessId: 1, ExecutablePath: '/tool/launcher', CommandLine: '/tool/launcher', CreationTimeUtc: '2026-12-14T14:00:00.0000010Z' },
+            { ProcessId: 42, ParentProcessId: 10, ExecutablePath: '/target/api', CommandLine: '/target/api', CreationTimeUtc: '2026-12-14T14:00:00.0000020Z' },
+        ];
+        const recycledLauncher = { ...rows[0], CreationTimeUtc: '2026-12-14T14:00:00.0000030Z' };
+        let listsRead = 0;
+        const query = new SystemLaunchedChildProcessQuery('win32', {
+            run: async (_executable, args) => {
+                const requestedPid = /ProcessId = (\d+)/.exec(args.at(-1) ?? '')?.[1];
+                if (requestedPid === '10') {
+                    return JSON.stringify(recycledLauncher);
+                }
+
+                return JSON.stringify(requestedPid ? rows[1] : ++listsRead <= 2 ? rows : [recycledLauncher, rows[1]]);
+            },
+        });
+
+        await assert.rejects(createResolver(query, 20).resolveProcessId(10, {
+            ...identity,
+            canVerifyLineageInCyclicListing: true,
+        }));
+    });
+
+    test('resolves an acyclic Windows process tree when the system clock moved backward', async () => {
+        const rows = [
+            { ProcessId: 10, ParentProcessId: 1, ExecutablePath: '/tool/launcher', CommandLine: '/tool/launcher', CreationTimeUtc: '2026-12-14T14:00:00.0000000Z' },
+            { ProcessId: 42, ParentProcessId: 10, ExecutablePath: '/target/api', CommandLine: '/target/api', CreationTimeUtc: '2026-12-14T13:59:59.0000000Z' },
+        ];
+        const query = new SystemLaunchedChildProcessQuery('win32', {
+            run: async (_executable, args) => {
+                const requestedPid = /ProcessId = (\d+)/.exec(args.at(-1) ?? '')?.[1];
+                return JSON.stringify(requestedPid ? rows.find(row => row.ProcessId === Number(requestedPid)) : rows);
+            },
+        });
+
+        assert.strictEqual(await createResolver(query, 20).resolveProcessId(10, identity), 42);
     });
 
     test('selects the reported process itself only for an explicit direct target', async () => {
