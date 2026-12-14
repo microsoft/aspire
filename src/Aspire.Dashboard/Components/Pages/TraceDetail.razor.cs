@@ -49,6 +49,8 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
     private readonly List<MenuButtonItem> _traceActionsMenuItems = [];
     private AspirePageContentLayout? _layout;
     private List<SelectViewModel<SpanType>> _spanTypes = default!;
+    private TotalItemsFooter _totalItemsFooter = default!;
+    private int _totalItemsCount;
 
     public TraceDetailPageViewModel PageViewModel { get; set; } = new();
 
@@ -84,6 +86,12 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
 
     [Inject]
     public required IStringLocalizer<Dashboard.Resources.StructuredLogs> StructuredLogsLoc { get; init; }
+
+    [Inject]
+    public required IStringLocalizer<Dashboard.Resources.Traces> TracesLoc { get; init; }
+
+    [Inject]
+    public required PauseManager PauseManager { get; init; }
 
     [Inject]
     public required IStringLocalizer<ControlsStrings> ControlStringsLoc { get; init; }
@@ -164,6 +172,8 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
     {
         var visibleItems = GetVisibleSpanViewModels().ToList();
         var totalItemCount = visibleItems.Count;
+        _totalItemsCount = totalItemCount;
+        _totalItemsFooter?.UpdateDisplayedCount(totalItemCount);
         var startIndex = Math.Min(request.StartIndex, visibleItems.Count);
         var count = Math.Min(request.Count ?? DashboardUIHelpers.DefaultDataGridResultCount, visibleItems.Count - startIndex);
         var page = count > 0
@@ -187,7 +197,13 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
         return TraceDetailPageViewModel.ApplySpanFilters(PageViewModel.SpanWaterfallViewModels, PageViewModel.ContextFilterMatches, PageViewModel.DurationFilterMatches);
     }
 
-    private string TracesListUrl => ResourcesLayout?.GetTabUrl(ResourceTab.Traces) ?? DashboardUrls.TracesUrl();
+    private string TracesListUrl => ResourcesLayout?.DetailParentUrl ?? DashboardUrls.TracesUrl();
+
+    // On desktop the breadcrumbs replace the resource title in the layout header.
+    // Without the layout, or on mobile where the header holds the resource picker, they stay in the page title.
+    private bool RendersBreadcrumbInLayoutHeader => ViewportInformation.IsDesktop && ResourcesLayout is not null;
+
+    private DateTime? PausedAt => PauseManager.AreTracesPaused(out var startTime) ? startTime : null;
 
     internal string? GetPageTitle()
     {
@@ -250,12 +266,16 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
             // Navigate to remove ?spanId=xxx in the URL. A small delay is required here, otherwise the page rendering breaks.
             await Task.Delay(200, _cts.Token);
 
-            NavigationManager.NavigateTo(ResourcesLayout?.AddPaneToUrl(DashboardUrls.TraceDetailUrl(TraceId)) ?? DashboardUrls.TraceDetailUrl(TraceId), new NavigationOptions { ReplaceHistoryEntry = true });
+            NavigationManager.NavigateTo(ResourcesLayout?.GetTraceDetailUrl(TraceId) ?? DashboardUrls.TraceDetailUrl(TraceId), new NavigationOptions { ReplaceHistoryEntry = true });
         }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // A section outlet can't report whether it has content, so tell the layout when the breadcrumbs are available.
+        // The layout only re-renders when the value changes.
+        ResourcesLayout?.SetHasPageHeaderTitle(_trace is not null);
+
         if (firstRender)
         {
             // OnParametersSetAsync runs before the grid reference is assigned, so its initial
@@ -540,6 +560,13 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
 
     private string GetResourceName(OtlpResourceView app) => OtlpResource.GetResourceName(app, _resources);
 
+    private SpanLogPreview? _logPreview;
+
+    // Fills the shared preview when the pointer or keyboard reaches a log marker. The callback's receiver is the
+    // preview, so only it renders again: the page's handlers would render the whole waterfall on every hover.
+    private EventCallback ShowLogPreview(LogSummary logEntry) =>
+        EventCallback.Factory.Create(_logPreview ?? (object)this, () => _logPreview?.Show(logEntry));
+
     private async Task ToggleSpanLogsAsync(LogSummary logEntry)
     {
         if (PageViewModel.SelectedData?.LogEntryViewModel?.LogEntry.InternalId == logEntry.InternalId)
@@ -760,6 +787,7 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
 
     public void Dispose()
     {
+        ResourcesLayout?.SetHasPageHeaderTitle(false);
         Interlocked.Increment(ref _detailViewUpdateVersion);
         _cts.Cancel();
         _tracesSubscription?.Dispose();

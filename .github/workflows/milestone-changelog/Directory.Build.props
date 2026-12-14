@@ -1,0 +1,8 @@
+<Project>
+  <!-- Keep this file-based workflow tool independent of the repository's Arcade build. -->
+  <PropertyGroup>
+    <PublishAot>false</PublishAot>
+    <!-- These command-line apps have no synchronization context. -->
+    <NoWarn>$(NoWarn);CA2007</NoWarn>
+  </PropertyGroup>
+</Project>

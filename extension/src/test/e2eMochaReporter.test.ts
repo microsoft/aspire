@@ -9,8 +9,8 @@ suite('E2E Mocha reporter', () => {
     test('prints spec progress and writes JSON results', () => {
         const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aspire-e2e-reporter-'));
         const outputPath = path.join(tempDir, 'mocha.json');
-        const constants = require('mocha/lib/runner').constants;
-        const Base = require('mocha/lib/reporters/base');
+        const constants = require('mocha').Runner.constants;
+        const { Base } = require('mocha').reporters;
         const previousConsoleLog = Base.consoleLog;
         const outputLines: string[] = [];
         Base.consoleLog = (...args: unknown[]) => outputLines.push(args.map(value => String(value)).join(' '));
@@ -55,8 +55,8 @@ suite('E2E Mocha reporter', () => {
     test('writes failure details before Mocha finishes the run', () => {
         const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aspire-e2e-reporter-'));
         const outputPath = path.join(tempDir, 'mocha.json');
-        const constants = require('mocha/lib/runner').constants;
-        const Base = require('mocha/lib/reporters/base');
+        const constants = require('mocha').Runner.constants;
+        const { Base } = require('mocha').reporters;
         const previousConsoleLog = Base.consoleLog;
         Base.consoleLog = () => undefined;
 

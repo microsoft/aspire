@@ -8,7 +8,9 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Dcp;
+using Aspire.Hosting.Dcp.Model;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Resources;
 using Aspire.Hosting.Tests.Utils;
@@ -32,7 +34,7 @@ public sealed class DcpHostNotificationTests
 {
     private static Locations CreateTestLocations()
     {
-        var directoryService = new FileSystemService(new ConfigurationBuilder().Build());
+        var directoryService = new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage());
         return new Locations(directoryService);
     }
 
@@ -724,7 +726,7 @@ public sealed class DcpHostNotificationTests
         // Disposing the managed file system service must therefore not delete the folder once DCP has been launched,
         // but the folder must still be deleted when the DCP launcher reports that startup failed.
         var launcherDir = Directory.CreateTempSubdirectory("aspire-dcp-launcher");
-        var fileSystemService = new FileSystemService(new ConfigurationBuilder().Build());
+        var fileSystemService = new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage());
         var locations = new Locations(fileSystemService);
         var dcpOptions = new DcpOptions { CliPath = CreateFakeDcpLauncher(launcherDir.FullName, launcherExitCode) };
         var dcpHost = new DcpHost(
@@ -742,8 +744,25 @@ public sealed class DcpHostNotificationTests
         try
         {
             await File.WriteAllTextAsync(locations.DcpKubeconfigPath, "kubeconfig written by DCP");
+            var environmentComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+            var inheritedSalt = dcpHost.CreateDcpProcessSpec(locations).EnvironmentVariables
+                .FirstOrDefault(pair => environmentComparer.Equals(pair.Key, MsBuildNodeReuseIsolation.HandshakeSaltEnvironmentVariable)).Value;
 
             dcpHost.EnsureDcpHostRunning();
+
+            var spec = new ExecutableSpec();
+            if (dcpHost.MsBuildNodeReuseIsolation is { } isolation)
+            {
+                isolation.Apply(
+                    new ExecutableResource("__dotnet-project-build", "dotnet", "."),
+                    spec,
+                    new SecretRedactionHistory());
+                Assert.StartsWith($"{inheritedSalt}:", Assert.Single(spec.Env!).Value, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Null(spec.Env);
+            }
 
             // Shut down without waiting for the launcher result, as an AppHost that stops right after starting DCP would.
             fileSystemService.Dispose();
@@ -760,6 +779,178 @@ public sealed class DcpHostNotificationTests
                 Directory.Delete(sessionDir, recursive: true);
             }
             launcherDir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task EnsureDcpContainerRuntimeAsync_WithoutContainers_DoesNotWaitForContainerRuntimeProbe()
+    {
+        // 'dcp info' probes the container runtime CLI, which can hang (microsoft/aspire#21771).
+        // An app without containers only needs DCP itself to be installed and recent enough.
+        var dcpDir = Directory.CreateTempSubdirectory("aspire-dcp-info-hangs");
+        try
+        {
+            var dcpOptions = Options.Create(new DcpOptions { CliPath = CreateFakeDcpWithHangingInfo(dcpDir.FullName), DependencyCheckTimeout = 2 });
+            var dependencyCheck = new DcpDependencyCheck(dcpOptions);
+            var model = new DistributedApplicationModel(new ResourceCollection([new ExecutableResource("app", "app", ".")]));
+            var dcpHost = CreateDcpHostForDependencyCheckTests(dcpOptions, dependencyCheck, model);
+
+            await dcpHost.EnsureDcpContainerRuntimeAsync(CancellationToken.None).DefaultTimeout();
+
+            var dcpInfo = await dependencyCheck.GetDcpVersionAsync().DefaultTimeout();
+            Assert.NotNull(dcpInfo);
+            Assert.Equal(DcpVersion.Dev, dcpInfo.Version);
+            Assert.Null(dcpInfo.Containers);
+        }
+        finally
+        {
+            DeleteDirectoryBestEffort(dcpDir);
+        }
+    }
+
+    [Fact]
+    public async Task EnsureDcpContainerRuntimeAsync_WithContainers_ReportsContainerRuntimeProbeTimeout()
+    {
+        var dcpDir = Directory.CreateTempSubdirectory("aspire-dcp-info-hangs");
+        try
+        {
+            var dcpOptions = Options.Create(new DcpOptions { CliPath = CreateFakeDcpWithHangingInfo(dcpDir.FullName), DependencyCheckTimeout = 2 });
+            using var app = CreateAppWithContainers();
+            var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+            var dcpHost = CreateDcpHostForDependencyCheckTests(dcpOptions, new DcpDependencyCheck(dcpOptions), model);
+
+            var ex = await Assert.ThrowsAsync<DistributedApplicationException>(() => dcpHost.EnsureDcpContainerRuntimeAsync(CancellationToken.None)).DefaultTimeout();
+            Assert.StartsWith(string.Format(CultureInfo.InvariantCulture, MessageStrings.DcpDependencyCheckFailedMessage, string.Empty).TrimEnd(), ex.Message);
+        }
+        finally
+        {
+            DeleteDirectoryBestEffort(dcpDir);
+        }
+    }
+
+    [Fact]
+    public async Task GetDcpVersionAsync_RetriesAfterFailedCheck()
+    {
+        var dcpDir = Directory.CreateTempSubdirectory("aspire-dcp-version-retry");
+        try
+        {
+            var cliPath = Path.Combine(dcpDir.FullName, OperatingSystem.IsWindows() ? "dcp.cmd" : "dcp");
+            var dependencyCheck = new DcpDependencyCheck(Options.Create(new DcpOptions { CliPath = cliPath, DependencyCheckTimeout = 10 }));
+
+            await Assert.ThrowsAsync<FileNotFoundException>(() => dependencyCheck.GetDcpVersionAsync()).DefaultTimeout();
+
+            Assert.Equal(cliPath, CreateFakeDcpWithHangingInfo(dcpDir.FullName));
+            var dcpInfo = await dependencyCheck.GetDcpVersionAsync().DefaultTimeout();
+
+            Assert.NotNull(dcpInfo);
+            Assert.Equal(DcpVersion.Dev, dcpInfo.Version);
+        }
+        finally
+        {
+            DeleteDirectoryBestEffort(dcpDir);
+        }
+    }
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("", true)]
+    [InlineData("null", false)]
+    [InlineData("null", true)]
+    public async Task DependencyCheck_ThrowsWhenDcpReturnsNoInformation(string output, bool fullInfo)
+    {
+        // An empty or JSON null response is not a valid DCP answer, so the DCP version can't be validated.
+        var dcpDir = Directory.CreateTempSubdirectory("aspire-dcp-no-info");
+        try
+        {
+            var dcpOptions = Options.Create(new DcpOptions { CliPath = CreateFakeDcpWithOutput(dcpDir.FullName, output), DependencyCheckTimeout = 10 });
+            var dependencyCheck = new DcpDependencyCheck(dcpOptions);
+
+            var ex = await Assert.ThrowsAsync<DistributedApplicationException>(
+                () => fullInfo ? dependencyCheck.GetDcpInfoAsync() : dependencyCheck.GetDcpVersionAsync()).DefaultTimeout();
+            Assert.StartsWith(string.Format(CultureInfo.InvariantCulture, MessageStrings.DcpDependencyCheckFailedMessage, string.Empty).TrimEnd(), ex.Message);
+            Assert.Contains("did not return any information", ex.Message);
+        }
+        finally
+        {
+            DeleteDirectoryBestEffort(dcpDir);
+        }
+    }
+
+    private static DcpHost CreateDcpHostForDependencyCheckTests(IOptions<DcpOptions> dcpOptions, IDcpDependencyCheckService dependencyCheckService, DistributedApplicationModel model)
+    {
+        return new DcpHost(
+            new NullLoggerFactory(),
+            dcpOptions,
+            dependencyCheckService,
+            new TestInteractionService(),
+            CreateTestLocations(),
+            model,
+            new FakeTimeProvider(),
+            new TestDeveloperCertificateService([], false, false, false),
+            new ConfigurationBuilder().Build());
+    }
+
+    // A fake DCP whose 'version' command answers immediately and whose 'info' command
+    // (which probes the container runtime) does not return within the dependency check timeout.
+    private static string CreateFakeDcpWithHangingInfo(string directory)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var scriptPath = Path.Combine(directory, "dcp.cmd");
+            File.WriteAllText(scriptPath, """
+                @echo off
+                if "%1"=="version" (
+                  echo {"version":"dev"}
+                  exit /b 0
+                )
+                ping -n 31 127.0.0.1 >nul
+                """);
+            return scriptPath;
+        }
+
+        var shellScriptPath = Path.Combine(directory, "dcp");
+        File.WriteAllText(shellScriptPath, """
+            #!/bin/sh
+            if [ "$1" = "version" ]; then
+              echo '{"version":"dev"}'
+              exit 0
+            fi
+            exec sleep 30
+            """);
+        File.SetUnixFileMode(shellScriptPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return shellScriptPath;
+    }
+
+    // A fake DCP that writes the given output for every command and exits successfully.
+    private static string CreateFakeDcpWithOutput(string directory, string output)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var scriptPath = Path.Combine(directory, "dcp.cmd");
+            var echoCommand = output.Length > 0 ? $"echo {output}{Environment.NewLine}" : string.Empty;
+            File.WriteAllText(scriptPath, $"@echo off{Environment.NewLine}{echoCommand}exit /b 0{Environment.NewLine}");
+            return scriptPath;
+        }
+
+        var shellScriptPath = Path.Combine(directory, "dcp");
+        var echoLine = output.Length > 0 ? $"echo '{output}'\n" : string.Empty;
+        File.WriteAllText(shellScriptPath, $"#!/bin/sh\n{echoLine}exit 0\n");
+        File.SetUnixFileMode(shellScriptPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return shellScriptPath;
+    }
+
+    private static void DeleteDirectoryBestEffort(DirectoryInfo directory)
+    {
+        try
+        {
+            directory.Delete(recursive: true);
+        }
+        catch (IOException)
+        {
+            // The fake 'dcp info' process may still be exiting.
+        }
+        catch (UnauthorizedAccessException)
+        {
         }
     }
 
@@ -781,7 +972,7 @@ public sealed class DcpHostNotificationTests
     [Fact]
     public void DcpSessionFolder_IsDeletedOnDisposeWhenDcpWasNotStarted()
     {
-        var fileSystemService = new FileSystemService(new ConfigurationBuilder().Build());
+        var fileSystemService = new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage());
         var locations = new Locations(fileSystemService);
         var sessionDir = locations.DcpSessionDir;
         File.WriteAllText(locations.DcpKubeconfigPath, "kubeconfig");

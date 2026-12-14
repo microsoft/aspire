@@ -119,6 +119,53 @@ internal sealed class InteractionFileUploadStore : IInteractionFileUploadStore, 
     }
 
     /// <summary>
+    /// Removes files previously uploaded for an interaction input.
+    /// </summary>
+    public void ClearInputFiles(int interactionId, string inputName)
+    {
+        if (!_interactions.TryGetValue(interactionId, out var interaction))
+        {
+            throw new InvalidOperationException($"Interaction '{interactionId}' is not accepting file uploads.");
+        }
+
+        lock (interaction)
+        {
+            if (interaction.State != FileInteractionState.InProgress)
+            {
+                throw new InvalidOperationException($"Interaction '{interactionId}' is not accepting file uploads.");
+            }
+
+            if (!interaction.FileInputLimits.ContainsKey(inputName))
+            {
+                throw new InvalidOperationException($"Interaction '{interactionId}' is not accepting file uploads for input '{inputName}'.");
+            }
+
+            foreach (var (fileId, entry) in interaction.Files.ToArray())
+            {
+                if (!string.Equals(entry.InputName, inputName, StringComparisons.InteractionInputName))
+                {
+                    continue;
+                }
+
+                bool removeEntry;
+                lock (entry)
+                {
+                    removeEntry = entry.State is not (FileEntryState.Uploading or FileEntryState.DiscardWhenComplete);
+                    if (!removeEntry)
+                    {
+                        entry.State = FileEntryState.DiscardWhenComplete;
+                    }
+                }
+
+                if (removeEntry)
+                {
+                    RemoveEntry(interactionId, fileId);
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// Gets the completed uploads for an interaction input.
     /// </summary>
     public IReadOnlyList<InteractionFileUpload> GetCompletedFiles(int interactionId, string inputName)

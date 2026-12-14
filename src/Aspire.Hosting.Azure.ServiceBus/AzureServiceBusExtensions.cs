@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREAZURE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
-#pragma warning disable ASPIREPERSISTENCE001 // Resource lifetime APIs are experimental.
 
 using System.Text;
 using System.Text.Json;
@@ -56,6 +55,7 @@ public static class AzureServiceBusExtensions
 
             // Check if this Service Bus has a private endpoint (via annotation)
             var hasPrivateEndpoint = azureResource.HasAnnotationOfType<PrivateEndpointTargetAnnotation>();
+            var isSecuredByPerimeter = azureResource.HasAnnotationOfType<NetworkSecurityPerimeterEnforcedAnnotation>();
 
             AzureProvisioning.ServiceBusNamespace serviceBusNamespace = AzureProvisioningResource.CreateExistingOrNewProvisionableResource(infrastructure,
                 (identifier, name) =>
@@ -78,10 +78,13 @@ public static class AzureServiceBusExtensions
                             Name = skuParameter
                         },
                         DisableLocalAuth = true,
-                        // When using private endpoints, disable public network access.
-                        PublicNetworkAccess = hasPrivateEndpoint
-                            ? AzureProvisioning.ServiceBusPublicNetworkAccess.Disabled
-                            : AzureProvisioning.ServiceBusPublicNetworkAccess.Enabled,
+                        // An Enforced perimeter association secures the namespace by perimeter, which still allows
+                        // Private Link traffic. Otherwise, when using private endpoints, disable public network access.
+                        PublicNetworkAccess = isSecuredByPerimeter
+                            ? AzureProvisioning.ServiceBusPublicNetworkAccess.SecuredByPerimeter
+                            : hasPrivateEndpoint
+                                ? AzureProvisioning.ServiceBusPublicNetworkAccess.Disabled
+                                : AzureProvisioning.ServiceBusPublicNetworkAccess.Enabled,
                         Tags = { { "aspire-resource-name", infrastructure.AspireResource.Name } }
                     };
                     return resource;

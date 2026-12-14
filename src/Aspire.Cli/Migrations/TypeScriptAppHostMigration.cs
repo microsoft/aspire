@@ -353,8 +353,7 @@ internal sealed class TypeScriptAppHostMigration : IMigration
 
             if (!success)
             {
-                _interactionService.DisplayMessage(
-                    KnownEmojis.PoliceCarLight,
+                _interactionService.DisplayWarning(
                     $"[yellow]{Markup.Escape(MigrationStrings.RegenerateFailedWarning)}[/]",
                     allowMarkup: true);
             }
@@ -366,8 +365,7 @@ internal sealed class TypeScriptAppHostMigration : IMigration
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "SDK regeneration after migration failed");
-            _interactionService.DisplayMessage(
-                KnownEmojis.PoliceCarLight,
+            _interactionService.DisplayWarning(
                 $"[yellow]{Markup.Escape(MigrationStrings.RegenerateFailedWarning)}[/]",
                 allowMarkup: true);
         }

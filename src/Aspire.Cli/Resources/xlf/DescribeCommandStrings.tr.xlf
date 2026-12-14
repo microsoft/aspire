@@ -57,6 +57,16 @@
         <target state="translated">AppHost projesi bulunamadı.</target>
         <note />
       </trans-unit>
+      <trans-unit id="NoTelemetryReceived">
+        <source>OpenTelemetry export is configured, but no telemetry has been received from: {0}</source>
+        <target state="translated">OpenTelemetry dışarı aktarma yapılandırıldı ancak şu kaynaklardan telemetri alınmadı: {0}</target>
+        <note>{0} is a comma-separated list of resource names.</note>
+      </trans-unit>
+      <trans-unit id="NoTelemetryReceivedHint">
+        <source>The OTEL_* settings only take effect when the app registers an OpenTelemetry SDK. For Node.js apps, install @opentelemetry/auto-instrumentations-node and start the app with --require @opentelemetry/auto-instrumentations-node/register. An idle app may also have nothing to report yet.</source>
+        <target state="translated">OTEL_* ayarları yalnızca uygulama bir OpenTelemetry SDK'sı kaydettiğinde geçerli olur. Node.js uygulamaları için @opentelemetry/auto-instrumentations-node paketini yükleyin ve uygulamayı --require @opentelemetry/auto-instrumentations-node/register parametresiyle başlatın. Boşta çalışan bir uygulamanın henüz raporlayacağı bir veri olmayabilir.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>The name of the resource to display. If not specified, all resources are shown.</source>
         <target state="translated">Görüntülenecek kaynağın adı. Belirtilmezse tüm kaynaklar gösterilir.</target>
@@ -71,6 +81,11 @@
         <source>describe</source>
         <target state="translated">açıklayın</target>
         <note />
+      </trans-unit>
+      <trans-unit id="StateWithExitCode">
+        <source>{0} (exit code: {1})</source>
+        <target state="translated">{0} (çıkış kodu: {1})</target>
+        <note>{0} is the resource state; {1} is the process exit code.</note>
       </trans-unit>
     </body>
   </file>

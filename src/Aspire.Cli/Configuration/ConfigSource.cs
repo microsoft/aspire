@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Aspire.Cli.Git;
@@ -30,6 +31,10 @@ internal sealed class ConfigSource
     [JsonPropertyName("appliedVersion")]
     public string? AppliedVersion { get; init; }
 
+    // Unmodeled settings must survive typed load/save cycles of aspire.config.json.
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
+
     internal string GetGitRef()
     {
         if (Ref is null)
@@ -48,6 +53,8 @@ internal sealed class ConfigSource
 
     public void Validate()
     {
+        // Report malformed bindings before acquisition. These are correctness checks,
+        // not a security boundary against trusted local inputs or an accepted publisher.
         if (string.IsNullOrWhiteSpace(Repository) || string.IsNullOrWhiteSpace(Path))
         {
             throw new ConfigSourceException(ConfigSourceStrings.InvalidBinding);
@@ -80,6 +87,8 @@ internal sealed record ConfigSourceSnapshot(ConfigSourceMetadata Metadata, JsonO
 
 internal sealed class ConfigSourceException(string message) : Exception(message)
 {
-    // Captured fetch diagnostics are for user display only, never logs or telemetry.
+    // Keep diagnostics available for timeout display without putting them in exception messages.
     public string? GitOutput { get; init; }
+
+    public string? ReadmeUrl { get; set; }
 }

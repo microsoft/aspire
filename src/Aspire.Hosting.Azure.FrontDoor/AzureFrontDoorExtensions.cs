@@ -3,10 +3,10 @@
 
 #pragma warning disable AZPROVISION001 // Type is for evaluation purposes only and is subject to change or removal in future updates.
 #pragma warning disable ASPIREAZURE003 // Type is for evaluation purposes only and is subject to change or removal in future updates.
-#pragma warning disable ASPIRECOMPUTE002 // IComputeEnvironmentResource.GetHostAddressExpression is experimental
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
+using Aspire.Hosting.Pipelines;
 using Azure.Core;
 using Azure.Provisioning;
 using Azure.Provisioning.Cdn;
@@ -39,7 +39,7 @@ public static class AzureFrontDoorExtensions
     /// generated infrastructure directly.
     /// </para>
     /// <para>
-    /// To reach apps in an Azure Container Apps environment over Private Link instead of the public Internet, see
+    /// To reach apps in Azure Container Apps or Azure App Service over Private Link instead of the public Internet, see
     /// <see cref="AzureFrontDoorPrivateLinkExtensions.WithAzureFrontDoorPrivateLink"/>.
     /// </para>
     /// <example>
@@ -78,6 +78,11 @@ public static class AzureFrontDoorExtensions
                 Tags = { { "aspire-resource-name", infrastructure.AspireResource.Name } }
             };
             infrastructure.Add(profile);
+
+            infrastructure.Add(new ProvisioningOutput("id", typeof(string))
+            {
+                Value = profile.Id
+            });
 
             // Create a separate endpoint → origin group → origin → route per WithOrigin call.
             // This gives each backend app its own Front Door hostname.
@@ -139,7 +144,7 @@ public static class AzureFrontDoorExtensions
                 infrastructure.Add(origin);
 
                 // Reach origins in an environment connected through Private Link over the private endpoint.
-                privateLink.ConfigureOrigin(computeEnv, originResource.Name, origin);
+                privateLink.ConfigureOrigin(computeEnv, originResource, origin);
 
                 // Route
                 var route = new FrontDoorRoute($"{originBicepId}Route")
@@ -171,6 +176,52 @@ public static class AzureFrontDoorExtensions
         };
 
         var resource = new AzureFrontDoorResource(name, configureInfrastructure);
+
+        resource.Annotations.Add(new PipelineStepAnnotation(_ => new PipelineStep
+        {
+            Name = $"prepare-frontdoor-endpoint-urls-{name}",
+            Description = $"Resolves public endpoint URLs for Azure Front Door {name}.",
+            RequiredBySteps = [AzureEnvironmentResource.PrepareResourcesStepName],
+            Action = _ =>
+            {
+                // Resolve after model construction, but before Azure dependency discovery can cache
+                // a template using the direct compute URL. Origin resolution above remains separate.
+                foreach (var origin in resource.Annotations.OfType<AzureFrontDoorOriginAnnotation>())
+                {
+                    // Front Door exposes a single public HTTPS endpoint per origin, and the origin's external
+                    // http and https endpoints share one backend host on Container Apps and App Service. A
+                    // callback on any of them is therefore served by the same Front Door URL, regardless of
+                    // which endpoint GetOriginEndpoint picked to resolve the backend host.
+                    var frontedEndpointNames = origin.Resource.GetEndpoints()
+                        .Where(e => e.EndpointAnnotation.IsExternal && e.EndpointAnnotation.UriScheme is "http" or "https")
+                        .Select(e => e.EndpointName)
+                        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+                    // Different Front Door profiles can prepare in parallel for the same app.
+                    lock (origin.Resource.Annotations)
+                    {
+                        // Several annotations can request fronted endpoints; each receives the Front Door URL.
+                        // Two ingress resources fronting one endpoint are ambiguous, and the profiles prepare
+                        // in parallel, so the first-prepared one must not silently win.
+                        var annotations = origin.Resource.Annotations.OfType<AzureDeployedEndpointUrlAnnotation>()
+                            .Where(a => frontedEndpointNames.Contains(a.EndpointName))
+                            .ToList();
+                        foreach (var annotation in annotations)
+                        {
+                            if (annotation.Url is { } existing && existing.Resource != resource)
+                            {
+                                throw new InvalidOperationException(
+                                    $"Endpoint '{annotation.EndpointName}' on resource '{origin.Resource.Name}' already has a deployed URL supplied by '{existing.Resource.Name}'. Configure the callback with an explicit URL instead of assigning multiple ingress resources to the same endpoint.");
+                            }
+
+                            annotation.Url = resource.GetEndpointUrl(origin.Resource.Name);
+                        }
+                    }
+                }
+
+                return Task.CompletedTask;
+            }
+        }));
 
         return builder.ExecutionContext.IsPublishMode
             ? builder.AddResource(resource).WithIconName("GlobeArrowForward")
@@ -214,7 +265,10 @@ public static class AzureFrontDoorExtensions
                 "Each origin can only be added once.");
         }
 
-        return builder.WithAnnotation(new AzureFrontDoorOriginAnnotation(resource.Resource));
+        // The reference relationship lets resources that call the Front Door endpoint (such as Web PubSub
+        // event handlers) discover, and wait for, the origin app's deployment.
+        return builder.WithAnnotation(new AzureFrontDoorOriginAnnotation(resource.Resource))
+            .WithReferenceRelationship(resource.Resource);
     }
 
     private static IComputeEnvironmentResource GetEffectiveComputeEnvironment(IResource resource)
@@ -270,16 +324,18 @@ public static class AzureFrontDoorExtensions
     // WithAzureFrontDoorPrivateLink into Private Link origins.
     private sealed class PrivateLinkConfigurator(AzureResourceInfrastructure infrastructure, AzureFrontDoorResource frontDoor)
     {
-        // The Bicep values that identify a connected environment. Every origin in the environment shares them, and Front
-        // Door shares one private endpoint across those origins.
-        private readonly Dictionary<AzureFrontDoorPrivateLinkAnnotation, (ProvisioningParameter EnvironmentId, BicepValue<string> Location)> _targets = [];
+        // Container Apps origins share an environment target; App Service origins each target their own website.
+        // Keyed by the output's resource and name rather than the reference, because a target can return a new reference per call.
+        private readonly Dictionary<(string Resource, string Output), (ProvisioningParameter ResourceId, BicepValue<string> Location)> _targets = [];
+        private readonly HashSet<string> _parameterNames = [];
+        private readonly HashSet<AzureFrontDoorPrivateLinkAnnotation> _usedConnections = [];
 
         private ProvisioningVariable? _regions;
 
         // Converts the origin into a Private Link origin when it runs in a connected environment.
         public void ConfigureOrigin(
             IComputeEnvironmentResource computeEnvironment,
-            string originName,
+            IResource originResource,
             FrontDoorOrigin origin)
         {
             if (computeEnvironment is not IAzureCdnPrivateLinkTarget environment ||
@@ -295,23 +351,26 @@ public static class AzureFrontDoorExtensions
             {
                 // The environment refuses public traffic, so a Front Door that isn't connected to it can't reach the origin.
                 throw new InvalidOperationException(
-                    $"Origin '{originName}' of Azure Front Door '{frontDoor.Name}' runs in compute environment '{environment.Name}', " +
+                    $"Origin '{originResource.Name}' of Azure Front Door '{frontDoor.Name}' runs in compute environment '{environment.Name}', " +
                     $"which is connected to another Azure Front Door through Private Link and has public network access disabled. " +
                     $"Call {nameof(AzureFrontDoorPrivateLinkExtensions.WithAzureFrontDoorPrivateLink)} on '{environment.Name}' with '{frontDoor.Name}' to connect it.");
             }
 
-            if (!_targets.TryGetValue(connection, out var target))
+            var resourceId = environment.GetPrivateLinkResourceId(originResource);
+            var key = (resourceId.Resource.Name, resourceId.Name);
+            if (!_targets.TryGetValue(key, out var target))
             {
-                target = CreateTarget(environment);
-                _targets.Add(connection, target);
+                target = CreateTarget(resourceId, environment.GetPrivateLinkLocation(originResource));
+                _targets.Add(key, target);
             }
+            _usedConnections.Add(connection);
 
             // The compute environment routes requests by host name, so the origin host header must be the app's own host name,
             // which AddAzureFrontDoor already sets. The certificate name check must stay on for a Private Link origin.
             origin.EnforceCertificateNameCheck = true;
             origin.SharedPrivateLinkResource = new SharedPrivateLinkResourceProperties
             {
-                PrivateLinkId = target.EnvironmentId,
+                PrivateLinkId = target.ResourceId,
                 PrivateLinkLocation = target.Location,
                 GroupId = connection.Environment.PrivateLinkGroupId,
                 RequestMessage = connection.RequestMessage,
@@ -324,7 +383,7 @@ public static class AzureFrontDoorExtensions
         {
             foreach (var connection in frontDoor.Annotations.OfType<AzureFrontDoorPrivateLinkAnnotation>())
             {
-                if (!_targets.ContainsKey(connection))
+                if (!_usedConnections.Contains(connection))
                 {
                     throw new InvalidOperationException(
                         $"Azure Front Door '{frontDoor.Name}' is connected to compute environment '{connection.Environment.Name}' through Private Link, " +
@@ -341,15 +400,31 @@ public static class AzureFrontDoorExtensions
             }
         }
 
-        private (ProvisioningParameter EnvironmentId, BicepValue<string> Location) CreateTarget(IAzureCdnPrivateLinkTarget environment)
+        private (ProvisioningParameter ResourceId, BicepValue<string> Location) CreateTarget(
+            BicepOutputReference resourceId,
+            BicepOutputReference location)
         {
-            var environmentIdentifier = Infrastructure.NormalizeBicepIdentifier(environment.Name);
-            var environmentId = environment.Id.AsProvisioningParameter(infrastructure, $"{environmentIdentifier}_environment_id");
+            var targetIdentifier = Infrastructure.NormalizeBicepIdentifier(resourceId.Resource.Name);
+
+            // Distinct outputs of one module, such as per-origin IDs, must not share a parameter, because the parameter
+            // name identifies the binding and a repeated name would replace the earlier one. The fallback names can
+            // collide too, so keep probing with a numeric suffix until a name is reserved.
+            var baseIdentifier = targetIdentifier;
+            if (!_parameterNames.Add($"{targetIdentifier}_environment_id"))
+            {
+                targetIdentifier = Infrastructure.NormalizeBicepIdentifier($"{baseIdentifier}_{resourceId.Name}");
+                for (var i = 2; !_parameterNames.Add($"{targetIdentifier}_environment_id"); i++)
+                {
+                    targetIdentifier = Infrastructure.NormalizeBicepIdentifier($"{baseIdentifier}_{resourceId.Name}_{i}");
+                }
+            }
+
+            var targetId = resourceId.AsProvisioningParameter(infrastructure, $"{targetIdentifier}_environment_id");
 
             // The environment's region is an output of the environment module, so it is only known at deployment. The output
             // is already the programmatic region name, such as 'westus2'. Front Door Private Link isn't available in every
             // region, so the private endpoint goes to the supported region in the same geography when there is one.
-            var environmentLocation = environment.Location.AsProvisioningParameter(infrastructure, $"{environmentIdentifier}_location");
+            var environmentLocation = location.AsProvisioningParameter(infrastructure, $"{targetIdentifier}_location");
 
             if (_regions is null)
             {
@@ -360,7 +435,7 @@ public static class AzureFrontDoorExtensions
                 infrastructure.Add(_regions);
             }
 
-            return (environmentId, FrontDoorPrivateLinkRegions.CreateLookup(_regions.BicepIdentifier, environmentLocation.BicepIdentifier));
+            return (targetId, FrontDoorPrivateLinkRegions.CreateLookup(_regions.BicepIdentifier, environmentLocation.BicepIdentifier));
         }
     }
 }

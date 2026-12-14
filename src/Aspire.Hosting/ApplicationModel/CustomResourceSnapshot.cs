@@ -18,6 +18,7 @@ public sealed record CustomResourceSnapshot
 {
     private readonly ImmutableArray<HealthReportSnapshot> _healthReports = [];
     private readonly ResourceStateSnapshot? _state;
+    private readonly string? _resourceTypeDisplayName;
 
     /// <summary>
     /// Monotonically increasing version number for the snapshot.
@@ -28,6 +29,29 @@ public sealed record CustomResourceSnapshot
     /// The type of the resource.
     /// </summary>
     public required string ResourceType { get; init; }
+
+    /// <summary>
+    /// Gets the human-readable resource type label, falling back to <see cref="ResourceType"/> when not set.
+    /// </summary>
+    /// <remarks>
+    /// This label is presentation metadata and must not be used to identify resource capabilities.
+    /// To change it, override <see cref="Resource.ResourceTypeDisplayName"/> or call
+    /// <see cref="ResourceBuilderExtensions.WithResourceTypeDisplayName{T}"/>.
+    /// </remarks>
+    public string ResourceTypeDisplayName
+    {
+        get => _resourceTypeDisplayName ?? ResourceType;
+        // Only ResourceNotificationService sets this, from the annotation or the resource's virtual
+        // override. Keeping the setter internal means snapshot producers cannot add a third,
+        // competing way to set the label.
+        internal init
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(value);
+            _resourceTypeDisplayName = value;
+        }
+    }
+
+    internal bool HasResourceTypeDisplayName() => _resourceTypeDisplayName is not null;
 
     /// <summary>
     /// The properties that should show up in the dashboard for this resource.
@@ -88,6 +112,7 @@ public sealed record CustomResourceSnapshot
     /// <remarks>
     /// May be zero or more. If there are no health reports, the resource is considered healthy
     /// so long as no heath checks are registered for the resource.
+    /// Use <see cref="CustomResourceSnapshotExtensions.WithHealthReports"/> to modify.
     /// </remarks>
     public ImmutableArray<HealthReportSnapshot> HealthReports
     {
@@ -181,6 +206,7 @@ public sealed record CustomResourceSnapshot
         // Version counts publications rather than describing the resource. HealthStatus is derived
         // from State and HealthReports, so neither property needs an independent comparison.
         if (ResourceType != other.ResourceType ||
+            _resourceTypeDisplayName != other._resourceTypeDisplayName ||
             CreationTimeStamp != other.CreationTimeStamp ||
             StartTimeStamp != other.StartTimeStamp ||
             StopTimeStamp != other.StopTimeStamp ||
@@ -321,6 +347,14 @@ internal record EventSnapshot(Task EventTask);
 [DebuggerDisplay("{Text}")]
 public sealed record ResourceStateSnapshot(string Text, string? Style)
 {
+    /// <summary>
+    /// Gets or sets whether this state represents work currently in progress.
+    /// </summary>
+    /// <remarks>
+    /// This is presentation metadata and does not change resource readiness or dependency behavior.
+    /// </remarks>
+    public bool IsInProgress { get; init; }
+
     /// <summary>
     /// Convert text to state snapshot. The style will be null by default
     /// </summary>

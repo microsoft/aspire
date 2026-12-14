@@ -482,6 +482,15 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("InvalidLocaleProvided", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Specify --log-file once with a file path. For a path that starts with a dash, use --log-file=PATH..
+        /// </summary>
+        internal static string InvalidLogFileOption {
+            get {
+                return ResourceManager.GetString("InvalidLogFileOption", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to The provided extension socket path needs two valid parts..
@@ -624,6 +633,15 @@ namespace Aspire.Cli.Resources {
         internal static string ProjectIsNotAppHost {
             get {
                 return ResourceManager.GetString("ProjectIsNotAppHost", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The --log-file path &apos;{0}&apos; is reserved. Choose a path outside the Aspire home&apos;s logs and cli directories..
+        /// </summary>
+        internal static string ReservedLogFilePath {
+            get {
+                return ResourceManager.GetString("ReservedLogFilePath", resourceCulture);
             }
         }
         

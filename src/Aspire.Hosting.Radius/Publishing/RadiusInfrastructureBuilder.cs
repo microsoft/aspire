@@ -3,8 +3,6 @@
 
 #pragma warning disable ASPIRERADIUS004 // Experimental: ConfigureRadiusInfrastructure escape-hatch construct types are consumed internally by the publisher.
 
-#pragma warning disable ASPIRECONNECTIONSTRINGS001 // Connection-string reference metadata is experimental.
-#pragma warning disable ASPIRECOMPUTE002 // GetEndpointPropertyExpression/GetHostAddressExpression are experimental compute-environment APIs the publisher relies on.
 #pragma warning disable ASPIRERADIUS006 // Secret-store model types (RadiusSecretStoreResource, etc.) are experimental; consumed internally by the publisher.
 #pragma warning disable ASPIREPROJECTS001
 
@@ -17,9 +15,12 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Radius.Publishing.Constructs;
 using Aspire.Hosting.Radius.ResourceMapping;
 using Aspire.Hosting.Radius.Secrets;
+using Aspire.Hosting.Utils;
 using Azure.Provisioning;
 using Azure.Provisioning.Expressions;
 using Azure.Provisioning.Primitives;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.Radius.Publishing;
@@ -49,6 +50,7 @@ internal sealed class RadiusInfrastructureBuilder
     // These are emitted as top-level Bicep `param`s (secure when the source parameter is secret)
     // instead of inlining values, so no literal secret is written to the published artifact.
     private readonly Dictionary<string, ProvisioningParameter> _envParametersByName = new(StringComparer.Ordinal);
+    private readonly EndpointPropertyInputCache _endpointInputs = new();
 
     // Maps the emitted Bicep parameter identifier to its originating Aspire ParameterResource, so
     // the deploy step can resolve each value at deploy time and pass it via `rad deploy --parameters`.
@@ -186,8 +188,11 @@ internal sealed class RadiusInfrastructureBuilder
         [RadiusResourceTypes.SecuritySecrets] = "ghcr.io/radius-project/kube-recipes/secrets:latest",
         // The Radius.Compute/containers UDT needs a recipe registered in the env's recipe pack;
         // shipped Radius does not include one by default, so register the published container
-        // recipe so native containers deploy without a manually-authored recipe.
-        [RadiusResourceTypes.Containers] = "ghcr.io/radius-project/kube-recipes/containers:latest",
+        // recipe so native containers deploy without a manually-authored recipe. Pin the Compute
+        // revision shipped in Radius v0.60.2: :latest advances independently of our Radius version,
+        // and its v0.63.0 recipe fails on the conditional serviceAccount with HTTP 405 on v0.60.2.
+        // See https://github.com/radius-project/radius/blob/v0.60.2/deploy/manifest/defaults.yaml.
+        [RadiusResourceTypes.Containers] = "ghcr.io/radius-project/kube-recipes/containers:666357debde921c9405f7a55baf32b9792504187",
         // Legacy fallback types also get default recipes
         [RadiusResourceTypes.LegacyMongoDatabases] = "ghcr.io/radius-project/recipes/local-dev/mongodatabases:latest",
         // Paired with LegacySqlDatabases, which is what SqlServerServerResource emits. The
@@ -4146,6 +4151,23 @@ internal sealed class RadiusInfrastructureBuilder
                 {
                     parts.Add(EnvPart.FromLiteral(ResolveEndpointUrl(endpointReference)));
                 }
+                return;
+            case EndpointReferenceExpression endpointReferenceExpression when endpointReferenceExpression.Property is
+                EndpointProperty.BrowserOrigins or EndpointProperty.PrimaryBrowserOrigin:
+                ThrowIfEndpointMissing(endpointReferenceExpression.Endpoint, owner);
+                var browserEndpoint = endpointReferenceExpression.Endpoint;
+                if (ResourceTypeMapper.IsBackingResource(ResolveToParent(browserEndpoint.Resource)) ||
+                    !browserEndpoint.EndpointAnnotation.IsExternal ||
+                    browserEndpoint.EndpointAnnotation.UriScheme is not ("http" or "https"))
+                {
+                    throw new NotSupportedException(
+                        $"Radius cannot provide browser origins for endpoint '{browserEndpoint.EndpointName}' on resource '{browserEndpoint.Resource.Name}' because it is not an external HTTP(S) workload endpoint. " +
+                        "Reference an external HTTP(S) workload endpoint or supply an explicit origin parameter.");
+                }
+                _endpointInputs.ReserveModelNames(_executionContext.Services.GetRequiredService<DistributedApplicationModel>().Resources);
+                var input = _endpointInputs.GetOrAdd(endpointReferenceExpression,
+                    _executionContext.Services.GetRequiredService<IConfiguration>());
+                parts.Add(ResolveParameterPart(input, referencedResource, allowRecipeSubstitutions: false));
                 return;
             case EndpointReferenceExpression endpointReferenceExpression:
                 ThrowIfEndpointMissing(endpointReferenceExpression.Endpoint, owner);

@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREEXTENSION001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
-#pragma warning disable ASPIREPERSISTENCE001 // Resource lifetime APIs are experimental.
 #pragma warning disable IDE0005 // Using directive is unnecessary.
 
 using System.Diagnostics.CodeAnalysis;
@@ -18,6 +17,17 @@ namespace Aspire.Hosting.Tests;
 [Trait("Partition", "2")]
 public class ExecutableResourceBuilderExtensionTests
 {
+    [Theory]
+    [InlineData(nameof(ResourceBuilderExtensions.WithHttpsCertificate))]
+    [InlineData(nameof(ResourceBuilderExtensions.WithHttpsDeveloperCertificate))]
+    [InlineData(nameof(ResourceBuilderExtensions.WithoutHttpsCertificate))]
+    public void HttpsCertificateSelectionDoesNotRequireExperimentalOptIn(string methodName)
+    {
+        var method = Assert.Single(typeof(ResourceBuilderExtensions).GetMethods(), method => method.Name == methodName);
+
+        Assert.Empty(method.GetCustomAttributes<ExperimentalAttribute>());
+    }
+
     [Theory]
     [InlineData("/absolute")]
     [InlineData("relative")]

@@ -42,7 +42,7 @@ const web = await builder.addNodeApp("webfrontend", "../web-frontend", "server.j
 
 ## Run locally with the emulator
 
-Call `RunAsEmulator` to use `mcr.microsoft.com/webpubsub/emulator:1.0.0-beta.2` during local development. Aspire supplies the HTTP endpoint and access key in the connection string. Publishing continues to provision Azure Web PubSub.
+Call `RunAsEmulator` to use `mcr.microsoft.com/webpubsub/emulator:1.0.0-beta.3` during local development. Aspire supplies the HTTP endpoint and access key in the connection string. Publishing continues to provision Azure Web PubSub.
 
 **C#**
 
@@ -76,6 +76,51 @@ To select a fixed host port, configure the emulator endpoint:
 var wps = builder.AddAzureWebPubSub("wps1")
                  .RunAsEmulator(emulator => emulator.WithEndpoint("emulator", endpoint => endpoint.Port = 8080));
 ```
+
+## Hubs and event handlers
+
+Add a hub with `AddHub`. Each hub is a resource of its own: it appears under its Web PubSub service and is provisioned in its own Bicep module that declares the hub as a child of the existing service. Reference the hub from an app to give it the service endpoint and the hub name.
+
+```csharp
+var wps = builder.AddAzureWebPubSub("wps1");
+var chat = wps.AddHub("chat");
+var web = builder.AddDotnetProject("web", "../Web/Web.csproj")
+                 .WithExternalHttpEndpoints()
+                 .WithReference(chat);
+
+chat.AddEventHandler($"{web.GetEndpoint("http")}/callbacks/{{hub}}/{{event}}",
+                     systemEvents: ["connected"]);
+```
+
+An app that references a hub depends only on the Web PubSub service, and Web PubSub role assignments for the app are made on the service. A hub whose handlers call an app depends on that app. When publishing to Azure Container Apps or App Service, Aspire therefore provisions the Web PubSub service first, then the app, and finally the hub with its handlers. The callback uses the app's deployed URL; appended paths, query strings, and Web PubSub placeholders are preserved.
+
+To avoid a dependency on the app, use a literal URL or a parameter:
+
+```csharp
+var callbackBase = builder.AddParameter("callbackBase");
+chat.AddEventHandler($"{callbackBase}/callbacks/{{event}}");
+```
+
+If Azure Front Door fronts the referenced endpoint, the callback uses its URL instead. To choose a particular Front Door origin or a different public path explicitly, use its output:
+
+```csharp
+chat.AddEventHandler($"{frontDoor.Resource.GetEndpointUrl(web.Resource.Name)}/public/callbacks/{{event}}",
+                     systemEvents: ["connected"]);
+```
+
+Explicit output references also defer hub provisioning until the referenced infrastructure is deployed. Aspire does not infer path rewrites. A Kubernetes service name is not a public callback address; Kubernetes deployments need an explicitly reachable ingress URL.
+
+To customize hub settings, configure the hub's infrastructure. The parent service's `ConfigureInfrastructure` callback does not include hubs.
+
+```csharp
+chat.ConfigureInfrastructure(infra =>
+{
+    var hub = infra.GetProvisionableResources().OfType<WebPubSubHub>().Single();
+    hub.Properties.AnonymousConnectPolicy = "allow";
+});
+```
+
+When the service runs as an emulator, its hubs run in the emulator too and are not provisioned in Azure. Each hub needs a unique resource name in the app model; use `AddHub("resource-name", "hubName")` when two services have hubs with the same name.
 
 ## Connection Properties
 

@@ -1,0 +1,48 @@
+@namespace Aspire.Dashboard.Components
+
+@inject IStringLocalizer<Aspire.Dashboard.Resources.Layout> Loc
+
+@* A filter's popover. A popover rather than a menu: choosing values must not close it or move focus, and the body
+   scrolls when there is more than fits. The owner renders the anchor button and the body's options. *@
+<span class="filter-popover-container">
+    <FluentPopover AnchorId="@AnchorId"
+                   Opened="@Opened"
+                   OpenedChanged="@OpenedChanged"
+                   Class="@($"filter-popover {Class}")"
+                   Style="@($"--filter-popover-anchor: --{AnchorId};")">
+        @if (Opened)
+        {
+            <div class="filter-popover-content" role="group" aria-label="@Title" @onkeydown="OnKeyDownAsync">
+                <div class="filter-popover-header">
+                    <FluentIcon Value="@(new Icons.Regular.Size16.Filter())"
+                                Width="16px"
+                                Class="filter-popover-header-icon"
+                                Color="Color.Custom"
+                                CustomColor="currentColor" />
+                    <strong class="filter-popover-header-title">@Title</strong>
+                </div>
+                <div class="filter-popover-body">
+                    @ChildContent
+                </div>
+
+                @* Changes apply as they are made. OK only closes the popover, so there is always a way to dismiss it. *@
+                <div class="filter-popover-footer">
+                    @* aria-disabled as well as Disabled: the disabled attribute on the custom element isn't a native one, so
+                       accessibility checkers and assistive technology otherwise read the dimmed button as an active one. *@
+                    <FluentButton Appearance="ButtonAppearance.Default"
+                                  Class="filter-popover-reset"
+                                  Disabled="@(!IsFiltered)"
+                                  aria-disabled="@(!IsFiltered ? "true" : null)"
+                                  OnClick="@OnReset">
+                        @Loc[nameof(Aspire.Dashboard.Resources.Layout.ResourcePaneFilterReset)]
+                    </FluentButton>
+                    <FluentButton Appearance="ButtonAppearance.Primary"
+                                  Class="filter-popover-done"
+                                  OnClick="@(() => OpenedChanged.InvokeAsync(false))">
+                        @Loc[nameof(Aspire.Dashboard.Resources.Layout.ResourcePaneFilterDone)]
+                    </FluentButton>
+                </div>
+            </div>
+        }
+    </FluentPopover>
+</span>

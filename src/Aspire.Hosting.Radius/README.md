@@ -28,6 +28,11 @@ This README is layered by intent:
 * The `rad` CLI on PATH. Use v0.60.2 with the pinned Radius Bicep extension this integration emits (`0.60`, the published major.minor tag for this release). Run `rad version` to check.
 * `rad init` has been run against the target cluster so the workspace and environment exist.
 
+The default Kubernetes container recipe is pinned to the immutable `Radius.Compute/v0.2.1`
+source revision shipped with Radius v0.60.2, rather than the moving `:latest` recipe.
+This keeps container deployments compatible with the targeted control plane when upstream
+publishes recipes for newer Radius releases.
+
 ### Add the integration
 
 From your AppHost directory, add the `Aspire.Hosting.Radius` integration with the Aspire CLI:
@@ -89,6 +94,11 @@ builder.AddContainer("api", "myorg/api", "1.0")
 ```
 
 Untargeted resources surface a clear error from the core pipeline instead of being silently claimed by one environment.
+
+Browser-origin references to external HTTP(S) workload endpoints use required deployment inputs rather than cluster-local service DNS. Internal, non-HTTP(S), and recipe-backed resource endpoints are rejected.
+For example, `web.GetEndpoint("http").BrowserOrigins` reads `Parameters:web-http-BrowserOrigins`.
+The input accepts a comma-separated origin list and uses the normal Radius deployment-parameter file.
+`web.GetEndpoint("http").PrimaryBrowserOrigin` instead reads `Parameters:web-http-PrimaryBrowserOrigin`, a separate required input containing a single origin.
 
 ## Deploying to a cloud
 

@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text.Json;
 using System.Xml.Linq;
 using Aspire.Cli.Commands;
@@ -12,11 +13,13 @@ using Aspire.Cli.Packaging;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Tests.TestServices;
+using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using NuGet.Configuration;
 using NuGetPackage = Aspire.Shared.NuGetPackageCli;
 
@@ -24,6 +27,442 @@ namespace Aspire.Cli.Tests.Commands;
 
 public class AddCommandTests(ITestOutputHelper outputHelper)
 {
+    [Theory]
+    [InlineData(null, "2.0.0", false)]
+    [InlineData("1.0.0", "1.0.0", false)]
+    [InlineData(null, "2.0.0", true)]
+    [InlineData("1.0.0", "1.0.0", true)]
+    public async Task AddCommand_SourceSelectionKeepsVersionLookupAndRestoreInSelectedFeed(string? requestedVersion, string expectedVersion, bool sdkSourceNames)
+    {
+        const string selectedSource = "https://example.test/second";
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = new FileInfo(Path.Combine(workspace.Path, "apphost.ts"));
+        File.WriteAllText(appHostFile.FullName, string.Empty);
+        var packageSources = sdkSourceNames ? """
+                    <add key="first" value="https://example.test/first" />
+                    <add key="second" value="https://example.test/second" />
+            """ : $"""
+                    <add key="public" value="{PackageSources.NuGetOrg}" />
+            """;
+        var sourceMapping = sdkSourceNames ? """
+                    <packageSource key="first"><package pattern="Acme.Hosting.*" /></packageSource>
+            """ : """
+                    <packageSource key="public"><package pattern="*" /></packageSource>
+            """;
+        File.WriteAllText(Path.Combine(workspace.Path, "nuget.config"), $$"""
+                <configuration>
+                  <packageSources>
+                    <clear />
+                {{packageSources}}
+                  </packageSources>
+                  <packageSourceMapping>
+                    <clear />
+                {{sourceMapping}}
+                  </packageSourceMapping>
+                </configuration>
+                """);
+        File.WriteAllText(Path.Combine(workspace.Path, AspireConfigFile.FileName), """
+            {
+              "integrationSources": {
+                "default": {"enabled": false},
+                "first": {"source": "https://example.test/first", "patterns": ["Acme.Hosting.*"]},
+                "second": {"source": "https://example.test/second", "patterns": ["Acme.Hosting.*"]}
+              }
+            }
+            """);
+        var interaction = new TestInteractionService
+        {
+            PromptForSelectionCallback = (prompt, choices, _, _) =>
+            {
+                Assert.Equal(AddCommandStrings.SelectAnIntegrationToAdd, prompt);
+                return choices.Cast<(string FriendlyName, NuGetPackage Package, PackageChannel Channel)>()
+                    .Single(package => package.Channel.IntegrationSource!.Name == "second");
+            }
+        };
+        var cache = new FakeNuGetPackageCache
+        {
+            GetPackagesAsyncCallback = (_, _, _, _, config, _, _) =>
+            {
+                var source = Assert.Single(XDocument.Load(config!.FullName).Root!.Element("packageSources")!.Elements("add"))
+                    .Attribute("value")!.Value;
+                return Task.FromResult<IEnumerable<NuGetPackage>>(
+                    [new() { Id = "Acme.Hosting.Redis", Version = source == selectedSource ? "2.0.0" : "1.0.0", Source = source }]);
+            },
+            GetPackageVersionsAsyncCallback = (_, id, _, config, _, _) =>
+            {
+                Assert.Equal(selectedSource, Assert.Single(XDocument.Load(config!.FullName).Root!.Element("packageSources")!.Elements("add"))
+                    .Attribute("value")!.Value);
+                return Task.FromResult<IEnumerable<NuGetPackage>>(
+                    [new() { Id = id, Version = "1.0.0", Source = selectedSource }]);
+            }
+        };
+        AddPackageContext? added = null;
+        var factory = new TestTypeScriptStarterProjectFactory((_, _, _) => Task.FromResult(true));
+        factory.Project.AddPackageAsyncCallback = (context, _) =>
+        {
+            added = context;
+            return Task.FromResult(true);
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
+            options.InteractionServiceFactory = _ => interaction;
+            options.NuGetClientFactory = _ => NuGetTestHelper.CreateClient();
+            options.AddCommandPrompterFactory = provider => new AddCommandPrompter(provider.GetRequiredService<IInteractionService>(), provider.GetRequiredService<CliExecutionContext>());
+            options.DotNetCliExecutionFactoryFactory = _ => new TestProcessExecutionFactory
+            {
+                AssertionCallback = (args, _, workingDirectory, invocationOptions) =>
+                {
+                    var settings = NuGetTestHelper.LoadSettings(workingDirectory.FullName);
+                    if (args is ["nuget", "config", "paths"])
+                    {
+                        foreach (var path in settings.GetConfigFilePaths())
+                        {
+                            invocationOptions.StandardOutputCallback?.Invoke(path);
+                        }
+                        return;
+                    }
+                    var configIndex = Array.IndexOf(args, "--configfile");
+                    if (configIndex >= 0)
+                    {
+                        var config = new FileInfo(args[configIndex + 1]);
+                        settings = Settings.LoadSpecificSettings(config.Directory!.FullName, config.Name);
+                    }
+                    var feed = Assert.Single(new PackageSourceProvider(settings).LoadPackageSources(), source => source.IsEnabled);
+                    var exactMatch = args.Contains("--exact-match");
+                    if (exactMatch)
+                    {
+                        Assert.Equal(selectedSource, feed.Source);
+                    }
+                    invocationOptions.StandardOutputCallback?.Invoke(JsonSerializer.Serialize(new
+                    {
+                        version = 2,
+                        searchResult = new[]
+                        {
+                            new
+                            {
+                                sourceName = feed.Name,
+                                packages = new[]
+                                {
+                                    new
+                                    {
+                                        id = "Acme.Hosting.Redis",
+                                        latestVersion = exactMatch || feed.Source != selectedSource ? "1.0.0" : "2.0.0"
+                                    }
+                                }
+                            }
+                        }
+                    }));
+                }
+            };
+        });
+        if (!sdkSourceNames)
+        {
+            services.AddSingleton<INuGetPackageCache>(cache);
+        }
+        services.AddSingleton<IAppHostProjectFactory>(factory);
+        using var provider = services.BuildServiceProvider();
+        var versionOption = requestedVersion is null ? string.Empty : $" --version {requestedVersion}";
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse($"add --apphost \"{appHostFile.FullName}\"{versionOption}")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.NotNull(added);
+        Assert.Equal(expectedVersion, added.PackageVersion);
+        Assert.Equal(selectedSource, added.Source);
+        Assert.Equal("Acme.Hosting.Redis", added.SourcePackagePattern);
+        Assert.Equal([selectedSource],
+            NuGetTestHelper.GetEligiblePackageSources(workspace.Path, added.PackageId));
+        Assert.Equal(["first", "second"],
+            Assert.Single(interaction.GroupedSelectionPromptCalls).Select(choice => choice.Group!.Label).Order());
+        Assert.Equal(2, interaction.DisplayedRenderables.Count);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task AddCommandPrompter_ConfiguredSourcesExplainBeforeSelectionDespiteAmbientDuplicates(bool versions, bool ambientFirst)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var cache = new FakeNuGetPackageCache();
+        var implicitChannel = PackageChannel.CreateImplicitChannel(cache, new TestFeatures(), NullLogger.Instance);
+        var configuredChannel = new PackageChannel("integration:team", PackageChannelQuality.Both,
+            [new PackageMapping("Aspire.Hosting.*", PackageSources.NuGetOrg)], cache, new TestFeatures(), NullLogger.Instance)
+        {
+            IntegrationSource = new IntegrationSourceConfiguration
+            {
+                Name = "team",
+                Source = PackageSources.NuGetOrg,
+                Patterns = ["Aspire.Hosting.*"]
+            }
+        };
+        (string FriendlyName, NuGetPackage Package, PackageChannel Channel)[] packages =
+        [
+            ("redis", new() { Id = "Aspire.Hosting.Redis", Version = "1.0.0", Source = PackageSources.NuGetOrg }, implicitChannel),
+            ("redis", new() { Id = "Aspire.Hosting.Redis", Version = "1.0.0", Source = PackageSources.NuGetOrg }, configuredChannel),
+            ("redis", new() { Id = "Aspire.Hosting.Redis", Version = "2.0.0", Source = "https://example.test/ambient" }, implicitChannel)
+        ];
+        if (!ambientFirst)
+        {
+            (packages[0], packages[1]) = (packages[1], packages[0]);
+        }
+        var interaction = new TestInteractionService();
+        interaction.PromptForSelectionCallback = (_, choices, _, _) =>
+        {
+            Assert.Single(interaction.DisplayedRenderables);
+            Assert.Collection(interaction.DisplayedMessages,
+                message =>
+                {
+                    Assert.Equal(KnownEmojis.Information, message.Emoji);
+                    Assert.Equal(AddCommandStrings.IntegrationSourceExplanation, message.Message);
+                },
+                message =>
+                {
+                    Assert.Equal(KnownEmojis.PoliceCarLight, message.Emoji);
+                    Assert.Equal($"[yellow]{SharedCommandStrings.SourceTrustWarning}[/]", message.Message);
+                });
+            Assert.Equal(PackageSources.NuGetOrg,
+                choices.Cast<(string FriendlyName, NuGetPackage Package, PackageChannel Channel)>().First().Package.Source);
+            var selected = Assert.Single(
+                choices.Cast<(string FriendlyName, NuGetPackage Package, PackageChannel Channel)>(),
+                package => package.Package.Source == PackageSources.NuGetOrg);
+            Assert.Same(configuredChannel, selected.Channel);
+            var configuredChoice = Assert.Single(Assert.Single(interaction.GroupedSelectionPromptCalls),
+                choice => choice.Group?.Id == AddCommandPrompter.GetSourceIdentity(selected));
+            Assert.Equal("team", configuredChoice.Group!.Label);
+            return selected;
+        };
+        var prompter = new AddCommandPrompter(interaction, workspace.CreateExecutionContext());
+
+        if (versions)
+        {
+            await prompter.PromptForIntegrationVersionAsync(packages, null, TestContext.Current.CancellationToken);
+        }
+        else
+        {
+            await prompter.PromptForIntegrationAsync(packages, TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false, true, true)]
+    [InlineData(true, false, true, true)]
+    [InlineData(false, true, true, true)]
+    [InlineData(true, true, true, true)]
+    [InlineData(false, true, false, true)]
+    [InlineData(true, true, false, true)]
+    [InlineData(false, false, true, false)]
+    [InlineData(true, false, true, false)]
+    [InlineData(false, true, true, false)]
+    [InlineData(true, true, true, false)]
+    public async Task AddCommand_NativeSourceSelectionPreservesAmbientPolicy(bool versions, bool mappingEnabled, bool installSucceeds, bool configuredSources)
+    {
+        const string packageId = "Acme.Hosting.Redis";
+        const string selectedSource = "https://example.test/second";
+        const string sdkSource = "https://example.test/sdk";
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = new FileInfo(Path.Combine(workspace.Path, "AppHost.csproj"));
+        File.WriteAllText(appHostFile.FullName, "<Project />");
+        File.WriteAllText(Path.Combine(workspace.Path, AspireConfigFile.FileName), configuredSources ? """
+            {
+              "integrationSources": {
+                "default": {"enabled": false},
+                "first": {"source": "https://example.test/first", "patterns": ["Acme.Hosting.*"]},
+                "second": {"source": "https://example.test/second", "patterns": ["Acme.Hosting.*"]}
+              }
+            }
+            """ : "{}");
+        var configPath = Path.Combine(workspace.Path, "nuget.config");
+        var ambientSources = configuredSources ? string.Empty : """
+                <add key="first" value="https://example.test/first" />
+                <add key="second" value="https://example.test/second" />
+            """;
+        var ambientMappings = configuredSources ? string.Empty : """
+                <packageSource key="first"><package pattern="Acme.Hosting.*" /></packageSource>
+                <packageSource key="second"><package pattern="Acme.Hosting.*" /></packageSource>
+            """;
+        var mappings = mappingEnabled ? $$"""
+              <packageSourceMapping>
+                <clear />
+                <packageSource key="sdk"><package pattern="Aspire*" /></packageSource>
+                <packageSource key="public"><package pattern="*" /></packageSource>
+            {{ambientMappings}}
+              </packageSourceMapping>
+            """ : string.Empty;
+        File.WriteAllText(configPath, $$"""
+            <configuration>
+              <packageSources>
+                <clear />
+                <add key="sdk" value="{{sdkSource}}" />
+                <add key="public" value="{{PackageSources.NuGetOrg}}" />
+            {{ambientSources}}
+              </packageSources>
+            {{mappings}}
+            </configuration>
+            """);
+        var originalContent = File.ReadAllBytes(configPath);
+        string[] expectedSources = configuredSources
+            ? [sdkSource, PackageSources.NuGetOrg, selectedSource]
+            : [sdkSource, PackageSources.NuGetOrg, "https://example.test/first", selectedSource];
+        var interaction = new TestInteractionService
+        {
+            PromptForSelectionCallback = (prompt, choices, _, _) =>
+            {
+                Assert.Equal(versions
+                    ? string.Format(CultureInfo.CurrentCulture, AddCommandStrings.SelectAVersionOfPackage, packageId)
+                    : AddCommandStrings.SelectAnIntegrationToAdd, prompt);
+                return choices.Cast<(string FriendlyName, NuGetPackage Package, PackageChannel Channel)>()
+                    .Single(package => package.Package.Source == selectedSource);
+            }
+        };
+        Task<IEnumerable<NuGetPackage>> GetPackages(FileInfo? config)
+        {
+            var sources = XDocument.Load(config?.FullName ?? configPath).Root!.Element("packageSources")!.Elements("add")
+                .Select(element => element.Attribute("value")!.Value)
+                .Where(source => source is "https://example.test/first" or selectedSource);
+            return Task.FromResult<IEnumerable<NuGetPackage>>(
+                sources.Select(source => new NuGetPackage { Id = packageId, Version = source == selectedSource ? "2.0.0" : "1.0.0", Source = source }).ToArray());
+        }
+        var cache = new FakeNuGetPackageCache
+        {
+            GetPackagesAsyncCallback = (_, _, _, _, config, _, _) => GetPackages(config),
+            GetIntegrationPackagesAsyncCallback = (_, _, config, _) => GetPackages(config)
+        };
+        AddPackageContext? added = null;
+        var policyValidated = false;
+        var factory = new TestAppHostProjectFactory
+        {
+            LanguageId = KnownLanguageId.CSharp,
+            AddPackageAsyncCallback = (context, _) =>
+            {
+                added = context;
+                Assert.Null(context.Source);
+                Assert.Null(context.SourcePackagePattern);
+                var settings = NuGetTestHelper.LoadSettings(workspace.Path);
+                var sources = new PackageSourceProvider(settings).LoadPackageSources().Where(source => source.IsEnabled).ToArray();
+                Assert.Equal(expectedSources, sources.Select(source => source.Source));
+                Assert.Equal(configuredSources ? "aspire-integration-second" : "second",
+                    Assert.Single(sources, source => source.Source == selectedSource).Name);
+                if (mappingEnabled)
+                {
+                    string[] eligibleSources = configuredSources ? [selectedSource] : ["https://example.test/first", selectedSource];
+                    Assert.Equal(eligibleSources, NuGetTestHelper.GetEligiblePackageSources(workspace.Path, packageId));
+                    Assert.Equal([sdkSource], NuGetTestHelper.GetEligiblePackageSources(workspace.Path, "Aspire.AppHost.Sdk"));
+                    Assert.Equal([PackageSources.NuGetOrg], NuGetTestHelper.GetEligiblePackageSources(workspace.Path, "Newtonsoft.Json"));
+                }
+                else
+                {
+                    Assert.Empty(new PackageSourceMappingProvider(settings).GetPackageSourceMappingItems());
+                }
+                policyValidated = true;
+                return Task.FromResult(installSucceeds);
+            }
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
+            options.InteractionServiceFactory = _ => interaction;
+            options.NuGetClientFactory = _ => NuGetTestHelper.CreateClient();
+            options.AddCommandPrompterFactory = provider => new AddCommandPrompter(provider.GetRequiredService<IInteractionService>(), provider.GetRequiredService<CliExecutionContext>());
+        });
+        services.AddSingleton<INuGetPackageCache>(cache);
+        services.AddSingleton<IAppHostProjectFactory>(factory);
+        using var provider = services.BuildServiceProvider();
+        var integrationArgument = versions ? packageId : string.Empty;
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse($"add {integrationArgument} --apphost \"{appHostFile.FullName}\"").InvokeAsync().DefaultTimeout();
+
+        if (installSucceeds)
+        {
+            Assert.True(interaction.DisplayedErrors.Count == 0, string.Join(Environment.NewLine, interaction.DisplayedErrors));
+        }
+        Assert.Equal(installSucceeds ? CliExitCodes.Success : CliExitCodes.FailedToAddPackage, exitCode);
+        Assert.NotNull(added);
+        Assert.True(policyValidated);
+        Assert.Equal(packageId, added.PackageId);
+        Assert.Equal("2.0.0", added.PackageVersion);
+        if (installSucceeds && configuredSources)
+        {
+            Assert.Equal(expectedSources,
+                new PackageSourceProvider(NuGetTestHelper.LoadSettings(workspace.Path)).LoadPackageSources()
+                    .Where(source => source.IsEnabled).Select(source => source.Source));
+        }
+        else
+        {
+            Assert.Equal(originalContent, await File.ReadAllBytesAsync(configPath));
+        }
+    }
+
+    [Theory]
+    [InlineData(false, "'aspire add <package-id> --source <source>'")]
+    [InlineData(true, "'aspire add Aspire.Hosting.Redis --version <version> --source <source>'")]
+    public async Task AddCommandPrompter_WhenPickerIsUnavailable_ShowsHowToSelectFromMultipleSources(bool versions, string expectedInvocation)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var cache = new FakeNuGetPackageCache();
+        var firstChannel = PackageChannel.CreateExplicitChannel("first", PackageChannelQuality.Both,
+            [new PackageMapping("Aspire*", "https://example.test/first")], cache, new TestFeatures(), NullLogger.Instance);
+        var secondChannel = PackageChannel.CreateExplicitChannel("second", PackageChannelQuality.Both,
+            [new PackageMapping("Aspire*", "https://example.test/second")], cache, new TestFeatures(), NullLogger.Instance);
+        (string FriendlyName, NuGetPackage Package, PackageChannel Channel)[] packages =
+        [
+            ("redis", new() { Id = "Aspire.Hosting.Redis", Version = "1.0.0", Source = "https://example.test/first" }, firstChannel),
+            ("redis", new() { Id = "Aspire.Hosting.Redis", Version = "1.0.0", Source = "https://example.test/second" }, secondChannel)
+        ];
+        var interaction = new TestInteractionService { SupportsSelectionPrompts = false };
+        var prompter = new AddCommandPrompter(interaction, workspace.CreateExecutionContext());
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        await Assert.ThrowsAsync<NonInteractiveException>(() => versions
+            ? prompter.PromptForIntegrationVersionAsync(packages, null, cancellationToken)
+            : prompter.PromptForIntegrationAsync(packages, cancellationToken));
+
+        var prompt = versions ? "Select a version of Aspire.Hosting.Redis:" : "Select an integration to add:";
+        Assert.Equal($"Cannot show the selection prompt: {prompt}\nUse {expectedInvocation} or rerun in an interactive terminal with ANSI support.",
+            Assert.Single(interaction.DisplayedErrors).ReplaceLineEndings("\n"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AddCommandPrompter_DuplicateSourceNamesRemainSelectableInFlatClients(bool versions)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var cache = new FakeNuGetPackageCache();
+        var firstChannel = PackageChannel.CreateExplicitChannel("team", PackageChannelQuality.Both,
+            [new PackageMapping("Aspire*", "https://example.test/first")], cache, new TestFeatures(), NullLogger.Instance);
+        var secondChannel = PackageChannel.CreateExplicitChannel("team", PackageChannelQuality.Both,
+            [new PackageMapping("Aspire*", "https://example.test/second")], cache, new TestFeatures(), NullLogger.Instance);
+        (string FriendlyName, NuGetPackage Package, PackageChannel Channel)[] packages =
+        [
+            ("redis", new() { Id = "Aspire.Hosting.Redis", Version = "1.0.0", Source = "https://example.test/first" }, firstChannel),
+            ("redis", new() { Id = "Aspire.Hosting.Redis", Version = "1.0.0", Source = "https://example.test/second" }, secondChannel)
+        ];
+        var interaction = new TestInteractionService
+        {
+            PromptForSelectionCallback = (_, choices, formatter, _) =>
+            {
+                var byLabel = choices.Cast<object>().ToDictionary(choice => formatter(choice));
+                return byLabel.Last().Value;
+            }
+        };
+        var prompter = new AddCommandPrompter(interaction, workspace.CreateExecutionContext());
+
+        var selected = versions
+            ? await prompter.PromptForIntegrationVersionAsync(packages, null, CancellationToken.None)
+            : await prompter.PromptForIntegrationAsync(packages, CancellationToken.None);
+
+        Assert.Same(secondChannel, selected.Channel);
+        Assert.Equal(packages.Select(AddCommandPrompter.GetSourceIdentity),
+            Assert.Single(interaction.GroupedSelectionPromptCalls).Select(choice => choice.Group!.Id));
+        Assert.All(Assert.Single(interaction.GroupedSelectionPromptCalls), choice => Assert.Equal("team", choice.Group!.Label));
+    }
+
     [Theory]
     [InlineData("integration list --format Json", false)]
     [InlineData("integration list --format Json", true)]
@@ -124,6 +563,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             }
             """);
         var interactionService = new TestInteractionService();
+        var telemetrySink = new TestSink();
         var prompted = false;
         var added = false;
         var cache = new FakeNuGetPackageCache
@@ -149,8 +589,9 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
             options.InteractionServiceFactory = _ => interactionService;
             options.NuGetClientFactory = _ => NuGetTestHelper.CreateClient();
+            options.TelemetryFactory = _ => TestTelemetryHelper.CreateInitializedTelemetry(telemetrySink);
             options.EnabledFeatures = filterPolyglot ? [KnownFeatures.PolyglotIntegrationFilterEnabled] : [];
-            options.AddCommandPrompterFactory = sp => new TestAddCommandPrompter(sp.GetRequiredService<IInteractionService>())
+            options.AddCommandPrompterFactory = sp => new TestAddCommandPrompter(sp.GetRequiredService<IInteractionService>(), sp.GetRequiredService<CliExecutionContext>())
             {
                 PromptForIntegrationCallback = packages =>
                 {
@@ -181,7 +622,8 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(hasPackages && !cancelSelection, added);
         var warning = Assert.Single(interactionService.DisplayedMessages, message => message.Message == warningText);
         Assert.Equal(ConsoleOutput.Error, warning.ConsoleOverride);
-        Assert.Equal(hasPackages ? [] : [AddCommandStrings.NoIntegrationPackagesFound], interactionService.DisplayedErrors);
+        Assert.Equal(hasPackages ? [] : [AddCommandStrings.IntegrationSearchIncomplete], interactionService.DisplayedErrors);
+        Assert.Equal(hasPackages ? [] : [AddCommandStrings.IntegrationSearchIncomplete], TestTelemetryHelper.GetRecordedErrors(telemetrySink));
     }
 
     [Theory]
@@ -703,7 +1145,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
         };
         // Without a local config, the shared fixture's synthetic user config would make the
         // recommended destination point at the test binaries rather than this workspace.
-        var nuGetClient = new NuGetClient(new TestFeatures(), new TestEnvironment(), NullLogger<NuGetClient>.Instance)
+        var nuGetClient = new NuGetClient(new TestFeatures(), new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<NuGetClient>.Instance)
         {
             AmbientSettingsLoader = (directory, _) => File.Exists(Path.Combine(directory, "nuget.config"))
                 ? Settings.LoadSpecificSettings(directory, "nuget.config")
@@ -972,7 +1414,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
                 prompter.PromptForIntegrationCallback = (_) =>
                 {
                     promptedForIntegration = true;
@@ -1869,7 +2311,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
                 prompter.PromptForIntegrationCallback = packages =>
                 {
                     promptedPackages = packages.Select(p => p.Package.Id).ToArray();
@@ -1952,7 +2394,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
 
                 prompter.PromptForIntegrationCallback = (packages) =>
                 {
@@ -2029,7 +2471,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
 
                 prompter.PromptForIntegrationCallback = (packages) =>
                 {
@@ -2113,7 +2555,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
 
                 prompter.PromptForIntegrationCallback = (packages) =>
                 {
@@ -2193,7 +2635,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
                 prompter.PromptForIntegrationVersionCallback = (packages) =>
                 {
                     promptedForVersion = true;
@@ -2348,7 +2790,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
                 prompter.PromptForIntegrationCallback = (packages) =>
                 {
                     promptedForIntegration = true;
@@ -2436,7 +2878,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
                 prompter.PromptForIntegrationCallback = (packages) =>
                 {
                     promptedForIntegration = true;
@@ -2502,7 +2944,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
                 prompter.PromptForIntegrationVersionCallback = (packages) =>
                 {
                     promptedForVersion = true;
@@ -2575,7 +3017,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
                 prompter.PromptForIntegrationCallback = (packages) => packages.Single(package => package.Package.Id == "Aspire.Hosting.Redis");
                 prompter.PromptForIntegrationVersionCallback = (packages) =>
                 {
@@ -2653,7 +3095,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
                 prompter.PromptForIntegrationCallback = (packages) => packages.Single(package => package.Package.Id == "Aspire.Hosting.Redis");
                 prompter.PromptForIntegrationVersionCallback = (packages) =>
                     throw new InvalidOperationException("Should not have been prompted for integration version.");
@@ -2722,7 +3164,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
                 prompter.PromptForIntegrationVersionCallback = (packages) =>
                 {
                     promptedForVersion = true;
@@ -2794,7 +3236,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
                 prompter.PromptForIntegrationCallback = (packages) =>
                 {
                     promptedForIntegration = true;
@@ -2871,7 +3313,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
 
                 prompter.PromptForIntegrationCallback = (packages) =>
                 {
@@ -2967,7 +3409,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                return new TestAddCommandPrompter(interactionService);
+                return new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
             };
 
             options.ProjectLocatorFactory = _ => new TestProjectLocator();
@@ -3051,38 +3493,47 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
         Assert.Contains(AddCommandStrings.SourceWithCredentialsNotSupported, testInteractionService.DisplayedErrors);
     }
 
-    [Fact]
-    public async Task AddCommand_EmptyPackageList_DisplaysErrorMessage()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AddCommand_EmptyPackageList_IsRecordedOnlyWhenSearchIsIncomplete(bool limitReached)
     {
         var testInteractionService = new TestInteractionService();
+        var telemetrySink = new TestSink();
 
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
             options.InteractionServiceFactory = _ => testInteractionService;
-
+            options.TelemetryFactory = _ => TestTelemetryHelper.CreateInitializedTelemetry(telemetrySink);
             options.ProjectLocatorFactory = _ => new TestProjectLocator();
-
-            options.DotNetCliRunnerFactory = (sp) =>
-            {
-                var runner = new TestDotNetCliRunner();
-                runner.SearchPackagesAsyncCallback = (dir, query, exactMatch, prerelease, take, skip, nugetSource, useCache, options, cancellationToken) =>
-                {
-                    return (0, Array.Empty<NuGetPackage>());
-                };
-
-                return runner;
-            };
         });
+        services.AddSingleton<INuGetPackageCache>(new FakeNuGetPackageCache { SearchLimitReached = limitReached });
         using var provider = services.BuildServiceProvider();
 
         var command = provider.GetRequiredService<AddCommand>();
         var result = command.Parse("add");
 
         var exitCode = await result.InvokeAsync().DefaultTimeout();
+
         Assert.Equal(CliExitCodes.FailedToAddPackage, exitCode);
-        Assert.Contains(testInteractionService.DisplayedErrors, e => e.Contains(AddCommandStrings.NoIntegrationPackagesFound));
+        var expectedError = limitReached ? AddCommandStrings.IntegrationSearchIncomplete : AddCommandStrings.NoIntegrationPackagesFound;
+        Assert.Equal([expectedError], testInteractionService.DisplayedErrors);
+        Assert.Equal(limitReached ? [expectedError] : [], TestTelemetryHelper.GetRecordedErrors(telemetrySink));
+
+        var warnings = testInteractionService.DisplayedMessages.Where(message => message.Emoji.Equals(KnownEmojis.PoliceCarLight));
+        if (limitReached)
+        {
+            var warning = Assert.Single(warnings);
+            var limitWarning = string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.NuGetSearchLimitWarning, NuGetSearchLimits.MaxResults);
+            Assert.Equal($"[yellow]{limitWarning}[/]", warning.Message);
+            Assert.Equal(ConsoleOutput.Error, warning.ConsoleOverride);
+        }
+        else
+        {
+            Assert.Empty(warnings);
+        }
     }
 
     [Fact]
@@ -3109,7 +3560,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
                 prompter.PromptForIntegrationCallback = (packages) =>
                 {
                     promptedForIntegration = true;
@@ -3182,6 +3633,42 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task AddCommandPrompter_WarnsOnceAcrossPackageAndVersionSelection()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var executionContext = workspace.CreateExecutionContext();
+        var interaction = new TestInteractionService
+        {
+            PromptForSelectionCallback = (_, choices, _, _) => choices.Cast<object>().First()
+        };
+        var cache = new FakeNuGetPackageCache();
+        var implicitChannel = PackageChannel.CreateImplicitChannel(cache, new TestFeatures(), NullLogger.Instance);
+        const string feed = "https://example.test/team";
+        var configuredChannel = new PackageChannel("integration:team", PackageChannelQuality.Both,
+            [new PackageMapping("Aspire.Hosting.*", feed)], cache, new TestFeatures(), NullLogger.Instance)
+        {
+            IntegrationSource = new IntegrationSourceConfiguration { Name = "team", Source = feed }
+        };
+        (string FriendlyName, NuGetPackage Package, PackageChannel Channel)[] packages =
+        [
+            ("redis", new() { Id = "Aspire.Hosting.Redis", Version = "1.0.0", Source = feed }, configuredChannel),
+            ("redis", new() { Id = "Aspire.Hosting.Redis", Version = "2.0.0", Source = PackageSources.NuGetOrg }, implicitChannel)
+        ];
+        var prompter = new AddCommandPrompter(interaction, executionContext);
+
+        await prompter.PromptForIntegrationAsync(packages, CancellationToken.None);
+        await prompter.PromptForIntegrationVersionAsync(packages, null, CancellationToken.None);
+
+        var warning = Assert.Single(interaction.DisplayedMessages,
+            message => message.Message == $"[yellow]{SharedCommandStrings.SourceTrustWarning}[/]");
+        Assert.Equal(ConsoleOutput.Error, warning.ConsoleOverride);
+        Assert.Equal(2, interaction.DisplayedRenderables.Count);
+        Assert.Equal(2, interaction.GroupedSelectionPromptCalls.Count);
+        Assert.Equal(2, interaction.DisplayedMessages.Count(
+            message => message.Message == AddCommandStrings.IntegrationSourceExplanation));
+    }
+
+    [Fact]
     public async Task AddCommandPrompter_FiltersToHighestVersionPerPackageId()
     {
         // Arrange
@@ -3206,7 +3693,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
         var interactionService = provider.GetRequiredService<IInteractionService>();
 
-        var prompter = new AddCommandPrompter(interactionService);
+        var prompter = new AddCommandPrompter(interactionService, provider.GetRequiredService<CliExecutionContext>());
 
         // Create a fake channel
         var fakeCache = new FakeNuGetPackageCache();
@@ -3254,7 +3741,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
         var interactionService = provider.GetRequiredService<IInteractionService>();
 
-        var prompter = new AddCommandPrompter(interactionService);
+        var prompter = new AddCommandPrompter(interactionService, provider.GetRequiredService<CliExecutionContext>());
 
         // Create a fake channel
         var fakeCache = new FakeNuGetPackageCache();
@@ -3302,7 +3789,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
         var interactionService = provider.GetRequiredService<IInteractionService>();
 
-        var prompter = new AddCommandPrompter(interactionService);
+        var prompter = new AddCommandPrompter(interactionService, provider.GetRequiredService<CliExecutionContext>());
 
         // Create two different channels
         var fakeCache = new FakeNuGetPackageCache();
@@ -3359,7 +3846,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
         var interactionService = provider.GetRequiredService<IInteractionService>();
 
-        var prompter = new AddCommandPrompter(interactionService);
+        var prompter = new AddCommandPrompter(interactionService, provider.GetRequiredService<CliExecutionContext>());
 
         var fakeCache = new FakeNuGetPackageCache();
         var implicitChannel = PackageChannel.CreateImplicitChannel(fakeCache, new TestFeatures(), NullLogger.Instance);
@@ -3377,7 +3864,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
 
         Assert.NotNull(displayedLabels);
         // The pinned (daily) channel is the first/default choice; the implicit channel follows.
-        Assert.Equal("daily", displayedLabels![0]);
+        Assert.Equal("13.5.0-preview.1 (daily)", displayedLabels![0]);
         // Selecting the default (first) choice resolves to the daily channel's prerelease package.
         Assert.Equal("13.5.0-preview.1", result.Package.Version);
         Assert.Same(dailyChannel, result.Channel);
@@ -3386,6 +3873,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task AddCommandPrompter_StagingChannelPreservesAllChannelChoices()
     {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         List<string>? displayedLabels = null;
         var interactionService = new TestInteractionService
         {
@@ -3396,7 +3884,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
                 return choicesList.First();
             }
         };
-        var prompter = new AddCommandPrompter(interactionService);
+        var prompter = new AddCommandPrompter(interactionService, workspace.CreateExecutionContext());
         var cache = new FakeNuGetPackageCache();
         var implicitChannel = PackageChannel.CreateImplicitChannel(cache, new TestFeatures(), NullLogger.Instance);
         var stagingChannel = PackageChannel.CreateExplicitChannel(PackageChannelNames.Staging, PackageChannelQuality.Both, [new PackageMapping("Aspire*", "staging")], cache, new TestFeatures(), NullLogger.Instance);
@@ -3412,12 +3900,9 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
 
         var result = await prompter.PromptForIntegrationVersionAsync(packages, PackageChannelNames.Staging, CancellationToken.None).DefaultTimeout();
 
-        Assert.Collection(
-            Assert.IsType<List<string>>(displayedLabels),
-            label => Assert.Equal(PackageChannelNames.Staging, label),
-            label => Assert.Contains("13.4.3", label, StringComparison.Ordinal),
-            label => Assert.Equal(PackageChannelNames.Daily, label),
-            label => Assert.Equal("pr-19404", label));
+        Assert.Equal(
+            ["13.5.0-preview.1.26415.2 (staging)", "13.4.3 (nuget)", "13.6.0-preview.1.26415.1 (daily)", "13.6.0-pr.19404.gf51e8e1d (pr-19404)"],
+            Assert.IsType<List<string>>(displayedLabels));
         Assert.Equal("13.5.0-preview.1.26415.2", result.Package.Version);
         Assert.Same(stagingChannel, result.Channel);
     }
@@ -3454,7 +3939,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
         {
             PromptForSelectionCallback = (_, choices, _, _) => choices.Cast<object>().First()
         };
-        var prompter = new AddCommandPrompter(interactionService);
+        var prompter = new AddCommandPrompter(interactionService, workspace.CreateExecutionContext());
 
         var result = await prompter.PromptForIntegrationVersionAsync(packages, PackageChannelNames.Staging, CancellationToken.None).DefaultTimeout();
 
@@ -3537,7 +4022,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             options.AppHostProjectFactory = _ => projectFactory;
             options.AddCommandPrompterFactory = sp =>
             {
-                var prompter = new TestAddCommandPrompter(sp.GetRequiredService<IInteractionService>());
+                var prompter = new TestAddCommandPrompter(sp.GetRequiredService<IInteractionService>(), sp.GetRequiredService<CliExecutionContext>());
                 prompter.PromptForIntegrationVersionCallback = _ =>
                 {
                     promptedForVersion = true;
@@ -3569,6 +4054,75 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
         Assert.False(promptedForVersion);
         Assert.Equal(packageId, addedPackageId);
         Assert.Equal(expectedPackageVersion, addedPackageVersion);
+    }
+
+    [Theory]
+    [InlineData("add")]
+    [InlineData("add valkey")]
+    [InlineData("add Aspire.Hosting.Valkey")]
+    public async Task AddCommand_InteractiveTypeScriptAppHostPrefersPinnedSourceBeforePackageSelection(string commandLine)
+    {
+        const string stagingSource = "https://example.test/staging";
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = new FileInfo(Path.Combine(workspace.Path, "apphost.ts"));
+        File.WriteAllText(appHostFile.FullName, string.Empty);
+        File.WriteAllText(Path.Combine(workspace.Path, AspireConfigFile.FileName), """{"channel":"staging"}""");
+        var implicitCache = new FakeNuGetPackageCache
+        {
+            GetIntegrationPackagesAsyncCallback = (_, _, _, _) => Task.FromResult<IEnumerable<NuGetPackage>>(
+            [
+                new() { Id = "Aspire.Hosting.Redis", Version = "13.6.4", Source = PackageSources.NuGetOrg },
+                new() { Id = "Aspire.Hosting.Valkey", Version = "13.6.4", Source = PackageSources.NuGetOrg }
+            ])
+        };
+        var stagingCache = new FakeNuGetPackageCache
+        {
+            GetIntegrationPackagesAsyncCallback = (_, _, _, _) => Task.FromResult<IEnumerable<NuGetPackage>>(
+            [
+                new() { Id = "Aspire.Hosting.Redis", Version = "13.6.5", Source = stagingSource },
+                new() { Id = "Aspire.Hosting.Valkey", Version = "13.6.5", Source = stagingSource }
+            ])
+        };
+        var interaction = new TestInteractionService
+        {
+            PromptForSelectionCallback = (_, choices, _, _) =>
+                choices.Cast<(string FriendlyName, NuGetPackage Package, PackageChannel Channel)>()
+                    .First(package => package.Package.Id == "Aspire.Hosting.Valkey")
+        };
+        AddPackageContext? added = null;
+        var factory = new TestTypeScriptStarterProjectFactory((_, _, _) => Task.FromResult(true));
+        factory.Project.AddPackageAsyncCallback = (context, _) =>
+        {
+            added = context;
+            return Task.FromResult(true);
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
+            options.InteractionServiceFactory = _ => interaction;
+            options.AddCommandPrompterFactory = provider => new AddCommandPrompter(provider.GetRequiredService<IInteractionService>(), provider.GetRequiredService<CliExecutionContext>());
+            options.PackagingServiceFactory = _ => new TestPackagingService
+            {
+                GetChannelsAsyncCallback = _ => Task.FromResult<IEnumerable<PackageChannel>>(
+                [
+                    PackageChannel.CreateImplicitChannel(implicitCache, new TestFeatures(), NullLogger.Instance),
+                    PackageChannel.CreateExplicitChannel(PackageChannelNames.Staging, PackageChannelQuality.Both,
+                        [new PackageMapping("Aspire*", stagingSource)], stagingCache, new TestFeatures(), NullLogger.Instance)
+                ])
+            };
+        });
+        services.AddSingleton<IAppHostProjectFactory>(factory);
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse($"{commandLine} --apphost \"{appHostFile.FullName}\"")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.NotNull(added);
+        Assert.Equal("Aspire.Hosting.Valkey", added.PackageId);
+        Assert.Equal("13.6.5", added.PackageVersion);
+        Assert.Equal(stagingSource, added.Source);
     }
 
     [Fact]
@@ -3971,7 +4525,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
                 prompter.PromptForIntegrationVersionCallback = (packages) =>
                 {
                     promptedForVersion = true;
@@ -4040,7 +4594,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
                 prompter.PromptForIntegrationVersionCallback = (packages) =>
                 {
                     promptedForVersion = true;
@@ -4131,6 +4685,73 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.FailedToAddPackage, exitCode);
         Assert.Equal(string.Empty, addedPackageId);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task AddCommand_PackageIdMatchTakesPrecedenceOverFriendlyNameMatch(bool filterPolyglot, bool packageIdMatchIsPolyglotCompatible)
+    {
+        // 'Redis' is the full ID of one package and, case-insensitively, the friendly name of
+        // Aspire.Hosting.Redis. The package ID match must win, even though official packages sort first.
+        string? addedPackageId = null;
+        var testInteractionService = new TestInteractionService();
+
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.ts"));
+        File.WriteAllText(appHostFile.FullName, string.Empty);
+
+        var implicitCache = new FakeNuGetPackageCache
+        {
+            GetIntegrationPackagesAsyncCallback = (_, _, _, _) => Task.FromResult<IEnumerable<NuGetPackage>>(
+                [CreatePackage("Aspire.Hosting.Redis", "1.0.0"), CreatePackage("Redis", "1.0.0")]),
+            GetPackagesAsyncCallback = (_, query, _, _, _, _, _) => Task.FromResult<IEnumerable<NuGetPackage>>(
+                query == "tags:polyglot"
+                    ? [CreatePackage("Aspire.Hosting.Redis", "1.0.0"), .. packageIdMatchIsPolyglotCompatible ? [CreatePackage("Redis", "1.0.0")] : Array.Empty<NuGetPackage>()]
+                    : [])
+        };
+
+        var tsFactory = new TestTypeScriptStarterProjectFactory((_, _, _) => Task.FromResult(true));
+        tsFactory.Project.AddPackageAsyncCallback = (context, _) =>
+        {
+            addedPackageId = context.PackageId;
+            return Task.FromResult(true);
+        };
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.EnabledFeatures = filterPolyglot ? [KnownFeatures.PolyglotIntegrationFilterEnabled] : [];
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
+            options.InteractionServiceFactory = _ => testInteractionService;
+            options.PackagingServiceFactory = _ => new TestPackagingService
+            {
+                GetChannelsAsyncCallback = _ => Task.FromResult<IEnumerable<PackageChannel>>([
+                    PackageChannel.CreateImplicitChannel(implicitCache, new TestFeatures(), NullLogger.Instance)
+                ])
+            };
+        });
+        services.AddSingleton<IAppHostProjectFactory>(tsFactory);
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<AddCommand>();
+        var result = command.Parse($"add Redis --apphost \"{appHostFile.FullName}\"");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        if (packageIdMatchIsPolyglotCompatible)
+        {
+            Assert.Equal(0, exitCode);
+            Assert.Equal("Redis", addedPackageId);
+        }
+        else
+        {
+            Assert.Equal(CliExitCodes.FailedToAddPackage, exitCode);
+            Assert.Null(addedPackageId);
+            Assert.Equal(
+                [string.Format(CultureInfo.CurrentCulture, AddCommandStrings.IntegrationNotPolyglotCompatible, "Redis", KnownLanguageId.TypeScript)],
+                testInteractionService.DisplayedErrors);
+        }
     }
 
     [Theory]
@@ -4760,7 +5381,7 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
     }
 }
 
-internal sealed class TestAddCommandPrompter(IInteractionService interactionService) : AddCommandPrompter(interactionService)
+internal sealed class TestAddCommandPrompter(IInteractionService interactionService, CliExecutionContext executionContext) : AddCommandPrompter(interactionService, executionContext)
 {
     public Func<IEnumerable<(string FriendlyName, NuGetPackage Package, PackageChannel Channel)>, (string FriendlyName, NuGetPackage Package, PackageChannel Channel)>? PromptForIntegrationCallback { get; set; }
     public Func<IEnumerable<(string FriendlyName, NuGetPackage Package, PackageChannel Channel)>, (string FriendlyName, NuGetPackage Package, PackageChannel Channel)>? PromptForIntegrationVersionCallback { get; set; }
@@ -4798,7 +5419,7 @@ public class AddCommandFuzzySearchTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
 
                 prompter.PromptForIntegrationCallback = (packages) =>
                 {
@@ -4895,6 +5516,7 @@ public class AddCommandFuzzySearchTests(ITestOutputHelper outputHelper)
         // (Aspire.Hosting.Azure, alphabetical) would have been silently picked.
         var addPackageWasCalled = false;
         var testInteractionService = new TestInteractionService();
+        var telemetrySink = new TestSink();
 
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
@@ -4902,6 +5524,7 @@ public class AddCommandFuzzySearchTests(ITestOutputHelper outputHelper)
             options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
             options.InteractionServiceFactory = _ => testInteractionService;
             options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.TelemetryFactory = _ => TestTelemetryHelper.CreateInitializedTelemetry(telemetrySink);
 
             options.DotNetCliRunnerFactory = (sp) =>
             {
@@ -4936,10 +5559,15 @@ public class AddCommandFuzzySearchTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.FailedToAddPackage, exitCode);
         Assert.False(addPackageWasCalled, "AddPackageAsync must not be called when there is no exact match in non-interactive mode.");
         Assert.Contains(string.Format(AddCommandStrings.NonInteractiveRequiresExactPackageMatch, "kube"), testInteractionService.DisplayedErrors);
+        // A selector that doesn't match a complete search is invalid user input, not a product failure.
+        Assert.Empty(TestTelemetryHelper.GetRecordedErrors(telemetrySink));
     }
 
-    [Fact]
-    public async Task AddCommand_NonInteractive_ExactMatchWithoutVersion_StillSucceeds()
+    [Theory]
+    [InlineData("kubernetes")]
+    [InlineData("Kubernetes")]
+    [InlineData("aspire.hosting.kubernetes")]
+    public async Task AddCommand_NonInteractive_ExactMatchWithoutVersion_StillSucceeds(string integrationName)
     {
         // Companion regression guard for #17724: ensures the new non-interactive guard ONLY fires
         // when there is no exact match. An exact match by package id (or friendly name) must still
@@ -4981,13 +5609,103 @@ public class AddCommandFuzzySearchTests(ITestOutputHelper outputHelper)
 
         var command = provider.GetRequiredService<AddCommand>();
         // "kubernetes" is the friendly name (Aspire.Hosting.Kubernetes → friendlyName "kubernetes"),
-        // so this is an exact match and must succeed.
-        var result = command.Parse("add kubernetes");
+        // so this is an exact match and must succeed. Friendly names and package IDs match case-insensitively.
+        var result = command.Parse($"add {integrationName}");
 
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         Assert.Equal(0, exitCode);
         Assert.Equal("Aspire.Hosting.Kubernetes", addedPackage);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AddCommand_NonInteractive_NoExactMatch_IsRecordedOnlyWhenSearchIsIncomplete(bool sourceFailed)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var cache = new FakeNuGetPackageCache
+        {
+            SearchFailedSources = sourceFailed ? ["private-feed"] : [],
+            GetPackagesAsyncCallback = (_, _, _, _, _, _, _) => Task.FromResult<IEnumerable<NuGetPackage>>(
+                [new() { Id = "Acme.Hosting.Redis", Version = "1.0.0", Source = "https://example.test/team" }])
+        };
+        var (exitCode, interactionService, telemetrySink) = await RunNonInteractiveIntegrationSourceAddAsync(workspace, cache, "acme-redis");
+
+        var expectedError = string.Format(
+            CultureInfo.CurrentCulture,
+            sourceFailed ? AddCommandStrings.ExactPackageMatchSearchIncomplete : AddCommandStrings.NonInteractiveRequiresExactPackageMatch,
+            "acme-redis");
+        Assert.Equal(CliExitCodes.FailedToAddPackage, exitCode);
+        Assert.Equal([expectedError], interactionService.DisplayedErrors);
+        Assert.Equal(sourceFailed ? [expectedError] : [], TestTelemetryHelper.GetRecordedErrors(telemetrySink));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    // Discovery failed on one feed, but the version lookup only queries the channel that returned the package
+    // and reports a complete search. The version may still exist on the feed that failed during discovery.
+    [InlineData(true, false)]
+    public async Task AddCommand_NonInteractive_RequestedVersionNotFound_IsRecordedOnlyWhenSearchIsIncomplete(bool discoveryFailed, bool versionLookupFailed)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var cache = new FakeNuGetPackageCache
+        {
+            SearchFailedSources = discoveryFailed ? ["discovery-feed"] : [],
+            VersionSearchFailedSources = versionLookupFailed ? ["private-feed"] : [],
+            GetPackagesAsyncCallback = (_, _, _, _, _, _, _) => Task.FromResult<IEnumerable<NuGetPackage>>(
+                [new() { Id = "Acme.Hosting.Redis", Version = "1.0.0", Source = "https://example.test/team" }]),
+            GetPackageVersionsAsyncCallback = (_, id, _, _, _, _) => Task.FromResult<IEnumerable<NuGetPackage>>(
+                [new() { Id = id, Version = "1.0.0", Source = "https://example.test/team" }])
+        };
+        var (exitCode, interactionService, telemetrySink) = await RunNonInteractiveIntegrationSourceAddAsync(workspace, cache, "Acme.Hosting.Redis --version 9.9.9");
+
+        var searchIncomplete = discoveryFailed || versionLookupFailed;
+        var expectedError = string.Format(
+            CultureInfo.CurrentCulture,
+            searchIncomplete ? AddCommandStrings.SpecifiedVersionSearchIncomplete : AddCommandStrings.SpecifiedVersionNotFoundForPackage,
+            "Acme.Hosting.Redis",
+            "9.9.9");
+        Assert.Equal(CliExitCodes.FailedToAddPackage, exitCode);
+        Assert.Equal([expectedError], interactionService.DisplayedErrors);
+        Assert.Equal(searchIncomplete ? [expectedError] : [], TestTelemetryHelper.GetRecordedErrors(telemetrySink));
+        // Each failed source is explained once so the user knows the version might exist there.
+        string[] expectedFailedSources = [.. discoveryFailed ? ["discovery-feed"] : Array.Empty<string>(), .. versionLookupFailed ? ["private-feed"] : Array.Empty<string>()];
+        Assert.Equal(
+            expectedFailedSources.Select(feed => $"[yellow]Failed to search NuGet source '{feed}'. Some integrations may be missing. Check the source configuration and authentication. See the CLI logs for details.[/]"),
+            interactionService.DisplayedMessages.Select(message => message.Message).Where(message => message.Contains("Failed to search NuGet source", StringComparison.Ordinal)));
+    }
+
+    private async Task<(int ExitCode, TestInteractionService InteractionService, TestSink TelemetrySink)> RunNonInteractiveIntegrationSourceAddAsync(
+        TemporaryWorkspace workspace,
+        FakeNuGetPackageCache cache,
+        string arguments)
+    {
+        var appHostFile = new FileInfo(Path.Combine(workspace.Path, "apphost.ts"));
+        File.WriteAllText(appHostFile.FullName, string.Empty);
+        File.WriteAllText(Path.Combine(workspace.Path, AspireConfigFile.FileName), """
+            {"integrationSources":{"default":{"enabled":false},"team":{"source":"https://example.test/team","patterns":["Acme.Hosting.*"]}}}
+            """);
+        var interactionService = new TestInteractionService();
+        var telemetrySink = new TestSink();
+        var factory = new TestTypeScriptStarterProjectFactory((_, _, _) => Task.FromResult(true));
+        factory.Project.AddPackageAsyncCallback = (_, _) => throw new InvalidOperationException("The package must not be added when the selection is invalid.");
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
+            options.InteractionServiceFactory = _ => interactionService;
+            options.NuGetClientFactory = _ => NuGetTestHelper.CreateClient();
+            options.TelemetryFactory = _ => TestTelemetryHelper.CreateInitializedTelemetry(telemetrySink);
+        });
+        services.AddSingleton<INuGetPackageCache>(cache);
+        services.AddSingleton<IAppHostProjectFactory>(factory);
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<AddCommand>()
+            .Parse($"add {arguments} --apphost \"{appHostFile.FullName}\"").InvokeAsync().DefaultTimeout();
+
+        return (exitCode, interactionService, telemetrySink);
     }
 
     [Fact]
@@ -5003,7 +5721,7 @@ public class AddCommandFuzzySearchTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
                 prompter.PromptForIntegrationCallback = (packages) =>
                 {
                     promptedPackages.AddRange(packages);
@@ -5072,7 +5790,7 @@ public class AddCommandFuzzySearchTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
                 prompter.PromptForIntegrationCallback = (packages) =>
                 {
                     promptedPackages.AddRange(packages);
@@ -5237,7 +5955,7 @@ public class AddCommandFuzzySearchTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
 
                 prompter.PromptForIntegrationCallback = (packages) =>
                 {
@@ -5325,7 +6043,7 @@ public class AddCommandFuzzySearchTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
                 prompter.PromptForIntegrationCallback = (packages) =>
                 {
                     promptedForIntegration = true;
@@ -5409,7 +6127,7 @@ public class AddCommandFuzzySearchTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
                 prompter.PromptForIntegrationCallback = (packages) =>
                 {
                     promptedForIntegration = true;
@@ -5497,7 +6215,7 @@ public class AddCommandFuzzySearchTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
                 prompter.PromptForIntegrationCallback = (packages) =>
                 {
                     promptedForIntegration = true;
@@ -5585,7 +6303,7 @@ public class AddCommandFuzzySearchTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                var prompter = new TestAddCommandPrompter(interactionService);
+                var prompter = new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
                 prompter.PromptForIntegrationCallback = (packages) =>
                 {
                     promptedForIntegration = true;
@@ -5663,7 +6381,7 @@ public class AddCommandFuzzySearchTests(ITestOutputHelper outputHelper)
             options.AddCommandPrompterFactory = (sp) =>
             {
                 var interactionService = sp.GetRequiredService<IInteractionService>();
-                return new TestAddCommandPrompter(interactionService);
+                return new TestAddCommandPrompter(interactionService, sp.GetRequiredService<CliExecutionContext>());
             };
 
             // Fuzzy fallback only fires in interactive mode after the Layer-3 fix for #17724;

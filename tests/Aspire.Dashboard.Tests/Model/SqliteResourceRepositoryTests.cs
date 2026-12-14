@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics;
+using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Tests.Shared;
 using Aspire.DashboardService.Proto.V1;
 using Google.Protobuf.WellKnownTypes;
@@ -14,10 +15,48 @@ namespace Aspire.Dashboard.Tests.Model;
 public sealed class SqliteResourceRepositoryTests(ITestOutputHelper testOutputHelper)
 {
     [Fact]
+    public async Task ResourceProgress_PersistsAndClearsWithState()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var resource = CreateResource("foundry", "foundry");
+        resource.State = "Waiting for Deployment";
+        resource.StateStyle = "info";
+        resource.Properties.Add(new ResourceProperty
+        {
+            Name = KnownProperties.Resource.StateIsInProgress,
+            Value = Value.ForBool(true)
+        });
+        resource.Properties.Add(new ResourceProperty { Name = "example", Value = Value.ForString("value") });
+
+        using (var context = CreateRepository(workspace.Path))
+        {
+            await ((IResourceRepositoryWriter)context.Repository).ReplaceResourcesAsync([resource]);
+            var active = Assert.Single(context.Repository.GetResources());
+            Assert.True(active.IsStateInProgress);
+            Assert.Equal(["example"], active.Properties.Keys);
+        }
+
+        using (var context = CreateRepository(workspace.Path))
+        {
+            Assert.True(Assert.Single(context.Repository.GetResources()).IsStateInProgress);
+            resource.State = "Canceled";
+            resource.Properties.Clear();
+            await ((IResourceRepositoryWriter)context.Repository).ApplyChangesAsync([new WatchResourcesChange { Upsert = resource }]);
+            Assert.False(Assert.Single(context.Repository.GetResources()).IsStateInProgress);
+        }
+
+        using var historical = CreateRepository(workspace.Path, readOnly: true);
+        var canceled = Assert.Single(historical.Repository.GetResources());
+        Assert.Equal("Canceled", canceled.State);
+        Assert.False(canceled.IsStateInProgress);
+    }
+
+    [Fact]
     public async Task Resources_PersistAndReplayWithEquivalentValues()
     {
         using var workspace = TemporaryWorkspace.Create(testOutputHelper);
         var resource = CreateResource("api-123", "api");
+        resource.ResourceTypeDisplayName = "Orders API";
 
         {
             using var repositoryContext = CreateRepository(workspace.Path);
@@ -51,11 +90,15 @@ public sealed class SqliteResourceRepositoryTests(ITestOutputHelper testOutputHe
         var resource = CreateResource("worker", "worker");
         await writer.ApplyChangesAsync([new WatchResourcesChange { Upsert = resource }]);
         Assert.True(await enumerator.MoveNextAsync().AsTask().DefaultTimeout());
-        Assert.Equal(ResourceViewModelChangeType.Upsert, Assert.Single(enumerator.Current).ChangeType);
+        var upsert = Assert.Single(enumerator.Current);
+        Assert.Equal(ResourceViewModelChangeType.Upsert, upsert.ChangeType);
+        Assert.False(upsert.IsSnapshot);
 
         await writer.ApplyChangesAsync([new WatchResourcesChange { Delete = new ResourceDeletion { ResourceName = resource.Name } }]);
         Assert.True(await enumerator.MoveNextAsync().AsTask().DefaultTimeout());
-        Assert.Equal(ResourceViewModelChangeType.Delete, Assert.Single(enumerator.Current).ChangeType);
+        var delete = Assert.Single(enumerator.Current);
+        Assert.Equal(ResourceViewModelChangeType.Delete, delete.ChangeType);
+        Assert.False(delete.IsSnapshot);
         Assert.Empty(repositoryContext.Repository.GetResources());
     }
 
@@ -81,11 +124,13 @@ public sealed class SqliteResourceRepositoryTests(ITestOutputHelper testOutputHe
             {
                 Assert.Equal(ResourceViewModelChangeType.Delete, change.ChangeType);
                 Assert.Equal("worker", change.Resource.Name);
+                Assert.True(change.IsSnapshot);
             },
             change =>
             {
                 Assert.Equal(ResourceViewModelChangeType.Upsert, change.ChangeType);
                 Assert.Equal("api", change.Resource.Name);
+                Assert.True(change.IsSnapshot);
             });
     }
 
@@ -478,7 +523,7 @@ public sealed class SqliteResourceRepositoryTests(ITestOutputHelper testOutputHe
             item => Assert.Equal("set", item.Value));
         Assert.Equal(nestedValue, actual.Properties["nested"].Value);
         Assert.True(actual.Properties["nested"].IsValueSensitive);
-        Assert.Equal(14, actual.Properties["nested"].SortOrder);
+        Assert.Equal(16, actual.Properties["nested"].SortOrder);
         var command = Assert.Single(actual.Commands);
         Assert.Equal("configure", command.Name);
         var input = Assert.Single(command.ArgumentInputs);
@@ -1054,6 +1099,7 @@ public sealed class SqliteResourceRepositoryTests(ITestOutputHelper testOutputHe
         Assert.Equal(expected.Name, actual.Name);
         Assert.Equal(expected.DisplayName, actual.DisplayName);
         Assert.Equal(expected.ResourceType, actual.ResourceType);
+        Assert.Equal(expected.HasResourceTypeDisplayName ? expected.ResourceTypeDisplayName : expected.ResourceType, actual.ResourceTypeDisplayName);
         Assert.Equal(expected.Uid, actual.Uid);
         Assert.Equal(replicaIndex, actual.ReplicaIndex);
         Assert.Equal(state, actual.State);
