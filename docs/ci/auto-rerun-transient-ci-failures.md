@@ -19,7 +19,7 @@ Both jobs run on `workflow_run` when a `CI` run completes.
 
 | Job | Runs for | Behavior |
 |-----|----------|----------|
-| `dispatch-pr-analysis` | Failed `pull_request` runs, attempts 1 to 3 | Dispatches `analyze-ci-failure.lock.yml` with `scope: pull-request`, unless `CI_PR_ANALYSIS_MODE` disables it. |
+| `dispatch-pr-analysis` | Failed `pull_request` runs, attempts 1 to 3 | Dispatches `analyze-ci-failure.lock.yml` with `scope: pull-request`, unless `CI_PR_ANALYSIS_MODE` disables it. The dispatch request makes up to three attempts, because the analyzer's fallback can't run if the analyzer never starts. |
 | `mark-pr-retry-passed` | Successful `pull_request` runs on attempt 2 or later | Runs the analyzer's `workflow pr-retry-passed` command in enforce mode. |
 
 ### Handoff to the Analyze CI Failure workflow

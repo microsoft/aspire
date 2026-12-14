@@ -395,15 +395,21 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         }
         if (prNumbers.Length == 0 && expected != "none")
         {
-            // An unknown PR is recovered from the live run and then revalidated like a known one.
+            // An unknown PR is recovered from the live run and then revalidated like a known one. The staleness checks
+            // run immediately before the first mutation so a push during the comment lookup isn't missed.
             string[] expectedLookups =
             [
-                "GET /repos/microsoft/aspire/actions/runs/123", "GET /repos/microsoft/aspire/pulls/42", "GET /repos/microsoft/aspire/actions/runs/123",
-                .. FakePullRequestGitHub.CommitPassedRequests(attempt), "GET /repos/microsoft/aspire/issues/42/comments",
+                "GET /repos/microsoft/aspire/actions/runs/123", "GET /repos/microsoft/aspire/issues/42/comments",
+                "GET /repos/microsoft/aspire/pulls/42", "GET /repos/microsoft/aspire/actions/runs/123",
+                .. FakePullRequestGitHub.CommitPassedRequests(attempt),
             ];
             Assert.Equal(
                 expectedLookups,
-                github.Requests.Where(request => request.StartsWith("GET ", StringComparison.Ordinal)).Take(expectedLookups.Length));
+                github.Requests.Take(expectedLookups.Length));
+            if (expected == "retry")
+            {
+                Assert.Equal("POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs", github.Requests[expectedLookups.Length]);
+            }
         }
     }
 
@@ -440,7 +446,10 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
 
         Assert.Equal(0, exitCode);
         Assert.Equal(
-            ["GET /repos/microsoft/aspire/actions/runs/123", "GET /repos/microsoft/aspire/pulls/42", "GET /repos/microsoft/aspire/actions/runs/123"],
+            [
+                "GET /repos/microsoft/aspire/actions/runs/123", "GET /repos/microsoft/aspire/issues/42/comments",
+                "GET /repos/microsoft/aspire/pulls/42", "GET /repos/microsoft/aspire/actions/runs/123",
+            ],
             github.Requests);
         Assert.Null(github.CommentBody);
     }
@@ -459,7 +468,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             () => PullRequestFallback.RunAsync("microsoft/aspire", failingApi, name => environment.GetValueOrDefault(name), CancellationToken.None));
 
         Assert.Equal(0, closedExit);
-        Assert.Equal(["GET /repos/microsoft/aspire/pulls/42"], closed.Requests);
+        Assert.Equal(["GET /repos/microsoft/aspire/issues/42/comments", "GET /repos/microsoft/aspire/pulls/42"], closed.Requests);
         Assert.Equal("POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs", failing.Requests[^1]);
         Assert.Null(failing.CommentBody);
     }

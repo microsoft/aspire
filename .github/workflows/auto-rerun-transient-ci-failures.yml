@@ -15,6 +15,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.workflow_run.id }}
   cancel-in-progress: false
 
+# Grant no GITHUB_TOKEN permissions by default. Each job declares only the permissions it needs, so a job added
+# without a permissions block gets a token with no access instead of the repository's default permissions.
+permissions: {}
+
 jobs:
   # Start the agentic analysis of a failed pull-request CI run. analyze-ci-failure cannot use
   # workflow_run for pull-request runs: gh-aw strict mode requires a positive branch scope and
@@ -45,13 +49,26 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        # This dispatch is the only path to a retry or a comment for a failed pull-request run: the analyzer's fallback
+        # can't run if the analyzer never starts. Retry transient API failures. A duplicate dispatch, for example when a
+        # request succeeded but its response was lost, is harmless: the analyses share a per-run concurrency group,
+        # and the later one finds the run already retried (stale) or re-renders the same comment.
         run: |
-          gh api --method POST \
-            "repos/$GITHUB_REPOSITORY/actions/workflows/analyze-ci-failure.lock.yml/dispatches" \
-            -f "ref=$DEFAULT_BRANCH" \
-            -f "inputs[run_id]=$RUN_ID" \
-            -f "inputs[run_attempt]=$RUN_ATTEMPT" \
-            -f "inputs[scope]=pull-request"
+          for attempt in 1 2 3; do
+            if gh api --method POST \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/analyze-ci-failure.lock.yml/dispatches" \
+              -f "ref=$DEFAULT_BRANCH" \
+              -f "inputs[run_id]=$RUN_ID" \
+              -f "inputs[run_attempt]=$RUN_ATTEMPT" \
+              -f "inputs[scope]=pull-request"; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Dispatching analyze-ci-failure failed after $attempt attempts."
+              exit 1
+            fi
+            sleep $((attempt * 15))
+          done
 
   # When a retried pull-request run passes, update the run's analysis comment so the PR doesn't keep showing
   # a failure that the retry resolved. Only 'enforce' mode comments on pull requests, and runs without an

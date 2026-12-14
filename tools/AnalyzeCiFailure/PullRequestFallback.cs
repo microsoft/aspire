@@ -68,15 +68,17 @@ internal static class PullRequestFallback
             prNumber = recovered;
         }
         var run = new PullRequestRun(repository, runId, attempt, runUrl, prNumber);
-        if (await effects.GetStaleReasonAsync(run) is { } stale)
-        {
-            Console.WriteLine($"::notice::Skipping the pull-request fallback for {runUrl} attempt={run.AttemptText}: {Display(stale)}.");
-            return 0;
-        }
         // Publication can fail after the analysis already retried or commented; that decision stands.
         if (await effects.HasCommentAsync(run))
         {
             Console.WriteLine($"::notice::The analysis decision for {runUrl} attempt={run.AttemptText} is already on PR #{run.PrNumber}.");
+            return 0;
+        }
+        // Check staleness last, immediately before the rerun. Rerunning an older commit after a push would cancel the
+        // newer CI run, because pull-request CI runs share a concurrency group that cancels in-progress runs.
+        if (await effects.GetStaleReasonAsync(run) is { } stale)
+        {
+            Console.WriteLine($"::notice::Skipping the pull-request fallback for {runUrl} attempt={run.AttemptText}: {Display(stale)}.");
             return 0;
         }
         ct.ThrowIfCancellationRequested();
