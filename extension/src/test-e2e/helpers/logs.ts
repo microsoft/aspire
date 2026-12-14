@@ -15,7 +15,18 @@ export function readCliLogs(): string {
 
     return fs.readdirSync(logsRoot, { withFileTypes: true })
         .filter(entry => entry.isFile() && entry.name.endsWith('.log'))
-        .map(entry => fs.readFileSync(path.join(logsRoot, entry.name), 'utf8'))
+        .flatMap(entry => {
+            try {
+                return [fs.readFileSync(path.join(logsRoot, entry.name), 'utf8')];
+            } catch (error) {
+                // Concurrent CLI invocations can prune a log after it has been enumerated.
+                if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+                    return [];
+                }
+
+                throw error;
+            }
+        })
         .join('\n');
 }
 
