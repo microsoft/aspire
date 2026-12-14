@@ -1,0 +1,9 @@
+{
+  "author": "gabisonia",
+  "comment": "Quieter launcher-exit shutdown",
+  "mergedAt": "2026-12-14T06:05:14Z",
+  "number": 23213,
+  "runDate": "2026-12-14T12:07:09Z",
+  "status": "included",
+  "title": "Avoid reporting AppHost wait cancellation as a CLI error when the launcher exits"
+}

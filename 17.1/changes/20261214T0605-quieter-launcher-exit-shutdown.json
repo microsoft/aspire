@@ -1,0 +1,21 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@gabisonia"
+  ],
+  "description": "When the foreground launcher exits before a detached AppHost is ready, `aspire run` no longer reports the canceled wait as an unexpected error; the launcher warning and exit code 2 are retained.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🤫",
+  "firstMergedAt": "2026-12-14T06:05:14Z",
+  "lastMergedAt": "2026-12-14T06:05:14Z",
+  "name": "Quieter launcher-exit shutdown",
+  "owner": "JamesNK",
+  "prs": [
+    23213
+  ]
+}

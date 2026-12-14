@@ -1,0 +1,9 @@
+{
+  "author": "Gabriel-Silva-7",
+  "comment": "Reliable cancellation on broken console",
+  "mergedAt": "2026-12-14T06:49:31Z",
+  "number": 23109,
+  "runDate": "2026-12-14T12:07:09Z",
+  "status": "included",
+  "title": "fix(cli): keep cancellation when the notice write fails"
+}

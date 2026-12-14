@@ -1,0 +1,9 @@
+{
+  "author": "gabisonia",
+  "comment": "Clearer `aspire update` SDK search errors",
+  "mergedAt": "2026-12-14T06:53:05Z",
+  "number": 23218,
+  "runDate": "2026-12-14T12:07:09Z",
+  "status": "included",
+  "title": "Distinguish incomplete AppHost SDK searches from missing versions in aspire update"
+}

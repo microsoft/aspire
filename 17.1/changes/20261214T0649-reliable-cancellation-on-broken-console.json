@@ -1,0 +1,21 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@Gabriel-Silva-7"
+  ],
+  "description": "`aspire run` and `aspire dashboard run` now keep their cancellation result when writing the cancellation notice fails with an I/O error, instead of failing with an unrelated error.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🛑",
+  "firstMergedAt": "2026-12-14T06:49:31Z",
+  "lastMergedAt": "2026-12-14T06:49:31Z",
+  "name": "Reliable cancellation on broken console",
+  "owner": "JamesNK",
+  "prs": [
+    23109
+  ]
+}
