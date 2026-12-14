@@ -35,7 +35,7 @@ maintainer completes the setup below and sets the mode variable.
    gate in the safe-outputs job checks that the request has exactly one
    provenance marker for the triggering PR and a matching `drafted`
    notification, and that no aspire-skills PR for that source exists in any state.
-   The handler opens at most one **draft** PR on `dev` with the `[skills] ` title
+   The handler opens at most one **draft** PR on `dev` with the `[skills]` title
    prefix, protected files blocked, and no fallback issue.
 5. **Report (trusted).** The `notify_source_pr` job checks the created PR on
    GitHub: it must be a draft on `dev` that carries the source marker. It then
@@ -122,6 +122,10 @@ To stop the workflow, delete the variable or set it to `disabled`.
 
 Edit `pr-skills-check.md`, then regenerate the lock file with the pinned
 compiler, as described in [.github/workflows/README.md](../../.github/workflows/README.md#agentic-workflow-maintenance).
+A full compilation also generates
+`.github/workflows/agentics-maintenance-microsoft-aspire-skills.yml`, gh-aw's
+side-repository maintenance workflow for the aspire-skills target. It runs only
+when dispatched manually or called, never on a schedule.
 The deterministic gate and outcome logic is in
 `.github/workflows/pr-skills-check/pr-skills-check.js`. It is tested by
 `tests/Infrastructure.Tests/WorkflowScripts/PrSkillsCheckWorkflowTests.cs`,

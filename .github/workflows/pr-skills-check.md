@@ -508,7 +508,7 @@ a short `summary` of the affected skills and evidence.
 Then emit `create_pull_request` exactly once as your final action:
 
 - **Base**: `dev`.
-- **Title**: a concise description of the skill change (the `[skills] ` prefix
+- **Title**: a concise description of the skill change (the `[skills]` prefix
   is added automatically).
 - **Body**, which must include:
   - The exact `proposal_marker` from `context.json`, once, on its own line.
