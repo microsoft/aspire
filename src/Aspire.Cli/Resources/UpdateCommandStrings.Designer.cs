@@ -106,6 +106,24 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to No eligible version of Aspire.AppHost.Sdk was found in channel &apos;{0}&apos;. Check the selected channel and the NuGet sources and package source mappings for this AppHost..
+        /// </summary>
+        internal static string AppHostSdkNotFoundFormat {
+            get {
+                return ResourceManager.GetString("AppHostSdkNotFoundFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The search for Aspire.AppHost.Sdk in channel &apos;{0}&apos; was incomplete. Check the AppHost&apos;s NuGet sources and credentials, then retry &apos;aspire update&apos;..
+        /// </summary>
+        internal static string AppHostSdkSearchIncompleteFormat {
+            get {
+                return ResourceManager.GetString("AppHostSdkSearchIncompleteFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Apply these changes to NuGet.config?.
         /// </summary>
         internal static string ApplyChangesToNuGetConfig {
