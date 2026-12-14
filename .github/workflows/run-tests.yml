@@ -50,6 +50,12 @@ on:
         required: false
         type: boolean
         default: false
+      validationSource:
+        required: false
+        type: string
+      validationArtifactSuffix:
+        required: false
+        type: string
 
 permissions:
   actions: read
@@ -106,6 +112,27 @@ jobs:
 
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.validationSource }}
+
+      - name: Verify validation source
+        if: ${{ inputs.validationSource != '' }}
+        shell: pwsh
+        env:
+          EXPECTED_SOURCE: ${{ inputs.validationSource }}
+          VALIDATION_SLOT: ${{ inputs.validationArtifactSuffix }}
+        run: |
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:EXPECTED_SOURCE) { throw 'Unexpected validation HEAD.' }
+          $tree = git rev-parse 'HEAD^{tree}'
+          if ($LASTEXITCODE -ne 0) { throw 'Could not resolve validation tree.' }
+          $dirty = git status --porcelain
+          if ($LASTEXITCODE -ne 0 -or $dirty) { throw 'Validation checkout is not clean.' }
+          @{
+            head = $head; tree = $tree; clean = $true; slot = $env:VALIDATION_SLOT
+            run = $env:GITHUB_RUN_ID; attempt = $env:GITHUB_RUN_ATTEMPT
+            runner = $env:RUNNER_NAME; os = $env:RUNNER_OS; arch = $env:RUNNER_ARCH
+          } | ConvertTo-Json -Compress | Set-Content validation-source-before.json
 
       - name: Resolve SDK executable (Windows)
         if: runner.os == 'Windows'
@@ -855,14 +882,32 @@ jobs:
           RUN_ATTEMPT: ${{ github.run_attempt }}
         run: ./eng/scripts/write-test-artifact-metadata.ps1
 
+      - name: Record validation source after execution
+        if: ${{ always() && inputs.validationSource != '' }}
+        shell: pwsh
+        env:
+          EXPECTED_SOURCE: ${{ inputs.validationSource }}
+          VALIDATION_SLOT: ${{ inputs.validationArtifactSuffix }}
+        run: |
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:EXPECTED_SOURCE) { throw 'Unexpected validation HEAD after execution.' }
+          $tree = git rev-parse 'HEAD^{tree}'
+          if ($LASTEXITCODE -ne 0) { throw 'Could not resolve validation tree after execution.' }
+          @{
+            head = $head; tree = $tree; slot = $env:VALIDATION_SLOT
+            run = $env:GITHUB_RUN_ID; attempt = $env:GITHUB_RUN_ATTEMPT
+            runner = $env:RUNNER_NAME; os = $env:RUNNER_OS; arch = $env:RUNNER_ARCH
+          } | ConvertTo-Json -Compress | Set-Content validation-source-after.json
+
       - name: Upload logs, and test results
         id: upload-logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: logs-${{ inputs.testShortName }}-${{ inputs.os }}
+          name: logs-${{ inputs.testShortName }}-${{ inputs.os }}${{ inputs.validationArtifactSuffix }}
           path: |
             test-artifact-metadata.json
+            validation-source-*.json
             **/*.binlog
             testresults/**
             artifacts/bin/Aspire.Templates.Tests/Debug/net10.0/logs/**
