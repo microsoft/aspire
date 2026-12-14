@@ -134,14 +134,57 @@ export function getDirectFlowLine(source, target, sourceRadius, targetRadius, la
 }
 
 /**
+ * How far from the center of a resource a line in the direction meets its border. Resources are squares with round
+ * corners: a line that leaves through a side meets it half the size away along the main axis, and one that leaves
+ * through a corner meets the circle of that corner.
+ *
+ * @param {number} unitX The direction, as a unit vector.
+ * @param {number} unitY
+ * @param {number} halfSize Half the size of the square.
+ * @param {number} cornerRadius
+ */
+export function getRoundedSquareDistance(unitX, unitY, halfSize, cornerRadius) {
+    const x = Math.abs(unitX);
+    const y = Math.abs(unitY);
+    const toSide = halfSize / Math.max(x, y, Number.EPSILON);
+    const straight = halfSize - cornerRadius;
+    if (Math.min(x, y) * toSide <= straight) {
+        return toSide;
+    }
+
+    // The line t * (x, y) meets the circle of radius cornerRadius around (straight, straight) where
+    // t² - 2t(x + y)·straight + 2·straight² - cornerRadius² = 0. The far root is where it leaves the square.
+    const along = (x + y) * straight;
+    return along + Math.sqrt(Math.max(0, along * along - 2 * straight * straight + cornerRadius * cornerRadius));
+}
+
+/**
+ * How far along the gradient of an edge a point is, from 0 at its start to 1 at its end. The border of an edge's label
+ * takes the color the edge has there, so that the label is plainly the one of the line it sits on.
+ *
+ * @param {{ x: number, y: number }} point
+ * @param {{ x: number, y: number }} start
+ * @param {{ x: number, y: number }} end
+ */
+export function getGradientFraction(point, start, end) {
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const lengthSquared = dx * dx + dy * dy;
+    if (!(lengthSquared > 0)) {
+        return 0.5;
+    }
+    return Math.min(1, Math.max(0, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared));
+}
+
+/**
  * Chooses where the labels of the edges go, so that they don't cover each other or the resources. Each label has places
  * along its edge where it could go, best first. It takes the first of them that is clear, or the one that it overlaps
  * the least when none is. The labels are placed in the order they are given, so the same input always gets the same
  * placement and labels don't jump between refreshes.
  *
  * @param {{ key: string, width: number, height: number, candidates: { x: number, y: number }[] }[]} labels
- * @param {{ x: number, y: number, radius: number }[] | { left: number, right: number, top: number, bottom: number }[]} obstacles
- * What labels should keep clear of: the resources, as circles, and their names, as boxes.
+ * @param {{ left: number, right: number, top: number, bottom: number }[]} obstacles
+ * What labels should keep clear of: the resources and their names.
  * @returns {Map<string, { x: number, y: number }>} The center of every label that has a candidate.
  */
 export function placeFlowLabels(labels, obstacles) {
@@ -162,7 +205,7 @@ export function placeFlowLabels(labels, obstacles) {
                 overlap += getBoxOverlap(box, other);
             }
             for (const obstacle of obstacles) {
-                overlap += "radius" in obstacle ? getCircleOverlap(box, obstacle) : getBoxOverlap(box, obstacle);
+                overlap += getBoxOverlap(box, obstacle);
             }
             if (overlap < bestOverlap) {
                 best = { candidate, box };
@@ -184,14 +227,6 @@ function getBoxOverlap(a, b) {
     const width = Math.min(a.right, b.right) - Math.max(a.left, b.left);
     const height = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
     return width > 0 && height > 0 ? width * height : 0;
-}
-
-// How deep a box reaches into a circle, squared so that it weighs like an area. Zero when they don't touch.
-function getCircleOverlap(box, circle) {
-    const nearestX = Math.max(box.left, Math.min(circle.x, box.right));
-    const nearestY = Math.max(box.top, Math.min(circle.y, box.bottom));
-    const depth = circle.radius - Math.hypot(circle.x - nearestX, circle.y - nearestY);
-    return depth > 0 ? depth * depth : 0;
 }
 
 function roundCoordinate(value) {

@@ -11,6 +11,8 @@ import {
     getFlowPillWidth,
     getFlowPulseDuration,
     getFlowRouteId,
+    getGradientFraction,
+    getRoundedSquareDistance,
     placeFlowLabels
 } from "../../../src/Aspire.Dashboard/wwwroot/js/app-resourcegraph-flow.js";
 
@@ -127,7 +129,7 @@ test("a label takes the middle of its edge when it is free, and slides along the
 test("a label keeps clear of resources and their names", () => {
     const candidates = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 200, y: 0 }];
     const placed = placeFlowLabels([{ key: "a", width: 40, height: 18, candidates }], [
-        { x: 0, y: 0, radius: 56 },
+        { left: -56, right: 56, top: -56, bottom: 56 },
         { left: 80, right: 120, top: -10, bottom: 10 }
     ]);
 
@@ -136,8 +138,28 @@ test("a label keeps clear of resources and their names", () => {
 
 test("a label that can't be clear of everything takes the place it overlaps least", () => {
     const placed = placeFlowLabels([{ key: "a", width: 40, height: 18, candidates: [{ x: 0, y: 0 }, { x: 40, y: 0 }] }], [
-        { x: 0, y: 0, radius: 56 }
+        { left: -56, right: 56, top: -56, bottom: 56 }
     ]);
 
     assert.deepEqual(placed.get("a"), { x: 40, y: 0 });
+});
+test("a line leaves a resource through a side or, at an angle, through a round corner", () => {
+    // Straight out of a side, the border is half the size away, also at a shallow angle.
+    assert.equal(getRoundedSquareDistance(1, 0, 56, 25), 56);
+    assert.equal(getRoundedSquareDistance(0, -1, 56, 25), 56);
+    assert.ok(Math.abs(getRoundedSquareDistance(0.96, 0.28, 56, 25) - 56 / 0.96) < 1e-9);
+    // Diagonally, the line meets the circle of the corner: 31·√2 to its center and then its radius.
+    assert.ok(Math.abs(getRoundedSquareDistance(Math.SQRT1_2, Math.SQRT1_2, 56, 25) - (31 * Math.SQRT2 + 25)) < 1e-9);
+    // Without round corners, a diagonal reaches the corner itself.
+    assert.ok(Math.abs(getRoundedSquareDistance(-Math.SQRT1_2, Math.SQRT1_2, 56, 0) - 56 * Math.SQRT2) < 1e-9);
+});
+
+test("the gradient position of a point is how far along the gradient it is, within the gradient", () => {
+    const start = { x: 0, y: 0 };
+    const end = { x: 200, y: 0 };
+
+    assert.equal(getGradientFraction({ x: 50, y: 30 }, start, end), 0.25);
+    assert.equal(getGradientFraction({ x: -40, y: 0 }, start, end), 0);
+    assert.equal(getGradientFraction({ x: 260, y: 0 }, start, end), 1);
+    assert.equal(getGradientFraction({ x: 5, y: 5 }, start, start), 0.5);
 });

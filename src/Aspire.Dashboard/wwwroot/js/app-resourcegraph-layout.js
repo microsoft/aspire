@@ -318,16 +318,17 @@ function straightenRoute(points) {
 }
 
 /**
- * How a route ends at a resource that is a circle.
+ * How a route ends at a resource, which is a circle or a square with round corners.
  *
- * An arrow marker sits a fixed distance in front of the end of its path, which is the radius of the circle for the
+ * An arrow marker sits a fixed distance in front of the end of its path, which is the radius of the resource for the
  * arrow to land on its border. That only works if the path is straight there, so the path runs straight for the last
  * stretch. A route that draws its own arrow instead gives an `inset`: its path ends that far in front of the border,
  * where the arrow starts.
  *
- * @typedef {{ center: { x: number, y: number }, radius: number, run: number, inset?: number }} RouteArrival
- * `center` and `radius` are those of the resource. `run` is how far the end of the route is straight, which must cover
- * the radius and the length of the arrow, or only the arrow with an inset.
+ * @typedef {{ center: { x: number, y: number }, radius: number, cornerRadius?: number, run: number, inset?: number }} RouteArrival
+ * `center` and `radius` are those of the resource: the radius of a circle, or half the size of a square, whose corners
+ * are rounded with `cornerRadius`. `run` is how far the end of the route is straight, which must cover the radius and the
+ * length of the arrow, or only the arrow with an inset.
  */
 
 /**
@@ -483,10 +484,9 @@ function getRouteCorners(points, arrival, bends) {
 // Where the path of the last segment of a route ends and where it turns straight.
 function getArrival(from, to, arrival) {
     const direction = to.x < from.x ? -1 : 1;
-    // The path enters horizontally, so away from the center line it meets the border of the circle sooner than one
-    // radius from the center. Move the end back so that the arrow lands on the border.
-    const offset = to.y - arrival.center.y;
-    const shift = arrival.radius - Math.sqrt(Math.max(0, arrival.radius * arrival.radius - offset * offset));
+    // The path enters horizontally, so away from the center line it can meet the border of the resource sooner than
+    // its radius from the center. Move the end back so that the arrow lands on the border.
+    const shift = arrival.radius - getHorizontalBorderDistance(arrival, to.y - arrival.center.y);
     let end = { x: to.x + direction * shift, y: to.y };
     if (arrival.inset !== undefined) {
         // End in front of the border instead of where a marker needs the path to end.
@@ -495,6 +495,20 @@ function getArrival(from, to, arrival) {
     // Leave the first half of the segment to the turn.
     const run = Math.min(arrival.run, Math.max(0, direction * (end.x - from.x)) / 2);
     return { end, entry: { x: end.x - direction * run, y: end.y } };
+}
+
+// How far from the center of a resource a horizontal line at the offset meets its border. A resource is a circle, or a
+// square with round corners when the arrival has a corner radius.
+function getHorizontalBorderDistance(arrival, offset) {
+    const { radius, cornerRadius } = arrival;
+    if (cornerRadius === undefined) {
+        return Math.sqrt(Math.max(0, radius * radius - offset * offset));
+    }
+
+    // Along the straight part of a side, the border is the half size away. In a corner, it is on the corner's circle.
+    const straight = radius - cornerRadius;
+    const intoCorner = Math.abs(offset) - straight;
+    return intoCorner <= 0 ? radius : straight + Math.sqrt(Math.max(0, cornerRadius * cornerRadius - intoCorner * intoCorner));
 }
 
 function compareText(a, b) {

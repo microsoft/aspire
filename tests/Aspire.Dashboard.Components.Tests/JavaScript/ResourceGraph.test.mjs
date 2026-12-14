@@ -53,6 +53,8 @@ class Selection {
     }
     classed(name, value) { this.classes.set(name, value); return this; }
     each() { return this; }
+    filter() { return this; }
+    raise() { return this; }
 }
 
 // Mirrors d3.zoomIdentity's chaining: translate(x, y) moves by (x, y) in the current scale, and scale(k) multiplies it.
@@ -974,17 +976,20 @@ test("link masks follow nodes outside the viewport and selected scaling", () => 
     graph.updateLinkMask();
 
     assert.deepEqual([...graph.linkMaskNodes.values], [left, middle, right]);
-    const normalRadius = graph.linkMaskNodes.attributes.get("r")(middle);
+    // Resources are squares with round corners, so their masks are too. Their radius is half their size.
+    const radius = node => graph.linkMaskNodes.attributes.get("width")(node) / 2;
+    const normalRadius = radius(middle);
+    const normalCorner = graph.linkMaskNodes.attributes.get("rx")(middle);
     graph.switchTo("middle");
-    const radius = graph.linkMaskNodes.attributes.get("r");
+    assert.ok(graph.linkMaskNodes.attributes.get("rx")(middle) > normalCorner);
     assert.ok(radius(middle) > normalRadius);
     assert.equal(radius(left), normalRadius);
 
     middle.x = 20000;
     middle.y = -15000;
     graph.updateLinkMask();
-    assert.equal(graph.linkMaskNodes.attributes.get("cx")(middle), middle.x);
-    assert.equal(graph.linkMaskNodes.attributes.get("cy")(middle), middle.y);
+    assert.equal(graph.linkMaskNodes.attributes.get("x")(middle) + radius(middle), middle.x);
+    assert.equal(graph.linkMaskNodes.attributes.get("y")(middle) + radius(middle), middle.y);
     for (const element of [graph.linkMask, graph.linkMaskBackground]) {
         const x = element.attributes.get("x");
         const y = element.attributes.get("y");
@@ -997,7 +1002,7 @@ test("link masks follow nodes outside the viewport and selected scaling", () => 
     }
 
     graph.switchTo(null);
-    assert.equal(graph.linkMaskNodes.attributes.get("r")(middle), normalRadius);
+    assert.equal(radius(middle), normalRadius);
     graph.nodes = [left, right];
     graph.updateLinkMask();
     assert.deepEqual([...graph.linkMaskNodes.values], [left, right]);
@@ -1527,10 +1532,11 @@ function readStraightEnd(path) {
     return { entry: { x: entryX, y: entryY }, end: { x: endX, y: endY } };
 }
 
-// How far the tip of the arrow marker of a path is from the middle of the resource the path ends at.
+// How far in front of the middle of the resource a path ends at the tip of its arrow marker is. Paths arrive
+// horizontally, and resources are squares, so this is along x.
 function getArrowTipDistance(path, node, radius, clearance) {
     const { end } = readStraightEnd(path);
-    return Math.hypot(end.x - (radius + clearance) - node.x, end.y - node.y);
+    return node.x - (end.x - (radius + clearance));
 }
 
 // Where the arrow of a call is, from the translate and rotate of its transform.
@@ -1541,10 +1547,9 @@ function readFlowArrow(graph, source, target) {
     return { x: Number(match[1]), y: Number(match[2]), angle: Number(match[3]) };
 }
 
-// How far the tip of a call's arrow is from the middle of a resource.
+// How far in front of the middle of a resource the tip of a call's arrow is, along the line it arrives on.
 function getFlowArrowDistance(graph, source, target, node) {
-    const tip = readFlowArrow(graph, source, target);
-    return Math.hypot(tip.x - node.x, tip.y - node.y);
+    return node.x - readFlowArrow(graph, source, target).x;
 }
 
 test("the arrow of a call in the layered layout points straight into the resource, at the end of its line", () => {
@@ -1558,9 +1563,8 @@ test("the arrow of a call in the layered layout points straight into the resourc
     const tips = [["api", "cache"], ["frontend", "cache"]].map(([source, target]) => {
         const tip = readFlowArrow(graph, source, target);
         assert.equal(tip.angle, 0);
-        // The tip is just in front of the border of the resource.
-        const distance = getFlowArrowDistance(graph, source, target, cache);
-        assert.ok(distance >= normalMaskRadius - 1e-6 && distance <= normalMaskRadius + 1 + 1e-6, `${source} to ${target}: ${distance}`);
+        // The tip is just in front of the side of the resource.
+        assert.ok(Math.abs(cache.x - tip.x - (normalMaskRadius + 1)) < 0.01, `${source} to ${target}: ${cache.x - tip.x}`);
         // The line comes in level and stops where the arrow starts.
         const { entry, end } = readStraightEnd(path(getFlowEdge(graph, source, target)));
         assert.equal(entry.y, end.y);
@@ -1598,13 +1602,13 @@ test("selecting a resource moves the arrows of the routes that end at it with it
     const route = () => graph.routeElements.attributes.get("d")(graph.links.find(link => link.id === "api-cache"));
 
     const normal = getFlowArrowDistance(graph, "api", "cache", cache);
-    assert.ok(normal >= normalMaskRadius - 1e-6 && normal <= normalMaskRadius + 1 + 1e-6, `${normal}`);
+    assert.ok(Math.abs(normal - (normalMaskRadius + 1)) < 0.01, `${normal}`);
 
     graph.selectedNode = cache;
     graph.updateNodeHighlights(null);
 
     const selected = getFlowArrowDistance(graph, "api", "cache", cache);
-    assert.ok(selected >= selectedMaskRadius - 1e-6 && selected <= selectedMaskRadius + 1 + 1e-6, `${selected}`);
+    assert.ok(Math.abs(selected - (selectedMaskRadius + 1)) < 0.01, `${selected}`);
     // The line of the reference follows.
     const highlighted = readStraightEnd(route());
     assert.ok(highlighted.end.x - highlighted.entry.x >= selectedMaskRadius + 15);

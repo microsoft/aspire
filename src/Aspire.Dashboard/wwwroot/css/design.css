@@ -125,6 +125,11 @@
     stroke: var(--flow-color);
 }
 
+/* The arrow of a healthy call takes the callee's color, where its gradient ends. */
+.resource-graph .flow-edge-ok .flow-edge-arrow {
+    fill: var(--flow-target-color);
+}
+
 .resource-graph .flow-edge-warning .flow-edge-arrow,
 .resource-graph .flow-edge-error .flow-edge-arrow {
     fill: var(--flow-color);
@@ -142,20 +147,49 @@
 
 .resource-graph .flow-edge-active .flow-edge-shape,
 .resource-graph .flow-edge:focus-visible .flow-edge-shape,
-.resource-graph .flow-edge:hover .flow-edge-shape,
+.resource-graph .flow-edge-shape-hover,
 .resource-graph .flow-edge-selected .flow-edge-shape {
     opacity: 1;
 }
 
-.resource-graph .flow-edge:hover .flow-edge-shape,
+.resource-graph .flow-edge-shape-hover,
 .resource-graph .flow-edge:focus-visible .flow-edge-shape,
 .resource-graph .flow-edge-selected .flow-edge-shape {
     filter: drop-shadow(0 0 3px var(--flow-glow));
 }
 
-/* Messages that are sent and received later are drawn dashed. */
+/* While a call or its label is hovered, the other calls and labels fade, so that it is plain which label belongs to
+   which line where they cross. */
+.resource-graph .flow-edge-shape-muted,
+.resource-graph .flow-pill-muted {
+    opacity: 0.25;
+}
+
+/* Messages that are sent and received later are drawn dashed, and their dashes march from the sender to the receiver
+   while they have traffic, instead of the light that moves along calls. Moving the dashes the length of their pattern
+   in an animation cycle makes them loop seamlessly. */
 .resource-graph .flow-edge-async .flow-edge-line {
     stroke-dasharray: 7 5;
+}
+
+.resource-graph .flow-edge-active.flow-edge-async .flow-edge-line {
+    animation: flow-edge-march 0.8s linear infinite;
+}
+
+.graph-flow-paused .resource-graph .flow-edge-async .flow-edge-line {
+    animation-play-state: paused;
+}
+
+@keyframes flow-edge-march {
+    to {
+        stroke-dashoffset: -12;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .resource-graph .flow-edge-active.flow-edge-async .flow-edge-line {
+        animation: none;
+    }
 }
 
 /* Light moves along a call while it has traffic, from the caller to the callee: short streaks that travel the length of
@@ -171,7 +205,7 @@
     animation: flow-edge-pulse 2s linear infinite;
 }
 
-.resource-graph .flow-edge-active .flow-edge-pulse {
+.resource-graph .flow-edge-active:not(.flow-edge-async) .flow-edge-pulse {
     display: inline;
 }
 
@@ -188,7 +222,7 @@
 
 /* Without motion, the light would only be a pattern on the line, so it isn't drawn at all. */
 @media (prefers-reduced-motion: reduce) {
-    .resource-graph .flow-edge-active .flow-edge-pulse {
+    .resource-graph .flow-edge-active:not(.flow-edge-async) .flow-edge-pulse {
         display: none;
         animation: none;
     }
@@ -222,6 +256,12 @@
     stroke-width: 1.5px;
 }
 
+/* The outline of a healthy call's label has the color of its line where the label sits, which the graph works out from
+   where the label is along the gradient. */
+.resource-graph .flow-pill-ok rect {
+    stroke: color-mix(in srgb, var(--flow-source-color), var(--flow-target-color) var(--flow-gradient-position, 50%));
+}
+
 .resource-graph .flow-pill text {
     fill: var(--colorNeutralForeground1);
     font-size: 11px;
@@ -231,7 +271,7 @@
     pointer-events: none;
 }
 
-.resource-graph .flow-pill:hover rect,
+.resource-graph .flow-pill-hover rect,
 .resource-graph .flow-pill-selected rect {
     stroke-width: 3px;
 }

@@ -439,6 +439,15 @@ test("route paths end with a straight stretch for the arrow of an edge", () => {
     assert.equal(buildRoutePath([], arrival(to)), "");
 });
 
+test("a route ends at the side of a square resource, and at its round corner away from the middle", () => {
+    const to = { x: 300, y: 0 };
+    const arrival = offset => ({ center: { x: 300, y: -offset }, radius: 50, cornerRadius: 20, run: 10, inset: 0 });
+
+    // Within the straight part of the side, the side is half the size from the middle.
+    assert.equal(buildRoutePath([{ x: 0, y: 0 }, to], arrival(30)), "M0,0L250,0");
+    // Further out, the corner curves back: 10 into a corner of radius 20 is √300 out from where it starts.
+    assert.equal(buildRoutePath([{ x: 0, y: 0 }, to], arrival(40)), `M0,0L${Math.round((300 - 30 - Math.sqrt(300)) * 100) / 100},0`);
+});
 test("a route that draws its own arrow ends where the arrow starts", () => {
     const to = { x: 300, y: 0 };
     const arrival = { center: to, radius: 50, run: 10, inset: 11 };
