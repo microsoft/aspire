@@ -21,8 +21,10 @@ internal static class DcpPipelineBuilder
         return new ResiliencePipelineBuilder<bool> { TimeProvider = timeProvider }
             .AddRetry(new RetryStrategyOptions<bool>
             {
-                Delay = TimeSpan.FromSeconds(2),
-                MaxRetryAttempts = 15, // Allow 30 seconds, including time for reconciliation.
+                BackoffType = DelayBackoffType.Exponential,
+                Delay = TimeSpan.FromMilliseconds(200),
+                MaxDelay = TimeSpan.FromSeconds(3),
+                MaxRetryAttempts = 13, // 3 seconds of ramp-up and nine 3-second delays.
                 ShouldHandle = args => ValueTask.FromResult(!args.Outcome.Result),
                 OnRetry = retry =>
                 {

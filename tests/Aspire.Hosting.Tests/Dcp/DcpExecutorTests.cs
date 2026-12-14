@@ -5440,6 +5440,54 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task StopResourceAsync_WindowsExecutableReportsTerminalStateAfterShutdownBudget_Succeeds()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        builder.AddExecutable("app", "app.exe", ".");
+
+        var kubernetesService = new TestKubernetesService { StoppedExecutableState = ExecutableState.Running };
+        using var app = builder.Build();
+        await using var appExecutor = CreateAppExecutor(app.Services.GetRequiredService<DistributedApplicationModel>(), kubernetesService: kubernetesService);
+
+        var retryTimers = Channel.CreateUnbounded<TimeSpan>();
+        var timeProvider = new SignalingFakeTimeProvider(TimeSpan.FromMilliseconds(200))
+        {
+            OnTimerCreated = delay => retryTimers.Writer.TryWrite(delay)
+        };
+        appExecutor.WindowsExecutableStopRetryPipeline = DcpPipelineBuilder.BuildWindowsExecutableStopRetryPipeline(NullLogger.Instance, timeProvider);
+        appExecutor.DeleteResourceRetryPipeline = new ResiliencePipelineBuilder<bool>().Build();
+
+        await appExecutor.RunApplicationAsync().DefaultTimeout();
+        var dcpExe = Assert.Single(kubernetesService.CreatedResources.OfType<Executable>());
+        var reference = appExecutor.GetResource(dcpExe.Metadata.Name);
+        var start = timeProvider.GetTimestamp();
+        var terminalStateTime = TimeSpan.FromSeconds(28);
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        var stop = appExecutor.StopResourceAsync(reference, cts.Token);
+
+        while (timeProvider.GetElapsedTime(start) < terminalStateTime)
+        {
+            var timer = retryTimers.Reader.ReadAsync(cts.Token).AsTask();
+            if (await Task.WhenAny(stop, timer) == stop)
+            {
+                break;
+            }
+
+            var delay = await timer;
+            if (timeProvider.GetElapsedTime(start) + delay >= terminalStateTime)
+            {
+                kubernetesService.StoppedExecutableState = ExecutableState.Finished;
+            }
+
+            timeProvider.Advance(delay);
+        }
+
+        await stop.DefaultTimeout();
+        Assert.True(dcpExe.Spec.Stop);
+        Assert.Equal(ExecutableState.Finished, dcpExe.Status?.State);
+    }
+
+    [Fact]
     public async Task ErrorIfResourceNotDeletedBeforeRestart()
     {
         var builder = DistributedApplication.CreateBuilder();

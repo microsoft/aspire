@@ -10,7 +10,7 @@ internal sealed class SignalingFakeTimeProvider(TimeSpan signaledDueTime) : Fake
     private readonly TaskCompletionSource _timerCreated = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public Task TimerCreated => _timerCreated.Task;
-    public Action? OnTimerCreated { get; init; }
+    public Action<TimeSpan>? OnTimerCreated { get; init; }
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
@@ -22,9 +22,9 @@ internal sealed class SignalingFakeTimeProvider(TimeSpan signaledDueTime) : Fake
         {
             // Signal after registration so advancing time cannot race with scheduling the delay.
             _timerCreated.TrySetResult();
-            OnTimerCreated?.Invoke();
         }
 
+        OnTimerCreated?.Invoke(dueTime);
         return timer;
     }
 }
