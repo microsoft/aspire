@@ -8,7 +8,9 @@
 
 using System.Text;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.EntityFrameworkCore.Tests.TestServices;
 using Aspire.Hosting.Utils;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -133,6 +135,93 @@ public class EFCoreOperationExecutorTests
 
         Assert.DoesNotContain(logger.Entries, e => e.Level >= LogLevel.Error);
         Assert.NotEmpty(logger.Entries);
+    }
+
+    [Theory]
+    [InlineData("net11.0", null, "net11.0", false)]
+    [InlineData("net11.0", "net10.0", "net11.0", false)]
+    [InlineData("net11.0;net10.0", null, "net11.0", true)]
+    [InlineData("net11.0", "net10.0;net11.0", "net11.0", true)]
+    [InlineData("net10.0;net11.0", "net11.0", "net11.0", true)]
+    [InlineData("net10.0;net11.0", "net9.0", null, false)]
+    public async Task UpdateDatabaseAsync_UsesProjectFrameworks(
+        string startupFrameworks, string? migrationsFrameworks, string? expectedFramework, bool passFramework)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var services = builder.Services.BuildServiceProvider();
+        using var workspace = services.GetRequiredService<IFileSystemService>().TempDirectory.CreateTempSubdirectory();
+        var startupPath = await WriteProjectAsync(workspace.Path, "Startup", startupFrameworks);
+        var startup = builder.AddDotnetProject("api", startupPath, options => options.ExcludeLaunchProfile = true);
+        var migrations = startup.AddEFMigrations("migrations");
+        if (migrationsFrameworks is not null)
+        {
+            migrations.WithMigrationsProject(await WriteProjectAsync(workspace.Path, "Migrations", migrationsFrameworks));
+        }
+
+        using var app = builder.Build();
+        var tool = new TestEfTool();
+        using var executor = new EFCoreOperationExecutor(
+            migrations.Resource, NullLogger.Instance, TestContext.Current.CancellationToken, app.Services, tool.Resource);
+
+        var result = await executor.UpdateDatabaseAsync();
+
+        Assert.True(result.Success, result.ErrorMessage);
+        var arguments = Assert.Single(tool.Invocations);
+        var frameworks = arguments.Index()
+            .Where(pair => pair.Item == "--framework")
+            .Select(pair => arguments[pair.Index + 1]);
+        if (passFramework)
+        {
+            Assert.Equal(expectedFramework, Assert.Single(frameworks));
+        }
+        else
+        {
+            Assert.Empty(frameworks);
+        }
+        Assert.Equal(expectedFramework, executor.ResolvedFramework);
+    }
+
+    [Theory]
+    [InlineData("--framework", "net11.0")]
+    [InlineData("--framework=net11.0")]
+    [InlineData("--framework:net11.0")]
+    public async Task GenerateMigrationBundleAsync_RespectsConfiguredFramework(params string[] configuredArgs)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        using var services = builder.Services.BuildServiceProvider();
+        using var workspace = services.GetRequiredService<IFileSystemService>().TempDirectory.CreateTempSubdirectory();
+        var path = await WriteProjectAsync(workspace.Path, "Startup", "net10.0;net11.0");
+        var startup = builder.AddDotnetProject("api", path, options => options.ExcludeLaunchProfile = true);
+        var migrations = startup.AddEFMigrations("migrations");
+        var tool = new TestEfTool();
+        builder.CreateResourceBuilder(tool.Resource).WithArgs(configuredArgs);
+        using var app = builder.Build();
+        using var executor = new EFCoreOperationExecutor(
+            migrations.Resource, NullLogger.Instance, TestContext.Current.CancellationToken, app.Services, tool.Resource);
+
+        var result = await executor.GenerateMigrationBundleAsync();
+
+        Assert.True(result.Success, result.ErrorMessage);
+        var arguments = Assert.Single(tool.Invocations);
+        Assert.Equal(configuredArgs, arguments.Take(configuredArgs.Length));
+        Assert.Single(arguments, argument => argument.StartsWith("--framework", StringComparison.Ordinal));
+        Assert.Equal("net11.0", executor.ResolvedFramework);
+    }
+
+    private static async Task<string> WriteProjectAsync(string directory, string name, string frameworks)
+    {
+        var path = Path.Combine(directory, $"{name}.csproj");
+        var property = frameworks.Contains(';') ? "TargetFrameworks" : "TargetFramework";
+        await File.WriteAllTextAsync(path, $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <ProjectFrameworks>{frameworks}</ProjectFrameworks>
+                <{property}>$(ProjectFrameworks)</{property}>
+              </PropertyGroup>
+            </Project>
+            """, TestContext.Current.CancellationToken);
+
+        return path;
     }
 
     [Fact]
