@@ -45,6 +45,9 @@ jobs:
         run: ./build.sh -restore
 
       - name: Configure package feed for dependency updates
+        # Check for updates against packagefeedproxy instead of nuget.org because
+        # there is a delay before new package versions can be picked up, so the
+        # latest versions on nuget.org may not be usable yet.
         run: |
           cat > NuGet.config <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
