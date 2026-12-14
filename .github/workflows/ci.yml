@@ -230,7 +230,7 @@ jobs:
         run: |
           echo "One or more dependent jobs failed."
           # `needs` here only says the whole Tests workflow failed, so ask the API which jobs in this
-          # run failed, for example "Tests / RESX Translator Notes". Listing is best effort and never
+          # run failed, for example "Tests / Build packages / Build packages". Listing is best effort and never
           # changes this step's result.
           # https://docs.github.com/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt
           if failed_jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \

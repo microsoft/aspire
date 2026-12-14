@@ -272,18 +272,17 @@ For extension runtime text in `extension/src/loc/strings.ts`, keep the plain `vs
 
 Don't use the commented form of `vscode.l10n.t` here. A `comment` changes the runtime lookup key, but the [OneLoc export and import](../extension/gulpfile.js) only round-trip `package.nls.json`, so no runtime bundle would have a translation for that key and the string would fall back to English.
 
-`dotnet build` applies the same rule in every project build and reports `RESXNOTE001` in the build output and the IDE error list, at the RESX entry, so you see it before you push. Strings that had no usable note when the build check was added are listed with a hash of their English value in [`eng/ResxTranslatorNotes/baseline.txt`](/eng/ResxTranslatorNotes/baseline.txt). They stay exempt only until their English text changes. Don't add entries; add a note instead. You don't need to remove an entry when you add a note to that string, but you can.
+If a value contains markup or formatting, such as Markdown, Spectre.Console markup, or HTML, say so in the note and identify the syntax that must stay unchanged. Keep commands, flags, fixed URLs, and other text that must not be translated out of the `.resx` value. Leave them out of the message if they aren't needed. Otherwise, pass them from code as numbered placeholders, as `{1}` does in `FollowLogsHint` above, so translators can move them within the sentence.
 
-PR CI also runs a Git-based check, which compares your PR with its merge base, when source `.resx` files or the checker change. From the repository root, run it locally against the merge base with your PR's target branch, such as `main` or `release/13.3`:
+Every project build checks translator notes, locally and in CI. A neutral `.resx` string (one with a matching `*.Designer.cs`) under `src/` needs a non-empty `<comment>` that mentions each `{N}` placeholder; otherwise `dotnet build` reports `RESXNOTE001` in the build output and the IDE error list, at the entry. The check verifies that a note is present and mentions each placeholder; reviewers still check whether the note is useful.
 
-```bash
-target=origin/main  # use origin/release/X.Y for a PR targeting a release branch
-dotnet run eng/scripts/check-resx-translator-notes.cs -- --base "$(git merge-base "$target" HEAD)"
-```
+Strings that had no usable note when the check was added are exempt through [`eng/ResxTranslatorNotes/baseline.txt`](/eng/ResxTranslatorNotes/baseline.txt). Each entry is a resource key and a hash of its English value. The file path in each entry is informational, so moving or renaming a `.resx` file keeps its exemptions. A string is exempt whenever its key and exact English value match any entry, in any file. That means:
 
-Comparing against a different branch can report strings that are already on your target branch.
+- A new string, or a changed English value, needs a note unless the new key and value happen to match another entry.
+- Reverting a value to its baselined text, or re-adding a deleted string with its original key and text, makes it exempt again.
+- Note-only edits never fail the check, as long as the note still mentions each placeholder.
 
-By default it checks your working tree. Stage renamed RESX files (`git add`) so the check pairs them with their original paths instead of treating every entry as new. Pass `--head HEAD` to check only committed changes. The check uses the matching designer to identify neutral source RESX under `src/` and lists any changed RESX it skips because it has no designer. It checks new keys and changes to decoded English values, not XML formatting, key order, or note-only edits. It verifies that a note is present and mentions each placeholder; reviewers still check whether the note is useful.
+Don't add entries; add a note instead. Stale entries are ignored, so you don't need to remove an entry when you add a note to that string, but you can. [#23227](https://github.com/microsoft/aspire/issues/23227) tracks adding notes to the remaining strings and removing the baseline.
 
 ### Integrations
 

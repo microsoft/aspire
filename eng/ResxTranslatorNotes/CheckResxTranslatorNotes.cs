@@ -15,22 +15,20 @@ using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 
 // Reports neutral RESX strings without a usable translator note: a non-empty <comment> that
-// mentions every {N} placeholder. This is the same rule PR CI applies to changed strings with
-// eng/scripts/check-resx-translator-notes.cs, but it runs in every build so contributors see it
-// before they push.
+// mentions every {N} placeholder. It runs in every project build, locally and in CI, so
+// contributors see findings before they push and CI enforces them.
 //
 // The build has no reliable Git history to diff against (shallow clones, source tarballs, unknown
 // target branch), so existing strings without notes are listed in a baseline with a hash of their
-// English value. A string is exempt only while its value still matches, so changing the English
-// text of a baselined string requires a note, just like a new string. The check doesn't read XLF
-// files, so OneLoc handbacks, which only change XLF files, can't affect it.
+// English value. Changing a baselined string's English text removes its exemption unless the new
+// key and text match another baseline entry. The check doesn't read XLF files, so OneLoc
+// handbacks, which only change XLF files, can't affect it.
 //
 // Compiled by RoslynCodeTaskFactory from ResxTranslatorNotes.targets.
 public class CheckResxTranslatorNotes : Task
 {
     // Match .NET composite format items such as {0,-8:N2}. Consume escaped opening braces first:
-    // {{0}} is literal, while {{{1:D}}} contains an item for index 1. Keep in sync with
-    // eng/scripts/check-resx-translator-notes.cs.
+    // {{0}} is literal, while {{{1:D}}} contains an item for index 1.
     // https://learn.microsoft.com/dotnet/standard/base-types/composite-formatting
     private static readonly Regex s_formatItem = new Regex(@"\{\{|\{([0-9]+) *(?:, *-?[0-9]+ *)?(?::[^{}]*)?\}");
 
@@ -51,8 +49,8 @@ public class CheckResxTranslatorNotes : Task
         foreach (var resource in Resources)
         {
             var path = resource.GetMetadata("FullPath");
-            // Match the CI check: neutral RESX files under src/ are the ones with a checked-in
-            // designer (see Directory.Build.targets). Culture-specific RESX files have none.
+            // Neutral RESX files under src/ are the ones with a checked-in designer (see
+            // Directory.Build.targets). Culture-specific RESX files have none.
             if (!checkedPaths.Add(path) ||
                 !path.StartsWith(sourceRoot, StringComparison.OrdinalIgnoreCase) ||
                 !File.Exists(Path.ChangeExtension(path, ".Designer.cs")))
@@ -107,9 +105,9 @@ public class CheckResxTranslatorNotes : Task
     //   src/Aspire.Cli/Resources/AddCommandStrings.resx:Description:9f3c0c5e1a2b4d68
     // where the last field is the 64-bit FNV-1a hash of the UTF-8 English value, as 16 lowercase
     // hex digits. Matching uses only the key and hash, so renaming or moving a RESX file keeps
-    // its exemptions, like the CI check, which compares a renamed file with its old path. The path
-    // is kept to make the file readable and easy to clean up. FNV-1a is used because the hash only
-    // detects edits, isn't security-related, and is small enough to inline in this task.
+    // its exemptions. The path is kept to make the file readable and easy to clean up. FNV-1a is
+    // used because the hash only detects edits, isn't security-related, and is small enough to
+    // inline in this task.
     // http://www.isthe.com/chongo/tech/comp/fnv/
     private static string GetBaselineKey(string key, string value)
     {
@@ -168,7 +166,7 @@ public class CheckResxTranslatorNotes : Task
 
         foreach (var entry in document.Root.Elements("data"))
         {
-            // Match the CI check: only plain strings are translated.
+            // Only plain strings are translated.
             var resourceType = ((string?)entry.Attribute("type") ?? "System.String").Split(',')[0];
             var key = (string?)entry.Attribute("name");
             var value = (string?)entry.Element("value");
