@@ -92,6 +92,11 @@
         <target state="translated">搜尋可用的 Aspire 主機整合</target>
         <note />
       </trans-unit>
+      <trans-unit id="IntegrationSearchIncomplete">
+        <source>The integration search was incomplete and returned no packages. Resolve the search warnings and try again.</source>
+        <target state="new">The integration search was incomplete and returned no packages. Resolve the search warnings and try again.</target>
+        <note>Shown by 'aspire add' when a package source failed or the search result limit was reached, and no integration packages were returned. 'Search warnings' refers to the warnings printed just before this message.</note>
+      </trans-unit>
       <trans-unit id="IntegrationSearchQueryArgumentDescription">
         <source>The integration search query.</source>
         <target state="translated">整合搜尋查詢。</target>
@@ -103,9 +108,9 @@
         <note />
       </trans-unit>
       <trans-unit id="NoIntegrationPackagesFound">
-        <source>No integration packages were found. Please check your internet connection or NuGet source configuration.</source>
-        <target state="translated">找不到整合套件。請檢查您的網際網路連線或 NuGet 來源設定。</target>
-        <note />
+        <source>No integration packages were found. Check your integration sources and package patterns.</source>
+        <target state="needs-review-translation">找不到整合套件。請檢查您的網際網路連線或 NuGet 來源設定。</target>
+        <note>Shown by 'aspire add' when every configured package source was searched successfully but none contained an Aspire integration package. 'Integration sources' and 'package patterns' refer to the integrationSources and patterns settings in aspire.config.json.</note>
       </trans-unit>
       <trans-unit id="NoIntegrationPackagesMatchedSearchTerm">
         <source>No integration packages matched '{0}'.</source>
