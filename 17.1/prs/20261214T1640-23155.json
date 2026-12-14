@@ -1,0 +1,9 @@
+{
+  "author": "sebastienros",
+  "comment": "Tray fix for multiple AppHosts per process",
+  "mergedAt": "2026-12-14T16:40:53Z",
+  "number": 23155,
+  "runDate": "2026-12-14T18:10:00Z",
+  "status": "included",
+  "title": "Keep shared-process AppHosts visible in the tray"
+}

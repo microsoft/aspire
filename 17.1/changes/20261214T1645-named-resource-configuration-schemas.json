@@ -1,0 +1,19 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "Integration configuration schemas now cover named resources (e.g. Aspire:StackExchange:Redis:cache), enabling editor validation and autocomplete.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🧾",
+  "firstMergedAt": "2026-12-14T16:45:01Z",
+  "lastMergedAt": "2026-12-14T16:45:01Z",
+  "name": "Named-resource configuration schemas",
+  "owner": "sebastienros",
+  "prs": [
+    18932
+  ]
+}

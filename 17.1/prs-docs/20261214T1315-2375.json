@@ -1,0 +1,9 @@
+{
+  "author": "thimok",
+  "comment": "Docs site fix, no matching entry",
+  "mergedAt": "2026-12-14T13:15:34Z",
+  "number": 2375,
+  "runDate": "2026-12-14T18:10:00Z",
+  "status": "excluded",
+  "title": "Fixed scroll not working on docs when mouse was on sidebar menu"
+}

@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "The CLI now publishes one tray row per AppHost process, so the Aspire Tray no longer reports a CLI mismatch when one process hosts several AppHosts.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🪟",
+  "firstMergedAt": "2026-12-14T16:40:53Z",
+  "lastMergedAt": "2026-12-14T16:40:53Z",
+  "name": "Tray shows multi-AppHost processes",
+  "owner": "sebastienros",
+  "prs": [
+    23155
+  ]
+}
