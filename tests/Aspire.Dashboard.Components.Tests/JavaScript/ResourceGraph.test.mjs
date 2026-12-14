@@ -1564,6 +1564,29 @@ function getFlowArrowDistance(graph, source, target, node) {
     return node.x - readFlowArrow(graph, source, target).x;
 }
 
+test("a call to a resource dragged away from the layered layout keeps the shape of the layout's routes", () => {
+    const graph = createGraph(null, true, "hierarchical");
+    graph.updateResources(createLayeredResources());
+    graph.updateFlow(createFlow([["api", "cache"]]));
+    graph.animation.advance(1000);
+    const route = graph.routes.get(`flow${separator}api${separator}cache`);
+    const [api, cache] = ["api", "cache"].map(name => getNode(graph, name));
+    const startOffset = route.points[0].y - api.layoutY;
+    const endOffset = route.points.at(-1).y - cache.layoutY;
+
+    graph.dragDrop.handlers.get("start")({ subject: cache, active: 0 });
+    graph.dragDrop.handlers.get("drag")({ subject: cache, x: cache.x + 60, y: cache.y + 150 });
+    graph.dragDrop.handlers.get("end")({ subject: cache });
+
+    // The call turns at right angles between where the resources are now, instead of running straight across.
+    const path = graph.flowEdgeElements.attributes.get("d")(getFlowEdge(graph, "api", "cache"));
+    assert.equal(path, buildRoutePath([
+        { x: api.x, y: api.y + startOffset },
+        { x: cache.x, y: cache.y + endOffset }
+    ], { center: cache, radius: 56, cornerRadius: 25, run: 10, inset: 11 }));
+    assert.match(path, /C/);
+});
+
 test("the arrow of a call in the layered layout points straight into the resource, at the end of its line", () => {
     const graph = createGraph(null, true, "hierarchical");
     graph.updateResources(createLayeredResources());

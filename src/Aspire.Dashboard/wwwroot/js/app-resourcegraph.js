@@ -1725,7 +1725,15 @@ class ResourceGraph {
         const source = this.getLinkNode(edge.source);
         const target = this.getLinkNode(edge.target);
         const route = this.isHierarchical ? this.routes.get(getFlowRouteId(edge.source, edge.target)) : null;
-        if (route && !this.isNodeDisplaced(source) && !this.isNodeDisplaced(target)) {
+        if (this.isHierarchical) {
+            // A resource that was dragged away from the layout leaves the route behind. The call then takes a route of
+            // its own between where the resources are now, drawn the same way, and keeps where its ends were on them.
+            const inPlace = route && !this.isNodeDisplaced(source) && !this.isNodeDisplaced(target);
+            const points = inPlace ? route.points : [
+                { x: source.x, y: source.y + (route ? route.points[0].y - source.layoutY : 0) },
+                { x: target.x, y: target.y + (route ? route.points[route.points.length - 1].y - target.layoutY : 0) }
+            ];
+            const bends = inPlace ? route.bends : undefined;
             const arrival = {
                 center: target,
                 radius: this.getLinkMaskRadius(target),
@@ -1733,14 +1741,14 @@ class ResourceGraph {
                 run: flowArrowSize.length,
                 inset: flowArrowClearance + flowArrowSize.length
             };
-            const candidates = getRouteLabelPoints(route.points, arrival, route.bends, this.getLinkMaskRadius(source), flowLabelFractions);
+            const candidates = getRouteLabelPoints(points, arrival, bends, this.getLinkMaskRadius(source), flowLabelFractions);
             return {
-                path: buildRoutePath(route.points, arrival, route.bends),
+                path: buildRoutePath(points, arrival, bends),
                 middle: candidates[0],
                 candidates,
                 // The layers are far enough apart to hold a label between them.
                 canLabel: candidates.length > 0,
-                arrow: getRouteArrow(route.points, arrival, flowArrowSize.length)
+                arrow: getRouteArrow(points, arrival, flowArrowSize.length)
             };
         }
 
