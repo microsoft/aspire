@@ -1,0 +1,52 @@
+{
+  "run_id": 49198744111,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/49198744111",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-14T03:31:12Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23002,
+    "title": "Keep dashboard Console logs stable across resource and parameter selections",
+    "author": "adamint",
+    "state": "closed",
+    "head_branch": "adamint-console-logs-parameters-nav-issue",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23002",
+    "merged_at": "2026-12-14T02:29:11Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "f05517f03f6c0f52ff57a7e882968c07e671e521",
+    "failed_sha": "3ddfea1dbecf471d935379ba59eb7ffb0fe02176",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "3ddfea1dbecf471d935379ba59eb7ffb0fe02176",
+        "message": "Keep dashboard Console logs stable across resource and parameter selections (#23002) ## Description Changing the dashboard's **Console logs** selection could clear the viewer and restart streams that were already selected. Selecting the **Parameters** section could also send users to Overview instead of keeping them on Console logs. - Keep subscriptions for resources that remain selected. Adding another resource leaves existing rows visible as its logs arrive; deselecting it removes only its row",
+        "html_url": "https://github.com/microsoft/aspire/commit/3ddfea1dbecf471d935379ba59eb7ffb0fe02176",
+        "pull_request": {
+          "number": 23002,
+          "title": "Keep dashboard Console logs stable across resource and parameter selections",
+          "url": "https://github.com/microsoft/aspire/pull/23002",
+          "merged_at": "2026-12-14T02:29:11Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "id": 151351765284,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49198744111/job/151351765284",
+      "classification": "transient-infra",
+      "reason": "Hosted runner lost communication with the server; no failed steps or test results observed",
+      "failed_steps": []
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "hosted-runner-lost-communication-windows-template-tests"
+  ]
+}
