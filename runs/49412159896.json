@@ -1,0 +1,69 @@
+{
+  "run_id": 49412159896,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/49412159896",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-14T23:43:19Z",
+  "verdict": "flaky-test",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23247,
+    "title": "Remove framework package records from Version.Details.xml",
+    "author": "eerhardt",
+    "state": "closed",
+    "head_branch": "eerhardt-trim-version-details-xml",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23247",
+    "merged_at": "2026-12-14T22:45:48Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "d658c209c6dbe42193716995e80ac1a25c9cdb71",
+    "failed_sha": "34b55449e69cee6c25e8c118c48f73f1e300829b",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "34b55449e69cee6c25e8c118c48f73f1e300829b",
+        "message": "Remove framework package records from Version.Details.xml (#23247) ## Description We no longer update the .NET framework, ASP.NET Core, EF Core, dotnet/extensions, `Microsoft.Bcl.*` or `System.*` packages through Darc dependency flow. Their records in `eng/Version.Details.xml` were unused and suggested that Darc still managed those versions. This PR removes them and updates the guidance that described them. - **`eng/Version.Details.xml`:** Removes 41 `<Dependency>` records (ASP.NET Core, EF Core",
+        "html_url": "https://github.com/microsoft/aspire/commit/34b55449e69cee6c25e8c118c48f73f1e300829b",
+        "pull_request": {
+          "number": 23247,
+          "title": "Remove framework package records from Version.Details.xml",
+          "url": "https://github.com/microsoft/aspire/pull/23247",
+          "merged_at": "2026-12-14T22:45:48Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.RabbitMQ.Client.Tests, RabbitMQ.Client, RabbitMQ.Client, tests/... / RabbitMQ.Client (ubuntu-latest)",
+      "id": 152091507901,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49412159896/job/152091507901",
+      "classification": "flaky-test",
+      "reason": "Test ran and failed with the known extra connection-closed warning race",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire.RabbitMQ.Client.Tests.AspireRabbitMQLoggingTests.TestInfoAndWarn",
+      "job": "Tests / No-package tests (regular, Aspire.RabbitMQ.Client.Tests, RabbitMQ.Client, RabbitMQ.Client, tests/... / RabbitMQ.Client (ubuntu-latest)",
+      "error": "Assert.Single() Failure: The collection contained 2 items\nCollection: [Tuple (Warning, \"Connection delegate was manually closed. Aborted r\"···, [···], 2), Tuple (Information, \"This is an informational message.\", [···], 1)]",
+      "stack_trace": "   at Aspire.RabbitMQ.Client.Tests.AspireRabbitMQLoggingTests.TestInfoAndWarn() in /_/tests/Aspire.RabbitMQ.Client.Tests/AspireRabbitMQLoggingTests.cs:line 85\n   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)\n   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "Same assertion and extra connection-closed warning as recorded intermittent mechanism",
+      "job_id": 152091507901,
+      "execution_id": "a2b68347-187b-4a1a-baec-429435e2b55b",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "rabbitmq-logging-testinfoandwarn-extra-connection-warning"
+  ]
+}
