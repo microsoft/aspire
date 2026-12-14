@@ -95,7 +95,18 @@ internal abstract class BaseCommand : Command
 
     private void DisplayCancellationMessage(ConsoleOutput? consoleOverride = null)
     {
-        InteractionService.DisplayCancellationMessage(CancellationMessage, consoleOverride);
+        try
+        {
+            InteractionService.DisplayCancellationMessage(CancellationMessage, consoleOverride);
+        }
+        catch (IOException)
+        {
+            // The notice goes to stdout by default, or stderr when stdout is reserved for
+            // machine-readable output or the caller selects stderr. Either write can fail
+            // if the terminal disconnects or a redirected destination stops accepting writes.
+            // The notice is best-effort: keep waiting for cleanup or return the already-chosen
+            // exit code. I/O failures from ordinary command output still surface.
+        }
     }
 
     protected BaseCommand(string name, string description, CommonCommandServices services) : base(name, description)
