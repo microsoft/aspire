@@ -390,7 +390,8 @@ pre-agent-steps:
       gh api "/repos/microsoft/aspire/pulls/${PR_NUMBER}" > "${PR_JSON}"
 
       # Manual runs must name a merged PR on a branch this workflow serves, the
-      # same set the pull_request trigger accepts.
+      # same branches the pull_request trigger accepts. The path filter applies
+      # only to automatic runs; a maintainer choosing a PR is the human bound.
       if ! jq -e '.merged == true and (.base.ref | test("^(main|release/.+)$"))' "${PR_JSON}" > /dev/null; then
         echo "ERROR: microsoft/aspire#${PR_NUMBER} is not merged into main or release/*." >&2
         exit 1

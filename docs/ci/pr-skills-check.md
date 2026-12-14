@@ -85,6 +85,12 @@ The agent job never receives a write token. If the app is not installed on
 `microsoft/aspire-skills` or lacks a permission, token minting fails and the
 run fails before any proposal is created.
 
+As with the other agentic workflows in this repository, gh-aw's conclusion job
+can also open an `[aw]` operational issue in `microsoft/aspire`, the repository
+running the workflow, when a run fails or the agent reports missing tools,
+data, or an incomplete result. These issues contain run diagnostics, not skill
+guidance. Its token is scoped to both repositories, like the safe-outputs token.
+
 ## Enabling the workflow
 
 Maintainers with the required access must do the following. The workflow does

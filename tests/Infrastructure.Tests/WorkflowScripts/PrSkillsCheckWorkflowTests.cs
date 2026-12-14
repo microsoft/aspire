@@ -190,29 +190,36 @@ public sealed class PrSkillsCheckWorkflowTests : IDisposable
     [Fact]
     public void CompiledWorkflowOnlyRunsWhenTheModeVariableEnablesIt()
     {
-        var jobs = LoadCompiledJobs();
+        const string ExpectedGate =
+            "github.repository == 'microsoft/aspire' && ( "
+            + "(github.event_name == 'workflow_dispatch' && (vars.PR_SKILLS_CHECK_MODE == 'dispatch' || vars.PR_SKILLS_CHECK_MODE == 'enabled')) "
+            + "|| (github.event.pull_request.merged == true && vars.PR_SKILLS_CHECK_MODE == 'enabled') )";
 
+        var root = LoadCompiledWorkflow();
+        var jobs = (YamlMappingNode)root["jobs"];
         foreach (var job in new[] { "pre_activation", "activation" })
         {
-            var condition = string.Join(' ', ((YamlScalarNode)((YamlMappingNode)jobs[job])["if"]).Value!.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-            var disjuncts = SplitTopLevelOr(InnermostGroupAfter(condition, "github.repository == 'microsoft/aspire' && "));
-
-            Assert.Equal(2, disjuncts.Count);
-            Assert.All(disjuncts, disjunct => Assert.Contains("vars.PR_SKILLS_CHECK_MODE ==", disjunct));
-            Assert.DoesNotContain("PR_SKILLS_CHECK_MODE != ", condition);
+            var condition = Normalize(((YamlScalarNode)((YamlMappingNode)jobs[job])["if"]).Value!);
+            Assert.Contains(ExpectedGate, condition);
         }
+
+        var pullRequest = (YamlMappingNode)((YamlMappingNode)root["on"])["pull_request"];
+        Assert.Equal(["closed"], Scalars(pullRequest["types"]));
+        Assert.Equal(["main", "release/*"], Scalars(pullRequest["branches"]));
+        Assert.Equal(
+            ["src/Aspire.Cli/**", "src/Aspire.Hosting*/**", "src/Aspire.AppHost.Sdk/**", "src/Aspire.ProjectTemplates/**"],
+            Scalars(pullRequest["paths"]));
     }
 
     [Fact]
     public void CompiledWorkflowCreatesAtMostOneDraftOnAspireSkillsDev()
     {
-        var steps = (YamlSequenceNode)((YamlMappingNode)LoadCompiledJobs()["safe_outputs"])["steps"];
-        var handlerConfig = steps.Children.OfType<YamlMappingNode>()
-            .Select(step => step.Children.TryGetValue("env", out var env) ? (YamlMappingNode)env : null)
-            .Select(env => env is not null && env.Children.TryGetValue("GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG", out var value) ? ((YamlScalarNode)value).Value : null)
-            .Single(value => value is not null);
+        var steps = ((YamlSequenceNode)((YamlMappingNode)((YamlMappingNode)LoadCompiledWorkflow()["jobs"])["safe_outputs"])["steps"])
+            .Children.OfType<YamlMappingNode>().ToList();
 
-        var createPullRequest = JsonNode.Parse(handlerConfig!)!["create_pull_request"]!;
+        var handler = steps.Single(step => Name(step) == "Process Safe Outputs");
+        var handlerConfig = ((YamlScalarNode)((YamlMappingNode)handler["env"])["GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"]).Value!;
+        var createPullRequest = JsonNode.Parse(handlerConfig)!["create_pull_request"]!;
         Assert.Equal("microsoft/aspire-skills", (string?)createPullRequest["target-repo"]);
         Assert.True((bool)createPullRequest["draft"]!);
         Assert.Equal(1, (int)createPullRequest["max"]!);
@@ -221,50 +228,31 @@ public sealed class PrSkillsCheckWorkflowTests : IDisposable
         Assert.False((bool)createPullRequest["fallback_as_issue"]!);
         Assert.Equal("blocked", (string?)createPullRequest["protected_files_policy"]);
 
-        var stepNames = steps.Children.OfType<YamlMappingNode>()
-            .Select(step => step.Children.TryGetValue("name", out var name) ? ((YamlScalarNode)name).Value : null)
-            .ToList();
-        Assert.True(
-            stepNames.IndexOf("Enforce one proposal per source PR") is var gate and >= 0 && gate < stepNames.IndexOf("Process Safe Outputs"),
-            "The duplicate gate must run before gh-aw processes create_pull_request.");
+        // The duplicate gate must run whenever a proposal is requested, before the handler, and
+        // its failure must stop the handler: the handler has no `if` (so it runs only on success)
+        // and neither step continues on error.
+        var gate = steps.Single(step => Name(step) == "Enforce one proposal per source PR");
+        Assert.True(steps.IndexOf(gate) < steps.IndexOf(handler));
+        Assert.Equal("contains(needs.agent.outputs.output_types, 'create_pull_request')", ((YamlScalarNode)gate["if"]).Value);
+        Assert.False(handler.Children.ContainsKey("if"));
+        Assert.False(gate.Children.ContainsKey("continue-on-error"));
+        Assert.False(handler.Children.ContainsKey("continue-on-error"));
     }
 
-    private static YamlMappingNode LoadCompiledJobs()
+    private static YamlMappingNode LoadCompiledWorkflow()
     {
         var yaml = new YamlStream();
         using var reader = new StreamReader(Path.Combine(RepoRoot.Path, ".github", "workflows", "pr-skills-check.lock.yml"));
         yaml.Load(reader);
-        return (YamlMappingNode)((YamlMappingNode)yaml.Documents[0].RootNode)["jobs"];
+        return (YamlMappingNode)yaml.Documents[0].RootNode;
     }
 
-    private static string InnermostGroupAfter(string condition, string prefix)
-    {
-        var start = condition.IndexOf(prefix, StringComparison.Ordinal);
-        Assert.True(start >= 0, $"Expected '{prefix}' in: {condition}");
-        var group = condition[(start + prefix.Length)..].Trim();
-        Assert.StartsWith("(", group);
-        Assert.EndsWith(")", group);
-        return group[1..^1];
-    }
+    private static string Normalize(string condition)
+        => string.Join(' ', condition.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
-    private static List<string> SplitTopLevelOr(string expression)
-    {
-        var parts = new List<string>();
-        var depth = 0;
-        var start = 0;
-        for (var i = 0; i < expression.Length; i++)
-        {
-            depth += expression[i] switch { '(' => 1, ')' => -1, _ => 0 };
-            if (depth == 0 && expression.AsSpan(i).StartsWith("||"))
-            {
-                parts.Add(expression[start..i]);
-                start = i + 2;
-            }
-        }
+    private static string?[] Scalars(YamlNode node) => [.. ((YamlSequenceNode)node).Children.Select(child => ((YamlScalarNode)child).Value)];
 
-        parts.Add(expression[start..]);
-        return parts;
-    }
+    private static string? Name(YamlMappingNode step) => step.Children.TryGetValue("name", out var name) ? ((YamlScalarNode)name).Value : null;
 
     private static object AgentOutput(params object[] items) => new { items };
 
