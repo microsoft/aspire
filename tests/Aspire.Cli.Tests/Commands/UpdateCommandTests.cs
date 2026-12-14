@@ -24,6 +24,7 @@ using Aspire.Cli.Utils;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
 using Spectre.Console;
@@ -88,14 +89,14 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
     [InlineData("stable", true, false)]
     [InlineData("stable", false, true)]
     [InlineData("default", true, false)]
-    public async Task UpdateCommand_WhenRequiredSdkIsMissing_ReportsSearchCompleteness(string channel, bool sourceFailed, bool limitReached)
+    public async Task UpdateCommand_WhenRequiredSdkIsMissing_ReportsSearchCompletenessLocally(string channel, bool sourceFailed, bool limitReached)
     {
         var cache = new FakeNuGetPackageCache
         {
             SearchFailedSources = sourceFailed ? ["https://private.example/v3/index.json?sig=secret"] : [],
             SearchLimitReached = limitReached
         };
-        var (exitCode, interaction, telemetrySink) = await RunSdkUpdateAsync(channel, cache);
+        var (exitCode, interaction, telemetrySink, commandLogSink) = await RunSdkUpdateAsync(channel, cache);
 
         var format = sourceFailed || limitReached
             ? UpdateCommandStrings.AppHostSdkSearchIncompleteFormat
@@ -103,7 +104,8 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         var expected = string.Format(CultureInfo.CurrentCulture, format, channel);
         Assert.Equal(CliExitCodes.FailedToUpgradeProject, exitCode);
         Assert.Equal(expected, Assert.Single(interaction.DisplayedErrors));
-        Assert.Equal(expected, Assert.Single(TestTelemetryHelper.GetRecordedErrors(telemetrySink)));
+        Assert.Equal(expected, Assert.Single(commandLogSink.Writes, write => write.LogLevel == LogLevel.Error).Message);
+        Assert.Empty(TestTelemetryHelper.GetRecordedErrors(telemetrySink));
     }
 
     [Fact]
@@ -115,7 +117,7 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
             GetPackagesAsyncCallback = (_, packageId, _, _, _, _, _) =>
                 Task.FromResult<IEnumerable<Aspire.Shared.NuGetPackageCli>>([new() { Id = packageId, Version = "17.0.1", Source = "available" }])
         };
-        var (exitCode, interaction, telemetrySink) = await RunSdkUpdateAsync("stable", cache);
+        var (exitCode, interaction, telemetrySink, _) = await RunSdkUpdateAsync("stable", cache);
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.Contains(interaction.DisplayedMessages, message => message.Message == UpdateCommandStrings.ProjectUpToDateMessage);
@@ -123,7 +125,7 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         Assert.Empty(TestTelemetryHelper.GetRecordedErrors(telemetrySink));
     }
 
-    private async Task<(int ExitCode, TestInteractionService Interaction, TestSink TelemetrySink)> RunSdkUpdateAsync(
+    private async Task<(int ExitCode, TestInteractionService Interaction, TestSink TelemetrySink, TestSink CommandLogSink)> RunSdkUpdateAsync(
         string channel, FakeNuGetPackageCache cache)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -135,6 +137,8 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
             """{ "appHost": { "path": "AppHost.csproj" }, "sdk": { "version": "17.0.1" } }""");
         var interaction = new TestInteractionService();
         var telemetrySink = new TestSink();
+        var commandLogSink = new TestSink();
+        using var commandLoggerFactory = new TestLoggerFactory(commandLogSink, enabled: true);
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
@@ -145,6 +149,7 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
             options.TelemetryFactory = _ => TestTelemetryHelper.CreateInitializedTelemetry(telemetrySink);
             options.NuGetPackageCacheFactory = _ => cache;
         });
+        services.Replace(ServiceDescriptor.Singleton<ILogger<UpdateCommand>>(new TestLogger<UpdateCommand>(commandLoggerFactory)));
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
         string[] args = ["update", "--apphost", appHost, "--yes", "--non-interactive"];
@@ -153,7 +158,7 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         Assert.Equal(project, await File.ReadAllTextAsync(appHost));
-        return (exitCode, interaction, telemetrySink);
+        return (exitCode, interaction, telemetrySink, commandLogSink);
     }
 
     [Fact]

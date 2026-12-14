@@ -762,7 +762,6 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
                 .Where(p => SemVersion.TryParse(p.Version, SemVersionStyles.Strict, out _))
                 .OrderByDescending(p => SemVersion.Parse(p.Version, SemVersionStyles.Strict), SemVersion.PrecedenceComparer)
                 .FirstOrDefault();
-            // UpdateCommand records the exception in telemetry. Keep source names and URLs out of the diagnostic.
             return (latest, result.LimitReached || result.FailedSources.Count > 0);
         });
 
@@ -775,7 +774,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
                     var format = searchIncomplete
                         ? UpdateCommandStrings.AppHostSdkSearchIncompleteFormat
                         : UpdateCommandStrings.AppHostSdkNotFoundFormat;
-                    throw new ProjectUpdaterException(string.Format(CultureInfo.CurrentCulture, format, context.Channel.Name));
+                    throw new AppHostSdkResolutionException(string.Format(CultureInfo.CurrentCulture, format, context.Channel.Name));
                 }
 
                 throw new ProjectUpdaterException(string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.NoPackageFoundFormat, packageId, context.Channel.Name));
@@ -2266,6 +2265,8 @@ internal class ProjectUpdaterException : System.Exception
     public ProjectUpdaterException(string message) : base(message) { }
     public ProjectUpdaterException(string message, System.Exception inner) : base(message, inner) { }
 }
+
+internal sealed class AppHostSdkResolutionException(string message) : ProjectUpdaterException(message);
 
 internal record CentralPackageManagementInfo(bool UsesCentralPackageManagement, FileInfo? DirectoryPackagesPropsFile);
 
