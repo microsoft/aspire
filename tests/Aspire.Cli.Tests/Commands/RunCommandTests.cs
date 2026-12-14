@@ -1035,6 +1035,92 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(expectedErrors, interaction.DisplayedErrors);
     }
 
+    [Fact]
+    public async Task RunCommand_DetachedChild_WhenLauncherDiesDuringBackchannelHandshake_DoesNotReportError()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = CreateAppHostFile(workspace);
+        var interaction = new TestInteractionService();
+        var telemetrySink = new TestSink();
+        var handshakeStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var appHostKilled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Reuse the helper's MSBuild inspection response, but replace the AppHost execution below so
+        // HasExited flips before the canceled process wait completes.
+        var processFactory = CreateDirectAppHostProcessFactory(appHostFile, static _ => throw new UnreachableException());
+        processFactory.CreateExecutionWithFileNameCallback = (fileName, args, env, _, options) =>
+        {
+            if (options.Lifetime != Aspire.Shared.ChildProcessLifetime.AppHost)
+            {
+                return new TestProcessExecution(fileName, args, env, options, processFactory.AsyncAttemptCallback!, () => 1);
+            }
+
+            TestProcessExecution? execution = null;
+            execution = new TestProcessExecution(fileName, args, env, options, (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
+            {
+                ExitsWhenKilled = true,
+                // Mirror ChildProcess.WaitForExitAsync: on cancellation the AppHost is killed (so HasExited
+                // becomes true) and output is drained before the OperationCanceledException is rethrown.
+                // The drain delay lets the backchannel failure win the startup race.
+                WaitForExitAsyncCallback = async (_, token) =>
+                {
+                    try
+                    {
+                        await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        execution!.Kill(entireProcessTree: true);
+                        appHostKilled.SetResult();
+                        await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
+                        throw;
+                    }
+
+                    return 0;
+                }
+            };
+            return execution;
+        };
+
+        using var launcher = TestProcesses.StartLongRunning();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.TelemetryFactory = _ => TestTelemetryHelper.CreateInitializedTelemetry(telemetrySink);
+            options.InteractionServiceFactory = _ => interaction;
+            options.DotNetCliExecutionFactoryFactory = _ => processFactory;
+            options.AppHostBackchannelFactory = _ => new TestAppHostBackchannel
+            {
+                // The socket is connected and the capabilities request is in flight. Killing the AppHost
+                // drops the connection, which surfaces as ConnectionLostException rather than cancellation.
+                ConnectAsyncCallback = async (_, _) =>
+                {
+                    handshakeStarted.TrySetResult();
+                    await appHostKilled.Task;
+                    throw new ConnectionLostException();
+                }
+            };
+            options.ConfigurationCallback += config =>
+            {
+                config[KnownConfigNames.CliRunDetached] = "true";
+                config[KnownConfigNames.CliLauncherProcessId] = launcher.Id.ToString(CultureInfo.InvariantCulture);
+                config[KnownConfigNames.CliLauncherProcessStarted] = GetProcessStartTimeUnixMilliseconds(launcher).ToString(CultureInfo.InvariantCulture);
+            };
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var pendingRun = command.Parse(["run", "--no-build", "--apphost", appHostFile.FullName]).InvokeAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        await handshakeStarted.Task.DefaultTimeout();
+        launcher.Kill(entireProcessTree: true);
+        await launcher.WaitForExitAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+
+        // The monitor polls roughly once a second; allow generous margin for CI contention.
+        var exitCode = await pendingRun.DefaultTimeout(TimeSpan.FromSeconds(30));
+        Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+        Assert.Empty(interaction.DisplayedErrors);
+        Assert.Empty(TestTelemetryHelper.GetRecordedErrors(telemetrySink));
+    }
+
     private static TestProcessExecutionFactory CreateDirectAppHostProcessFactory(FileInfo appHostFile, Func<CancellationToken, Task<int>> waitForExit)
     {
         // Supply the MSBuild inspection result so the real .NET project and runner launch

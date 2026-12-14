@@ -613,6 +613,16 @@ internal sealed class DotNetCliRunner(
                 logger.LogDebug("Connected to AppHost backchannel at {SocketPath}", socketPath);
                 return;
             }
+            catch (Exception ex) when (cancellationToken.IsCancellationRequested)
+            {
+                // Cancelling the run shuts the AppHost down, so an in-flight handshake can fail with a
+                // connection error (e.g. ConnectionLostException) instead of an OperationCanceledException.
+                // Report the cancellation rather than an AppHost crash so callers don't surface an
+                // unexpected startup error for a run they deliberately stopped.
+                logger.LogDebug(ex, "Stopped connecting to AppHost backchannel at {SocketPath} because the run was canceled.", socketPath);
+                backchannelCompletionSource.TrySetCanceled(cancellationToken);
+                return;
+            }
             catch (Exception ex) when ((ex is SocketException or RemoteRpcException) && execution is { HasExited: true })
             {
                 // Log at Debug level - this is expected when AppHost crashes, the real error is in AppHost output
