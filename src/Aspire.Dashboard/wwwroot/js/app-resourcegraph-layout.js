@@ -19,12 +19,16 @@
 //
 // It has no DOM or D3 dependency so that it can be tested with node:test.
 
-// The radius of the rounded corners of a route.
-const cornerRadius = 8;
+// The radius of the rounded corners of a route. A corner can only use half of the straight stretches on either side of it,
+// so short stretches get tighter corners.
+const cornerRadius = 24;
 // Points closer in height than this are joined by a straight line instead of a turn.
 const flatTolerance = 0.5;
 // Points between the ends of a route that are closer in height than this to their neighbor are made level with it.
-const stepTolerance = 2 * cornerRadius;
+const stepTolerance = 16;
+// Cubic Bézier control points this far along the tangents draw a quarter circle.
+// See https://spencermortensen.com/articles/bezier-circle/
+const arcControl = 0.5523;
 
 const defaultOptions = {
     // Free space between the footprints of neighboring layers. Edge labels sit in it.
@@ -357,7 +361,12 @@ export function buildRoutePath(points, arrival, bends) {
         }
         const start = { x: corner.x - (corner.x - previous.x) / before * radius, y: corner.y - (corner.y - previous.y) / before * radius };
         const end = { x: corner.x + (next.x - corner.x) / after * radius, y: corner.y + (next.y - corner.y) / after * radius };
-        path += `L${round(start.x)},${round(start.y)}Q${round(corner.x)},${round(corner.y)} ${round(end.x)},${round(end.y)}`;
+        // Round the corner with a quarter circle: its control points are on the two stretches, the same fraction of
+        // the radius from where the curve starts and ends.
+        const control1 = { x: start.x + (corner.x - start.x) * arcControl, y: start.y + (corner.y - start.y) * arcControl };
+        const control2 = { x: end.x + (corner.x - end.x) * arcControl, y: end.y + (corner.y - end.y) * arcControl };
+        path += `L${round(start.x)},${round(start.y)}` +
+            `C${round(control1.x)},${round(control1.y)} ${round(control2.x)},${round(control2.y)} ${round(end.x)},${round(end.y)}`;
     }
     if (corners.length > 1) {
         const last = corners[corners.length - 1];

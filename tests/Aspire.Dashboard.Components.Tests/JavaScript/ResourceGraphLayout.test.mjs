@@ -248,16 +248,16 @@ test("a tree is laid out without crossings", () => {
     assert.equal(countCrossings(computeLayeredLayout(nodes, edges)), 0);
 });
 
-test("route paths turn at right angles with rounded corners, and leave and enter horizontally", () => {
-    assert.equal(buildRoutePath([{ x: 0, y: 0 }, { x: 100, y: 60 }]), "M0,0L42,0Q50,0 50,8L50,52Q50,60 58,60L100,60");
+test("route paths turn at right angles with round corners, and leave and enter horizontally", () => {
+    assert.equal(buildRoutePath([{ x: 0, y: 0 }, { x: 100, y: 60 }]), "M0,0L26,0C39.26,0 50,10.74 50,24L50,36C50,49.26 60.74,60 74,60L100,60");
     // A level segment continues the line it follows instead of adding a corner.
-    assert.equal(buildRoutePath([{ x: 0, y: 0 }, { x: 100, y: 60 }, { x: 200, y: 60 }]), "M0,0L42,0Q50,0 50,8L50,52Q50,60 58,60L200,60");
+    assert.equal(buildRoutePath([{ x: 0, y: 0 }, { x: 100, y: 60 }, { x: 200, y: 60 }]), "M0,0L26,0C39.26,0 50,10.74 50,24L50,36C50,49.26 60.74,60 74,60L200,60");
     assert.equal(buildRoutePath([]), "");
 });
 
 test("a route turns at the bend of its lane, but never beyond its points", () => {
-    assert.equal(buildRoutePath([{ x: 0, y: 0 }, { x: 100, y: 60 }], undefined, [30]), "M0,0L22,0Q30,0 30,8L30,52Q30,60 38,60L100,60");
-    assert.equal(buildRoutePath([{ x: 0, y: 0 }, { x: 100, y: 60 }], undefined, [500]), "M0,0L92,0Q100,0 100,8L100,60");
+    assert.equal(buildRoutePath([{ x: 0, y: 0 }, { x: 100, y: 60 }], undefined, [30]), "M0,0L15,0C23.28,0 30,6.72 30,15L30,36C30,49.26 40.74,60 54,60L100,60");
+    assert.equal(buildRoutePath([{ x: 0, y: 0 }, { x: 100, y: 60 }], undefined, [500]), "M0,0L76,0C89.26,0 100,10.74 100,24L100,60");
 });
 
 test("the places for the label of a route are along it, horizontal stretches first", () => {
@@ -429,11 +429,11 @@ test("route paths end with a straight stretch for the arrow of an edge", () => {
     const arrival = center => ({ center, radius: 50, run: 70 });
     const to = { x: 300, y: 100 };
 
-    assert.equal(buildRoutePath([{ x: 0, y: 0 }, to], arrival(to)), "M0,0L107,0Q115,0 115,8L115,92Q115,100 123,100L300,100");
+    assert.equal(buildRoutePath([{ x: 0, y: 0 }, to], arrival(to)), "M0,0L91,0C104.26,0 115,10.74 115,24L115,76C115,89.26 125.74,100 139,100L300,100");
     // Away from the middle of a resource the border is reached sooner, so the end moves back for the arrow to reach it.
-    assert.equal(buildRoutePath([{ x: 0, y: 0 }, to], arrival({ x: 300, y: 70 })), "M0,0L112,0Q120,0 120,8L120,92Q120,100 128,100L310,100");
+    assert.equal(buildRoutePath([{ x: 0, y: 0 }, to], arrival({ x: 300, y: 70 })), "M0,0L96,0C109.26,0 120,10.74 120,24L120,76C120,89.26 130.74,100 144,100L310,100");
     // A route that runs back against the layers enters from the other side.
-    assert.equal(buildRoutePath([{ x: 300, y: 0 }, { x: 0, y: 100 }], arrival({ x: 0, y: 100 })), "M300,0L193,0Q185,0 185,8L185,92Q185,100 177,100L0,100");
+    assert.equal(buildRoutePath([{ x: 300, y: 0 }, { x: 0, y: 100 }], arrival({ x: 0, y: 100 })), "M300,0L209,0C195.74,0 185,10.74 185,24L185,76C185,89.26 174.26,100 161,100L0,100");
     // A route with no room across goes straight down.
     assert.equal(buildRoutePath([{ x: 0, y: 0 }, { x: 0, y: 40 }], arrival({ x: 0, y: 40 })), "M0,0L0,40");
     assert.equal(buildRoutePath([], arrival(to)), "");
