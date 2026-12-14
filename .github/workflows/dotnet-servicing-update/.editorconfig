@@ -1,5 +1,3 @@
 [*.cs]
 # These command-line apps have no synchronization context, so ConfigureAwait has no effect.
-# The repository .editorconfig raises CA2007 as a warning, and an .editorconfig severity takes
-# precedence over NoWarn, so it is turned off here.
 dotnet_diagnostic.CA2007.severity = none
