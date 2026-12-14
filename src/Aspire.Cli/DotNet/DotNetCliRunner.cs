@@ -32,7 +32,7 @@ namespace Aspire.Cli.DotNet;
 internal interface IDotNetCliRunner
 {
     Task<(int ExitCode, bool IsAspireHost, string? AspireHostingVersion)> GetAppHostInformationAsync(FileInfo projectFile, ProcessInvocationOptions options, CancellationToken cancellationToken);
-    Task<(int ExitCode, JsonDocument? Output)> GetProjectItemsAndPropertiesAsync(FileInfo projectFile, string[] items, string[] properties, string[] targets, ProcessInvocationOptions options, CancellationToken cancellationToken);
+    Task<ProjectEvaluationResult> GetProjectItemsAndPropertiesAsync(FileInfo projectFile, string[] items, string[] properties, string[] targets, ProcessInvocationOptions options, CancellationToken cancellationToken);
     Task<int> RunAsync(FileInfo projectFile, bool watch, bool noBuild, bool noRestore, string[] args, IDictionary<string, string>? env, TaskCompletionSource<IAppHostCliBackchannel>? backchannelCompletionSource, ProcessInvocationOptions options, CancellationToken cancellationToken);
     Task<int> RunAppHostCommandAsync(FileInfo projectFile, string command, DirectoryInfo workingDirectory, string[] args, IDictionary<string, string>? env, TaskCompletionSource<IAppHostCliBackchannel>? backchannelCompletionSource, ProcessInvocationOptions options, CancellationToken cancellationToken);
     Task<(int ExitCode, string? TemplateVersion)> InstallTemplateAsync(string packageName, string version, FileInfo? nugetConfigFile, string? nugetSource, bool force, ProcessInvocationOptions options, CancellationToken cancellationToken);
@@ -55,6 +55,11 @@ internal sealed record DotNetPackageSearchResult(
     NuGetPackage[]? Packages,
     IReadOnlyList<string> FailedSources,
     bool HasFullSourcePage);
+
+internal readonly record struct ProjectEvaluationResult(int ExitCode, JsonDocument? Output)
+{
+    public string? FailureStandardError { get; init; }
+}
 
 internal sealed class ProcessInvocationOptions
 {
@@ -95,6 +100,17 @@ internal sealed class ProcessInvocationOptions
     /// Useful for background operations like NuGet package cache refreshes.
     /// </summary>
     public bool SuppressLogging { get; set; }
+
+    /// <summary>
+    /// Maximum idle time to wait for redirected output after the root process exits.
+    /// </summary>
+    public TimeSpan OutputDrainIdleTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <inheritdoc cref="ChildProcessOptions.StandardOutputCharacterLimit"/>
+    public int? StandardOutputCharacterLimit { get; set; }
+
+    /// <inheritdoc cref="ChildProcessOptions.DiscardStandardError"/>
+    public bool DiscardStandardError { get; set; }
 
     /// <summary>
     /// Controls whether cancellation should terminate the whole process tree or only the root process.
@@ -200,6 +216,9 @@ internal sealed class ProcessInvocationOptions
         DisableExtensionLaunch = DisableExtensionLaunch,
         Debug = Debug,
         SuppressLogging = SuppressLogging,
+        OutputDrainIdleTimeout = OutputDrainIdleTimeout,
+        StandardOutputCharacterLimit = StandardOutputCharacterLimit,
+        DiscardStandardError = DiscardStandardError,
         KillEntireProcessTreeOnCancel = KillEntireProcessTreeOnCancel,
         IsolateConsole = IsolateConsole,
         KillOnParentExit = KillOnParentExit,
@@ -594,6 +613,16 @@ internal sealed class DotNetCliRunner(
                 logger.LogDebug("Connected to AppHost backchannel at {SocketPath}", socketPath);
                 return;
             }
+            catch (Exception ex) when (cancellationToken.IsCancellationRequested)
+            {
+                // Cancelling the run shuts the AppHost down, so an in-flight handshake can fail with a
+                // connection error (e.g. ConnectionLostException) instead of an OperationCanceledException.
+                // Report the cancellation rather than an AppHost crash so callers don't surface an
+                // unexpected startup error for a run they deliberately stopped.
+                logger.LogDebug(ex, "Stopped connecting to AppHost backchannel at {SocketPath} because the run was canceled.", socketPath);
+                backchannelCompletionSource.TrySetCanceled(cancellationToken);
+                return;
+            }
             catch (Exception ex) when ((ex is SocketException or RemoteRpcException) && execution is { HasExited: true })
             {
                 // Log at Debug level - this is expected when AppHost crashes, the real error is in AppHost output
@@ -601,7 +630,11 @@ internal sealed class DotNetCliRunner(
                 var message = execution.ExitCode == CliExitCodes.Success
                     ? "The AppHost process exited"
                     : $"The AppHost process exited unexpectedly with exit code {execution.ExitCode}";
-                var backchannelException = new FailedToConnectBackchannelConnection(message, ex);
+                var backchannelException = new FailedToConnectBackchannelConnection(
+                    message,
+                    ex,
+                    execution.ExitCode,
+                    requiresProcessOutputDrain: true);
                 backchannelCompletionSource.SetException(backchannelException);
                 return;
             }
@@ -773,7 +806,7 @@ internal sealed class DotNetCliRunner(
         }
     }
 
-    public async Task<(int ExitCode, JsonDocument? Output)> GetProjectItemsAndPropertiesAsync(FileInfo projectFile, string[] items, string[] properties, string[] targets, ProcessInvocationOptions options, CancellationToken cancellationToken)
+    public async Task<ProjectEvaluationResult> GetProjectItemsAndPropertiesAsync(FileInfo projectFile, string[] items, string[] properties, string[] targets, ProcessInvocationOptions options, CancellationToken cancellationToken)
     {
         using var activity = telemetry.StartDiagnosticActivity();
 
@@ -878,7 +911,7 @@ internal sealed class DotNetCliRunner(
                     diagnosticStdout
                 );
 
-                return (exitCode, null);
+                return new(exitCode, null) { FailureStandardError = options.SuppressLogging ? null : diagnosticStderr };
             }
 
             if (string.IsNullOrWhiteSpace(stdout))
@@ -898,15 +931,15 @@ internal sealed class DotNetCliRunner(
                     "dotnet msbuild returned exit code 0 but produced no output after {MaxRetries} attempts. Stderr: {Stderr}",
                     maxRetries,
                     diagnosticStderr);
-                return (exitCode, null);
+                return new(exitCode, null);
             }
 
             var json = JsonDocument.Parse(stdout);
-            return (exitCode, json);
+            return new(exitCode, json);
         }
 
         // Should not be reached, but return failure as a safety net
-        return (1, null);
+        return new(1, null);
     }
 
     public async Task<int> RunAsync(FileInfo projectFile, bool watch, bool noBuild, bool noRestore, string[] args, IDictionary<string, string>? env, TaskCompletionSource<IAppHostCliBackchannel>? backchannelCompletionSource, ProcessInvocationOptions options, CancellationToken cancellationToken)

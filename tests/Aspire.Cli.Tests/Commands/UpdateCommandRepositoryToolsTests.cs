@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
@@ -9,12 +10,17 @@ using Aspire.Cli.Npm;
 using Aspire.Cli.Packaging;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
+using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Semver;
+using Spectre.Console;
 
 namespace Aspire.Cli.Tests.Commands;
 
@@ -62,6 +68,72 @@ public class UpdateCommandRepositoryToolsTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, result);
         Assert.True(validated);
         Assert.Empty(interaction.BooleanPromptCalls);
+    }
+
+    [Theory]
+    [InlineData("tr-TR", false)]
+    [InlineData("ru-RU", true)]
+    public async Task Update_LocalizedRepositoryToolPlanReachesConfirmation(string cultureName, bool approve)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var directory = workspace.CreateDirectory("repo [tools]");
+        var (dotnetManifest, npmManifest) = await CreateManifestsAsync(directory);
+        var originalDotnet = await File.ReadAllBytesAsync(dotnetManifest);
+        var originalNpm = await File.ReadAllBytesAsync(npmManifest);
+        using var output = new StringWriter();
+        using var errors = new StringWriter();
+        using var input = new StringReader(approve ? "y" : "n");
+        var console = TestHelpers.CreateConsoleEnvironment(output, errors);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            ConfigureUpdates(options);
+            options.WorkingDirectory = directory;
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
+            options.ProjectLocatorFactory = _ => new TestProjectLocator
+            {
+                UseOrFindAppHostProjectFileAsyncCallback = (_, _, _) =>
+                    throw new ProjectLocatorException(ErrorStrings.NoProjectFileFound, ProjectLocatorFailureReason.NoProjectFileFound)
+            };
+        });
+        services.AddSingleton(new ConsoleEnvironment(new TestAnsiConsoleWithInput(console.Out, input), console.Error, input));
+        using var provider = services.BuildServiceProvider();
+
+        var previousCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+            var result = await provider.GetRequiredService<RootCommand>()
+                .Parse("update --channel stable").InvokeAsync().DefaultTimeout();
+
+            var transcript = output.ToString();
+            var prompt = UpdateCommandStrings.PerformUpdatesPrompt;
+            Assert.NotEqual(UpdateCommandStrings.ResourceManager.GetString(nameof(UpdateCommandStrings.PerformUpdatesPrompt), CultureInfo.InvariantCulture), prompt);
+            Assert.Contains(prompt, transcript);
+            Assert.Equal(CliExitCodes.Success, result);
+            Assert.Contains(dotnetManifest, transcript);
+            Assert.Contains(npmManifest, transcript);
+            Assert.Contains("13.4.0", transcript);
+            Assert.Contains("13.5.4", transcript);
+
+            if (approve)
+            {
+                Assert.Contains("dotnet tool restore", transcript);
+                Assert.Contains("npm install", transcript);
+                Assert.Equal("13.5.4", JsonNode.Parse(await File.ReadAllTextAsync(dotnetManifest))!["tools"]!["aspire.cli"]!["version"]!.GetValue<string>());
+                Assert.Equal("^13.5.4", JsonNode.Parse(await File.ReadAllTextAsync(npmManifest))!["devDependencies"]![RepositoryToolUpdater.NpmPackageId]!.GetValue<string>());
+            }
+            else
+            {
+                Assert.Equal(originalDotnet, await File.ReadAllBytesAsync(dotnetManifest));
+                Assert.Equal(originalNpm, await File.ReadAllBytesAsync(npmManifest));
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousCulture;
+            outputHelper.WriteLine(output.ToString());
+            outputHelper.WriteLine(errors.ToString());
+        }
     }
 
     [Theory]
@@ -135,10 +207,12 @@ public class UpdateCommandRepositoryToolsTests(ITestOutputHelper outputHelper)
             npm["devDependencies"]![RepositoryToolUpdater.NpmPackageId] = "^99.0.0";
             await File.WriteAllTextAsync(npmManifest, npm.ToJsonString());
         }
+        var dotnetGuidance = string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.RestoreRepositoryDotNetToolFormat, "dotnet tool restore");
+        var npmGuidance = string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.RestoreRepositoryNpmToolFormat, "npm install");
         var expectedGuidance = new List<string>();
         if (manifestKind is "both" or "dotnet")
         {
-            expectedGuidance.Add(UpdateCommandStrings.RestoreRepositoryDotNetTool);
+            expectedGuidance.Add(dotnetGuidance);
         }
         else
         {
@@ -146,7 +220,7 @@ public class UpdateCommandRepositoryToolsTests(ITestOutputHelper outputHelper)
         }
         if (manifestKind is "both" or "npm")
         {
-            expectedGuidance.Add(UpdateCommandStrings.RestoreRepositoryNpmTool);
+            expectedGuidance.Add(npmGuidance);
         }
         else
         {
@@ -220,7 +294,7 @@ public class UpdateCommandRepositoryToolsTests(ITestOutputHelper outputHelper)
             Assert.Equal(UpdateCommandStrings.RepositoryToolsUpdated, Assert.Single(interaction.DisplayedSuccess));
         }
         Assert.Equal(expectedGuidance, interaction.DisplayedMessages
-            .Where(message => message.Message == UpdateCommandStrings.RestoreRepositoryDotNetTool || message.Message == UpdateCommandStrings.RestoreRepositoryNpmTool)
+            .Where(message => message.Message == dotnetGuidance || message.Message == npmGuidance)
             .Select(message => message.Message));
         Assert.Contains(interaction.DisplayedMessages, message => message.Message == UpdateCommandStrings.ProjectUpdateSkippedAfterCliUpdateMessage);
         Assert.Empty(interaction.BooleanPromptCalls);
@@ -428,6 +502,89 @@ public class UpdateCommandRepositoryToolsTests(ITestOutputHelper outputHelper)
         Assert.Contains(interaction.DisplayedErrors, message => message.Contains("@microsoft/aspire-cli@latest", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task Update_ChannelWithoutCliPackageNamesManifestAndChannelAndLeavesPinUnchanged()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var directory = workspace.WorkspaceRoot;
+        Directory.CreateDirectory(Path.Combine(directory.FullName, ".git"));
+        var config = Directory.CreateDirectory(Path.Combine(directory.FullName, ".config"));
+        var manifest = Path.Combine(config.FullName, "dotnet-tools.json");
+        await File.WriteAllTextAsync(manifest, """
+            {
+              "version": 1,
+              "isRoot": true,
+              "tools": {
+                "aspire.cli": { "version": "13.4.0", "commands": ["aspire"], "rollForward": true }
+              }
+            }
+            """);
+        var originalManifest = await File.ReadAllBytesAsync(manifest);
+
+        var selectedChannelQueried = false;
+        var stableChannelLookups = 0;
+        var interaction = new TestInteractionService();
+        var telemetrySink = new TestSink();
+        var commandLogSink = new TestSink();
+        using var commandLoggerFactory = new TestLoggerFactory(commandLogSink, enabled: true);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            ConfigureUpdates(options, interaction);
+            options.TelemetryFactory = _ => TestTelemetryHelper.CreateInitializedTelemetry(telemetrySink);
+            options.ProjectLocatorFactory = _ => new TestProjectLocator
+            {
+                UseOrFindAppHostProjectFileAsyncCallback = (_, _, _) =>
+                    throw new ProjectLocatorException(ErrorStrings.NoProjectFileFound, ProjectLocatorFailureReason.NoProjectFileFound)
+            };
+            // A stable version is available so the test catches a fallback after the selected lookup fails.
+            options.PackagingServiceFactory = _ => new TestPackagingService
+            {
+                GetChannelsAsyncCallback = _ => Task.FromResult<IEnumerable<PackageChannel>>(
+                [
+                    new PackageChannel("repro-empty", PackageChannelQuality.Both,
+                        [new PackageMapping("Aspire*", "https://example.invalid/empty/v3/index.json")],
+                        new FakeNuGetPackageCache
+                        {
+                            GetPackagesAsyncCallback = (_, _, _, _, _, _, _) =>
+                            {
+                                selectedChannelQueried = true;
+                                return Task.FromResult<IEnumerable<Aspire.Shared.NuGetPackageCli>>([]);
+                            }
+                        }, new TestFeatures(), NullLogger.Instance),
+                    new PackageChannel(PackageChannelNames.Stable, PackageChannelQuality.Stable,
+                        [new PackageMapping("Aspire*", "https://api.nuget.org/v3/index.json")],
+                        new FakeNuGetPackageCache
+                        {
+                            GetPackagesAsyncCallback = (_, packageId, _, _, _, _, _) =>
+                            {
+                                stableChannelLookups++;
+                                return Task.FromResult<IEnumerable<Aspire.Shared.NuGetPackageCli>>(
+                                    [new() { Id = packageId, Version = "13.5.4", Source = "https://api.nuget.org/v3/index.json" }]);
+                            }
+                        }, new TestFeatures(), NullLogger.Instance)
+                ])
+            };
+        });
+        services.Replace(ServiceDescriptor.Singleton<ILogger<UpdateCommand>>(
+            new TestLogger<UpdateCommand>(commandLoggerFactory)));
+        using var provider = services.BuildServiceProvider();
+
+        var result = await provider.GetRequiredService<RootCommand>()
+            .Parse("update --channel repro-empty --yes --non-interactive").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToUpgradeProject, result);
+        Assert.True(selectedChannelQueried);
+        Assert.Equal(0, stableChannelLookups);
+        Assert.Equal(originalManifest, await File.ReadAllBytesAsync(manifest));
+        var error = Assert.Single(interaction.DisplayedErrors);
+        Assert.Contains($"tool manifest '{Markup.Escape(manifest)}'", error);
+        Assert.Contains("channel 'repro-empty'", error);
+        Assert.Empty(interaction.DisplayedSuccess);
+        Assert.Contains(commandLogSink.Writes, write =>
+            write.LogLevel == LogLevel.Error && write.Message?.Contains("channel 'repro-empty'", StringComparison.Ordinal) == true);
+        Assert.Empty(TestTelemetryHelper.GetRecordedErrors(telemetrySink));
+    }
+
     [Theory]
     [InlineData(true, true, true, 0, false)]
     [InlineData(true, true, true, 1, true)]
@@ -629,6 +786,11 @@ public class UpdateCommandRepositoryToolsTests(ITestOutputHelper outputHelper)
     private static void ConfigureUpdates(CliServiceCollectionTestOptions options, TestInteractionService interaction)
     {
         options.InteractionServiceFactory = _ => interaction;
+        ConfigureUpdates(options);
+    }
+
+    private static void ConfigureUpdates(CliServiceCollectionTestOptions options)
+    {
         options.PackagingServiceFactory = _ => new TestPackagingService
         {
             GetChannelsAsyncCallback = _ => Task.FromResult<IEnumerable<PackageChannel>>(

@@ -208,23 +208,7 @@ internal class MauiBuildQueueEventSubscriber(
                 "Cannot proceed with build — the semaphore would be held indefinitely.");
         }
 
-        // Match DCP's launch configuration so the Run target starts the exact outputs produced
-        // by this serialized build.
-        var args = new List<string> { "build", buildInfo.ProjectPath };
-
-        if (!string.IsNullOrEmpty(buildInfo.TargetFramework))
-        {
-            args.Add("-f");
-            args.Add(buildInfo.TargetFramework);
-        }
-
-        if (!string.IsNullOrEmpty(buildInfo.Configuration))
-        {
-            args.Add("--configuration");
-            args.Add(buildInfo.Configuration);
-        }
-
-        args.AddRange(buildInfo.AdditionalBuildArguments);
+        var args = GetBuildArguments(resource, buildInfo);
 
         var psi = new ProcessStartInfo("dotnet")
         {
@@ -289,11 +273,24 @@ internal class MauiBuildQueueEventSubscriber(
 
     /// <summary>
     /// Resolves the device an Android launch targets so <c>dotnet run</c> does not have to choose one.
-    /// A <c>-s</c> serial is used as is; <c>-e</c> and <c>-d</c> pick the only online emulator or USB device,
-    /// matching adb's behavior for those switches. Returns <see langword="null"/> when no single device matches.
+    /// An emulator chosen for the resource and a <c>-s</c> serial are used as is; <c>-d</c> picks the only
+    /// online USB device, matching adb's behavior for that switch. Returns <see langword="null"/> when no
+    /// single device matches.
     /// </summary>
-    internal async Task<string?> SelectAndroidDeviceAsync(IResource resource, string adbTarget, ILogger logger, CancellationToken cancellationToken)
+    internal async Task<string?> SelectAndroidDeviceAsync(IResource resource, string? adbTarget, ILogger logger, CancellationToken cancellationToken)
     {
+        // An emulator added without a serial is chosen, and started if needed, before the build queue runs.
+        if (resource.TryGetLastAnnotation<SelectedEmulatorAnnotation>(out var selectedEmulator) &&
+            !string.IsNullOrWhiteSpace(selectedEmulator.SelectedId))
+        {
+            return selectedEmulator.SelectedId;
+        }
+
+        if (adbTarget is null)
+        {
+            return null;
+        }
+
         if (MauiAndroidDeviceSelection.GetSerial(adbTarget) is { } serial)
         {
             return serial;
@@ -392,6 +389,33 @@ internal class MauiBuildQueueEventSubscriber(
         }
 
         return output;
+    }
+
+    internal static IReadOnlyList<string> GetBuildArguments(IResource resource, MauiBuildInfoAnnotation buildInfo)
+    {
+        // Match DCP's launch configuration so the no-build Run target starts the exact outputs
+        // produced by this serialized build.
+        var args = new List<string> { "build", buildInfo.ProjectPath };
+
+        if (!string.IsNullOrEmpty(buildInfo.TargetFramework))
+        {
+            args.Add("-f");
+            args.Add(buildInfo.TargetFramework);
+        }
+
+        if (!string.IsNullOrEmpty(buildInfo.Configuration))
+        {
+            args.Add("--configuration");
+            args.Add(buildInfo.Configuration);
+        }
+
+        args.AddRange(buildInfo.AdditionalBuildArguments);
+        if (MauiPlatformHelper.GetSelectedTargetMsBuildArgument(resource) is { } selectedTargetArgument)
+        {
+            args.Add(selectedTargetArgument);
+        }
+
+        return args;
     }
 
     private static async Task PipeOutputAsync(System.IO.StreamReader reader, ILogger logger, LogLevel level, CancellationToken cancellationToken)

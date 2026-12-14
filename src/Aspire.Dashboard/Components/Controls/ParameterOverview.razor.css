@@ -58,9 +58,49 @@
     font-family: var(--fontFamilyBase);
 }
 
-.parameter-value-form {
+.parameter-value-form,
+.parameter-value-read {
     display: grid;
     gap: var(--aspire-space-2);
+}
+
+.parameter-value-display {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    min-height: 32px;
+    padding: 0 2px 0 10px;
+    border: 1px solid var(--colorNeutralStroke2);
+    border-radius: var(--aspire-radius-medium);
+    background: var(--colorNeutralBackground2);
+}
+
+.parameter-value-display ::deep .container {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.parameter-value-display ::deep .button-container {
+    display: flex;
+    align-items: center;
+    margin-left: var(--spacingHorizontalXXS);
+}
+
+/* GridValue hides the visualizer button until its table cell is hovered. The value is the card's only content, so
+   the button is always shown here. */
+.parameter-value-display ::deep .defaultHidden {
+    display: inline-flex;
+    opacity: 1;
+    width: auto;
+}
+
+.parameter-value-display ::deep fluent-button,
+.parameter-value-display ::deep fluent-button::part(control) {
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    min-height: 28px;
+    padding: 0;
 }
 
 .parameter-value-input {

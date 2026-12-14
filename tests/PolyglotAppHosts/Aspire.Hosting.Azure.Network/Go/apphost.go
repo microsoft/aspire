@@ -149,6 +149,11 @@ func main() {
 		Direction:       aspire.NetworkSecurityPerimeterAccessRuleDirectionInbound,
 		AddressPrefixes: []string{"203.0.113.0/24"},
 	})
+	perimeter.WithAccessRule(&aspire.AzureNspAccessRule{
+		Name:        "allow-azure-monitor",
+		Direction:   aspire.NetworkSecurityPerimeterAccessRuleDirectionInbound,
+		ServiceTags: []string{aspire.AzureServiceTags.AzureMonitor},
+	})
 
 	app, err := builder.Build()
 	if err != nil {

@@ -621,6 +621,7 @@ public static class AzureCosmosExtensions
 
         // Check if this CosmosDB has a private endpoint (via annotation)
         var hasPrivateEndpoint = azureResource.HasAnnotationOfType<PrivateEndpointTargetAnnotation>();
+        var isSecuredByPerimeter = azureResource.HasAnnotationOfType<NetworkSecurityPerimeterEnforcedAnnotation>();
 
         var cosmosAccount = AzureProvisioningResource.CreateExistingOrNewProvisionableResource(infrastructure,
             (identifier, name) =>
@@ -655,8 +656,13 @@ public static class AzureCosmosExtensions
                     Tags = { { "aspire-resource-name", infrastructure.AspireResource.Name } }
                 };
 
-                // When using private endpoints, disable public network access.
-                if (hasPrivateEndpoint)
+                // An Enforced perimeter association secures the account by perimeter, which still allows
+                // Private Link traffic. Otherwise, when using private endpoints, disable public network access.
+                if (isSecuredByPerimeter)
+                {
+                    account.PublicNetworkAccess = CosmosDBPublicNetworkAccess.SecuredByPerimeter;
+                }
+                else if (hasPrivateEndpoint)
                 {
                     account.PublicNetworkAccess = CosmosDBPublicNetworkAccess.Disabled;
                 }

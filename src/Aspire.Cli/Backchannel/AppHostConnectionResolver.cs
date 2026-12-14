@@ -20,9 +20,19 @@ namespace Aspire.Cli.Backchannel;
 /// <summary>
 /// Result of resolving an AppHost connection.
 /// </summary>
-internal sealed class AppHostConnectionResult
+/// <remarks>
+/// Dispose the result when the command is done with the connection. Disposal releases connections the
+/// resolver created for the caller and leaves connections borrowed from the backchannel monitor open,
+/// because the monitor owns their lifetime.
+/// </remarks>
+internal sealed class AppHostConnectionResult : IDisposable, IAsyncDisposable
 {
     public IAppHostAuxiliaryBackchannel? Connection { get; init; }
+
+    /// <summary>
+    /// Gets whether disposing this result disposes <see cref="Connection"/>.
+    /// </summary>
+    public bool OwnsConnection { get; init; }
 
     [MemberNotNullWhen(true, nameof(Connection))]
     [MemberNotNullWhen(false, nameof(ErrorMessage))]
@@ -33,7 +43,34 @@ internal sealed class AppHostConnectionResult
     public int? ExitCode { get; init; }
 
     [MemberNotNullWhen(true, nameof(ExitCode))]
-    public bool IsProjectResolutionError => ExitCode is CliExitCodes.FailedToFindProject or CliExitCodes.SdkNotInstalled;
+    public bool IsProjectResolutionError => ExitCode is CliExitCodes.FailedToFindProject or CliExitCodes.SdkNotInstalled or CliExitCodes.MissingRequiredArgument;
+
+    public void Dispose()
+    {
+        if (OwnsConnection)
+        {
+            Connection?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Closes an owned connection gracefully so the AppHost sees a clean disconnect.
+    /// </summary>
+    public ValueTask DisposeAsync()
+    {
+        if (!OwnsConnection)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        if (Connection is IAsyncDisposable asyncDisposable)
+        {
+            return asyncDisposable.DisposeAsync();
+        }
+
+        Connection?.Dispose();
+        return ValueTask.CompletedTask;
+    }
 }
 
 /// <summary>
@@ -179,7 +216,9 @@ internal sealed class AppHostConnectionResolver(
                             continue;
                         }
 
-                        var result = new AppHostConnectionResult { Connection = connection };
+                        // This connection is not registered with the backchannel monitor, so the caller
+                        // must close it. Leaving it open until process exit resets the AppHost's side.
+                        var result = new AppHostConnectionResult { Connection = connection, OwnsConnection = true };
                         StoreAppHostCliLogFilePath(result);
                         return result;
                     }
@@ -221,6 +260,26 @@ internal sealed class AppHostConnectionResolver(
         var inScopeConnections = connections.Where(c => c.IsInScope).ToList();
         var outOfScopeConnections = connections.Where(c => !c.IsInScope).ToList();
 
+        // `aspire start`/`run` from this directory resolves the AppHost configured in aspire.config.json
+        // even when it is not under the working directory (for example, when run from a sibling directory).
+        // Treat that AppHost as in scope so follow-up commands target the same AppHost.
+        if (outOfScopeConnections.Count > 0 &&
+            await projectLocator.GetAppHostFromSettingsAsync(cancellationToken).ConfigureAwait(false) is { } configuredAppHost)
+        {
+            var configuredConnections = outOfScopeConnections
+                .Where(c => c.AppHostInfo?.AppHostPath is { Length: > 0 } appHostPath &&
+                    AppHostPathComparer.PathsEqual(appHostPath, configuredAppHost.FullName) &&
+                    IsInWorktreeOfWorkingDirectory(c, workingDirectory))
+                .ToList();
+
+            if (configuredConnections.Count > 0)
+            {
+                logger.LogDebug("Treating running AppHost {AppHostPath} as in scope because it is configured in settings.", configuredAppHost.FullName);
+                inScopeConnections.AddRange(configuredConnections);
+                outOfScopeConnections.RemoveAll(configuredConnections.Contains);
+            }
+        }
+
         IAppHostAuxiliaryBackchannel? selectedConnection = null;
 
         if (inScopeConnections.Count == 1)
@@ -230,14 +289,14 @@ internal sealed class AppHostConnectionResolver(
         }
         else if (inScopeConnections.Count > 1)
         {
-            if (!hostEnvironment.SupportsInteractiveInput)
+            if (!hostEnvironment.SupportsInteractiveInput || !interactionService.SupportsSelectionPrompts)
             {
-                // Can't prompt the user to pick an AppHost in non-interactive mode;
-                // fail with an actionable message instead of letting the prompt throw.
                 return new AppHostConnectionResult
                 {
-                    ErrorMessage = SharedCommandStrings.MultipleAppHostsNonInteractive,
-                    ExitCode = CliExitCodes.FailedToFindProject,
+                    ErrorMessage = hostEnvironment.SupportsInteractiveInput
+                        ? SharedCommandStrings.RunningAppHostSelectionUnavailable
+                        : SharedCommandStrings.MultipleAppHostsNonInteractive,
+                    ExitCode = CliExitCodes.MissingRequiredArgument,
                 };
             }
 
@@ -273,12 +332,21 @@ internal sealed class AppHostConnectionResolver(
 
             if (!hostEnvironment.SupportsInteractiveInput)
             {
-                // Treat out-of-scope AppHosts as not found when the caller cannot prompt.
+                // In non-interactive mode, do not offer AppHosts outside the working directory.
                 // Explicit --apphost and --all flows bypass this path.
                 return new AppHostConnectionResult
                 {
                     ErrorMessage = notFoundMessage,
                     ExitCode = CliExitCodes.FailedToFindProject,
+                };
+            }
+
+            if (!interactionService.SupportsSelectionPrompts)
+            {
+                return new AppHostConnectionResult
+                {
+                    ErrorMessage = SharedCommandStrings.RunningAppHostSelectionUnavailable,
+                    ExitCode = CliExitCodes.MissingRequiredArgument,
                 };
             }
 

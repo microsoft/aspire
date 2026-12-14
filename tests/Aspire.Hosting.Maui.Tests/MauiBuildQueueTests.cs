@@ -7,6 +7,8 @@ using Aspire.Hosting.Eventing;
 using Aspire.Hosting.Maui.Annotations;
 using Aspire.Hosting.Maui.Lifecycle;
 using Aspire.Hosting.Maui.Utilities;
+using Aspire.Hosting.Tests;
+using Aspire.Hosting.Tests.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -21,7 +23,7 @@ namespace Aspire.Hosting.Maui.Tests;
 /// <see cref="MauiBuildQueueEventSubscriber.RunBuildAsync"/> with a
 /// controllable <see cref="TaskCompletionSource"/> per resource.
 /// </summary>
-public class MauiBuildQueueTests
+public class MauiBuildQueueTests(ITestOutputHelper outputHelper)
 {
     [Fact]
     public void BuildQueueAnnotation_SemaphoreInitializedToOne()
@@ -737,6 +739,40 @@ public class MauiBuildQueueTests
         Assert.Equal(0, env.Subscriber.AndroidDeviceQueries);
     }
 
+    [Fact]
+    public async Task BeforeResourceStarted_AndroidEmulatorWithoutSerial_SelectsChosenEmulator()
+    {
+        await using var env = await BuildQueueTestEnvironment.CreateAsync();
+        var deviceSelection = new MauiAndroidDeviceSelectionAnnotation(adbTarget: null);
+        env.Android.Annotations.Add(deviceSelection);
+        env.Android.Annotations.Add(new SelectedEmulatorAnnotation(MauiTargetSelectionKind.AndroidEmulator) { SelectedId = "emulator-5556" });
+
+        env.Subscriber.CompleteBuildImmediately(env.Android);
+        await env.Eventing.PublishAsync(
+            new BeforeResourceStartedEvent(env.Android, env.Services),
+            CancellationToken.None).DefaultTimeout();
+
+        Assert.Equal("emulator-5556", deviceSelection.SelectedDevice);
+        Assert.Equal(0, env.Subscriber.AndroidDeviceQueries);
+    }
+
+    [Fact]
+    public async Task BeforeResourceStarted_AndroidEmulatorWithoutSerialOrChosenEmulator_LeavesDeviceUnselected()
+    {
+        await using var env = await BuildQueueTestEnvironment.CreateAsync();
+        var deviceSelection = new MauiAndroidDeviceSelectionAnnotation(adbTarget: null) { SelectedDevice = "emulator-5554" };
+        env.Android.Annotations.Add(deviceSelection);
+
+        env.Subscriber.CompleteBuildImmediately(env.Android);
+        await env.Eventing.PublishAsync(
+            new BeforeResourceStartedEvent(env.Android, env.Services),
+            CancellationToken.None).DefaultTimeout();
+
+        // The previous launch's choice must not carry over.
+        Assert.Null(deviceSelection.SelectedDevice);
+        Assert.Equal(0, env.Subscriber.AndroidDeviceQueries);
+    }
+
     [Theory]
     [InlineData("-e", "emulator-5554")]
     [InlineData("-d", "0A041FDD400327")]
@@ -1374,6 +1410,48 @@ public class MauiBuildQueueTests
         // Semaphore should be released regardless.
         Assert.True(env.Parent.TryGetLastAnnotation<MauiBuildQueueAnnotation>(out var annotation));
         Assert.Equal(1, annotation!.BuildSemaphore.CurrentCount);
+    }
+
+    [Fact]
+    public async Task SelectedTargetArgument_IsAppliedToSerializedBuildAndLaunch()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var tempFile = Path.Combine(workspace.Path, "TempMauiProject.csproj");
+        File.WriteAllText(tempFile, MauiTestHelper.CreateProjectContent("net10.0-android"));
+
+        var appBuilder = DistributedApplication.CreateBuilder();
+        var maui = appBuilder.AddMauiProject("mauiapp", tempFile);
+        var android = maui.AddAndroidEmulator("android").Resource;
+        var selection = Assert.Single(android.Annotations.OfType<SelectedEmulatorAnnotation>());
+        selection.SelectedId = "emulator-5556";
+
+        var buildInfo = Assert.Single(android.Annotations.OfType<MauiBuildInfoAnnotation>());
+        var buildArgs = MauiBuildQueueEventSubscriber.GetBuildArguments(android, buildInfo);
+        var launchArgs = await ArgumentEvaluator.GetArgumentListAsync(android);
+
+        Assert.Equal(["build", tempFile, "-f", "net10.0-android", "--configuration", "Debug", "-p:AdbTarget=-s emulator-5556"], buildArgs);
+        Assert.Equal(["run", "-f", "net10.0-android", "-p:AdbTarget=-s emulator-5556"], launchArgs);
+    }
+
+    [Fact]
+    public async Task SelectedIOSSimulatorArgument_IsAppliedToSerializedBuildAndLaunch()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var tempFile = Path.Combine(workspace.Path, "TempMauiProject.csproj");
+        File.WriteAllText(tempFile, MauiTestHelper.CreateProjectContent("net10.0-ios"));
+
+        var appBuilder = DistributedApplication.CreateBuilder();
+        var maui = appBuilder.AddMauiProject("mauiapp", tempFile);
+        var iosSimulator = maui.AddiOSSimulator("ios-simulator").Resource;
+        var selection = Assert.Single(iosSimulator.Annotations.OfType<SelectedEmulatorAnnotation>());
+        selection.SelectedId = "E25BBE37-69BA-4720-B6FD-D54C97791E79";
+
+        var buildInfo = Assert.Single(iosSimulator.Annotations.OfType<MauiBuildInfoAnnotation>());
+        var buildArgs = MauiBuildQueueEventSubscriber.GetBuildArguments(iosSimulator, buildInfo);
+        var launchArgs = await ArgumentEvaluator.GetArgumentListAsync(iosSimulator);
+
+        Assert.Equal(["build", tempFile, "-f", "net10.0-ios", "--configuration", "Debug", "-p:_DeviceName=:v2:udid=E25BBE37-69BA-4720-B6FD-D54C97791E79"], buildArgs);
+        Assert.Equal(["run", "-f", "net10.0-ios", "-p:_DeviceName=:v2:udid=E25BBE37-69BA-4720-B6FD-D54C97791E79"], launchArgs);
     }
 
     private static MauiAndroidLaunchSignalAnnotation AddLaunchSignal(BuildQueueTestEnvironment env)

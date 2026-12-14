@@ -43,6 +43,12 @@ public partial class FoundryModel
         public static readonly FoundryModel ClaudeHaiku45 = new() { Name = "claude-haiku-4-5", Version = "2", Format = "Anthropic" };
 
         /// <summary>
+        /// Claude Haiku 5.5 is the fastest and most efficient model in the Claude 5.5 family, built for high-volume, latency-sensitive work. It is Anthropic's most capable Haiku yet, and a step up over Haiku 4.5 on coding and agent tasks.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel ClaudeHaiku55 = new() { Name = "claude-haiku-5-5", Version = "2", Format = "Anthropic" };
+
+        /// <summary>
         /// Claude Mythos 5 (gated) is a new class of intelligence for cybersecurity, coding, and long-running agents. Only available as a gated research preview with access prioritized for defensive cybersecurity use cases
         /// </summary>
         [AspireValue("FoundryModels")]
@@ -1475,6 +1481,12 @@ public partial class FoundryModel
         /// </summary>
         [AspireValue("FoundryModels")]
         public static readonly FoundryModel MaiTranscribe2 = new() { Name = "MAI-Transcribe-2", Version = "2026-09-03", Format = "Microsoft" };
+
+        /// <summary>
+        /// The fourth generation of our speech-to-text model family more accurate, faster, and built to handle a wider range of real-world audio. MAI-Transcribe-2.5 transcribes reliably across accents, speaking styles, and noisy environments, and now covers 65 langua
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel MaiTranscribe25 = new() { Name = "MAI-Transcribe-2.5", Version = "2026-12-03", Format = "Microsoft" };
 
         /// <summary>
         /// MAI-Voice-1 is a text-to-speech (TTS) model that generates high-quality single-speaker speech and, soon, multi-speaker speech for public preview. It produces audio that strictly follows the input transcript and supports per-turn emotion control as well as

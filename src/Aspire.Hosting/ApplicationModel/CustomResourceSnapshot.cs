@@ -112,6 +112,7 @@ public sealed record CustomResourceSnapshot
     /// <remarks>
     /// May be zero or more. If there are no health reports, the resource is considered healthy
     /// so long as no heath checks are registered for the resource.
+    /// Use <see cref="CustomResourceSnapshotExtensions.WithHealthReports"/> to modify.
     /// </remarks>
     public ImmutableArray<HealthReportSnapshot> HealthReports
     {
@@ -346,6 +347,14 @@ internal record EventSnapshot(Task EventTask);
 [DebuggerDisplay("{Text}")]
 public sealed record ResourceStateSnapshot(string Text, string? Style)
 {
+    /// <summary>
+    /// Gets or sets whether this state represents work currently in progress.
+    /// </summary>
+    /// <remarks>
+    /// This is presentation metadata and does not change resource readiness or dependency behavior.
+    /// </remarks>
+    public bool IsInProgress { get; init; }
+
     /// <summary>
     /// Convert text to state snapshot. The style will be null by default
     /// </summary>

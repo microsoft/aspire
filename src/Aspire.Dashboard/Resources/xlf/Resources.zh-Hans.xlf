@@ -204,7 +204,7 @@
       </trans-unit>
       <trans-unit id="HomeNoTelemetry">
         <source>No telemetry</source>
-        <target state="new">No telemetry</target>
+        <target state="translated">无遥测</target>
         <note>Headline of the overview of a dashboard without an app host, before any telemetry source has sent telemetry.</note>
       </trans-unit>
       <trans-unit id="HomeNotStartedLabel">
@@ -1044,12 +1044,12 @@
       </trans-unit>
       <trans-unit id="TelemetrySourceOverviewAttributesTitle">
         <source>Resource attributes</source>
-        <target state="new">Resource attributes</target>
+        <target state="translated">资源属性</target>
         <note>Title of the card listing the OpenTelemetry resource attributes a telemetry source reports.</note>
       </trans-unit>
       <trans-unit id="TelemetrySourceOverviewType">
         <source>Telemetry source</source>
-        <target state="new">Telemetry source</target>
+        <target state="translated">遥测源</target>
         <note>The type shown on the overview of a resource that sends telemetry without being part of the app model.</note>
       </trans-unit>
       <trans-unit id="TotalItemsFooterParametersPluralText">

@@ -7,7 +7,7 @@ const valkey = await builder.addValkey('cache', { port: 6380, password });
 await valkey
     .withDataVolume({ name: 'valkey-data' })
     .withDataBindMount('.', { isReadOnly: true })
-    .withPersistence({ interval: 100000000, keysChangedThreshold: 1 });
+    .withPersistence({ interval: 10000, keysChangedThreshold: 1 });
 
 // ---- Property access on ValkeyResource ----
 const _endpoint = await valkey.primaryEndpoint();

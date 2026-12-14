@@ -426,7 +426,7 @@ internal sealed partial class StopCommand : BaseCommand
 
     private async Task<StopAppHostResult> ExecuteInteractiveWithResultAsync(FileInfo? passedAppHostProjectFile, CancellationToken cancellationToken)
     {
-        var result = await _connectionResolver.ResolveConnectionAsync(
+        await using var result = await _connectionResolver.ResolveConnectionAsync(
             passedAppHostProjectFile,
             SharedCommandStrings.ScanningForRunningAppHosts,
             string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.SelectAppHost, StopCommandStrings.SelectAppHostAction),
@@ -511,8 +511,6 @@ internal sealed partial class StopCommand : BaseCommand
             () => _dcpCleanupService.CleanupAsync(workloadId, deleteVolumes, cancellationToken),
             emoji: KnownEmojis.Gear).ConfigureAwait(false);
 
-        InteractionService.DisplayPlainText("");
-
         if (!cleanupResult.DcpFound)
         {
             InteractionService.DisplayError(StopCommandStrings.DcpCleanupUnavailable);
@@ -545,13 +543,13 @@ internal sealed partial class StopCommand : BaseCommand
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogDebug(ex, "Failed to inspect AppHost project for persistent resource cleanup compatibility.");
-            InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, StopCommandStrings.DcpCleanupCompatibilityCheckFailed);
+            InteractionService.DisplayWarning(StopCommandStrings.DcpCleanupCompatibilityCheckFailed);
             return;
         }
 
         if (appHostInfo.ExitCode != 0 || !appHostInfo.IsAspireHost)
         {
-            InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, StopCommandStrings.DcpCleanupCompatibilityCheckFailed);
+            InteractionService.DisplayWarning(StopCommandStrings.DcpCleanupCompatibilityCheckFailed);
             return;
         }
 
@@ -576,7 +574,7 @@ internal sealed partial class StopCommand : BaseCommand
         var minimumVersionDisplay = deleteVolumes
             ? MinimumHostingVersionForPersistentVolumeCleanupDisplay
             : MinimumHostingVersionForPersistentResourceCleanupDisplay;
-        InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Format(
+        InteractionService.DisplayWarning(string.Format(
             CultureInfo.CurrentCulture,
             unsupportedMessage,
             appHostVersion,
@@ -739,9 +737,6 @@ internal sealed partial class StopCommand : BaseCommand
 
                 return await _processShutdownService.StopAppHostAsync(appHostInfo, requestRpcStopAsync, cancellationToken).ConfigureAwait(false);
             });
-
-        // Reset cursor position after spinner
-        InteractionService.DisplayPlainText("");
 
         if (!stopped && leftForSharedTeardown)
         {

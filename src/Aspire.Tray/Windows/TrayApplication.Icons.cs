@@ -71,7 +71,7 @@ internal sealed unsafe partial class TrayApplication
         internal nint TrayIcon(TrayIconStatus status) => status switch
         {
             TrayIconStatus.Running => Running,
-            TrayIconStatus.Attention => Attention,
+            TrayIconStatus.Starting or TrayIconStatus.Attention => Attention,
             TrayIconStatus.Idle => Original,
             _ => Dimmed
         };

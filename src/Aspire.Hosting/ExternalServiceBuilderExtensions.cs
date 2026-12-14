@@ -313,7 +313,7 @@ public static class ExternalServiceBuilderExtensions
 /// </summary>
 internal static class HttpHealthCheckHelpers
 {
-    private static readonly TimeSpan s_defaultHttpTimeout = TimeSpan.FromSeconds(10);
+    internal static TimeSpan DefaultHttpTimeout { get; } = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// Gets a friendly error message for the given exception.
@@ -339,7 +339,7 @@ internal static class HttpHealthCheckHelpers
     /// <summary>
     /// Strips userinfo (credentials) from a URI to avoid leaking secrets in health check descriptions.
     /// </summary>
-    private static string SanitizeUri(Uri uri)
+    internal static string SanitizeUri(Uri uri)
     {
         return string.IsNullOrEmpty(uri.UserInfo)
             ? uri.ToString()
@@ -350,7 +350,7 @@ internal static class HttpHealthCheckHelpers
     {
         try
         {
-            using var timeoutSource = new CancellationTokenSource(s_defaultHttpTimeout);
+            using var timeoutSource = new CancellationTokenSource(DefaultHttpTimeout);
             using var linkedSource = CancellationTokenSource.CreateLinkedTokenSource(timeoutSource.Token, cancellationToken);
             using var response = await httpClientFactory().GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, linkedSource.Token).ConfigureAwait(false);
 
@@ -499,7 +499,9 @@ internal sealed class EndpointUriHealthCheck : IHealthCheck
 
         try
         {
-            return await HttpHealthCheckHelpers.CheckUriAsync(uri, _expectedStatusCode, _httpClientFactory, context, cancellationToken).ConfigureAwait(false);
+            // Endpoint health checks target the resource's own health endpoint, so they understand the Aspire
+            // health check JSON format and can surface each individual check reported by the service.
+            return await Health.AspireHttpHealthCheck.CheckUriAsync(uri, _expectedStatusCode, _httpClientFactory, context, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex)
         {

@@ -656,6 +656,8 @@ These properties are dynamically resolved during the application’s startup seq
 
 Resources supporting endpoints should implement IResourceWithEndpoints, enabling the use of GetEndpoint(name) to retrieve an EndpointReference. This is implemented on ContainerResource, ExecutableResource (including DotnetProjectResource), and retained legacy ProjectResource. It allows endpoints to be programmatically accessed and passed between resources.
 
+`GetEndpoint(name)` matches endpoint annotations case-insensitively. Azure Container Apps and App Service also resolve endpoint names case-insensitively when publishing, including references created before their endpoints are added.
+
 **Key Example: Endpoint Access and Resolution**
 
 ```C#

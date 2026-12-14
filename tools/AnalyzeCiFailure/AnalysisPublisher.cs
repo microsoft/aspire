@@ -27,7 +27,6 @@ internal sealed partial class AnalysisPublisher
     private readonly AnalysisDiagnostics _diagnostics;
     private readonly GitHubApiClient _githubApi;
     private AnalysisGitHubClient _github;
-    private string? _overflowIssueUrl;
 
     /// <param name="workingDirectory">Repository checkout used for GitHub and Git subprocesses.</param>
     /// <param name="requestDirectory">Directory used for temporary issue bodies and PR comment requests.</param>
@@ -70,17 +69,16 @@ internal sealed partial class AnalysisPublisher
 
     public async Task PublishAsync(ValidatedAnalysis analysis, CancellationToken cancellationToken)
     {
-        _overflowIssueUrl = null;
         cancellationToken.ThrowIfCancellationRequested();
         _command = new AnalyzerCommandExecutor(_workingDirectory, cancellationToken: cancellationToken);
         _github = new AnalysisGitHubClient(_githubApi, cancellationToken);
         Directory.CreateDirectory(_requestDirectory);
 
-        // Deterministic PR failures produce a comment, not recurring cause-history records.
-        if (analysis.Report.Verdict == AnalysisVerdict.CodeIssue)
+        // Pull-request analyses run concurrently, so they only retry and comment. They never write cause
+        // history or cause issues, which are shared state owned by the serialized main-branch analysis.
+        if (analysis.Run.Scope == RunScope.PullRequest)
         {
-            _diagnostics.Record("publication", "comment-only", new { verdict = analysis.Report.Verdict });
-            await PublishCommentAsync(analysis);
+            await PublishPullRequestAsync(analysis, cancellationToken);
             return;
         }
         _diagnostics.Record("publication", "recurring-history", new { verdict = analysis.Report.Verdict, causes = analysis.Causes.Length });
@@ -99,13 +97,12 @@ internal sealed partial class AnalysisPublisher
                 prepared,
                 File.Exists(storedRunPath) ? Read(storedRunPath) as JsonObject : null);
             await PersistOccurrencesAsync(analysis, analysis.CapturedPublication, runId, prepared, history);
-            _overflowIssueUrl = await PublishOverflowAsync(aggregate);
+            var overflowIssueUrl = await PublishOverflowAsync(aggregate);
             var runPath = history.RunPath(GetValueText(runId));
             var record = (JsonObject)Read(runPath)!;
-            record["overflow_issue_url"] = _overflowIssueUrl;
+            record["overflow_issue_url"] = overflowIssueUrl;
             Write(runPath, record);
             await history.CommitAndPushAsync(GetValueText(runId), prepared.Select(item => item.Path).Append(runPath));
-            await PublishCommentAsync(analysis);
             return;
         }
         var destinations = await ResolveDestinationsAsync(prepared);
@@ -116,9 +113,68 @@ internal sealed partial class AnalysisPublisher
         await PersistOccurrencesAsync(analysis, evidence, runId, prepared, history);
         await PublishIssuesAsync(analysis, evidence, runId, prepared, destinations);
 
-        // Save resolved issue links, then update the subject PR's analysis comment.
+        // Save resolved issue links.
         await history.CommitAndPushAsync(GetValueText(runId), prepared.Select(p => p.Path));
-        await PublishCommentAsync(analysis);
+    }
+
+    /// <summary>Retries a transient PR failure or posts the final report, according to the retry policy and mode.</summary>
+    private async Task PublishPullRequestAsync(ValidatedAnalysis analysis, CancellationToken cancellationToken)
+    {
+        var bundle = analysis.Bundle;
+        var report = analysis.Report;
+        var decision = PullRequestRetryPolicy.Decide(report.Verdict!.Value, bundle.Run.Attempt);
+        var enforced = PullRequestAnalysisMode.IsEnforced();
+        _diagnostics.Record("publication", "pull-request", new
+        {
+            verdict = report.Verdict,
+            attempt = bundle.Run.Attempt,
+            retry = decision.Retry,
+            reason = decision.Reason,
+            mode = enforced ? "enforce" : "shadow",
+        });
+        var described = decision.Retry
+            ? $"retry failed jobs (retry {decision.RetryNumber.ToString(System.Globalization.CultureInfo.InvariantCulture)} of {PullRequestRetryPolicy.MaxAutomaticRetries.ToString(System.Globalization.CultureInfo.InvariantCulture)})"
+            : $"post the final report without retrying: {decision.Reason}";
+        await GitHubActionsIntegration.AppendStepSummaryAsync(
+            $"### Pull request CI failure decision\n\n- Verdict: `{EnumText(report.Verdict!.Value)}`\n- Attempt: {bundle.Run.Attempt.ToString(System.Globalization.CultureInfo.InvariantCulture)}\n" +
+            $"- Decision: {described}\n- Mode: {(enforced ? "enforce" : "shadow")}\n" +
+            (analysis.Summary is { } summary ? $"- Summary: {MarkdownFormatting.CodeSpan(summary)}\n" : ""),
+            cancellationToken);
+        if (!enforced)
+        {
+            _diagnostics.Receipt("pr-effects", "skipped", new { reason = "shadow-mode" });
+            Console.WriteLine($"::notice::Shadow mode: would {Display(described)} for {bundle.Run.Url} attempt={bundle.Run.Attempt}.");
+            return;
+        }
+        if (!PullRequestEffects.PullRequestNumberRegex().IsMatch(analysis.Run.PrNumbers))
+        {
+            _diagnostics.Receipt("pr-effects", "skipped", new { reason = "no-subject-pr" });
+            Console.WriteLine($"::notice::No unambiguous subject PR for {bundle.Run.Url}; skipping retry and comment.");
+            return;
+        }
+        var run = new PullRequestRun(_repository, bundle.Run.Id, bundle.Run.Attempt, bundle.Run.Url, analysis.Run.PrNumbers);
+        var effects = new PullRequestEffects(_github, _diagnostics);
+        if (await effects.GetStaleReasonAsync(run) is { } stale)
+        {
+            _diagnostics.Receipt("pr-effects", "skipped", new { reason = "stale", detail = stale });
+            Console.WriteLine($"::notice::Skipping retry and comment for {bundle.Run.Url} attempt={bundle.Run.Attempt}: {Display(stale)}.");
+            return;
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        if (decision.Retry)
+        {
+            // Rerun before commenting so a "retrying" comment is only posted once GitHub accepted the rerun.
+            await effects.RerunFailedJobsAsync(run);
+            await effects.UpsertCommentAsync(run, PrCommentRenderer.RenderRetry(report, analysis.Evidence.Jobs, run.RunUrl, analysis.Summary, decision.RetryNumber));
+        }
+        else
+        {
+            await effects.UpsertCommentAsync(run, PrCommentRenderer.RenderFinalReport(
+                report,
+                analysis.Evidence.Jobs,
+                run.RunUrl,
+                PrCommentDetails.From(analysis, "**Not retried automatically**: " + decision.Reason)));
+        }
     }
 
     private List<PreparedCause> PrepareCauses(ValidatedAnalysis analysis, JsonNode runId, CauseHistoryStore store)
@@ -487,79 +543,6 @@ internal sealed partial class AnalysisPublisher
         return new JsonArray(open.Concat(closed).Select(issue => issue?.DeepClone()).ToArray());
     }
 
-    private async Task PublishCommentAsync(ValidatedAnalysis analysis)
-    {
-        if (analysis.Run.Scope != RunScope.PullRequest || !PullRequestNumberRegex().IsMatch(analysis.Run.PrNumbers))
-        {
-            _diagnostics.Receipt("pr-comment", "skipped", new { reason = "no-subject-pr" });
-            return;
-        }
-        var pr = analysis.Run.PrNumbers;
-        var github = _github;
-        var queries = new AnalysisPublicationQueries(github);
-        string existing;
-        try
-        {
-            if (!await queries.IsPullRequestOpenAndUnlockedAsync(_repository, pr))
-            {
-                _diagnostics.Receipt("pr-comment", "skipped", new { reason = "not-actionable", pr });
-                return;
-            }
-            existing = await queries.FindAnalysisCommentIdAsync(_repository, pr);
-        }
-        catch (ValidationException ex)
-        {
-            _diagnostics.Receipt("pr-comment", "skipped", new { reason = "state-unknown", pr, error = ex.Message });
-            Console.WriteLine($"::warning::Comment state is unknown. Skipping comment: {Display(ex.Message)}");
-            return;
-        }
-        var comment = PrCommentRenderer.Render(analysis.Report, analysis.Evidence.Jobs, analysis.Run.Url);
-        if (_overflowIssueUrl is not null)
-        {
-            comment += $"\n[Aggregate CI failure report]({_overflowIssueUrl})\n";
-        }
-        var file = Path.Combine(_requestDirectory, "analysis-comment.md");
-        var request = Path.Combine(_requestDirectory, "analysis-comment-request.json");
-        await File.WriteAllTextAsync(file, comment);
-        Write(request, new JsonObject { ["body"] = comment });
-        try
-        {
-            if (!await queries.IsPullRequestOpenAndUnlockedAsync(_repository, pr))
-            {
-                _diagnostics.Receipt("pr-comment", "skipped", new { reason = "no-longer-actionable", pr });
-                return;
-            }
-        }
-        catch (ValidationException ex)
-        {
-            _diagnostics.Receipt("pr-comment", "skipped", new { reason = "state-unknown", pr, error = ex.Message });
-            Console.WriteLine($"::warning::PR state is unknown. Skipping comment: {Display(ex.Message)}");
-            return;
-        }
-        if (existing.Length > 0)
-        {
-            await ExecuteEffectAsync(
-                "pr-comment-edit",
-                cause: null,
-                $"https://github.com/{_repository}/pull/{pr}#issuecomment-{existing}",
-                HttpMethod.Patch,
-                $"repos/{_repository}/issues/comments/{existing}",
-                new JsonObject { ["body"] = comment },
-                HttpStatusCode.OK);
-        }
-        else
-        {
-            await ExecuteEffectAsync(
-                "pr-comment-create",
-                cause: null,
-                $"https://github.com/{_repository}/pull/{pr}",
-                HttpMethod.Post,
-                $"repos/{_repository}/issues/{pr}/comments",
-                new JsonObject { ["body"] = comment },
-                HttpStatusCode.Created);
-        }
-    }
-
     private async Task UpsertMainLabelAsync(string cause)
     {
         var endpoint = $"repos/{_repository}/labels/main-ci-break";
@@ -599,7 +582,7 @@ internal sealed partial class AnalysisPublisher
         try
         {
             var response = await _github.SendJsonAsync(method, endpoint, request, expectedStatus);
-            var createsComment = action is "pr-comment-create" or "overflow-comment-create";
+            var createsComment = action == "overflow-comment-create";
             var returnsCreatedUrl = action == "issue-create" || createsComment;
             var result = "";
             if (returnsCreatedUrl)

@@ -8,11 +8,13 @@ using System.Net.Sockets;
 using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using Aspire.Cli.Backchannel;
+using Aspire.Cli.Bundles;
 using Aspire.Cli.Certificates;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Diagnostics;
 using Aspire.Cli.DotNet;
+using Aspire.Cli.Exceptions;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Npm;
 using Aspire.Cli.Packaging;
@@ -409,6 +411,8 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             serverEnvironmentVariables: null,
             guestEnvironmentVariables: new Dictionary<string, string>(),
             treatMissingJavaScriptToolAsWarning: !hasNpmIntegrationHosts,
+            showProgress: false,
+            reportEmptyFailureError: true,
             cancellationToken);
 
         // npm lifecycle scripts can compile the host's ATS imports. Generate the
@@ -417,7 +421,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         {
             return false;
         }
-        if (!await RestoreIntegrationHostDependenciesAsync(integrations, cancellationToken))
+        if (!await RestoreIntegrationHostDependenciesAsync(integrations, showProgress: false, cancellationToken))
         {
             _interactionService.DisplayError("Failed to restore one or more integration host packages.");
             return false;
@@ -469,6 +473,8 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         Dictionary<string, string>? serverEnvironmentVariables,
         IDictionary<string, string> guestEnvironmentVariables,
         bool treatMissingJavaScriptToolAsWarning,
+        bool showProgress,
+        bool reportEmptyFailureError,
         CancellationToken cancellationToken)
     {
         // Integration hosts import the SDK being generated here. Skip them explicitly in this
@@ -490,22 +496,35 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             isolateConsole: false,
             ownsProject: false,
             cancellationToken);
-        await serverSession.StartAsync();
 
-        var rpcClient = await serverSession.GetRpcClientAsync(cancellationToken);
-        await GenerateCodeViaRpcAsync(
-            directory.FullName,
-            appHostFile,
-            rpcClient,
-            integrations,
-            targetSdkVersion,
-            cancellationToken);
+        async Task<IAppHostRpcClient> StartServerAndGenerateCodeAsync()
+        {
+            await serverSession.StartAsync();
+
+            var rpcClient = await serverSession.GetRpcClientAsync(cancellationToken);
+            await GenerateCodeViaRpcAsync(
+                directory.FullName,
+                appHostFile,
+                rpcClient,
+                integrations,
+                targetSdkVersion,
+                cancellationToken);
+            return rpcClient;
+        }
+
+        // Only code generation is inside the status. Dependency installation shows a status per
+        // command, and a nested status would be printed as an extra line instead of a spinner.
+        var rpcClient = showProgress
+            ? await _interactionService.ShowStatusAsync(InteractionServiceStrings.GeneratingAppHostSdk, StartServerAndGenerateCodeAsync, showElapsedTime: true)
+            : await StartServerAndGenerateCodeAsync();
 
         return await InstallDependenciesAsync(
             directory,
             rpcClient,
             guestEnvironmentVariables,
             treatMissingJavaScriptToolAsWarning,
+            showProgress,
+            reportEmptyFailureError,
             cancellationToken);
     }
 
@@ -605,7 +624,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     }
 
                     return (Success: true, Output: prepareOutput, Error: (string?)null, ChannelName: channelName, NeedsCodeGen: needsCodeGen);
-                }, emoji: KnownEmojis.Gear);
+                }, emoji: KnownEmojis.Gear, showElapsedTime: true);
 
             if (!buildResult.Success)
             {
@@ -664,8 +683,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 launchSettingsEnvVars[KnownConfigNames.TestOutputPath] = testOutputPath;
             }
 
-            // Check if hot reload (watch mode) is enabled
-            var enableHotReload = !context.IsTestRun && _features.IsFeatureEnabled(KnownFeatures.DefaultWatchEnabled, defaultValue: false);
+            var enableHotReload = !context.NoBuild && !context.IsTestRun && _features.IsFeatureEnabled(KnownFeatures.DefaultWatchEnabled, defaultValue: false);
 
             var environmentVariables = CreateGuestEnvironmentVariables(
                 context.EnvironmentVariables,
@@ -685,6 +703,8 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     launchSettingsEnvVars,
                     environmentVariables,
                     treatMissingJavaScriptToolAsWarning: false,
+                    showProgress: true,
+                    reportEmptyFailureError: true,
                     cancellationToken);
                 if (bootstrapResult != 0)
                 {
@@ -695,7 +715,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
             // Host lifecycle scripts need the bootstrap SDK, but the final server
             // must not start until all integration dependencies are installed.
-            if (!await RestoreIntegrationHostDependenciesAsync(integrations, cancellationToken))
+            if (!await RestoreIntegrationHostDependenciesAsync(integrations, showProgress: true, cancellationToken))
             {
                 _interactionService.DisplayError("Failed to restore one or more integration host packages.");
                 context.BuildCompletionSource?.TrySetResult(false);
@@ -731,23 +751,31 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     // the RPC socket is available and fails early if the server process exits — it
                     // races the connect against the server-exit signal, so a server that crashes on
                     // startup surfaces immediately (no fixed start-up delay to wait through).
-                    rpcClient = await serverSession.GetRpcClientAsync(cancellationToken);
+                    var needsCodeGen = buildResult.NeedsCodeGen || hasNpmIntegrationHosts;
+                    rpcClient = await _interactionService.ShowStatusAsync(
+                        needsCodeGen ? InteractionServiceStrings.GeneratingAppHostSdk : InteractionServiceStrings.StartingAspireServer,
+                        async () =>
+                        {
+                            var client = await serverSession.GetRpcClientAsync(cancellationToken);
 
-                    // Step 6: Generate SDK code via RPC if needed
-                    // This must happen before dependency installation because the generated
-                    // code directory (.aspire/modules) may not exist yet (e.g., freshly cloned project)
-                    // and dependency files (pylock.toml, requirements.txt) reference it.
-                    if (buildResult.NeedsCodeGen || hasNpmIntegrationHosts)
-                    {
-                        await GenerateCodeViaRpcAsync(
-                            directory.FullName,
-                            appHostFile,
-                            rpcClient,
-                            integrations,
-                            cancellationToken: cancellationToken);
-                    }
+                            // Step 6: Generate SDK code via RPC if needed
+                            // This must happen before dependency installation because the generated
+                            // code directory (.aspire/modules) may not exist yet (e.g., freshly cloned project)
+                            // and dependency files (pylock.toml, requirements.txt) reference it.
+                            if (needsCodeGen)
+                            {
+                                await GenerateCodeViaRpcAsync(
+                                    directory.FullName,
+                                    appHostFile,
+                                    client,
+                                    integrations,
+                                    cancellationToken: cancellationToken);
+                            }
 
-                    await EnsureRuntimeCreatedAsync(directory, rpcClient, cancellationToken);
+                            await EnsureRuntimeCreatedAsync(directory, client, cancellationToken);
+                            return client;
+                        },
+                        showElapsedTime: true);
                 }
                 catch (Exception) when (serverSession.HasServerExited == true && !cancellationToken.IsCancellationRequested)
                 {
@@ -826,6 +854,8 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                         rpcClient,
                         environmentVariables,
                         treatMissingJavaScriptToolAsWarning: false,
+                        showProgress: true,
+                        reportEmptyFailureError: true,
                         cancellationToken);
                 if (installResult != 0)
                 {
@@ -895,7 +925,14 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     // promptly.
                     guestAppHostLaunched = true;
                     context.BuildCompletionSource?.TrySetResult(true);
-                    _ = StartBackchannelConnectionAsync(serverSession, backchannelSocketPath, backchannelCompletionSource, enableHotReload, startProjectContext, appHostSystemToken);
+                    _ = StartBackchannelConnectionAsync(
+                        serverSession,
+                        backchannelSocketPath,
+                        backchannelCompletionSource,
+                        enableHotReload,
+                        startProjectContext,
+                        appHostSystemToken,
+                        onServerFailure: null);
                     return Task.CompletedTask;
                 }
 
@@ -932,7 +969,14 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             // silently hang awaiting serverCompletion for an apphost that was never started.
             if (guestExitCode != 0)
             {
-                _logger.LogError("{Language} apphost exited with code {ExitCode}", DisplayName, guestExitCode);
+                if (guestAppHostLaunched)
+                {
+                    _logger.LogError("{Language} apphost exited with code {ExitCode}", DisplayName, guestExitCode);
+                }
+                else
+                {
+                    _logger.LogError("{Language} AppHost build failed with code {ExitCode}", DisplayName, guestExitCode);
+                }
 
                 // Merge any captured AppHost server output into context.OutputCollector so RunCommand's
                 // post-failure UX (DisplayRecentAppHostStartupOutput) surfaces it. This is especially
@@ -986,22 +1030,17 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 return serverExitCode;
             }
 
-            if (launcher is ExtensionGuestLauncher)
-            {
-                // Extension manages the guest app host lifecycle via VS Code debug session.
-                // Wait for the AppHost server to exit (Ctrl+C or extension termination).
-                return await serverCompletion.WaitAsync(cancellationToken);
-            }
-
-            // In watch mode, wait for server to exit (Ctrl+C or orphan detection).
-            // In non-watch mode the guest already finished cleanly; return success and let the
-            // `await using serverSession` / launcher disposable cleanup tear down the server.
-            if (!enableHotReload)
+            // Extension-managed and watch runs wait for the server to exit. In other runs the
+            // guest already finished cleanly, so let disposal tear down the server.
+            if (launcher is not ExtensionGuestLauncher && !enableHotReload)
             {
                 return 0;
             }
 
-            return await serverCompletion.WaitAsync(cancellationToken);
+            var exitCode = await serverCompletion.WaitAsync(cancellationToken);
+            // Graceful shutdown can complete the server task before WaitAsync observes cancellation.
+            cancellationToken.ThrowIfCancellationRequested();
+            return exitCode;
         }
         catch (OperationCanceledException)
         {
@@ -1019,6 +1058,12 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             context.BuildCompletionSource?.TrySetResult(false);
             _logger.LogError(ex, "Code generation failed for {Language} AppHost", DisplayName);
             return CliExitCodes.FailedToDotnetRunAppHost;
+        }
+        catch (BundleExtractionException)
+        {
+            context.BuildCompletionSource?.TrySetResult(false);
+            // Let RunCommand show the recovery advice and record telemetry before returning the exit code.
+            throw;
         }
         catch (Exception ex)
         {
@@ -1075,6 +1120,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
     /// </summary>
     private async Task<bool> RestoreIntegrationHostDependenciesAsync(
         IEnumerable<IntegrationReference> integrations,
+        bool showProgress,
         CancellationToken cancellationToken)
     {
         var npmIntegrations = integrations.Where(i => i.Source == IntegrationSource.Npm).ToList();
@@ -1114,7 +1160,14 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 "Restoring '{Name}': running `npm install` in {HostDir}",
                 integration.Name, hostDir);
 
-            if (!await InstallIntegrationHostPackageAsync(integration.Name, npmPath!, hostDir, cancellationToken))
+            var installTask = () => InstallIntegrationHostPackageAsync(integration.Name, npmPath!, hostDir, cancellationToken);
+            var installed = showProgress
+                ? await _interactionService.ShowStatusAsync(
+                    string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.InstallingIntegrationHostPackagesFormat, integration.Name),
+                    installTask,
+                    showElapsedTime: true)
+                : await installTask();
+            if (!installed)
             {
                 return false;
             }
@@ -1448,11 +1501,13 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             var (prepareSuccess, prepareOutput, _, needsCodeGen) = await PrepareAppHostServerAsync(appHostServerProject, sdkVersion, integrations, config.Channel, cancellationToken: cancellationToken);
             if (!prepareSuccess)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 // Set OutputCollector so PipelineCommandBase can display errors
                 context.OutputCollector = prepareOutput;
                 // Signal the backchannel completion source so the caller doesn't wait forever
                 context.BackchannelCompletionSource?.TrySetException(
-                    new InvalidOperationException("The app host preparation failed."));
+                    new AppHostStartupException(AppHostStartupPhase.Build, exitCode: null, innerException: null));
                 return CliExitCodes.FailedToBuildArtifacts;
             }
 
@@ -1505,20 +1560,26 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     launchSettingsEnvVars,
                     environmentVariables,
                     treatMissingJavaScriptToolAsWarning: false,
+                    showProgress: false,
+                    reportEmptyFailureError: false,
                     cancellationToken);
                 if (bootstrapResult != 0)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
+
                     context.BackchannelCompletionSource?.TrySetException(
-                        new InvalidOperationException($"Failed to install {DisplayName} dependencies."));
+                        new AppHostStartupException(AppHostStartupPhase.DependencyInstall, exitCode: null, innerException: null));
                     return bootstrapResult;
                 }
             }
 
-            if (!await RestoreIntegrationHostDependenciesAsync(integrations, cancellationToken))
+            if (!await RestoreIntegrationHostDependenciesAsync(integrations, showProgress: false, cancellationToken))
             {
-                _interactionService.DisplayError("Failed to restore one or more integration host packages.");
+                cancellationToken.ThrowIfCancellationRequested();
+
+                // The restore failure details are logged; the pipeline command reports the failed phase.
                 context.BackchannelCompletionSource?.TrySetException(
-                    new InvalidOperationException("Failed to restore integration host dependencies."));
+                    new AppHostStartupException(AppHostStartupPhase.DependencyInstall, exitCode: null, innerException: null));
                 return CliExitCodes.FailedToBuildArtifacts;
             }
 
@@ -1570,11 +1631,14 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     // The publish pipeline waits on the AppHost backchannel independently from this
                     // setup path. If the helper server exits before the guest AppHost can launch,
                     // fault that waiter immediately instead of letting it burn the full connection timeout.
+                    // The pipeline command reports the failure and displays the context output, so
+                    // point that output at the server's diagnostics before faulting the waiter. The
+                    // process wait also drains redirected output, so wait before exposing the collector.
                     // serverSession is in an `await using` scope, so returning here disposes it.
+                    var exitCode = await serverCompletion.ConfigureAwait(false);
+                    context.OutputCollector = serverSession.Output;
                     context.BackchannelCompletionSource?.TrySetException(
-                        new InvalidOperationException("The app host server exited unexpectedly."));
-                    _interactionService.DisplayLines(serverSession.Output!.GetLines());
-                    _interactionService.DisplayError("App host exited unexpectedly.");
+                        new AppHostStartupException(AppHostStartupPhase.ProcessExited, exitCode, innerException: null));
                     return CliExitCodes.FailedToDotnetRunAppHost;
                 }
                 catch (Exception ex)
@@ -1594,6 +1658,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
             int guestExitCode;
             OutputCollector? guestOutput;
+            var guestAppHostLaunched = false;
             using (var guestStartupActivity = _profilingTelemetry.StartRunAppHostStartGuestAppHost(_resolvedLanguage.LanguageId))
             {
                 // Step 5: Install dependencies if needed (using GuestRuntime)
@@ -1603,11 +1668,15 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                         rpcClient,
                         environmentVariables,
                         treatMissingJavaScriptToolAsWarning: false,
+                        showProgress: false,
+                        reportEmptyFailureError: false,
                         cancellationToken);
                 if (installResult != 0)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
+
                     context.BackchannelCompletionSource?.TrySetException(
-                        new InvalidOperationException($"Failed to install {DisplayName} dependencies."));
+                        new AppHostStartupException(AppHostStartupPhase.DependencyInstall, exitCode: null, innerException: null));
 
                     serverStopCts.Cancel();
 
@@ -1626,32 +1695,65 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 {
                     if (context.BackchannelCompletionSource is not null)
                     {
-                        _ = StartBackchannelConnectionAsync(serverSession, backchannelSocketPath, context.BackchannelCompletionSource, enableHotReload: false, startProjectContext, cancellationToken);
+                        _ = StartBackchannelConnectionAsync(
+                            serverSession,
+                            backchannelSocketPath,
+                            context.BackchannelCompletionSource,
+                            enableHotReload: false,
+                            startProjectContext,
+                            cancellationToken,
+                            onServerFailure: output => context.OutputCollector = output);
                     }
 
                     return Task.CompletedTask;
                 }
 
                 (guestExitCode, guestOutput) = await ExecuteGuestAppHostForPublishAsync(
-                    appHostFile, directory, environmentVariables, context.Arguments, context.NoBuild, rpcClient, StartBackchannelConnectionAfterGuestAppHostLaunchesAsync, cancellationToken);
+                    appHostFile,
+                    directory,
+                    environmentVariables,
+                    context.Arguments,
+                    context.NoBuild,
+                    rpcClient,
+                    output => context.OutputCollector = output,
+                    () =>
+                    {
+                        guestAppHostLaunched = true;
+                        return StartBackchannelConnectionAfterGuestAppHostLaunchesAsync();
+                    },
+                    cancellationToken);
             }
+
+            // ProcessGuestLauncher returns the process exit code after cancellation has killed the
+            // guest, so distinguish that teardown from an AppHost startup failure.
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (guestExitCode != 0)
             {
                 _logger.LogError("{Language} apphost exited with code {ExitCode}", DisplayName, guestExitCode);
 
-                // Display the output (same pattern as DotNetCliRunner)
-                if (guestOutput is not null)
+                // Before the backchannel handshake, the pipeline command owns failure reporting: it
+                // displays the context output and the failed phase once. Point the context output at
+                // the guest's diagnostics before faulting the waiter, because its continuation can
+                // run synchronously. After the handshake the pipeline only sees the exit code, so the
+                // guest output is displayed here.
+                var reportedByPipeline = false;
+                if (context.BackchannelCompletionSource is { Task.IsCompleted: false } backchannelCompletionSource)
+                {
+                    if (guestOutput is not null)
+                    {
+                        context.OutputCollector = guestOutput;
+                    }
+
+                    var phase = guestAppHostLaunched ? AppHostStartupPhase.ProcessExited : AppHostStartupPhase.Build;
+                    reportedByPipeline = backchannelCompletionSource.TrySetException(
+                        new AppHostStartupException(phase, guestAppHostLaunched ? guestExitCode : null, innerException: null));
+                }
+
+                if (!reportedByPipeline && guestOutput is not null)
                 {
                     _interactionService.DisplayLines(guestOutput.GetLines());
                 }
-
-                // Signal failure so callers don't hang waiting for the backchannel. The caller
-                // (e.g. PipelineCommandBase) wraps the message with the localized
-                // InteractionServiceStrings.UnexpectedErrorOccurred template before surfacing
-                // it to the user.
-                var error = new InvalidOperationException($"The {DisplayName} apphost failed.");
-                context.BackchannelCompletionSource?.TrySetException(error);
 
                 // Kill the AppHost server since the apphost failed
                 serverStopCts.Cancel();
@@ -1675,9 +1777,18 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         }
         catch (Exception ex)
         {
-            context.BackchannelCompletionSource?.TrySetException(ex);
             _logger.LogError(ex, "Failed to publish {Language} AppHost", DisplayName);
-            _interactionService.DisplayError($"Failed to publish {DisplayName} AppHost: {ex.Message}");
+
+            // When the pipeline command is still waiting for the backchannel, it reports this
+            // exception itself; displaying it here too would report the same failure twice. The
+            // setup path may already have faulted the waiter with this exception before rethrowing.
+            var reportedByPipeline = context.BackchannelCompletionSource is { } backchannelCompletionSource
+                && (backchannelCompletionSource.TrySetException(ex) || ReferenceEquals(backchannelCompletionSource.Task.Exception?.InnerException, ex));
+            if (!reportedByPipeline)
+            {
+                _interactionService.DisplayError($"Failed to publish {DisplayName} AppHost: {ex.Message}");
+            }
+
             return CliExitCodes.FailedToDotnetRunAppHost;
         }
     }
@@ -1745,7 +1856,8 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         TaskCompletionSource<IAppHostCliBackchannel> backchannelCompletionSource,
         bool enableHotReload,
         ActivityContext parentContext,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<OutputCollector>? onServerFailure)
     {
         var connectionTimeout = AppHostStartupTimeout.GetBackchannelConnectionTimeout(_configuration);
 
@@ -1774,6 +1886,9 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             }
             catch (SocketException ex) when (serverSession.HasServerExited == true && !cancellationToken.IsCancellationRequested)
             {
+                // The process wait also drains redirected output; don't fault the pipeline before
+                // the helper's final diagnostics have reached its output collector.
+                await serverSession.WaitForExitAsync().ConfigureAwait(false);
                 var exitCode = serverSession.TryGetServerExitCode();
                 // Log at Debug level - this is expected when AppHost crashes during startup.
                 // The real error is in the AppHost output, not this connection-level detail.
@@ -1792,7 +1907,16 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     { } nonZeroExitCode => $"The AppHost server process exited unexpectedly with exit code {nonZeroExitCode}",
                     null => "The AppHost server process exited unexpectedly"
                 };
-                var backchannelException = new FailedToConnectBackchannelConnection(message, ex);
+                if (serverSession.Output is { } serverOutput)
+                {
+                    onServerFailure?.Invoke(serverOutput);
+                }
+
+                var backchannelException = new FailedToConnectBackchannelConnection(
+                    message,
+                    ex,
+                    exitCode,
+                    requiresProcessOutputDrain: false);
                 activity.SetError(backchannelException);
                 backchannelCompletionSource.TrySetException(backchannelException);
                 return;
@@ -2148,8 +2272,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
             // Nudge the user toward the modern `apphost.mts` layout. The legacy layout keeps
             // working, so this is a single, non-blocking warning that points at `aspire update --migrate`.
-            _interactionService.DisplayMessage(
-                KnownEmojis.PoliceCarLight,
+            _interactionService.DisplayWarning(
                 $"[yellow]{Markup.Escape(ErrorStrings.LegacyTypeScriptAppHostWarning)}[/]",
                 allowMarkup: true);
         }
@@ -2282,7 +2405,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 ErrorStrings.CodegenVersionSkewWarning,
                 cliVersion,
                 sdkVersion);
-            _interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, $"[yellow]{Markup.Escape(message)}[/]", allowMarkup: true);
+            _interactionService.DisplayWarning($"[yellow]{Markup.Escape(message)}[/]", allowMarkup: true);
         }
         catch (Exception ex)
         {
@@ -2526,7 +2649,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             if (TypeScriptAppHostToolchainResolver.IsTypeScriptLanguage(_resolvedLanguage))
             {
                 var toolchain = TypeScriptAppHostToolchainResolver.Resolve(directory, _environment, _logger);
-                runtimeSpec = TypeScriptAppHostToolchainResolver.ApplyToRuntimeSpec(runtimeSpec, toolchain);
+                runtimeSpec = TypeScriptAppHostToolchainResolver.ApplyToRuntimeSpec(runtimeSpec, toolchain, directory);
             }
             else if (JavaAppHostToolchainResolver.IsJavaLanguage(_resolvedLanguage))
             {
@@ -2568,6 +2691,8 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         IAppHostRpcClient rpcClient,
         IDictionary<string, string> environmentVariables,
         bool treatMissingJavaScriptToolAsWarning,
+        bool showProgress,
+        bool reportEmptyFailureError,
         CancellationToken cancellationToken)
     {
         await EnsureRuntimeCreatedAsync(directory, rpcClient, cancellationToken);
@@ -2578,7 +2703,8 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             return CliExitCodes.FailedToBuildArtifacts;
         }
 
-        var (initResult, initOutput) = await _guestRuntime.InitializeAsync(directory, cancellationToken);
+        var statusDisplay = showProgress ? _interactionService : null;
+        var (initResult, initOutput) = await _guestRuntime.InitializeAsync(directory, statusDisplay, cancellationToken);
         if (initResult != 0)
         {
             var lines = initOutput.GetLines().ToArray();
@@ -2586,7 +2712,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             {
                 _interactionService.DisplayLines(lines);
             }
-            else
+            else if (reportEmptyFailureError)
             {
                 _interactionService.DisplayError($"Failed to initialize {_resolvedLanguage?.DisplayName ?? "guest"} environment.");
             }
@@ -2599,7 +2725,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             JavaAppHostToolchainResolver.ClearStagedDependencies(javaToolchain);
         }
 
-        var (result, output) = await _guestRuntime.InstallDependenciesAsync(directory, environmentVariables, cancellationToken);
+        var (result, output) = await _guestRuntime.InstallDependenciesAsync(directory, environmentVariables, statusDisplay, cancellationToken);
         if (result != 0)
         {
             var lines = output.GetLines().ToArray();
@@ -2607,14 +2733,14 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             {
                 _interactionService.DisplayLines(lines);
             }
-            else
+            else if (reportEmptyFailureError)
             {
                 _interactionService.DisplayError($"Failed to install {_resolvedLanguage?.DisplayName ?? "guest"} dependencies.");
             }
 
             if (treatMissingJavaScriptToolAsWarning && MissingJavaScriptToolWarning.IsMatch(lines))
             {
-                _interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, MissingJavaScriptToolWarning.GetMessage(directory, _resolvedLanguage, _environment));
+                _interactionService.DisplayWarning(MissingJavaScriptToolWarning.GetMessage(directory, _resolvedLanguage, _environment));
                 return 0;
             }
         }
@@ -2645,7 +2771,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             return (CliExitCodes.FailedToDotnetRunAppHost, new OutputCollector());
         }
 
-        return await _guestRuntime.RunAsync(appHostFile, directory, environmentVariables, watchMode, launcher, cancellationToken, noBuild: noBuild, afterAppHostLaunchedAsync: afterAppHostLaunchedAsync, appHostLaunchOptions: appHostLaunchOptions);
+        return await _guestRuntime.RunAsync(appHostFile, directory, environmentVariables, watchMode, launcher, cancellationToken, noBuild: noBuild, afterAppHostLaunchedAsync: afterAppHostLaunchedAsync, appHostLaunchOptions: appHostLaunchOptions, statusDisplay: _interactionService);
     }
 
     /// <summary>
@@ -2658,6 +2784,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         string[]? publishArgs,
         bool noBuild,
         IAppHostRpcClient rpcClient,
+        Action<OutputCollector> outputCollectorCreated,
         Func<Task>? afterAppHostLaunchedAsync,
         CancellationToken cancellationToken)
     {
@@ -2669,7 +2796,15 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             return (CliExitCodes.FailedToDotnetRunAppHost, new OutputCollector());
         }
 
-        return await _guestRuntime.PublishAsync(appHostFile, directory, environmentVariables, publishArgs, _guestRuntime.CreateDefaultLauncher(), noBuild: noBuild, afterAppHostLaunchedAsync: afterAppHostLaunchedAsync, cancellationToken: cancellationToken);
+        return await _guestRuntime.PublishAsync(
+            appHostFile,
+            directory,
+            environmentVariables,
+            publishArgs,
+            _guestRuntime.CreateDefaultLauncher(outputCollectorCreated),
+            noBuild: noBuild,
+            afterAppHostLaunchedAsync: afterAppHostLaunchedAsync,
+            cancellationToken: cancellationToken);
     }
 
     /// <summary>
@@ -2758,8 +2893,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
             {
                 _logger.LogWarning(ex, "Failed to combine {EnvironmentVariableName} bundle {ExistingBundlePath} with the Aspire development certificate", environmentVariableName, existingCertificateBundle);
-                _interactionService.DisplayMessage(
-                    KnownEmojis.PoliceCarLight,
+                _interactionService.DisplayWarning(
                     $"Unable to add the Aspire development certificate to {environmentVariableName} '{existingCertificateBundle}'. The existing certificate bundle will be used unchanged.");
                 certificateBundlePath = existingCertificateBundle;
             }

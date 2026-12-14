@@ -1463,10 +1463,10 @@ suite('InteractionService endpoints', () => {
 			const clock = sandbox.useFakeTimers({ shouldClearNativeTimers: true });
 
 			const initialStop = testInfo.interactionService.stopDebugging();
-			await clock.tickAsync(10_001);
+			await clock.tickAsync(20_001);
 
 			await assert.rejects(initialStop, (error: Error) => {
-				assert.strictEqual(error.message, debugSessionStopTimedOut(parentDebugSession.name, 10));
+				assert.strictEqual(error.message, debugSessionStopTimedOut(parentDebugSession.name, 20));
 				return true;
 			});
 
@@ -1540,10 +1540,10 @@ suite('InteractionService endpoints', () => {
 			const clock = sandbox.useFakeTimers({ shouldClearNativeTimers: true });
 
 			const initialStop = testInfo.interactionService.stopDebugging();
-			await clock.tickAsync(10_001);
+			await clock.tickAsync(20_001);
 
 			await assert.rejects(initialStop, (error: Error) => {
-				assert.strictEqual(error.message, debugSessionStopTimedOut(parentDebugSession.name, 10));
+				assert.strictEqual(error.message, debugSessionStopTimedOut(parentDebugSession.name, 20));
 				return true;
 			});
 

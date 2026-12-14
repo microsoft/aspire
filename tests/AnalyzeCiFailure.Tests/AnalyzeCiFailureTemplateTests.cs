@@ -30,12 +30,50 @@ public sealed class AnalyzeCiFailureTemplateTests
             Verdict = Enum.Parse<AnalysisVerdict>(verdict),
             Jobs = [new AnalysisJob { Id = id, Classification = classification, Reason = "Classified failure" }],
         };
-        var body = PrCommentRenderer.Render(
+        var body = PrCommentRenderer.RenderFinalReport(
             report,
             [new WorkflowJob { Id = id, Name = "Tests" }],
-            "https://github.com/microsoft/aspire/actions/runs/123");
+            "https://github.com/microsoft/aspire/actions/runs/123",
+            new PrCommentDetails
+            {
+                Summary = "Tests failed after a classified failure.",
+                ErrorExcerpts = new Dictionary<long, string> { [123] = "error: classified failure" },
+                Outcome = "**Not retried automatically**: retry limit reached.",
+            });
 
         await Verifier.Verify(body, "md").UseDirectory("Snapshots").UseParameters(verdict);
+    }
+
+    [Theory]
+    [InlineData("Network timeout while restoring packages.")]
+    [InlineData(null)]
+    public async Task RetryCommentRetainsItsPublishedLayout(string? summary)
+    {
+        var id = JsonSerializer.SerializeToElement(value: 123);
+        var report = new AnalysisReport
+        {
+            Verdict = AnalysisVerdict.TransientInfrastructure,
+            Jobs = [new AnalysisJob { Id = id, Classification = JobClassification.TransientInfrastructure, Reason = "Package restore timed out" }],
+        };
+
+        var body = PrCommentRenderer.RenderRetry(
+            report,
+            [new WorkflowJob { Id = id, Name = "Tests" }],
+            "https://github.com/microsoft/aspire/actions/runs/123",
+            summary,
+            retryNumber: 1);
+
+        await Verifier.Verify(body, "md").UseDirectory("Snapshots").UseParameters(summary is null ? "NoSummary" : "Summary");
+    }
+
+    [Fact]
+    public async Task AnalysisUnavailableCommentRetainsItsPublishedLayout()
+    {
+        var body = PrCommentRenderer.RenderAnalysisUnavailable(
+            "https://github.com/microsoft/aspire/actions/runs/123",
+            "**Not retried automatically**: the failure analysis did not complete.");
+
+        await Verifier.Verify(body, "md").UseDirectory("Snapshots");
     }
 
     [Fact]
@@ -43,7 +81,11 @@ public sealed class AnalyzeCiFailureTemplateTests
     {
         var result = MarkdownTemplate.Render(
             "CommentTransientInfrastructure",
+            ("SUMMARY_SECTION", ""),
             ("FAILED_JOBS", "diagnostic ##RUN_URL## $1 ${name}"),
+            ("TEST_SECTION", ""),
+            ("CAUSE_SECTION", ""),
+            ("OUTCOME", ""),
             ("RUN_URL", "https://example.invalid/run"));
 
         Assert.Contains("diagnostic ##RUN_URL## $1 ${name}", result, StringComparison.Ordinal);

@@ -27,6 +27,17 @@
         <target state="translated">El origen de configuración guardado cambió durante la captura. No se aplicó ninguna configuración de origen. Vuelva a intentarlo con el enlace de origen guardado.</target>
         <note />
       </trans-unit>
+      <trans-unit id="Candidate">
+        <source>Configuration source: {0}
+Configuration file: {1}
+Configuration ref: {2}
+Source origin: {3}</source>
+        <target state="translated">Origen de configuración: {0}
+Archivo de configuración: {1}
+Referencia de configuración: {2}
+Origen de origen: {3}</target>
+        <note>{0} is the Git repository address, {1} is the repository-relative configuration file path, {2} is the branch name, commit SHA, or default-branch label, and {3} is the source origin (an environment variable name or Microsoft employee default).</note>
+      </trans-unit>
       <trans-unit id="CheckFailed">
         <source>The configuration source update check failed: {0} Continuing with the saved configuration.</source>
         <target state="translated">Error en la comprobación de actualización del origen de configuración: {0} Continuar con la configuración guardada.</target>
@@ -55,6 +66,64 @@
       <trans-unit id="DefaultBranch">
         <source>default branch</source>
         <target state="translated">rama predeterminada</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DoctorAdoptFix">
+        <source>Run 'aspire update' to choose whether this AppHost should use the available configuration source.</source>
+        <target state="translated">Ejecute "aspire update" para elegir si este AppHost debe usar el origen de configuración disponible.</target>
+        <note>Do not translate "aspire update".</note>
+      </trans-unit>
+      <trans-unit id="DoctorAvailable">
+        <source>A configuration source is available on this machine.</source>
+        <target state="translated">Hay un origen de configuración disponible en esta máquina.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DoctorBindingDetails">
+        <source>Configuration source: {0}
+Configuration file: {1}
+Configuration ref: {2}
+Applied version: {3}</source>
+        <target state="translated">Origen de configuración: {0}
+Archivo de configuración: {1}
+Referencia de configuración: {2}
+Versión aplicada: {3}</target>
+        <note>{0} is the Git repository address, {1} is the repository-relative configuration path, {2} is the selected ref or default-branch label, and {3} is the version last applied.</note>
+      </trans-unit>
+      <trans-unit id="DoctorBound">
+        <source>AppHost uses a saved configuration source.</source>
+        <target state="translated">AppHost usa un origen de configuración guardado.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DoctorCandidateFailed">
+        <source>The machine configuration source could not be resolved.</source>
+        <target state="translated">No se pudo resolver el origen de configuración de la máquina.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DoctorOptOut">
+        <source>AppHost has explicitly opted out of configuration sources.</source>
+        <target state="translated">AppHost ha optado explícitamente por no participar en los orígenes de configuración.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DoctorProjectDetails">
+        <source>AppHost: {0}
+Settings file: {1}</source>
+        <target state="translated">AppHost: {0}
+Archivo de configuración: {1}</target>
+        <note>{0} is the AppHost file path and {1} is its settings file path.</note>
+      </trans-unit>
+      <trans-unit id="DoctorProjectFailed">
+        <source>The AppHost configuration source could not be inspected.</source>
+        <target state="translated">No se pudo inspeccionar el origen de configuración de AppHost.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DoctorUnavailable">
+        <source>No configuration source is available on this machine.</source>
+        <target state="translated">No hay ningún origen de configuración disponible en esta máquina.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DoctorUnbound">
+        <source>A configuration source is available, but this AppHost has not selected a configuration source.</source>
+        <target state="translated">Hay un origen de configuración disponible, pero este AppHost no ha seleccionado uno.</target>
         <note />
       </trans-unit>
       <trans-unit id="EmployeeOrigin">
