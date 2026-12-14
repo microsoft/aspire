@@ -206,6 +206,7 @@ public partial class GitCommandRunnerTests(ITestOutputHelper outputHelper) : IDi
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var captureDrained = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseCapture = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var captureUnblocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var waitBound = TimeSpan.FromSeconds(15);
         var logger = new FakeLogger<GitCommandRunner>(message =>
         {
@@ -214,7 +215,14 @@ public partial class GitCommandRunnerTests(ITestOutputHelper outputHelper) : IDi
                 // Both readers have buffered their output, but the capture task cannot complete
                 // until after the runner's bounded cancellation cleanup returns.
                 captureDrained.TrySetResult();
-                releaseCapture.Task.WaitAsync(waitBound).GetAwaiter().GetResult();
+                try
+                {
+                    releaseCapture.Task.WaitAsync(waitBound).GetAwaiter().GetResult();
+                }
+                finally
+                {
+                    captureUnblocked.TrySetResult();
+                }
             }
         });
         var runner = new GitCommandRunner(TestHelpers.CreateNonInteractiveHostEnvironment(), new TestInteractionService(), _consoleEnvironment, logger);
@@ -231,6 +239,7 @@ public partial class GitCommandRunnerTests(ITestOutputHelper outputHelper) : IDi
             await cancellation.CancelAsync();
 
             var error = await Assert.ThrowsAsync<GitProcessCanceledException>(() => run.WaitAsync(waitBound, TestContext.Current.CancellationToken));
+            Assert.False(captureUnblocked.Task.IsCompleted, "Cancellation must return before capture unblocks.");
             Assert.Equal("stdoutstderr", error.Output);
             Assert.Equal(cancellation.Token, error.CancellationToken);
         }
