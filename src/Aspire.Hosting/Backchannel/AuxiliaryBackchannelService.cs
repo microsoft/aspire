@@ -133,12 +133,17 @@ internal sealed class AuxiliaryBackchannelService(
                 EventDispatchBehavior.NonBlockingConcurrent,
                 stoppingToken).ConfigureAwait(false);
 
-            // Create a new RPC target for this connection
+            // Create a new RPC target for this connection. Its requests can observe the connection closing through
+            // connectionClosed, which is canceled below once the connection has completed for any reason.
+            using var connectionClosed = new CancellationTokenSource();
             var rpcTarget = new AuxiliaryBackchannelRpcTarget(
                 serviceProvider.GetRequiredService<ILogger<AuxiliaryBackchannelRpcTarget>>(),
                 serviceProvider.GetRequiredService<IConfiguration>(),
                 serviceProvider.GetRequiredService<ProfilingTelemetry>(),
-                serviceProvider);
+                serviceProvider)
+            {
+                ConnectionClosed = connectionClosed.Token
+            };
 
             // Set up JSON-RPC over the client socket
             using var stream = new NetworkStream(ownedClientSocket, ownsSocket: false);
@@ -160,9 +165,16 @@ internal sealed class AuxiliaryBackchannelService(
             };
             rpc.StartListening();
 
-            // Stop waiting when the hosted service is shutting down so the RPC, stream, and socket
-            // are disposed before the application's service provider is torn down.
-            await rpc.Completion.WaitAsync(stoppingToken).ConfigureAwait(false);
+            try
+            {
+                // Stop waiting when the hosted service is shutting down so the RPC, stream, and socket
+                // are disposed before the application's service provider is torn down.
+                await rpc.Completion.WaitAsync(stoppingToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                await connectionClosed.CancelAsync().ConfigureAwait(false);
+            }
 
             logger.LogTrace("Client disconnected from auxiliary backchannel");
         }

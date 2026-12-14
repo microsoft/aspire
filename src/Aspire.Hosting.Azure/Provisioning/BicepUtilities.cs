@@ -92,7 +92,7 @@ internal static class BicepUtilities
     /// <summary>
     /// Sets the scope information for a Bicep resource.
     /// </summary>
-    public static async Task SetScopeAsync(JsonObject scope, AzureBicepResource resource, CancellationToken cancellationToken = default)
+    public static async Task SetScopeAsync(JsonObject scope, AzureBicepResource resource, DistributedApplicationExecutionContext executionContext, CancellationToken cancellationToken = default)
     {
         scope.Clear();
 
@@ -105,11 +105,12 @@ internal static class BicepUtilities
             return;
         }
 
+        var valueProviderContext = new ValueProviderContext { ExecutionContext = executionContext, Caller = resource };
         if (targetScope.HasResourceGroup)
         {
-            await SetScopeValueAsync(scope, "resourceGroup", targetScope.ResourceGroup, cancellationToken).ConfigureAwait(false);
+            await SetScopeValueAsync(scope, "resourceGroup", targetScope.ResourceGroup, valueProviderContext, cancellationToken).ConfigureAwait(false);
         }
-        await SetScopeValueAsync(scope, "subscription", targetScope.Subscription, cancellationToken).ConfigureAwait(false);
+        await SetScopeValueAsync(scope, "subscription", targetScope.Subscription, valueProviderContext, cancellationToken).ConfigureAwait(false);
         if (targetScope.IsTenantScope)
         {
             scope["tenant"] = "current";
@@ -166,7 +167,7 @@ internal static class BicepUtilities
             await SetParametersAsync(parameters, resource, executionContext, skipKnownValues: true, cancellationToken: cancellationToken).ConfigureAwait(false);
             if (scope is not null)
             {
-                await SetScopeAsync(scope, resource, cancellationToken).ConfigureAwait(false);
+                await SetScopeAsync(scope, resource, executionContext, cancellationToken).ConfigureAwait(false);
             }
 
             return GetChecksum(resource, parameters, scope);
@@ -180,17 +181,30 @@ internal static class BicepUtilities
 
     internal static AzureBicepResourceScope? GetExistingResourceScope(AzureBicepResource resource)
     {
+        if (resource is IAzureComputeEnvironmentResource &&
+            resource is AzureProvisioningResource provisioningResource &&
+            resource.HasAnnotationOfType<ExistingAzureResourceAnnotation>())
+        {
+            // The compute template chooses whether the existing reference or its supporting
+            // infrastructure sets the module scope. Run callbacks before reading that scope.
+            _ = provisioningResource.GetBicepTemplateString();
+            return provisioningResource.Scope;
+        }
+
         if (resource.Scope is not null)
         {
             return resource.Scope;
         }
 
-        return resource.TryGetLastAnnotation<ExistingAzureResourceAnnotation>(out var existingResource)
-            ? AzureBicepResourceScope.FromExistingResourceAnnotation(existingResource)
-            : null;
+        if (!resource.TryGetLastAnnotation<ExistingAzureResourceAnnotation>(out var existingResource))
+        {
+            return null;
+        }
+
+        return AzureBicepResourceScope.FromExistingResourceAnnotation(existingResource);
     }
 
-    private static async Task SetScopeValueAsync(JsonObject scope, string propertyName, object? value, CancellationToken cancellationToken)
+    private static async Task SetScopeValueAsync(JsonObject scope, string propertyName, object? value, ValueProviderContext context, CancellationToken cancellationToken)
     {
         if (value is null)
         {
@@ -200,7 +214,7 @@ internal static class BicepUtilities
         scope[propertyName] = value switch
         {
             string s => s,
-            IValueProvider v => await v.GetValueAsync(cancellationToken).ConfigureAwait(false),
+            IValueProvider v => await v.GetValueAsync(context, cancellationToken).ConfigureAwait(false),
             _ => throw new NotSupportedException($"The scope {propertyName} value type {value.GetType()} is not supported.")
         };
     }

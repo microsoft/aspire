@@ -25,12 +25,12 @@
     "@vue/eslint-config-prettier": "^10.2.0",
     "@vue/eslint-config-typescript": "^14.9.0",
     "@vue/tsconfig": "^0.9.1",
-    "eslint": "^10.9.1",
+    "eslint": "^10.15.0",
     "eslint-plugin-vue": "^10.10.0",
     "npm-run-all2": "^8.0.4",
     "prettier": "^3.9.6",
     "typescript": "~5.9.3",
-    "vite": "^8.2.2",
+    "vite": "^8.2.4",
     "vue-tsc": "^3.3.11"
   },
   "overrides": {
@@ -38,7 +38,7 @@
     "postcss": "8.5.28",
     "esbuild": "0.28.2",
     "nanoid": "3.3.18",
-    "shell-quote": "1.10.0",
+    "shell-quote": "1.11.0",
     "minimatch@3.1.5": {
       "brace-expansion": "2.1.7"
     }

@@ -11,6 +11,42 @@ namespace Aspire.Cli.Tests.Configuration;
 public class KnownFeaturesTests
 {
     [Theory]
+    [InlineData(null, false)]
+    [InlineData("false", false)]
+    [InlineData("true", true)]
+    public void TestCommand_DefaultsOffAndHonorsConfiguration(string? enabled, bool expected)
+    {
+        var metadata = KnownFeatures.GetFeatureMetadata(KnownFeatures.TestCommandEnabled);
+        Assert.NotNull(metadata);
+        Assert.False(metadata.DefaultValue);
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["features:testCommandEnabled"] = enabled
+        }).Build();
+        var features = new Aspire.Cli.Configuration.Features(configuration, NullLogger<Aspire.Cli.Configuration.Features>.Instance);
+
+        Assert.Equal(expected, features.IsFeatureEnabled(metadata.Name, metadata.DefaultValue));
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void AppHostServerV2_RequiresExplicitProjectOptIn(bool? enabled, bool expected)
+    {
+        var config = new Aspire.Cli.Configuration.AspireConfigFile();
+        if (enabled is { } value)
+        {
+            config.Features = new Dictionary<string, bool> { [KnownFeatures.AppHostServerV2] = value };
+        }
+
+        Assert.False(KnownFeatures.GetFeatureMetadata(KnownFeatures.AppHostServerV2)!.DefaultValue);
+        Assert.True(KnownFeatures.GetFeatureMetadata(KnownFeatures.AppHostServerV2)!.ProjectOnly);
+        Assert.Equal(expected, KnownFeatures.IsAppHostServerV2Enabled(config));
+        Assert.False(KnownFeatures.IsAppHostServerV2Enabled(null));
+    }
+
+    [Theory]
     [InlineData(false, null, false)]
     [InlineData(true, null, true)]
     [InlineData(false, true, true)]

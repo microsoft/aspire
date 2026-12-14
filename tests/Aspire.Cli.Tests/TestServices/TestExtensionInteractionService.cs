@@ -17,6 +17,7 @@ internal sealed class TestExtensionInteractionService(IServiceProvider servicePr
 
     public ConsoleOutput Console { get; set; }
     public bool SupportsLinks { get; set; }
+    public bool SupportsSelectionPrompts => true;
     public Action<string>? DisplayErrorCallback { get; set; }
     public Action<string>? DisplaySubtleMessageCallback { get; set; }
     public Action<string>? DisplayConsoleWriteLineMessage { get; set; }
@@ -28,7 +29,7 @@ internal sealed class TestExtensionInteractionService(IServiceProvider servicePr
     public Action<string, bool, string?>? WriteDebugSessionMessageCallback { get; set; }
     public Action<ExtensionAppHostLogEntry>? WriteAppHostLogEntryCallback { get; set; }
     public Action<string, bool>? ConsoleDisplaySubtleMessageCallback { get; set; }
-    public Func<string?, string, string?, CancellationToken, Task<bool>>? TryDisplayCommandFailureAsyncCallback { get; set; }
+    public Func<string?, string, string?, bool, CancellationToken, Task<bool>>? TryDisplayCommandFailureAsyncCallback { get; set; }
     public Func<string, bool, bool>? ConfirmCallback { get; set; }
     public Func<string, Func<string, ValidationResult>?, bool, bool, PromptBinding<string?>?, CancellationToken, Task<string>>? PromptForStringCallback { get; set; }
     public Func<string, IReadOnlyList<string>, string>? SelectionCallback { get; set; }
@@ -48,12 +49,12 @@ internal sealed class TestExtensionInteractionService(IServiceProvider servicePr
         return Task.CompletedTask;
     }
 
-    public Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false)
+    public Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false, bool showElapsedTime = false)
     {
         return action();
     }
 
-    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null)
+    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
     {
         return action(_ => { });
     }
@@ -63,7 +64,7 @@ internal sealed class TestExtensionInteractionService(IServiceProvider servicePr
         action();
     }
 
-    public Task<string> PromptForStringAsync(string promptText, Func<string, ValidationResult>? validator = null, bool isSecret = false, bool required = false, PromptBinding<string?>? binding = null, CancellationToken cancellationToken = default)
+    public Task<string> PromptForStringAsync(string promptText, Func<string, ValidationResult>? validator = null, bool isSecret = false, bool required = false, PromptBinding<string?>? binding = null, bool logResponse = true, CancellationToken cancellationToken = default)
     {
         if (PromptForStringCallback is not null)
         {
@@ -75,7 +76,7 @@ internal sealed class TestExtensionInteractionService(IServiceProvider servicePr
 
     public Task<string> PromptForFilePathAsync(string promptText, Func<string, ValidationResult>? validator = null, bool directory = false, bool required = false, PromptBinding<string?>? binding = null, bool retryOnValidationFailure = false, CancellationToken cancellationToken = default)
     {
-        return PromptForStringAsync(promptText, validator, isSecret: false, required, binding, cancellationToken);
+        return PromptForStringAsync(promptText, validator, isSecret: false, required, binding, cancellationToken: cancellationToken);
     }
 
     public Task<T> PromptForSelectionAsync<T>(string promptText, IEnumerable<T> choices, Func<T, string> choiceFormatter, PromptBinding<string?>? binding = null, bool echoSelected = true, CancellationToken cancellationToken = default) where T : notnull
@@ -137,6 +138,9 @@ internal sealed class TestExtensionInteractionService(IServiceProvider servicePr
         DisplayErrorCallback?.Invoke(errorMessage);
     }
 
+    public void DisplayWarning(string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
+        => DisplayMessage(KnownEmojis.PoliceCarLight, message, allowMarkup, consoleOverride);
+
     public void DisplayMessage(KnownEmoji emoji, string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
     {
         lock (_displayLock)
@@ -171,9 +175,10 @@ internal sealed class TestExtensionInteractionService(IServiceProvider servicePr
         string? errorMessage,
         string cliLogFilePath,
         string? appHostCliLogFilePath,
+        bool allowMarkup,
         CancellationToken cancellationToken)
     {
-        return TryDisplayCommandFailureAsyncCallback?.Invoke(errorMessage, cliLogFilePath, appHostCliLogFilePath, cancellationToken)
+        return TryDisplayCommandFailureAsyncCallback?.Invoke(errorMessage, cliLogFilePath, appHostCliLogFilePath, allowMarkup, cancellationToken)
             ?? Task.FromResult(false);
     }
 

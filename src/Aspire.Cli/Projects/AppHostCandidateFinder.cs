@@ -70,8 +70,8 @@ internal sealed class AppHostCandidateFinder(
         // VCS / IDE
         ".git", ".vs", ".idea",
 
-        // Agent skill roots ship apphost.* files as code samples, not runnable AppHosts (see
-        // AgentClient). .agents and .claude are tool-owned, so the whole directory is excluded;
+        // Agent skill roots ship apphost.* files as code samples, not runnable AppHosts.
+        // .agents and .claude are tool-owned, so the whole directory is excluded;
         // .github and .opencode hold non-skill content too, so only the skills subpath is excluded.
         ".agents", ".claude", Path.Combine(".github", "skills"), Path.Combine(".opencode", "skill"),
 
@@ -534,9 +534,25 @@ internal sealed class AppHostCandidateFinder(
 
         public override IEnumerable<FileSystemInfoBase> EnumerateFileSystemInfos()
         {
-            foreach (var entry in _directory.EnumerateFileSystemInfos("*", CreateTopDirectoryOnlyOptions(_options)))
+            using var entries = EnumerateEntries().GetEnumerator();
+            while (true)
             {
                 _cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    if (!entries.MoveNext())
+                    {
+                        yield break;
+                    }
+                }
+                catch (DirectoryNotFoundException) when (_depth > 0)
+                {
+                    // The parent listed this child before the matcher descended into it.
+                    // Skip just this subtree so its siblings can still contribute candidates.
+                    yield break;
+                }
+
+                var entry = entries.Current;
 
                 if (entry is DirectoryInfo childDirectory)
                 {
@@ -561,6 +577,16 @@ internal sealed class AppHostCandidateFinder(
                         yield return new MatcherFileInfo(childFile, _options, _excludePath, _applyDirectoryExclusions, _pathComparison, _counters, _onDirectoryEnumerated, _depth, _maxDepth, _cancellationToken);
                     }
                 }
+            }
+        }
+
+        // Defer opening the directory until MoveNext so the same exception boundary covers
+        // both opening it and reading its entries, without buffering a whole directory.
+        private IEnumerable<FileSystemInfo> EnumerateEntries()
+        {
+            foreach (var entry in _directory.EnumerateFileSystemInfos("*", CreateTopDirectoryOnlyOptions(_options)))
+            {
+                yield return entry;
             }
         }
 

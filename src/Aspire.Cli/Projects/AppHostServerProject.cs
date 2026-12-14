@@ -2,11 +2,13 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Cli.Bundles;
+using Aspire.Cli.Configuration;
 using Aspire.Cli.DotNet;
 using Aspire.Cli.Layout;
 using Aspire.Cli.NuGet;
 using Aspire.Cli.Packaging;
 using Aspire.Cli.Utils;
+using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Cli.Projects;
@@ -16,9 +18,11 @@ namespace Aspire.Cli.Projects;
 /// </summary>
 internal interface IAppHostServerProjectFactory
 {
+    string GetInstanceIdentifier(string appPath);
     Task<IAppHostServerProject> CreateAsync(string appPath, CancellationToken cancellationToken = default);
     Task<IAppHostServerProject> CreateAsync(string appPath, FileInfo appHostFile, CancellationToken cancellationToken);
     Task<IAppHostServerProject> CreateAsync(string appPath, string? restoreRootConfigDirectory, CancellationToken cancellationToken);
+    Task<IAppHostServerProject> CreateForSdkCommandsAsync(string appPath, string? restoreRootConfigDirectory, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -34,13 +38,25 @@ internal sealed class AppHostServerProjectFactory(
     CliExecutionContext executionContext,
     IEnvironment environment,
     IProcessExecutionFactory processExecutionFactory,
+    ITemporaryStorage temporaryStorage,
     ILoggerFactory loggerFactory) : IAppHostServerProjectFactory
 {
+    public string GetInstanceIdentifier(string appPath)
+    {
+        if (IsNativeServerEnabled(appPath) || AspireRepositoryDetector.DetectRepositoryRoot(appPath) is null)
+        {
+            return appPath;
+        }
+
+        return DotNetBasedAppHostServerProject.GetDefaultInstanceIdentifier(appPath);
+    }
+
     public Task<IAppHostServerProject> CreateAsync(string appPath, CancellationToken cancellationToken = default)
         => CreateAsync(
             appPath,
             restoreRootConfigDirectory: null,
             workloadId: AppHostWorkloadId.Create(appPath),
+            temporary: false,
             cancellationToken: cancellationToken);
 
     public Task<IAppHostServerProject> CreateAsync(
@@ -54,6 +70,7 @@ internal sealed class AppHostServerProjectFactory(
             appPath,
             restoreRootConfigDirectory: null,
             workloadId: AppHostWorkloadId.Create(appHostFile),
+            temporary: false,
             cancellationToken: cancellationToken);
     }
 
@@ -62,14 +79,25 @@ internal sealed class AppHostServerProjectFactory(
             appPath,
             restoreRootConfigDirectory,
             AppHostWorkloadId.Create(appPath),
+            temporary: false,
             cancellationToken).ConfigureAwait(false);
+
+    public Task<IAppHostServerProject> CreateForSdkCommandsAsync(string appPath, string? restoreRootConfigDirectory, CancellationToken cancellationToken)
+        => CreateAsync(appPath, restoreRootConfigDirectory, AppHostWorkloadId.Create(appPath), temporary: true, cancellationToken);
 
     private async Task<IAppHostServerProject> CreateAsync(
         string appPath,
         string? restoreRootConfigDirectory,
         string workloadId,
+        bool temporary,
         CancellationToken cancellationToken)
     {
+        if (IsNativeServerEnabled(appPath))
+        {
+            return await NativeAppHostServerProject.CreateAsync(appPath, bundleService, environment,
+                processExecutionFactory, temporaryStorage, loggerFactory.CreateLogger<NativeAppHostServerProject>(), cancellationToken).ConfigureAwait(false);
+        }
+
         var socketPath = CliPathHelper.CreateGuestAppHostSocketPath("apphost.sock");
 
         // Priority 1: Check for dev mode (ASPIRE_REPO_ROOT or running from Aspire source repo)
@@ -85,6 +113,9 @@ internal sealed class AppHostServerProjectFactory(
                 processExecutionFactory,
                 environment,
                 loggerFactory.CreateLogger<DotNetBasedAppHostServerProject>(),
+                // SDK commands do not reuse these server builds. Put the build files in
+                // the temporary folder so they are deleted when the command finishes.
+                projectModelPath: temporary ? Path.Combine(appPath, "server") : null,
                 logFilePath: executionContext.LogFilePath,
                 restoreRootConfigDirectory: restoreRootConfigDirectory);
         }
@@ -134,5 +165,12 @@ internal sealed class AppHostServerProjectFactory(
             layoutLease?.Dispose();
             throw;
         }
+    }
+
+    private static bool IsNativeServerEnabled(string appPath)
+    {
+        var configDirectory = ConfigurationHelper.GetConfigRootDirectory(new DirectoryInfo(appPath));
+
+        return KnownFeatures.IsAppHostServerV2Enabled(AspireConfigFile.Load(configDirectory.FullName));
     }
 }

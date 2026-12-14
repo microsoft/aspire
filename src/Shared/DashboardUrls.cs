@@ -1,4 +1,4 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
@@ -11,8 +11,12 @@ namespace Aspire.Dashboard.Utils;
 internal static class DashboardUrls
 {
     public const string ResourcesBasePath = "";
-    public const string ConsoleLogBasePath = "consolelogs";
+    public const string ResourceOverviewBasePath = "resources";
+    public const string ParametersBasePath = "parameters";
+    public const string GraphBasePath = "graph";
     public const string TerminalsBasePath = "terminals";
+    public const string ExtensionsBasePath = "extensions";
+    public const string ConsoleLogBasePath = "consolelogs";
     public const string MetricsBasePath = "metrics";
     public const string StructuredLogsBasePath = "structuredlogs";
     public const string TracesBasePath = "traces";
@@ -122,6 +126,113 @@ internal static class DashboardUrls
         return url;
     }
 
+    /// <summary>
+    /// The query string parameter that lists the resources selected in the dashboard's resource list when more than
+    /// one resource is selected, for example <c>/structuredlogs?resource=api&amp;resource=worker</c>. A single selected
+    /// resource is part of the URL path instead.
+    /// </summary>
+    public const string ResourceSelectionQueryName = "resource";
+
+    /// <summary>
+    /// The source of a metric chart when the sidebar selects several resources or all resources.
+    /// </summary>
+    public const string MetricsChartResourceQueryName = "chartResource";
+
+    /// <summary>
+    /// The query string parameter that switches the dashboard's resource list between listing resources and grouping
+    /// them by tag, for example <c>/resources?pane=tags</c>.
+    /// </summary>
+    public const string ResourcePaneQueryName = "pane";
+
+    /// <summary>
+    /// The <see cref="ResourcePaneQueryName"/> value that lists resources.
+    /// </summary>
+    public const string ResourcePaneResourcesValue = "resources";
+
+    /// <summary>
+    /// The <see cref="ResourcePaneQueryName"/> value that groups resources by tag.
+    /// </summary>
+    public const string ResourcePaneTagsValue = "tags";
+
+    /// <summary>
+    /// Adds the selected resources to a URL using <see cref="ResourceSelectionQueryName"/>.
+    /// </summary>
+    public static string AddResourceSelection(string url, IEnumerable<string> resources)
+    {
+        foreach (var resource in resources)
+        {
+            url = AddQueryString(url, ResourceSelectionQueryName, resource);
+        }
+
+        return url;
+    }
+
+    /// <summary>
+    /// Gets the URL of the dashboard home page.
+    /// </summary>
+    public static string HomeUrl() => "/";
+
+    /// <summary>
+    /// Gets the URL of the resource overview. Without a resource, the URL lands on the resources view,
+    /// which selects the most recently viewed resource.
+    /// </summary>
+    public static string ResourceOverviewUrl(string? resource = null)
+    {
+        var url = $"/{ResourceOverviewBasePath}";
+        if (resource != null)
+        {
+            url += $"/{Uri.EscapeDataString(resource)}";
+        }
+
+        return url;
+    }
+
+    /// <summary>
+    /// Gets the URL of the resources view with the resource list listing resources.
+    /// </summary>
+    public static string ResourceListUrl() => $"/{ResourceOverviewBasePath}";
+
+    /// <summary>
+    /// Gets the URL of the resources view with the resource list grouped by tag.
+    /// </summary>
+    public static string TagsUrl() => AddQueryString($"/{ResourceOverviewBasePath}", ResourcePaneQueryName, ResourcePaneTagsValue);
+
+    public static string ExtensionsUrl() => $"/{ExtensionsBasePath}";
+
+    public static string ParametersUrl(string? hiddenStates = null, string? hiddenHealthStates = null)
+    {
+        var url = $"/{ParametersBasePath}";
+        if (hiddenStates != null)
+        {
+            url = AddQueryString(url, "hiddenStates", hiddenStates);
+        }
+        if (hiddenHealthStates != null)
+        {
+            url = AddQueryString(url, "hiddenHealthStates", hiddenHealthStates);
+        }
+
+        return url;
+    }
+
+    public static string GraphUrl(string? hiddenTypes = null, string? hiddenStates = null, string? hiddenHealthStates = null)
+    {
+        var url = $"/{GraphBasePath}";
+        if (hiddenTypes != null)
+        {
+            url = AddQueryString(url, "hiddenTypes", hiddenTypes);
+        }
+        if (hiddenStates != null)
+        {
+            url = AddQueryString(url, "hiddenStates", hiddenStates);
+        }
+        if (hiddenHealthStates != null)
+        {
+            url = AddQueryString(url, "hiddenHealthStates", hiddenHealthStates);
+        }
+
+        return url;
+    }
+
     public static string ConsoleLogsUrl(string? resource = null)
     {
         var url = $"/{ConsoleLogBasePath}";
@@ -144,20 +255,29 @@ internal static class DashboardUrls
         return url;
     }
 
-    public static string MetricsUrl(string? resource = null, string? meter = null, string? instrument = null, int? duration = null, string? view = null)
+    public static string MetricsUrl(string? resource = null, string? meter = null, string? instrument = null, int? duration = null, string? view = null, bool pinned = false, bool total = false, string? chartResource = null)
     {
         var url = $"/{MetricsBasePath}";
         if (resource != null)
         {
             url += $"/resource/{Uri.EscapeDataString(resource)}";
         }
-        if (meter is not null)
+        if (pinned)
+        {
+            // The pinned group lists pinned instruments from every meter, so it replaces a meter selection.
+            url = AddQueryString(url, "pinned", "true");
+        }
+        else if (meter is not null)
         {
             // Meter and instrument must be querystring parameters because it's valid for the name to contain forward slashes.
             url = AddQueryString(url, "meter", meter);
             if (instrument is not null)
             {
                 url = AddQueryString(url, "instrument", instrument);
+                if (chartResource is not null)
+                {
+                    url = AddQueryString(url, MetricsChartResourceQueryName, chartResource);
+                }
             }
         }
         if (duration != null)
@@ -167,6 +287,11 @@ internal static class DashboardUrls
         if (view != null)
         {
             url = AddQueryString(url, "view", view);
+        }
+        if (total)
+        {
+            // A counter shows its change per interval by default; this keeps the running total in links.
+            url = AddQueryString(url, "total", "true");
         }
 
         return url;

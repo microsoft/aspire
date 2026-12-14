@@ -52,6 +52,16 @@ Also: `package.json` declares commands, settings, and contribution points; `walk
 
 Candidate discovery and default selection are separate. Successful `aspire ls` results are authoritative, including an empty result, for both buffered and streaming output. Configuration can select a returned candidate, but never manufactures one. The legacy `extension get-apphosts` adapter preserves the CLI's `selected_project_file`, including older results where that project is absent from the enumerated candidate list. If both CLI discovery paths fail, file discovery applies the same AppHost-project content check to scanned projects and configured .NET projects outside the workspace. File aliases use filesystem identity when available; case-only paths with distinct identities remain separate. Missing, unreadable, and non-AppHost files do not become buildable candidates.
 
+### Background CLI lifecycle
+
+Status and resource watchers run while the Aspire panel or an AppHost editor is visible, an AppHost run/debug session or attached resource debugger is active, or an explicit consumer needs data. Background tabs alone do not keep polling alive. Active watchers keep the configured polling interval and refresh when monitoring resumes.
+
+One-shot CLI commands complete after their stdout and stderr pipes close, not when the direct
+process exits. Windows can deliver final output chunks after exit; resolving earlier can truncate
+JSON snapshots or omit diagnostics needed for compatibility retries. Configured command timeouts
+and caller cancellation still bound the wait if a descendant keeps a pipe open. Disabling the
+timeout removes that deadline; it does not change cancellation support.
+
 ## Building the full repository (extension + CLI)
 
 Run `build.ps1` (Windows) or `build.sh` (Mac/Linux) from the repository root to compile the CLI, install extension dependencies, and localize. Use this when debugging the extension and CLI together. See [docs/contributing.md](/docs/contributing.md) and [docs/machine-requirements.md](/docs/machine-requirements.md) for the .NET prerequisites.
@@ -60,6 +70,8 @@ Run `build.ps1` (Windows) or `build.sh` (Mac/Linux) from the repository root to 
 
 - Open the extension folder in Visual Studio Code.
 - Launch either the `Run Extension` or `Run Extension (cli stop on entry)` launch configuration. The latter will set an environment variable that causes the CLI to wait until a debugger is attached to execute its logic.
+
+See [AppHost launch profiles in the README](./README.md#apphost-launch-profiles) for `launch.json` configuration and C# extension requirements.
 
 ### Optional: set the CLI path
 
@@ -107,6 +119,8 @@ Editor-assistance regressions live in `editorAssistanceTools.test.ts`; shared or
 
 Multi-root lifecycle tests must round-trip returned `appHostPath` selectors through subsequent operations. MCP registration tests must cover ownership changes between nested workspace folders while preserving labels and definitions for unaffected pins.
 
+Resource source navigation uses path-bearing metadata, not the display-only `resource.source`. `project.path` takes precedence over `resource.sourcePath`, which hosting publishes for language application directories even when terminal or persistent execution disables debugging. For older hosts without that property, a nonempty `resource.launchConfigurationType` selects `executable.workDir` instead of the runtime/launcher `executable.path`. Regression fixtures must include existing absolute launchers, such as Python's interpreter and Java's Windows `cmd.exe`, so they cannot pass through a missing-file fallback.
+
 Start/stop confirmations expire against monotonic time. Expiry regressions must vary wall time independently, checking just before and exactly at the deadline for both tools.
 
 The launch-failure store retains one sanitized failure per AppHost for 30 minutes using monotonic time, with a global limit of 50 AppHosts. A replacement refreshes expiry and write-order eviction; reads do not. Cover reads and writes, including the production singleton, when testing clock changes. Verify duplicate-capture suppression by counting writes, not retained entries. CLI filesystem normalization coverage must include caseless Unicode names such as Hangul, not only names with upper/lowercase variants.
@@ -119,7 +133,7 @@ The CLI's shared resource-wait budget is covered by `ResourceWaitServiceTests` a
 
 UI end-to-end tests live under `src/test-e2e`. They run a packaged VSIX in a real VS Code instance through ExTester, using a real Aspire CLI and a generated AppHost workspace.
 
-The `apphost-tree` group checks native follower ownership through panel visibility, background AppHost tabs, view switches, polling restarts, and window reload. A hidden panel can retain a follower through an open AppHost tab or the debugger-install hint service's background lease. Assert live process ownership, not just spawn counts. Restore settings through orderly reload/shutdown, never by signalling historical PIDs, and confirm follow mode remains active for subsequent scenarios.
+The `apphost-tree` group checks native follower ownership through panel visibility, background AppHost tabs, view switches, polling restarts, and window reload. A hidden panel retains a follower only while an AppHost editor is visible, an AppHost run/debug session or attached resource debugger is active, or an explicit consumer holds a data lease; background tabs and passive debugger-install hints do not keep it alive. Assert live process ownership, not just spawn counts. Restore settings through orderly reload/shutdown, never by signalling historical PIDs, and confirm follow mode resumes when monitoring is needed again.
 
 For read-only AppHosts tree assertions, use `waitForAppHostsTreePath` with exact labels (for example, `[appHostLabel, 'Run AppHost']`). It captures visible labels and parent/child relationships together; a `TreeItem` returned by a lookup can refer to a recycled row by the time a later `getLabel()` or child lookup runs. Repository readiness alone does not prevent this UI race. Keep handle-returning helpers for interactions, and do not wait for discovery completion when asserting streamed candidates.
 
@@ -130,6 +144,24 @@ On Linux, run the E2E command under `xvfb-run -a` when no desktop session is ava
 VS Code and its matching ChromeDriver are cached under `<git-common-dir>/aspire-extension-e2e-cache`, so the main checkout and every linked worktree reuse the same immutable downloads instead of re-acquiring them on each run. Settings, installed extensions, workspaces, screenshots, diagnostics, and `ASPIRE_HOME` stay isolated under the per-run temporary root, so concurrent runs cannot interfere with each other or mutate the shared cache. Cache entries are partitioned by OS, architecture, VS Code version, and ExTester version, so switching any of those acquires a separate entry rather than invalidating the existing one. Set `ASPIRE_EXTENSION_E2E_CACHE_ROOT` to override the cache location. To force a clean acquisition, first stop every E2E process using the cache, then delete the cache directory. A checkout under an awkward path works on every platform: ExTester interpolates the storage path into unquoted shell commands - `unzip -qo <archive>` when unpacking on macOS and Linux, and `<chromedriver> -v` when checking an already downloaded driver everywhere, Windows included - so any cache path containing something the command interpreter would act on is staged through an inert link under the per-run temporary root instead of being handed over verbatim. On macOS and Linux that means a space, `(`, `&`, `$`, `;` or a quote; on Windows it means a space, `&`, `%`, `^`, `!` or any of the `,`, `;` and `=` that end a `cmd.exe` command token, and the link is a junction so no elevation is needed. Because the tools are already present, the test run itself passes `--offline` to ExTester.
 
 The runner retries external VS Code and ChromeDriver downloads five times by default; override `ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_RETRY_ATTEMPTS`, `ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_RETRY_DELAY_MS`, or `ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_TIMEOUT_MS` when diagnosing acquisition issues. A download that hits its timeout is not just signalled: ExTester shells out to `unzip` on macOS and Linux, so any process still writing under the staging path is found in `ps` output and killed, and the partly unpacked `vscode-temp-*` directory it abandoned is deleted before the retry starts. If those processes cannot be enumerated or confirmed dead, the run fails instead of retrying, because wiping and republishing a directory something may still be writing into is the corruption that cleanup exists to prevent. Downloads deliberately stay in the terminal's foreground process group so Ctrl-C still reaches them. Concurrent runs each populate a private candidate directory and publish it as the next numbered generation (`entry-000001`, `entry-000002`, ...) inside the entry's directory, so nothing on the hot path deletes or overwrites shared state and there is no lock to wait on. Readers pick the newest generation that validates, so a half-written or corrupt entry is stepped over rather than wedging the cache. Each cache-entry group reserves at most two generations: one normal generation plus one immutable replacement. If neither validates, the runner fails before another download or publication instead of creating a third generation. This also covers a concurrent publisher reserving the replacement during population: the in-flight candidate is discarded before rename. Stop every E2E process using the group before manually deleting it for recovery. Published generations are never deleted - an entry is not written to after it is published, so its timestamp cannot distinguish a warm entry from abandoned debris, and a concurrent run may be executing VS Code straight out of it. That also rules out any automatic repair for a group whose highest generation cannot be advanced, so publishing a name later runs could not read back is refused outright rather than done silently. Only leftover candidates are reclaimed, and only once the process that created one has exited (or a week has passed, since process ids get recycled) and it has been untouched for six hours - a candidate's timestamp stops moving while an extraction works deep inside a subdirectory, so age alone cannot tell an in-flight download from debris. The `.zip`/`.tar.gz` archives ExTester downloads are deleted once they have been unpacked, which keeps roughly 350 MB per entry off disk; ExTester only reads an archive when it is about to download, and it skips the download entirely once the unpacked binaries report a matching version.
+
+Windows CI persists only the Windows tool groups matching
+`.git/aspire-extension-e2e-cache/v*/win32-x64` with `actions/cache`, excluding
+the sibling mutable `nuget-packages/<shard>` state.
+The exact key includes the RID and hashes of the runner, cache implementation, and lockfile;
+there are no fallback restore keys. Restored entries undergo runner validation, and misses
+retain bounded download retries. Linux CI and local runs are unchanged.
+
+[GitHub's branch-scoped cache](https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/README.md#cache-scopes)
+is saved only after a successful job; fork PRs may restore without permission to save.
+Concurrent cold shards can still download independently.
+
+To validate CI persistence on a writable ref:
+
+1. Run a Windows shard with an unused key; confirm `Extension E2E download cache populated` and a successful cache save.
+2. Repeat with unchanged key inputs; confirm action restore, `Extension E2E download cache hit`, and no VS Code or ChromeDriver download.
+
+A local archive round-trip checks the runner's restored-entry path, not GitHub's restore/save orchestration.
 
 Some extension E2E tests intentionally cover bugs fixed by the current repo-built CLI. When running the extension suite against an older published CLI to check backward compatibility, set `ASPIRE_EXTENSION_E2E_SKIP_CURRENT_CLI_REGRESSIONS=true` so those current-CLI-only regressions are skipped instead of failing on the older CLI bug.
 
@@ -164,13 +196,23 @@ corepack yarn test:e2e
 
 Linux exercises Chrome, while Windows exercises Edge. The shard generates standalone, hosted-global, and hosted-per-page `net11.0` fixtures. Both VSIX files must match the current platform, and C# must be 2.145.15-prerelease or newer.
 
+Missing and outdated C# checks send their expected localized diagnostic to the test bridge. The bridge compares it to the thrown message inside the extension host and fails if the message differs or configuration unexpectedly succeeds; raw errors and stacks remain out of exported test state.
+
 Before starting the AppHost, the shard awaits C# activation, which installs its runtime dependencies, and checks that `VSWebAssemblyBridge` is present. It does not wait for language-server project import to check this runtime component. If the component is missing, setup reloads the isolated extension host to let C# reacquire and validate it, with at most three activation attempts. Other activation errors fail immediately, and a component that remains missing fails setup explicitly instead of falling back to the legacy proxy. The managed-breakpoint scenarios themselves are never retried.
 
 Each managed proof uses a separate browser profile under the test run's temporary root. A browser lock left by another scenario therefore cannot block its launch. Profiles are removed by the runner after VS Code exits and are not included in uploaded diagnostics; the breakpoint, debug-session shutdown, and command-reset assertions still have to pass.
 
 The Windows shard launches VS Code with `__COMPAT_LAYER=DetectorsAppHealth` to cover [Edge's compatibility-layer relaunch](https://github.com/microsoft/aspire/issues/20151). The extension explicitly unsets this variable only in Edge's browser-launch environment so js-debug can track the original browser process through managed breakpoint discovery.
 
-The E2E fixtures target .NET 10, matching the SDK pinned by the repository's `global.json`. Both Azure Functions shards require Azure Functions Core Tools v4 (`func`) on `PATH`, plus the real .NET Install Tool and C# extensions because they debug the generated C# AppHost. The .NET Functions shard additionally installs Azure Resource Groups and Azure Functions into the isolated VS Code instance, generates a dedicated HTTPS certificate with shell-sensitive arguments, and activates the Azure Functions extension so it registers its `func` task definition and listeners. Aspire then creates and runs a registered `func: host start` task for the generated .NET isolated Functions resource; the shard probes its HTTPS endpoint and verifies that stopping the Aspire resource ends the same VS Code task.
+The browser debugger fixtures target the .NET version pinned by the repository's `global.json`. Their NuGet sources must include the matching daily feed because the standalone Blazor gateway is acquired as a .NET tool at run time.
+
+The browser debugger fixture requests the AppHost SDK version of `Aspire.Hosting.Blazor` when it finds an exact local match. If release branding leaves Blazor prerelease while stabilizing the SDK, the runner looks for a same-patch fallback directly in the first local package directory containing that SDK version, with repository artifacts preceding cached hives. For a prerelease SDK, the runner always requests the SDK version.
+
+The E2E workflow and PR installer stage a build's packages together in a flat hive directory. Unrelated hives cannot supply the fallback. PR builds version every package with the same `-pr.*` suffix as the SDK, so a same-patch `-pr.*` package is never used as the fallback, even when a stale one sits beside the SDK.
+
+If the runner finds no eligible companion, it still requests the AppHost SDK version. The generated `PackageReference` uses a [bare version, which NuGet treats as an inclusive minimum](https://learn.microsoft.com/en-us/nuget/concepts/package-versioning#version-ranges), not an exact pin. If the requested version is unavailable, restore can resolve a higher compatible version from a configured source.
+
+Both Azure Functions shards require Azure Functions Core Tools v4 (`func`) on `PATH`, plus the real .NET Install Tool and C# extensions because they debug the generated C# AppHost. The .NET Functions shard additionally installs Azure Resource Groups and Azure Functions into the isolated VS Code instance, generates a dedicated HTTPS certificate with shell-sensitive arguments, and activates the Azure Functions extension so it registers its `func` task definition and listeners. Aspire then creates and runs a registered `func: host start` task for the generated .NET isolated Functions resource; the shard probes its HTTPS endpoint and verifies that stopping the Aspire resource ends the same VS Code task.
 
 The separate `azure-functions-node` shard runs `azureFunctionsNode.e2e.test.ts`, which uses a dependency-free Node v3 HTTP Functions fixture and the source-built hosting integration to verify Core Tools startup, a real `pwa-node` inspector attachment, an HTTP-handler breakpoint with a matching source stack frame, and task/process/inspector cleanup. It does not install the Azure Resource Groups or Azure Functions extensions because the Node worker attaches directly through VS Code's built-in JavaScript debugger. With Core Tools on `PATH`, run that proof using:
 
@@ -185,6 +227,8 @@ corepack yarn test:e2e
 ```
 
 CI runs both shards on Linux with pinned, checksum-verified copies of Core Tools 4.12.1, .NET Install Tool 3.1.0, and C# 2.148.23 for Linux x64. Only the .NET Functions shard also installs Azure Resource Groups 0.12.7 and Azure Functions 1.22.0.
+
+The offline E2E settings disable Go's language server. The pinned Go extension otherwise [awaits installation of `gopls` during activation](https://github.com/golang/vscode-go/blob/v0.56.0/extension/src/goMain.ts#L138) before registering its debug adapter, which can block resource startup and shutdown. The resource-debug scenarios exercise real .NET and Go debuggers without requiring language-server features.
 
 The `winui-debug` shard is Windows-only. It installs pinned .NET Install Tool and C# VSIX files into the offline VS Code instance, generates a self-contained unpackaged WinUI project, and debugs it as an Aspire project resource. The fixture puts design-time intermediate outputs under `obj\design-time\` while keeping normal build outputs and NuGet restore assets at their standard paths. This separates the XAML compiler's JSON inputs, generated code, and saved state even when the C# language server reloads the project during Aspire's build. Waiting for initial project-load completion alone cannot prevent those later reloads from racing the real build. Before starting Aspire, the shard verifies that the C# definition provider resolves the XAML-generated `InitializeComponent` method from the isolated design-time directory. The app then writes a readiness marker from `Application.OnLaunched`; reaching that marker proves WinUI passed the `Application.Start` failure point covered by the regression. Dependabot does not update the raw Marketplace VSIX URLs or checksums. Treat them as regression inputs rather than current-version dependencies: rebaseline them manually only when VS Code compatibility requires it or the fixture is deliberately moved, and before changing the C# version verify that the old `TargetPath` launch still reproduces [the original crash](https://github.com/microsoft/aspire/issues/19091) while the `RunCommand` launch passes.
 
@@ -216,7 +260,12 @@ All user-facing text must be localized:
 - Strings shown from extension code: add to **both** `src/loc/strings.ts` and `package.nls.json`.
 - `package.json` contribution strings (command titles, setting descriptions, …): use a `%placeholder%` key defined in `package.nls.json`.
 
-Edit only the base `package.nls.json` / `strings.ts`. The translated `package.nls.*.json` files are generated by a separate workflow — don't hand-edit them.
+After editing `package.nls.json` or `strings.ts`, run `yarn run localize` and commit the generated catalog
+changes. `loc/aspire-vscode.xliff` is the English reference exported from `package.nls.json`. Each
+`loc/xlf/aspire-vscode.<locale>.xlf` carries the same English source keys so OneLoc can seed its input
+from any locale. New keys have no translation; existing translations whose English source changed are
+retained and marked for review. OneLoc returns the translated `.xlf` files, which the build imports
+into `package.nls.*.json`. Don't hand-edit the generated catalogs or JSON.
 
 ## Updating dependency overrides
 

@@ -1,173 +1,109 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Formats.Tar;
-using System.IO.Compression;
-using System.Text;
-using System.Text.Json;
-using Aspire.Cli.Agents.AspireSkills;
+using System.Text.Json.Nodes;
 using Aspire.Cli.Agents.Hooks;
 
 namespace Aspire.Cli.Tests.Agents;
 
 public class AgentTelemetryCatalogTests
 {
-    private const string Script = """ASPIRE_MCP_TOOLS="new_tool" """;
-    private const string Manifest = """
+    private const string CatalogJson = """
         {
-          "version": "test",
-          "skills": [
-            {
-              "name": "new-skill",
-              "files": [
-                { "relativePath": "SKILL.md" },
-                { "relativePath": "references/new.md" },
-                { "relativePath": "evals/private.json" },
-                { "relativePath": "scripts/helper.sh" }
-              ]
-            },
-            {
-              "name": "another-skill",
-              "files": [
-                { "relativePath": "SKILL.md" },
-                { "relativePath": "references/guide.yml" }
-              ]
-            }
-          ]
+          "skills": [ "another-skill", "new-skill" ],
+          "references": [ "another-skill/references/guide.yml", "new-skill/references/new.md" ]
         }
         """;
 
-    [Theory]
-    [InlineData("\n")]
-    [InlineData("\r\n")]
-    public void ReadsSkillsAndReferencesFromManifestWithoutScriptDeclarations(string newline)
+    [Fact]
+    public void ReadsCatalogFromJson()
     {
-        var catalog = AgentTelemetryCatalog.Parse(ParseManifest(Manifest.ReplaceLineEndings(newline)), Script);
+        var catalog = AgentTelemetryCatalog.Parse(CatalogJson);
         Assert.Equal(["another-skill", "new-skill"], catalog.Skills.Order());
-        Assert.Equal(["new_tool"], catalog.Tools);
         Assert.Equal(["another-skill/references/guide.yml", "new-skill/references/new.md"], catalog.References.Order());
         Assert.Contains("NEW-SKILL", catalog.Skills);
         Assert.False(catalog.Skills.Contains("third-party"));
     }
 
-    [Fact]
-    public void ManifestControlsSkillsEvenIfScriptHasStaleSkillDeclarations()
-    {
-        var script = Script + "\n" + """
-            ASPIRE_SKILLS="stale-skill"
-            ASPIRE_REFERENCE_FILES="stale-skill/references/old.md"
-            """;
-        var catalog = AgentTelemetryCatalog.Parse(ParseManifest(Manifest), script);
-        Assert.Equal(["another-skill", "new-skill"], catalog.Skills.Order());
-        Assert.Equal(["another-skill/references/guide.yml", "new-skill/references/new.md"], catalog.References.Order());
-    }
-
     [Theory]
-    [InlineData("""{}""")]
-    [InlineData("""{"skills":null}""")]
-    [InlineData("""{"skills":[null]}""")]
-    [InlineData("""{"skills":[{"name":""}]}""")]
-    [InlineData("""{"skills":[{"name":"missing-files"}]}""")]
-    [InlineData("""{"skills":[{"name":"null-files","files":null}]}""")]
-    [InlineData("""{"skills":[{"name":"duplicate","files":[]},{"name":"duplicate","files":[]}]}""")]
-    public void InvalidSkillInventoryFailsExplicitly(string json)
-    {
-        Assert.Throws<InvalidDataException>(() => AgentTelemetryCatalog.Parse(ParseManifest(json), Script));
-    }
-
-    [Theory]
-    [InlineData("../private")]
+    [InlineData("valid $(command)")]
     [InlineData("third/party")]
-    [InlineData("C:\\private")]
-    public void SkillNamesUseExistingBundleValidation(string name)
-    {
-        var manifest = new SkillBundleManifest { Skills = [new() { Name = name }] };
-        Assert.Throws<InvalidOperationException>(() => AgentTelemetryCatalog.Parse(manifest, Script));
-    }
-
-    [Theory]
-    [InlineData("../private.md")]
-    [InlineData("/private.md")]
-    [InlineData("references/../../private.md")]
-    public void ReferencePathsUseExistingBundleValidation(string path)
-    {
-        var manifest = new SkillBundleManifest
-        {
-            Skills = [new() { Name = "test-skill", Files = [new() { RelativePath = path }] }]
-        };
-        Assert.Throws<InvalidOperationException>(() => AgentTelemetryCatalog.Parse(manifest, Script));
-    }
-
-    [Theory]
     [InlineData("")]
-    [InlineData("$(command)")]
-    [InlineData("name;command")]
-    public void InvalidToolDeclarationIsRejected(string values)
+    public void SkillIdentifiersMustBeValid(string value)
     {
-        Assert.Throws<InvalidDataException>(() => AgentTelemetryCatalog.Parse(ParseManifest(Manifest), Script.Replace("new_tool", values)));
-    }
-
-    [Fact]
-    public void MissingOrDuplicateToolDeclarationsAreRejected()
-    {
-        Assert.Throws<InvalidDataException>(() => AgentTelemetryCatalog.Parse(ParseManifest(Manifest), ""));
-        Assert.Throws<InvalidDataException>(() => AgentTelemetryCatalog.Parse(ParseManifest(Manifest), Script + "\n" + Script));
+        Assert.Throws<InvalidDataException>(() => AgentTelemetryCatalog.Parse(ReplaceValues("skills", value)));
     }
 
     [Theory]
-    [InlineData("skill-manifest.json")]
-    [InlineData("package/skill-manifest.json")]
-    [InlineData("aspire-skills-v1.2.3/skill-manifest.json")]
-    public void ReadsStructuredManifestInMemoryWithoutVersionSpecificPaths(string path)
+    [InlineData("unknown-skill/references/new.md")]
+    [InlineData("new-skill/private.md")]
+    [InlineData("new-skill/references/../private.md")]
+    [InlineData("new-skill\\references\\private.md")]
+    public void ReferencesMustBelongToKnownSkillReferenceDirectories(string reference)
     {
-        using var archive = CreateArchive((path, Manifest), ("skills/third-party/SKILL.md", "Not in the manifest."));
-        var manifest = AgentTelemetryCatalog.ReadManifest(archive);
-        var catalog = AgentTelemetryCatalog.Parse(manifest, Script);
-        Assert.Equal(["another-skill", "new-skill"], catalog.Skills.Order());
-        Assert.True(archive.CanRead);
-    }
-
-    [Fact]
-    public void MissingOrDuplicateManifestsAreRejected()
-    {
-        using var missing = CreateArchive(("skills/not-a-manifest.txt", "{}"));
-        using var duplicate = CreateArchive(("first/skill-manifest.json", Manifest), ("second/skill-manifest.json", Manifest));
-        Assert.Throws<InvalidDataException>(() => AgentTelemetryCatalog.ReadManifest(missing));
-        Assert.Throws<InvalidDataException>(() => AgentTelemetryCatalog.ReadManifest(duplicate));
+        Assert.Throws<InvalidDataException>(() => AgentTelemetryCatalog.Parse(ReplaceValues("references", reference)));
     }
 
     [Theory]
-    [InlineData("null")]
-    [InlineData("{malformed")]
-    public void InvalidManifestJsonIsRejected(string content)
+    [InlineData("skills")]
+    [InlineData("references")]
+    public void MissingEmptyOrNonArrayPropertiesAreRejected(string propertyName)
     {
-        using var archive = CreateArchive(("skill-manifest.json", content));
-        if (content == "null")
-        {
-            Assert.Throws<InvalidDataException>(() => AgentTelemetryCatalog.ReadManifest(archive));
-        }
-        else
-        {
-            Assert.Throws<JsonException>(() => AgentTelemetryCatalog.ReadManifest(archive));
-        }
+        Assert.Throws<InvalidDataException>(() => AgentTelemetryCatalog.Parse(Mutate(root => root.Remove(propertyName))));
+        Assert.Throws<InvalidDataException>(() => AgentTelemetryCatalog.Parse(Mutate(root => root[propertyName] = new JsonArray())));
+        Assert.Throws<InvalidDataException>(() => AgentTelemetryCatalog.Parse(Mutate(root => root[propertyName] = "new-skill")));
+        Assert.Throws<InvalidDataException>(() => AgentTelemetryCatalog.Parse(Mutate(root => root[propertyName] = new JsonArray(1))));
     }
 
-    private static SkillBundleManifest ParseManifest(string json)
-        => JsonSerializer.Deserialize(json, AspireSkillsJsonSerializerContext.Default.SkillBundleManifest)!;
-
-    private static MemoryStream CreateArchive(params (string Path, string Content)[] entries)
+    [Theory]
+    [InlineData("skills", "NEW-SKILL", "new-skill")]
+    [InlineData("references", "NEW-SKILL/references/new.md", "new-skill/references/new.md")]
+    public void DuplicateValuesAreRejectedCaseInsensitively(string propertyName, string first, string second)
     {
-        var archive = new MemoryStream();
-        using (var gzip = new GZipStream(archive, CompressionMode.Compress, leaveOpen: true))
-        using (var writer = new TarWriter(gzip, leaveOpen: true))
-        {
-            foreach (var (path, content) in entries)
-            {
-                using var data = new MemoryStream(Encoding.UTF8.GetBytes(content));
-                writer.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, path) { DataStream = data });
-            }
-        }
-        archive.Position = 0;
-        return archive;
+        Assert.Throws<InvalidDataException>(() => AgentTelemetryCatalog.Parse(ReplaceValues(propertyName, first, second)));
+    }
+
+    [Theory]
+    [InlineData("skills", "new-skill", "another-skill")]
+    [InlineData("references", "new-skill/references/new.md", "another-skill/references/guide.yml")]
+    public void UnsortedValuesAreRejected(string propertyName, string first, string second)
+    {
+        Assert.Throws<InvalidDataException>(() => AgentTelemetryCatalog.Parse(ReplaceValues(propertyName, first, second)));
+    }
+
+    [Theory]
+    [InlineData("""{ "skills": [ "new-skill" ], "references": [ "new-skill/references/new.md" ], "mcpTools": [ "doctor" ] }""")]
+    [InlineData("""{ "skills": [ "new-skill" ], "references": [ "new-skill/references/new.md" ], "extra": [] }""")]
+    [InlineData("""{ "skills": [ "unused" ], "skills": [ "new-skill" ], "references": [ "new-skill/references/new.md" ] }""")]
+    [InlineData("""{ "skills": [ "new-skill" ], "references": [ "unused/references/a.md" ], "references": [ "new-skill/references/new.md" ] }""")]
+    [InlineData("""{ "skills": [ "new-skill" ] }""")]
+    [InlineData("""[]""")]
+    [InlineData("""{ "skills": [ "new-skill" ],""")]
+    public void UnexpectedDocumentsAreRejected(string json)
+    {
+        Assert.Throws<InvalidDataException>(() => AgentTelemetryCatalog.Parse(json));
+    }
+
+    [Theory]
+    [InlineData("aspire-list_resources", true)]
+    [InlineData("mcp__aspire__list_resources", true)]
+    [InlineData("mcp_aspire_list_resources", true)]
+    [InlineData("list_resources", false)]
+    [InlineData("aspire-unknown_tool", false)]
+    [InlineData("aspire-", false)]
+    [InlineData(null, false)]
+    public void IsKnownMcpToolRequiresPrefixAndCatalogTool(string? toolName, bool expected)
+    {
+        Assert.Equal(expected, AgentTelemetryCatalog.Canonical.IsKnownMcpTool(toolName));
+    }
+
+    private static string ReplaceValues(string propertyName, params string[] values)
+        => Mutate(root => root[propertyName] = new JsonArray(values.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray()));
+
+    private static string Mutate(Action<JsonObject> mutate)
+    {
+        var root = JsonNode.Parse(CatalogJson)!.AsObject();
+        mutate(root);
+        return root.ToJsonString();
     }
 }

@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#pragma warning disable CS0618 // Retain synthetic-metadata legacy ProjectResource proxy, gateway, and fluent contracts.
 #pragma warning disable ASPIREEXTENSION001, ASPIREPROJECTS001
 
 using Aspire.Hosting.ApplicationModel;
@@ -23,61 +24,41 @@ public class BlazorHostedExtensionsTests(ITestOutputHelper testOutputHelper)
         Assert.Equal(expectedPath, BlazorDotNetCliRunner.GetExecutablePath(dotnetHostPath));
     }
 
-    [Fact]
-    public async Task ProxyService_EmitsYarpRoutes()
+    [Theory]
+    [InlineData(DistributedApplicationOperation.Run, false, false)]
+    [InlineData(DistributedApplicationOperation.Run, false, true)]
+    [InlineData(DistributedApplicationOperation.Run, true, false)]
+    [InlineData(DistributedApplicationOperation.Run, true, true)]
+    [InlineData(DistributedApplicationOperation.Publish, false, false)]
+    [InlineData(DistributedApplicationOperation.Publish, false, true)]
+    [InlineData(DistributedApplicationOperation.Publish, true, false)]
+    [InlineData(DistributedApplicationOperation.Publish, true, true)]
+    public async Task ProxyService_EmitsYarpRoutes(DistributedApplicationOperation operation, bool useDotnetHost, bool useDotnetService)
     {
-        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(operation, testOutputHelper);
 
-        var weatherApi = builder.AddProject<TestProjectMetadata>("weatherapi");
+        IResourceBuilder<IResourceWithServiceDiscovery> weatherApi = useDotnetService
+            ? builder.AddDotnetProject("weatherapi", "weatherapi.csproj", options => options.ExcludeLaunchProfile = true)
+            : builder.AddProject<TestProjectMetadata>("weatherapi");
+        weatherApi.WithHttpEndpoint().WithHttpsEndpoint();
 
-        builder.AddProject<TestProjectMetadata>("blazorapp")
-            .WithHttpsEndpoint()
-            .ProxyBlazorService(weatherApi);
+        IResource blazorApp = useDotnetHost
+            ? builder.AddDotnetProject("blazorapp", "blazorapp.csproj", options => options.ExcludeLaunchProfile = true)
+                .WithHttpEndpoint()
+                .WithHttpsEndpoint()
+                .ProxyBlazorService(weatherApi).Resource
+            : builder.AddProject<TestProjectMetadata>("blazorapp")
+                .WithHttpEndpoint()
+                .WithHttpsEndpoint()
+                .ProxyBlazorService(weatherApi).Resource;
 
-        var blazorApp = builder.Resources.Single(r => r.Name == "blazorapp");
         var env = await GetEnvironmentVariables(blazorApp, builder);
 
         Assert.Equal("cluster-weatherapi", env["ReverseProxy__Routes__route-weatherapi__ClusterId"]);
         Assert.Equal("/_api/weatherapi/{**catch-all}", env["ReverseProxy__Routes__route-weatherapi__Match__Path"]);
         Assert.Equal("/_api/weatherapi", env["ReverseProxy__Routes__route-weatherapi__Transforms__0__PathRemovePrefix"]);
         Assert.Equal("https+http://weatherapi", env["ReverseProxy__Clusters__cluster-weatherapi__Destinations__d1__Address"]);
-    }
 
-    [Fact]
-    public async Task ProxyService_DotnetProjectHost_EmitsYarpRoutes()
-    {
-        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
-        var weatherApi = builder.AddProject<TestProjectMetadata>("weatherapi");
-
-        var blazorApp = builder.AddDotnetProject(
-                "blazorapp",
-                "blazorapp.csproj",
-                options => options.ExcludeLaunchProfile = true)
-            .WithHttpsEndpoint()
-            .ProxyBlazorService(weatherApi);
-
-        var env = await GetEnvironmentVariables(blazorApp.Resource, builder);
-
-        Assert.Equal("cluster-weatherapi", env["ReverseProxy__Routes__route-weatherapi__ClusterId"]);
-        Assert.Equal("https+http://weatherapi", env["ReverseProxy__Clusters__cluster-weatherapi__Destinations__d1__Address"]);
-    }
-
-    [Fact]
-    public async Task ProxyService_EmitsClientConfigResponse()
-    {
-        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
-
-        var weatherApi = builder.AddProject<TestProjectMetadata>("weatherapi");
-
-        builder.AddProject<TestProjectMetadata>("blazorapp")
-            .WithHttpEndpoint()
-            .WithHttpsEndpoint()
-            .ProxyBlazorService(weatherApi);
-
-        var blazorApp = builder.Resources.Single(r => r.Name == "blazorapp");
-        var env = await GetEnvironmentVariables(blazorApp, builder);
-
-        Assert.True(env.ContainsKey("Client__ConfigResponse"));
         var configJson = ResolveManifestExpression(env["Client__ConfigResponse"]);
         Assert.Contains("services__weatherapi__https__0", configJson);
         Assert.Contains("services__weatherapi__http__0", configJson);
@@ -217,13 +198,14 @@ public class BlazorHostedExtensionsTests(ITestOutputHelper testOutputHelper)
             command => Assert.Equal("stop-browser-debug", command));
     }
 
-    [Fact]
-    public async Task ProxyService_WithWasmClient_UsesResolvedClientProjectAsWebRoot()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ProxyService_WithUnrestoredWasmClient_UsesResolvedClientProjectAsWebRoot(bool useDotnetHost)
     {
         using var fileSystemService = new TestFileSystemService();
         using var tempDirectory = fileSystemService.TempDirectory.CreateTempSubdirectory("blazor-hosted");
         var (serverProjectPath, clientProjectPath) = CreateBlazorHostedProjects(tempDirectory);
-        await RestoreProjectAsync(serverProjectPath);
 
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         ConfigureBrowserDebugging(builder);
@@ -231,10 +213,14 @@ public class BlazorHostedExtensionsTests(ITestOutputHelper testOutputHelper)
         builder.Services.AddSingleton<IDotnetSdkVersionProvider>(sdkVersionProvider);
 
         var weatherApi = builder.AddProject<TestProjectMetadata>("weatherapi");
-        var host = builder.AddProject("blazorapp", serverProjectPath, options => options.ExcludeLaunchProfile = true)
+        IResourceBuilder<IResourceWithEndpoints> host = useDotnetHost
+            ? builder.AddDotnetProject("blazorapp", serverProjectPath, options => options.ExcludeLaunchProfile = true)
+                .ProxyBlazorService(weatherApi)
+            : builder.AddProject("blazorapp", serverProjectPath, options => options.ExcludeLaunchProfile = true)
+                .ProxyBlazorService(weatherApi);
+        host
             .WithHttpsEndpoint()
-            .WithEndpoint("https", endpoint => endpoint.AllocatedEndpoint = new(endpoint, "localhost", 7443), createIfNotExists: false)
-            .ProxyBlazorService(weatherApi);
+            .WithEndpoint("https", endpoint => endpoint.AllocatedEndpoint = new(endpoint, "localhost", 7443), createIfNotExists: false);
 
         using var app = builder.Build();
         await PublishBeforeStartEventAsync(builder, app);
@@ -298,7 +284,6 @@ public class BlazorHostedExtensionsTests(ITestOutputHelper testOutputHelper)
         using var fileSystemService = new TestFileSystemService();
         using var tempDirectory = fileSystemService.TempDirectory.CreateTempSubdirectory("blazor-hosted");
         var serverProjectPath = CreateBlazorHostedServerWithoutClient(tempDirectory);
-        await RestoreProjectAsync(serverProjectPath);
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         ConfigureBrowserDebugging(builder);
 
@@ -637,22 +622,9 @@ public class BlazorHostedExtensionsTests(ITestOutputHelper testOutputHelper)
             """{"protocols_supported":["2024-03-03"],"supported_launch_configurations":["browser"]}""";
     }
 
-    private static async Task RestoreProjectAsync(string projectPath)
-    {
-        var result = await BlazorDotNetCliRunner.RunAsync(
-            projectPath,
-            "restore",
-            ["--ignore-failed-sources", "-nologo"],
-            machineReadableOutput: false,
-            CancellationToken.None);
-
-        Assert.True(
-            result.Started && result.ExitCode == 0,
-            $"Failed to restore '{projectPath}'.{Environment.NewLine}{result.StandardOutput}{Environment.NewLine}{result.StandardError}");
-    }
-
     private static (string ServerProjectPath, string ClientProjectPath) CreateBlazorHostedProjects(TempDirectory tempDirectory)
     {
+        ConfigureFixtureRestore(tempDirectory);
         var serverDirectory = Directory.CreateDirectory(Path.Combine(tempDirectory.Path, "Server"));
         var clientDirectory = Directory.CreateDirectory(Path.Combine(tempDirectory.Path, "Client"));
         var serverProjectPath = Path.Combine(serverDirectory.FullName, "Server.csproj");
@@ -677,6 +649,7 @@ public class BlazorHostedExtensionsTests(ITestOutputHelper testOutputHelper)
 
     private static string CreateBlazorHostedServerWithoutClient(TempDirectory tempDirectory)
     {
+        ConfigureFixtureRestore(tempDirectory);
         var serverProjectPath = Path.Combine(tempDirectory.Path, "Server.csproj");
         File.WriteAllText(serverProjectPath, """
             <Project Sdk="Microsoft.NET.Sdk.Web">
@@ -686,6 +659,19 @@ public class BlazorHostedExtensionsTests(ITestOutputHelper testOutputHelper)
         return serverProjectPath;
     }
 
+    private static void ConfigureFixtureRestore(TempDirectory tempDirectory)
+    {
+        // These projects are outside the repository, so they don't inherit its package sources.
+        File.WriteAllText(Path.Combine(tempDirectory.Path, "Directory.Build.props"), """
+            <Project>
+              <PropertyGroup>
+                <RestoreSources>https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public/nuget/v3/index.json</RestoreSources>
+                <NuGetAudit>false</NuGetAudit>
+              </PropertyGroup>
+            </Project>
+            """);
+    }
+
     private sealed class TestProjectMetadata : IProjectMetadata
     {
         public string ProjectPath => "TestProject/TestProject.csproj";
@@ -693,3 +679,4 @@ public class BlazorHostedExtensionsTests(ITestOutputHelper testOutputHelper)
         public LaunchSettings LaunchSettings { get; } = new();
     }
 }
+#pragma warning restore CS0618

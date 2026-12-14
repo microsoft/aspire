@@ -3,8 +3,10 @@
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using Aspire.Dashboard.Otlp.Http;
 using Aspire.Dashboard.Resources;
 using Aspire.Dashboard.Tests.Integration.Playwright.Infrastructure;
@@ -93,14 +95,17 @@ public class NativeAotDashboardTests(ITestOutputHelper outputHelper)
             var response = await page.GotoAsync("/");
             Assert.NotNull(response);
             Assert.Equal(HttpStatusCode.OK, (HttpStatusCode)response.Status);
-            await page.GetByRole(AriaRole.Heading, new() { Name = "Structured logs" }).WaitForAsync();
+            // Without a resource service, the home page redirects to the overview, which summarizes the telemetry
+            // sources. The span sent above is from one source.
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex("/resources$"));
+            var telemetrySourcesHeadline = string.Format(CultureInfo.CurrentCulture, Layout.TelemetryPaneCountSingular, 1);
+            await page.GetByRole(AriaRole.Heading, new() { Name = telemetrySourcesHeadline, Exact = true }).WaitForAsync();
 
-            await page.GetByTitle(Dialogs.HelpDialogCategoryNavigation).ClickAsync();
+            // The navigation button is named by aria-label. Its tooltip comes from data-tooltip, so it has no title.
+            await page.GetByRole(AriaRole.Button, new() { Name = Dialogs.HelpDialogCategoryNavigation, Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Menuitem, new() { Name = Layout.MainLayoutLaunchSettings }).ClickAsync();
-            var darkThemeLabel = page.GetByText(Dialogs.SettingsDialogDarkTheme, new() { Exact = true }).First;
-            var darkThemeRadioId = await darkThemeLabel.GetAttributeAsync("for");
-            Assert.False(string.IsNullOrEmpty(darkThemeRadioId));
-            await page.Locator($"fluent-radio[id='{darkThemeRadioId}']").ClickAsync();
+            var themeGroup = page.GetByRole(AriaRole.Group, new() { Name = Dialogs.SettingsDialogTheme });
+            await themeGroup.GetByRole(AriaRole.Button, new() { Name = Dialogs.SettingsDialogDarkTheme, Exact = true }).ClickAsync();
             await Assertions.Expect(page.Locator("html")).ToHaveAttributeAsync("data-theme", "dark");
 
             await page.WaitForTimeoutAsync(1_000);

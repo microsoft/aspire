@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Resources;
 using Aspire.Shared;
 using Microsoft.Extensions.Logging;
@@ -154,7 +155,9 @@ internal sealed class CliExecutionContext(DirectoryInfo workingDirectory, Direct
     /// <summary>
     /// Gets the path to the current session's log file.
     /// </summary>
-    public string LogFilePath { get; } = logFilePath;
+    public string LogFilePath => FileLoggerProvider?.LogFilePath ?? logFilePath;
+
+    internal FileLoggerProvider? FileLoggerProvider { private get; init; }
 
     /// <summary>
     /// Gets or sets the log file path of the CLI process managing the connected app host.
@@ -187,6 +190,14 @@ internal sealed class CliExecutionContext(DirectoryInfo workingDirectory, Direct
     public bool DebugMode { get; } = debugMode;
 
     public LogLevel? ConsoleLogLevel { get; } = consoleLogLevel;
+
+    private int _sourceTrustWarningDisplayed;
+
+    internal bool TryMarkSourceTrustWarningDisplayed() =>
+        Interlocked.Exchange(ref _sourceTrustWarningDisplayed, 1) == 0;
+
+    internal void ResetSourceTrustWarning() =>
+        Volatile.Write(ref _sourceTrustWarningDisplayed, 0);
 
     private Command? _command;
 

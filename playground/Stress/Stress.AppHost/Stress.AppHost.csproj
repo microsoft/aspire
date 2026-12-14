@@ -11,10 +11,14 @@
   <ItemGroup>
     <Compile Include="$(SharedDir)KnownResourceNames.cs" Link="KnownResourceNames.cs" />
     <Compile Include="$(SharedDir)Model\KnownProperties.cs" Link="KnownProperties.cs" />
+    <!-- KnownProperties.cs documents its keys with a cref to StringComparers. Referenced Aspire assemblies also contain
+         internal copies of StringComparers, so compile one locally to keep that cref unambiguous. -->
+    <Compile Include="$(SharedDir)StringComparers.cs" Link="StringComparers.cs" />
   </ItemGroup>
 
   <ItemGroup>
     <AspireProjectOrPackageReference Include="Aspire.Hosting.AppHost" />
+    <AspireProjectOrPackageReference Include="Aspire.Hosting.Dotnet" />
     <ProjectReference Include="..\Stress.ApiService\Stress.ApiService.csproj" />
     <ProjectReference Include="..\Stress.Empty\Stress.Empty.csproj" />
     <ProjectReference Include="..\Stress.TelemetryService\Stress.TelemetryService.csproj" />

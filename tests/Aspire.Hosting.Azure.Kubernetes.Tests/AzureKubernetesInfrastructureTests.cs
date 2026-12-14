@@ -21,6 +21,59 @@ namespace Aspire.Hosting.Azure.Tests;
 public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
 {
     [Fact]
+    public async Task ExistingCluster_DoesNotCreateDefaultWorkloadPool()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        using var builder = AzureKubernetesTestBuilder.Create(output, workspace);
+        var aks = builder.AddAzureKubernetesEnvironment("aks")
+            .AsExisting(builder.AddParameter("cluster-name"), null);
+        var container = builder.AddContainer("myapi", "myimage");
+
+        await using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        Assert.Single(aks.Resource.NodePools);
+        Assert.Empty(app.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<AksNodePoolResource>());
+        Assert.False(container.Resource.HasAnnotationOfType<KubernetesNodePoolAnnotation>());
+    }
+
+    [Fact]
+    public async Task ExistingCluster_PreservesExplicitAffinity()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        using var builder = AzureKubernetesTestBuilder.Create(output, workspace);
+        var aks = builder.AddAzureKubernetesEnvironment("aks")
+            .AsExisting(builder.AddParameter("cluster-name"), null);
+        var pool = aks.AddNodePool("custom");
+        var container = builder.AddContainer("myapi", "myimage").WithNodePool(pool);
+
+        await using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        Assert.Equal(2, aks.Resource.NodePools.Count);
+        Assert.True(container.Resource.TryGetLastAnnotation<KubernetesNodePoolAnnotation>(out var affinity));
+        Assert.Same(pool.Resource, affinity.NodePool);
+    }
+
+    [Fact]
+    public async Task ExistingCluster_PreservesWorkloadIdentity()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        using var builder = AzureKubernetesTestBuilder.Create(output, workspace);
+        var aks = builder.AddAzureKubernetesEnvironment("aks")
+            .AsExisting(builder.AddParameter("cluster-name"), null);
+        var identity = builder.AddAzureUserAssignedIdentity("identity");
+        builder.AddContainer("myapi", "myimage").WithAzureUserAssignedIdentity(identity);
+
+        await using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        Assert.Same(identity.Resource, Assert.Single(aks.Resource.WorkloadIdentities).Value);
+        var manifest = await AzureManifestUtils.GetManifestWithBicep(aks.Resource);
+        await Verify(manifest.BicepText, extension: "bicep");
+    }
+
+    [Fact]
     public async Task NoUserPool_CreatesDefaultWorkloadPool()
     {
         using var workspace = TemporaryWorkspace.Create(output);
@@ -41,6 +94,7 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
         Assert.Equal(2, aks.Resource.NodePools.Count);
         var workloadPool = aks.Resource.NodePools.First(p => p.Mode is AksNodePoolMode.User);
         Assert.Equal("workload", workloadPool.Name);
+        Assert.Null(workloadPool.OsSku);
 
         // Compute resource should have been auto-assigned to the workload pool
         Assert.True(container.Resource.TryGetLastAnnotation<KubernetesNodePoolAnnotation>(out var affinity));
@@ -432,8 +486,10 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
             GetDirectDependencies(diagnosticLines, "destroy-azure-azure-environment"));
     }
 
-    [Fact]
-    public async Task DestroyPipelineUsesPersistedAksOutputAndScopeWithoutProvisioning()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("app-resource-group")]
+    public async Task DestroyPipelineUsesPersistedClusterIdentityInsteadOfModuleScope(string? moduleResourceGroup)
     {
         using var workspace = TemporaryWorkspace.Create(output);
         var stateManager = new InMemoryDeploymentStateManager();
@@ -459,8 +515,8 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
             }.ToJsonString(),
             ["Scope"] = new JsonObject
             {
-                ["resourceGroup"] = "cluster-resource-group",
-                ["subscription"] = "00000000-5555-6666-7777-888888888888"
+                ["resourceGroup"] = moduleResourceGroup,
+                ["subscription"] = "00000000-1111-2222-3333-444444444444"
             }.ToJsonString()
         });
         stateManager.SetSection("Helm:aks", new JsonObject
@@ -1138,58 +1194,6 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task DeploymentScopeUsesCurrentDeploymentState()
-    {
-        const string subscriptionId = "00000000-0000-0000-0000-000000000001";
-        const string resourceGroup = "deployment-rg";
-        var deploymentStateManager = new InMemoryDeploymentStateManager();
-        deploymentStateManager.SetSection("Azure", new JsonObject
-        {
-            ["SubscriptionId"] = subscriptionId,
-            ["ResourceGroup"] = resourceGroup
-        });
-
-        using var services = new ServiceCollection()
-            .AddSingleton<IDeploymentStateManager>(deploymentStateManager)
-            .BuildServiceProvider();
-
-        // Nothing is pinned on the resource, so the scope falls back to global deployment state.
-        var deploymentScope = await AzureKubernetesEnvironmentResource.ResolveDeploymentScopeAsync(
-            scopedSubscription: null,
-            scopedResourceGroup: null,
-            services,
-            TestContext.Current.CancellationToken);
-
-        Assert.Equal(subscriptionId, deploymentScope.SubscriptionId);
-        Assert.Equal(resourceGroup, deploymentScope.ResourceGroup);
-    }
-
-    [Fact]
-    public async Task DeploymentScopeRequiresSubscription()
-    {
-        var deploymentStateManager = new InMemoryDeploymentStateManager();
-        deploymentStateManager.SetSection("Azure", new JsonObject
-        {
-            ["ResourceGroup"] = "deployment-rg"
-        });
-
-        using var services = new ServiceCollection()
-            .AddSingleton<IDeploymentStateManager>(deploymentStateManager)
-            .BuildServiceProvider();
-
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => AzureKubernetesEnvironmentResource.ResolveDeploymentScopeAsync(
-                scopedSubscription: null,
-                scopedResourceGroup: null,
-                services,
-                TestContext.Current.CancellationToken));
-
-        Assert.Equal(
-            "Could not resolve the Azure subscription selected for deployment. Ensure Azure provisioning has completed, or set the Azure:SubscriptionId configuration value.",
-            exception.Message);
-    }
-
-    [Fact]
     public async Task GetResourceGroupUsesDeploymentStateWithoutQueryingAzure()
     {
         var invocations = new List<string>();
@@ -1368,9 +1372,8 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
 
         var aks = builder.AddAzureKubernetesEnvironment("aks");
 
-        // The provisioned cluster name comes from a Bicep output, and no resource group is
-        // saved in deployment state, so the step must fall back to the az resource list query.
-        aks.Resource.Outputs["name"] = clusterName;
+        // The cluster ID is authoritative even when deployment state has no resource group.
+        aks.Resource.Outputs["id"] = $"/subscriptions/{subscriptionId}/resourceGroups/queried-rg/providers/Microsoft.ContainerService/managedClusters/{clusterName}";
 
         var invocations = new List<string>();
         aks.Resource.AzCliPathResolverForTesting = () => "/usr/bin/az";
@@ -1427,7 +1430,6 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
         // guard the call site: reverting either call to an unscoped invocation fails here.
         Assert.Equal(
             [
-                $"resource list --resource-type Microsoft.ContainerService/managedClusters --name \"{clusterName}\" --query [].resourceGroup -o tsv --subscription \"{subscriptionId}\"",
                 $"aks get-credentials --resource-group \"queried-rg\" --name \"{clusterName}\" --file - --subscription \"{subscriptionId}\""
             ],
             invocations);
@@ -1471,7 +1473,7 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
         var aks = builder.AddAzureKubernetesEnvironment("aks")
             .AsExistingInResourceGroup(clusterName, clusterResourceGroup, clusterSubscriptionId);
 
-        aks.Resource.Outputs["name"] = clusterName;
+        aks.Resource.Outputs["id"] = $"/subscriptions/{clusterSubscriptionId}/resourceGroups/{clusterResourceGroup}/providers/Microsoft.ContainerService/managedClusters/{clusterName}";
 
         var invocations = new List<string>();
         aks.Resource.AzCliPathResolverForTesting = () => "/usr/bin/az";
@@ -1528,142 +1530,16 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
             connectHint.Value);
     }
 
-    [Fact]
-    public async Task DeploymentScopeFallsBackToDeploymentStateWhenResourcePinsNothing()
-    {
-        using var services = CreateServicesWithAzureState("sub-global", "rg-global");
-
-        var scope = await AzureKubernetesEnvironmentResource.ResolveDeploymentScopeAsync(
-            scopedSubscription: null,
-            scopedResourceGroup: null,
-            services,
-            TestContext.Current.CancellationToken);
-
-        Assert.Equal(("sub-global", "rg-global"), scope);
-    }
-
-    [Fact]
-    public async Task DeploymentScopeKeepsDeploymentResourceGroupWhenResourcePinsSameSubscription()
-    {
-        using var services = CreateServicesWithAzureState("sub-global", "rg-global");
-
-        var scope = await AzureKubernetesEnvironmentResource.ResolveDeploymentScopeAsync(
-            scopedSubscription: "sub-global",
-            scopedResourceGroup: null,
-            services,
-            TestContext.Current.CancellationToken);
-
-        Assert.Equal(("sub-global", "rg-global"), scope);
-    }
-
-    [Fact]
-    public async Task DeploymentScopeDropsDeploymentResourceGroupWhenResourcePinsAnotherSubscription()
-    {
-        using var services = CreateServicesWithAzureState("sub-global", "rg-global");
-
-        var scope = await AzureKubernetesEnvironmentResource.ResolveDeploymentScopeAsync(
-            scopedSubscription: "sub-other",
-            scopedResourceGroup: null,
-            services,
-            TestContext.Current.CancellationToken);
-
-        // "rg-global" names a group inside "sub-global" only. Carrying it across the subscription
-        // boundary could miss entirely or hit an unrelated group with the same name, so the step
-        // must rediscover it instead.
-        Assert.Equal(("sub-other", (string?)null), scope);
-    }
-
-    [Fact]
-    public async Task DeploymentScopeUsesDeploymentSubscriptionWhenResourcePinsOnlyResourceGroup()
-    {
-        using var services = CreateServicesWithAzureState("sub-global", "rg-global");
-
-        var scope = await AzureKubernetesEnvironmentResource.ResolveDeploymentScopeAsync(
-            scopedSubscription: null,
-            scopedResourceGroup: "rg-pinned",
-            services,
-            TestContext.Current.CancellationToken);
-
-        Assert.Equal(("sub-global", "rg-pinned"), scope);
-    }
-
-    [Fact]
-    public async Task DeploymentScopeIgnoresDeploymentStateWhenResourcePinsBothValues()
-    {
-        // No Azure section at all: a fully pinned resource must not depend on deployment state.
-        var services = new ServiceCollection()
-            .AddSingleton<IDeploymentStateManager>(new InMemoryDeploymentStateManager())
-            .BuildServiceProvider();
-
-        var scope = await AzureKubernetesEnvironmentResource.ResolveDeploymentScopeAsync(
-            scopedSubscription: "sub-pinned",
-            scopedResourceGroup: "rg-pinned",
-            services,
-            TestContext.Current.CancellationToken);
-
-        Assert.Equal(("sub-pinned", "rg-pinned"), scope);
-    }
-
-    [Fact]
-    public async Task DeploymentScopeResolvesParameterBackedScopeValues()
-    {
-        using var services = CreateServicesWithAzureState("sub-global", "rg-global");
-
-        var subscriptionParameter = new ParameterResource("sub", _ => "sub-from-parameter");
-        var resourceGroupParameter = new ParameterResource("rg", _ => "rg-from-parameter");
-
-        var scope = await AzureKubernetesEnvironmentResource.ResolveDeploymentScopeAsync(
-            subscriptionParameter,
-            resourceGroupParameter,
-            services,
-            TestContext.Current.CancellationToken);
-
-        Assert.Equal(("sub-from-parameter", "rg-from-parameter"), scope);
-    }
-
-    [Fact]
-    public async Task DeploymentScopeThrowsWhenScopeProviderResolvesNull()
-    {
-        using var services = CreateServicesWithAzureState("sub-global", "rg-global");
-
-        // Provisioning rejects a null scope value outright. Silently substituting the app's own
-        // subscription here would diverge from that and could adopt a same-named cluster elsewhere.
-        var unavailableSubscription = new ParameterResource("sub", _ => null!);
-
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => AzureKubernetesEnvironmentResource.ResolveDeploymentScopeAsync(
-                unavailableSubscription,
-                scopedResourceGroup: null,
-                services,
-                TestContext.Current.CancellationToken));
-
-        Assert.Equal("The Azure resource scope value cannot be null or empty.", exception.Message);
-    }
-
-    [Fact]
-    public async Task DeploymentScopeThrowsWhenScopeProviderResolvesEmpty()
-    {
-        using var services = CreateServicesWithAzureState("sub-global", "rg-global");
-
-        // An empty value is dropped by the string.IsNullOrEmpty checks downstream, silently
-        // reintroducing the global-scope fallback, so it has to be rejected just like null.
-        var emptyResourceGroup = new ParameterResource("rg", _ => "");
-
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => AzureKubernetesEnvironmentResource.ResolveDeploymentScopeAsync(
-                scopedSubscription: null,
-                emptyResourceGroup,
-                services,
-                TestContext.Current.CancellationToken));
-
-        Assert.Equal("The Azure resource scope value cannot be null or empty.", exception.Message);
-    }
-
-    [Fact]
-    public async Task GetCredentialsStepPrefersExplicitScopeOverExistingResourceAnnotation()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task GetCredentialsStepUsesClusterReferenceScope(bool crossResourceGroup, bool crossSubscription)
     {
         const string scopeSubscriptionId = "00000000-0000-0000-0000-000000000003";
         const string scopeResourceGroup = "scope-assigned-rg";
+        const string clusterSubscriptionId = "00000000-0000-0000-0000-000000000002";
+        const string clusterResourceGroup = "annotation-rg";
         const string clusterName = "scoped-aks";
 
         using var workspace = TemporaryWorkspace.Create(output);
@@ -1678,13 +1554,25 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
             workspace,
             deploymentStateManager: deploymentStateManager);
 
-        var aks = builder.AddAzureKubernetesEnvironment("aks")
-            .AsExistingInResourceGroup(clusterName, "annotation-rg", "00000000-0000-0000-0000-000000000002");
+        var aks = builder.AddAzureKubernetesEnvironment("aks");
+        if (crossSubscription)
+        {
+            aks.AsExistingInResourceGroup(clusterName, clusterResourceGroup, clusterSubscriptionId);
+        }
+        else
+        {
+            aks.AsExisting(
+                builder.AddParameter("cluster-name", () => clusterName),
+                crossResourceGroup ? builder.AddParameter("cluster-rg", () => clusterResourceGroup) : null);
+        }
 
-        // ConfigureInfrastructure can assign Scope directly, and the provisioner gives it precedence
-        // over the annotation, so the credential fetch has to follow the same precedence.
         aks.Resource.Scope = new AzureBicepResourceScope(scopeResourceGroup, scopeSubscriptionId);
-        aks.Resource.Outputs["name"] = clusterName;
+        var expectedResourceGroup = crossResourceGroup ? clusterResourceGroup : scopeResourceGroup;
+        var expectedSubscriptionId = crossSubscription ? clusterSubscriptionId : scopeSubscriptionId;
+        aks.Resource.Outputs["id"] = $"/subscriptions/{expectedSubscriptionId}/resourceGroups/{expectedResourceGroup}/providers/Microsoft.ContainerService/managedClusters/{clusterName}";
+
+        var manifest = await AzureManifestUtils.GetManifestWithBicep(aks.Resource);
+        await Verify(manifest.BicepText, "bicep").UseParameters(crossResourceGroup, crossSubscription);
 
         var invocations = new List<string>();
         aks.Resource.AzCliPathResolverForTesting = () => "/usr/bin/az";
@@ -1727,12 +1615,16 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
         });
 
         Assert.Equal(
-            [$"aks get-credentials --resource-group \"{scopeResourceGroup}\" --name \"{clusterName}\" --file - --subscription \"{scopeSubscriptionId}\""],
+            [$"aks get-credentials --resource-group \"{expectedResourceGroup}\" --name \"{clusterName}\" --file - --subscription \"{expectedSubscriptionId}\""],
             invocations);
     }
 
-    [Fact]
-    public async Task GetCredentialsStepFallsBackToDeploymentStateForSubscriptionScopedResources()
+    [Theory]
+    [InlineData("/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/app-rg/providers/Microsoft.ContainerService/managedClusters/subscription-scoped-aks", true)]
+    [InlineData("", false)]
+    [InlineData("invalid", false)]
+    [InlineData("/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/app-rg/providers/Microsoft.Storage/storageAccounts/not-aks", false)]
+    public async Task GetCredentialsStepRequiresValidClusterId(string resourceId, bool valid)
     {
         const string subscriptionId = "00000000-0000-0000-0000-000000000001";
         const string clusterName = "subscription-scoped-aks";
@@ -1751,10 +1643,9 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
 
         var aks = builder.AddAzureKubernetesEnvironment("aks");
 
-        // A subscription-scoped Scope pins no resource group, and reading AzureBicepResourceScope.ResourceGroup
-        // in that state throws, so the step must fall back rather than fail.
+        // A subscription-scoped module pins no resource group; the cluster ID supplies it.
         aks.Resource.Scope = AzureBicepResourceScope.CreateForSubscription(subscriptionId);
-        aks.Resource.Outputs["name"] = clusterName;
+        aks.Resource.Outputs["id"] = resourceId;
 
         var invocations = new List<string>();
         aks.Resource.AzCliPathResolverForTesting = () => "/usr/bin/az";
@@ -1790,51 +1681,25 @@ public class AzureKubernetesInfrastructureTests(ITestOutputHelper output)
         aks.Resource.ProvisioningTaskCompletionSource.TrySetResult();
 
         await using var reportingStep = await new NullPublishingActivityReporter().CreateStepAsync("test");
-        await getCredentialsStep.Action(new PipelineStepContext
+        var stepContext = new PipelineStepContext
         {
             PipelineContext = pipelineContext,
             ReportingStep = reportingStep
-        });
+        };
+        if (!valid)
+        {
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => getCredentialsStep.Action(stepContext));
+            Assert.Equal("The Azure deployment outputs for AKS environment 'aks' do not contain a valid cluster resource ID.", exception.Message);
+            Assert.Empty(invocations);
+            return;
+        }
 
-        // The scope subscription matches deployment state, so the saved resource group still applies.
+        await getCredentialsStep.Action(stepContext);
+
         Assert.Equal(
             [$"aks get-credentials --resource-group \"app-rg\" --name \"{clusterName}\" --file - --subscription \"{subscriptionId}\""],
             invocations);
-    }
-
-    [Fact]
-    public async Task DeploymentScopeThrowsWhenScopeValueIsEmptyString()
-    {
-        using var services = CreateServicesWithAzureState("sub-global", "rg-global");
-
-        // Nothing upstream rejects an empty scope string: AsExistingInResourceGroup and the
-        // AzureBicepResourceScope constructors only guard against null. Without this check the
-        // value would be treated as unpinned and silently fall back to the global scope.
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => AzureKubernetesEnvironmentResource.ResolveDeploymentScopeAsync(
-                scopedSubscription: "",
-                scopedResourceGroup: null,
-                services,
-                TestContext.Current.CancellationToken));
-
-        Assert.Equal("The Azure resource scope value cannot be null or empty.", exception.Message);
-    }
-
-    private static ServiceProvider CreateServicesWithAzureState(string subscriptionId, string? resourceGroup)
-    {
-        var deploymentStateManager = new InMemoryDeploymentStateManager();
-        var azureState = new JsonObject { ["SubscriptionId"] = subscriptionId };
-
-        if (resourceGroup is not null)
-        {
-            azureState["ResourceGroup"] = resourceGroup;
-        }
-
-        deploymentStateManager.SetSection("Azure", azureState);
-
-        return new ServiceCollection()
-            .AddSingleton<IDeploymentStateManager>(deploymentStateManager)
-            .BuildServiceProvider();
     }
 
 }

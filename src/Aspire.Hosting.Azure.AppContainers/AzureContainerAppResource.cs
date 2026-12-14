@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREPIPELINES003
+#pragma warning disable ASPIREAZURE003
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
@@ -14,6 +15,9 @@ namespace Aspire.Hosting.Azure.AppContainers;
 /// </summary>
 public class AzureContainerAppResource : AzureProvisioningResource
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Azure Container App";
+
     /// <summary>
     /// Initializes a new instance of the <see cref="AzureContainerAppResource"/> class.
     /// </summary>

@@ -52,6 +52,92 @@ public class TelemetryLogsCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
     }
 
+    [Theory]
+    [InlineData("otel logs --severity Warnng")]
+    [InlineData("otel logs --severity Warnng --follow")]
+    public async Task TelemetryLogsCommand_WithInvalidSeverity_ReturnsInvalidCommandListingValidLevels(string commandLine)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        var testInteractionService = new TestInteractionService();
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => testInteractionService;
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse(commandLine);
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        // No AppHost or dashboard is available, so this also proves the value is rejected before connecting.
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        var errorMessage = Assert.Single(testInteractionService.DisplayedErrors);
+        Assert.Equal(
+            string.Format(
+                CultureInfo.CurrentCulture,
+                TelemetryCommandStrings.InvalidSeverity,
+                "Warnng",
+                "Trace, Debug, Information, Warning, Error, Critical"),
+            errorMessage);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TelemetryLogsCommand_WithSeverityInAnotherCase_SendsCanonicalSeverity(bool follow)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        string? capturedUrl = null;
+
+        var handler = new MockHttpMessageHandler(request =>
+        {
+            var url = request.RequestUri!.ToString();
+            if (url.Contains("/api/telemetry/resources"))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("[]", System.Text.Encoding.UTF8, "application/json")
+                };
+            }
+            if (url.Contains("/api/telemetry/logs"))
+            {
+                capturedUrl = url;
+                return follow
+                    ? new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(string.Empty, System.Text.Encoding.UTF8, "application/x-ndjson")
+                    }
+                    : new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(BuildLogsJson(), System.Text.Encoding.UTF8, "application/json")
+                    };
+            }
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.OutputTextWriter = new TestOutputTextWriter(outputHelper);
+            options.DisableAnsi = true;
+        });
+        services.Replace(ServiceDescriptor.Singleton<IHttpClientFactory>(new MockHttpClientFactory(handler)));
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var commandLine = "otel logs --dashboard-url http://localhost:18888 --severity warning";
+        var result = command.Parse(follow ? $"{commandLine} --follow" : commandLine);
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.NotNull(capturedUrl);
+        var expectedQuery = follow ? "?severity=Warning&follow=true" : "?severity=Warning";
+        Assert.Equal($"http://localhost:18888/api/telemetry/logs{expectedQuery}", capturedUrl);
+    }
+
     [Fact]
     public async Task TelemetryLogsCommand_TableOutput_ResolvesUniqueResourceNames()
     {

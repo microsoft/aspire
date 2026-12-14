@@ -42,14 +42,18 @@ public class TestDashboardClient : IDashboardClient
     public ConcurrentQueue<string> ClosedTerminals { get; } = new();
     public Action? OnTerminalSubscriptionDisposed { get; set; }
     public Action? OnResourceSubscriptionDisposed { get; set; }
+    public Action<string>? OnConsoleSubscriptionDisposed { get; set; }
+    public Func<string, CancellationToken, Task>? BeforeConsoleLogBatchAsync { get; set; }
     public Func<WatchTerminalsUpdate, Task>? BeforeTerminalUpdateAsync { get; set; }
     public Func<CancellationToken, Task>? BeforeResourceSubscriptionAsync { get; set; }
+    public Func<string, Task<string>>? OnUploadFileAsync { get; set; }
     public Action<WatchTerminalsUpdate>? OnTerminalUpdateProcessed { get; set; }
     public int TerminalSubscriptionCount => Volatile.Read(ref _terminalSubscriptionCount);
     public int ActiveTerminalSubscriptionCount => Volatile.Read(ref _activeTerminalSubscriptionCount);
     public int ResourceSubscriptionCount => Volatile.Read(ref _resourceSubscriptionCount);
     public int GetResourceCallCount => Volatile.Read(ref _getResourceCallCount);
     public int GetResourcesCallCount => Volatile.Read(ref _getResourcesCallCount);
+    public ConcurrentQueue<(int InteractionId, string InputName)> ClearedFileInputs { get; } = new();
     public event Action<DashboardConnectionState>? ConnectionStateChanged;
     public Task ReconnectAsync() => Task.CompletedTask;
 
@@ -115,7 +119,13 @@ public class TestDashboardClient : IDashboardClient
 
     public Task<string> UploadFileAsync(Stream fileStream, string fileName, long expectedSize, int interactionId, string inputName, CancellationToken cancellationToken)
     {
-        return Task.FromResult(Guid.NewGuid().ToString("N"));
+        return OnUploadFileAsync?.Invoke(fileName) ?? Task.FromResult(Guid.NewGuid().ToString("N"));
+    }
+
+    public Task ClearInputFilesAsync(int interactionId, string inputName, CancellationToken cancellationToken)
+    {
+        ClearedFileInputs.Enqueue((interactionId, inputName));
+        return Task.CompletedTask;
     }
 
     public Task<Stream> AttachTerminalAsync(string terminalId, CancellationToken cancellationToken)
@@ -168,9 +178,20 @@ public class TestDashboardClient : IDashboardClient
 
         var channel = _consoleLogsChannelProvider(resourceName);
 
-        await foreach (var item in channel.Reader.ReadAllAsync(cancellationToken))
+        try
         {
-            yield return item;
+            await foreach (var item in channel.Reader.ReadAllAsync(cancellationToken))
+            {
+                if (BeforeConsoleLogBatchAsync is { } beforeBatch)
+                {
+                    await beforeBatch(resourceName, cancellationToken);
+                }
+                yield return item;
+            }
+        }
+        finally
+        {
+            OnConsoleSubscriptionDisposed?.Invoke(resourceName);
         }
     }
 

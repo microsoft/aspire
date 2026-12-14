@@ -3,12 +3,12 @@
 
 using System.CommandLine;
 using Microsoft.AspNetCore.InternalTesting;
-using System.Text.Json;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Certificates;
 using Aspire.Cli.Commands;
 using Aspire.Cli.DotNet;
 using Aspire.Cli.Interaction;
+using Aspire.Cli.NuGet;
 using Aspire.Cli.Packaging;
 using Aspire.Cli.Templating;
 using Aspire.Cli.Tests.Telemetry;
@@ -16,7 +16,6 @@ using Aspire.Cli.Tests.TestServices;
 using Microsoft.Extensions.Logging.Abstractions;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
-using Aspire.Shared;
 using Spectre.Console;
 using Spectre.Console.Rendering;
 
@@ -260,7 +259,7 @@ public class DotNetTemplateFactoryTests
         var factory = CreateTemplateFactory(features);
 
         // Act
-        var templates = (await factory.GetTemplatesAsync()).ToList();
+        var templates = (await factory.GetTemplatesAsync(null)).ToList();
 
         // Assert
         var templateNames = templates.Select(t => t.Name).ToList();
@@ -279,7 +278,7 @@ public class DotNetTemplateFactoryTests
         var factory = CreateTemplateFactory(features);
 
         // Act
-        var templates = (await factory.GetTemplatesAsync()).ToList();
+        var templates = (await factory.GetTemplatesAsync(null)).ToList();
 
         // Assert
         var templateNames = templates.Select(t => t.Name).ToList();
@@ -298,7 +297,7 @@ public class DotNetTemplateFactoryTests
         var factory = CreateTemplateFactory(features);
 
         // Act
-        var templates = (await factory.GetTemplatesAsync()).ToList();
+        var templates = (await factory.GetTemplatesAsync(null)).ToList();
 
         // Assert
         var templateNames = templates.Select(t => t.Name).ToList();
@@ -333,7 +332,7 @@ public class DotNetTemplateFactoryTests
         var factory = CreateTemplateFactory(features, sdkInstaller: sdkInstaller);
 
         // Act
-        var templates = await factory.GetTemplatesAsync();
+        var templates = await factory.GetTemplatesAsync(null);
 
         // Assert
         Assert.Empty(templates);
@@ -371,6 +370,7 @@ public class DotNetTemplateFactoryTests
     {
         public ConsoleOutput Console { get; set; }
         public bool SupportsLinks { get; set; }
+        public bool SupportsSelectionPrompts => false;
 
         public Task<T> PromptForSelectionAsync<T>(string prompt, IEnumerable<T> choices, Func<T, string> displaySelector, PromptBinding<string?>? binding = null, bool echoSelected = true, CancellationToken cancellationToken = default) where T : notnull
             => throw new NotImplementedException();
@@ -378,7 +378,7 @@ public class DotNetTemplateFactoryTests
         public Task<IReadOnlyList<T>> PromptForSelectionsAsync<T>(string promptText, IEnumerable<T> choices, Func<T, string> choiceFormatter, IEnumerable<T>? preSelected = null, bool optional = false, PromptBinding<string?>? binding = null, bool echoSelected = true, IEnumerable<T>? bindingChoices = null, CancellationToken cancellationToken = default) where T : notnull
             => throw new NotImplementedException();
 
-        public Task<string> PromptForStringAsync(string promptText, Func<string, ValidationResult>? validator = null, bool isSecret = false, bool required = false, PromptBinding<string?>? binding = null, CancellationToken cancellationToken = default)
+        public Task<string> PromptForStringAsync(string promptText, Func<string, ValidationResult>? validator = null, bool isSecret = false, bool required = false, PromptBinding<string?>? binding = null, bool logResponse = true, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
         public Task<string> PromptForFilePathAsync(string promptText, Func<string, ValidationResult>? validator = null, bool directory = false, bool required = false, PromptBinding<string?>? binding = null, bool retryOnValidationFailure = false, CancellationToken cancellationToken = default)
@@ -387,10 +387,10 @@ public class DotNetTemplateFactoryTests
         public Task<bool> PromptConfirmAsync(string prompt, PromptBinding<bool>? binding = null, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
-        public Task<TResult> ShowStatusAsync<TResult>(string message, Func<Task<TResult>> work, KnownEmoji? emoji = null, bool allowMarkup = false)
+        public Task<TResult> ShowStatusAsync<TResult>(string message, Func<Task<TResult>> work, KnownEmoji? emoji = null, bool allowMarkup = false, bool showElapsedTime = false)
             => throw new NotImplementedException();
 
-        public Task<TResult> ShowDynamicStatusAsync<TResult>(string initialStatusText, Func<Action<string>, Task<TResult>> action, KnownEmoji? emoji = null)
+        public Task<TResult> ShowDynamicStatusAsync<TResult>(string initialStatusText, Func<Action<string>, Task<TResult>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
             => throw new NotImplementedException();
 
         public Task ShowStatusAsync(string message, Func<Task> work)
@@ -401,6 +401,7 @@ public class DotNetTemplateFactoryTests
 
         public void DisplaySuccess(string message, bool allowMarkup = false) { }
         public void DisplayError(string message, bool allowMarkup = false) { }
+        public void DisplayWarning(string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null) { }
         public void DisplayMessage(KnownEmoji emoji, string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null) { }
         public void DisplayLines(IEnumerable<(OutputLineStream Stream, string Line)> lines) { }
         public void DisplayCancellationMessage(string? message = null, ConsoleOutput? consoleOverride = null) { }
@@ -446,13 +447,13 @@ public class DotNetTemplateFactoryTests
         public Task<int> AddProjectReferenceAsync(FileInfo projectFile, FileInfo referencedProjectFile, ProcessInvocationOptions options, CancellationToken cancellationToken)
             => throw new NotImplementedException();
 
-        public Task<(int ExitCode, NuGetPackageCli[]? Packages)> SearchPackagesAsync(DirectoryInfo workingDirectory, string query, bool exactMatch, bool prerelease, int take, int skip, FileInfo? nugetConfigFile, bool useCache, ProcessInvocationOptions options, CancellationToken cancellationToken)
+        public Task<DotNetPackageSearchResult> SearchPackagesAsync(DirectoryInfo workingDirectory, string query, bool exactMatch, bool prerelease, int take, int skip, FileInfo? nugetConfigFile, bool useCache, ProcessInvocationOptions options, INuGetClient nuGetClient, CancellationToken cancellationToken)
             => throw new NotImplementedException();
 
         public Task<(int ExitCode, bool IsAspireHost, string? AspireHostingVersion)> GetAppHostInformationAsync(FileInfo projectFile, ProcessInvocationOptions options, CancellationToken cancellationToken)
             => throw new NotImplementedException();
 
-        public Task<(int ExitCode, JsonDocument? Output)> GetProjectItemsAndPropertiesAsync(FileInfo projectFile, string[] items, string[] properties, string[] targets, ProcessInvocationOptions options, CancellationToken cancellationToken)
+        public Task<ProjectEvaluationResult> GetProjectItemsAndPropertiesAsync(FileInfo projectFile, string[] items, string[] properties, string[] targets, ProcessInvocationOptions options, CancellationToken cancellationToken)
             => throw new NotImplementedException();
 
         public Task<int> RunAsync(FileInfo projectFile, bool watch, bool noBuild, bool noRestore, string[] args, IDictionary<string, string>? env, TaskCompletionSource<IAppHostCliBackchannel>? backchannelCompletionSource, ProcessInvocationOptions options, CancellationToken cancellationToken)

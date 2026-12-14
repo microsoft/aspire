@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.RegularExpressions;
 using Aspire.Dashboard.Tests.Integration.Playwright.Infrastructure;
 using Aspire.Dashboard.Utils;
 using Aspire.TestUtilities;
@@ -19,52 +20,102 @@ public sealed class DesktopNavMenuTests : PlaywrightTestsBase<DashboardServerFix
 
     [Fact]
     [OuterloopTest("Resource-intensive Playwright browser test")]
-    public async Task Toggle_ChangesLayoutAndPersistsExpandedState()
+    public async Task MainNavigation_NavigatesBetweenSectionsAndMarksActiveItem()
     {
         await RunTestAsync(async page =>
         {
             await page.GotoAsync("/");
-            await page.EvaluateAsync($"localStorage.setItem('{BrowserStorageKeys.NavMenuExpanded}', 'false')");
-            await page.ReloadAsync();
 
-            await AssertNavigationLayoutAsync(expanded: false);
+            // The dashboard opens on its home page: the list of all resources, filling the page, with no view selected.
+            await Assertions.Expect(page.Locator(".resources-layout.pane-full-canvas")).ToBeVisibleAsync();
+            await Assertions.Expect(page.GetByRole(AriaRole.Navigation, new() { Name = Resources.Layout.ResourceTabsLandmark })).ToBeVisibleAsync();
+            await Assertions.Expect(page.Locator("a.resource-tab[aria-current='page']:visible")).ToHaveCountAsync(0);
 
-            await page.Locator(".nav-toggle-button").EvaluateAsync("element => element.click()");
-            await AssertNavigationLayoutAsync(expanded: true);
+            var navigationCount = await page.EvaluateAsync<int>("() => performance.getEntriesByType('navigation').length");
 
-            await page.ReloadAsync();
-            await AssertNavigationLayoutAsync(expanded: true);
-
-            async Task AssertNavigationLayoutAsync(bool expanded)
+            foreach (var (label, path) in new[]
             {
-                var layout = page.Locator(".layout");
-                await Assertions.Expect(layout).ToHaveClassAsync(expanded ? new System.Text.RegularExpressions.Regex("nav-expanded") : new System.Text.RegularExpressions.Regex("nav-collapsed"));
-
-                var values = await layout.EvaluateAsync<double[]>(
-                    """
-                    (layout, expanded) => {
-                        const rail = layout.querySelector('.desktop-nav-rail');
-                        const item = rail.querySelector('.fluent-appbar-item');
-                        const stack = item.querySelector('.fluent-appbaritem-stack');
-                        const label = item.querySelector('[part="label"]');
-
-                        return [
-                            rail.getBoundingClientRect().width,
-                            item.getBoundingClientRect().height,
-                            getComputedStyle(stack).flexDirection === (expanded ? 'row' : 'column') ? 1 : 0,
-                            label.getBoundingClientRect().width,
-                            label.getBoundingClientRect().height
-                        ];
-                    }
-                    """,
-                    expanded);
-
-                Assert.InRange(values[0], expanded ? 170 : 64, expanded ? 190 : 72);
-                Assert.InRange(values[1], 44, 52);
-                Assert.Equal(1, values[2]);
-                Assert.True(expanded ? values[3] > 20 : values[3] <= 1);
-                Assert.True(expanded ? values[4] > 10 : values[4] <= 1);
+                (Resources.Layout.NavMenuConsoleLogsTab, "/consolelogs"),
+                (Resources.StructuredLogs.StructuredLogsHeader, "/structuredlogs"),
+                (Resources.Layout.NavMenuTracesTab, "/traces"),
+                (Resources.Layout.ResourceTabOverview, "/resources")
+            })
+            {
+                var tab = page.Locator(".resources-tab-header").GetByRole(AriaRole.Link, new LocatorGetByRoleOptions { Name = label, Exact = true });
+                var tabBounds = await tab.BoundingBoxAsync();
+                Assert.NotNull(tabBounds);
+                await page.Mouse.ClickAsync(tabBounds.X + tabBounds.Width / 2, tabBounds.Y + tabBounds.Height / 2);
+                await page.WaitForFunctionAsync(
+                    "path => window.location.pathname.startsWith(path)",
+                    path);
+                await AssertActiveItemAsync(label);
             }
+
+            Assert.Equal(navigationCount, await page.EvaluateAsync<int>("() => performance.getEntriesByType('navigation').length"));
+
+            async Task AssertActiveItemAsync(string expectedName)
+            {
+                var activeItem = page.Locator("a.resource-tab[aria-current='page']:visible");
+                await Assertions.Expect(activeItem).ToHaveCountAsync(1);
+                await Assertions.Expect(activeItem).ToHaveAccessibleNameAsync(expectedName);
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task MainNavigation_MiddleOrModifiedClickOpensTabInNewPage(bool middleClick)
+    {
+        await RunTestAsync(async page =>
+        {
+            await page.GotoAsync("/");
+            var tab = page.Locator(".resources-tab-header").GetByRole(AriaRole.Link, new LocatorGetByRoleOptions { Name = Resources.Layout.NavMenuTracesTab, Exact = true });
+            await Assertions.Expect(tab).ToHaveAttributeAsync("href", new Regex("/traces$"));
+
+            var newPage = await page.Context.RunAndWaitForPageAsync(() => middleClick
+                ? tab.ClickAsync(new LocatorClickOptions { Button = MouseButton.Middle })
+                : tab.ClickAsync(new LocatorClickOptions { Modifiers = [KeyboardModifier.ControlOrMeta] }));
+            try
+            {
+                await Assertions.Expect(newPage).ToHaveURLAsync(new Regex("/traces$"));
+                await Assertions.Expect(newPage.Locator(".resources-tab-header a.resource-tab[aria-current='page']")).ToHaveAccessibleNameAsync(Resources.Layout.NavMenuTracesTab);
+
+                // The browser opens the link; the dashboard doesn't navigate the original page too.
+                await page.WaitForTimeoutAsync(500);
+                await Assertions.Expect(page).ToHaveURLAsync(ResourcePaneNavigation.HomeUrl);
+                await Assertions.Expect(page.Locator(".resources-layout.pane-full-canvas")).ToBeVisibleAsync();
+            }
+            finally
+            {
+                await newPage.CloseAsync();
+            }
+        });
+    }
+
+    [Fact]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task ResourcePaneToggle_ChangesLayoutAndPersistsCollapsedState()
+    {
+        await RunTestAsync(async page =>
+        {
+            // A page with content: the dashboard's start page, /resources, opens on the full-page list instead.
+            await page.GotoAsync("/consolelogs");
+            await page.EvaluateAsync($"localStorage.setItem('{BrowserStorageKeys.ResourcePaneCollapsed}', 'false')");
+            await page.ReloadAsync();
+
+            var layout = page.Locator(".resources-layout");
+            await Assertions.Expect(layout).Not.ToHaveClassAsync(new Regex("pane-collapsed"));
+
+            await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = Resources.Layout.ResourcePaneCollapse, Exact = true }).ClickAsync();
+            await Assertions.Expect(layout).ToHaveClassAsync(new Regex("pane-collapsed"));
+
+            await page.ReloadAsync();
+            await Assertions.Expect(layout).ToHaveClassAsync(new Regex("pane-collapsed"));
+
+            await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = Resources.Layout.ResourcePaneExpand, Exact = true }).ClickAsync();
+            await Assertions.Expect(layout).Not.ToHaveClassAsync(new Regex("pane-collapsed"));
         });
     }
 }

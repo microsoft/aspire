@@ -24,8 +24,22 @@ internal sealed class ChildProcessOptions
 
     public Action<string>? StandardOutputCallback { get; init; }
     public Action<string>? StandardErrorCallback { get; init; }
+    /// <summary>
+    /// Limits total decoded stdout characters. When set, no stdout is forwarded until EOF
+    /// confirms it fits; exceeding the limit makes <see cref="IChildProcess.HasDrainedOutput"/> false.
+    /// </summary>
+    public int? StandardOutputCharacterLimit { get; init; }
+
+    /// <summary>
+    /// Drains stderr without decoding, logging, or forwarding it.
+    /// </summary>
+    public bool DiscardStandardError { get; init; }
     public ChildProcessLifetime Lifetime { get; init; }
     public string? CompletionPath { get; init; }
+    /// <summary>
+    /// Allocates the completion-marker directory for an owned tree when <see cref="CompletionPath"/> is not supplied.
+    /// </summary>
+    public ITemporaryStorage? TemporaryStorage { get; init; }
     public Func<ProcessStartInfo, string?, TimeSpan, ProcessStartInfo> CreateSupervisorStartInfo { get; init; } = ProcessSupervisor.CreateStartInfo;
     public bool Detached { get; init; }
     public bool KillEntireProcessTreeOnCancel { get; init; } = true;

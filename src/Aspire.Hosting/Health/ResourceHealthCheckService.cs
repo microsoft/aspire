@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.Health;
 
-internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> logger, ResourceNotificationService resourceNotificationService, HealthCheckService healthCheckService, IServiceProvider services, IDistributedApplicationEventing eventing, TimeProvider timeProvider) : BackgroundService
+internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> logger, ResourceNotificationService resourceNotificationService, ResourceLoggerService resourceLoggerService, HealthCheckService healthCheckService, IServiceProvider services, IDistributedApplicationEventing eventing, TimeProvider timeProvider) : BackgroundService
 {
     private readonly Dictionary<string, ResourceMonitorState> _resourceMonitoringStates = new();
 
@@ -273,6 +273,14 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
 
             logger.LogDebug("ResourceReadyEvent for '{ResourceName}' completed.", resource.Name);
 
+            if (task.Exception is { } exception)
+            {
+                // Surface subscriber failures on the resource and the AppHost; otherwise they are only observed by dependents.
+                var failure = exception.InnerExceptions.Count == 1 ? exception.InnerException! : exception;
+                resourceLoggerService.GetLogger(resource).LogError(failure, "ResourceReadyEvent subscriber for '{ResourceName}' failed.", resource.Name);
+                logger.LogError(failure, "ResourceReadyEvent subscriber for '{ResourceName}' failed.", resource.Name);
+            }
+
             logger.LogDebug("Publishing the result of ResourceReadyEvent for '{ResourceName}'.", resource.Name);
 
             await resourceNotificationService.PublishUpdateAsync(resource, s => s with
@@ -284,39 +292,72 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
         cancellationToken);
     }
 
-    private static ImmutableArray<HealthReportSnapshot> MergeHealthReports(ImmutableArray<HealthReportSnapshot> healthReports, HealthReport report, DateTime runAt)
+    internal static ImmutableArray<HealthReportSnapshot> MergeHealthReports(ImmutableArray<HealthReportSnapshot> healthReports, HealthReport report, DateTime runAt)
     {
         var builder = healthReports.ToBuilder();
 
         foreach (var (key, entry) in report.Entries)
         {
-            var snapshot = new HealthReportSnapshot(key, entry.Status, entry.Description, entry.Exception?.ToString())
+            AddOrReplace(builder, new HealthReportSnapshot(key, entry.Status, entry.Description, entry.Exception?.ToString())
             {
                 LastRunAt = runAt
-            };
+            });
 
-            var found = false;
-            for (var i = 0; i < builder.Count; i++)
+            // Individual entries parsed from an Aspire format response are expanded into their own reports. Their names
+            // are scoped to the parent check so a child cannot replace a top-level registration or another parent's child.
+            var currentChildNames = new HashSet<string>(StringComparer.Ordinal);
+            if (entry.Data.TryGetValue(HealthCheckConstants.DataKeys.Entries, out var entriesObj) &&
+                entriesObj is IReadOnlyDictionary<string, AspireHealthCheckEntry> childEntries)
             {
-                var existing = builder[i];
-                if (existing.Name == key)
+                foreach (var (childKey, childEntry) in childEntries)
                 {
-                    // Replace the existing entry.
-                    builder[i] = snapshot;
-                    found = true;
-                    break;
+                    var childName = GetChildHealthReportName(key, childKey);
+                    if (report.Entries.ContainsKey(childName))
+                    {
+                        continue;
+                    }
+
+                    currentChildNames.Add(childName);
+                    AddOrReplace(builder, new HealthReportSnapshot(childName, childEntry.Status, childEntry.Description, childEntry.ExceptionText)
+                    {
+                        LastRunAt = runAt
+                    });
                 }
             }
 
-            if (!found)
+            // Remove children that the parent no longer reports (including when it stops returning the Aspire format).
+            // Otherwise a stale unhealthy child would keep the resource unhealthy indefinitely.
+            var childPrefix = GetChildHealthReportName(key, string.Empty);
+            for (var i = builder.Count - 1; i >= 0; i--)
             {
-                // Add a new entry.
-                builder.Add(snapshot);
+                var name = builder[i].Name;
+                if (name.StartsWith(childPrefix, StringComparison.Ordinal) &&
+                    !currentChildNames.Contains(name) &&
+                    !report.Entries.ContainsKey(name))
+                {
+                    builder.RemoveAt(i);
+                }
             }
         }
 
         return builder.ToImmutable();
+
+        static void AddOrReplace(ImmutableArray<HealthReportSnapshot>.Builder builder, HealthReportSnapshot snapshot)
+        {
+            for (var i = 0; i < builder.Count; i++)
+            {
+                if (builder[i].Name == snapshot.Name)
+                {
+                    builder[i] = snapshot;
+                    return;
+                }
+            }
+
+            builder.Add(snapshot);
+        }
     }
+
+    internal static string GetChildHealthReportName(string parentName, string childName) => $"{parentName}/{childName}";
 
     internal class ResourceMonitorState
     {

@@ -242,7 +242,7 @@ public class RepositoryToolUpdaterTests(ITestOutputHelper outputHelper)
         Assert.Equal(unrelatedContent, await File.ReadAllTextAsync(unrelatedPath));
         Assert.Equal(localManifest, await File.ReadAllTextAsync(localManifestPath));
         Assert.Single(interaction.BooleanPromptCalls);
-        Assert.Contains(interaction.DisplayedMessages, message => message.Message == UpdateCommandStrings.RestoreRepositoryDotNetTool);
+        Assert.Contains(interaction.DisplayedMessages, message => message.Message.Contains("dotnet tool restore", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -300,7 +300,7 @@ public class RepositoryToolUpdaterTests(ITestOutputHelper outputHelper)
             Assert.Equal(original, await File.ReadAllBytesAsync(path));
         }
         Assert.Single(interaction.BooleanPromptCalls);
-        Assert.Contains(interaction.DisplayedMessages, message => message.Message == UpdateCommandStrings.RestoreRepositoryNpmTool);
+        Assert.Contains(interaction.DisplayedMessages, message => message.Message.Contains("npm install", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -584,7 +584,7 @@ public class RepositoryToolUpdaterTests(ITestOutputHelper outputHelper)
         Assert.Equal(originalContent, await File.ReadAllBytesAsync(path));
         Assert.Equal("{}", await File.ReadAllTextAsync(lockPath));
         var warning = Assert.Single(interaction.DisplayedMessages);
-        Assert.Equal(KnownEmojis.Warning, warning.Emoji);
+        Assert.Equal(KnownEmojis.PoliceCarLight, warning.Emoji);
         Assert.Contains(path, warning.Message);
         Assert.Contains(version, warning.Message);
         Assert.Empty(interaction.BooleanPromptCalls);

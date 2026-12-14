@@ -1,11 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Globalization;
 using System.Text;
-using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Resources;
+using Aspire.Dashboard.Utils;
 using Aspire.Shared.ConsoleLogs;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web.Virtualization;
@@ -38,6 +37,8 @@ public sealed partial class LogViewer
     private bool _appliedShowResourcePrefix;
     private bool _appliedIsTimestampUtc;
     private bool _visibleEntriesChanged;
+    // Total item count last returned to Virtualize, used to detect refreshes that shrink the list.
+    private int _providedItemCount;
 
     [Inject]
     public required BrowserTimeProvider TimeProvider { get; init; }
@@ -90,8 +91,36 @@ public sealed partial class LogViewer
             return;
         }
 
+        var previousItemCount = _providedItemCount;
+
         await VirtualizeRef.RefreshDataAsync();
         StateHasChanged();
+
+        if (_providedItemCount < previousItemCount && _providedItemCount > 0)
+        {
+            // Work around Virtualize not resetting its window when the item count shrinks in place
+            // (removing a source or narrowing the filter). RefreshDataAsync keeps the old start index
+            // unless it is past the new count, so a window that started at item 15 renders only the
+            // tail of a 19-item list behind an empty spacer. Virtualize normally corrects this when
+            // the spacer becomes visible, but it ignores that callback after it has restored a scroll
+            // anchor (for example while history streams in), and the callback doesn't fire again.
+            // Scrolling to the newest entry re-clamps the window and resets that scroll state.
+            // Remove when https://github.com/dotnet/aspnetcore/issues/71134 is fixed.
+            await ScrollToLastEntryAsync(_providedItemCount - 1);
+        }
+    }
+
+    private async Task ScrollToLastEntryAsync(int lastIndex)
+    {
+        try
+        {
+            await VirtualizeRef!.ScrollToItemAsync(lastIndex);
+        }
+        catch (InvalidOperationException)
+        {
+            // Virtualize throws until its JS interop has initialized, which means it hasn't rendered
+            // a stale window that needs correcting.
+        }
     }
 
     protected override void OnParametersSet()
@@ -136,6 +165,7 @@ public sealed partial class LogViewer
     private ValueTask<ItemsProviderResult<LogEntry>> GetItems(ItemsProviderRequest r)
     {
         var entries = GetVisibleEntries();
+        _providedItemCount = entries.Count;
 
         return ValueTask.FromResult(new ItemsProviderResult<LogEntry>(entries.Skip(r.StartIndex).Take(r.Count), entries.Count));
     }
@@ -244,8 +274,8 @@ public sealed partial class LogViewer
     private string GetDisplayTimestamp(DateTimeOffset timestamp)
     {
         return IsTimestampUtc
-            ? timestamp.UtcDateTime.ToString(KnownFormats.ConsoleLogsUITimestampUtcFormat, CultureInfo.InvariantCulture)
-            : TimeProvider.ToLocal(timestamp).ToString(KnownFormats.ConsoleLogsUITimestampLocalFormat, CultureInfo.InvariantCulture);
+            ? FormatHelpers.FormatUtcDateTime(TimeProvider, timestamp.UtcDateTime)
+            : FormatHelpers.FormatDateTime(TimeProvider, timestamp.UtcDateTime);
     }
 
     private string GetLogContainerClass()

@@ -10,6 +10,9 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 builder.Services.TryAddEventingSubscriber<TestResourceLifecycle>();
 
+// Scenario 1: Keyed health checks (in-process)
+// Each resource has multiple health checks registered directly in the AppHost.
+// The dashboard shows each keyed health check as an individual entry.
 AddTestResource("healthy", HealthStatus.Healthy, "I'm fine, thanks for asking.");
 AddTestResource("unhealthy", HealthStatus.Unhealthy, "I can't do that, Dave.", exceptionMessage: "Feeling unhealthy.");
 AddTestResource("degraded", HealthStatus.Degraded, "Had better days.", exceptionMessage: "Feeling degraded.");
@@ -74,6 +77,19 @@ builder.AddResource(new TestResource("http-deferred"))
     })
     .ExcludeFromManifest();
 
+// Scenario 2: Expanded HTTP health checks (using AspireHealthCheckResponseWriter)
+// A single /health endpoint returns Aspire JSON format with multiple sub-entries.
+// WithHttpHealthCheck() automatically detects the format and expands them into
+// individual health check entries in the dashboard.
+builder.AddDotnetProject("expanded-health", "../HealthChecksSandbox.ExpandedHealthService/HealthChecksSandbox.ExpandedHealthService.csproj")
+    .WithHttpHealthCheck("/health").ExcludeFromManifest();
+
+// Scenario 3: Plain HTTP health check (no Aspire response writer)
+// A single /health endpoint returns the default ASP.NET Core response (just "Healthy"/"Unhealthy").
+// WithHttpHealthCheck() can't parse sub-entries, so it shows as a single health check entry.
+builder.AddDotnetProject("plain-health", "../HealthChecksSandbox.PlainHealthService/HealthChecksSandbox.PlainHealthService.csproj")
+    .WithHttpHealthCheck("/health").ExcludeFromManifest();
+
 #if !SKIP_DASHBOARD_REFERENCE
 // This project is only added in playground projects to support development/debugging
 // of the dashboard. It is not required in end developer code. Comment out this code
@@ -81,7 +97,7 @@ builder.AddResource(new TestResource("http-deferred"))
 // dashboard launch experience, Refer to Directory.Build.props for the path to
 // the dashboard binary (defaults to the Aspire.Dashboard bin output in the
 // artifacts dir).
-builder.AddProject<Projects.Aspire_Dashboard>(KnownResourceNames.AspireDashboard);
+builder.AddDotnetProject(KnownResourceNames.AspireDashboard, "../../../src/Aspire.Dashboard/Aspire.Dashboard.csproj");
 #endif
 
 builder.Build().Run();
@@ -116,12 +132,12 @@ void AddTestResource(string name, HealthStatus status, string? description = nul
             Properties = [],
         })
         .ExcludeFromManifest();
-    return;
 }
 
 internal sealed class TestResource(string name) : Resource(name), IResourceWithEndpoints;
 
-internal sealed class TestResourceLifecycle(ResourceNotificationService notificationService) : IDistributedApplicationEventingSubscriber
+internal sealed class TestResourceLifecycle(
+    ResourceNotificationService notificationService) : IDistributedApplicationEventingSubscriber
 {
     public Task OnBeforeStartAsync(BeforeStartEvent @event, CancellationToken cancellationToken)
     {

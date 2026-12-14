@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Terminal;
 using Aspire.Dashboard.Tests.Integration.Playwright.Infrastructure;
@@ -20,6 +21,37 @@ public sealed class TerminalTests(TerminalTests.TerminalDashboardServerFixture f
 {
     private const string ResourceName = "terminal-resource";
     private const string Endpoint = "/api/terminal?resource=terminal-resource";
+
+    [Fact]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task ModernResourceTerminal_OverviewOpensFullTerminalPage()
+    {
+        await RunTestAsync(async page =>
+        {
+            await fixture.TerminalResolver.DiscardPendingConnectionsAsync();
+            await page.GotoAsync($"/resources/{ResourceName}").DefaultTimeout();
+            await using var preview = await fixture.TerminalResolver.AcceptConnectionAsync(CancellationToken.None).DefaultTimeout();
+            var card = page.Locator(".overview-terminal-card");
+            await Assertions.Expect(card.Locator(".terminal-footer")).ToBeHiddenAsync();
+            await Assertions.Expect(card.GetByRole(AriaRole.Link, new() { Name = "More information", Exact = true }))
+                .ToHaveAttributeAsync("href", "https://aka.ms/aspire/dashboard-terminal");
+
+            await card.GetByRole(AriaRole.Link, new() { Name = "Expand terminal", Exact = true }).ClickAsync();
+            await page.WaitForURLAsync(url => new Uri(url).AbsolutePath == $"/terminals/resource/{ResourceName}");
+            await using var connection = await fixture.TerminalResolver.AcceptConnectionAsync(CancellationToken.None).DefaultTimeout();
+            await connection.WaitForPeerHandshakesAsync(CancellationToken.None).DefaultTimeout();
+            var terminal = page.Locator(".resource-terminal-page");
+            var input = terminal.GetByRole(AriaRole.Textbox, new() { Name = "Interactive terminal input", Exact = true });
+            await Assertions.Expect(input).ToBeVisibleAsync();
+            await Assertions.Expect(terminal.Locator(".terminal-titlebar")).ToBeVisibleAsync();
+            await Assertions.Expect(terminal.GetByRole(AriaRole.Combobox, new() { Name = "Terminal dimensions" })).ToBeVisibleAsync();
+            await input.FocusAsync();
+            await page.Keyboard.TypeAsync("cd");
+            Assert.Equal("cd", await connection.ReadInputTextAsync(2, CancellationToken.None).DefaultTimeout());
+            await page.GoBackAsync();
+            await Assertions.Expect(card).ToBeVisibleAsync();
+        });
+    }
 
     [Theory]
     [InlineData(false, false)]
@@ -95,7 +127,8 @@ public sealed class TerminalTests(TerminalTests.TerminalDashboardServerFixture f
                 async id => {
                     const module = await import('/Components/Controls/TerminalView.razor.js');
                     const state = module.getToolbarState(id);
-                    return state.fontPx === 13 && state.cols === 137 && state.rows === 41;
+                    // The requested policy stays unchanged; the displayed font can scale to fit a follower.
+                    return window.moduleTerminal.sizing.fontSize === 13 && state.cols === 137 && state.rows === 41;
                 }
                 """, terminalId));
 
@@ -207,8 +240,11 @@ public sealed class TerminalTests(TerminalTests.TerminalDashboardServerFixture f
             await dimensions.ClickAsync();
             await dropdown.Locator("fluent-option[text='80×24']").ClickAsync();
             await Assertions.Expect(dimensions).ToHaveTextAsync("80×24");
-            Assert.NotNull(connection.Presentation.PrimaryPeerId);
-            Assert.NotEqual(primaryId, connection.Presentation.PrimaryPeerId);
+            await AsyncTestHelpers.AssertIsTrueRetryAsync(
+                () => Task.FromResult(
+                    connection.Presentation.PrimaryPeerId is not null &&
+                    !string.Equals(primaryId, connection.Presentation.PrimaryPeerId, StringComparison.Ordinal)),
+                "The explicitly sized terminal should become the primary presenter.");
             await page.WaitForFunctionAsync("() => window.terminalObserver.geometry.columns === 80 && window.terminalObserver.geometry.rows === 24").DefaultTimeout();
         });
     }
@@ -225,7 +261,9 @@ public sealed class TerminalTests(TerminalTests.TerminalDashboardServerFixture f
             await MountObserverAsync(page, requestPrimary: true);
             var primaryId = connection.Presentation.PrimaryPeerId;
             var button = page.GetByRole(AriaRole.Button, new() { Name = name, Exact = true });
-            for (var fontSize = 13 + delta; fontSize != bound + delta; fontSize += delta)
+            // The label reports the follower's rendered size, for example "13px", not its last requested size.
+            var currentFontSize = int.Parse((await page.Locator(".terminal-font-size").InnerTextAsync())[..^2], CultureInfo.InvariantCulture);
+            for (var fontSize = Math.Clamp(currentFontSize + delta, 8, 32); fontSize != bound + delta; fontSize += delta)
             {
                 await button.ClickAsync();
                 await Assertions.Expect(page.Locator(".terminal-font-size")).ToHaveTextAsync($"{fontSize}px");
@@ -383,7 +421,7 @@ public sealed class TerminalTests(TerminalTests.TerminalDashboardServerFixture f
             await WriteMetadataAsync(page, connection, "Building <app> & \u03bb", "/work/source files");
             connection.Workload.Write("\u001b]9;4;1;42\u0007");
             await Assertions.Expect(page.Locator(".terminal-icon")).ToHaveAttributeAsync("data-state", "normal");
-            await Assertions.Expect(page.Locator(".terminal-icon")).ToHaveAttributeAsync("title", "42%");
+            await Assertions.Expect(page.Locator(".terminal-icon")).ToHaveAttributeAsync("data-tooltip", "42%");
             await Assertions.Expect(page.Locator(".terminal-icon [role=progressbar]")).ToHaveAttributeAsync("aria-valuenow", "42");
             await Assertions.Expect(input).ToBeFocusedAsync();
             await titleButton.ClickAsync();
@@ -395,7 +433,7 @@ public sealed class TerminalTests(TerminalTests.TerminalDashboardServerFixture f
             await WriteMetadataAsync(page, connection, "Build failed", "/work/build output");
             connection.Workload.Write("\u001b]9;4;2;75\u0007");
             await Assertions.Expect(page.Locator(".terminal-icon")).ToHaveAttributeAsync("data-state", "error");
-            await Assertions.Expect(page.Locator(".terminal-icon")).ToHaveAttributeAsync("title", "75%");
+            await Assertions.Expect(page.Locator(".terminal-icon")).ToHaveAttributeAsync("data-tooltip", "75%");
             await Assertions.Expect(page.Locator(".terminal-icon [role=progressbar]")).ToHaveAttributeAsync("aria-valuenow", "75");
             await Assertions.Expect(directoryButton).ToBeFocusedAsync();
             await page.Keyboard.PressAsync("Enter");
@@ -449,10 +487,13 @@ public sealed class TerminalTests(TerminalTests.TerminalDashboardServerFixture f
     private async Task<TestTerminalConnection> OpenTerminalAsync(IPage page)
     {
         await fixture.TerminalResolver.DiscardPendingConnectionsAsync();
-        await page.GotoAsync($"/terminals/resource/{ResourceName}").DefaultTimeout();
+        // Header/metadata tests need the standalone terminal. Modern resource terminals are deliberately chromeless.
+        var baseUrl = DashboardServerFixture.DashboardApp.FrontendSingleEndPointAccessor().GetResolvedAddress();
+        await page.Context.AddCookiesAsync([new Cookie { Name = "Aspire_Dashboard_Experience", Value = "legacy", Url = baseUrl }]);
+        await page.GotoAsync($"/legacy/terminals/resource/{ResourceName}").DefaultTimeout();
         var connection = await fixture.TerminalResolver.AcceptConnectionAsync(CancellationToken.None).DefaultTimeout();
         await connection.WaitForPeerHandshakesAsync(CancellationToken.None).DefaultTimeout();
-        await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Decrease font size", Exact = true })).ToBeEnabledAsync();
+        await ExpectProducerDimensionsAsync(page);
         return connection;
     }
 
@@ -512,10 +553,14 @@ public sealed class TerminalTests(TerminalTests.TerminalDashboardServerFixture f
             async ({ endpoint, viewId, readOnly, chromeless }) => {
                 const module = await import('/Components/Controls/TerminalView.razor.js');
                 window.terminalModule = module;
+                const view = document.createElement('div');
+                view.className = 'terminal-view';
+                view.style.cssText = 'position:fixed;left:0;top:0;width:700px;height:500px;z-index:10000';
+                document.body.appendChild(view);
                 const container = document.createElement('div');
                 container.dataset.testid = 'module-terminal';
-                container.style.cssText = 'position:fixed;left:0;top:0;width:700px;height:500px;z-index:10000';
-                document.body.appendChild(container);
+                container.style.cssText = 'width:100%;height:100%';
+                view.appendChild(container);
                 const template = document.createElement('div');
                 template.innerHTML = '<div><fluent-button aria-label="Copy">Copy</fluent-button></div>';
                 template.hidden = true;

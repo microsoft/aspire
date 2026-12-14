@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Reflection;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Lifecycle;
 using Aspire.Hosting.Maui.Annotations;
@@ -36,9 +35,9 @@ internal static class MauiPlatformHelper
             TargetFramework = targetFramework,
             Platform = platform,
             TargetKind = targetKind,
-            Device = device,
+            Device = GetSelectedTargetDevice(resourceBuilder.Resource) ?? device,
             RuntimeIdentifier = runtimeIdentifier,
-            MsBuildProperties = msBuildProperties
+            MsBuildProperties = GetLaunchMsBuildProperties(resourceBuilder.Resource, msBuildProperties)
         }, MauiLaunchConfigurationType);
 #pragma warning restore ASPIREEXTENSION001
     }
@@ -107,7 +106,7 @@ internal static class MauiPlatformHelper
         // that DCP later passes to the Run target.
         var workingDir = Path.GetDirectoryName(projectPath)
             ?? throw new InvalidOperationException($"Unable to determine directory from project path: {projectPath}");
-        var configuration = resourceBuilder.ApplicationBuilder.AppHostAssembly?.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration;
+        var configuration = resourceBuilder.ApplicationBuilder.Configuration["AppHost:BuildConfiguration"];
         resourceBuilder.WithAnnotation(new MauiBuildInfoAnnotation(
             projectPath,
             workingDir,
@@ -132,6 +131,11 @@ internal static class MauiPlatformHelper
             foreach (var arg in additionalArgs)
             {
                 context.Args.Add(arg);
+            }
+
+            if (GetSelectedTargetMsBuildArgument(resourceBuilder.Resource) is { } selectedTargetArgument)
+            {
+                context.Args.Add(selectedTargetArgument);
             }
         });
 
@@ -171,6 +175,59 @@ internal static class MauiPlatformHelper
         }
 
         return platformTfm ?? string.Empty;
+    }
+
+    internal static string? GetSelectedTargetMsBuildArgument(IResource resource)
+    {
+        var selectedProperty = GetSelectedTargetMsBuildProperty(resource);
+        if (selectedProperty is null)
+        {
+            return null;
+        }
+
+        var (name, value) = selectedProperty.Value;
+        return $"-p:{name}={value}";
+    }
+
+    private static string? GetSelectedTargetDevice(IResource resource)
+    {
+        return resource.TryGetLastAnnotation<SelectedEmulatorAnnotation>(out var selection) &&
+            !string.IsNullOrWhiteSpace(selection.SelectedId)
+            ? selection.SelectedId
+            : null;
+    }
+
+    private static Dictionary<string, string>? GetLaunchMsBuildProperties(IResource resource, Dictionary<string, string>? msBuildProperties)
+    {
+        var selectedProperty = GetSelectedTargetMsBuildProperty(resource);
+        if (selectedProperty is null)
+        {
+            return msBuildProperties;
+        }
+
+        var properties = msBuildProperties is not null
+            ? new Dictionary<string, string>(msBuildProperties)
+            : [];
+        var (name, value) = selectedProperty.Value;
+        properties[name] = value;
+
+        return properties;
+    }
+
+    private static (string Name, string Value)? GetSelectedTargetMsBuildProperty(IResource resource)
+    {
+        if (!resource.TryGetLastAnnotation<SelectedEmulatorAnnotation>(out var selection) ||
+            string.IsNullOrWhiteSpace(selection.SelectedId))
+        {
+            return null;
+        }
+
+        return selection.TargetKind switch
+        {
+            MauiTargetSelectionKind.AndroidEmulator => (KnownMauiMSBuildProperties.AdbTarget, $"-s {selection.SelectedId}"),
+            MauiTargetSelectionKind.IOSSimulator => (KnownMauiMSBuildProperties.DeviceName, $":v2:udid={selection.SelectedId}"),
+            _ => null
+        };
     }
 
     /// <summary>

@@ -1,7 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREAZURE003
+#pragma warning disable ASPIREAZURE003 // Role assignment and private endpoint APIs are experimental.
+#pragma warning disable ASPIREAZURE006 // ManagedIdentityRequiredAnnotation is experimental.
+#pragma warning disable ASPIREAZURE007 // TenantScopedResourceAnnotation is experimental.
 
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
@@ -314,6 +316,19 @@ internal sealed class AzureResourcePreparer(
                             prerequisiteResources.Add(peAnnotation.PrivateEndpointResource);
                         }
                     }
+
+                    // SecuredByPerimeter consumers must wait for the association in the perimeter module.
+                    // The perimeter itself references its targets, so exclude a self-dependency.
+                    if (azureReference.TryGetAnnotationsOfType<NetworkSecurityPerimeterEnforcedAnnotation>(out var nspAnnotations))
+                    {
+                        foreach (var nspAnnotation in nspAnnotations)
+                        {
+                            if (!ReferenceEquals(resource, nspAnnotation.NetworkSecurityPerimeterResource))
+                            {
+                                prerequisiteResources.Add(nspAnnotation.NetworkSecurityPerimeterResource);
+                            }
+                        }
+                    }
                 }
 
                 // A direct dependency that is not itself an Azure resource can still "front" one
@@ -357,7 +372,7 @@ internal sealed class AzureResourcePreparer(
                 if (executionContext.IsPublishMode)
                 {
                     var roleAssignments = GetAllRoleAssignments(resource);
-                    if (roleAssignments.Count > 0)
+                    if (roleAssignments.Count > 0 || resource.HasAnnotationOfType<ManagedIdentityRequiredAnnotation>())
                     {
                         var (identityResource, roleAssignmentResources) = CreateIdentityAndRoleAssignmentResources(resource, roleAssignments);
 

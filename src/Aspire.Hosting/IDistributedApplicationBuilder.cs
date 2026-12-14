@@ -31,7 +31,7 @@ namespace Aspire.Hosting;
 /// <para>
 /// This example shows a distributed application that contains a .NET project (InventoryService) that uses
 /// a Redis cache and a PostgreSQL database. The builder is created using the <see cref="DistributedApplication.CreateBuilder(string[])"/>
-/// method.
+/// method. Adding the .NET project requires the <c>Aspire.Hosting.Dotnet</c> package.
 /// </para>
 /// <para>
 /// The <see href="https://learn.microsoft.com/dotnet/api/aspire.hosting.redisbuilderextensions.addredis">AddRedis</see>
@@ -44,9 +44,9 @@ namespace Aspire.Hosting;
 /// var builder = DistributedApplication.CreateBuilder(args);
 /// var cache = builder.AddRedis("cache");
 /// var inventoryDatabase = builder.AddPostgres("postgres").AddDatabase("inventory");
-/// builder.AddProject&lt;Projects.InventoryService&gt;("inventoryservice")
+/// builder.AddDotnetProject("inventoryservice", "../InventoryService/InventoryService.csproj")
 ///        .WithReference(cache)
-///        .WithReference(inventory);
+///        .WithReference(inventoryDatabase);
 /// builder.Build().Run();
 /// </code>
 /// </example>
@@ -149,8 +149,7 @@ public interface IDistributedApplicationBuilder
     /// used by Aspire, enabling testability and consistent temp file management.
     /// </para>
     /// <para>
-    /// Resources and infrastructure code should use this service instead of static methods like
-    /// <see cref="Path.GetTempPath"/> or <see cref="Directory.CreateTempSubdirectory(string?)"/> to ensure
+    /// Resources and infrastructure code should use this service instead of system temporary storage APIs to ensure
     /// consistent directory management across the application.
     /// </para>
     /// </remarks>

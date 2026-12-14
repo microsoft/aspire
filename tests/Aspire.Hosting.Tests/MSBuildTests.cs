@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Shared;
@@ -14,6 +15,92 @@ namespace Aspire.Hosting.Tests;
 [Trait("Partition", "6")]
 public class MSBuildTests(ITestOutputHelper outputHelper)
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AddProjectOverloadsProduceMigrationDiagnostics(bool warningsAsErrors)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var directory = workspace.WorkspaceRoot.FullName;
+        CreateProjectApiConsumer(directory, warningsAsErrors ? "CS0618" : "", includeModernReferences: false);
+        File.WriteAllText(Path.Combine(directory, "Consumer.cs"), """
+            using Aspire.Hosting;
+            using Aspire.Hosting.ApplicationModel;
+
+            public static class Consumer
+            {
+                public static void Configure(IDistributedApplicationBuilder builder)
+                {
+                    builder.AddProject<Metadata>("generic");
+                    builder.AddProject<Metadata>("generic-profile", launchProfileName: null);
+                    builder.AddProject<Metadata>("generic-options", options => options.ExcludeLaunchProfile = true);
+                    builder.AddProject("path", "Service.csproj");
+                    builder.AddProject("path-profile", "Service.csproj", launchProfileName: null);
+                    builder.AddProject("path-options", "Service.csproj", options => options.ExcludeLaunchProfile = true);
+                }
+            }
+
+            public sealed class Metadata : IProjectMetadata
+            {
+                public string ProjectPath => "Service.csproj";
+            }
+            """);
+
+        var result = BuildProjectCore(directory);
+        Assert.True(warningsAsErrors ? result.ExitCode != 0 : result.ExitCode == 0, result.Output);
+
+        // SARIF entries look like {"ruleId":"CS0618","level":"warning","message":"..."}.
+        // Unlike the build log, they are not repeated in a summary. SDK analyzers can also
+        // emit informational results, so count only the obsoletion diagnostics.
+        using var diagnostics = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "diagnostics.sarif")));
+        var results = diagnostics.RootElement.GetProperty("runs")[0].GetProperty("results").EnumerateArray()
+            .Where(diagnostic => diagnostic.GetProperty("ruleId").GetString() == "CS0618")
+            .ToArray();
+        Assert.Equal(6, results.Length);
+        Assert.All(results, diagnostic =>
+        {
+            Assert.Equal("CS0618", diagnostic.GetProperty("ruleId").GetString());
+            Assert.Equal(warningsAsErrors ? "error" : "warning", diagnostic.GetProperty("level").GetString());
+            Assert.Contains(
+                "Use AddDotnetProject(name, path) from the Aspire.Hosting.Dotnet package instead.",
+                diagnostic.GetProperty("message").GetString());
+        });
+    }
+
+    [Fact]
+    public void ModernProjectConsumerApisCompileWithoutExperimentalWarnings()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var directory = workspace.WorkspaceRoot.FullName;
+        CreateProjectApiConsumer(directory, "CS0618;ASPIREPROJECTS001", includeModernReferences: true);
+        File.WriteAllText(Path.Combine(directory, "Consumer.cs"), """
+            using Aspire.Hosting;
+            using Aspire.Hosting.ApplicationModel;
+            using Aspire.Hosting.Dotnet;
+            using Aspire.Hosting.EntityFrameworkCore;
+
+            public static class Consumer
+            {
+                public static void Configure(IDistributedApplicationBuilder builder)
+                {
+                    var project = builder.AddDotnetProject("service", "Service.csproj")
+                        .WithReplicas(2)
+                        .DisableForwardedHeaders()
+                        .WithEndpointsInEnvironment(static _ => true);
+                    IProjectMetadata metadata = project.Resource.GetProjectMetadata();
+                    IResourceBuilder<IDotnetProgramResource> identity = project;
+                    _ = new EFMigrationResource("data-only", identity.Resource, null);
+                    _ = identity.AddEFMigrations("default");
+                    _ = identity.AddEFMigrations("context", "App.Context");
+                    _ = identity.AddEFMigrations("tool", configureToolResource: null);
+                    _ = identity.AddEFMigrations("context-tool", "App.Context", configureToolResource: null);
+                }
+            }
+            """);
+
+        BuildProject(directory);
+    }
+
     /// <summary>
     /// Tests that when an AppHost has a ProjectReference to a library project, a warning is emitted.
     /// </summary>
@@ -144,6 +231,33 @@ public class MSBuildTests(ITestOutputHelper outputHelper)
             });
     }
 
+    private static void CreateProjectApiConsumer(string directory, string warningsAsErrors, bool includeModernReferences)
+    {
+        var repoRoot = MSBuildUtils.GetRepoRoot();
+        var modernReferences = includeModernReferences
+            ? $"""
+                <ProjectReference Include="{repoRoot}/src/Aspire.Hosting.Dotnet/Aspire.Hosting.Dotnet.csproj" />
+                <ProjectReference Include="{repoRoot}/src/Aspire.Hosting.EntityFrameworkCore/Aspire.Hosting.EntityFrameworkCore.csproj" />
+                """
+            : "";
+        File.WriteAllText(Path.Combine(directory, "Consumer.csproj"), $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <ImplicitUsings>enable</ImplicitUsings>
+                <Nullable>enable</Nullable>
+                <WarningsAsErrors>{warningsAsErrors}</WarningsAsErrors>
+                <ErrorLog>$(MSBuildProjectDirectory)\diagnostics.sarif</ErrorLog>
+                <RestoreConfigFile>{repoRoot}\NuGet.config</RestoreConfigFile>
+              </PropertyGroup>
+              <ItemGroup>
+                <ProjectReference Include="{repoRoot}/src/Aspire.Hosting/Aspire.Hosting.csproj" />
+                {modernReferences}
+              </ItemGroup>
+            </Project>
+            """);
+    }
+
     private static void CreateDirectoryBuildFiles(string basePath, string repoRoot)
     {
 #if DEBUG
@@ -239,11 +353,11 @@ public class MSBuildTests(ITestOutputHelper outputHelper)
         return result.Output;
     }
 
-    private static string BuildProjectWithFailure(string workingDirectory, IDictionary<string, string>? environment = null)
+    private static string BuildProjectWithWarnings(string workingDirectory, IDictionary<string, string>? environment = null)
     {
         var result = BuildProjectCore(workingDirectory, environment);
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.True(result.ExitCode == 0, $"Build failed: {Environment.NewLine}{result.Output}");
 
         return result.Output;
     }
@@ -325,6 +439,81 @@ public class MSBuildTests(ITestOutputHelper outputHelper)
         return (process.ExitCode, output.ToString());
     }
 
+    /// <summary>
+    /// Only an artifacts path passed as a global property (for example, <c>dotnet build --artifacts-path</c>) redirects
+    /// referenced project output in a way that <c>dotnet run --no-build</c> can't rediscover on its own, so only that
+    /// value should be recorded for the AppHost to forward when launching project resources.
+    /// See https://github.com/microsoft/aspire/issues/6887.
+    /// </summary>
+    [Theory]
+    [InlineData("global")]
+    [InlineData("environment")]
+    [InlineData("project")]
+    [InlineData("none")]
+    public void GlobalArtifactsPathIsOnlyRecordedWhenPassedAsGlobalProperty(string source)
+    {
+        var repoRoot = MSBuildUtils.GetRepoRoot();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+
+        var appHostDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost");
+        Directory.CreateDirectory(appHostDirectory);
+        var artifactsPath = Path.Combine(workspace.WorkspaceRoot.FullName, ".artifacts");
+        var projectArtifactsPath = source == "project" ? $"<ArtifactsPath>{artifactsPath}</ArtifactsPath>" : "";
+
+        File.WriteAllText(Path.Combine(appHostDirectory, "AppHost.csproj"),
+            $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+
+              <PropertyGroup>
+                <OutputType>Exe</OutputType>
+                <TargetFramework>net10.0</TargetFramework>
+                <IsAspireHost>true</IsAspireHost>
+                <SkipAddAspireDefaultReferences>true</SkipAddAspireDefaultReferences>
+                <AspireHostingSDKVersion>9.0.0</AspireHostingSDKVersion>
+                <_AspireUseTaskHostFactory>true</_AspireUseTaskHostFactory>
+                {projectArtifactsPath}
+              </PropertyGroup>
+
+            </Project>
+            """);
+
+        CreateDirectoryBuildFiles(appHostDirectory, repoRoot);
+
+        var arguments = "msbuild -getProperty:ArtifactsPath,_AspireGlobalArtifactsPath AppHost.csproj";
+        var environment = new Dictionary<string, string>
+        {
+            ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1",
+            ["DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE"] = "1",
+        };
+        switch (source)
+        {
+            case "global":
+                arguments += $" \"-p:ArtifactsPath={artifactsPath}\"";
+                break;
+            case "environment":
+                environment["ArtifactsPath"] = artifactsPath;
+                break;
+        }
+
+        var result = RunDotNet(appHostDirectory, arguments, timeoutMilliseconds: 180_000, environment);
+
+        Assert.True(result.ExitCode == 0, $"MSBuild query failed: {Environment.NewLine}{result.Output}");
+        using var document = JsonDocument.Parse(result.Output);
+        var properties = document.RootElement.GetProperty("Properties");
+
+        if (source == "none")
+        {
+            Assert.Equal(string.Empty, properties.GetProperty("_AspireGlobalArtifactsPath").GetString());
+            return;
+        }
+
+        // The probe used to detect a global property must leave the evaluated artifacts path untouched.
+        Assert.StartsWith(artifactsPath, properties.GetProperty("ArtifactsPath").GetString());
+        Assert.Equal(
+            source == "global" ? artifactsPath : string.Empty,
+            properties.GetProperty("_AspireGlobalArtifactsPath").GetString());
+    }
+
     [Fact]
     public void AppHostInspectionQuerySucceedsForPlainAppHostNamedProject()
     {
@@ -373,6 +562,29 @@ public class MSBuildTests(ITestOutputHelper outputHelper)
         Assert.Equal(bundle.DcpDir, resolvedPaths[0]);
         Assert.Equal(bundle.DashboardDir, resolvedPaths[1]);
         Assert.Equal(bundle.DashboardPath, resolvedPaths[2]);
+    }
+
+    [Fact]
+    public void CliBundleSelectionEmbedsRelativeBundlePathAsFullPath()
+    {
+        var repoRoot = MSBuildUtils.GetRepoRoot();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+
+        // CreateSdkBundleAppHostProject places the project in <workspace>/AppHost.
+        var bundle = CreateFakeCliBundle(workspace.WorkspaceRoot.FullName);
+        var relativeLayoutRoot = Path.GetRelativePath(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost"), bundle.LayoutRoot);
+        var appHostDirectory = CreateSdkBundleAppHostProject(workspace.WorkspaceRoot.FullName, repoRoot,
+            $"""
+              <AspireCliBundlePath>{relativeLayoutRoot}</AspireCliBundlePath>
+            """);
+
+        CreateAppHostPackageDirectoryBuildFiles(appHostDirectory, repoRoot);
+
+        BuildProject(appHostDirectory);
+
+        // The runtime fallback resolves this value from the AppHost's working directory, which differs from the
+        // project directory in tests, so the build must embed the full path.
+        Assert.Equal(Path.GetFullPath(bundle.LayoutRoot), GetGeneratedAssemblyMetadataValue(appHostDirectory, "aspireclibundlepath"));
     }
 
     [Fact]
@@ -438,9 +650,8 @@ public class MSBuildTests(ITestOutputHelper outputHelper)
 
         CreateAppHostPackageDirectoryBuildFiles(appHostDirectory, repoRoot);
 
-        var output = BuildProject(appHostDirectory);
+        BuildProject(appHostDirectory);
 
-        Assert.DoesNotContain("ASPIRE010", output);
         var resolvedPaths = await File.ReadAllLinesAsync(Path.Combine(appHostDirectory, "obj", "resolved-aspire-paths.txt"));
         Assert.Equal(bundle.DcpDir, resolvedPaths[0]);
         Assert.Equal(bundle.DashboardDir, resolvedPaths[1]);
@@ -578,11 +789,11 @@ public class MSBuildTests(ITestOutputHelper outputHelper)
 
         CreateAppHostPackageDirectoryBuildFiles(appHostDirectory, repoRoot);
 
-        var output = BuildProjectWithFailure(
+        var output = BuildProjectWithWarnings(
             appHostDirectory,
             new Dictionary<string, string> { ["ASPIRE_HOME"] = aspireHome });
 
-        Assert.Contains("ASPIRE009", output);
+        Assert.Contains("warning ASPIRE009", output);
         Assert.Contains("Automatic Aspire CLI bundle setup did not produce a usable DCP and dashboard layout.", output);
         Assert.Contains("The command timed out", output, StringComparison.OrdinalIgnoreCase);
     }
@@ -640,7 +851,7 @@ public class MSBuildTests(ITestOutputHelper outputHelper)
 
         CreateAppHostPackageDirectoryBuildFiles(appHostDirectory, repoRoot);
 
-        var output = BuildProjectWithFailure(appHostDirectory, new Dictionary<string, string>
+        var output = BuildProjectWithWarnings(appHostDirectory, new Dictionary<string, string>
         {
             ["ASPIRE_HOME"] = Path.Combine(workspace.WorkspaceRoot.FullName, "empty-aspire-home"),
             ["ASPIRE_LITERAL_SEGMENT"] = "expanded-segment"
@@ -740,7 +951,7 @@ public class MSBuildTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void CliBundleOptInFailsWhenExplicitBundlePathIsInvalid()
+    public void CliBundleOptInWarnsWhenExplicitBundlePathIsInvalid()
     {
         var repoRoot = MSBuildUtils.GetRepoRoot();
         using var workspace = TemporaryWorkspace.Create(outputHelper);
@@ -754,12 +965,12 @@ public class MSBuildTests(ITestOutputHelper outputHelper)
 
         CreateAppHostPackageDirectoryBuildFiles(appHostDirectory, repoRoot);
 
-        var output = BuildProjectWithFailure(appHostDirectory);
+        var output = BuildProjectWithWarnings(appHostDirectory);
 
         Assert.Contains("warning", output);
         Assert.Contains("AspireCliBundlePath", output);
         Assert.Contains(missingBundlePath, output);
-        Assert.Contains("ASPIRE009", output);
+        Assert.Contains("warning ASPIRE009", output);
         Assert.Contains("the bundle could not be resolved", output);
         Assert.Contains("New features require the Aspire CLI to be installed.", output);
         Assert.Contains("https://get.aspire.dev", output);
@@ -769,7 +980,7 @@ public class MSBuildTests(ITestOutputHelper outputHelper)
     [Theory]
     [InlineData(null)]
     [InlineData("Dnx")]
-    public void CliBundleDnxInvocationFailsWhenSetupCannotProduceLayout(string? invocationMode)
+    public void CliBundleDnxInvocationWarnsWhenSetupCannotProduceLayout(string? invocationMode)
     {
         var repoRoot = MSBuildUtils.GetRepoRoot();
         using var workspace = TemporaryWorkspace.Create(outputHelper);
@@ -799,13 +1010,18 @@ public class MSBuildTests(ITestOutputHelper outputHelper)
 
         CreateAppHostPackageDirectoryBuildFiles(appHostDirectory, repoRoot);
 
-        var output = BuildProjectWithFailure(appHostDirectory, new Dictionary<string, string>
+        var output = BuildProjectWithWarnings(appHostDirectory, new Dictionary<string, string>
         {
             ["ASPIRE_HOME"] = Path.Combine(workspace.WorkspaceRoot.FullName, "empty-aspire-home"),
             ["PATH"] = GetPathWithoutAspire(fakeCliDirectory.FullName)
         });
 
-        Assert.Contains("ASPIRE009", output);
+        // Build-only jobs succeed without a bundle (https://github.com/microsoft/aspire/issues/22491). The AppHost
+        // carries the bundle selection settings instead of DCP paths, so it can resolve a bundle when it runs.
+        Assert.Equal(invocationMode ?? "Path", GetGeneratedAssemblyMetadataValue(appHostDirectory, "aspirecliinvocationmode"));
+        Assert.Null(GetGeneratedAssemblyMetadataValue(appHostDirectory, "dcpclipath"));
+
+        Assert.Contains("warning ASPIRE009", output);
         Assert.Contains("the bundle could not be resolved", output);
         Assert.Contains("failed with exit code", output);
         if (!OperatingSystem.IsWindows())
@@ -815,7 +1031,7 @@ public class MSBuildTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void CliBundleOptInFailsWhenExplicitCliPathIsInvalid()
+    public void CliBundleOptInWarnsWhenExplicitCliPathIsInvalid()
     {
         var repoRoot = MSBuildUtils.GetRepoRoot();
         using var workspace = TemporaryWorkspace.Create(outputHelper);
@@ -828,7 +1044,7 @@ public class MSBuildTests(ITestOutputHelper outputHelper)
 
         CreateAppHostPackageDirectoryBuildFiles(appHostDirectory, repoRoot);
 
-        var output = BuildProjectWithFailure(appHostDirectory);
+        var output = BuildProjectWithWarnings(appHostDirectory);
 
         Assert.Contains("warning", output);
         Assert.Contains("AspireCliPath", output);
@@ -981,6 +1197,19 @@ public class MSBuildTests(ITestOutputHelper outputHelper)
           <Import Project="{repoRoot}\src\Aspire.AppHost.Sdk\SDK\Sdk.in.targets" />
         </Project>
         """);
+    }
+
+    private static string? GetGeneratedAssemblyMetadataValue(string projectDirectory, string key)
+    {
+        var assemblyInfo = File.ReadAllText(Assert.Single(Directory.GetFiles(Path.Combine(projectDirectory, "obj"), "*.AssemblyInfo.cs", SearchOption.AllDirectories)));
+
+        // WriteCodeFragment splits long string literals into concatenations, for example:
+        //   [assembly: System.Reflection.AssemblyMetadataAttribute("key", ("/a/very/long" +
+        //       "/path"))]
+        // Join the pieces, then read the C# string literal that follows the key.
+        var joined = Regex.Replace(assemblyInfo, "\"\\s*\\+\\s*\"", string.Empty);
+        var match = Regex.Match(joined, $"\"{Regex.Escape(key)}\",\\s*\\(?\"(?<value>(?:[^\"\\\\]|\\\\.)*)\"");
+        return match.Success ? Regex.Unescape(match.Groups["value"].Value) : null;
     }
 
     private static (string LayoutRoot, string DcpDir, string DashboardDir, string DashboardPath) CreateFakeCliBundle(string basePath)

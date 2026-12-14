@@ -108,12 +108,38 @@ public class DotnetProjectPublicApiTests
         Assert.Equal(nameof(name), exception.ParamName);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void WithDotnetBuildEnvironmentShouldThrowWhenNameIsNullOrEmpty(string? name)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+
+        var action = () => builder.WithDotnetBuildEnvironment(name!, "value");
+
+        var exception = name is null
+            ? Assert.Throws<ArgumentNullException>(action)
+            : Assert.Throws<ArgumentException>(action);
+        Assert.Equal(nameof(name), exception.ParamName);
+    }
+
+    [Fact]
+    public void WithDotnetBuildEnvironmentShouldThrowWhenValueIsNull()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+
+        var action = () => builder.WithDotnetBuildEnvironment("BUILD_FLAVOR", null!);
+
+        var exception = Assert.Throws<ArgumentNullException>(action);
+        Assert.Equal("value", exception.ParamName);
+    }
+
     [Fact]
     public void WithBuildEnvironmentOverloadsShouldRejectFileBasedAppsImmediately()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var project = builder.AddResource(new DotnetProjectResource("app", builder.AppHostDirectory));
-        project.Resource.Annotations.Add(new DotnetProjectMetadata("app.cs", buildConfiguration: null));
+        project.Resource.Annotations.Add(new DotnetProjectMetadata("app.cs", buildConfiguration: null, "app"));
         const string expectedMessage =
             "The .NET resource 'app' uses WithBuildEnvironment, which is supported only for project files.";
 

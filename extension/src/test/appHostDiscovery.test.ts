@@ -8,7 +8,7 @@ import { EventEmitter } from 'events';
 import * as sinon from 'sinon';
 import * as vscode from 'vscode';
 import * as cliModule from '../utils/process/cliProcess';
-import { AppHostDiscoveryService, CandidateAppHostDisplayInfo, findCandidateForEditorFile, findConfiguredAppHostPaths, getDebugTargetForCandidate, getWorkspaceAppHostProjectSearchResult, isSameFileSystemEntry, selectWorkspaceAppHostPath } from '../utils/appHostDiscovery';
+import { AppHostDiscoveryService, type AppHostDiscoveryStateChange, CandidateAppHostDisplayInfo, findCandidateForEditorFile, findConfiguredAppHostPaths, getDebugTargetForCandidate, getWorkspaceAppHostProjectSearchResult, isSameFileSystemEntry, selectWorkspaceAppHostPath } from '../utils/appHostDiscovery';
 import type { AspireTerminalProvider } from '../utils/AspireTerminalProvider';
 import * as configInfoProvider from '../utils/configInfoProvider';
 import { lsJsonStreamCapability } from '../types/configInfo';
@@ -136,6 +136,19 @@ suite('AppHost discovery', () => {
         const candidate = findCandidateForEditorFile(appHostPath, [{
             path: appHostPath,
             language: 'rust',
+            status: 'buildable',
+        }]);
+
+        assert.strictEqual(candidate?.path, appHostPath);
+        assert.strictEqual(candidate ? getDebugTargetForCandidate(candidate) : undefined, appHostPath);
+    });
+
+    test('keeps Go AppHost candidate as source file', () => {
+        const appHostPath = buildPath('workspace', 'AppHost', 'apphost.go');
+
+        const candidate = findCandidateForEditorFile(appHostPath, [{
+            path: appHostPath,
+            language: 'go',
             status: 'buildable',
         }]);
 
@@ -364,6 +377,45 @@ suite('AppHost discovery', () => {
             }
         });
 
+        test('invalidates cached Python candidates when their AppHost file is deleted', async () => {
+            const clock = sandbox.useFakeTimers();
+            let onPythonDeleted: ((uri: vscode.Uri) => void) | undefined;
+            sandbox.stub(vscode.workspace, 'createFileSystemWatcher').callsFake(pattern => ({
+                ignoreCreateEvents: false,
+                ignoreChangeEvents: false,
+                ignoreDeleteEvents: false,
+                onDidCreate: () => ({ dispose: () => { } }),
+                onDidChange: () => ({ dispose: () => { } }),
+                onDidDelete: callback => {
+                    if (typeof pattern !== 'string' && pattern.pattern === '**/apphost.py') {
+                        onPythonDeleted = callback;
+                    }
+                    return { dispose: () => { } };
+                },
+                dispose: () => { },
+            }));
+            const candidate = { path: buildPath('workspace', 'apphost.py'), language: 'python', status: 'buildable' };
+            const spawnStub = sandbox.stub(cliModule, 'spawnCliProcess').callsFake((_terminalProvider, _command, _args, options) => {
+                emitLsOutput(options, spawnStub.callCount === 1 ? [candidate] : []);
+                return { kill: () => { } } as any;
+            });
+            const service = new AppHostDiscoveryService(makeTerminalProvider());
+            const folder = makeWorkspaceFolder(buildPath('workspace'));
+
+            try {
+                assert.deepStrictEqual(await service.discover(folder), [candidate]);
+                assert.ok(onPythonDeleted);
+                onPythonDeleted(vscode.Uri.file(candidate.path));
+                await clock.tickAsync(250);
+
+                assert.deepStrictEqual(await service.discover(folder), []);
+                assert.strictEqual(spawnStub.callCount, 2);
+            }
+            finally {
+                service.dispose();
+            }
+        });
+
         test('forgetting a workspace folder retires its watchers and cache without cancelling subscribers', async () => {
             const watcherDisposals: sinon.SinonSpy[] = [];
             sandbox.stub(vscode.workspace, 'createFileSystemWatcher').callsFake(() => {
@@ -386,6 +438,8 @@ suite('AppHost discovery', () => {
             });
             const service = new AppHostDiscoveryService(makeTerminalProvider());
             const workspaceFolder = makeWorkspaceFolder(buildPath('workspace'));
+            const states: AppHostDiscoveryStateChange[] = [];
+            const stateSubscription = service.onDidChangeDiscoveryState(state => states.push(state));
 
             try {
                 const firstDiscovery = service.discover(workspaceFolder);
@@ -407,8 +461,10 @@ suite('AppHost discovery', () => {
                 assert.strictEqual(watcherDisposals.length, initialWatcherCount * 2);
                 emitLsOutput(spawnOptions[1], []);
                 await secondDiscovery;
+                assert.deepStrictEqual(states.map(state => state.status), ['pending', 'pending', 'success']);
             }
             finally {
+                stateSubscription.dispose();
                 service.dispose();
             }
         });
@@ -474,6 +530,7 @@ suite('AppHost discovery', () => {
                 assert.ok(watchedPatterns.includes('**/apphost.mjs'));
                 assert.ok(watchedPatterns.includes('**/apphost.cjs'));
                 assert.ok(watchedPatterns.includes('**/apphost.rs'));
+                assert.ok(watchedPatterns.includes('**/apphost.go'));
                 // Case matters: watcher globs are case-sensitive on Linux and the file is AppHost.java.
                 assert.ok(watchedPatterns.includes('**/AppHost.java'));
             }
@@ -752,6 +809,8 @@ suite('AppHost discovery', () => {
             });
             const service = new AppHostDiscoveryService(makeTerminalProvider());
             const workspaceFolder = makeWorkspaceFolder(buildPath('workspace'));
+            const states: AppHostDiscoveryStateChange[] = [];
+            const stateSubscription = service.onDidChangeDiscoveryState(state => states.push(state));
             const originalCandidate = {
                 path: buildPath('workspace', 'Original', 'AppHost.csproj'),
                 language: 'csharp',
@@ -781,8 +840,14 @@ suite('AppHost discovery', () => {
                 emitLsOutput(spawnOptions[0], [originalCandidate]);
                 assert.deepStrictEqual(await originalDiscovery, [originalCandidate]);
                 assert.strictEqual(childProcesses[0].kill.callCount, 0);
+                assert.deepStrictEqual(states.map(state => ({ status: state.status, candidates: state.candidates })), [
+                    { status: 'pending', candidates: [] },
+                    { status: 'pending', candidates: [] },
+                    { status: 'success', candidates: [refreshedCandidate] },
+                ]);
             }
             finally {
+                stateSubscription.dispose();
                 service.dispose();
             }
         });

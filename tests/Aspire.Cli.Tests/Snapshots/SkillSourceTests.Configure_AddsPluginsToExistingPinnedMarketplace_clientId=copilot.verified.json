@@ -1,0 +1,16 @@
+﻿{
+  "extraKnownMarketplaces": {
+    "team": {
+      "source": {
+        "source": "github",
+        "repo": "example/team",
+        "ref": "release"
+      },
+      "autoUpdate": true
+    }
+  },
+  "enabledPlugins": {
+    "aspire@team": true,
+    "deployment@team": true
+  }
+}

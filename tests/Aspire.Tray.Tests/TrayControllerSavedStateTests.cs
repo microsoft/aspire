@@ -2,12 +2,13 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Tray.Tests.Helpers;
+using Aspire.Tests.Utils;
 using Microsoft.Extensions.Time.Testing;
 using static Aspire.Tray.Tests.Helpers.TestAppHostClient;
 
 namespace Aspire.Tray.Tests;
 
-public class TrayControllerSavedStateTests
+public class TrayControllerSavedStateTests(ITestOutputHelper output)
 {
     [Theory]
     [InlineData(true, true)]
@@ -44,7 +45,6 @@ public class TrayControllerSavedStateTests
         Assert.False(row.IsStarting);
         Assert.False(row.IsRunning);
         Assert.False(controller.State.HasActiveAppHosts);
-        Assert.True(controller.State.ShowStatus);
         Assert.Equal([path], client.StartRequests.ToArray());
 
         controller.RequestStart(path);
@@ -88,7 +88,6 @@ public class TrayControllerSavedStateTests
         Assert.True(row.IsRunning);
         Assert.True(row.CanOpenDashboard);
         Assert.Null(row.Error);
-        Assert.False(controller.State.ShowStatus);
         Assert.Empty(controller.State.RecentAppHosts);
         Assert.Throws<InvalidOperationException>(() => controller.RequestStart(path));
         Assert.Equal([path], client.StartRequests.ToArray());
@@ -113,14 +112,52 @@ public class TrayControllerSavedStateTests
         time.Advance(TrayController.StartReconciliationTimeout);
         await WaitForStateAsync(controller, state => state.Status ==
             "Start was not confirmed by discovery. The AppHost may still start; check before retrying.");
-        Assert.True(controller.State.ShowStatus);
         Assert.Empty(controller.State.RecentAppHosts);
         Assert.False(controller.State.HasActiveAppHosts);
 
         await client.PublishAndWaitAsync(controller, new([Host(42) with { AppHostPath = path }], DiscoveryState.Live));
-        Assert.False(controller.State.ShowStatus);
         Assert.Null(Assert.Single(controller.State.AppHosts).Error);
         Assert.True(controller.State.HasActiveAppHosts);
+    }
+
+    [Fact]
+    public async Task StartingRecentAppHostStaysVisibleInTrayStatusUntilDiscovered()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        var path = Path.Combine(workspace.Path, "apphost.cs");
+        File.WriteAllText(path, "");
+        var client = new TestAppHostClient();
+        var controller = new TrayController(client);
+        await using var lifetime = controller.ConfigureAwait(true);
+        controller.Start();
+        await client.PublishAndWaitAsync(controller, new([], DiscoveryState.Live));
+
+        controller.RequestStart(path);
+        await client.NextStartAsync();
+        client.CompleteStart(path, new(StartOutcome.Started, 0));
+        await WaitForStateAsync(controller, state => state.RecentAppHosts.Count == 0);
+
+        Assert.True(controller.State.HasActiveAppHosts);
+        Assert.Equal(1, controller.State.StartingAppHostCount);
+        Assert.Equal(TrayIconStatus.Starting, TrayIconStatusRules.Get(controller.State));
+        Assert.Equal(("Starting 1 AppHost...", TrayPanelPalette.Light.Warning),
+            TrayPanelPresentation.GetHeaderStatus(controller.State, TrayPanelPalette.Light));
+
+        var existing = Host(41);
+        await client.PublishAndWaitAsync(controller, new([existing], DiscoveryState.Live));
+
+        var state = controller.State;
+        var header = TrayPanelPresentation.GetHeaderStatus(state, TrayPanelPalette.Light);
+        Assert.Equal(("1 running · 1 starting", TrayPanelPalette.Light.Warning), header);
+        Assert.Equal(header.Text, new TrayPanel(state, TrayPanelPalette.Light).Scene.Accessibility
+            .Single(element => element.Key.Label == "header.status").Name);
+
+        await client.PublishAndWaitAsync(controller, new([existing, Host(42) with { AppHostPath = path }], DiscoveryState.Live));
+
+        Assert.Equal(0, controller.State.StartingAppHostCount);
+        Assert.Equal(TrayIconStatus.Running, TrayIconStatusRules.Get(controller.State));
+        Assert.Equal(("2 running", TrayPanelPalette.Light.Success),
+            TrayPanelPresentation.GetHeaderStatus(controller.State, TrayPanelPalette.Light));
     }
 
     [Fact]
@@ -410,9 +447,15 @@ public class TrayControllerSavedStateTests
             Assert.False(row.IsRunning);
         });
         Assert.Equal("Starting 2 AppHosts...", controller.State.Status);
+        Assert.Equal(2, controller.State.StartingAppHostCount);
+        Assert.Equal(("2 starting", TrayPanelPalette.Light.Warning),
+            TrayPanelPresentation.GetHeaderStatus(controller.State, TrayPanelPalette.Light));
 
         client.CompleteStart(first, new(StartOutcome.Started, 0));
         await WaitForStateAsync(controller, state => state.RecentAppHosts.Count == 1);
+        Assert.Equal(2, controller.State.StartingAppHostCount);
+        Assert.Equal(("2 starting", TrayPanelPalette.Light.Warning),
+            TrayPanelPresentation.GetHeaderStatus(controller.State, TrayPanelPalette.Light));
         Assert.Equal(IdentityPath(second), Assert.Single(controller.State.RecentAppHosts).Id.AppHostPath);
         Assert.Throws<InvalidOperationException>(() => controller.RequestStart(first));
         var running = Host(42) with { AppHostPath = first };
@@ -507,14 +550,12 @@ public class TrayControllerSavedStateTests
         var controller = new TrayController(client, new FileTraySavedStateStore(directory.StatePath));
         await using var lifetime = controller.ConfigureAwait(true);
         Assert.Equal("Unable to load saved AppHosts. The saved file was left unchanged.", controller.State.Status);
-        Assert.True(controller.State.ShowStatus);
         controller.Start();
         var host = Host(42);
         await client.PublishAndWaitAsync(controller, new([host], DiscoveryState.Live));
 
         Assert.Equal(host.Id, Assert.Single(controller.State.AppHosts).Id);
         Assert.Equal("Unable to save AppHost history. The saved file was left unchanged.", controller.State.Status);
-        Assert.True(controller.State.ShowStatus);
         Assert.Throws<InvalidOperationException>(() => controller.SetPinned(host.AppHostPath, true));
         Assert.False(Assert.Single(controller.State.AppHosts).IsPinned);
         Assert.Equal("{corrupt", File.ReadAllText(directory.StatePath));
@@ -526,43 +567,32 @@ public class TrayControllerSavedStateTests
         var client = new TestAppHostClient();
         var controller = new TrayController(client);
         await using var lifetime = controller.ConfigureAwait(true);
-        Assert.True(controller.State.ShowStatus);
         controller.Start();
         var host = Host(42);
         await client.PublishAndWaitAsync(controller, new([host], DiscoveryState.Live));
-        Assert.False(controller.State.ShowStatus);
 
         controller.ReportActionError("Unable to open the dashboard.");
-        Assert.True(controller.State.ShowStatus);
         Assert.Equal("Unable to open the dashboard.", controller.State.Status);
         controller.GetDashboardUri(host.Id);
-        Assert.False(controller.State.ShowStatus);
 
         controller.RequestStop(host.Id);
         await client.NextStopAsync();
-        Assert.False(controller.State.ShowStatus);
         client.CompleteStop(host.Id, new(StopOutcome.Failed, 7));
         await WaitForStateAsync(controller, state => state.AppHosts[0].Error is not null);
-        Assert.True(controller.State.ShowStatus);
         Assert.Equal("1 AppHost needs attention", controller.State.Status);
 
         controller.RequestStop(host.Id);
         await client.NextStopAsync();
-        Assert.False(controller.State.ShowStatus);
         client.CompleteStop(host.Id, new(StopOutcome.Stopped, 0));
         await WaitForStateAsync(controller, state => !state.AppHosts[0].IsStopping);
         await client.PublishAndWaitAsync(controller, new([], DiscoveryState.Live));
-        Assert.True(controller.State.ShowStatus);
 
         var replacement = Host(42, 2000);
         await client.PublishAndWaitAsync(controller, new([replacement], DiscoveryState.Live));
-        Assert.False(controller.State.ShowStatus);
         await client.PublishAndWaitAsync(controller, new([replacement], DiscoveryState.Disconnected));
-        Assert.True(controller.State.ShowStatus);
-        Assert.Equal("Discovery unavailable. Reconnecting...", controller.State.Status);
+        Assert.Equal("Discovery is unavailable. Reconnecting\u2026", controller.State.Status);
         await client.PublishAndWaitAsync(controller, new([replacement], DiscoveryState.Incompatible));
-        Assert.True(controller.State.ShowStatus);
-        Assert.Equal("Incompatible CLI. Use the matching Aspire build.", controller.State.Status);
+        Assert.Equal("This tray does not match the installed Aspire CLI. Use the matching Aspire build.", controller.State.Status);
     }
 
     [Fact]

@@ -364,16 +364,19 @@ function readManifest(cacheDirectory: string): CacheManifest {
 }
 
 function getPathIdentityAndMetadata(candidatePath: string) {
-    const stats = fs.lstatSync(candidatePath);
+    // Windows file IDs can exceed Number.MAX_SAFE_INTEGER (hosted runners report values near 2^62,
+    // where doubles are 1,024 apart), so Number inodes can make two distinct files look identical.
+    // BigInt stats keep the identity exact; see https://nodejs.org/api/fs.html#class-fsbigintstats.
+    const stats = fs.lstatSync(candidatePath, { bigint: true });
     return {
         dev: stats.dev,
         ino: stats.ino,
         mode: stats.mode,
         nlink: stats.nlink,
         size: stats.size,
-        mtimeMs: stats.mtimeMs,
-        ctimeMs: stats.ctimeMs,
-        birthtimeMs: stats.birthtimeMs,
+        mtimeNs: stats.mtimeNs,
+        ctimeNs: stats.ctimeNs,
+        birthtimeNs: stats.birthtimeNs,
     };
 }
 
@@ -1483,6 +1486,56 @@ suite('E2E download cache', () => {
 
         assert.strictEqual(fs.readFileSync(externalTargetPath, 'utf8'), 'external content');
         assert.deepStrictEqual(getGroupChildNames(groupDirectory), []);
+    });
+
+    test('rejects an outside-reachable hard link whose inode equals an internal pair\'s as a Number', () => {
+        const root = createTestRoot('large-inode-hard-links');
+        const entryDirectory = path.join(root, 'entry');
+        const externalTargetPath = path.join(root, 'external-hard-link-target.txt');
+        const escapingLinkPath = path.join(entryDirectory, 'escaping-link.txt');
+        const internalTargetPath = path.join(entryDirectory, 'internal-target.txt');
+        const internalAliasPath = path.join(entryDirectory, 'internal-alias.txt');
+        writeFile(externalTargetPath, 'external content');
+        createHardFileLink(escapingLinkPath, externalTargetPath);
+        writeFile(internalTargetPath, 'internal content');
+        createHardFileLink(internalAliasPath, internalTargetPath);
+
+        // Windows hosted runners report file IDs near 2^62, where doubles are 1,024 apart. These IDs
+        // differ, but as Numbers they are equal, so a Number-keyed tally would merge the escaping link's
+        // only inside path with the internal pair and miss the link outside the entry.
+        const escapingInode = 2n ** 62n + 140900n;
+        const internalInode = 2n ** 62n + 141700n;
+        assert.strictEqual(Number(escapingInode), Number(internalInode));
+        const simulatedInodes = new Map([
+            [escapingLinkPath, escapingInode],
+            [internalTargetPath, internalInode],
+            [internalAliasPath, internalInode],
+        ]);
+
+        // @types/node declares lstatSync as a read-only const, unlike readdirSync, so view the module
+        // through a writable shape to swap in the simulated stats.
+        const nodeFs = require('fs') as { lstatSync: typeof fs.lstatSync };
+        const realLstatSync = nodeFs.lstatSync;
+        try {
+            nodeFs.lstatSync = ((target: fs.PathLike, options?: fs.StatSyncOptions) => {
+                const stats = (realLstatSync as (...args: unknown[]) => fs.Stats | fs.BigIntStats | undefined)(target, options);
+                const simulatedInode = typeof target === 'string' ? simulatedInodes.get(target) : undefined;
+                if (stats === undefined || simulatedInode === undefined) {
+                    return stats;
+                }
+
+                // Keep the stats prototype so predicates such as isFile() keep working on the copy.
+                return Object.assign(Object.create(Object.getPrototypeOf(stats)), stats, {
+                    ino: options?.bigint ? simulatedInode : Number(simulatedInode),
+                });
+            }) as typeof fs.lstatSync;
+
+            assert.throws(
+                () => cache.__testOnly__!.assertCacheEntryTreeIsContained(entryDirectory),
+                /hard-linked file reachable from outside it at 'escaping-link\.txt' \(link count 2, but only 1 of its links are inside the entry\)/);
+        } finally {
+            nodeFs.lstatSync = realLstatSync;
+        }
     });
 
     test('refuses to publish a generation name later runs could not read back', () => {

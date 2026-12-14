@@ -29,6 +29,9 @@ namespace Aspire.Hosting.Azure;
 [AspireExport(ExposeProperties = true)]
 public class AzureSqlServerResource : AzureProvisioningResource, IResourceWithConnectionString, IAzurePrivateEndpointTarget, IAzurePrivateEndpointTargetNotification, IAzureNspAssociationTarget
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Azure SQL Server";
+
     private readonly Dictionary<string, AzureSqlDatabaseResource> _databases = new Dictionary<string, AzureSqlDatabaseResource>(StringComparers.ResourceName);
     private readonly bool _createdWithInnerResource;
 
@@ -274,6 +277,15 @@ public class AzureSqlServerResource : AzureProvisioningResource, IResourceWithCo
         foreach (var d in DeploymentScriptDependsOn)
         {
             dependsOn.Add(d.AddAsExistingResource(infra));
+        }
+
+        // SecuredByPerimeter blocks the script's public connection until the perimeter association deploys,
+        // so wait for the perimeter module (which contains the association) before connecting to the server.
+        foreach (var annotation in Annotations.OfType<NetworkSecurityPerimeterEnforcedAnnotation>())
+        {
+            // Consume the module output even when the perimeter itself is an existing resource.
+            _ = new BicepOutputReference("name", annotation.NetworkSecurityPerimeterResource).AsProvisioningParameter(infra);
+            dependsOn.Add(annotation.NetworkSecurityPerimeterResource.AddAsExistingResource(infra));
         }
 
         foreach (var (resource, database) in Databases)

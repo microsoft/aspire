@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using Aspire.Cli.Acquisition;
 using Aspire.Cli.Bundles;
+using Aspire.Cli.Interaction;
 using Aspire.Cli.Layout;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Utils;
@@ -21,6 +22,7 @@ internal sealed class TrayLifecycleService(
     LayoutProcessRunner processRunner,
     IEnvironment environment,
     IProcessPathProvider processPathProvider,
+    IInteractionService interactionService,
     TimeProvider timeProvider,
     ILogger<TrayLifecycleService> logger)
 {
@@ -28,7 +30,8 @@ internal sealed class TrayLifecycleService(
 
     public async Task<CommandResult> ExecuteAsync(bool start, CancellationToken cancellationToken)
     {
-        if ((!environment.IsMacOS() && !environment.IsWindows()) ||
+        if ((!environment.IsMacOS() && !environment.IsWindows() && !environment.IsLinux()) ||
+            (environment.IsLinux() && environment.RuntimeIdentifier.StartsWith("linux-musl-", StringComparison.Ordinal)) ||
             RuntimeInformation.ProcessArchitecture is not (Architecture.X64 or Architecture.Arm64))
         {
             return CommandResult.Failure(CliExitCodes.InvalidCommand, TrayCommandStrings.UnsupportedPlatform);
@@ -55,13 +58,13 @@ internal sealed class TrayLifecycleService(
         var action = start ? "start" : "stop";
         try
         {
-            // Extraction and lease acquisition are atomic with respect to version cleanup.
-            // Keep this lease until the short-lived helper has acknowledged UI readiness and
-            // the GUI's own lease (start), or graceful GUI shutdown (stop), and has exited.
+            // Mutable bundles keep their lease through helper acknowledgement and GUI handoff.
+            // Package-owned layouts use the same discovery path without a cleanup lease.
             using var lease = await bundleService.EnsureExtractedAndAcquireLayoutAsync(
                 "cli", $"tray {action}", cancellationToken).ConfigureAwait(false);
             var layout = lease?.Layout;
-            if (lease is null || !lease.HasLease || layout?.LayoutPath is not { } bundleRoot ||
+            // The helper needs the payload root, which can be beneath the installation's bundle/ link.
+            if (lease is null || layout?.GetDcpPath() is not { } dcpPath || Path.GetDirectoryName(dcpPath) is not { } bundleRoot ||
                 !Path.IsPathFullyQualified(bundleRoot))
             {
                 return CommandResult.Failure(CliExitCodes.InvalidCommand, TrayCommandStrings.BundleRequired);
@@ -81,6 +84,15 @@ internal sealed class TrayLifecycleService(
                 }
                 WindowsTrayPayload.Validate(Path.GetDirectoryName(trayPath)!,
                     RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "win-arm64" : "win-x64");
+            }
+            else if (environment.IsLinux())
+            {
+                if (!string.Equals(trayPath, Path.Combine(bundleRoot, LinuxTrayPayload.ExecutablePath), StringComparison.Ordinal))
+                {
+                    return CommandResult.Failure(CliExitCodes.InvalidCommand, TrayCommandStrings.PayloadMissing);
+                }
+                LinuxTrayPayload.Validate(Path.GetDirectoryName(trayPath)!,
+                    RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "linux-arm64" : "linux-x64");
             }
 
             string[] arguments = start
@@ -109,6 +121,16 @@ internal sealed class TrayLifecycleService(
                 if (!string.IsNullOrWhiteSpace(error))
                 {
                     logger.LogDebug("Tray helper stderr: {Error}", error.Trim());
+                }
+
+                // A successful Linux start can still have no visible icon. The helper reports
+                // that with a marker on its own stdout line, for example:
+                //   aspire-tray:no-tray-host
+                // Other stdout is diagnostic only, as logged above.
+                if (start && exitCode == CliExitCodes.Success && environment.IsLinux()
+                    && output.Split('\n').Any(line => line.Trim() == LinuxTrayPayload.NoTrayHostMarker))
+                {
+                    interactionService.DisplayWarning(TrayCommandStrings.NoTrayHost);
                 }
 
                 return exitCode == CliExitCodes.Success

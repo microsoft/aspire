@@ -3,6 +3,8 @@
 
 using System.Globalization;
 using Aspire.Cli.Backchannel;
+using Aspire.Cli.Commands;
+using Aspire.Cli.Configuration;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Telemetry;
@@ -10,6 +12,7 @@ using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Utils;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -17,6 +20,46 @@ namespace Aspire.Cli.Tests.Backchannel;
 
 public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
 {
+    [Fact]
+    public async Task ResolveConnectionAsync_WithExplicitChildProject_ChecksAncestorSource()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
+        var projectFile = CreateProjectFile(workspace.WorkspaceRoot, "TestAppHost", "TestAppHost.csproj");
+        await TestConfigSourceServices.SaveBindingAsync(new ConfigSource
+        {
+            Repository = "https://git.example/configuration",
+            Path = "aspire.config.json",
+            AppliedVersion = "version-1"
+        }, workspace.WorkspaceRoot, CancellationToken.None);
+        var configPath = Path.Combine(workspace.Path, AspireConfigFile.FileName);
+        var originalConfiguration = await File.ReadAllTextAsync(configPath);
+        var git = new TestConfigSourceRepository { InspectConfiguration = (_, _) => Task.FromResult("version-2") };
+        var interaction = new TestInteractionService();
+        using var sources = TestConfigSourceServices.Create(executionContext, git: git, interaction: interaction);
+        var resolver = new AppHostConnectionResolver(
+            new TestAuxiliaryBackchannelMonitor(),
+            interaction,
+            new TestProjectLocator(),
+            executionContext,
+            TestHelpers.CreateInteractiveHostEnvironment(),
+            NullLogger<AppHostConnectionResolver>.Instance,
+            new ProfilingTelemetry(new ConfigurationBuilder().Build()),
+            sources);
+
+        var result = await resolver.ResolveConnectionAsync(
+            projectFile, "Scanning", "Select", SharedCommandStrings.AppHostNotRunning, TestContext.Current.CancellationToken);
+        await sources.WaitForChecksAsync();
+        sources.NotifyIfUpdateAvailable();
+
+        Assert.False(result.Success);
+        Assert.Equal(1, git.CheckCalls);
+        Assert.Equal(0, git.Calls);
+        Assert.Equal(ConfigSourceStrings.UpdateAvailable, Assert.Single(interaction.DisplayedMessages).Message);
+        Assert.Equal(originalConfiguration, await File.ReadAllTextAsync(configPath));
+        Assert.False(File.Exists(Path.Combine(projectFile.Directory!.FullName, AspireConfigFile.FileName)));
+    }
+
     [Fact]
     public async Task ResolveConnectionAsync_WithExplicitProjectFile_PreservesFastPath()
     {
@@ -40,7 +83,8 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
             executionContext,
             TestHelpers.CreateInteractiveHostEnvironment(),
             NullLogger<AppHostConnectionResolver>.Instance,
-            new ProfilingTelemetry(new ConfigurationBuilder().Build()));
+            new ProfilingTelemetry(new ConfigurationBuilder().Build()),
+            TestConfigSourceServices.Create(executionContext));
 
         var result = await resolver.ResolveConnectionAsync(
             projectFile,
@@ -73,7 +117,8 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
             executionContext,
             TestHelpers.CreateInteractiveHostEnvironment(),
             NullLogger<AppHostConnectionResolver>.Instance,
-            new ProfilingTelemetry(new ConfigurationBuilder().Build()));
+            new ProfilingTelemetry(new ConfigurationBuilder().Build()),
+            TestConfigSourceServices.Create(executionContext));
 
         var result = await resolver.ResolveConnectionAsync(
             projectFile,
@@ -87,6 +132,223 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
             string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.AppHostNotRunningAtPath, Path.Combine("TestAppHost", "TestAppHost.csproj")),
             result.ErrorMessage);
         Assert.False(File.Exists(socketPath));
+    }
+
+    [Fact]
+    public async Task ResolveConnectionAsync_WithExplicitProjectFileAndPid_SelectsMatchingInstance()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
+        var projectFile = CreateProjectFile(workspace.WorkspaceRoot, "TestAppHost", "TestAppHost.csproj");
+        using var otherServer = TestResolverBackchannelServer.Start(projectFile.FullName, processId: 1111);
+        using var requestedServer = TestResolverBackchannelServer.Start(projectFile.FullName, processId: 2222);
+        using var sources = TestConfigSourceServices.Create(executionContext);
+        var resolver = new AppHostConnectionResolver(
+            new TestAuxiliaryBackchannelMonitor(),
+            new TestInteractionService { SupportsSelectionPrompts = false },
+            new TestProjectLocator(),
+            executionContext,
+            TestHelpers.CreateInteractiveHostEnvironment(),
+            NullLogger<AppHostConnectionResolver>.Instance,
+            new ProfilingTelemetry(new ConfigurationBuilder().Build()),
+            sources,
+            (_, _, _, _) => [otherServer.AppHostSocket, requestedServer.AppHostSocket]);
+
+        var result = await resolver.ResolveConnectionAsync(
+            projectFile,
+            "Scanning",
+            "Select",
+            SharedCommandStrings.AppHostNotRunning,
+            TestContext.Current.CancellationToken,
+            appHostPid: 2222);
+
+        Assert.True(result.Success);
+        using var connection = result.Connection;
+        Assert.Equal(2222, connection.AppHostInfo?.ProcessId);
+        await otherServer.WaitForClientDisconnectAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        var appHostInfo = await connection.GetAppHostInfoV2Async(TestContext.Current.CancellationToken);
+        Assert.Equal("2222", appHostInfo?.Pid);
+    }
+
+    [Fact]
+    public async Task ResolveConnectionAsync_WithExplicitProjectFile_DisposingResultClosesConnection()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
+        var projectFile = CreateProjectFile(workspace.WorkspaceRoot, "TestAppHost", "TestAppHost.csproj");
+        using var server = TestResolverBackchannelServer.Start(projectFile.FullName, processId: 1111);
+        using var sources = TestConfigSourceServices.Create(executionContext);
+        var resolver = new AppHostConnectionResolver(
+            new TestAuxiliaryBackchannelMonitor(),
+            new TestInteractionService(),
+            new TestProjectLocator(),
+            executionContext,
+            TestHelpers.CreateInteractiveHostEnvironment(),
+            NullLogger<AppHostConnectionResolver>.Instance,
+            new ProfilingTelemetry(new ConfigurationBuilder().Build()),
+            sources,
+            (_, _, _, _) => [server.AppHostSocket]);
+
+        var result = await resolver.ResolveConnectionAsync(
+            projectFile,
+            "Scanning",
+            "Select",
+            SharedCommandStrings.AppHostNotRunning,
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success);
+        Assert.True(result.OwnsConnection);
+        Assert.False(server.WaitForClientDisconnectAsync().IsCompleted);
+
+        result.Dispose();
+
+        await server.WaitForClientDisconnectAsync().DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task ResolveConnectionAsync_WithExplicitProjectFile_DisposeAsyncWaitsForAppHostToClose()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
+        var projectFile = CreateProjectFile(workspace.WorkspaceRoot, "TestAppHost", "TestAppHost.csproj");
+        using var server = TestResolverBackchannelServer.Start(projectFile.FullName, processId: 1113);
+        server.CloseOnClientDisconnect = false;
+        using var sources = TestConfigSourceServices.Create(executionContext);
+        var resolver = CreateResolver(executionContext, sources, server);
+
+        var result = await resolver.ResolveConnectionAsync(
+            projectFile,
+            "Scanning",
+            "Select",
+            SharedCommandStrings.AppHostNotRunning,
+            TestContext.Current.CancellationToken);
+
+        var connection = Assert.IsType<AppHostAuxiliaryBackchannel>(result.Connection);
+        connection.GracefulCloseTimeout = Timeout.InfiniteTimeSpan;
+
+        var disposeTask = result.DisposeAsync().AsTask();
+
+        // The AppHost reads a clean end of stream while the CLI still holds its socket, and the CLI
+        // releases the socket only after the AppHost closes its side, so the AppHost never sees a reset.
+        await server.WaitForClientDisconnectAsync().DefaultTimeout();
+        Assert.False(disposeTask.IsCompleted);
+
+        server.CloseConnection();
+
+        await disposeTask.DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task ResolveConnectionAsync_WithExplicitProjectFile_DisposeAsyncIsBoundedWhenAppHostDoesNotClose()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
+        var projectFile = CreateProjectFile(workspace.WorkspaceRoot, "TestAppHost", "TestAppHost.csproj");
+        using var server = TestResolverBackchannelServer.Start(projectFile.FullName, processId: 1114);
+        server.CloseOnClientDisconnect = false;
+        using var sources = TestConfigSourceServices.Create(executionContext);
+        var resolver = CreateResolver(executionContext, sources, server);
+
+        var result = await resolver.ResolveConnectionAsync(
+            projectFile,
+            "Scanning",
+            "Select",
+            SharedCommandStrings.AppHostNotRunning,
+            TestContext.Current.CancellationToken);
+
+        var connection = Assert.IsType<AppHostAuxiliaryBackchannel>(result.Connection);
+        connection.GracefulCloseTimeout = TimeSpan.FromMilliseconds(50);
+        var rpc = connection.Rpc!;
+
+        await result.DisposeAsync().AsTask().DefaultTimeout();
+
+        await server.WaitForClientDisconnectAsync().DefaultTimeout();
+        Assert.True(rpc.IsDisposed);
+    }
+
+    [Fact]
+    public async Task GetDashboardApiAsync_WithExplicitProjectFile_KeepsConnectionOpenUntilResultDisposed()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
+        var projectFile = CreateProjectFile(workspace.WorkspaceRoot, "TestAppHost", "TestAppHost.csproj");
+        using var server = TestResolverBackchannelServer.Start(projectFile.FullName, processId: 1112);
+        server.Target.DashboardInfo = new GetDashboardInfoResponse
+        {
+            ApiBaseUrl = "http://localhost:18888",
+            ApiToken = "test-token",
+            DashboardUrls = ["http://localhost:18888/login?t=abc"]
+        };
+        using var sources = TestConfigSourceServices.Create(executionContext);
+        var resolver = new AppHostConnectionResolver(
+            new TestAuxiliaryBackchannelMonitor(),
+            new TestInteractionService(),
+            new TestProjectLocator(),
+            executionContext,
+            TestHelpers.CreateInteractiveHostEnvironment(),
+            NullLogger<AppHostConnectionResolver>.Instance,
+            new ProfilingTelemetry(new ConfigurationBuilder().Build()),
+            sources,
+            (_, _, _, _) => [server.AppHostSocket]);
+
+        var dashboardApi = await TelemetryCommandHelpers.GetDashboardApiAsync(
+            resolver,
+            new TestInteractionService(),
+            new TestHttpClientFactory(),
+            NullLogger.Instance,
+            projectFile,
+            dashboardUrl: null,
+            apiKey: null,
+            requireDashboard: true,
+            TestContext.Current.CancellationToken);
+
+        Assert.True(dashboardApi.Success);
+        Assert.Equal("http://localhost:18888", dashboardApi.BaseUrl);
+
+        // Commands such as 'aspire export' keep using the connection after the helper returns.
+        var dashboardInfo = await dashboardApi.Connection!.GetDashboardInfoV2Async(TestContext.Current.CancellationToken);
+        Assert.Equal("test-token", dashboardInfo?.ApiToken);
+        Assert.False(server.WaitForClientDisconnectAsync().IsCompleted);
+
+        dashboardApi.Dispose();
+
+        await server.WaitForClientDisconnectAsync().DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task ResolveConnectionAsync_WithMonitorConnection_DisposingResultLeavesConnectionOpen()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
+        var connection = new TestAppHostAuxiliaryBackchannel { IsInScope = true };
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        monitor.AddConnection("/tmp/test.sock", connection);
+        using var sources = TestConfigSourceServices.Create(executionContext);
+        var resolver = new AppHostConnectionResolver(
+            monitor,
+            new TestInteractionService(),
+            new TestProjectLocator(),
+            executionContext,
+            TestHelpers.CreateInteractiveHostEnvironment(),
+            NullLogger<AppHostConnectionResolver>.Instance,
+            new ProfilingTelemetry(new ConfigurationBuilder().Build()),
+            sources);
+
+        var result = await resolver.ResolveConnectionAsync(
+            projectFile: null,
+            "Scanning",
+            "Select",
+            SharedCommandStrings.AppHostNotRunning,
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success);
+        Assert.Same(connection, result.Connection);
+        Assert.False(result.OwnsConnection);
+
+        result.Dispose();
+
+        // The monitor owns this connection and may hand it to later callers.
+        Assert.Equal(0, connection.DisposeCallCount);
     }
 
     [Fact]
@@ -120,7 +382,8 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
             executionContext,
             TestHelpers.CreateInteractiveHostEnvironment(),
             NullLogger<AppHostConnectionResolver>.Instance,
-            new ProfilingTelemetry(new ConfigurationBuilder().Build()));
+            new ProfilingTelemetry(new ConfigurationBuilder().Build()),
+            TestConfigSourceServices.Create(executionContext));
 
         var result = await resolver.ResolveConnectionAsync(
             new FileInfo(appHostDirectory.FullName),
@@ -157,7 +420,8 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
             executionContext,
             TestHelpers.CreateInteractiveHostEnvironment(),
             NullLogger<AppHostConnectionResolver>.Instance,
-            new ProfilingTelemetry(new ConfigurationBuilder().Build()));
+            new ProfilingTelemetry(new ConfigurationBuilder().Build()),
+            TestConfigSourceServices.Create(executionContext));
 
         var result = await resolver.ResolveConnectionAsync(
             new FileInfo(appHostDirectory.FullName),
@@ -191,7 +455,8 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
             executionContext,
             TestHelpers.CreateInteractiveHostEnvironment(),
             NullLogger<AppHostConnectionResolver>.Instance,
-            new ProfilingTelemetry(new ConfigurationBuilder().Build()));
+            new ProfilingTelemetry(new ConfigurationBuilder().Build()),
+            TestConfigSourceServices.Create(executionContext));
 
         var result = await resolver.ResolveConnectionAsync(
             new FileInfo(appHostDirectory.FullName),
@@ -221,7 +486,8 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
             executionContext,
             TestHelpers.CreateNonInteractiveHostEnvironment(),
             NullLogger<AppHostConnectionResolver>.Instance,
-            new ProfilingTelemetry(new ConfigurationBuilder().Build()));
+            new ProfilingTelemetry(new ConfigurationBuilder().Build()),
+            TestConfigSourceServices.Create(executionContext));
 
         var result = await resolver.ResolveConnectionAsync(
             projectFile: null,
@@ -252,7 +518,8 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
             executionContext,
             TestHelpers.CreateNonInteractiveHostEnvironment(),
             NullLogger<AppHostConnectionResolver>.Instance,
-            new ProfilingTelemetry(new ConfigurationBuilder().Build()));
+            new ProfilingTelemetry(new ConfigurationBuilder().Build()),
+            TestConfigSourceServices.Create(executionContext));
 
         var result = await resolver.ResolveConnectionAsync(
             projectFile: null,
@@ -264,7 +531,7 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
         Assert.False(result.Success);
         Assert.True(result.IsProjectResolutionError);
         Assert.Equal(SharedCommandStrings.MultipleAppHostsNonInteractive, result.ErrorMessage);
-        Assert.Equal(CliExitCodes.FailedToFindProject, result.ExitCode);
+        Assert.Equal(CliExitCodes.MissingRequiredArgument, result.ExitCode);
     }
 
     [Fact]
@@ -303,7 +570,8 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
             executionContext,
             TestHelpers.CreateInteractiveHostEnvironment(),
             NullLogger<AppHostConnectionResolver>.Instance,
-            new ProfilingTelemetry(new ConfigurationBuilder().Build()));
+            new ProfilingTelemetry(new ConfigurationBuilder().Build()),
+            TestConfigSourceServices.Create(executionContext));
 
         var result = await resolver.ResolveConnectionAsync(
             projectFileViaSymlink,
@@ -354,7 +622,8 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
             executionContext,
             TestHelpers.CreateInteractiveHostEnvironment(),
             NullLogger<AppHostConnectionResolver>.Instance,
-            new ProfilingTelemetry(new ConfigurationBuilder().Build()));
+            new ProfilingTelemetry(new ConfigurationBuilder().Build()),
+            TestConfigSourceServices.Create(executionContext));
 
         var result = await resolver.ResolveConnectionAsync(
             new FileInfo(differentlyCasedProjectPath),
@@ -393,7 +662,8 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
             executionContext,
             TestHelpers.CreateInteractiveHostEnvironment(),
             NullLogger<AppHostConnectionResolver>.Instance,
-            new ProfilingTelemetry(new ConfigurationBuilder().Build()));
+            new ProfilingTelemetry(new ConfigurationBuilder().Build()),
+            TestConfigSourceServices.Create(executionContext));
 
         var result = await resolver.ResolveConnectionAsync(
             projectFile: null,
@@ -430,7 +700,8 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
             executionContext,
             TestHelpers.CreateInteractiveHostEnvironment(),
             NullLogger<AppHostConnectionResolver>.Instance,
-            new ProfilingTelemetry(new ConfigurationBuilder().Build()));
+            new ProfilingTelemetry(new ConfigurationBuilder().Build()),
+            TestConfigSourceServices.Create(executionContext));
 
         var result = await resolver.ResolveConnectionAsync(
             projectFile: null,
@@ -466,7 +737,8 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
             executionContext,
             TestHelpers.CreateInteractiveHostEnvironment(),
             NullLogger<AppHostConnectionResolver>.Instance,
-            new ProfilingTelemetry(new ConfigurationBuilder().Build()));
+            new ProfilingTelemetry(new ConfigurationBuilder().Build()),
+            TestConfigSourceServices.Create(executionContext));
 
         var result = await resolver.ResolveConnectionAsync(
             projectFile: null,
@@ -502,7 +774,8 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
             executionContext,
             TestHelpers.CreateNonInteractiveHostEnvironment(),
             NullLogger<AppHostConnectionResolver>.Instance,
-            new ProfilingTelemetry(new ConfigurationBuilder().Build()));
+            new ProfilingTelemetry(new ConfigurationBuilder().Build()),
+            TestConfigSourceServices.Create(executionContext));
 
         var result = await resolver.ResolveConnectionAsync(
             projectFile: null,
@@ -515,6 +788,105 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
         Assert.False(result.Success);
         Assert.Equal(SharedCommandStrings.AppHostNotRunning, result.ErrorMessage);
         Assert.Equal(CliExitCodes.FailedToFindProject, result.ExitCode);
+    }
+
+    [Fact]
+    public async Task ResolveConnectionAsync_NonInteractiveFromSiblingDirectory_SelectsAppHostConfiguredInAspireConfig()
+    {
+        // `aspire start` from repo/sibling starts the AppHost configured in repo/aspire.config.json,
+        // so `aspire wait`/`describe`/`logs` from the same directory must resolve that AppHost too.
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        Directory.CreateDirectory(Path.Combine(workspace.WorkspaceRoot.FullName, ".git"));
+        var workingDirectory = workspace.WorkspaceRoot.CreateSubdirectory("sibling");
+        var executionContext = TestExecutionContextHelper.CreateExecutionContext(
+            workingDirectory,
+            homeDirectory: workspace.WorkspaceRoot);
+
+        var appHostDirectory = workspace.WorkspaceRoot.CreateSubdirectory(Path.Combine("src", "MyApp.AppHost"));
+        var appHostPath = Path.Combine(appHostDirectory.FullName, "MyApp.AppHost.csproj");
+        File.WriteAllText(appHostPath, "<Project />");
+        var connection = CreateOutOfScopeConnection(appHostPath);
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        monitor.AddConnection("socket-configured", connection);
+        var projectLocator = new TestProjectLocator
+        {
+            GetAppHostFromSettingsAsyncCallback = _ => Task.FromResult<FileInfo?>(new FileInfo(appHostPath))
+        };
+
+        var resolver = new AppHostConnectionResolver(
+            monitor,
+            new TestInteractionService(),
+            projectLocator,
+            executionContext,
+            TestHelpers.CreateNonInteractiveHostEnvironment(),
+            NullLogger<AppHostConnectionResolver>.Instance,
+            new ProfilingTelemetry(new ConfigurationBuilder().Build()),
+            TestConfigSourceServices.Create(executionContext));
+
+        var result = await resolver.ResolveConnectionAsync(
+            projectFile: null,
+            "Scanning",
+            "Select",
+            SharedCommandStrings.AppHostNotRunning,
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.Same(connection, result.Connection);
+    }
+
+    [Fact]
+    public async Task ResolveConnectionAsync_NonInteractiveFromSiblingDirectory_DoesNotSelectAppHostOtherThanConfiguredOne()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        Directory.CreateDirectory(Path.Combine(workspace.WorkspaceRoot.FullName, ".git"));
+        var workingDirectory = workspace.WorkspaceRoot.CreateSubdirectory("sibling");
+        var executionContext = TestExecutionContextHelper.CreateExecutionContext(
+            workingDirectory,
+            homeDirectory: workspace.WorkspaceRoot);
+
+        var configuredAppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "src", "MyApp.AppHost", "MyApp.AppHost.csproj");
+        var otherAppHostPath = Path.Combine(workspace.WorkspaceRoot.FullName, "src", "Other.AppHost", "Other.AppHost.csproj");
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        monitor.AddConnection("socket-other", CreateOutOfScopeConnection(otherAppHostPath));
+        var projectLocator = new TestProjectLocator
+        {
+            GetAppHostFromSettingsAsyncCallback = _ => Task.FromResult<FileInfo?>(new FileInfo(configuredAppHostPath))
+        };
+
+        var resolver = new AppHostConnectionResolver(
+            monitor,
+            new TestInteractionService(),
+            projectLocator,
+            executionContext,
+            TestHelpers.CreateNonInteractiveHostEnvironment(),
+            NullLogger<AppHostConnectionResolver>.Instance,
+            new ProfilingTelemetry(new ConfigurationBuilder().Build()),
+            TestConfigSourceServices.Create(executionContext));
+
+        var result = await resolver.ResolveConnectionAsync(
+            projectFile: null,
+            "Scanning",
+            "Select",
+            SharedCommandStrings.AppHostNotRunning,
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(SharedCommandStrings.AppHostNotRunning, result.ErrorMessage);
+        Assert.Equal(CliExitCodes.FailedToFindProject, result.ExitCode);
+    }
+
+    private static AppHostConnectionResolver CreateResolver(CliExecutionContext executionContext, ConfigSourceService sources, TestResolverBackchannelServer server)
+    {
+        return new AppHostConnectionResolver(
+            new TestAuxiliaryBackchannelMonitor(),
+            new TestInteractionService(),
+            new TestProjectLocator(),
+            executionContext,
+            TestHelpers.CreateInteractiveHostEnvironment(),
+            NullLogger<AppHostConnectionResolver>.Instance,
+            new ProfilingTelemetry(new ConfigurationBuilder().Build()),
+            sources,
+            (_, _, _, _) => [server.AppHostSocket]);
     }
 
     private static CliExecutionContext CreateExecutionContext(DirectoryInfo workingDirectory)

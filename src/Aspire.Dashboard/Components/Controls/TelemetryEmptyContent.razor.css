@@ -1,0 +1,10 @@
+.telemetry-empty-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--spacingVerticalXXL);
+}
+
+.telemetry-empty-content ::deep .telemetry-help-message {
+    text-align: center;
+}

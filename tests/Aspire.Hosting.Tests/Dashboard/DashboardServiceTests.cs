@@ -476,7 +476,8 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
             new DistributedApplicationOptions(),
             new ServiceCollection().BuildServiceProvider(),
             new ConfigurationBuilder().Build(),
-            new TestInteractionFileUploadStore());
+            new TestInteractionFileUploadStore(),
+            new InteractionServiceConsumerState());
         using var dashboardServiceData = CreateDashboardServiceData(loggerFactory: loggerFactory, interactionService: interactionService);
         var dashboardService = CreateDashboardService(dashboardServiceData, logger: loggerFactory.CreateLogger<DashboardServiceImpl>());
 
@@ -547,7 +548,8 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
             new DistributedApplicationOptions(),
             new ServiceCollection().BuildServiceProvider(),
             new ConfigurationBuilder().Build(),
-            new TestInteractionFileUploadStore());
+            new TestInteractionFileUploadStore(),
+            new InteractionServiceConsumerState());
         using var dashboardServiceData = CreateDashboardServiceData(loggerFactory: loggerFactory, interactionService: interactionService);
         var dashboardService = CreateDashboardService(dashboardServiceData, logger: loggerFactory.CreateLogger<DashboardServiceImpl>());
 
@@ -579,6 +581,43 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
         await CancelTokenAndAwaitTask(cts, task).DefaultTimeout();
     }
 
+    [Fact]
+    public async Task WatchInteractions_PromptNotificationAsync_SendsRelatedResourceNames()
+    {
+        var interactionService = new InteractionService(
+            NullLogger<InteractionService>.Instance,
+            new DistributedApplicationOptions(),
+            new ServiceCollection().BuildServiceProvider(),
+            new ConfigurationBuilder().Build(),
+            new TestInteractionFileUploadStore(),
+            new InteractionServiceConsumerState());
+        using var dashboardServiceData = CreateDashboardServiceData(interactionService: interactionService);
+        var dashboardService = CreateDashboardService(dashboardServiceData);
+
+        var cts = new CancellationTokenSource();
+        var context = TestServerCallContext.Create(cancellationToken: cts.Token);
+        var writer = new TestServerStreamWriter<WatchInteractionsResponseUpdate>(context);
+        var reader = new TestAsyncStreamReader<WatchInteractionsRequestUpdate>(context);
+        var task = dashboardService.WatchInteractions(reader, writer, context);
+
+        _ = interactionService.PromptNotificationAsync(
+            title: "Title!",
+            message: "Message!",
+            new NotificationInteractionOptions
+            {
+                PrimaryButtonText = "Enter values",
+                RelatedResourceNames = ["first", "second"]
+            });
+
+        var update = await writer.ReadNextAsync().DefaultTimeout();
+
+        Assert.Equal(WatchInteractionsResponseUpdate.KindOneofCase.Notification, update.KindCase);
+        Assert.Equal("Enter values", update.PrimaryButtonText);
+        Assert.Equal(["first", "second"], update.Notification.RelatedResourceNames);
+
+        await CancelTokenAndAwaitTask(cts, task).DefaultTimeout();
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -589,7 +628,7 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
         using var services = new ServiceCollection().AddSingleton(terminals).BuildServiceProvider();
         var interactionService = new InteractionService(
             NullLogger<InteractionService>.Instance, new DistributedApplicationOptions(), services,
-            new ConfigurationBuilder().Build(), new TestInteractionFileUploadStore());
+            new ConfigurationBuilder().Build(), new TestInteractionFileUploadStore(), new InteractionServiceConsumerState());
         using var data = CreateDashboardServiceData(interactionService: interactionService);
         var dashboard = CreateDashboardService(data, terminalService: terminals);
         await using var terminal = terminals.CreateTerminal(new TerminalLaunchOptions
@@ -644,7 +683,7 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
         using var services = new ServiceCollection().AddSingleton(terminals).BuildServiceProvider();
         var interactions = new InteractionService(
             NullLogger<InteractionService>.Instance, new DistributedApplicationOptions(), services,
-            new ConfigurationBuilder().Build(), new TestInteractionFileUploadStore());
+            new ConfigurationBuilder().Build(), new TestInteractionFileUploadStore(), new InteractionServiceConsumerState());
         using var data = CreateDashboardServiceData(interactionService: interactions);
         await using var terminal = terminals.CreateTerminal(new TerminalLaunchOptions
         {
@@ -709,7 +748,8 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
             new DistributedApplicationOptions(),
             new ServiceCollection().BuildServiceProvider(),
             new ConfigurationBuilder().Build(),
-            new TestInteractionFileUploadStore());
+            new TestInteractionFileUploadStore(),
+            new InteractionServiceConsumerState());
         using var dashboardServiceData = CreateDashboardServiceData(loggerFactory: loggerFactory, interactionService: interactionService);
         var dashboardService = CreateDashboardService(dashboardServiceData, logger: loggerFactory.CreateLogger<DashboardServiceImpl>());
 
@@ -769,7 +809,8 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
             new DistributedApplicationOptions(),
             new ServiceCollection().BuildServiceProvider(),
             new ConfigurationBuilder().Build(),
-            new TestInteractionFileUploadStore());
+            new TestInteractionFileUploadStore(),
+            new InteractionServiceConsumerState());
         using var dashboardServiceData = CreateDashboardServiceData(loggerFactory: loggerFactory, interactionService: interactionService);
         var dashboardService = CreateDashboardService(dashboardServiceData, logger: loggerFactory.CreateLogger<DashboardServiceImpl>());
 
@@ -807,7 +848,8 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
             new DistributedApplicationOptions(),
             new ServiceCollection().BuildServiceProvider(),
             new ConfigurationBuilder().Build(),
-            new TestInteractionFileUploadStore());
+            new TestInteractionFileUploadStore(),
+            new InteractionServiceConsumerState());
         using var dashboardServiceData = CreateDashboardServiceData(loggerFactory: loggerFactory, interactionService: interactionService);
         var dashboardService = CreateDashboardService(dashboardServiceData, logger: loggerFactory.CreateLogger<DashboardServiceImpl>());
 
@@ -1029,6 +1071,85 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
         Assert.Equal("File input 'File' accepts at most 1 file.", exception.Status.Detail);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ClearInputFiles_WaitsForSubmissionValidation(bool acceptSubmission)
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var fileSystemService = new TestFileSystemService();
+        using var fileUploadStore = CreateFileUploadStore(fileSystemService);
+        using var services = new ServiceCollection().BuildServiceProvider();
+        var interactionService = new InteractionService(NullLogger<InteractionService>.Instance, new DistributedApplicationOptions(),
+            services, new ConfigurationBuilder().Build(), fileUploadStore, new InteractionServiceConsumerState());
+        using var dashboardServiceData = CreateDashboardServiceData(interactionService: interactionService, fileUploadStore: fileUploadStore);
+        var dashboardService = CreateDashboardService(dashboardServiceData, fileUploadStore: fileUploadStore);
+        var validating = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishValidation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var input = new InteractionInput { Name = "File", InputType = InputType.File, Required = true };
+        var resultTask = interactionService.PromptInputAsync("Upload", null, input, new InputsDialogInteractionOptions
+        {
+            ValidationCallback = async context =>
+            {
+                validating.SetResult();
+                await finishValidation.Task.WaitAsync(cts.Token);
+                var file = Assert.Single(input.GetFiles());
+                Assert.Equal("first.txt", file.Name);
+                Assert.True(File.Exists(file.FilePath));
+                if (!acceptSubmission)
+                {
+                    context.AddValidationError(input, "Choose another file.");
+                }
+            }
+        }, cts.Token);
+        var interactionId = Assert.Single(interactionService.GetCurrentInteractions()).InteractionId;
+        var (fileId, path) = fileUploadStore.CreateEntry("first.txt", interactionId, input.Name);
+        fileUploadStore.CompleteUpload(interactionId, fileId);
+        var request = new WatchInteractionsRequestUpdate
+        {
+            InteractionId = interactionId,
+            InputsDialog = new InteractionInputsDialog
+            {
+                InputItems = { new Aspire.DashboardService.Proto.V1.InteractionInput { Name = input.Name, InputType = Aspire.DashboardService.Proto.V1.InputType.File, Value = $"[{{\"Id\":\"{fileId}\"}}]" } }
+            }
+        };
+        var submission = dashboardServiceData.SendInteractionRequestAsync(request, cts.Token);
+        await validating.Task.WaitAsync(cts.Token);
+
+        var clear = dashboardService.ClearInputFiles(new ClearInputFilesRequest { InteractionId = interactionId, InputName = input.Name }, TestServerCallContext.Create());
+        try
+        {
+            Assert.False(clear.IsCompleted);
+            Assert.True(File.Exists(path));
+        }
+        finally
+        {
+            finishValidation.SetResult();
+        }
+        await submission.WaitAsync(cts.Token);
+
+        if (acceptSubmission)
+        {
+            var error = await Assert.ThrowsAsync<RpcException>(() => clear.WaitAsync(cts.Token));
+            Assert.Equal(StatusCode.FailedPrecondition, error.StatusCode);
+            var result = await resultTask.WaitAsync(cts.Token);
+            Assert.False(result.Canceled);
+            using var files = result.Data.GetFiles();
+            Assert.Equal(path, Assert.Single(files).FilePath);
+            Assert.True(File.Exists(path));
+        }
+        else
+        {
+            await clear.WaitAsync(cts.Token);
+            Assert.False(File.Exists(path));
+            var (replacementId, _) = fileUploadStore.CreateEntry("replacement.txt", interactionId, input.Name);
+            fileUploadStore.CompleteUpload(interactionId, replacementId);
+            Assert.Equal("replacement.txt", Assert.Single(fileUploadStore.GetCompletedFiles(interactionId, input.Name)).Name);
+            await cts.CancelAsync();
+            Assert.True((await resultTask).Canceled);
+        }
+    }
+
     [Fact]
     public async Task UploadFile_ExceedsConfiguredSizeLimit_ThrowsResourceExhausted()
     {
@@ -1192,7 +1313,8 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
             new DistributedApplicationOptions(),
             new ServiceCollection().BuildServiceProvider(),
             new ConfigurationBuilder().Build(),
-            fileUploadStore);
+            fileUploadStore,
+            new InteractionServiceConsumerState());
         using var dashboardServiceData = CreateDashboardServiceData(interactionService: interactionService, fileUploadStore: fileUploadStore);
         var fileInput = new InteractionInput { Name = "File", InputType = InputType.File };
         var textInput = new InteractionInput { Name = "Text", InputType = InputType.Text };
@@ -1231,7 +1353,8 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
             new DistributedApplicationOptions(),
             new ServiceCollection().BuildServiceProvider(),
             new ConfigurationBuilder().Build(),
-            fileUploadStore);
+            fileUploadStore,
+            new InteractionServiceConsumerState());
         using var dashboardServiceData = CreateDashboardServiceData(interactionService: interactionService, fileUploadStore: fileUploadStore);
         var input = new InteractionInput { Name = "File", InputType = InputType.File, Required = true, AllowMultipleFiles = true };
         var resultTask = interactionService.PromptInputAsync("Upload", "Select a file", input);
@@ -1295,19 +1418,38 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
             new DistributedApplicationOptions(),
             new ServiceCollection().BuildServiceProvider(),
             new ConfigurationBuilder().Build(),
-            fileUploadStore);
+            fileUploadStore,
+            new InteractionServiceConsumerState());
         using var dashboardServiceData = CreateDashboardServiceData(interactionService: interactionService, fileUploadStore: fileUploadStore);
         var input = new InteractionInput { Name = "File", InputType = InputType.File };
-        var resultTask = interactionService.PromptInputAsync("Upload", "Select a file", input);
+        var textInput = new InteractionInput { Name = "Text", InputType = InputType.Text };
+        var resultTask = interactionService.PromptInputsAsync("Upload", "Select a file", [input, textInput]);
         var interaction = Assert.Single(interactionService.GetCurrentInteractions());
         var (fileId, _) = fileUploadStore.CreateEntry("document.txt", interaction.InteractionId, input.Name);
         fileUploadStore.CompleteUpload(interaction.InteractionId, fileId);
+        await dashboardServiceData.ClearInputFilesAsync(interaction.InteractionId, input.Name, CancellationToken.None);
+        var (replacementId, _) = fileUploadStore.CreateEntry("replacement.txt", interaction.InteractionId, input.Name);
+        fileUploadStore.CompleteUpload(interaction.InteractionId, replacementId);
         var request = new WatchInteractionsRequestUpdate
         {
             InteractionId = interaction.InteractionId,
-            InputsDialog = new InteractionInputsDialog()
+            ResponseUpdate = true,
+            InputsDialog = new InteractionInputsDialog
+            {
+                InputItems =
+                {
+                    new Aspire.DashboardService.Proto.V1.InteractionInput { Name = input.Name, InputType = Aspire.DashboardService.Proto.V1.InputType.File, Value = $"[{{\"Id\":\"{fileId}\"}}]" },
+                    new Aspire.DashboardService.Proto.V1.InteractionInput { Name = textInput.Name, InputType = Aspire.DashboardService.Proto.V1.InputType.Text, Value = "updated" }
+                }
+            }
         };
 
+        // A queued dependency update can arrive after the file selection has changed.
+        await dashboardServiceData.SendInteractionRequestAsync(request, CancellationToken.None);
+        Assert.Equal("updated", textInput.Value);
+        Assert.False(resultTask.IsCompleted);
+
+        request.ResponseUpdate = false;
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             dashboardServiceData.SendInteractionRequestAsync(request, CancellationToken.None));
 
@@ -1865,7 +2007,8 @@ public class DashboardServiceTests(ITestOutputHelper testOutputHelper)
             new DistributedApplicationOptions(),
             new ServiceCollection().BuildServiceProvider(),
             new ConfigurationBuilder().Build(),
-            fileUploadStore);
+            fileUploadStore,
+            new InteractionServiceConsumerState());
 
         return new DashboardServiceData(
             resourceNotificationService,

@@ -1,7 +1,5 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-
-#pragma warning disable ASPIRECOMPUTE002 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Nodes;
@@ -16,6 +14,7 @@ using Azure.Provisioning.AppContainers;
 using Azure.Provisioning.KeyVault;
 using Azure.Provisioning.Primitives;
 using Azure.Provisioning.Storage;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using static Aspire.Hosting.Utils.AzureManifestUtils;
@@ -24,6 +23,27 @@ namespace Aspire.Hosting.Azure.Tests;
 
 public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 {
+    [Fact]
+    public async Task EnvironmentVariableWithBicepOutputReferenceProviderIsPublishedAsItsOutput()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+
+        builder.AddAzureContainerAppEnvironment("env");
+        var identity = builder.AddAzureUserAssignedIdentity("identity");
+
+        var api = builder.AddContainer("api", "myimage")
+            .WithEnvironment(context => context.EnvironmentVariables["CLIENT_ID"] = new TestBicepOutputReferenceProvider(identity.Resource.ClientId));
+
+        using var app = builder.Build();
+
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var resource = Assert.IsAssignableFrom<AzureProvisioningResource>(api.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget);
+        var (_, bicep) = await GetManifestWithBicep(resource);
+
+        await Verify(bicep, "bicep");
+    }
+
     [Fact]
     public async Task AddContainerAppsInfrastructureAddsDeploymentTargetWithContainerAppToContainerResources()
     {
@@ -94,7 +114,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         var env = builder.AddAzureContainerAppEnvironment("env");
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         builder.AddProject<Project>("api", launchProfileName: null)
+#pragma warning restore CS0618
             .WithHttpEndpoint();
 
         using var app = builder.Build();
@@ -138,6 +160,83 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         Assert.Contains("autoConfigureDataProtection", bicep);
     }
 
+    [Fact]
+    public async Task ForwardEndpointReferencesUseCaseInsensitiveNames()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+
+        builder.AddAzureContainerAppEnvironment("env");
+
+        var api = builder.AddContainer("api", "myimage");
+        var endpoint = api.GetEndpoint("HTTPS");
+        api.WithHttpsEndpoint(targetPort: 8443)
+            .WithExternalHttpEndpoints();
+
+        var web = builder.AddContainer("web", "myimage")
+            .WithEnvironment("API_URL", endpoint)
+            .WithEnvironment("API_HOST", endpoint.Property(EndpointProperty.Host))
+            .WithEnvironment("API_TARGET_PORT", endpoint.Property(EndpointProperty.TargetPort));
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var target = Assert.IsAssignableFrom<AzureProvisioningResource>(web.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget);
+        var (_, bicep) = await GetManifestWithBicep(target);
+
+        await Verify(bicep, "bicep");
+    }
+
+    [Fact]
+    public async Task ForwardProbeEndpointUsesCaseInsensitiveName()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+
+        builder.AddAzureContainerAppEnvironment("env");
+
+        var api = builder.AddContainer("api", "myimage");
+        var endpoint = api.GetEndpoint("HTTPS");
+        api.WithHttpsEndpoint(targetPort: 8443)
+            .WithHttpProbe(ProbeType.Liveness, () => endpoint, "/health");
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var target = Assert.IsAssignableFrom<AzureProvisioningResource>(api.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget);
+        var (_, bicep) = await GetManifestWithBicep(target);
+
+        await Verify(bicep, "bicep");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MissingEndpointReferenceIsNotResolved(bool useExpression)
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+
+        builder.AddAzureContainerAppEnvironment("env");
+
+        var api = builder.AddContainer("api", "myimage")
+            .WithHttpsEndpoint(targetPort: 8443);
+        var endpoint = api.GetEndpoint("missing");
+        var web = builder.AddContainer("web", "myimage");
+        if (useExpression)
+        {
+            web.WithEnvironment("API_HOST", endpoint.Property(EndpointProperty.Host));
+        }
+        else
+        {
+            web.WithEnvironment("API_URL", endpoint);
+        }
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var target = Assert.IsAssignableFrom<AzureProvisioningResource>(web.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget);
+        var exception = await Assert.ThrowsAsync<KeyNotFoundException>(() => GetManifestWithBicep(target));
+        Assert.Contains("missing", exception.Message);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -157,7 +256,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
             .AddProject("project");
 
         // The agent app is deployed to the Foundry project compute environment via AsHostedAgent.
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         var agent = builder.AddProject<Project>("agent", launchProfileName: null);
+#pragma warning restore CS0618
         agent.AsHostedAgent(project, HostedAgentProtocol.Responses, "2.0.0");
 
         // The web app is deployed to Azure Container Apps and references the Foundry hosted agent.
@@ -167,7 +268,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         // does not declare one itself. See issue #17904.
         // WithReference(agent) exercises the bare EndpointReference branch; the explicit
         // Property(Url) environment variable exercises the EndpointReferenceExpression branch.
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         var web = builder.AddProject<Project>("web", launchProfileName: null)
+#pragma warning restore CS0618
             .WithHttpEndpoint()
             .WithExternalHttpEndpoints()
             .WithComputeEnvironment(acaEnv)
@@ -369,7 +472,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         // Normal parameters
         var value = builder.AddParameter("value1", "y");
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         var project = builder.AddProject<Project>("api", launchProfileName: null)
+#pragma warning restore CS0618
             .WithHttpEndpoint()
             .WithHttpsEndpoint()
             .WithHttpEndpoint(name: "internal")
@@ -474,7 +579,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         // Normal parameters
         var value = builder.AddParameter("value1", "y");
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         var project = builder.AddProject<Project>("api", launchProfileName: null)
+#pragma warning restore CS0618
             .WithHttpEndpoint()
             .WithHttpsEndpoint()
             .WithHttpEndpoint(name: "internal")
@@ -783,7 +890,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         builder.AddAzureContainerAppEnvironment("env");
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         builder.AddProject<Project>("project", launchProfileName: null)
+#pragma warning restore CS0618
             .WithVolume("project-data", "/srv/project", env: "DATA_PATH");
         builder.AddExecutable("executable", "node", ".")
             .PublishAsDockerFile()
@@ -1097,7 +1206,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         builder.AddAzureContainerAppEnvironment("env");
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         builder.AddProject<Project>("api", launchProfileName: null)
+#pragma warning restore CS0618
                .WithHttpEndpoint()
                .WithHttpsEndpoint();
 
@@ -1135,7 +1246,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
             .PublishAsExisting(storageName, storageRG);
         var blobs = storage.AddBlobs("blobs");
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         builder.AddProject<Project>("api", launchProfileName: null)
+#pragma warning restore CS0618
                .WithRoleAssignments(storage, StorageBuiltInRole.StorageBlobDataReader);
 
         using var app = builder.Build();
@@ -1179,7 +1292,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         var cosmos = builder.AddAzureCosmosDB("cosmos")
             .PublishAsExisting(cosmosName, cosmosRG);
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         builder.AddProject<Project>("api", launchProfileName: null)
+#pragma warning restore CS0618
                .WithReference(cosmos);
 
         using var app = builder.Build();
@@ -1220,7 +1335,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         var redis = builder.AddAzureManagedRedis("redis")
             .PublishAsExisting("myredis", "myRG");
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         builder.AddProject<Project>("api", launchProfileName: null)
+#pragma warning restore CS0618
             .WithReference(redis);
 
         using var app = builder.Build();
@@ -1637,7 +1754,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
             .WithAzureContainerRegistry(registry);
 
         // Add a container that will use the environment
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         builder.AddProject<Project>("api", launchProfileName: null)
+#pragma warning restore CS0618
             .WithHttpEndpoint();
 
         using var app = builder.Build();
@@ -1688,7 +1807,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
             .WithAzureLogAnalyticsWorkspace(workspace);
 
         // Add a container that will use the environment
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         builder.AddProject<Project>("api", launchProfileName: null)
+#pragma warning restore CS0618
             .WithHttpEndpoint();
 
         using var app = builder.Build();
@@ -1893,7 +2014,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         // This test fails on new default versions for ContainerApp so we check if autoConfigureDataProtection exists on the new Azure.Provisioning version.
         // Also, we need to ensure the new default version isn't newer than the preview version used to set autoConfigureDataProtection because
         // callers will get new APIs that may not work with the preview version we are using.
-        Assert.True(containerApp.ResourceVersion == "2025-07-01", "When we get a new ResourceVersion for ContainerApps, ensure the version used by ContainerAppContext.CreateContainerApp() still works correctly.");
+        Assert.True(containerApp.ResourceVersion == "2026-07-01", "When we get a new ResourceVersion for ContainerApps, ensure the version used by ContainerAppContext.CreateContainerApp() still works correctly.");
     }
 
     [Fact]
@@ -1914,11 +2035,15 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         }
 
         await RunTest(builder =>
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
             builder.AddProject<Projects.ServiceA>("ServiceA", launchProfileName: null)
+#pragma warning restore CS0618
                 .PublishAsAzureContainerApp((_, _) => { }));
 
         await RunTest(builder =>
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
             builder.AddProject<Projects.ServiceA>("ServiceA", launchProfileName: null)
+#pragma warning restore CS0618
                 .PublishAsAzureContainerAppJob());
 
         await RunTest(builder =>
@@ -1984,7 +2109,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         using var app = builder.Build();
 
         // Publishing will stop the app when it is done
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
 
         await VerifyFile(Path.Combine(workspace.Path, "aspire-manifest.json"));
     }
@@ -2104,7 +2229,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync());
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync().DefaultTimeout());
 
         Assert.Equal(
             "Azure Container App environments 'cae1', 'cae2' resolve to take('cae${uniqueString(resourceGroup().id)}', 24). " +
@@ -2132,7 +2257,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
     }
 
     [Fact]
@@ -2256,7 +2381,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        await app.RunAsync();
+        await app.RunAsync().DefaultTimeout();
     }
 
     [Fact]
@@ -2281,7 +2406,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync());
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync().DefaultTimeout());
 
         Assert.Contains(
             "For environments already using 'WithUniqueResourceNaming()', rename one or more resources or configure an explicit name resolver.",
@@ -2310,7 +2435,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync());
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync().DefaultTimeout());
 
         Assert.Contains(
             "For environments using 'WithAzdResourceNaming()', remove it or configure distinct managed environment names explicitly.",
@@ -2339,7 +2464,7 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         using var app = builder.Build();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync());
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => app.RunAsync().DefaultTimeout());
 
         Assert.Contains("'azd' resolve to 'cae-${resourceToken}'", exception.Message);
         Assert.Contains("'cae' resolve to take('cae-${uniqueString(resourceGroup().id)}', 60)", exception.Message);
@@ -2443,7 +2568,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
     {
         var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
         builder.AddAzureContainerAppEnvironment("env");
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         builder.AddProject<Project>("job", launchProfileName: null)
+#pragma warning restore CS0618
             .PublishAsAzureContainerAppJob();
 
         using var app = builder.Build();
@@ -2466,7 +2593,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
         builder.AddAzureContainerAppEnvironment("env");
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         builder.AddProject<Project>("job", launchProfileName: null)
+#pragma warning restore CS0618
             .PublishAsAzureContainerApp((infra, app) => { })
             .PublishAsAzureContainerAppJob();
 
@@ -2623,8 +2752,10 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
             .WithHttpProbe(ProbeType.Readiness, "/ready")
             .WithHttpProbe(ProbeType.Liveness, "/health");
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         builder
             .AddProject<Project>("project1", launchProfileName: null)
+#pragma warning restore CS0618
             .WithHttpEndpoint()
             .WithHttpProbe(ProbeType.Readiness, "/ready", initialDelaySeconds: 60)
             .WithHttpProbe(ProbeType.Liveness, "/health");
@@ -2662,8 +2793,10 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
             .WithHttpEndpoint(targetPort: 1111)
             .WithHttpProbe(ProbeType.Liveness, "/health");
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         builder
             .AddProject<Project>("project1", launchProfileName: null)
+#pragma warning restore CS0618
             .WithHttpEndpoint(targetPort: 1111)
             .WithHttpProbe(ProbeType.Liveness, "/health");
 
@@ -2700,8 +2833,10 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
             .WithHttpsEndpoint(targetPort: 1111)
             .WithHttpProbe(ProbeType.Liveness, "/health");
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         builder
             .AddProject<Project>("project1", launchProfileName: null)
+#pragma warning restore CS0618
             .WithHttpsEndpoint(targetPort: 1111)
             .WithHttpProbe(ProbeType.Liveness, "/health");
 
@@ -2806,8 +2941,10 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         var env = builder.AddAzureContainerAppEnvironment("env");
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         var project = builder
             .AddProject<Project>("project1", launchProfileName: null)
+#pragma warning restore CS0618
             .WithHttpEndpoint();
 
         var endpointReferenceEx = env.Resource.GetHostAddressExpression(project.GetEndpoint("http"));
@@ -2837,15 +2974,15 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         env.Resource.Outputs["AZURE_CONTAINER_APPS_ENVIRONMENT_DEFAULT_DOMAIN"] = "example.azurecontainerapps.io";
         env.Resource.ProvisioningTaskCompletionSource?.TrySetResult();
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         var project = builder
             .AddProject<Project>("project1", launchProfileName: null)
+#pragma warning restore CS0618
             .WithEndpoint(port: 8080, targetPort: 5000, scheme: "http", name: "http", isExternal: true);
 
-#pragma warning disable ASPIRECOMPUTE002
         var expression = env.Resource.GetEndpointPropertyExpression(project.GetEndpoint("http").Property(property));
-#pragma warning restore ASPIRECOMPUTE002
 
-        Assert.Equal(expected, await expression.GetValueAsync(default));
+        Assert.Equal(expected, await expression.GetValueAsync(default).DefaultTimeout());
     }
 
     [Fact]
@@ -2854,7 +2991,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
 
         builder.AddAzureContainerAppEnvironment("env");
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         builder.AddProject<Project>("api", launchProfileName: null)
+#pragma warning restore CS0618
             .WithHttpEndpoint();
 
         using var app = builder.Build();
@@ -2878,7 +3017,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         builder.AddAzureContainerAppEnvironment("env");
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         builder.AddProject<Project>("api", launchProfileName: null)
+#pragma warning restore CS0618
             .WithHttpEndpoint();
 
         using var app = builder.Build();
@@ -2902,7 +3043,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         builder.AddAzureContainerAppEnvironment("env")
             .WithAzureContainerRegistry(customRegistry);
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         builder.AddProject<Project>("api", launchProfileName: null)
+#pragma warning restore CS0618
             .WithHttpEndpoint();
 
         using var app = builder.Build();
@@ -2941,7 +3084,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         builder.AddAzureContainerAppEnvironment("env")
             .WithAzdResourceNaming();
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         builder.AddProject<Project>("api", launchProfileName: null)
+#pragma warning restore CS0618
             .WithHttpEndpoint();
 
         using var app = builder.Build();
@@ -2968,13 +3113,17 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         var appService = builder.AddAzureAppServiceEnvironment("appservice");
 
         // Project targeted to ACA
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         var webappaca = builder.AddProject<Project>("webappaca", launchProfileName: null)
+#pragma warning restore CS0618
             .WithHttpEndpoint()
             .WithExternalHttpEndpoints()
             .WithComputeEnvironment(aca);
 
         // Project targeted to App Service
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         var webappservice = builder.AddProject<Project>("webappservice", launchProfileName: null)
+#pragma warning restore CS0618
             .WithHttpEndpoint()
             .WithExternalHttpEndpoints()
             .WithComputeEnvironment(appService);
@@ -3043,7 +3192,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         var redis = builder.AddRedis("cache");
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         builder.AddProject<Project>("api", launchProfileName: null)
+#pragma warning restore CS0618
             .WithReference(redis);
 
         using var app = builder.Build();
@@ -3074,7 +3225,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         var redis = builder.AddRedis("cache");
         redis.WithEndpoint("tcp", e => e.TlsEnabled = true);
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         builder.AddProject<Project>("api", launchProfileName: null)
+#pragma warning restore CS0618
             .WithReference(redis);
 
         using var app = builder.Build();
@@ -3104,7 +3257,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
 
         var featureFlag = builder.AddParameter("enable-feature");
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         var project = builder.AddProject<Project>("api", launchProfileName: null);
+#pragma warning restore CS0618
 
         project.WithEnvironment(context =>
         {
@@ -3145,7 +3300,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         var featureFlag = builder.AddParameter("enable-feature");
         var connectionPrefix = builder.AddParameter("connection-prefix");
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         var project = builder.AddProject<Project>("api", launchProfileName: null);
+#pragma warning restore CS0618
 
         project.WithEnvironment(context =>
         {
@@ -3186,7 +3343,9 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
         var outerFlag = builder.AddParameter("outer-flag");
         var innerFlag = builder.AddParameter("inner-flag");
 
+#pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
         var project = builder.AddProject<Project>("api", launchProfileName: null);
+#pragma warning restore CS0618
 
         project.WithEnvironment(context =>
         {

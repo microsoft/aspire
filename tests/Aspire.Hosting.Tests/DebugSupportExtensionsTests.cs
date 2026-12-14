@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREEXTENSION001 // Debug support APIs are experimental.
-#pragma warning disable ASPIREPERSISTENCE001 // Resource lifetime APIs are experimental.
 
 using System.Reflection;
 using System.Text.Json;
@@ -99,7 +98,9 @@ public class DebugSupportExtensionsTests(ITestOutputHelper outputHelper)
     public async Task CreateLaunchConfigurationResolvesTheLaunchProfileForProjectResources()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+#pragma warning disable CS0618 // Retain legacy ProjectResource IDE launch-configuration compatibility.
         var project = builder.AddProject<Projects.ServiceA>("proj", launchProfileName: "http");
+#pragma warning restore CS0618
 
         var launchConfiguration = Assert.IsType<ProjectLaunchConfiguration>(await CreateLaunchConfigurationForTestAsync(project.Resource, ExecutableLaunchMode.Debug));
 
@@ -120,7 +121,9 @@ public class DebugSupportExtensionsTests(ITestOutputHelper outputHelper)
         // ExcludeLaunchProfileAnnotation when the configuration is finalized. Passing a null launch profile
         // name applies that annotation.
         using var builder = TestDistributedApplicationBuilder.Create();
+#pragma warning disable CS0618 // Retain legacy ProjectResource IDE launch-configuration compatibility.
         var project = builder.AddProject<Projects.ServiceA>("proj", launchProfileName: null);
+#pragma warning restore CS0618
 
         var launchConfiguration = Assert.IsType<ProjectLaunchConfiguration>(await CreateLaunchConfigurationForTestAsync(project.Resource, ExecutableLaunchMode.Debug));
 
@@ -132,7 +135,9 @@ public class DebugSupportExtensionsTests(ITestOutputHelper outputHelper)
     public void AddProjectRegistersProjectDebugSupportOnce()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+#pragma warning disable CS0618 // Retain legacy ProjectResource IDE launch-configuration compatibility.
         var project = builder.AddProject<Projects.ServiceA>("proj", launchProfileName: "http");
+#pragma warning restore CS0618
 
         var debugSupport = Assert.Single(project.Resource.Annotations.OfType<SupportsDebuggingAnnotation>());
 
@@ -145,7 +150,9 @@ public class DebugSupportExtensionsTests(ITestOutputHelper outputHelper)
         // A resource can replace the project debug support that WithProjectDefaults registers. The producer
         // owns the whole configuration, so its output is returned (and sent) verbatim.
         using var builder = TestDistributedApplicationBuilder.Create();
+#pragma warning disable CS0618 // Retain legacy ProjectResource IDE launch-configuration compatibility.
         var project = builder.AddProject<Projects.ServiceA>("proj", launchProfileName: "http")
+#pragma warning restore CS0618
                              .WithDebugSupport(mode => new ProjectLaunchConfiguration
                              {
                                  Mode = mode,
@@ -350,10 +357,12 @@ public class DebugSupportExtensionsTests(ITestOutputHelper outputHelper)
     [Fact]
     public void SupportsDebuggingTreatsProjectAsSupportedWhenTheIdeSendsNoCapabilityList()
     {
-        // Visual Studio does not send DEBUG_SESSION_INFO at all. It launches loaded project files natively,
-        // so "project" stays implicitly supported instead of using a plain process.
+        // An IDE session that omits DEBUG_SESSION_INFO is assumed to support project files included in the open
+        // solution, so this project uses the IDE's "project" launcher instead of a DCP-managed process.
         using var builder = TestDistributedApplicationBuilder.Create();
+#pragma warning disable CS0618 // Retain legacy ProjectResource IDE launch-configuration compatibility.
         var project = builder.AddProject<Projects.ServiceA>("proj", launchProfileName: "http");
+#pragma warning restore CS0618
 
         Assert.True(project.Resource.SupportsDebugging(CreateConfiguration(), out var annotation));
         Assert.Equal(KnownLaunchConfigurationTypes.Project, annotation.LaunchConfigurationType);
@@ -408,6 +417,81 @@ public class DebugSupportExtensionsTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("{\"protocols_supported\":[\"2025-10-01\"]}")]
+    [InlineData("{\"protocols_supported\":[\"2025-10-01\"],\"supported_launch_configurations\":null}")]
+    [InlineData("{ not json")]
+    [InlineData("{\"protocols_supported\":[\"2025-10-01\"],\"supported_launch_configurations\":[\"project\"]}")]
+    public void SupportsDebuggingReturnsEffectiveProjectAnnotationForAzureFunctionsCompatibility(string? debugSessionInfo)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+#pragma warning disable CS0618 // Retain legacy ProjectResource IDE launch-configuration compatibility.
+        var project = builder.AddProject<Projects.ServiceA>("proj", launchProfileName: "http");
+#pragma warning restore CS0618
+        var defaultAnnotation = project.Resource.Annotations.OfType<SupportsDebuggingAnnotation>().Single();
+        project.Resource.Annotations.Remove(defaultAnnotation);
+        project.WithDebugSupport(
+            mode => new ExecutableLaunchConfiguration("azure-functions") { Mode = mode },
+            "azure-functions");
+        var declaredAnnotation = project.Resource.Annotations.OfType<SupportsDebuggingAnnotation>().Single();
+
+        var configuration = CreateConfiguration(debugSessionInfo: debugSessionInfo);
+
+        Assert.True(project.Resource.SupportsDebugging(configuration, out var effectiveAnnotation));
+        Assert.Equal(KnownLaunchConfigurationTypes.Project, effectiveAnnotation.LaunchConfigurationType);
+        // The synthesized compatibility annotation describes the launch without being attached to the resource.
+        Assert.Same(declaredAnnotation, Assert.Single(project.Resource.Annotations.OfType<SupportsDebuggingAnnotation>()));
+    }
+
+    [Fact]
+    public void SupportsDebuggingTreatsAspireExtensionCapabilitiesAsAuthoritative()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+#pragma warning disable CS0618 // Retain legacy ProjectResource IDE launch-configuration compatibility.
+        var project = builder.AddProject<Projects.ServiceA>("proj", launchProfileName: "http");
+#pragma warning restore CS0618
+        var defaultAnnotation = project.Resource.Annotations.OfType<SupportsDebuggingAnnotation>().Single();
+        project.Resource.Annotations.Remove(defaultAnnotation);
+        project.WithDebugSupport(
+            mode => new ExecutableLaunchConfiguration("azure-functions") { Mode = mode },
+            "azure-functions");
+        var declaredAnnotation = project.Resource.Annotations.OfType<SupportsDebuggingAnnotation>().Single();
+
+        var configuration = CreateConfiguration(
+            debugSessionInfo: CreateDebugSessionInfo([
+                KnownLaunchConfigurationTypes.Project,
+                DebugSupportExtensions.AspireExtensionBaselineCapability
+            ]));
+
+        Assert.False(project.Resource.SupportsDebugging(configuration, out var returnedAnnotation));
+        Assert.Same(declaredAnnotation, returnedAnnotation);
+    }
+
+    [Fact]
+    public void SupportsDebuggingReturnsFalseForCompatibilityProjectLaunchWithProjectLaunchArgsOverride()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+#pragma warning disable CS0618 // Retain legacy ProjectResource IDE launch-configuration compatibility.
+        var project = builder.AddProject<Projects.ServiceA>("proj", launchProfileName: "http");
+#pragma warning restore CS0618
+        var defaultAnnotation = project.Resource.Annotations.OfType<SupportsDebuggingAnnotation>().Single();
+        project.Resource.Annotations.Remove(defaultAnnotation);
+        project.WithDebugSupport(
+            mode => new ExecutableLaunchConfiguration("azure-functions") { Mode = mode },
+            "azure-functions");
+        var declaredAnnotation = project.Resource.Annotations.OfType<SupportsDebuggingAnnotation>().Single();
+#pragma warning disable ASPIREPROJECTS001 // Project launch argument overrides are experimental.
+        project.Resource.Annotations.Add(new ProjectLaunchArgsOverrideAnnotation(["build", "/t:Run"]));
+#pragma warning restore ASPIREPROJECTS001
+
+        var configuration = CreateConfiguration(
+            debugSessionInfo: CreateDebugSessionInfo([KnownLaunchConfigurationTypes.Project]));
+
+        Assert.False(project.Resource.SupportsDebugging(configuration, out var returnedAnnotation));
+        Assert.Same(declaredAnnotation, returnedAnnotation);
+    }
+
+    [Theory]
     [InlineData(new[] { "go" }, true)]
     [InlineData(new[] { "project", "go" }, true)]
     [InlineData(new[] { "project" }, false)]
@@ -430,7 +514,9 @@ public class DebugSupportExtensionsTests(ITestOutputHelper outputHelper)
         // includes it when the C# extension is installed; treating it as implicit would route the
         // resource to an IDE that cannot launch it and leave it stuck.
         using var builder = TestDistributedApplicationBuilder.Create();
+#pragma warning disable CS0618 // Retain legacy ProjectResource IDE launch-configuration compatibility.
         var project = builder.AddProject<Projects.ServiceA>("proj", launchProfileName: "http");
+#pragma warning restore CS0618
 
         var configuration = CreateConfiguration(debugSessionInfo: CreateDebugSessionInfo(["go", "python"]));
 
@@ -441,7 +527,9 @@ public class DebugSupportExtensionsTests(ITestOutputHelper outputHelper)
     public void SupportsDebuggingReturnsFalseWhenTheResourceForcesProcessExecution()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+#pragma warning disable CS0618 // Retain legacy ProjectResource IDE launch-configuration compatibility.
         var project = builder.AddProject<Projects.ServiceA>("proj", launchProfileName: "http")
+#pragma warning restore CS0618
                              .WithAnnotation(new ForceProcessExecutionAnnotation());
 
         Assert.False(project.Resource.SupportsDebugging(CreateConfiguration(), out _));
@@ -451,7 +539,9 @@ public class DebugSupportExtensionsTests(ITestOutputHelper outputHelper)
     public void SupportsDebuggingReturnsFalseForAPersistentResource()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
+#pragma warning disable CS0618 // Retain legacy ProjectResource IDE launch-configuration compatibility.
         var project = builder.AddProject<Projects.ServiceA>("proj", launchProfileName: "http")
+#pragma warning restore CS0618
                              .WithPersistentLifetime();
 
         Assert.False(project.Resource.SupportsDebugging(CreateConfiguration(), out _));
@@ -463,7 +553,9 @@ public class DebugSupportExtensionsTests(ITestOutputHelper outputHelper)
         // Malformed DEBUG_SESSION_INFO is swallowed and treated as "no capability list", so the resource
         // keeps the Visual Studio behavior instead of failing the run outright.
         using var builder = TestDistributedApplicationBuilder.Create();
+#pragma warning disable CS0618 // Retain legacy ProjectResource IDE launch-configuration compatibility.
         var project = builder.AddProject<Projects.ServiceA>("proj", launchProfileName: "http");
+#pragma warning restore CS0618
         var executable = builder.AddExecutable("app", "go", ".")
                                 .WithDebugSupport(mode => new TestGoLaunchConfiguration { Mode = mode }, "go");
 

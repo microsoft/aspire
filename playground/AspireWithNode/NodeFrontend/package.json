@@ -5,7 +5,7 @@
   "packageManager": "pnpm@10.30.1",
   "main": "app.js",
   "engines": {
-    "node": ">=20.12"
+    "node": ">=22.22"
   },
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
@@ -51,7 +51,7 @@
     "@opentelemetry/instrumentation-tedious": "0.40.0",
     "@opentelemetry/propagator-jaeger": "2.9.0",
     "brace-expansion": "5.0.12",
-    "body-parser": "2.3.0"
+    "body-parser": "2.4.0"
   },
   "pnpm": {
     "overrides": {
@@ -69,7 +69,7 @@
       "@opentelemetry/propagator-jaeger": "2.9.0",
       "esbuild": "0.28.1",
       "brace-expansion": "5.0.12",
-      "body-parser": "2.3.0"
+      "body-parser": "2.4.0"
     }
   }
 }

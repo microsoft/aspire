@@ -19,6 +19,7 @@ internal sealed class FakeAppHostServerSession : IAppHostServerSession
 {
     private readonly IAppHostRpcClient _rpcClient;
     private readonly TaskCompletionSource<int> _exit = new();
+    private CancellationTokenRegistration _stopRegistration;
 
     public FakeAppHostServerSession(IAppHostRpcClient? rpcClient = null)
     {
@@ -30,6 +31,32 @@ internal sealed class FakeAppHostServerSession : IAppHostServerSession
     public Func<CancellationToken, Task<IAppHostRpcClient>>? GetRpcClientAsyncCallback { get; init; }
 
     public bool StartAsyncCalled { get; private set; }
+
+    public int ShutdownExitCode { get; init; }
+
+    public Action? StopRequestedCallback { get; init; }
+
+    public bool StopRequested { get; private set; }
+
+    public bool Disposed { get; private set; }
+
+    public void Complete(int exitCode) => _exit.TrySetResult(exitCode);
+
+    public void SetStopToken(CancellationToken stopRequested)
+    {
+        _stopRegistration = stopRequested.Register(() =>
+        {
+            StopRequested = true;
+            if (StopRequestedCallback is { } callback)
+            {
+                callback();
+            }
+            else
+            {
+                Complete(ShutdownExitCode);
+            }
+        });
+    }
 
     public string AuthenticationToken { get; } = "fake-token";
 
@@ -71,7 +98,9 @@ internal sealed class FakeAppHostServerSession : IAppHostServerSession
 
     public ValueTask DisposeAsync()
     {
-        _exit.TrySetResult(0);
+        Disposed = true;
+        _stopRegistration.Dispose();
+        _exit.TrySetResult(ShutdownExitCode);
         return ValueTask.CompletedTask;
     }
 }
@@ -114,11 +143,18 @@ internal sealed class FakeAppHostServerSessionFactory : IAppHostServerSessionFac
         IProcessTreeGracefulShutdownSignaler? gracefulShutdownSignaler,
         IGracefulShutdownWindow? shutdownService,
         bool isolateConsole,
+        bool ownsProject,
         CancellationToken stopRequested)
     {
         CapturedEnvironmentVariables = environmentVariables is null ? null : new Dictionary<string, string>(environmentVariables);
         CreatedSessionEnvironments.Enqueue(CapturedEnvironmentVariables);
-        return CreateCallback?.Invoke() ?? Session ?? new FakeAppHostServerSession();
+        var session = CreateCallback?.Invoke() ?? Session ?? new FakeAppHostServerSession();
+        if (session is FakeAppHostServerSession fake)
+        {
+            fake.SetStopToken(stopRequested);
+        }
+
+        return session;
     }
 }
 
@@ -132,6 +168,7 @@ internal class FakeAppHostRpcClient : IAppHostRpcClient
     public RuntimeSpec? RuntimeSpec { get; init; }
     public Func<string, string, string?, CancellationToken, Task<Dictionary<string, string>>>? ScaffoldAppHostAsyncCallback { get; init; }
     public Func<string, CancellationToken, Task<Dictionary<string, string>>>? GenerateCodeAsyncCallback { get; init; }
+    public Func<string, object?[], CancellationToken, Task<object?>>? InvokeAsyncCallback { get; init; }
 
     public virtual Task<RuntimeSpec> GetRuntimeSpecAsync(string languageId, CancellationToken cancellationToken)
         => Task.FromResult(RuntimeSpec ?? new RuntimeSpec
@@ -164,11 +201,18 @@ internal class FakeAppHostRpcClient : IAppHostRpcClient
     public virtual Task<JsonElement> ExportApiAsync(string languageId, string packageName, string packageVersion, CancellationToken cancellationToken)
         => throw new NotSupportedException();
 
-    public virtual Task<T> InvokeAsync<T>(string methodName, object?[] parameters, CancellationToken cancellationToken)
-        => throw new NotSupportedException();
+    public virtual async Task<T> InvokeAsync<T>(string methodName, object?[] parameters, CancellationToken cancellationToken)
+    {
+        var invoke = InvokeAsyncCallback ?? throw new NotSupportedException();
+        var result = await invoke(methodName, parameters, cancellationToken);
+        return result is T value ? value : throw new InvalidOperationException("Fake RPC result has an unexpected type.");
+    }
 
-    public virtual Task InvokeAsync(string methodName, object?[] parameters, CancellationToken cancellationToken)
-        => throw new NotSupportedException();
+    public virtual async Task InvokeAsync(string methodName, object?[] parameters, CancellationToken cancellationToken)
+    {
+        var invoke = InvokeAsyncCallback ?? throw new NotSupportedException();
+        await invoke(methodName, parameters, cancellationToken);
+    }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }

@@ -355,7 +355,7 @@ stages:
 
         - template: /eng/common/templates/steps/enable-internal-runtimes.yml
 
-        # Darc declares rollForward=Major and can use the .NET 10 SDK runtime.
+        # Darc is targeting 10.0, so make sure it's installed
         - task: UseDotNet@2
           inputs:
             version: 10.0.x

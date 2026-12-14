@@ -10,16 +10,55 @@ Let an Aspire AppHost author opt any executable or container resource into
 interactive terminal access:
 
 ```csharp
-builder.AddProject<Projects.MyAgent>("agent")
+builder.AddDotnetProject("agent", "../MyAgent/MyAgent.csproj")
     .WithReplicas(2)
     .WithTerminal();
 ```
 
-The dashboard then renders a Hex1b web terminal per replica, and the CLI
-exposes the same session as `aspire terminal agent --replica 0`.
+This .NET example requires `Aspire.Hosting.Dotnet` in the AppHost
+(`aspire add Aspire.Hosting.Dotnet`). The project path is AppHost-relative; see the
+[project migration guide](../migrate-from-addproject.md) for the concrete V2 builder APIs.
 
-All terminal APIs share the experimental diagnostic `ASPIRETERMINAL001`,
-including `WithTerminal()`, AppHost-owned terminals, and terminal interactions.
+The dashboard then renders a Hex1b web terminal per replica, and the CLI
+exposes the same session as `aspire terminal attach agent-abc123`, using the
+exact resource instance ID.
+
+Initial dimensions default to 132 columns and 50 rows. C# AppHosts can customize
+them with the `WithTerminal` options callback. TypeScript AppHosts use the same
+callback pattern:
+
+```typescript
+builder.addExecutable("agent", "my-agent", ".", [])
+    .withTerminal({
+        configure: async options => {
+            options.columns = 200;
+            options.rows = 60;
+        }
+    });
+```
+
+Both `columns` and `rows` must be greater than zero. Leaving either property
+unchanged retains its default; `withTerminal()` retains both defaults.
+Callback changes are applied to the server-side options before terminal configuration
+completes. The same options are available through the other polyglot SDKs.
+The TypeScript SDK groups the optional `configure` callback into its generated
+options argument.
+
+TypeScript and Python callbacks write back only assigned dimension properties.
+A no-op callback retains automatic dashboard fitting, just like omitting the
+callback. Explicitly assigning either dimension, even to its default value,
+selects the producer's grid instead.
+
+Python callbacks mutate the `columns` and `rows` dictionary keys. Go and Java
+callbacks use their generated `TerminalOptions` fields and setters. Rust requires
+a callback on `with_terminal(...)`; the callback returns the mutated DTO under
+the positional `p0` key, or `serde_json::Value::Null` to retain the defaults.
+This intentionally changes the Rust preview API rather than adding a separate
+compatibility method.
+
+`WithTerminal()` and `TerminalOptions` are not experimental. AppHost-owned
+terminal APIs, including `TerminalService`, and terminal interactions retain the
+experimental diagnostic `ASPIRETERMINAL001`.
 
 Per-replica terminal host resources are hidden by default. Use **Show hidden
 resources** in the dashboard to inspect their state and console logs. They
@@ -366,7 +405,7 @@ a successful reconnect. The floating icon is inset from the terminal's focus
 border, and the overlay intercepts input only on its visible controls. Hex1b's
 redundant "Terminal view is not connected" status is suppressed while disconnected;
 unrelated errors and selection feedback remain visible.
-Hex1b 0.173.0 does not support selecting or copying output while
+Hex1b 0.176.0 does not support selecting or copying output while
 disconnected; that requires upstream offline-selection support, not merely
 collapsing the banner.
 Retryable transport loss keeps the retained view above replacement mounts until
@@ -404,7 +443,7 @@ it does not lock the terminal, its creator's automation, or other viewers.
 ### Browser requirements and package pairing
 
 The dashboard uses `@hex1b/web-terminal` and the `Hex1b` NuGet package at
-exactly `0.173.0`. HWT1 is experimental state transfer
+exactly `0.176.0`. HWT1 is experimental state transfer
 between these paired packages, not a stable wire contract implemented by
 Aspire. Upgrade both together. The vendored runtime consists of one bundled
 JavaScript file for the client and both workers, a font, and two licenses.
@@ -459,7 +498,50 @@ See the
 
 ### Terminals page
 
-Resource terminals are displayed on the **Terminals** page at `/terminals`,
+In the modern experience, the resource overview's **Expand terminal** action
+opens `/terminals/resource/{resourceName}`. The full terminal fills the content
+area while keeping the resource list, header, and navigation tabs. Return to the
+compact terminal card through **Overview** or browser Back.
+Terminal-backed sidebar rows also offer a compact **Open terminal for {resourceName}**
+shortcut beside the primary endpoint action. It selects that resource alone,
+preserves the remaining query and fragment state, and closes the mobile drawer.
+Like other row actions, it moves behind the actions menu when the pane is narrow.
+There is no standalone terminal destination in the desktop app navigation;
+the independent dock toggle stays in the top-right toolbar.
+The **Terminals** tab is visible when at least one resource has a terminal.
+Selecting another terminal resource keeps this tab, while selecting a
+non-terminal resource returns to its overview. The URL and resource list own
+the selection, so a saved terminal selection never overrides them. **All resources**
+clears the selection and opens `/terminals`, which prompts for a resource from
+the list using the same empty-state layout as Metrics. The console overview
+card's **Expand console logs** action opens the resource's **Console logs** tab.
+Direct links to a resource's terminal or console logs still work when the
+resource is hidden from the sidebar.
+The global terminal toggle opens the dock without navigating away from the resource.
+The overview terminal card includes a **More information** link that opens
+`https://aka.ms/aspire/dashboard-terminal` in a new tab.
+
+The compact resource overview card hides the terminal footer. The full terminal
+page displays the footer, including the grid size presets.
+Unused viewport space around the terminal grid has a diagonal pattern, including
+in embedded views. Terminal cells keep their solid background, and forced-colors
+mode uses a solid viewport background instead.
+The terminal footer uses dashboard theme colors independently of the terminal
+palette, with full-contrast active metadata and the same neutral borders,
+surfaces, radii, and focus styling as other compact dashboard controls in both
+light and dark themes. Disabled sizing controls remain distinct from the
+effective font-size value and palette selector.
+Terminal viewport focus suppresses global dashboard shortcuts, including when
+Hex1b focuses its canvas host instead of its textarea. F6 moves between
+terminal input and footer controls when the footer is visible. A neutral
+boundary remains visible when inactive, with a thin muted accent for pointer
+focus and a stronger keyboard focus indicator, without changing the terminal's
+layout.
+
+The font-size control uses the renderer's displayed cell metrics, since
+a follower or fixed-grid view can scale independently of its requested font size.
+
+In the legacy experience, resource terminals are displayed on the **Terminals** page at `/terminals`,
 after Metrics as the final page link in desktop and mobile navigation. Its resource
 selector contains only terminal-enabled resources, with individual replicas
 selectable and no All option. Replica index and count metadata are not required
@@ -474,7 +556,7 @@ resource display name for a singleton and the instance name for replicas,
 matching Console logs. Existing singleton links and saved selections containing
 an instance name are still accepted and canonicalized to the display name.
 
-The selector follows Console logs for ordering, state labels and the shared
+The legacy selector follows Console logs for ordering, state labels and the shared
 Show hidden resources setting. Waiting and stopped terminal resources remain
 selectable. Hidden terminal resources count toward navigation availability;
 when all terminals are hidden, View options offers Show hidden resources.
@@ -647,12 +729,30 @@ Console logs page non-empty for a `WithTerminal()` resource.
 
 ## CLI
 
-`aspire terminal attach <resource> [--replica N]` (`Aspire.Cli/Commands/TerminalAttachCommand.cs`)
+`aspire terminal attach <resource>` (`Aspire.Cli/Commands/TerminalAttachCommand.cs`)
 opens its own `Hmp1WorkloadAdapter` against the consumer UDS path
-returned by `IBackchannel.GetTerminalInfoAsync(resource, replica)` and
-renders frames into the host terminal via Hex1b's `Hex1bTerminal`. When the
-resource has more than one replica and the CLI is interactive, it prompts
-for a selection; in non-interactive mode the `--replica` flag is required.
+returned by terminal discovery and renders frames into the host terminal via
+Hex1b's `Hex1bTerminal`. A singleton accepts its display name or exact instance
+ID. For a replicated resource, pass the exact instance ID, as shown by
+`aspire ps` or `aspire describe`. Without a legacy numeric option, an ambiguous
+display name fails with a non-zero exit code and lists the available instance IDs
+in both interactive and non-interactive execution; it never prompts for a replica
+or picks a default.
+The legacy `--replica` option and its `-r` alias are hidden from help but retain
+numeric replica selection for compatibility with older callers, including VS Code
+extensions. When supplied, the index explicitly selects the endpoint, including
+when the resource argument is an ambiguous display name. New callers should use
+exact instance IDs instead.
+
+Without a legacy numeric option, the CLI retains the selected resource snapshot
+and uses its `terminal.replicaIndex` metadata to select the corresponding discovered endpoint.
+Missing or invalid metadata fails explicitly when the instance cannot otherwise
+be mapped unambiguously. Internal replica indices and the discovery protocol
+are unchanged.
+
+The CLI advertises `terminal-instance-selection.v1` through `aspire config info`.
+The VS Code resource tree uses this capability to omit the legacy replica option
+with current CLIs while continuing to supply it to older CLIs.
 
 `aspire terminal ps` lists both resource-owned and AppHost-owned terminals. Its
 backchannel response has required `resourceTerminals` and `appHostTerminals`
@@ -666,11 +766,12 @@ their experimental backchannel contract can change between builds.
 
 `aspire terminal tape play <resource> --tape-file <path>` uses Hex1b's
 `TapeParser` and `TapePlayer` to execute a VHS `.tape` script against an
-existing resource terminal.
+existing resource terminal. It uses the same singleton-name/exact-instance-ID
+selection contract as `terminal attach`.
 
 ```sh
 aspire terminal tape play shell --tape-file ./probe.tape
-aspire terminal tape play shell --tape-file ./probe.tape --replica 1 --apphost ./AppHost/AppHost.csproj --timeout 30
+aspire terminal tape play shell-abc123 --tape-file ./probe.tape --apphost ./AppHost/AppHost.csproj --timeout 30
 ```
 
 For example, against an idle Bash shell:

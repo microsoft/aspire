@@ -7,10 +7,9 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
-#if !NET11_0_OR_GREATER
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Threading.Channels;
-#endif
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Shared;
@@ -25,6 +24,7 @@ namespace Aspire.Shared;
 internal partial class ChildProcess : IChildProcess
 {
     private static readonly TimeSpan s_drainPollInterval = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan s_outputDrainTimeout = TimeSpan.FromSeconds(30);
 
     private readonly ProcessStartInfo _startInfo;
     protected readonly ILogger _logger;
@@ -40,6 +40,7 @@ internal partial class ChildProcess : IChildProcess
     private long _lastActivityTimestamp;
     private DirectoryInfo? _completionDirectory;
     private string? _completionPath;
+    private int? _reportedExitCode;
 
     internal ChildProcess(
         ProcessStartInfo startInfo,
@@ -49,6 +50,10 @@ internal partial class ChildProcess : IChildProcess
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.OutputDrainIdleTimeout, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.TerminationTimeout, TimeSpan.Zero);
+        if (options.StandardOutputCharacterLimit is int characterLimit)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(characterLimit);
+        }
         _startInfo = startInfo;
         _logger = logger;
         _options = options;
@@ -57,6 +62,10 @@ internal partial class ChildProcess : IChildProcess
         if (options.Detached && options.Lifetime == ChildProcessLifetime.OwnedTree)
         {
             throw new ArgumentException("A detached process cannot belong to its launcher's owned tree.", nameof(options));
+        }
+        if (options.Lifetime == ChildProcessLifetime.OwnedTree && options.CompletionPath is null && options.TemporaryStorage is null)
+        {
+            throw new ArgumentException($"An owned tree requires either {nameof(ChildProcessOptions.CompletionPath)} or {nameof(ChildProcessOptions.TemporaryStorage)}.", nameof(options));
         }
         _isSupervisor = options.Lifetime == ChildProcessLifetime.OwnedTree ||
             startInfo.Environment.ContainsKey(ProcessSupervisor.CommandVariable);
@@ -86,6 +95,9 @@ internal partial class ChildProcess : IChildProcess
 
     /// <inheritdoc />
     public bool HasExited => Process.HasExited;
+
+    /// <inheritdoc />
+    public bool HasDrainedOutput => _outputDrained.IsCompletedSuccessfully;
 
     /// <inheritdoc />
     public int ExitCode => GetExitCode(Process);
@@ -124,7 +136,7 @@ internal partial class ChildProcess : IChildProcess
                 _completionPath = _options.CompletionPath;
                 if (_completionPath is null)
                 {
-                    _completionDirectory = Directory.CreateTempSubdirectory("aspire-process-completion-");
+                    _completionDirectory = _options.TemporaryStorage!.CreateTempSubdirectory("aspire-process-completion-");
                     _completionPath = Path.Combine(_completionDirectory.FullName, "exit-code");
                 }
                 startInfo = _options.CreateSupervisorStartInfo(_startInfo, _completionPath, _options.TerminationTimeout);
@@ -200,35 +212,27 @@ internal partial class ChildProcess : IChildProcess
     private async Task ReadOutputAsync(Process process)
     {
         Exception? firstCallbackException = null;
+        var useCustomReader = _options.StandardOutputCharacterLimit is not null || _options.DiscardStandardError;
         try
         {
 #if NET11_0_OR_GREATER
-            var lines = process.ReadAllLinesAsync(CancellationToken.None);
-#else
-            var lines = ReadAllLinesAsync(process);
-#endif
-            await foreach (var line in lines.ConfigureAwait(false))
+            if (!useCustomReader)
             {
-                try
+                await foreach (var line in process.ReadAllLinesAsync(CancellationToken.None).ConfigureAwait(false))
                 {
-                    if (line.StandardError)
-                    {
-                        OnErrorLine(line.Content);
-                    }
-                    else
-                    {
-                        OnOutputLine(line.Content);
-                    }
+                    ForwardLine(line.Content, line.StandardError);
                 }
-                catch (Exception ex)
+            }
+            else
+#endif
+            {
+                await foreach (var line in ReadAllLinesAsync(process).ConfigureAwait(false))
                 {
-                    // Keep draining so a throwing callback cannot back-pressure the child through a
-                    // full pipe. The first failure is surfaced after EOF.
-                    firstCallbackException ??= ex;
+                    ForwardLine(line.Content, line.StandardError);
                 }
             }
         }
-        catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException)
+        catch (Exception ex) when (!useCustomReader && ex is (IOException or ObjectDisposedException or OperationCanceledException))
         {
             // DisposeAsync released the pipes while a read was pending (no token is passed, so a
             // cancellation can only come from that). Treat as EOF.
@@ -238,6 +242,27 @@ internal partial class ChildProcess : IChildProcess
         if (firstCallbackException is not null)
         {
             ExceptionDispatchInfo.Throw(firstCallbackException);
+        }
+
+        void ForwardLine(string content, bool standardError)
+        {
+            try
+            {
+                if (standardError)
+                {
+                    OnErrorLine(content);
+                }
+                else
+                {
+                    OnOutputLine(content);
+                }
+            }
+            catch (Exception ex)
+            {
+                // Keep draining so a throwing callback cannot back-pressure the child through a
+                // full pipe. The first failure is surfaced after EOF.
+                firstCallbackException ??= ex;
+            }
         }
     }
 
@@ -310,9 +335,18 @@ internal partial class ChildProcess : IChildProcess
         {
             return process.ExitCode;
         }
-        if (File.Exists(_completionPath))
+        // Root-exit observers race owner disposal, which deletes a private completion file.
+        // Read the report under the lifecycle lock so disposal captures it before deleting.
+        lock (_lifecycleLock)
         {
-            return int.Parse(File.ReadAllText(_completionPath), CultureInfo.InvariantCulture);
+            if (_reportedExitCode is null && File.Exists(_completionPath))
+            {
+                _reportedExitCode = int.Parse(File.ReadAllText(_completionPath), CultureInfo.InvariantCulture);
+            }
+            if (_reportedExitCode is { } reportedExitCode)
+            {
+                return reportedExitCode;
+            }
         }
         if (process.ExitCode == 0)
         {
@@ -347,7 +381,10 @@ internal partial class ChildProcess : IChildProcess
     {
         // Signalling can itself await exit. Dispatch it concurrently with the same shared
         // command budget, and observe it even when the child exits before dispatch finishes.
-        var signalTask = InvokeSignalerAsync(requestShutdown, _processId, gracefulToken);
+        // Once the child is gone the signal is moot, so cancel it rather than letting a signaler
+        // that is still blocked (e.g. DCP stop-process-tree) hold shutdown for the whole drain.
+        using var signalCancellation = CancellationTokenSource.CreateLinkedTokenSource(gracefulToken);
+        var signalTask = InvokeSignalerAsync(requestShutdown, _processId, signalCancellation.Token);
         try
         {
             try
@@ -371,6 +408,7 @@ internal partial class ChildProcess : IChildProcess
         }
         finally
         {
+            signalCancellation.Cancel();
             try
             {
                 await signalTask.WaitAsync(_options.TerminationTimeout, _options.TimeProvider, CancellationToken.None).ConfigureAwait(false);
@@ -565,7 +603,7 @@ internal partial class ChildProcess : IChildProcess
 
         if (process is null)
         {
-            _completionDirectory?.Delete(recursive: true);
+            DeleteCompletionDirectory();
             return;
         }
 
@@ -599,7 +637,27 @@ internal partial class ChildProcess : IChildProcess
         finally
         {
             process.Dispose();
-            _completionDirectory?.Delete(recursive: true);
+            DeleteCompletionDirectory();
+        }
+    }
+
+    private void DeleteCompletionDirectory()
+    {
+        lock (_lifecycleLock)
+        {
+            if (_completionDirectory is null)
+            {
+                return;
+            }
+            // Preserve a report written before teardown for observers that resume after deletion.
+            // A supervisor killed mid-write can leave a partial report; it never becomes the status.
+            if (_reportedExitCode is null && File.Exists(_completionPath)
+                && int.TryParse(File.ReadAllText(_completionPath), NumberStyles.Integer, CultureInfo.InvariantCulture, out var exitCode))
+            {
+                _reportedExitCode = exitCode;
+            }
+            _completionDirectory.Delete(recursive: true);
+            _completionDirectory = null;
         }
     }
 
@@ -633,6 +691,7 @@ internal partial class ChildProcess : IChildProcess
     private async Task DrainOutputAsync(CancellationToken cancellationToken)
     {
         var drained = _outputDrained;
+        var drainStarted = _options.TimeProvider.GetTimestamp();
 
         while (true)
         {
@@ -641,22 +700,27 @@ internal partial class ChildProcess : IChildProcess
                 try
                 {
                     await drained.ConfigureAwait(false);
+                    _logger.LogDebug("{FileName}({ProcessId}) output drained", FileName, _processId);
                 }
                 catch (Exception ex)
                 {
-                    // A throwing callback faults the reader task and surfaces here. The reader still
-                    // drained to EOF so output isn't lost; log and move on — the exit code is valid.
-                    _logger.LogWarning(ex, "{FileName}({ProcessId}) stdout/stderr callback faulted while draining after exit", FileName, _processId);
+                    // Capture and callback failures do not invalidate the process exit code.
+                    _logger.LogWarning(ex, "{FileName}({ProcessId}) stdout/stderr capture failed while draining after exit", FileName, _processId);
                 }
 
-                _logger.LogDebug("{FileName}({ProcessId}) output drained", FileName, _processId);
                 return;
             }
 
-            // Idle-based budget: a slow-but-progressing consumer keeps resetting the timer via
-            // RecordActivity, so only a genuinely stalled reader (no output for the whole window)
-            // gives up. The reader keeps running in the background until DisposeAsync releases the
-            // pipes — this method never closes streams while callbacks may still be processing data.
+            // Descendants can inherit the pipes and keep writing after the root exits. Bound the
+            // total drain as well as inactivity so continuous output cannot delay failure reporting
+            // or disposal indefinitely. The reader keeps running until disposal releases the pipes.
+            if (_options.TimeProvider.GetElapsedTime(drainStarted) >= s_outputDrainTimeout)
+            {
+                _logger.LogWarning("{FileName}({ProcessId}) stdout/stderr did not drain within total timeout {Timeout} after exit",
+                    FileName, _processId, s_outputDrainTimeout);
+                return;
+            }
+
             if (_options.TimeProvider.GetElapsedTime(Interlocked.Read(ref _lastActivityTimestamp)) >= _options.OutputDrainIdleTimeout)
             {
                 _logger.LogWarning("{FileName}({ProcessId}) stdout/stderr did not drain within idle timeout {Timeout} after exit",
@@ -671,7 +735,7 @@ internal partial class ChildProcess : IChildProcess
             }
             catch (TimeoutException)
             {
-                // Recheck the idle budget; a completed reader's failure is observed above.
+                // Recheck both budgets; a completed reader's failure is observed above.
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -686,11 +750,10 @@ internal partial class ChildProcess : IChildProcess
 
     private void RecordActivity() => Interlocked.Exchange(ref _lastActivityTimestamp, _options.TimeProvider.GetTimestamp());
 
-#if !NET11_0_OR_GREATER
-    private static async IAsyncEnumerable<OutputLine> ReadAllLinesAsync(Process process, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    private async IAsyncEnumerable<OutputLine> ReadAllLinesAsync(Process process, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        // net10 has no Process.ReadAllLinesAsync. Merge the pipes before invoking callbacks,
-        // preserving the CLI runner's serialized callback contract and avoiding pipe-buffer deadlock.
+        // .NET 10 and custom capture modes need their own pump. Merging the pipes keeps
+        // callbacks serialized without risking a deadlock on a full pipe.
         var lines = Channel.CreateBounded<OutputLine>(new BoundedChannelOptions(256)
         {
             SingleReader = true,
@@ -717,7 +780,11 @@ internal partial class ChildProcess : IChildProcess
             {
                 await Task.WhenAll(
                     process.StartInfo.RedirectStandardOutput ? ReadAsync(process.StandardOutput, false) : Task.CompletedTask,
-                    process.StartInfo.RedirectStandardError ? ReadAsync(process.StandardError, true) : Task.CompletedTask).ConfigureAwait(false);
+                    process.StartInfo.RedirectStandardError
+                        ? _options.DiscardStandardError
+                            ? process.StandardError.BaseStream.CopyToAsync(Stream.Null, readersCancellation.Token)
+                            : ReadAsync(process.StandardError, true)
+                        : Task.CompletedTask).ConfigureAwait(false);
                 lines.Writer.TryComplete();
             }
             catch (Exception ex)
@@ -730,6 +797,39 @@ internal partial class ChildProcess : IChildProcess
 
         async Task ReadAsync(StreamReader reader, bool standardError)
         {
+            if (!standardError && _options.StandardOutputCharacterLimit is int limit)
+            {
+                // Read chunks before allocating any lines. Keep draining after overflow so the child
+                // can exit, but never forward a prefix that might look like a complete result.
+                var buffer = new char[Math.Min(1024, limit)];
+                var captured = new StringBuilder(capacity: buffer.Length, maxCapacity: limit);
+                var overflow = false;
+                while (await reader.ReadAsync(buffer.AsMemory(), readersCancellation.Token).ConfigureAwait(false) is var count && count > 0)
+                {
+                    RecordActivity();
+                    if (count > limit - captured.Length)
+                    {
+                        overflow = true;
+                    }
+                    if (!overflow)
+                    {
+                        captured.Append(buffer, 0, count);
+                    }
+                }
+
+                if (overflow)
+                {
+                    throw new InvalidDataException($"Standard output exceeded {limit} characters.");
+                }
+
+                using var boundedOutput = new StringReader(captured.ToString());
+                while (boundedOutput.ReadLine() is { } line)
+                {
+                    await lines.Writer.WriteAsync(new OutputLine(line, false), readersCancellation.Token).ConfigureAwait(false);
+                }
+                return;
+            }
+
             while (await reader.ReadLineAsync(readersCancellation.Token).ConfigureAwait(false) is { } line)
             {
                 await lines.Writer.WriteAsync(new OutputLine(line, standardError), readersCancellation.Token).ConfigureAwait(false);
@@ -738,5 +838,4 @@ internal partial class ChildProcess : IChildProcess
     }
 
     private readonly record struct OutputLine(string Content, bool StandardError);
-#endif
 }

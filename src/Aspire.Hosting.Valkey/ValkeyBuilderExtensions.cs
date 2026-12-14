@@ -35,7 +35,7 @@ public static class ValkeyBuilderExtensions
     /// var builder = DistributedApplication.CreateBuilder(args);
     ///
     /// var valkey = builder.AddValkey("valkey");
-    /// var api = builder.AddProject&lt;Projects.Api&gt;("api)
+    /// var api = builder.AddDotnetProject("api", "../Api/Api.csproj")
     ///                  .WithReference(valkey);
     ///
     /// builder.Build().Run();
@@ -87,7 +87,7 @@ public static class ValkeyBuilderExtensions
     /// var builder = DistributedApplication.CreateBuilder(args);
     ///
     /// var valkey = builder.AddValkey("valkey");
-    /// var api = builder.AddProject&lt;Projects.Api&gt;("api)
+    /// var api = builder.AddDotnetProject("api", "../Api/Api.csproj")
     ///                  .WithReference(valkey);
     ///
     /// builder.Build().Run();
@@ -131,7 +131,8 @@ public static class ValkeyBuilderExtensions
 
         builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(valkey, async (@event, ct) =>
         {
-            connectionString = await valkey.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+            connectionString = await valkey.ConnectionStringExpression.GetValueAsync(
+                ValueProviderContext.ForHost(builder.ExecutionContext, valkey), ct).ConfigureAwait(false);
 
             if (connectionString is null)
             {

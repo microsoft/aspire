@@ -9,7 +9,7 @@ import (
 func main() {
 	builder, err := aspire.CreateBuilder()
 	if err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 
 	// ── 1. AddAzureServiceBus ──────────────────────────────────────────────────
@@ -19,7 +19,7 @@ func main() {
 		namespace.Tags().Set("provisioning-proxy", "go")
 	})
 	if serviceBus.Err() != nil {
-		log.Fatalf(aspire.FormatError(serviceBus.Err()))
+		log.Fatal(aspire.FormatError(serviceBus.Err()))
 	}
 
 	// ── 2. RunAsEmulator — with ConfigureContainer callback ────────────────────
@@ -27,11 +27,11 @@ func main() {
 		RunAsEmulator(&aspire.RunAsEmulatorOptions{
 			ConfigureContainer: func(emulator aspire.AzureServiceBusEmulatorResource) {
 				emulator.WithConfigurationFile("./servicebus-config.json")
-				emulator.WithHostPort(aspire.Float64Ptr(5672))
+				emulator.WithHostPort(aspire.IntPtr(5672))
 			},
 		})
 	if emulatorBus.Err() != nil {
-		log.Fatalf(aspire.FormatError(emulatorBus.Err()))
+		log.Fatal(aspire.FormatError(emulatorBus.Err()))
 	}
 
 	// ── 3. AddServiceBusQueue — factory method returns Queue type ──────────────
@@ -39,7 +39,7 @@ func main() {
 		QueueName: aspire.StringPtr("orders-queue"),
 	})
 	if queue.Err() != nil {
-		log.Fatalf(aspire.FormatError(queue.Err()))
+		log.Fatal(aspire.FormatError(queue.Err()))
 	}
 
 	// ── 4. AddServiceBusTopic — factory method returns Topic type ──────────────
@@ -47,7 +47,7 @@ func main() {
 		TopicName: aspire.StringPtr("events-topic"),
 	})
 	if topic.Err() != nil {
-		log.Fatalf(aspire.FormatError(topic.Err()))
+		log.Fatal(aspire.FormatError(topic.Err()))
 	}
 
 	// ── 5. AddServiceBusSubscription — factory on Topic returns Subscription ───
@@ -55,7 +55,7 @@ func main() {
 		SubscriptionName: aspire.StringPtr("audit-sub"),
 	})
 	if subscription.Err() != nil {
-		log.Fatalf(aspire.FormatError(subscription.Err()))
+		log.Fatal(aspire.FormatError(subscription.Err()))
 	}
 
 	_ = queue.Parent()
@@ -85,12 +85,12 @@ func main() {
 	queue.WithProperties(func(q aspire.AzureServiceBusQueueResource) {
 		// Set all queue properties
 		q.SetDeadLetteringOnMessageExpiration(aspire.BoolPtr(true))
-		q.SetDefaultMessageTimeToLive(aspire.Float64Ptr(36000000000))           // 1 hour in ticks
-		q.SetDuplicateDetectionHistoryTimeWindow(aspire.Float64Ptr(6000000000)) // 10 min in ticks
+		q.SetDefaultMessageTimeToLive(aspire.Float64Ptr(3600000))           // 1 hour in milliseconds
+		q.SetDuplicateDetectionHistoryTimeWindow(aspire.Float64Ptr(600000)) // 10 min in milliseconds
 		q.SetForwardDeadLetteredMessagesTo(aspire.StringPtr("dead-letter-queue"))
 		q.SetForwardTo(aspire.StringPtr("forwarding-queue"))
-		q.SetLockDuration(aspire.Float64Ptr(300000000)) // 30 seconds in ticks
-		q.SetMaxDeliveryCount(aspire.Float64Ptr(10))
+		q.SetLockDuration(aspire.Float64Ptr(30000)) // 30 seconds in milliseconds
+		q.SetMaxDeliveryCount(aspire.IntPtr(10))
 		q.SetRequiresDuplicateDetection(aspire.BoolPtr(true))
 		q.SetRequiresSession(aspire.BoolPtr(false))
 
@@ -102,8 +102,8 @@ func main() {
 	})
 
 	topic.WithProperties(func(t aspire.AzureServiceBusTopicResource) {
-		t.SetDefaultMessageTimeToLive(aspire.Float64Ptr(6048000000000))         // 7 days in ticks
-		t.SetDuplicateDetectionHistoryTimeWindow(aspire.Float64Ptr(3000000000)) // 5 min in ticks
+		t.SetDefaultMessageTimeToLive(aspire.Float64Ptr(604800000))         // 7 days in milliseconds
+		t.SetDuplicateDetectionHistoryTimeWindow(aspire.Float64Ptr(300000)) // 5 min in milliseconds
 		t.SetRequiresDuplicateDetection(aspire.BoolPtr(false))
 
 		_, _ = t.RequiresDuplicateDetection()
@@ -111,11 +111,11 @@ func main() {
 
 	subscription.WithProperties(func(s aspire.AzureServiceBusSubscriptionResource) {
 		s.SetDeadLetteringOnMessageExpiration(aspire.BoolPtr(true))
-		s.SetDefaultMessageTimeToLive(aspire.Float64Ptr(72000000000)) // 2 hours in ticks
+		s.SetDefaultMessageTimeToLive(aspire.Float64Ptr(7200000)) // 2 hours in milliseconds
 		s.SetForwardDeadLetteredMessagesTo(aspire.StringPtr("sub-dlq"))
 		s.SetForwardTo(aspire.StringPtr("sub-forward"))
-		s.SetLockDuration(aspire.Float64Ptr(600000000)) // 1 min in ticks
-		s.SetMaxDeliveryCount(aspire.Float64Ptr(5))
+		s.SetLockDuration(aspire.Float64Ptr(60000)) // 1 min in milliseconds
+		s.SetMaxDeliveryCount(aspire.IntPtr(5))
 		s.SetRequiresSession(aspire.BoolPtr(false))
 
 		// Read back a subscription property
@@ -166,26 +166,26 @@ func main() {
 		WithProperties(func(_ aspire.AzureServiceBusSubscriptionResource) {})
 
 	if serviceBus.Err() != nil {
-		log.Fatalf(aspire.FormatError(serviceBus.Err()))
+		log.Fatal(aspire.FormatError(serviceBus.Err()))
 	}
 	if emulatorBus.Err() != nil {
-		log.Fatalf(aspire.FormatError(emulatorBus.Err()))
+		log.Fatal(aspire.FormatError(emulatorBus.Err()))
 	}
 	if queue.Err() != nil {
-		log.Fatalf(aspire.FormatError(queue.Err()))
+		log.Fatal(aspire.FormatError(queue.Err()))
 	}
 	if topic.Err() != nil {
-		log.Fatalf(aspire.FormatError(topic.Err()))
+		log.Fatal(aspire.FormatError(topic.Err()))
 	}
 	if subscription.Err() != nil {
-		log.Fatalf(aspire.FormatError(subscription.Err()))
+		log.Fatal(aspire.FormatError(subscription.Err()))
 	}
 
 	app, err := builder.Build()
 	if err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 	if err := app.Run(); err != nil {
-		log.Fatalf(aspire.FormatError(err))
+		log.Fatal(aspire.FormatError(err))
 	}
 }

@@ -4,11 +4,94 @@
     padding-bottom: 4px;
 }
 
+/* Breadcrumbs render in the layout header on desktop and in the page header on mobile. The trace name is the
+   current crumb and the page heading, so it matches the resource title it replaces and truncates when long. */
+.trace-breadcrumb {
+    min-width: 0;
+}
+
+/* Matches the mobile .page-header spacing in AspirePageContentLayout so the breadcrumb lines up with other page titles. */
+@media (max-width: 768px) {
+    .trace-breadcrumb {
+        margin: 10px 0 12px 8px;
+        padding: 6px 10px 0;
+    }
+}
+
+.trace-breadcrumb ol {
+    display: flex;
+    align-items: center;
+    gap: var(--aspire-space-2);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.trace-breadcrumb li {
+    display: flex;
+    align-items: center;
+    gap: var(--aspire-space-2);
+    flex: none;
+    min-width: 0;
+}
+
+.trace-breadcrumb li:last-child {
+    flex: 0 1 auto;
+}
+
+.trace-breadcrumb a {
+    color: var(--colorBrandForegroundLink);
+    font-family: var(--aspire-font-display);
+    font-size: var(--aspire-font-size-heading);
+    line-height: 24px;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.trace-breadcrumb a:hover,
+.trace-breadcrumb a:focus-visible {
+    color: var(--colorBrandForegroundLinkHover);
+    text-decoration: underline;
+}
+
+.trace-breadcrumb a:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2);
+    outline-offset: 2px;
+    border-radius: var(--aspire-radius-small);
+}
+
+.trace-breadcrumb ::deep .trace-breadcrumb-separator {
+    flex: none;
+}
+
+.trace-breadcrumb-current {
+    display: flex;
+    align-items: baseline;
+    min-width: 0;
+    margin: 0;
+    font-family: var(--aspire-font-display);
+    font-size: var(--aspire-font-size-heading);
+    font-weight: var(--aspire-font-weight-semibold);
+    line-height: 24px;
+}
+
+.trace-breadcrumb-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.trace-breadcrumb-current .trace-id {
+    flex: none;
+}
+
 ::deep .trace-id {
     color: var(--colorNeutralForeground3);
     padding-left: 0.5rem;
-    font-size: 12px;
-    font-weight: normal;
+    font-size: var(--aspire-font-size-secondary);
+    font-weight: var(--aspire-font-weight-regular);
     line-height: 1;
 }
 
@@ -132,12 +215,12 @@
 
 ::deep .span-container .span-bar {
     height: 15px;
-    border-radius: 5px;
+    border-radius: var(--aspire-radius-small);
     grid-row: 1;
 }
 
 ::deep .span-container .span-bar-label {
-    font-size: 12px;
+    font-size: var(--aspire-font-size-secondary);
     color: var(--colorNeutralForeground3);
     padding: 0 0.5em;
     height: min-content;
@@ -161,7 +244,7 @@
 ::deep .uninstrumented-peer {
     padding-left: 0.25rem;
     color: var(--colorNeutralForeground3);
-    font-size: 12px;
+    font-size: var(--aspire-font-size-secondary);
 }
 
 ::deep .span-kind-icon {
@@ -204,10 +287,12 @@
 
 ::deep .trace-header {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "details filters";
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+        "filters"
+        "details";
     align-items: center;
-    column-gap: 8px;
+    row-gap: var(--aspire-space-2);
     min-width: 0;
     width: 100%;
     box-sizing: border-box;
@@ -218,7 +303,14 @@
     grid-area: details;
     align-items: center;
     min-width: 0;
-    --fluent-overflow-gap: 8px;
+    color: var(--colorNeutralForeground2);
+    --fluent-overflow-gap: var(--aspire-space-3);
+}
+
+@media (max-width: 768px) {
+    ::deep .trace-header-details {
+        --fluent-overflow-gap: var(--aspire-space-2);
+    }
 }
 
 ::deep .trace-header-details .fluent-overflow-item {
@@ -227,7 +319,8 @@
 }
 
 ::deep .trace-header-details .fluent-overflow-item strong {
-    margin-left: 4px;
+    margin-inline-start: var(--aspire-space-1);
+    color: var(--colorNeutralForeground1);
 }
 
 ::deep .trace-header-details .fluent-overflow-more {
@@ -236,7 +329,7 @@
 
 ::deep .trace-header-overflow-badge {
     background-color: var(--colorNeutralBackground3);
-    border-radius: 6px;
+    border-radius: var(--aspire-radius-small);
     color: var(--colorNeutralForeground1);
 }
 
@@ -249,16 +342,6 @@
     min-width: 0;
 }
 
-@container (max-width: 900px) {
-    ::deep .trace-header {
-        grid-template-columns: minmax(0, 1fr);
-        grid-template-areas:
-            "details"
-            "filters";
-        row-gap: 8px;
-    }
-
-}
 
 ::deep .span-button-container {
     position: absolute;
@@ -308,47 +391,4 @@
 
 ::deep .span-log-entry-selected.span-log-entry-error {
     background: color-mix(in srgb, var(--button-color), white 30%);
-}
-
-::deep .log-tooltip-title {
-    font-weight: bold;
-    font-size: 15px;
-}
-
-::deep .log-tooltip-subtitle {
-    color: var(--colorNeutralForeground3);
-    font-size: 12px;
-    padding-left: 0.5rem;
-}
-
-::deep.log-tooltip-title-container {
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    overflow: hidden;
-    margin-bottom: 4px;
-    margin-top: 4px;
-}
-
-::deep.log-tooltip-table {
-    margin-bottom: 0;
-    width: 100%;
-    font-size: 12px;
-}
-
-::deep.log-tooltip-table td.label-column {
-    white-space: nowrap;
-    padding-right: var(--spacingHorizontalL);
-    width: 20%;
-}
-
-::deep.log-tooltip-table td {
-    padding: 3.5px 0;
-    border-bottom: var(--strokeWidthThin) solid var(--colorNeutralStroke3);
-    align-content: start;
-    word-break: break-word;
-}
-
-::deep.log-tooltip-table tr:last-child td {
-    border-bottom: none;
-    padding-bottom: var(--spacingVerticalXXS);
 }
