@@ -134,6 +134,7 @@
   </data>
   <data name="SlugArgumentDescription" xml:space="preserve">
     <value>The slug, page URL, or site path of the documentation page (e.g., 'redis-integration' or '/integrations/caching/redis/')</value>
+    <comment>Help text for the 'docs get' command argument. Do not translate the example values 'redis-integration' and '/integrations/caching/redis/'.</comment>
   </data>
   <data name="FormatOptionDescription" xml:space="preserve">
     <value>Output format (Table or Json)</value>

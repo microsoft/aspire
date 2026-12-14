@@ -105,7 +105,7 @@
       <trans-unit id="SlugArgumentDescription">
         <source>The slug, page URL, or site path of the documentation page (e.g., 'redis-integration' or '/integrations/caching/redis/')</source>
         <target state="needs-review-translation">El identificador de la página de documentación (por ejemplo, ''redis-integration'')</target>
-        <note />
+        <note>Help text for the 'docs get' command argument. Do not translate the example values 'redis-integration' and '/integrations/caching/redis/'.</note>
       </trans-unit>
     </body>
   </file>
