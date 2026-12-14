@@ -141,7 +141,6 @@ safe-outputs:
       - tests/Aspire.Hosting.Blazor.Tests/Snapshots/AddBlazorGatewayTests.AddBlazorGateway_InPublishMode_UsesFileBasedGateway.verified.Dockerfile
       - tests/Aspire.Hosting.Blazor.Tests/Snapshots/AddBlazorGatewayTests.BlazorWasmPublishCompanion_UsesNet11Sdk.verified.Dockerfile
       - tests/Directory.Packages.props
-      - tools/CreateFailingTestIssue/Directory.Packages.props
     # The SDK and package pins are this workflow's purpose, so global.json and
     # Directory.Packages.props are the only files excluded from gh-aw's
     # protected-file guard. NuGet.config and everything under .github/ stay
@@ -236,7 +235,6 @@ For major version `N` (currently 10), replace `currentRuntime` with
   `DotNetSdkNet<N>VersionForTesting`.
 - Explicit `<N>.0.x` package pins that equal `currentRuntime` in
   `Directory.Packages.props`, `tests/Directory.Packages.props`,
-  `tools/CreateFailingTestIssue/Directory.Packages.props`,
   `playground/AspireWithMaui/AspireWithMaui.MauiClient/AspireWithMaui.MauiClient.csproj`,
   and `playground/BlazorHosted/Directory.Packages.props`.
 
