@@ -1,0 +1,52 @@
+{
+  "run_id": 49213170579,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/49213170579",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-14T05:34:55Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 22835,
+    "title": "Add a trace summary view to aspire otel traces",
+    "author": "sebastienros",
+    "state": "closed",
+    "head_branch": "sebros/otel-traces-summary-view",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/22835",
+    "merged_at": "2026-12-14T04:33:45Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "3ddfea1dbecf471d935379ba59eb7ffb0fe02176",
+    "failed_sha": "0852c17e6ab6e6a680e3c182a63eedfae2c0cac7",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "0852c17e6ab6e6a680e3c182a63eedfae2c0cac7",
+        "message": "Add a trace summary view to aspire otel traces (#22835) ## Problem The MCP `list_traces` tool gives agents a compact summary of each trace (#22580): duration, span count, resources, the root span, the slowest span (most self time) and the first failed span. `aspire otel traces` has no equivalent. Its JSON output always includes every span, and its table shows only one row per trace. ## Fix `aspire otel traces --view summary` prints one summary per trace. `--view full` stays the default, so exist",
+        "html_url": "https://github.com/microsoft/aspire/commit/0852c17e6ab6e6a680e3c182a63eedfae2c0cac7",
+        "pull_request": {
+          "number": 22835,
+          "title": "Add a trace summary view to aspire otel traces",
+          "url": "https://github.com/microsoft/aspire/pull/22835",
+          "merged_at": "2026-12-14T04:33:45Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "id": 151398242834,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49213170579/job/151398242834",
+      "classification": "transient-infra",
+      "reason": "Confirmed hosted-runner loss annotation; no test failures observed.",
+      "failed_steps": []
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "hosted-runner-lost-communication-windows-template-tests"
+  ]
+}
