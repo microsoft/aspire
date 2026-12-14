@@ -496,30 +496,41 @@
                   "type": "object",
                   "properties": {
                     "Config": {
+                      "type": "object",
+                      "description": "Gets or sets the configuration settings for the Kafka consumer.",
                       "allOf": [
                         { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings/properties/Config" },
                         { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings" }
                       ]
                     },
                     "ConnectionString": {
+                      "type": ["string", "object"],
+                      "description": "Gets or sets the connection string of the Kafka server to connect to.",
                       "anyOf": [
                         { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings/properties/ConnectionString" },
                         { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings" }
                       ]
                     },
                     "DisableHealthChecks": {
+                      "type": ["boolean", "object"],
+                      "description": "Gets or sets a boolean value that indicates whether the Kafka health check is disabled or not.",
                       "anyOf": [
                         { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings/properties/DisableHealthChecks" },
                         { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings" }
                       ]
                     },
                     "DisableMetrics": {
+                      "type": ["boolean", "object"],
+                      "description": "Gets or sets a boolean value that indicates whether the OpenTelemetry metrics are enabled or not.",
                       "anyOf": [
                         { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings/properties/DisableMetrics" },
                         { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings" }
                       ]
                     },
                     "DisableTracing": {
+                      "type": ["boolean", "object"],
+                      "description": "Gets or sets a boolean value that indicates whether the OpenTelemetry traces are enabled or not.",
+                      "default": false,
                       "anyOf": [
                         { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings/properties/DisableTracing" },
                         { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Consumer/definitions/settings" }
@@ -1010,30 +1021,43 @@
                   "type": "object",
                   "properties": {
                     "Config": {
+                      "type": "object",
+                      "description": "Gets or sets the configuration settings for the Kafka producer.",
                       "allOf": [
                         { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings/properties/Config" },
                         { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings" }
                       ]
                     },
                     "ConnectionString": {
+                      "type": ["string", "object"],
+                      "description": "Gets or sets the connection string of the Kafka server to connect to.",
                       "anyOf": [
                         { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings/properties/ConnectionString" },
                         { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings" }
                       ]
                     },
                     "DisableHealthChecks": {
+                      "type": ["boolean", "object"],
+                      "description": "Gets or sets a boolean value that indicates whether the Kafka health check is disabled or not.",
+                      "default": false,
                       "anyOf": [
                         { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings/properties/DisableHealthChecks" },
                         { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings" }
                       ]
                     },
                     "DisableMetrics": {
+                      "type": ["boolean", "object"],
+                      "description": "Gets or sets a boolean value that indicates whether the OpenTelemetry metrics are enabled or not.",
+                      "default": false,
                       "anyOf": [
                         { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings/properties/DisableMetrics" },
                         { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings" }
                       ]
                     },
                     "DisableTracing": {
+                      "type": ["boolean", "object"],
+                      "description": "Gets or sets a boolean value that indicates whether the OpenTelemetry traces are enabled or not.",
+                      "default": false,
                       "anyOf": [
                         { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings/properties/DisableTracing" },
                         { "$ref": "#/properties/Aspire/properties/Confluent/properties/Kafka/properties/Producer/definitions/settings" }
