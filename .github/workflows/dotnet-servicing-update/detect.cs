@@ -47,9 +47,9 @@ catch (Exception error) when (error is InvalidDataException or HttpRequestExcept
 
 /// <summary>One .NET major version the repository services.</summary>
 /// <param name="Kind"><c>previous</c> for a multi-targeted older line; <c>current</c> for the line whose SDK builds the repository.</param>
-internal sealed record ServicingLine(int Major, string Kind, string? CurrentRuntime, string CurrentSdk);
+public sealed record ServicingLine(int Major, string Kind, string? CurrentRuntime, string CurrentSdk);
 
-internal sealed record ServicingTarget(
+public sealed record ServicingTarget(
     int Major,
     string Kind,
     string? CurrentRuntime,
@@ -60,9 +60,9 @@ internal sealed record ServicingTarget(
     bool Security,
     bool NeedsUpdate);
 
-internal sealed record DetectionResult(bool NeedsUpdate, IReadOnlyList<ServicingTarget> Lines);
+public sealed record DetectionResult(bool NeedsUpdate, IReadOnlyList<ServicingTarget> Lines);
 
-internal static partial class ServicingDetector
+public static partial class ServicingDetector
 {
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
@@ -196,7 +196,7 @@ internal static partial class ServicingDetector
     }
 }
 
-internal static class ReleaseMetadata
+public static class ReleaseMetadata
 {
     // Published with every .NET release; see https://github.com/dotnet/core/tree/main/release-notes.
     public static async Task<JsonNode?> FetchAsync(HttpClient http, int major)

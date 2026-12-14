@@ -50,18 +50,18 @@ if (result.Violations.Count > 0)
 Console.WriteLine($".NET servicing patch gate passed for {result.Outputs} output(s) and {result.Patches} patch file(s).");
 return 0;
 
-internal sealed record Violation(string Path, string Reason);
+public sealed record Violation(string Path, string Reason);
 
-internal sealed record GateResult(int Outputs, int Patches, IReadOnlyList<Violation> Violations);
+public sealed record GateResult(int Outputs, int Patches, IReadOnlyList<Violation> Violations);
 
-internal sealed class ChangeBlock
+public sealed class ChangeBlock
 {
     public List<string> Removed { get; } = [];
 
     public List<string> Added { get; } = [];
 }
 
-internal sealed class FileDiff(string? oldPath, string? newPath, bool supported)
+public sealed class FileDiff(string? oldPath, string? newPath, bool supported)
 {
     public string? OldPath { get; } = oldPath;
 
@@ -76,7 +76,7 @@ internal sealed class FileDiff(string? oldPath, string? newPath, bool supported)
     public List<ChangeBlock> Blocks { get; } = [];
 }
 
-internal static partial class PatchGate
+public static partial class PatchGate
 {
     // The frontmatter of dotnet-servicing-update.md lists one path per line:
     //   create-pull-request:

@@ -58,18 +58,6 @@ public sealed class DotNetServicingUpdateAppTests(ITestOutputHelper output)
     public static TheoryData<string> TestApps => new(
         Directory.GetFiles(TestsDirectory, "*.tests.cs").Select(path => Path.GetFileName(path)).Order(StringComparer.Ordinal));
 
-    [Fact]
-    public void EveryTestAppTargetsAnApp()
-    {
-        // A test app's file name sets its assembly name, and Directory.Build.targets grants
-        // InternalsVisibleTo only to "<app>.tests", so each test app must be named after an app.
-        var apps = Directory.GetFiles(SourceDirectory, "*.cs").Select(Path.GetFileName).ToHashSet(StringComparer.Ordinal);
-        var testApps = TestApps.Select(row => row.Data).ToList();
-
-        Assert.NotEmpty(testApps);
-        Assert.All(testApps, testApp => Assert.Contains(testApp[..^".tests.cs".Length] + ".cs", apps));
-    }
-
     [Theory]
     [MemberData(nameof(TestApps))]
     public async Task TestAppPasses(string testApp)
