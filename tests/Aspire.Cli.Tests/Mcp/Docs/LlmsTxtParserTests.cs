@@ -179,6 +179,46 @@ public class LlmsTxtParserTests
     }
 
     [Fact]
+    public async Task ParseAsync_WithSourceLineAfterEmbeddedBacktickRunInUnterminatedFence_SourceUrlIsNull()
+    {
+        var content = """
+            # Page
+
+            ```bash
+            echo "```"
+            Source: <https://example.com/sample/>
+            """;
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        var doc = Assert.Single(result);
+        Assert.Null(doc.SourceUrl);
+        Assert.Equal(content.ReplaceLineEndings("\n"), doc.Content.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public async Task ParseAsync_WithHeadingAfterEmbeddedBacktickRunInClosedFence_IgnoresFencedHeading()
+    {
+        var content = """
+            # Page
+
+            ```bash
+            echo "```"
+            # not a heading
+            ```
+
+            ## Real Section
+            Body.
+            """;
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        var doc = Assert.Single(result);
+        Assert.Equal("Page", doc.Title);
+        Assert.Collection(doc.Sections, s => Assert.Equal("Real Section", s.Heading));
+    }
+
+    [Fact]
     public async Task ParseAsync_WithSourceLineInUnterminatedLongerBacktickFence_SourceUrlIsNull()
     {
         var content = """

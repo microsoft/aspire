@@ -473,9 +473,10 @@ internal sealed partial class DocsIndexService(IDocsFetcher docsFetcher, IDocsCa
 
     // Resolves a page from its canonical URL ("https://aspire.dev/get-started/app-host/") or
     // site path ("/get-started/app-host" or "get-started/app-host/"). Paths are compared
-    // case-insensitively. An absolute URL must use the configured docs site's host (derived from
-    // docs:llmsTxtUrl) or the page's own Source host; the latter keeps canonical aspire.dev URLs
-    // working when the corpus is served from a local or mirror llms.txt source.
+    // case-insensitively. An absolute URL matches a page whose Source has the same host first;
+    // only when none does is the configured docs site's host (derived from docs:llmsTxtUrl)
+    // accepted as an alias for any Source host. That alias keeps URLs on a local or mirror
+    // llms.txt source working without letting it shadow a page's exact canonical URL.
     private IndexedDocument? FindDocumentBySourcePath(List<IndexedDocument> documents, string urlOrPath)
     {
         if (!TryParseSourceReference(urlOrPath, out var host, out var path))
@@ -483,13 +484,29 @@ internal sealed partial class DocsIndexService(IDocsFetcher docsFetcher, IDocsCa
             return null;
         }
 
-        return documents.FirstOrDefault(d =>
-            d.Source.SourceUrl is { } sourceUrl &&
-            TryParseSourceReference(sourceUrl, out var sourceHost, out var sourcePath) &&
-            string.Equals(sourcePath, path, StringComparison.OrdinalIgnoreCase) &&
-            (host is null ||
-             string.Equals(host, _siteHost, StringComparison.OrdinalIgnoreCase) ||
-             string.Equals(host, sourceHost, StringComparison.OrdinalIgnoreCase)));
+        IndexedDocument? siteHostMatch = null;
+
+        foreach (var d in documents)
+        {
+            if (d.Source.SourceUrl is not { } sourceUrl ||
+                !TryParseSourceReference(sourceUrl, out var sourceHost, out var sourcePath) ||
+                !string.Equals(sourcePath, path, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (host is null || string.Equals(host, sourceHost, StringComparison.OrdinalIgnoreCase))
+            {
+                return d;
+            }
+
+            if (siteHostMatch is null && string.Equals(host, _siteHost, StringComparison.OrdinalIgnoreCase))
+            {
+                siteHostMatch = d;
+            }
+        }
+
+        return siteHostMatch;
     }
 
     // Splits a URL or site path into its host (null for a site path) and normalized path,

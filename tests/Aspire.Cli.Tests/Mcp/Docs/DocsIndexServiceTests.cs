@@ -491,6 +491,38 @@ public class DocsIndexServiceTests
         Assert.Null(await service.GetDocumentAsync("https://contoso.example.com/redis/"));
     }
 
+    [Theory]
+    [InlineData("https://docs.example/guide/", "docs-guide")]
+    [InlineData("https://upstream.example/guide/", "upstream-guide")]
+    public async Task GetDocumentAsync_WithConfiguredSiteHost_PrefersExactSourceHost(string urlOrPath, string expectedSlug)
+    {
+        var content = """
+            # Upstream Guide
+            Upstream content.
+
+            Source: <https://upstream.example/guide/>
+
+            # Docs Guide
+            Docs content.
+
+            Source: <https://docs.example/guide/>
+            """;
+
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [DocsSourceConfiguration.LlmsTxtUrlConfigPath] = "https://docs.example/llms-full.txt"
+            })
+            .Build();
+
+        var service = CreateService(CreateMockFetcher(content), configuration: configuration);
+
+        var doc = await service.GetDocumentAsync(urlOrPath);
+
+        Assert.NotNull(doc);
+        Assert.Equal(expectedSlug, doc.Slug);
+    }
+
     [Fact]
     public async Task GetDocumentAsync_BySourceUrlWithSection_ReturnsSectionAndSourceUrl()
     {
