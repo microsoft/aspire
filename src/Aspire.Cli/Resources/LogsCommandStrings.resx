@@ -138,6 +138,22 @@
   <data name="TailOptionDescription" xml:space="preserve">
     <value>Number of lines to show from the end of logs (default: all)</value>
   </data>
+  <data name="HeadAndTailCannotBeCombined" xml:space="preserve">
+    <value>The --head and --tail options can't be combined.</value>
+    <comment>Error from 'aspire logs' when both options are used. Do not translate --head or --tail; they are command-line options.</comment>
+  </data>
+  <data name="HeadCannotBeCombinedWithFollow" xml:space="preserve">
+    <value>The --head option can't be combined with --follow.</value>
+    <comment>Error from 'aspire logs' when both options are used. Do not translate --head or --follow; they are command-line options.</comment>
+  </data>
+  <data name="HeadMustBePositive" xml:space="preserve">
+    <value>The --head value must be a positive number.</value>
+    <comment>Error from 'aspire logs' when the number given to --head is zero or negative. Do not translate --head; it is a command-line option.</comment>
+  </data>
+  <data name="HeadOptionDescription" xml:space="preserve">
+    <value>Number of lines to show from the start of logs (default: all)</value>
+    <comment>Description of the --head option in the help of 'aspire logs'. "Start" means the beginning of the logs (the oldest lines), not an action.</comment>
+  </data>
   <data name="TailRequiresResource" xml:space="preserve">
     <value>The --tail option requires a resource name to be specified.</value>
   </data>

@@ -17,7 +17,7 @@ suite('utils/strings tests', () => {
     test('Node Functions inspector failure is present in runtime exports and localization catalogs', () => {
         const extensionRoot = path.resolve(__dirname, '..', '..');
         const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
-        const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'xlf', 'aspire-vscode.xlf'), 'utf8');
+        const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'aspire-vscode.xliff'), 'utf8');
         const name = 'azureFunctionsNodeInspectorPortAllocationFailed';
         const message = 'Failed to allocate a Node inspector port.';
 
@@ -29,7 +29,7 @@ suite('utils/strings tests', () => {
     test('Deno process timeouts are present in localization catalogs', () => {
         const extensionRoot = path.resolve(__dirname, '..', '..');
         const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
-        const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'xlf', 'aspire-vscode.xlf'), 'utf8');
+        const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'aspire-vscode.xliff'), 'utf8');
         const expectedStrings = {
             denoAppHostProcessIdentificationTimedOut: 'Timed out while identifying Deno AppHost processes.',
             denoAppHostCleanupTimedOut: 'Timed out while confirming Deno AppHost process cleanup.',
@@ -136,7 +136,7 @@ suite('utils/strings tests', () => {
         const extensionRoot = path.resolve(__dirname, '..', '..');
         const stringsSource = fs.readFileSync(path.join(extensionRoot, 'src', 'loc', 'strings.ts'), 'utf8');
         const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
-        const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'xlf', 'aspire-vscode.xlf'), 'utf8');
+        const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'aspire-vscode.xliff'), 'utf8');
         const expectedStrings = {
             editorAssistanceOpenDashboardInvocationMessage: 'Opening Aspire Dashboard for {0}...',
             editorAssistanceOpenOutputConfirmationTitle: 'Open the VS Code Output panel and select the Aspire Extension output channel',
@@ -151,7 +151,7 @@ suite('utils/strings tests', () => {
             assert.strictEqual(packageNls[`aspire-vscode.strings.${name}`], value);
             assert.ok(
                 xlf.includes(`<trans-unit id="aspire-vscode.strings.${name}">`),
-                `Regenerate loc/xlf/aspire-vscode.xlf after adding ${name}.`);
+                `Run "yarn run localize" after adding ${name}.`);
         }
 
         assert.strictEqual(expectedStrings.editorAssistanceOpenOutputConfirmationMessage.includes('focused'), false);
@@ -178,7 +178,7 @@ suite('utils/strings tests', () => {
         const extensionRoot = path.resolve(__dirname, '..', '..');
         const stringsSource = fs.readFileSync(path.join(extensionRoot, 'src', 'loc', 'strings.ts'), 'utf8');
         const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
-        const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'xlf', 'aspire-vscode.xlf'), 'utf8');
+        const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'aspire-vscode.xliff'), 'utf8');
         const runtimeStrings = locStrings as Record<string, unknown>;
 
         const expectedStrings = {
@@ -194,14 +194,14 @@ suite('utils/strings tests', () => {
                 `export\\s+const\\s+${name}\\s*=\\s*vscode\\.l10n\\.t\\(\\s*(['"\`])${escapedValue}\\1\\s*\\)`);
             assert.match(stringsSource, declaration, `Expected ${name} to be registered in strings.ts with the value "${value}".`);
             assert.strictEqual(packageNls[`aspire-vscode.strings.${name}`], value);
-            assert.ok(xlf.includes(`<trans-unit id="aspire-vscode.strings.${name}">`), `Regenerate loc/xlf/aspire-vscode.xlf with "yarn run localize" after adding ${name}.`);
+            assert.ok(xlf.includes(`<trans-unit id="aspire-vscode.strings.${name}">`), `Run "yarn run localize" after adding ${name}.`);
         }
     });
 
     test('managed browser debugging loc strings are present in runtime exports, package.nls.json, and the generated XLF catalog', () => {
         const extensionRoot = path.resolve(__dirname, '..', '..');
         const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
-        const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'xlf', 'aspire-vscode.xlf'), 'utf8');
+        const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'aspire-vscode.xliff'), 'utf8');
 
         const expectedStrings = {
             blazorWasmDebugRelayFailed: 'Could not prepare Blazor WebAssembly debugging. See the Aspire output for details, then try again.',
@@ -222,14 +222,14 @@ suite('utils/strings tests', () => {
 
         for (const [name, value] of Object.entries(expectedStrings)) {
             assert.strictEqual(packageNls[`aspire-vscode.strings.${name}`], value);
-            assert.ok(xlf.includes(`<trans-unit id="aspire-vscode.strings.${name}">`), `Regenerate loc/xlf/aspire-vscode.xlf with "yarn run localize" after adding ${name}.`);
+            assert.ok(xlf.includes(`<trans-unit id="aspire-vscode.strings.${name}">`), `Run "yarn run localize" after adding ${name}.`);
         }
     });
 
     test('Set up Aspire loc strings are present in runtime exports, package.nls.json, and the generated XLF catalog', () => {
         const extensionRoot = path.resolve(__dirname, '..', '..');
         const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
-        const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'xlf', 'aspire-vscode.xlf'), 'utf8');
+        const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'aspire-vscode.xliff'), 'utf8');
         const runtimeStrings = locStrings as Record<string, unknown>;
 
         const expectedStrings = {
@@ -243,7 +243,7 @@ suite('utils/strings tests', () => {
         for (const [name, value] of Object.entries(expectedStrings)) {
             assert.strictEqual(runtimeStrings[name], value, `Expected ${name} to be exported from strings.ts.`);
             assert.strictEqual(packageNls[`aspire-vscode.strings.${name}`], value);
-            assert.ok(xlf.includes(`<trans-unit id="aspire-vscode.strings.${name}">`), `Regenerate loc/xlf/aspire-vscode.xlf with "yarn run localize" after adding ${name}.`);
+            assert.ok(xlf.includes(`<trans-unit id="aspire-vscode.strings.${name}">`), `Run "yarn run localize" after adding ${name}.`);
         }
 
         assert.strictEqual(packageNls['command.createWithAspire'], 'Set up Aspire');
@@ -259,7 +259,7 @@ suite('utils/strings tests', () => {
         const extensionRoot = path.resolve(__dirname, '..', '..');
         const stringsSource = fs.readFileSync(path.join(extensionRoot, 'src', 'loc', 'strings.ts'), 'utf8');
         const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
-        const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'xlf', 'aspire-vscode.xlf'), 'utf8');
+        const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'aspire-vscode.xliff'), 'utf8');
 
         const declarationPattern = /export\s+const\s+(rust[A-Za-z0-9_]*)\s*=\s*(?:\([^)]*\)\s*=>\s*)?vscode\.l10n\.t\(/g;
         const names = [...stringsSource.matchAll(declarationPattern)].map(match => match[1]);
@@ -269,13 +269,13 @@ suite('utils/strings tests', () => {
         assert.deepStrictEqual(missingFromNls, [], 'Every rust* loc string needs an aspire-vscode.strings.* entry in package.nls.json.');
 
         const missingFromXlf = names.filter(name => !xlf.includes(`<trans-unit id="aspire-vscode.strings.${name}">`));
-        assert.deepStrictEqual(missingFromXlf, [], 'Regenerate loc/xlf/aspire-vscode.xlf with "yarn run localize" after adding package.nls.json entries.');
+        assert.deepStrictEqual(missingFromXlf, [], 'Run "yarn run localize" after adding package.nls.json entries.');
     });
 
     test('resource debugger strings are present in package.nls.json and the generated XLF catalog', () => {
         const extensionRoot = path.resolve(__dirname, '..', '..');
         const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
-        const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'xlf', 'aspire-vscode.xlf'), 'utf8');
+        const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'aspire-vscode.xliff'), 'utf8');
         const expectedStrings = {
             attachingDebugger: 'Attaching debugger to {0}...',
             attachDebuggerAlreadyDebugging: 'A debugger is already attached to {0}.',
@@ -295,7 +295,7 @@ suite('utils/strings tests', () => {
         const extensionRoot = path.resolve(__dirname, '..', '..');
         const stringsSource = fs.readFileSync(path.join(extensionRoot, 'src', 'loc', 'strings.ts'), 'utf8');
         const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
-        const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'xlf', 'aspire-vscode.xlf'), 'utf8');
+        const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'aspire-vscode.xliff'), 'utf8');
 
         // The Spring Boot Dashboard lens strings are matched explicitly because they belong to the Java
         // experience but are named after the code lens they render in, so a java* prefix scan misses them.
@@ -311,7 +311,7 @@ suite('utils/strings tests', () => {
         assert.deepStrictEqual(missingFromNls, [], 'Every Java loc string needs an aspire-vscode.strings.* entry in package.nls.json.');
 
         const missingFromXlf = names.filter(name => !xlf.includes(`<trans-unit id="aspire-vscode.strings.${name}">`));
-        assert.deepStrictEqual(missingFromXlf, [], 'Regenerate loc/xlf/aspire-vscode.xlf with "yarn run localize" after adding package.nls.json entries.');
+        assert.deepStrictEqual(missingFromXlf, [], 'Run "yarn run localize" after adding package.nls.json entries.');
     });
 
     test('Go loc strings are present in package.nls.json and the generated XLF catalog', () => {
@@ -320,7 +320,7 @@ suite('utils/strings tests', () => {
         const extensionRoot = path.resolve(__dirname, '..', '..');
         const stringsSource = fs.readFileSync(path.join(extensionRoot, 'src', 'loc', 'strings.ts'), 'utf8');
         const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
-        const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'xlf', 'aspire-vscode.xlf'), 'utf8');
+        const xlf = fs.readFileSync(path.join(extensionRoot, 'loc', 'aspire-vscode.xliff'), 'utf8');
 
         // The capital letter keeps the scan to goXxx names and away from unrelated words that start with "go".
         const declarationPattern = /export\s+const\s+(go[A-Z][A-Za-z0-9_]*)\s*=\s*(?:\([^)]*\)\s*=>\s*)?vscode\.l10n\.t\(/g;
@@ -333,7 +333,7 @@ suite('utils/strings tests', () => {
         assert.deepStrictEqual(missingFromNls, [], 'Every Go loc string needs an aspire-vscode.strings.* entry in package.nls.json.');
 
         const missingFromXlf = names.filter(name => !xlf.includes(`<trans-unit id="aspire-vscode.strings.${name}">`));
-        assert.deepStrictEqual(missingFromXlf, [], 'Regenerate loc/xlf/aspire-vscode.xlf with "yarn run localize" after adding package.nls.json entries.');
+        assert.deepStrictEqual(missingFromXlf, [], 'Run "yarn run localize" after adding package.nls.json entries.');
     });
 
     test('debugger setup strings use neutral wording for missing or disabled extensions', () => {

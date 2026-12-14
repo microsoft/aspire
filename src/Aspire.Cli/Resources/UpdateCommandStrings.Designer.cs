@@ -106,6 +106,24 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to No eligible version of Aspire.AppHost.Sdk was found in channel &apos;{0}&apos;. Check the selected channel and the NuGet sources and package source mappings for this AppHost..
+        /// </summary>
+        internal static string AppHostSdkNotFoundFormat {
+            get {
+                return ResourceManager.GetString("AppHostSdkNotFoundFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The search for Aspire.AppHost.Sdk in channel &apos;{0}&apos; was incomplete. Check the AppHost&apos;s NuGet sources and credentials, then retry &apos;aspire update&apos;..
+        /// </summary>
+        internal static string AppHostSdkSearchIncompleteFormat {
+            get {
+                return ResourceManager.GetString("AppHostSdkSearchIncompleteFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Apply these changes to NuGet.config?.
         /// </summary>
         internal static string ApplyChangesToNuGetConfig {
@@ -183,6 +201,24 @@ namespace Aspire.Cli.Resources {
         internal static string CheckingForUpdates {
             get {
                 return ResourceManager.GetString("CheckingForUpdates", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The download of the Aspire CLI file &apos;{0}&apos; from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry &apos;{2}&apos;..
+        /// </summary>
+        internal static string CliDownloadInterruptedFormat {
+            get {
+                return ResourceManager.GetString("CliDownloadInterruptedFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The download of the Aspire CLI file &apos;{0}&apos; from the {1} channel timed out after {2} seconds. The installed CLI was not changed. Check your network connection and retry &apos;{3}&apos;..
+        /// </summary>
+        internal static string CliDownloadTimedOutFormat {
+            get {
+                return ResourceManager.GetString("CliDownloadTimedOutFormat", resourceCulture);
             }
         }
 
@@ -489,6 +525,15 @@ namespace Aspire.Cli.Resources {
         internal static string NoPackageFoundFormat {
             get {
                 return ResourceManager.GetString("NoPackageFoundFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Could not find an eligible Aspire.Cli version for the tool manifest &apos;{0}&apos; in channel &apos;{1}&apos;. Check that the channel&apos;s package source is reachable and contains Aspire.Cli. The manifest was not changed..
+        /// </summary>
+        internal static string NoRepositoryToolPackageFormat {
+            get {
+                return ResourceManager.GetString("NoRepositoryToolPackageFormat", resourceCulture);
             }
         }
 

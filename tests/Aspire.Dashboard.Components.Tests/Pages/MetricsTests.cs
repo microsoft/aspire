@@ -2572,6 +2572,13 @@ public partial class MetricsTests : DashboardTestContext
     public async Task InstrumentChart_OnlyShowsPinButtonInTitleAndCanReturnViaGroupPicker()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
+        // Freeze the chart's background tick. With the real clock, a tick 200ms after the chart is
+        // created starts its own fetch; if that happens while the chart's initial fetch is still running
+        // (slow SQLite under CI load), the initial fetch is discarded as stale and the chart renders
+        // without an instrument. The tick then publishes the instrument without re-rendering, because
+        // only a change in dimension filters triggers a render from the tick, so the title never appears.
+        // This test only needs the initial fetch, so a clock that never advances makes it deterministic.
+        Services.AddSingleton<TimeProvider>(new FakeTimeProvider(DateTimeOffset.UtcNow));
         await Services.GetRequiredService<MetricPinStore>().SetPinnedAsync(new OtlpInstrumentKey("test-meter2", "queue.length"), ["TestApp"], pinned: true);
         await AddTwoMetersAsync();
 
