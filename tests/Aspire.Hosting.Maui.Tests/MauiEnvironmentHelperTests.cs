@@ -132,7 +132,7 @@ public class MauiEnvironmentHelperTests
         var writeLines = target.Element("WriteLinesToFile")!;
         Assert.Equal("/tmp/aspire/launch-signal.txt", writeLines.Attribute("File")?.Value);
         Assert.Equal(
-            "adb-tool-path=$(AdbToolPath);adb-tool-exe=$(AdbToolExe);adb-target=$(AdbTarget);package=$(_AspireAndroidPackage)",
+            "adb-tool-path=$(AdbToolPath);adb-tool-exe=$(AdbToolExe);adb-target=$(AdbTarget);device=$(Device);user=$(AndroidDeviceUserId);package=$(_AspireAndroidPackage)",
             writeLines.Attribute("Lines")?.Value);
     }
 
