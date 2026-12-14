@@ -73,6 +73,8 @@ internal sealed class TestTelemetryRepository(ITelemetryRepository inner) : ITel
         GetRequestSpansAsyncHandler?.Invoke(request, cancellationToken) ?? inner.GetRequestSpansAsync(request, cancellationToken);
     public Task<GetResourceFlowResponse> GetResourceFlowAsync(GetResourceFlowRequest request, CancellationToken cancellationToken) =>
         GetResourceFlowAsyncHandler?.Invoke(request, cancellationToken) ?? inner.GetResourceFlowAsync(request, cancellationToken);
+    public Task<DateTime?> GetLatestResourceFlowCallTimeAsync(CancellationToken cancellationToken) =>
+        inner.GetLatestResourceFlowCallTimeAsync(cancellationToken);
     public Task<Dictionary<string, int>> GetTraceFieldValuesAsync(string attributeName, CancellationToken cancellationToken) => inner.GetTraceFieldValuesAsync(attributeName, cancellationToken);
     public Task<Dictionary<string, int>> GetLogsFieldValuesAsync(string attributeName, CancellationToken cancellationToken) => inner.GetLogsFieldValuesAsync(attributeName, cancellationToken);
     public bool HasUpdatedTrace(OtlpTrace trace) => inner.HasUpdatedTrace(trace);

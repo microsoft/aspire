@@ -6,6 +6,7 @@ using Aspire.Dashboard.Model.ResourceGraph;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Tests.Shared;
+using Aspire.Dashboard.Tests.TelemetryRepositoryTests;
 using Aspire.Tests.Shared.Telemetry;
 using Aspire.TestUtilities;
 using Microsoft.Extensions.DependencyInjection;
@@ -207,7 +208,7 @@ public class ResourceGraphFlowMapperTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    public async Task LoadAsync_ReadOnlyRepository_WindowEndsAtTheLastRequestAndNothingIsActive()
+    public async Task LoadAsync_ReadOnlyRepository_WindowEndsAtTheLastCrossResourceCallAndNothingIsActive()
     {
         using var workspace = TemporaryWorkspace.Create(testOutputHelper);
         var databasePath = Path.Combine(workspace.Path, "dashboard.db");
@@ -217,6 +218,10 @@ public class ResourceGraphFlowMapperTests(ITestOutputHelper testOutputHelper)
         {
             await writableContext.Repository.AddTracesAsync(new AddContext(), CreateCall("1", recordedAt.AddSeconds(-30)));
             await writableContext.Repository.AddTracesAsync(new AddContext(), CreateCall("2", recordedAt));
+            // An unrelated incoming request after the last call doesn't belong to the flow.
+            var later = recordedAt.AddHours(1);
+            await writableContext.Repository.AddTracesAsync(new AddContext(), [CreateResourceSpans("api",
+                CreateSpan("3", "3-1", later, later.AddMilliseconds(10), kind: Span.Types.SpanKind.Server))]);
         }
 
         using var historicalContext = await SqliteRepositoryTestHelpers.CreateTelemetryRepositoryAsync(databasePath, readOnly: true);
@@ -228,6 +233,38 @@ public class ResourceGraphFlowMapperTests(ITestOutputHelper testOutputHelper)
         var edge = Assert.Single(flow.Edges);
         Assert.Equal(2, edge.CallCount);
         Assert.False(edge.IsActive);
+    }
+
+    [Theory]
+    [InlineData(true, Span.Types.SpanKind.Client)]
+    [InlineData(false, Span.Types.SpanKind.Client)]
+    [InlineData(false, Span.Types.SpanKind.Producer)]
+    public async Task LoadAsync_ReadOnlyRepository_IncludesLatestOutgoingCall(bool hasIncomingRequest, Span.Types.SpanKind kind)
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var databasePath = Path.Combine(workspace.Path, "dashboard.db");
+        var recordedAt = s_now.AddHours(-6);
+        var peerCallTime = recordedAt.AddMilliseconds(10);
+        using var resolver = new TestOutgoingPeerResolver();
+        using (var writableContext = await SqliteRepositoryTestHelpers.CreateTelemetryRepositoryAsync(databasePath, outgoingPeerResolvers: [resolver]))
+        {
+            if (hasIncomingRequest)
+            {
+                await writableContext.Repository.AddTracesAsync(new AddContext(), CreateCall("1", recordedAt));
+            }
+            await writableContext.Repository.AddTracesAsync(new AddContext(), [CreateResourceSpans("api",
+                CreateSpan("1", "1-3", peerCallTime, peerCallTime.AddMilliseconds(5), kind: kind,
+                    parentSpanId: hasIncomingRequest ? "1-2" : null,
+                    attributes: [KeyValuePair.Create(OtlpSpan.PeerServiceAttributeKey, "database")]))]);
+        }
+
+        using var recording = await SqliteRepositoryTestHelpers.CreateTelemetryRepositoryAsync(databasePath, readOnly: true);
+        var flow = await ResourceGraphFlowMapper.LoadAsync(recording.Repository, new FakeTimeProvider(s_now), GraphFlowWindow.OneMinute, GetNodes(recording.Repository), CancellationToken.None);
+
+        var outgoing = Assert.Single(flow.Edges, edge => edge.Source == "api-id" && edge.Target == "TestPeer-id");
+        Assert.Equal(peerCallTime, outgoing.LastCallTime);
+        Assert.False(outgoing.IsActive);
+        Assert.Equal(hasIncomingRequest ? 2 : 1, flow.Edges.Count);
     }
 
     private static IStringLocalizer<ResourceStrings> CreateLocalizer()
@@ -246,7 +283,7 @@ public class ResourceGraphFlowMapperTests(ITestOutputHelper testOutputHelper)
         nodes.ToDictionary(node => node.Resource.ResourceKey, node => new ResourceGraphFlowNode(node.Id, node.DisplayName));
 
     private static Dictionary<ResourceKey, ResourceGraphFlowNode> GetNodes(ITelemetryRepository repository) =>
-        repository.GetResources().ToDictionary(
+        repository.GetResources(includeUninstrumentedPeers: true).ToDictionary(
             resource => resource.ResourceKey,
             resource => new ResourceGraphFlowNode($"{resource.ResourceName}-id", resource.ResourceName));
 
@@ -301,20 +338,15 @@ public class ResourceGraphFlowMapperTests(ITestOutputHelper testOutputHelper)
     }
 
     // A client span in the frontend and the server span it started in the api.
-    private static Google.Protobuf.Collections.RepeatedField<ResourceSpans> CreateCall(string traceId, DateTime startTime)
+    private static Google.Protobuf.Collections.RepeatedField<ResourceSpans> CreateCall(string traceId, DateTime startTime) =>
+    [
+        CreateResourceSpans("frontend", CreateSpan(traceId, $"{traceId}-1", startTime, startTime.AddMilliseconds(50), kind: Span.Types.SpanKind.Client)),
+        CreateResourceSpans("api", CreateSpan(traceId, $"{traceId}-2", startTime.AddMilliseconds(1), startTime.AddMilliseconds(40), parentSpanId: $"{traceId}-1", kind: Span.Types.SpanKind.Server))
+    ];
+
+    private static ResourceSpans CreateResourceSpans(string name, Span span) => new()
     {
-        return new Google.Protobuf.Collections.RepeatedField<ResourceSpans>
-        {
-            new ResourceSpans
-            {
-                Resource = TelemetryTestHelpers.CreateResource(name: "frontend"),
-                ScopeSpans = { new ScopeSpans { Scope = CreateScope(), Spans = { CreateSpan(traceId, $"{traceId}-1", startTime, startTime.AddMilliseconds(50), kind: Span.Types.SpanKind.Client) } } }
-            },
-            new ResourceSpans
-            {
-                Resource = TelemetryTestHelpers.CreateResource(name: "api"),
-                ScopeSpans = { new ScopeSpans { Scope = CreateScope(), Spans = { CreateSpan(traceId, $"{traceId}-2", startTime.AddMilliseconds(1), startTime.AddMilliseconds(40), parentSpanId: $"{traceId}-1", kind: Span.Types.SpanKind.Server) } } }
-            }
-        };
-    }
+        Resource = TelemetryTestHelpers.CreateResource(name: name),
+        ScopeSpans = { new ScopeSpans { Scope = CreateScope(), Spans = { span } } }
+    };
 }

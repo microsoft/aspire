@@ -8,6 +8,29 @@ namespace Aspire.Dashboard.Otlp.Storage;
 
 public sealed partial class SqliteTelemetryRepository
 {
+    private DateTime? GetLatestResourceFlowCallTimeFromDatabase(CancellationToken cancellationToken)
+    {
+        using var connection = _database.OpenConnection();
+        using var interrupt = connection.RegisterInterrupt(cancellationToken);
+
+        // Walk each resource's span-time index newest first and stop at its first cross-resource call.
+        // Later local spans must not move the recording's flow window past the last call.
+        var ticks = connection.QuerySingle<long?>("""
+            SELECT MAX((
+                SELECT s.start_time_ticks
+                FROM telemetry_spans s
+                WHERE s.resource_id = r.resource_id AND (
+                    s.uninstrumented_peer_resource_id <> s.resource_id OR EXISTS (
+                        SELECT 1 FROM telemetry_spans p
+                        WHERE p.trace_id = s.trace_id AND p.span_id = s.parent_span_id AND p.resource_id <> s.resource_id))
+                ORDER BY s.start_time_ticks DESC
+                LIMIT 1
+            ))
+            FROM telemetry_resources r;
+            """);
+        return ticks is { } value ? new DateTime(value, DateTimeKind.Utc) : null;
+    }
+
     private GetResourceFlowResponse GetResourceFlowFromDatabase(GetResourceFlowRequest request, CancellationToken cancellationToken)
     {
         using var connection = _database.OpenConnection();

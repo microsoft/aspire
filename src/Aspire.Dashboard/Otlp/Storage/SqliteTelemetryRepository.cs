@@ -261,6 +261,8 @@ public sealed partial class SqliteTelemetryRepository : ITelemetryRepository, IT
         RunReadAsync(token => GetRequestSpansFromDatabase(request, token), cancellationToken);
     public Task<GetResourceFlowResponse> GetResourceFlowAsync(GetResourceFlowRequest request, CancellationToken cancellationToken) =>
         RunReadAsync(token => GetResourceFlowFromDatabase(request, token), cancellationToken);
+    public Task<DateTime?> GetLatestResourceFlowCallTimeAsync(CancellationToken cancellationToken) =>
+        RunReadAsync(GetLatestResourceFlowCallTimeFromDatabase, cancellationToken);
     public Task<Dictionary<string, int>> GetTraceFieldValuesAsync(string attributeName, CancellationToken cancellationToken) =>
         RunReadAsync(token => GetTraceFieldValuesFromDatabase(attributeName, token), cancellationToken);
     public Task<Dictionary<string, int>> GetLogsFieldValuesAsync(string attributeName, CancellationToken cancellationToken) =>

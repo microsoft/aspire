@@ -118,12 +118,14 @@
 }
 
 .resource-graph .flow-edge-active .flow-edge-line,
+.resource-graph .flow-edge:focus-visible .flow-edge-line,
 .resource-graph .flow-edge:hover .flow-edge-line,
 .resource-graph .flow-edge-selected .flow-edge-line {
     stroke-opacity: 1;
 }
 
 .resource-graph .flow-edge:hover .flow-edge-line,
+.resource-graph .flow-edge:focus-visible .flow-edge-line,
 .resource-graph .flow-edge-selected .flow-edge-line {
     filter: drop-shadow(0 0 3px var(--flow-color));
 }
@@ -255,11 +257,6 @@
 .resource-graph .flow-pill:hover rect,
 .resource-graph .flow-pill-selected rect {
     stroke-width: 3px;
-}
-
-.resource-graph .flow-pill:focus-visible rect {
-    stroke: var(--colorStrokeFocus2);
-    stroke-width: 2.5px;
 }
 
 .graph-flow-swatch {

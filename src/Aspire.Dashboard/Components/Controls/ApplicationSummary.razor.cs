@@ -903,7 +903,10 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         }
 
         StartFlowRefresh(refresh, immediate: true);
-        _ = RefreshFlowPeriodicallyAsync(refresh.CancellationToken);
+        if (!TelemetryRepository.IsReadOnly)
+        {
+            _ = RefreshFlowPeriodicallyAsync(refresh.CancellationToken);
+        }
     }
 
     private void QueueFlowRefresh()

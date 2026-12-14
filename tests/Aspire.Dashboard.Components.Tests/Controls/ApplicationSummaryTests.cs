@@ -929,6 +929,22 @@ public class ApplicationSummaryTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task GraphFlow_Recording_LoadsEachWindowWithoutStartingATimer()
+    {
+        var context = await RenderGraphFlowAsync(GroupOverview.Summary, readOnly: true);
+        var timerCount = context.Clock.CreatedTimerCount;
+        var preferences = Services.GetRequiredService<DashboardViewPreferences>();
+
+        await context.Summary.InvokeAsync(() => preferences.SetGroupOverviewAsync(GroupOverview.Graph));
+        await WaitForGraphFlowAsync(context.Summary, () => Assert.False(Assert.Single(Assert.IsType<GraphFlowDto>(context.GetLastFlow()).Edges).IsActive));
+        Assert.Equal(timerCount, context.Clock.CreatedTimerCount);
+
+        await ClickAsync(context.Summary, ".graph-flow-window", text: "15m");
+        await WaitForGraphFlowAsync(context.Summary, () => Assert.Contains(context.Requests, request => request.EndTime - request.StartTime == TimeSpan.FromMinutes(15)));
+        Assert.Equal(timerCount, context.Clock.CreatedTimerCount);
+    }
+
+    [Fact]
     public async Task GraphFlow_SummaryLayoutDoesNotLoadTheFlow()
     {
         var context = await RenderGraphFlowAsync(GroupOverview.Summary);
@@ -1033,7 +1049,7 @@ public class ApplicationSummaryTests : DashboardTestContext
     private static Task ClickAsync(IRenderedComponent<ApplicationSummary> cut, string selector, string? text = null) =>
         cut.InvokeAsync(() => cut.FindAll(selector).Single(element => text is null || element.TextContent == text).Click());
 
-    private async Task<GraphFlowContext> RenderGraphFlowAsync(GroupOverview overview = GroupOverview.Graph)
+    private async Task<GraphFlowContext> RenderGraphFlowAsync(GroupOverview overview = GroupOverview.Graph, bool readOnly = false)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var timers = new FakeTimeProvider();
@@ -1053,9 +1069,11 @@ public class ApplicationSummaryTests : DashboardTestContext
                 ModelTestHelpers.CreateResource("frontend-TestId", displayName: "frontend", state: KnownResourceState.Running, resourceType: "Project"),
                 ModelTestHelpers.CreateResource("api-TestId", displayName: "api", state: KnownResourceState.Running, resourceType: "Project")
             ],
+            isReadOnly: readOnly,
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>),
             configureServices: services =>
             {
+                FluentUISetupHelpers.AddTelemetryRepositoryConfiguration(services, readOnly);
                 services.AddSingleton<BrowserTimeProvider>(clock);
                 services.AddSingleton<ITelemetryRepository>(provider =>
                 {
@@ -1073,11 +1091,13 @@ public class ApplicationSummaryTests : DashboardTestContext
 
         // Calls from the frontend to the api a few seconds ago. One of the four fails.
         var callTime = clock.GetUtcNow().UtcDateTime.AddSeconds(-5);
-        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
-        for (var i = 1; i <= 4; i++)
+        await FluentUISetupHelpers.SeedTelemetryRepositoryAsync(this, async writer =>
         {
-            await repository.AddTracesAsync(new AddContext(), CreateFlowCall($"{i}", callTime.AddMilliseconds(i * 10), failed: i == 4));
-        }
+            for (var i = 1; i <= 4; i++)
+            {
+                await writer.AddTracesAsync(new AddContext(), CreateFlowCall($"{i}", callTime.AddMilliseconds(i * 10), failed: i == 4));
+            }
+        });
 
         var preferences = Services.GetRequiredService<DashboardViewPreferences>();
         await preferences.EnsureLoadedAsync();

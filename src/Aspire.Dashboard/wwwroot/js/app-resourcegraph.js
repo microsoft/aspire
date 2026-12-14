@@ -1517,14 +1517,19 @@ class ResourceGraph {
 
         const edgeElements = this.flowEdgesG.selectAll(".flow-edge").data(edges, edge => edge.key);
         edgeElements.exit().remove();
-        const newEdges = edgeElements.enter().append("g").attr("class", "flow-edge");
+        // Keep one keyboard target per call even when the nodes leave no room for its latency pill.
+        const newEdges = edgeElements.enter().append("g").attr("class", "flow-edge")
+            .attr("role", "button")
+            .attr("tabindex", 0)
+            .on("click", this.selectFlowEdge)
+            .on("keydown", this.selectFlowEdgeWithKeyboard);
         newEdges.append("path").attr("class", "flow-edge-line");
         // Traffic that is moving right now is shown by dots that run along the line.
         newEdges.append("path").attr("class", "flow-edge-dots");
         // A thin line is hard to point at. This one is wider and invisible.
-        newEdges.append("path").attr("class", "flow-edge-hit")
-            .on("click", this.selectFlowEdge);
-        this.flowEdgeElements = newEdges.merge(edgeElements);
+        newEdges.append("path").attr("class", "flow-edge-hit");
+        this.flowEdgeElements = newEdges.merge(edgeElements)
+            .attr("aria-label", edge => edge.tooltip.split("\n").join(". "));
         this.flowEdgeElements.select(".flow-edge-line").attr("stroke-width", edge => getFlowLineWidth(edge.callsPerMinute));
         this.flowEdgeElements.select(".flow-edge-dots").attr("stroke-width", edge => getFlowDotWidth(edge.callsPerMinute));
         this.flowEdgeElements.select(".flow-edge-hit").attr("data-tooltip", edge => edge.tooltip);
@@ -1533,19 +1538,15 @@ class ResourceGraph {
         pillElements.exit().remove();
         const newPills = pillElements.enter().append("g")
             .attr("class", "flow-pill")
-            .attr("role", "button")
-            .attr("tabindex", 0)
-            .on("click", this.selectFlowEdge)
-            .on("keydown", this.selectFlowEdgeWithKeyboard);
+            .attr("aria-hidden", "true")
+            .on("click", this.selectFlowEdge);
         newPills.append("rect")
             .attr("y", -flowPillHeight / 2)
             .attr("height", flowPillHeight)
             .attr("rx", flowPillHeight / 2);
         newPills.append("text").attr("dy", "0.32em");
         this.flowPillElements = newPills.merge(pillElements);
-        this.flowPillElements
-            .attr("data-tooltip", edge => edge.tooltip)
-            .attr("aria-label", edge => edge.tooltip.split("\n").join(". "));
+        this.flowPillElements.attr("data-tooltip", edge => edge.tooltip);
         this.flowPillElements.select("rect")
             .attr("x", edge => -getFlowPillWidth(edge.label) / 2)
             .attr("width", edge => getFlowPillWidth(edge.label));
@@ -1580,7 +1581,8 @@ class ResourceGraph {
             }
             return classNames.join(" ");
         };
-        this.flowEdgeElements.attr("class", edge => getClass(edge, "flow-edge"));
+        this.flowEdgeElements.attr("class", edge => getClass(edge, "flow-edge"))
+            .attr("aria-pressed", edge => edge.key === selectedKey);
         this.flowPillElements.attr("class", edge => getClass(edge, "flow-pill"));
     }
 

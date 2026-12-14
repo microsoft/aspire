@@ -10,9 +10,11 @@ namespace Aspire.Dashboard.Components.Tests.Shared;
 public sealed class TestTimeProvider : BrowserTimeProvider
 {
     private TimeZoneInfo? _localTimeZone;
+    private int _createdTimerCount;
 
     public DateTimeOffset UtcNow { get; set; }
     public FakeTimeProvider? Timers { get; init; }
+    public int CreatedTimerCount => Volatile.Read(ref _createdTimerCount);
 
     public TestTimeProvider() : base(NullLoggerFactory.Instance)
     {
@@ -24,8 +26,11 @@ public sealed class TestTimeProvider : BrowserTimeProvider
         return UtcNow;
     }
 
-    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
-        Timers?.CreateTimer(callback, state, dueTime, period) ?? base.CreateTimer(callback, state, dueTime, period);
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        Interlocked.Increment(ref _createdTimerCount);
+        return Timers?.CreateTimer(callback, state, dueTime, period) ?? base.CreateTimer(callback, state, dueTime, period);
+    }
 
     public override TimeZoneInfo LocalTimeZone => _localTimeZone ??= TimeZoneInfo.CreateCustomTimeZone(nameof(TestTimeProvider), TimeSpan.FromHours(1), nameof(TestTimeProvider), nameof(TestTimeProvider));
 }

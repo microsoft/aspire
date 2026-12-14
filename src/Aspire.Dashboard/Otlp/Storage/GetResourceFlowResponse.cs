@@ -38,7 +38,7 @@ public sealed class ResourceFlowEdge
     public required bool IsAsync { get; init; }
 
     /// <summary>
-    /// Gets how many calls per minute were made over the time the summarized calls cover.
+    /// Gets the number of summarized calls divided by the requested window in minutes.
     /// </summary>
     public required double CallsPerMinute { get; init; }
 

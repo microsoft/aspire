@@ -35,9 +35,6 @@ internal sealed record ResourceFlowSummary(
 
 internal static class ResourceFlowAggregator
 {
-    // A rate over a very short interval says little. This is also the interval used when every call is at one instant.
-    private static readonly TimeSpan s_minimumRateInterval = TimeSpan.FromSeconds(10);
-
     /// <summary>
     /// Summarizes calls for each pair of resources, the busiest pair first.
     /// </summary>
@@ -47,7 +44,6 @@ internal static class ResourceFlowAggregator
     public static List<ResourceFlowSummary> Summarize(IEnumerable<ResourceFlowCall> calls, DateTime windowStart, DateTime windowEnd)
     {
         var groups = new Dictionary<(long Source, long Target), Group>();
-        var oldestCall = DateTime.MaxValue;
         foreach (var call in calls)
         {
             if (!groups.TryGetValue((call.SourceResourceId, call.TargetResourceId), out var group))
@@ -57,24 +53,9 @@ internal static class ResourceFlowAggregator
             }
 
             group.Add(call);
-            if (call.StartTime < oldestCall)
-            {
-                oldestCall = call.StartTime;
-            }
         }
 
-        // The calls cover only part of the window when the application is younger than the window or when the oldest
-        // calls were left out. Dividing by the whole window would understate how busy the resources are.
-        var rateInterval = TimeSpan.Zero;
-        if (groups.Count > 0)
-        {
-            rateInterval = windowEnd - (oldestCall > windowStart ? oldestCall : windowStart);
-            if (rateInterval < s_minimumRateInterval)
-            {
-                rateInterval = s_minimumRateInterval;
-            }
-        }
-
+        var windowMinutes = (windowEnd - windowStart).TotalMinutes;
         var summaries = new List<ResourceFlowSummary>(groups.Count);
         foreach (var ((source, target), group) in groups)
         {
@@ -93,7 +74,7 @@ internal static class ResourceFlowAggregator
                 group.ErrorCount,
                 // A pair with some messages and some requests is shown as what most of its calls are.
                 IsAsync: group.AsyncCount * 2 > group.CallCount,
-                CallsPerMinute: group.CallCount / rateInterval.TotalMinutes,
+                CallsPerMinute: group.CallCount / windowMinutes,
                 AverageDuration: TimeSpan.FromTicks(totalTicks / durations.Count),
                 MedianDuration: GetPercentile(durations, 0.5),
                 P95Duration: GetPercentile(durations, 0.95),

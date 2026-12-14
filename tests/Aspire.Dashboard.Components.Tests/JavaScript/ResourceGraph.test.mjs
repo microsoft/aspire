@@ -45,7 +45,11 @@ class Selection {
     enter() { return new Selection(); }
     exit() { return new Selection(); }
     remove() { return this; }
-    merge(selection) { return selection; }
+    merge(selection) {
+        selection.attributes = new Map([...this.attributes, ...selection.attributes]);
+        selection.handlers = new Map([...this.handlers, ...selection.handlers]);
+        return selection;
+    }
     classed(name, value) { this.classes.set(name, value); return this; }
     each() { return this; }
 }
@@ -1466,21 +1470,30 @@ test("the calls wait with the routes while the resources move", () => {
     }
 });
 
-test("clicking a call, or pressing Enter or Space on its latency, asks the server to show it", async () => {
+test("a call remains a named keyboard target when its latency pill is hidden", async () => {
     const graph = createGraph();
     const invocations = [];
     graph.resourcesInterop = { invokeMethodAsync: async (...args) => { invocations.push(args); } };
     graph.updateResources(createLayeredResources());
+    Object.assign(getNode(graph, "frontend"), { x: 0, y: 0 });
+    Object.assign(getNode(graph, "api"), { x: 130, y: 0 });
     graph.updateFlow(createFlow([["frontend", "api"]]));
     const edge = getFlowEdge(graph, "frontend", "api");
+    const control = graph.flowEdgeElements;
+    assert.equal(graph.flowPillElements.attributes.get("display")(edge), "none");
+    assert.equal(graph.flowPillElements.attributes.has("tabindex"), false);
+    assert.equal(control.attributes.get("role"), "button");
+    assert.equal(control.attributes.get("tabindex"), 0);
+    assert.equal(control.attributes.get("aria-label")(edge), "frontend to api. 12 calls");
     const createEvent = key => ({ key, repeat: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() { this.stopped = true; } });
 
     const click = createEvent();
-    await graph.selectFlowEdge(click, edge);
-    await graph.selectFlowEdgeWithKeyboard(createEvent("Enter"), edge);
-    await graph.selectFlowEdgeWithKeyboard(createEvent(" "), edge);
-    await graph.selectFlowEdgeWithKeyboard(createEvent("a"), edge);
-    await graph.selectFlowEdgeWithKeyboard({ ...createEvent("Enter"), repeat: true }, edge);
+    await control.handlers.get("click")(click, edge);
+    const keydown = control.handlers.get("keydown");
+    await keydown(createEvent("Enter"), edge);
+    await keydown(createEvent(" "), edge);
+    await keydown(createEvent("a"), edge);
+    await keydown({ ...createEvent("Enter"), repeat: true }, edge);
 
     assert.deepEqual(invocations, [
         ["SelectFlowEdge", "frontend", "api"],

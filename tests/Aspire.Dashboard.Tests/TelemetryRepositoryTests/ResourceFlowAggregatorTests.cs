@@ -134,34 +134,11 @@ public sealed class ResourceFlowAggregatorTests
     }
 
     [Fact]
-    public void Summarize_RateUsesOnlyTheTimeCoveredByCalls()
+    public void Summarize_RateIncludesIdleTimeBeforeCalls()
     {
-        // The application started one minute before the window ended, so dividing by the 15 minute window would understate the rate.
-        var calls = new[]
-        {
-            Call(1, 2, "a", seconds: 14 * 60),
-            Call(1, 2, "b", seconds: 14 * 60 + 30),
-            Call(1, 2, "c", seconds: 14 * 60 + 50)
-        };
+        var summary = Assert.Single(ResourceFlowAggregator.Summarize([Call(1, 2, "a", seconds: 299)], s_start, s_start.AddMinutes(5)));
 
-        var summary = Assert.Single(ResourceFlowAggregator.Summarize(calls, s_start, s_start.AddMinutes(15)));
-
-        Assert.Equal(3d, summary.CallsPerMinute, precision: 6);
-    }
-
-    [Fact]
-    public void Summarize_RateHasMinimumInterval()
-    {
-        // A burst at one instant is not an infinite rate.
-        var calls = new[]
-        {
-            Call(1, 2, "a", seconds: 60),
-            Call(1, 2, "b", seconds: 60)
-        };
-
-        var summary = Assert.Single(ResourceFlowAggregator.Summarize(calls, s_start, s_start.AddSeconds(60)));
-
-        Assert.Equal(12d, summary.CallsPerMinute, precision: 6);
+        Assert.Equal(0.2, summary.CallsPerMinute);
     }
 
     private static ResourceFlowCall Call(long source, long target, string traceId, int seconds, TimeSpan? duration = null, bool isError = false, bool isAsync = false) =>

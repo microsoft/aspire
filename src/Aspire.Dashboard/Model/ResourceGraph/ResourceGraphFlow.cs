@@ -163,26 +163,16 @@ internal static class ResourceGraphFlowMapper
         IReadOnlyDictionary<ResourceKey, ResourceGraphFlowNode> nodes,
         CancellationToken cancellationToken)
     {
-        var now = timeProvider.GetUtcNow().UtcDateTime;
-        var end = now;
-        DateTime? activeTime = now;
-        if (repository.IsReadOnly)
+        DateTime? activeTime = repository.IsReadOnly ? null : timeProvider.GetUtcNow().UtcDateTime;
+        // A recording's last call can be an outgoing span with no corresponding server or consumer span.
+        var end = activeTime ?? await repository.GetLatestResourceFlowCallTimeAsync(cancellationToken).ConfigureAwait(false);
+        if (end is null)
         {
-            // A recording ended some time ago, so a window ending now would be empty. It ends at the recording's last
-            // request, and nothing in a recording is happening now.
-            var latest = await repository.GetRequestSpansAsync(new GetRequestSpansRequest
-            {
-                ResourceKeys = [],
-                StartTime = DateTime.MinValue,
-                EndTime = DateTime.MaxValue,
-                MaxCount = 1
-            }, cancellationToken).ConfigureAwait(false);
-            end = latest.Items is [var span, ..] ? span.StartTime : now;
-            activeTime = null;
+            return ResourceGraphFlow.Empty;
         }
 
         // The end of the request is exclusive. Calls that started at the end of the window belong to it.
-        var endTime = end.AddTicks(1);
+        var endTime = end.Value.AddTicks(1);
         var response = await repository.GetResourceFlowAsync(new GetResourceFlowRequest
         {
             StartTime = endTime - GetWindowDuration(window),
