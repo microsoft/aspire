@@ -313,7 +313,8 @@ workflow runs every Wednesday at 19:00 UTC and can also be started manually.
   `https://builds.dotnet.microsoft.com/dotnet/release-metadata/<major>.0/releases.json`.
   It runs before activation in its own `ubuntu-latest` job because gh-aw's
   pre-activation runner has no .NET SDK. The agent starts only when a newer
-  stable patch exists on the current SDK feature band and no open PR title
+  stable runtime patch or SDK exists (the newest SDK the release ships, which
+  can be a newer feature band such as 11.0.2xx) and no open PR title
   contains "Update .NET servicing dependencies". In practice it fires the day
   after Patch Tuesday; a failed run retries the next week.
 - **Agent.** Read-only token, no GitHub tools, and a network allow-list limited

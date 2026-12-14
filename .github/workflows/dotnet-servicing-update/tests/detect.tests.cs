@@ -11,21 +11,21 @@ using Xunit;
 public sealed class DetectTests
 {
     [Fact]
-    public async Task SelectsLatestPatchOnCurrentFeatureBands()
+    public async Task SelectsLatestPatchAndNewestSdk()
     {
         var result = await DetectAsync(
             RepoFiles(runtime10: "10.0.16", sdk10: "10.0.405", runtime11: "11.0.1", sdk11: "11.0.101"),
             new()
             {
                 [10] = Metadata("10.0.17", "10.0.406", "10.0.118"),
-                // A newer feature band is a deliberate change, not servicing.
-                [11] = Metadata("11.0.2", "11.0.200", "11.0.102"),
+                // A newer feature band is preferred over the current band's patch.
+                [11] = Metadata("11.0.2", "11.0.102", "11.0.200", "12.0.100"),
             });
 
         Assert.True(result.NeedsUpdate);
         Assert.Collection(result.Lines,
             line => AssertLine(line, 10, "previous", "10.0.16", "10.0.17", "10.0.405", "10.0.406"),
-            line => AssertLine(line, 11, "current", "11.0.1", "11.0.2", "11.0.101", "11.0.102"));
+            line => AssertLine(line, 11, "current", "11.0.1", "11.0.2", "11.0.101", "11.0.200"));
     }
 
     [Fact]

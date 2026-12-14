@@ -188,7 +188,8 @@ open one pull request with the change.
   nuget.org. Packages must resolve from the feeds already in `NuGet.config`.
 - Never edit anything under `.github/`.
 - Do not downgrade anything, and do not change a version's major or minor
-  number. Servicing only moves the patch (or SDK feature-band patch) forward.
+  number. Servicing only moves the patch number forward; for the SDK that can
+  include a newer feature band (for example 11.0.105 to 11.0.200).
 - Leave third-party packages (`Npgsql.*`, `Microting.*`, and similar), files
   under `docs/`, and test fixture strings unchanged.
 - Do not guess. If something cannot be updated cleanly, leave it at its current
@@ -207,15 +208,13 @@ deterministic step from the official .NET release metadata and has this shape:
       "major": 10, "kind": "previous",
       "currentRuntime": "10.0.16", "targetRuntime": "10.0.17",
       "currentSdk": "10.0.405", "targetSdk": "10.0.406",
-      "releaseDate": "2027-01-12", "security": true,
-      "sdkBandAvailable": true, "needsUpdate": true
+      "releaseDate": "2027-01-12", "security": true, "needsUpdate": true
     },
     {
       "major": 11, "kind": "current",
       "currentRuntime": "11.0.1", "targetRuntime": "11.0.2",
       "currentSdk": "11.0.101", "targetSdk": "11.0.102",
-      "releaseDate": "2027-01-12", "security": true,
-      "sdkBandAvailable": true, "needsUpdate": true
+      "releaseDate": "2027-01-12", "security": true, "needsUpdate": true
     }
   ]
 }
@@ -251,7 +250,9 @@ different version is intentional and stays as it is.
 For major version `M` (currently 11):
 
 1. **SDK.** Replace `currentSdk` with `targetSdk` in `global.json` (both
-   `sdk.version` and `tools.dotnet`).
+   `sdk.version` and `tools.dotnet`). If `targetSdk` is on a newer feature
+   band (the hundreds digit changes, for example 11.0.105 to 11.0.200), say so
+   in the pull request body.
 2. **Framework packages.** In `eng/Versions.props`, replace `currentRuntime`
    with `targetRuntime` for the canonical .NET `M` properties (the
    `<PackageIdWithoutDots>Version` properties that equal `currentRuntime`).

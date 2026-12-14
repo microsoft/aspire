@@ -58,7 +58,6 @@ internal sealed record ServicingTarget(
     string TargetSdk,
     string ReleaseDate,
     bool Security,
-    bool SdkBandAvailable,
     bool NeedsUpdate);
 
 internal sealed record DetectionResult(bool NeedsUpdate, IReadOnlyList<ServicingTarget> Lines);
@@ -82,9 +81,6 @@ internal static partial class ServicingDetector
     public static bool IsStableVersion(string? value) => value is not null && StableVersion().IsMatch(value);
 
     public static int CompareVersions(string left, string right) => Version.Parse(left).CompareTo(Version.Parse(right));
-
-    // SDK feature bands: 11.0.101 and 11.0.105 are both band 1 (1xx); 10.0.405 is band 4.
-    public static int FeatureBand(string sdkVersion) => Version.Parse(sdkVersion).Build / 100;
 
     /// <summary>
     /// Reads the servicing lines from the repository. The current line is the major version of the
@@ -153,12 +149,11 @@ internal static partial class ServicingDetector
             throw new InvalidDataException($"Release metadata for .NET {latest} has an invalid release date.");
         }
 
-        // Stay on the SDK feature band the repository already uses; moving to a new band is a
-        // deliberate change, not servicing.
-        var band = FeatureBand(line.CurrentSdk);
+        // Take the highest SDK the release ships. When a new feature band appears (for example
+        // 11.0.200 alongside 11.0.105), the repository moves to it.
         var targetSdk = (release["sdks"] as JsonArray ?? [])
             .Select(entry => entry?["version"] is JsonValue version && version.TryGetValue<string>(out var v) ? v : null)
-            .Where(version => IsStableVersion(version) && Version.Parse(version!).Major == line.Major && FeatureBand(version!) == band)
+            .Where(version => IsStableVersion(version) && Version.Parse(version!).Major == line.Major)
             .Select(version => version!)
             .OrderBy(version => Version.Parse(version))
             .LastOrDefault();
@@ -174,7 +169,6 @@ internal static partial class ServicingDetector
             sdkNewer ? targetSdk! : line.CurrentSdk,
             releaseDate,
             release["security"] is JsonValue security && security.TryGetValue<bool>(out var s) && s,
-            targetSdk is not null,
             runtimeNewer || sdkNewer);
     }
 

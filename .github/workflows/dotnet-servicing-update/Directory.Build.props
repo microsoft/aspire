@@ -9,7 +9,5 @@
     <!-- File-based apps default to Native AOT, which turns on trimming analyzers. These are
          short-lived CI helpers that use reflection-based System.Text.Json. -->
     <PublishAot>false</PublishAot>
-    <!-- These command-line apps have no synchronization context. -->
-    <NoWarn>$(NoWarn);CA2007</NoWarn>
   </PropertyGroup>
 </Project>
