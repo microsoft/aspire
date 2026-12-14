@@ -10,6 +10,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO.Pipelines;
+using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -27,6 +28,7 @@ using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Publishing;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
+using k8s.Autorest;
 using k8s.Models;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.DotNet.RemoteExecutor;
@@ -5666,6 +5668,48 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         timeProvider.Advance(TimeSpan.FromSeconds(36));
 
         await Assert.ThrowsAsync<TimeoutRejectedException>(() => stop).DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task WindowsExecutableStopRetryPipeline_DcpServiceUnavailable_Retries()
+    {
+        var attempts = 0;
+        using var response = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        var failure = new HttpOperationException("DCP is unavailable.")
+        {
+            Response = new HttpResponseMessageWrapper(response, string.Empty)
+        };
+        var pipeline = DcpPipelineBuilder.BuildWindowsExecutableStopRetryPipeline(NullLogger.Instance, TimeProvider.System);
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+
+        var stopped = await pipeline.ExecuteAsync(_ => ++attempts == 1
+            ? ValueTask.FromException<bool>(failure)
+            : ValueTask.FromResult(true), cts.Token).AsTask().DefaultTimeout();
+
+        Assert.True(stopped);
+        Assert.Equal(2, attempts);
+    }
+
+    [Fact]
+    public async Task WindowsExecutableStopRetryPipeline_DcpResourceNotFound_DoesNotRetry()
+    {
+        var attempts = 0;
+        using var response = new HttpResponseMessage(HttpStatusCode.NotFound);
+        var failure = new HttpOperationException("DCP resource was not found.")
+        {
+            Response = new HttpResponseMessageWrapper(response, string.Empty)
+        };
+        var pipeline = DcpPipelineBuilder.BuildWindowsExecutableStopRetryPipeline(NullLogger.Instance, TimeProvider.System);
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+
+        var error = await Assert.ThrowsAsync<HttpOperationException>(() => pipeline.ExecuteAsync(_ =>
+        {
+            attempts++;
+            return ValueTask.FromException<bool>(failure);
+        }, cts.Token).AsTask()).DefaultTimeout();
+
+        Assert.Same(failure, error);
+        Assert.Equal(1, attempts);
     }
 
     [Fact]

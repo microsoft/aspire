@@ -27,10 +27,13 @@ internal static class DcpPipelineBuilder
                 Delay = TimeSpan.FromMilliseconds(200),
                 MaxDelay = TimeSpan.FromSeconds(3),
                 MaxRetryAttempts = 13, // 3 seconds of ramp-up and nine 3-second delays.
-                ShouldHandle = args => ValueTask.FromResult(args.Outcome.Exception is null && !args.Outcome.Result),
+                ShouldHandle = new PredicateBuilder<bool>()
+                    .HandleResult(stopped => !stopped)
+                    // The Kubernetes call policy does not retry an HTTP 503 response.
+                    .Handle<HttpOperationException>(ex => ex.Response?.StatusCode == HttpStatusCode.ServiceUnavailable),
                 OnRetry = retry =>
                 {
-                    logger.LogDebug("Retrying check for stopped executable. Attempt: {Attempt}.", retry.AttemptNumber);
+                    logger.LogDebug(retry.Outcome.Exception, "Retrying check for stopped executable. Attempt: {Attempt}.", retry.AttemptNumber);
                     return ValueTask.CompletedTask;
                 }
             })
