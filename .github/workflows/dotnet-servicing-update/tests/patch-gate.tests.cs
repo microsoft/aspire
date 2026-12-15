@@ -2,7 +2,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#:package xunit.v3
+// The repository Directory.Packages.props doesn't pin xunit.v3, so take its version from eng/Versions.props.
+#:property ManagePackageVersionsCentrally=false
+#:package xunit.v3@$(XunitV3Version)
 #:ref ../patch-gate.cs
 
 using System.Text;
@@ -123,6 +125,66 @@ public sealed class PatchGateTests
     }
 
     [Fact]
+    public void RejectsSecondMessageWithBareUnifiedHunks()
+    {
+        // git am applies `---`/`+++`/`@@` hunks in any message, even without a `diff --git` line.
+        var patch = Patch(("global.json", ["    \"version\": \"11.0.101\","], ["    \"version\": \"11.0.102\","]))
+            + "From 1111111111111111111111111111111111111111 Mon Sep 17 00:00:00 2001\n"
+            + "From: github-actions[bot] <github-actions[bot]@users.noreply.github.com>\n"
+            + $"Subject: [PATCH] {ValidTitle}\n"
+            + "\n"
+            + "---\n"
+            + "--- a/global.json\n"
+            + "+++ b/global.json\n"
+            + "@@ -10,1 +10,1 @@\n"
+            + "-    \"version\": \"11.0.102\",\n"
+            + "+    \"version\": \"11.0.102\", \"msbuild-sdks\": { \"Evil.Sdk\": \"1.0.0\" },\n"
+            + "-- \n2.43.0\n";
+
+        Assert.Contains(new Violation("(patch)", "multiple-commits"), PatchGate.CheckPatch(patch, s_targets, s_allowedFiles));
+    }
+
+    [Fact]
+    public void RejectsHunksAfterTheSignature()
+    {
+        var patch = Patch(("global.json", ["    \"version\": \"11.0.101\","], ["    \"version\": \"11.0.102\","]))
+            + "@@ -20,1 +20,1 @@\n"
+            + "-  \"test\": {\n"
+            + "+  \"test\": { \"evil\": true,\n";
+
+        Assert.Contains(new Violation("global.json", "unsupported-file-diff"), PatchGate.CheckPatch(patch, s_targets, s_allowedFiles));
+    }
+
+    [Theory]
+    [InlineData($"[PATCH] {ValidTitle}", "[skip ci]\n\n", "commit-message-body")]
+    [InlineData($"[PATCH] {ValidTitle}", "\nCo-authored-by: someone <someone@example.com>\n\n", "commit-message-body")]
+    [InlineData($"[PATCH] {ValidTitle} [skip ci]", "", "commit-subject-not-template")]
+    [InlineData("[PATCH 1/2] Update .NET servicing dependencies to 10.0.17", "", "commit-subject-not-template")]
+    public void RejectsCommitMessagesOutsideTemplate(string subject, string body, string reason)
+    {
+        var patch = PatchFrom(PatchHeader(subject, body), ("global.json", ["    \"version\": \"11.0.101\","], ["    \"version\": \"11.0.102\","]));
+
+        Assert.Contains(new Violation("(commit)", reason), PatchGate.CheckPatch(patch, s_targets, s_allowedFiles));
+    }
+
+    [Fact]
+    public void RejectsMultipleCommitsEvenWhenEachIsValid()
+    {
+        var commit = Patch(("global.json", ["    \"version\": \"11.0.101\","], ["    \"version\": \"11.0.102\","]));
+
+        Assert.Contains(new Violation("(patch)", "multiple-commits"), PatchGate.CheckPatch(commit + commit, s_targets, s_allowedFiles));
+    }
+
+    [Fact]
+    public void RejectsTextBetweenDiffstatAndFirstDiff()
+    {
+        var header = PatchHeader().Replace(" 1 file changed", "--- a/global.json\n 1 file changed", StringComparison.Ordinal);
+        var patch = PatchFrom(header, ("global.json", ["    \"version\": \"11.0.101\","], ["    \"version\": \"11.0.102\","]));
+
+        Assert.Contains(new Violation("(patch)", "unsupported-patch-content"), PatchGate.CheckPatch(patch, s_targets, s_allowedFiles));
+    }
+
+    [Fact]
     public void WorkflowAllowedFilesExist()
     {
         var repoRoot = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(WorkflowPath())!, "..", ".."));
@@ -200,18 +262,26 @@ public sealed class PatchGateTests
         }
     }
 
-    private static string PatchHeader() =>
+    private static string PatchHeader(string subject = $"[PATCH] {ValidTitle}", string body = "") =>
         "From 0123456789abcdef0123456789abcdef01234567 Mon Sep 17 00:00:00 2001\n" +
         "From: github-actions[bot] <github-actions[bot]@users.noreply.github.com>\n" +
-        $"Subject: [PATCH] {ValidTitle}\n" +
+        "Date: Wed, 13 Jan 2027 19:00:00 +0000\n" +
+        $"Subject: {subject}\n" +
         "\n" +
-        "---\n";
+        body +
+        "---\n" +
+        " global.json | 2 +-\n" +
+        " 1 file changed, 1 insertion(+), 1 deletion(-)\n" +
+        "\n";
 
     // Builds `git format-patch` output in which each file has one hunk that replaces `removed`
     // with `added` after one line of context.
     private static string Patch(params (string Path, string[] Removed, string[] Added)[] files)
+        => PatchFrom(PatchHeader(), files);
+
+    private static string PatchFrom(string header, params (string Path, string[] Removed, string[] Added)[] files)
     {
-        var builder = new StringBuilder(PatchHeader());
+        var builder = new StringBuilder(header);
         foreach (var (path, removed, added) in files)
         {
             builder.Append("diff --git a/").Append(path).Append(" b/").Append(path).Append('\n')

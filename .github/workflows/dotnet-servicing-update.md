@@ -316,8 +316,9 @@ them; list any that look like servicing pins under "Manual follow-up".
 
 Commit the changes on a branch named
 `dotnet-servicing/<previous targetRuntime>-<current targetRuntime>`, for example
-`dotnet-servicing/10.0.17-11.0.2`, with the commit message equal to the PR
-title. Then call `create_pull_request` with:
+`dotnet-servicing/10.0.17-11.0.2`, as exactly one commit whose message is exactly the PR
+title: no body, no trailers. If you need to change something after committing, amend
+that commit instead of adding another. Then call `create_pull_request` with:
 
 - **Title** (the `[Automated] ` prefix is added for you), exactly:
   `Update .NET servicing dependencies to <targetRuntime> and <targetRuntime>`,
