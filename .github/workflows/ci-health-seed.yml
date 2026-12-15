@@ -1,0 +1,26 @@
+name: Publish CI health seed
+
+on:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: ci-health-data
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Collect and publish GitHub-only seed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_HEALTH_RATE_LIMIT_WAIT_SECONDS: '18000'
+        run: python3 .github/extensions/aspire-team-app/ci-health/publish_seed.py --out-dir artifacts/ci-health-seed --publish

@@ -255,6 +255,23 @@ the canvas reports a CLI or shell configuration error rather than asking an
 already-authenticated user to log in again. Copilot-only accounts still require
 credentials supplied by the app.
 
+### CI health data branch
+
+The **Publish CI health seed** workflow refreshes the GitHub Actions data for
+the upcoming CI Health page every three hours from the default branch. It
+publishes `ci-health-seed.json.gz` to the `ci-health-data` branch, replacing
+the branch with a single commit so it holds only the latest snapshot. The
+workflow token needs permission to force-push to that branch. Collection
+or validation failures leave the previous snapshot in place.
+The snapshot contains public GitHub Actions data, not Azure DevOps data.
+
+With `gh` authenticated to GitHub.com, run this from the repository root to
+collect a snapshot without pushing anything:
+
+```bash
+python3 .github/extensions/aspire-team-app/ci-health/publish_seed.py --out-dir artifacts/ci-health-seed
+```
+
 ## Agent actions
 
 In **Settings → Agentic actions**, **Create detached sessions** is off by default.
