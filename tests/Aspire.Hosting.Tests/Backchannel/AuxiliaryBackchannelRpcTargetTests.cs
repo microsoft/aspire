@@ -316,6 +316,40 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         Assert.Equal("docker exec -i 2222bbbb sh -c 'exec client --local \"$@\"' sh", Assert.Single(result, r => r.Name == "public").Connect?.Command);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetResourceSnapshotsAsync_OmitsConnectCommandLineWithEscapedSecretAfterApostropheInComment(bool runsInContainer)
+    {
+        // The apostrophe is in a comment, so it opens no quote: the shell passes s3'cret-value to printf. Quote removal
+        // must follow the same rule, or the escaped secret after it is never recognized.
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        // Container commands use the runtime DCP reported; the fake reports docker.
+        builder.Services.AddSingleton<IDcpDependencyCheckService>(new TestDcpDependencyCheckService());
+
+        builder.AddParameter("dbpassword", "s3'cret-value", secret: true);
+#pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
+        var container = builder.AddContainer("db", "image")
+            .WithConnectCommandLine("printf", runsInContainer ? ConnectCommandLineLocation.Container : ConnectCommandLineLocation.Host, ReferenceExpression.Create($"# client's local tool\nexec printf %s s3\\'cret-value"));
+#pragma warning restore ASPIRECONNECT001
+
+        // The app is not started because starting would run the container. Published state is enough to build snapshots.
+        using var app = builder.Build();
+
+        var notificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        await notificationService.PublishUpdateAsync(container.Resource, s => s with { State = new ResourceStateSnapshot("Running", null), Properties = [new(KnownProperties.Container.Id, "1111aaaa")] }).DefaultTimeout();
+
+        var target = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services);
+
+        var result = await target.GetResourceSnapshotsAsync().DefaultTimeout();
+
+        Assert.Null(Assert.Single(result, r => r.Name == "db").Connect);
+    }
+
     [Fact]
     public async Task GetResourceSnapshotsAsync_OmitsConnectCommandLineContainingSecretResolvedLaterInTheSameBatch()
     {

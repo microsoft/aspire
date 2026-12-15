@@ -524,6 +524,9 @@ public class ConnectCommandLineResolverTests
     [InlineData(@"""a\b $x""", @"a\b $x")]
     [InlineData(@"docker exec -i id sh -c 'exec client --password '\''s3'\''\'\'''\''cret'\'' ""$@""' sh", @"docker exec -i id sh -c exec client --password 's3'\''cret' ""$@"" sh")]
     [InlineData("s3\\\ncret \"s3\\\ncret\" 's3\\\ncret'", "s3cret s3cret s3\\\ncret")]
+    [InlineData("# client's local tool\nexec printf %s s3\\'cret-value", "# client's local tool\nexec printf %s s3'cret-value")]
+    [InlineData("a#b's c' d", "a#bs c d")]
+    [InlineData("\"$(printf %s 's3'\\''cret')\"", "$(printf %s s3'cret)")]
     public void RemovesShellQuotes(string value, string expected)
     {
         Assert.Equal(expected, ConnectCommandLineResolver.RemoveShellQuotes(value));

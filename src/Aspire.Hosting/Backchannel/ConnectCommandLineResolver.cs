@@ -199,53 +199,54 @@ internal static partial class ConnectCommandLineResolver
     /// double-quoted text and the backslashes that escape a character, keeping the characters they protect.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// <c>--password 's3'\''cret' "x\"y" a\ b</c> becomes <c>--password s3'cret x"y a b</c>. Inside double quotes a
     /// backslash escapes only <c>$</c>, a backtick, <c>"</c> and <c>\</c>, and is otherwise kept. A backslash followed by a
     /// newline, outside single quotes, is a line continuation and both characters are removed, so <c>s3\</c>, a newline,
-    /// and <c>cret</c> become <c>s3cret</c>. It is used to recognize a secret written in quoted form, so the whole line is
-    /// processed as one string.
-    /// See https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_02.
+    /// and <c>cret</c> become <c>s3cret</c>. See https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_02.
+    /// </para>
+    /// <para>
+    /// The quote state comes from <see cref="ShellScanState"/>, the scanner that places endpoint values, so both follow
+    /// the same rules. In particular, a comment is kept as is and its quotes do not count: in
+    /// <c># client's tool</c>, a newline, and <c>exec client s3\'cret</c>, the apostrophe in the comment opens no quote
+    /// and the result ends with <c>s3'cret</c>. Text after <c>$(</c>, <c>${</c>, a backtick or <c>&lt;&lt;</c> is parsed in
+    /// a context of its own, so the scan starts again as at the start of a command there.
+    /// </para>
+    /// <para>
+    /// It is used to recognize a secret written in quoted form, so the whole line is processed as one string.
+    /// </para>
     /// </remarks>
     internal static string RemoveShellQuotes(string value)
     {
         var builder = new StringBuilder(value.Length);
-        var quote = ShellQuoteState.Unquoted;
+        var state = ShellScanState.CommandStart;
         for (var i = 0; i < value.Length; i++)
         {
             var c = value[i];
-            switch (quote)
+            var keep = state switch
             {
-                case ShellQuoteState.SingleQuoted when c == '\'':
-                    quote = ShellQuoteState.Unquoted;
-                    break;
-                case ShellQuoteState.SingleQuoted:
-                    builder.Append(c);
-                    break;
-                case ShellQuoteState.DoubleQuoted when c == '"':
-                    quote = ShellQuoteState.Unquoted;
-                    break;
-                // A backslash-newline is a line continuation: both characters are removed, inside double quotes too.
-                case ShellQuoteState.DoubleQuoted or ShellQuoteState.Unquoted when c == '\\' && i + 1 < value.Length && value[i + 1] == '\n':
-                    i++;
-                    break;
-                case ShellQuoteState.DoubleQuoted when c == '\\' && i + 1 < value.Length && value[i + 1] is '$' or '`' or '"' or '\\':
-                    builder.Append(value[++i]);
-                    break;
-                case ShellQuoteState.DoubleQuoted:
-                    builder.Append(c);
-                    break;
-                case ShellQuoteState.Unquoted when c == '\'':
-                    quote = ShellQuoteState.SingleQuoted;
-                    break;
-                case ShellQuoteState.Unquoted when c == '"':
-                    quote = ShellQuoteState.DoubleQuoted;
-                    break;
-                case ShellQuoteState.Unquoted when c == '\\' && i + 1 < value.Length:
-                    builder.Append(value[++i]);
-                    break;
-                default:
-                    builder.Append(c);
-                    break;
+                // The character a backslash escapes is kept; a backslash-newline is removed entirely.
+                { Escaped: true } => c != '\n',
+                { Quote: ShellQuoteState.Comment } => true,
+                { Quote: ShellQuoteState.SingleQuoted } => c != '\'',
+                { Quote: ShellQuoteState.DoubleQuoted } => c switch
+                {
+                    '"' => false,
+                    '\\' => i + 1 >= value.Length || value[i + 1] is not ('$' or '`' or '"' or '\\' or '\n'),
+                    _ => true
+                },
+                _ => c is not ('\\' or '\'' or '"')
+            };
+
+            if (keep)
+            {
+                builder.Append(c);
+            }
+
+            state = state.Advance(c);
+            if (state.Quote == ShellQuoteState.Unknown)
+            {
+                state = ShellScanState.CommandStart;
             }
         }
 
