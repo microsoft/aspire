@@ -241,6 +241,12 @@ suite('VS Code localization lint', () => {
             "const notice = { message: noCsprojFound }, raw = { message: error.message };",
             'vscode.window.showInformationMessage(notice.message);',
             'vscode.window.showErrorMessage(raw.message);',
+            'vscode.window.showErrorMessage(err?.message as string);',
+            "vscode.window.showErrorMessage(err?.message ?? failedToStart('x'));",
+            "const either = ok ? { message: failedToStart('x') } : err;",
+            'vscode.window.showErrorMessage(either.message);',
+            "const spread = { message: failedToStart('x'), ...response };",
+            'vscode.window.showErrorMessage(spread.message);',
         ].join('\n'), {
             rules: {
                 'localization/no-hardcoded-prompts': ['error', {}, { wrappers: { showNotice: ['0'] } }],
@@ -253,6 +259,10 @@ suite('VS Code localization lint', () => {
             [5, 'Pass error text through a localized string from src/loc/strings.ts for showInformationMessage options/action.detail: error.message'],
             [6, 'Pass error text through a localized string from src/loc/strings.ts for showNotice argument 0: err.message'],
             [7, 'Pass error text through a localized string from src/loc/strings.ts for showErrorMessage message: error.message'],
+            [10, 'Pass error text through a localized string from src/loc/strings.ts for showErrorMessage message: err?.message'],
+            [11, 'Pass error text through a localized string from src/loc/strings.ts for showErrorMessage message: err?.message'],
+            [13, 'Pass error text through a localized string from src/loc/strings.ts for showErrorMessage message: either.message'],
+            [15, 'Pass error text through a localized string from src/loc/strings.ts for showErrorMessage message: spread.message'],
         ]);
     });
 

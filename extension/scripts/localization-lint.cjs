@@ -20,7 +20,8 @@ function sourcePath(extensionRoot, file) {
 }
 
 function unwrapTypeExpression(node) {
-    while (['TSAsExpression', 'TSSatisfiesExpression', 'TSTypeAssertion', 'TSNonNullExpression'].includes(node?.type)) {
+    // ChainExpression wraps optional access such as err?.message.
+    while (['TSAsExpression', 'TSSatisfiesExpression', 'TSTypeAssertion', 'TSNonNullExpression', 'ChainExpression'].includes(node?.type)) {
         node = node.expression;
     }
     return node;
@@ -156,19 +157,9 @@ function createPromptRule(extensionRoot) {
                 visitLocalValue(expression, node => {
                     if (node.type === 'MemberExpression' && propertyName(node) === 'message') {
                         // A local object literal such as { message: noCsprojFound } isn't error text; check
-                        // the value it holds instead.
-                        let resolved = false;
-                        visitLocalValue(node.object, object => {
-                            const property = object.type === 'ObjectExpression' ? object.properties.find(p =>
-                                p.type === 'Property' && !p.computed &&
-                                (p.key.type === 'Identifier' ? p.key.name : p.key.value) === 'message') : undefined;
-                            if (property !== undefined) {
-                                resolved = true;
-                                checkMessage(property.value, target);
-                            }
-                            return property !== undefined;
-                        });
-                        if (!resolved) {
+                        // the value it holds instead. Every branch has to resolve, or the unknown one could
+                        // still be an Error.
+                        if (!checkMessageProperty(node.object, target)) {
                             report(node, target, source.getText(node), 'rawError');
                         }
                     } else if (node.type === 'TemplateLiteral') {
@@ -177,6 +168,26 @@ function createPromptRule(extensionRoot) {
                         checkRawError(node.left, target);
                         checkRawError(node.right, target);
                     }
+                });
+            }
+
+            function checkMessageProperty(expression, target) {
+                return visitLocalValue(expression, object => {
+                    if (object.type !== 'ObjectExpression') {
+                        return false;
+                    }
+                    // Later properties win. A spread after message, as in { message: text, ...response },
+                    // can replace it, so the spread has to resolve to a checked message too.
+                    for (const property of object.properties.toReversed()) {
+                        if (property.type === 'SpreadElement') {
+                            return checkMessageProperty(property.argument, target);
+                        }
+                        if (propertyName(property) === 'message') {
+                            checkMessage(property.value, target);
+                            return true;
+                        }
+                    }
+                    return false;
                 });
             }
 
