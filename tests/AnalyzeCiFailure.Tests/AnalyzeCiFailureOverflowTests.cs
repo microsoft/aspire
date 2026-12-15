@@ -11,31 +11,21 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Exercises aggregate issue publication without discarding independent causes or history.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowTests
+public sealed partial class AnalyzeCiFailurePublicationTests
 {
     [Theory]
     [InlineData(10, 10)]
     [InlineData(11, 1)]
     [InlineData(15, 1)]
-    [RequiresTools(["bash", "git", "jq"])]
+    [RequiresTools(["git"])]
     public async Task OverflowUsesOneIssueWhileRetainingEveryCause(int causeCount, int issueCount)
     {
-        var ids = Enumerable.Range(1, causeCount).Select(index => $"cause-{index}").ToArray();
-        await WriteValidationFixtureAsync(
-            JsonSerializer.Serialize(new
-            {
-                run_id = 123, run_scope = "main", verdict = "transient-infra",
-                failed_jobs = new[] { new { id = 123, classification = "transient-infra" } },
-                failed_tests = Array.Empty<object>(), causes = ids,
-            }),
-            """{"run_id":123,"run_scope":"main","pr_numbers":""}""",
-            """[{"id":123,"name":"Tests"}]""",
-            ids.ToDictionary(id => id + ".json", id => CreateCause(id, "infra-failure", jobId: 123)));
+        var ids = await WriteOverflowFixtureAsync(causeCount, largeDiagnostics: false);
 
         var result = await RunSuccessfulGroupedPublicationAsync();
 
         Assert.True(result.ExitCode == 0, result.Output);
-        var requests = await ReadHttpRequestsAsync();
+        var requests = PublicationMutations;
         Assert.Equal(issueCount, requests.Count(request =>
             request!["method"]!.GetValue<string>() == "POST" &&
             request["path"]!.GetValue<string>() == "/repos/microsoft/aspire/issues"));
@@ -57,16 +47,15 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "git", "jq"])]
+    [RequiresTools(["git"])]
     public async Task AggregateRecoversAfterCreationAndRetiresOnlyOwnedContinuationContent()
     {
         await WriteOverflowFixtureAsync(causeCount: 120, largeDiagnostics: true);
         await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "fail-overflow-comment-once"), "");
         var first = await RunSuccessfulGroupedPublicationAsync();
         Assert.Equal(1, first.ExitCode);
-        var fakeGh = Path.Combine(Assert.Single(Directory.GetDirectories(_workspace.Path, "fake-bin-*")), "gh");
 
-        var retry = await RunPublicationCommandAsync(fakeGh);
+        var retry = await RunPublicationCommandAsync();
 
         Assert.True(retry.ExitCode == 0, retry.Output);
         var issuePath = Path.Combine(_workspace.Path, "issue.json");
@@ -85,7 +74,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             File.Delete(Path.Combine(_workspace.Path, "ci-analysis-output/causes", $"cause-{index}.json"));
         }
 
-        var shortened = await RunPublicationCommandAsync(fakeGh);
+        var shortened = await RunPublicationCommandAsync();
 
         Assert.True(shortened.ExitCode == 0, shortened.Output);
         var updated = JsonNode.Parse(await File.ReadAllTextAsync(pagesPath))!.AsArray();
@@ -93,7 +82,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.Contains("Operator continuation notes.", updated[0]!["body"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.All(updated, page => Assert.Contains("superseded", page!["body"]!.GetValue<string>(), StringComparison.Ordinal));
         Assert.Contains("Operator issue notes.", await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "issue-body.md")), StringComparison.Ordinal);
-        var requests = await ReadHttpRequestsAsync();
+        var requests = PublicationMutations;
         Assert.Equal(1, requests.Count(request => request!["method"]!.GetValue<string>() == "POST" &&
             request["path"]!.GetValue<string>() == "/repos/microsoft/aspire/issues"));
     }
@@ -103,7 +92,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("human")]
     [InlineData("duplicate")]
     [InlineData("broken-markers")]
-    [RequiresTools(["bash", "git", "jq"])]
+    [RequiresTools(["git"])]
     public async Task AggregatePreflightRejectsUnsafeDestinationsBeforeFurtherMutations(string scenario)
     {
         await WriteOverflowFixtureAsync(causeCount: 11, largeDiagnostics: false);
@@ -132,17 +121,16 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             issues.Add(duplicate);
         }
         await File.WriteAllTextAsync(path, issues.ToJsonString());
-        var before = (await ReadHttpRequestsAsync()).Count(request => request!["method"]!.GetValue<string>() != "GET");
-        var fakeGh = Path.Combine(Assert.Single(Directory.GetDirectories(_workspace.Path, "fake-bin-*")), "gh");
+        var before = PublicationMutations.Count;
 
-        var retry = await RunPublicationCommandAsync(fakeGh);
+        var retry = await RunPublicationCommandAsync();
 
         Assert.Equal(1, retry.ExitCode);
-        Assert.Equal(before, (await ReadHttpRequestsAsync()).Count(request => request!["method"]!.GetValue<string>() != "GET"));
+        Assert.Equal(before, PublicationMutations.Count);
     }
 
     [Fact]
-    [RequiresTools(["bash", "git", "jq"])]
+    [RequiresTools(["git"])]
     public async Task AggregateReplayKeepsFirstStoredJobAttribution()
     {
         await WriteOverflowFixtureAsync(causeCount: 11, largeDiagnostics: false);
@@ -159,9 +147,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             cause["job_ids"] = new JsonArray(456);
             await File.WriteAllTextAsync(file, cause.ToJsonString());
         }
-        var fakeGh = Path.Combine(Assert.Single(Directory.GetDirectories(_workspace.Path, "fake-bin-*")), "gh");
 
-        var retry = await RunPublicationCommandAsync(fakeGh);
+        var retry = await RunPublicationCommandAsync();
 
         Assert.True(retry.ExitCode == 0, retry.Output);
         var body = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "issue-body.md"));
@@ -183,7 +170,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.Equal(first, replay);
     }
 
-    private async Task WriteOverflowFixtureAsync(int causeCount, bool largeDiagnostics)
+    private async Task<string[]> WriteOverflowFixtureAsync(int causeCount, bool largeDiagnostics)
     {
         var ids = Enumerable.Range(1, causeCount).Select(index => $"cause-{index}").ToArray();
         var definitions = ids.ToDictionary(id => id + ".json", id =>
@@ -206,6 +193,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             """{"run_id":123,"run_scope":"main","pr_numbers":""}""",
             """[{"id":123,"name":"Tests"}]""",
             definitions);
+
+        return ids;
     }
 
     [Theory]

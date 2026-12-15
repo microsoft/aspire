@@ -23,13 +23,13 @@ internal sealed class MainBranchEffects(AnalysisGitHubClient github, AnalysisDia
         diagnostics.Record("publication", "main-retry", new { verdict, attempt = run.Attempt, retry = decision.Retry, reason = decision.Reason });
         if (!decision.Retry)
         {
-            Console.WriteLine($"::notice::Not retrying {run.Url} attempt={run.Attempt}: {Display(decision.Reason)}");
+            AnalysisCommandContext.Output.WriteLine($"::notice::Not retrying {run.Url} attempt={run.Attempt}: {Display(decision.Reason)}");
             return $"not retried: {decision.Reason}";
         }
         if (await GetStaleReasonAsync(run) is { } stale)
         {
             diagnostics.Receipt("main-retry", "skipped", new { reason = "stale", detail = stale });
-            Console.WriteLine($"::notice::Skipping retry for {run.Url} attempt={run.Attempt}: {Display(stale)}.");
+            AnalysisCommandContext.Output.WriteLine($"::notice::Skipping retry for {run.Url} attempt={run.Attempt}: {Display(stale)}.");
             return $"retry skipped: {stale}";
         }
         cancellationToken.ThrowIfCancellationRequested();

@@ -164,13 +164,13 @@ internal sealed partial class AnalysisPublisher
         if (!enforced)
         {
             _diagnostics.Receipt("pr-effects", "skipped", new { reason = "shadow-mode" });
-            Console.WriteLine($"::notice::Shadow mode: would {Display(described)} for {bundle.Run.Url} attempt={bundle.Run.Attempt}.");
+            AnalysisCommandContext.Output.WriteLine($"::notice::Shadow mode: would {Display(described)} for {bundle.Run.Url} attempt={bundle.Run.Attempt}.");
             return;
         }
         if (!PullRequestEffects.PullRequestNumberRegex().IsMatch(analysis.Run.PrNumbers))
         {
             _diagnostics.Receipt("pr-effects", "skipped", new { reason = "no-subject-pr" });
-            Console.WriteLine($"::notice::No unambiguous subject PR for {bundle.Run.Url}; skipping retry and comment.");
+            AnalysisCommandContext.Output.WriteLine($"::notice::No unambiguous subject PR for {bundle.Run.Url}; skipping retry and comment.");
             return;
         }
         var run = new PullRequestRun(_repository, bundle.Run.Id, bundle.Run.Attempt, bundle.Run.Url, analysis.Run.PrNumbers);
@@ -178,7 +178,7 @@ internal sealed partial class AnalysisPublisher
         if (await effects.GetStaleReasonAsync(run) is { } stale)
         {
             _diagnostics.Receipt("pr-effects", "skipped", new { reason = "stale", detail = stale });
-            Console.WriteLine($"::notice::Skipping retry and comment for {bundle.Run.Url} attempt={bundle.Run.Attempt}: {Display(stale)}.");
+            AnalysisCommandContext.Output.WriteLine($"::notice::Skipping retry and comment for {bundle.Run.Url} attempt={bundle.Run.Attempt}: {Display(stale)}.");
             return;
         }
         cancellationToken.ThrowIfCancellationRequested();
@@ -340,7 +340,7 @@ internal sealed partial class AnalysisPublisher
             if (body is null)
             {
                 _diagnostics.Receipt("issue-body", "skipped", new { cause = cause.Id, reason = "unsupported-section-or-budget" });
-                Console.WriteLine($"::warning::Cause {cause.Id} has an unsupported managed section or exceeds the publication budget. Skipping body update.");
+                AnalysisCommandContext.Output.WriteLine($"::warning::Cause {cause.Id} has an unsupported managed section or exceeds the publication budget. Skipping body update.");
                 if (issue is null)
                 {
                     continue;
@@ -474,7 +474,7 @@ internal sealed partial class AnalysisPublisher
             }
             catch (ValidationException ex)
             {
-                Console.WriteLine($"::warning::Cause {cause.Id} has an unsupported occurrence section. Keeping existing body: {Display(ex.Message)}");
+                AnalysisCommandContext.Output.WriteLine($"::warning::Cause {cause.Id} has an unsupported occurrence section. Keeping existing body: {Display(ex.Message)}");
                 if (cause.Type != CauseType.MainRepositoryBreakage)
                 {
                     return canonical with { Body = null };
@@ -488,7 +488,7 @@ internal sealed partial class AnalysisPublisher
                 }
                 catch (ValidationException ex)
                 {
-                    Console.WriteLine($"::warning::Unable to migrate main issue body for {cause.Id}: {Display(ex.Message)}");
+                    AnalysisCommandContext.Output.WriteLine($"::warning::Unable to migrate main issue body for {cause.Id}: {Display(ex.Message)}");
                 }
             }
         }

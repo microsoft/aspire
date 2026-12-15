@@ -30,9 +30,9 @@ The implementation is in `tools/AnalyzeCiFailure/`:
   directory.
 - `Infrastructure/` contains the analyzer's GitHub metadata/error adapter,
   exact upstream ID decoding in `GitHubJson`, Git commands,
-  and `AnalyzerCommandExecutor`, which binds command context, checks cancellation
-  at command boundaries, and reports sanitized analyzer errors. Process execution
-  itself is reused from `Aspire.TestTools.ProcessRunner` for Git.
+  and `AnalyzerCommandExecutor`, which binds command context and reports
+  sanitized analyzer errors. Git commands use `Aspire.TestTools.ProcessRunner`,
+  which terminates a running Git process tree and waits for Git to exit on cancellation.
   GitHub API requests use the source-linked `Aspire.TestTools.GitHubApiClient`.
   Cause-issue discovery, PR
   actionability, and analysis-comment matching remain analysis policy in
@@ -798,6 +798,17 @@ dotnet test --project tests/AnalyzeCiFailure.Tests/AnalyzeCiFailure.Tests.csproj
 ```
 
 Analyzer-owned tests and snapshots live in `tests/AnalyzeCiFailure.Tests/`.
+Workflow scenario classes run in parallel. Most call the production command
+entry point in-process with isolated output, working-directory, and environment
+overrides and explicit evidence and proposal paths. Validation tests write
+versioned inputs before making assertions about the command's diagnostics.
+Tests for rendering, artifact selection, and completion policy call the
+production helpers directly. A few tests still launch the analyzer as a
+subprocess to cover argument parsing and completion-policy environment binding.
+GitHub API fixtures serve responses in-process, including
+pagination, partial downloads, and publication failures. Local history
+scenarios use Git. Two Git command-boundary tests still use Bash to simulate
+command failures and cancellation.
 Generated Markdown snapshots preserve issue/comment layout and arbitrary
 operator notes, so documentation lint excludes those verified outputs.
 Generic process/report-reader and selector tests remain in `Infrastructure.Tests`.

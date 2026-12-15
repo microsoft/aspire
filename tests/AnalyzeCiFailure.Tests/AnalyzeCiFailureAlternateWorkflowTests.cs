@@ -6,16 +6,17 @@ using System.IO.Compression;
 using System.Text.Json.Nodes;
 using AnalyzeCiFailure;
 using Aspire.TestUtilities;
+using Infrastructure.Tests.TestServices;
 using VerifyXunit;
 using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Checks collector policy against independently defined workflow and artifact conventions.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowTests
+public sealed partial class AnalyzeCiFailureCollectionTests
 {
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task MochaDiagnosticOverflowRemainsBoundedWithoutDroppingLaterCompletedFailures()
     {
         var started = Stopwatch.GetTimestamp();
@@ -46,7 +47,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [Theory]
     [InlineData("mocha-mixed-hook", 1)]
     [InlineData("mocha-hook-only", 0)]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task MochaHookDiagnosticsRemainVisibleWithoutInventingTestFailures(string scenario, int failures)
     {
         var (result, progress) = await CollectAlternateWorkflowAsync(
@@ -76,7 +77,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.Contains("after each hook", context.Summary, StringComparison.Ordinal);
     }
 
-    private readonly Dictionary<string, string> _alternateEnvironment = [];
+    private GitHubScenarioFixture? _alternateFixture;
 
     [Theory]
     [InlineData("multi-trx-valid", "complete", 3)]
@@ -85,7 +86,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("multi-trx-interrupted-missing", "unavailable", 2)]
     [InlineData("multi-trx-conflicting", "unavailable", 2)]
     [InlineData("multi-trx-middle-download-failure", "unavailable", 3)]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task OneJobCollectsEveryRequiredArtifactAndEveryFrameworkReport(
         string scenario,
         string state,
@@ -122,7 +123,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("missing", "artifacts")]
     [InlineData("download-failure", "artifacts")]
     [InlineData("malformed", "parsing")]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task ArtifactFailuresIdentifyRunJobArtifactAndProcessingStage(string scenario, string stage)
     {
         var conventions = new AlternateWorkflowConventions(TestArtifactFormat.Trx, TestEvidencePolicy.Required);
@@ -137,7 +138,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task ArchiveSetupFailureCannotProduceCompleteEmptyEvidence()
     {
         var conventions = new AlternateWorkflowConventions(TestArtifactFormat.Trx, TestEvidencePolicy.Required);
@@ -169,7 +170,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("Mocha", "RequiredForInterruptedExecution", "valid", "complete", 1)]
     [InlineData("Mocha", "RequiredForInterruptedExecution", "oversized", "unavailable", 0)]
     [InlineData("Mocha", "RequiredForInterruptedExecution", "empty", "unavailable", 0)]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task AlternateWorkflowUsesItsOwnNamesAndIndependentEvidencePolicy(
         string format,
         string policy,
@@ -205,7 +206,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("optional-download-failure", "complete", 1, "OptionalContext", "artifacts", "Unable to download")]
     [InlineData("optional-malformed", "unavailable", 1, "TestEvidence", "parsing", "Cannot parse test result")]
     [InlineData("interrupted-missing", "unavailable", 1, "TestEvidence", "artifacts", "unavailable")]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task AlternateMixedJobsPreserveRequiredEvidenceUnlessAnotherOutcomeIsUnknown(
         string scenario,
         string state,
@@ -227,7 +228,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task AlternateConventionsFailureDegradesWithItsOriginalDiagnostic()
     {
         var adapter = new AlternateWorkflowConventions(TestArtifactFormat.Mocha, TestEvidencePolicy.Required)
@@ -244,7 +245,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task AlternateConventionsRejectAnotherWorkflowPath()
     {
         var adapter = new AlternateWorkflowConventions(TestArtifactFormat.Mocha, TestEvidencePolicy.Required);
@@ -254,7 +255,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task AlternateConventionsCannotRebindCollectedJobIdentity()
     {
         var adapter = new AlternateWorkflowConventions(TestArtifactFormat.Mocha, TestEvidencePolicy.Required);
@@ -286,7 +287,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("schedule", "main")]
     [InlineData("push", "release/13.0")]
     [InlineData("workflow_dispatch", "main")]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task AlternateWorkflowCannotBroadenSupportedReportingScopes(string eventName, string branch)
     {
         var adapter = new AlternateWorkflowConventions(TestArtifactFormat.Mocha, TestEvidencePolicy.Required);
@@ -295,11 +296,11 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.False(result.HasRelevantFailures);
         Assert.Null(result.Run);
         Assert.Empty(adapter.DescribedJobs);
-        Assert.Single(await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log")));
+        Assert.Equal("GET /repos/microsoft/aspire/actions/runs/123/attempts/2", Assert.Single(_alternateFixture!.Requests));
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task AlternateWorkflowMainBaselineUsesTheSelectedWorkflow()
     {
         var adapter = new AlternateWorkflowConventions(TestArtifactFormat.Mocha, TestEvidencePolicy.Required);
@@ -308,20 +309,20 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.Equal(RunScope.Main, result.Run!.Evidence.Run.Scope);
         Assert.Equal(100, result.Run.Evidence.MainContext!.LastSuccessfulRun!.Id);
         Assert.Contains(
-            await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log")),
-            call => call.Contains("actions/workflows/93/runs", StringComparison.Ordinal));
+            _alternateFixture!.Requests,
+            request => request.StartsWith("GET /repos/microsoft/aspire/actions/workflows/93/runs?", StringComparison.Ordinal));
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task DefaultCompositionDoesNotAdmitAlternateWorkflow()
     {
         await CollectAlternateWorkflowAsync(
             new AlternateWorkflowConventions(TestArtifactFormat.Mocha, TestEvidencePolicy.Required),
             "valid");
-        var result = await RunValidatorCommandAsync(
+        var result = await RunCommandAsync(
             ["collect", "--repo", "microsoft/aspire", "--working-dir", _workspace.Path, "--run-id", "123", "--run-attempt", "2"],
-            _alternateEnvironment);
+            createGitHubClient: () => CreateGitHubClient(_alternateFixture!));
 
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("not '.github/workflows/ci.yml'", result.Output, StringComparison.Ordinal);
@@ -361,32 +362,28 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                     : """<TestRun><Results><UnitTestResult testName="Alternate test" outcome="Failed"><Output><ErrorInfo><Message>assertion failed</Message></ErrorInfo></Output></UnitTestResult></Results></TestRun>""");
             }
         }
-        await File.WriteAllTextAsync(
-            Path.Combine(responses, "run.json"),
-            $$"""
+        var run = $$"""
             {"id":123,"run_attempt":2,"path":"{{(scenario == "wrong-path" ? ".github/workflows/ci.yml" : ".github/workflows/alternate.yml")}}",
              "event":"{{eventName}}","head_branch":"{{branch}}","head_sha":"failed-sha",
              "workflow_id":93,"created_at":"2026-09-04T12:00:00Z",
              "html_url":"https://github.com/microsoft/aspire/actions/runs/123",
              "conclusion":"failure","pull_requests":[],"run_started_at":"2026-09-04T12:00:00Z",
              "updated_at":"2026-09-04T12:02:00Z"}
-            """);
-        await File.WriteAllTextAsync(
-            Path.Combine(responses, "jobs.json"),
+            """;
+        var jobs = JsonNode.Parse(
             """
             [{"jobs":[
               {"id":77,"name":"Alternate tests","conclusion":"failure","steps":[
                 {"number":1,"name":"Check dependent jobs failed","conclusion":"failure"}]},
               {"id":78,"name":"Alternate gate","conclusion":"failure","steps":[]}]}]
-            """);
+            """)!.AsArray();
         var size = scenario == "oversized" ? 104857601 : new FileInfo(zip).Length;
-        await File.WriteAllTextAsync(
-            Path.Combine(responses, "artifacts.json"),
+        var artifacts = JsonNode.Parse(
             scenario == "missing" ? """[{"artifacts":[]}]""" : $$$"""
             [{"artifacts":[{"id":10,"name":"alternate-results-2","expired":false,
             "created_at":"2026-09-04T12:01:00Z","size_in_bytes":{{{size}}},
             "workflow_run":{"id":123,"head_sha":"failed-sha"}}]}]
-            """);
+            """)!.AsArray();
         if (scenario.StartsWith("multi-trx-", StringComparison.Ordinal))
         {
             adapter.AdditionalArtifacts.Add(new TestArtifactExpectation(
@@ -404,8 +401,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                 await WriteZipEntryAsync(archive, "net9/results.trx", FrameworkResult("Framework.Case", "net9", "net9"));
                 await WriteZipEntryAsync(archive, "net10/results.trx", FrameworkResult("Framework.Case", "net10", "net10"));
             }
-            var pages = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(responses, "artifacts.json")))!;
-            pages[0]!["artifacts"]![0]!["size_in_bytes"] = new FileInfo(zip).Length;
+            artifacts[0]!["artifacts"]![0]!["size_in_bytes"] = new FileInfo(zip).Length;
             if (scenario is not ("multi-trx-missing" or "multi-trx-interrupted-missing"))
             {
                 var secondZip = Path.Combine(responses, "secondary.zip");
@@ -421,7 +417,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                         scenario == "multi-trx-malformed"
                         ? "malformed" : FrameworkResult("Framework.Other", "other", "other"));
                 }
-                pages[0]!["artifacts"]!.AsArray().Add(new JsonObject
+                artifacts[0]!["artifacts"]!.AsArray().Add(new JsonObject
                 {
                     ["id"] = 11,
                     ["name"] = "alternate-results-2-net10",
@@ -440,20 +436,17 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                 {
                     await WriteZipEntryAsync(archive, "last.trx", FrameworkResult("Framework.Last", "last", "last"));
                 }
-                pages[0]!["artifacts"]!.AsArray().Add(new JsonObject
+                artifacts[0]!["artifacts"]!.AsArray().Add(new JsonObject
                 {
                     ["id"] = 12, ["name"] = "alternate-results-2-last", ["expired"] = false,
                     ["created_at"] = "2026-09-04T12:01:00Z", ["size_in_bytes"] = new FileInfo(finalZip).Length,
                     ["workflow_run"] = new JsonObject { ["id"] = 123, ["head_sha"] = "failed-sha" },
                 });
             }
-            await File.WriteAllTextAsync(Path.Combine(responses, "artifacts.json"), pages.ToJsonString());
         }
         if (scenario == "wrong-artifact-run")
         {
-            var pages = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(responses, "artifacts.json")))!;
-            pages[0]!["artifacts"]![0]!["workflow_run"]!["id"] = 999;
-            await File.WriteAllTextAsync(Path.Combine(responses, "artifacts.json"), pages.ToJsonString());
+            artifacts[0]!["artifacts"]![0]!["workflow_run"]!["id"] = 999;
         }
         if (scenario is "optional-download-failure" or "optional-malformed" or "interrupted-missing")
         {
@@ -462,7 +455,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                 "secondary-2",
                 TestArtifactFormat.Trx,
                 scenario == "interrupted-missing" ? TestEvidencePolicy.RequiredForInterruptedExecution : TestEvidencePolicy.OptionalDiagnostics);
-            var jobs = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(responses, "jobs.json")))!;
             jobs[0]!["jobs"]!.AsArray().Add(new JsonObject
             {
                 ["id"] = 79,
@@ -470,7 +462,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                 ["conclusion"] = "failure",
                 ["steps"] = new JsonArray(),
             });
-            await File.WriteAllTextAsync(Path.Combine(responses, "jobs.json"), jobs.ToJsonString());
             if (scenario != "interrupted-missing")
             {
                 var secondaryZip = Path.Combine(responses, "secondary.zip");
@@ -478,8 +469,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                 {
                     await WriteZipEntryAsync(archive, "results.trx", "malformed");
                 }
-                var pages = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(responses, "artifacts.json")))!;
-                pages[0]!["artifacts"]!.AsArray().Add(new JsonObject
+                artifacts[0]!["artifacts"]!.AsArray().Add(new JsonObject
                 {
                     ["id"] = 11,
                     ["name"] = "secondary-2",
@@ -487,35 +477,10 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                     ["created_at"] = "2026-09-04T12:01:00Z",
                     ["size_in_bytes"] = new FileInfo(secondaryZip).Length,
                 });
-                await File.WriteAllTextAsync(Path.Combine(responses, "artifacts.json"), pages.ToJsonString());
             }
         }
-        var fakeGh = await CreateFakeGhAsync($$"""
-            #!/usr/bin/env bash
-            set -eu
-            printf '%s\n' "$*" >> gh-calls.log
-            case "$*" in
-              *"attempts/2/jobs"*) cat responses/jobs.json ;;
-              *"actions/runs/123/attempts/2") cat responses/run.json ;;
-              *"actions/runs/123/attempts/1") printf '%s' '{"id":123,"run_attempt":1,"status":"completed","conclusion":"failure","head_sha":"failed-sha"}' ;;
-              "api --help") printf '%s' '--allow-escape-sequences' ;;
-              *"actions/jobs/"*"/logs") printf '%s' 'Error: alternate failure' ;;
-              *"commits/failed-sha/pulls"*) printf '%s' '[[]]' ;;
-              *"actions/workflows/93/runs"*) printf '%s' '{"total_count":1,"workflow_runs":[{"id":100,"created_at":"2026-09-04T11:00:00Z","head_sha":"previous"}]}' ;;
-              *"compare/previous...failed-sha"*) printf '%s' '[{"status":"ahead","total_commits":0,"commits":[]}]' ;;
-              *"actions/runs/123/artifacts"*) cat responses/artifacts.json ;;
-              *"actions/artifacts/10/zip")
-                if [ '{{scenario}}' = download-failure ]; then printf '%s' 'download failed' >&2; exit 23; fi
-                cat responses/alternate.zip ;;
-              *"actions/artifacts/11/zip")
-                if [ '{{scenario}}' = optional-download-failure ] || [ '{{scenario}}' = multi-trx-middle-download-failure ]; then printf '%s' 'download failed' >&2; exit 23; fi
-                cat responses/secondary.zip ;;
-              *"actions/artifacts/12/zip") cat responses/final.zip ;;
-              *) printf 'Unexpected call: %s\n' "$*" >&2; exit 99 ;;
-            esac
-            """);
-        Assert.True(File.Exists(fakeGh));
-        _alternateEnvironment["PATH"] = $"{Path.GetDirectoryName(fakeGh)}{Path.PathSeparator}{Environment.GetEnvironmentVariable("PATH")}";
+        _alternateFixture = CollectionGitHubFixture.CreateAlternate(responses, scenario, run, jobs, artifacts);
+        var client = CreateGitHubClient(_alternateFixture, disposeHandler: true);
         Assert.Equal(0, (await RunProcessAsync("git", ["--no-pager", "init"])).ExitCode);
         Assert.Equal(0, (await RunProcessAsync("git", ["--no-pager", "init", "--bare", "remote.git"])).ExitCode);
         Assert.Equal(0, (await RunProcessAsync("git", ["--no-pager", "remote", "add", "origin", Path.Combine(_workspace.Path, "remote.git")])).ExitCode);
@@ -531,8 +496,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             scratch,
             new InvocationCapture(),
             adapter,
-            _alternateEnvironment,
-            CreateGitHubClient(_alternateEnvironment));
+            new Dictionary<string, string>(),
+            client);
 
         return (await collector.CollectAsync(new EvidenceCollectionRequest("microsoft/aspire", RunId: 123, Attempt: 2), progress, CancellationToken.None), progress);
     }
@@ -555,10 +520,4 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                 ["err"] = new JsonObject { ["name"] = "AssertionError", ["message"] = "assertion failed" },
             }).ToArray()),
         }.ToJsonString();
-
-    private static string FrameworkResult(string name, string execution, string error)
-        => $$"""
-            <TestRun><Results><UnitTestResult testName="{{name}}" executionId="{{execution}}" outcome="Failed">
-            <Output><ErrorInfo><Message>{{error}}</Message></ErrorInfo></Output></UnitTestResult></Results></TestRun>
-            """;
 }

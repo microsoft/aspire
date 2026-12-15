@@ -72,5 +72,5 @@ internal static class PullRequestAnalysisMode
     /// </summary>
     internal static bool IsEnforced(string? value) => string.Equals(value?.Trim(), "enforce", StringComparison.OrdinalIgnoreCase);
 
-    internal static bool IsEnforced() => IsEnforced(Environment.GetEnvironmentVariable(EnvironmentVariable));
+    internal static bool IsEnforced() => IsEnforced(AnalysisCommandContext.GetEnvironmentVariable(EnvironmentVariable));
 }
