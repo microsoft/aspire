@@ -193,14 +193,9 @@ extends:
       name: NetCore1ESPool-Internal
       image: windows.vs2026preview.scout.amd64
       os: windows
-    # Network isolation policy for ES4.2.4 CFS compliance.
-    # CFSClean is intentionally omitted here because it blocks all NuGet endpoints
-    # (api.nuget.org, www.nuget.org, etc.) via DNS sinkhole and this release pipeline
-    # needs public registry access for release checks. ES4.2.4 requires
-    # pipelines to *consume* packages from internal feeds (which we do — NuGet.config
-    # only uses pkgs.dev.azure.com/dnceng feeds), but does not prohibit *publishing* to
-    # public registries. CFSClean2 is retained to block Docker, PowerShell Gallery, and
-    # other endpoints not needed by this pipeline.
+    # Omit CFSClean so the direct route can push to NuGet.org via 1ES.PublishNuget@1.
+    # Release jobs still cannot query public registries for validation checks.
+    # Retain CFSClean2 to block endpoints this pipeline does not need.
     # See: https://eng.ms/docs/microsoft-ai/webxt/feed-verticals/start-experiences/fv-live-site/sfi-executor-centric-wiki/skills/security/mdp-cfs-security-change/skill
     settings:
       networkIsolationPolicy: Permissive,CFSClean2
@@ -864,28 +859,28 @@ extends:
                       [string] $approvers,
                       [string] $requiredNpmOwnersValue) {
                       $requiredNpmOwners = ConvertTo-NpmReleaseAliasSet $requiredNpmOwnersValue 'NPM_PUBLISH_REQUIRED_OWNERS'
-                      $normalizedOwners = ConvertTo-NpmReleaseAliasSet $owners 'NpmPublishOwners'
-                      $normalizedApprovers = ConvertTo-NpmReleaseAliasSet $approvers 'NpmPublishApprovers'
+                      $normalizedOwners = ConvertTo-NpmReleaseAliasSet $owners 'NPM_PUBLISH_OWNERS'
+                      $normalizedApprovers = ConvertTo-NpmReleaseAliasSet $approvers 'NPM_PUBLISH_APPROVERS'
 
                       if ($normalizedOwners.Count -eq 0) {
-                        Write-Error "NpmPublishOwners must contain at least one alias before publishing npm packages."
+                        Write-Error "NPM_PUBLISH_OWNERS must contain at least one alias before publishing npm packages."
                         exit 1
                       }
 
                       if ($normalizedApprovers.Count -eq 0) {
-                        Write-Error "NpmPublishApprovers must contain at least one alias before publishing npm packages."
+                        Write-Error "NPM_PUBLISH_APPROVERS must contain at least one alias before publishing npm packages."
                         exit 1
                       }
 
                       # ESRP accepts multiple owners, but the release process requires exactly one so that
                       # ownership of the @microsoft/aspire-cli package maps to a single accountable alias.
-                      Assert-SingleNpmReleaseAlias $normalizedOwners 'NpmPublishOwners'
-                      Assert-ContainsAnyRequiredNpmOwnerAlias $normalizedOwners $requiredNpmOwners 'NpmPublishOwners'
-                      Assert-SingleNpmReleaseAlias $normalizedApprovers 'NpmPublishApprovers'
+                      Assert-SingleNpmReleaseAlias $normalizedOwners 'NPM_PUBLISH_OWNERS'
+                      Assert-ContainsAnyRequiredNpmOwnerAlias $normalizedOwners $requiredNpmOwners 'NPM_PUBLISH_OWNERS'
+                      Assert-SingleNpmReleaseAlias $normalizedApprovers 'NPM_PUBLISH_APPROVERS'
 
                       $overlappingAliases = @($normalizedOwners | Where-Object { $normalizedApprovers.Contains($_) })
                       if ($overlappingAliases.Count -gt 0) {
-                        Write-Error "NpmPublishOwners and NpmPublishApprovers must not contain the same alias(es): $($overlappingAliases -join ', ')."
+                        Write-Error "NPM_PUBLISH_OWNERS and NPM_PUBLISH_APPROVERS must not contain the same alias(es): $($overlappingAliases -join ', ')."
                         exit 1
                       }
 

@@ -366,8 +366,8 @@ The legacy `VscePublishToken` PAT must not be retained as a fallback after the M
 
 | Connection | Purpose |
 |------------|---------|
-| ESRP publishing | Default NuGet publishing, plus npm and WinGet publishing through ESRP. |
-| Direct NuGet.org publishing | NuGet publishing with `NuGetPublishRoute=direct`. |
+| `EsrpThirdPartyPackageManager` | Default NuGet publishing, plus npm and WinGet publishing through ESRP. |
+| `NuGet.org - dotnet/aspire` | NuGet publishing with `NuGetPublishRoute=direct`. |
 | `AspireSecurePublishPipelineMarketplaceConnectionWithManagedIdentity` | Azure Resource Manager workload-identity service connection used by `vsce --azure-credential` to publish the signed VS Code extension to the Visual Studio Marketplace. Its managed identity must be a Contributor on the `microsoft-aspire` Marketplace publisher. |
 | `Darc: Maestro Production` | Used for darc channel promotion. |
 
@@ -434,7 +434,9 @@ This indicates a mismatch between the expected release commit and an existing ta
 
 If only npm or channel promotion failed, use **Rerun failed jobs**. The successful `NuGetPublishJob` won't run again.
 
-Rerunning the NuGet job resubmits every package, and ESRP rejects versions already published on NuGet.org. After a partial or uncertain publish, find the **Release ID** in the ESRP task log, look it up in **ReleaseUI**, and manually check which package versions are on NuGet.org.
+Rerunning the NuGet job resubmits every package. On the `esrp` route, ESRP rejects already-published versions; on the `direct` route, NuGet.org rejects them with [HTTP 409 Conflict](https://learn.microsoft.com/nuget/api/package-publish-resource#push-a-package).
+
+After a partial or uncertain publish, manually check which package versions are on NuGet.org. If you used ESRP, first find the **Release ID** in the ESRP task log and look it up in **ReleaseUI**.
 
 If the submission has finished and all expected versions are published, queue a new run with `SkipNuGetPublish=true`. Otherwise, coordinate with the release owners before rerunning or switching routes.
 

@@ -105,28 +105,28 @@ function Invoke-NpmReleaseAliasValidation(
   [string] $approvers,
   [string] $requiredNpmOwnersValue) {
   $requiredNpmOwners = ConvertTo-NpmReleaseAliasSet $requiredNpmOwnersValue 'NPM_PUBLISH_REQUIRED_OWNERS'
-  $normalizedOwners = ConvertTo-NpmReleaseAliasSet $owners 'NpmPublishOwners'
-  $normalizedApprovers = ConvertTo-NpmReleaseAliasSet $approvers 'NpmPublishApprovers'
+  $normalizedOwners = ConvertTo-NpmReleaseAliasSet $owners 'NPM_PUBLISH_OWNERS'
+  $normalizedApprovers = ConvertTo-NpmReleaseAliasSet $approvers 'NPM_PUBLISH_APPROVERS'
 
   if ($normalizedOwners.Count -eq 0) {
-    Write-Error "NpmPublishOwners must contain at least one alias before publishing npm packages."
+    Write-Error "NPM_PUBLISH_OWNERS must contain at least one alias before publishing npm packages."
     exit 1
   }
 
   if ($normalizedApprovers.Count -eq 0) {
-    Write-Error "NpmPublishApprovers must contain at least one alias before publishing npm packages."
+    Write-Error "NPM_PUBLISH_APPROVERS must contain at least one alias before publishing npm packages."
     exit 1
   }
 
   # ESRP accepts multiple owners, but the release process requires exactly one so that
   # ownership of the @microsoft/aspire-cli package maps to a single accountable alias.
-  Assert-SingleNpmReleaseAlias $normalizedOwners 'NpmPublishOwners'
-  Assert-ContainsAnyRequiredNpmOwnerAlias $normalizedOwners $requiredNpmOwners 'NpmPublishOwners'
-  Assert-SingleNpmReleaseAlias $normalizedApprovers 'NpmPublishApprovers'
+  Assert-SingleNpmReleaseAlias $normalizedOwners 'NPM_PUBLISH_OWNERS'
+  Assert-ContainsAnyRequiredNpmOwnerAlias $normalizedOwners $requiredNpmOwners 'NPM_PUBLISH_OWNERS'
+  Assert-SingleNpmReleaseAlias $normalizedApprovers 'NPM_PUBLISH_APPROVERS'
 
   $overlappingAliases = @($normalizedOwners | Where-Object { $normalizedApprovers.Contains($_) })
   if ($overlappingAliases.Count -gt 0) {
-    Write-Error "NpmPublishOwners and NpmPublishApprovers must not contain the same alias(es): $($overlappingAliases -join ', ')."
+    Write-Error "NPM_PUBLISH_OWNERS and NPM_PUBLISH_APPROVERS must not contain the same alias(es): $($overlappingAliases -join ', ')."
     exit 1
   }
 

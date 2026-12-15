@@ -34,7 +34,7 @@ public sealed class ValidateNpmReleaseAliasesTests
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
-            "NpmPublishOwners must contain at least one alias before publishing npm packages.",
+            "NPM_PUBLISH_OWNERS must contain at least one alias before publishing npm packages.",
             Flatten(result.Output));
     }
 
@@ -46,7 +46,7 @@ public sealed class ValidateNpmReleaseAliasesTests
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
-            "NpmPublishOwners must contain at least one alias before publishing npm packages.",
+            "NPM_PUBLISH_OWNERS must contain at least one alias before publishing npm packages.",
             Flatten(result.Output));
     }
 
@@ -58,7 +58,7 @@ public sealed class ValidateNpmReleaseAliasesTests
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
-            "NpmPublishApprovers must contain exactly one Microsoft alias or @microsoft.com email address.",
+            "NPM_PUBLISH_APPROVERS must contain exactly one Microsoft alias or @microsoft.com email address.",
             Flatten(result.Output));
     }
 
@@ -70,7 +70,7 @@ public sealed class ValidateNpmReleaseAliasesTests
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
-            "NpmPublishOwners must contain exactly one Microsoft alias or @microsoft.com email address.",
+            "NPM_PUBLISH_OWNERS must contain exactly one Microsoft alias or @microsoft.com email address.",
             Flatten(result.Output));
     }
 
@@ -82,7 +82,7 @@ public sealed class ValidateNpmReleaseAliasesTests
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
-            "NpmPublishOwners must include at least one required ESRP owner alias: ankj, joperezr.",
+            "NPM_PUBLISH_OWNERS must include at least one required ESRP owner alias: ankj, joperezr.",
             Flatten(result.Output));
     }
 
@@ -94,7 +94,7 @@ public sealed class ValidateNpmReleaseAliasesTests
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
-            "NpmPublishOwners and NpmPublishApprovers must not contain the same alias(es): joperezr.",
+            "NPM_PUBLISH_OWNERS and NPM_PUBLISH_APPROVERS must not contain the same alias(es): joperezr.",
             Flatten(result.Output));
     }
 
@@ -106,7 +106,7 @@ public sealed class ValidateNpmReleaseAliasesTests
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
-            "NpmPublishOwners entry 'joperezr@example.com' must be a Microsoft alias or @microsoft.com email address.",
+            "NPM_PUBLISH_OWNERS entry 'joperezr@example.com' must be a Microsoft alias or @microsoft.com email address.",
             Flatten(result.Output));
     }
 
@@ -118,7 +118,7 @@ public sealed class ValidateNpmReleaseAliasesTests
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
-            "NpmPublishOwners entry '@microsoft.com' must be a non-empty Microsoft alias or @microsoft.com email address containing only letters, digits, '.', '_' or '-'.",
+            "NPM_PUBLISH_OWNERS entry '@microsoft.com' must be a non-empty Microsoft alias or @microsoft.com email address containing only letters, digits, '.', '_' or '-'.",
             Flatten(result.Output));
     }
 
@@ -132,7 +132,7 @@ public sealed class ValidateNpmReleaseAliasesTests
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
-            @"NpmPublishApprovers entry 'adamratzman\n## vso[task.setvariable variable=NpmPublishOwnersEffective]attacker' must be a non-empty Microsoft alias or @microsoft.com email address containing only letters, digits, '.', '_' or '-'.",
+            @"NPM_PUBLISH_APPROVERS entry 'adamratzman\n## vso[task.setvariable variable=NpmPublishOwnersEffective]attacker' must be a non-empty Microsoft alias or @microsoft.com email address containing only letters, digits, '.', '_' or '-'.",
             Flatten(result.Output));
         Assert.DoesNotContain("##vso[", result.Output);
     }
@@ -145,7 +145,7 @@ public sealed class ValidateNpmReleaseAliasesTests
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
-            @"NpmPublishOwners entry 'other\n@microsoft.com' must be a non-empty Microsoft alias or @microsoft.com email address containing only letters, digits, '.', '_' or '-'.",
+            @"NPM_PUBLISH_OWNERS entry 'other\n@microsoft.com' must be a non-empty Microsoft alias or @microsoft.com email address containing only letters, digits, '.', '_' or '-'.",
             Flatten(result.Output));
         Assert.DoesNotContain("variable=NpmPublishOwnersEffective", result.Output);
     }
