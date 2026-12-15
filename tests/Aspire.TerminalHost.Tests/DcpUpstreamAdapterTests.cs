@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Reflection;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -8,6 +9,50 @@ namespace Aspire.TerminalHost.Tests;
 
 public class DcpUpstreamAdapterTests
 {
+    [Fact]
+    public async Task ResizeContendingWithConnectionPublicationIsSent()
+    {
+        using var producerOutput = new MemoryStream([0x03, 1, 0, 0, 0, (byte)'x']);
+        using var transport = new GatedResizeStream(producerOutput);
+        transport.ReleaseWrite();
+        var connection = new TaskCompletionSource<Stream>();
+        await using var adapter = new DcpUpstreamAdapter(_ => connection.Task, NullLogger<DcpUpstreamAdapter>.Instance);
+        var output = adapter.ReadOutputAsync().AsTask();
+
+        // Hold the real gate without adding a test hook to the adapter. Complete the
+        // factory inline on the gate owner so startup can enter the gate reentrantly
+        // while the resize thread is still waiting for it.
+        var gateField = typeof(DcpUpstreamAdapter).GetField("_pendingResizeGate", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(gateField);
+        var gate = Assert.IsType<object>(gateField.GetValue(adapter));
+        var resize = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resizeThread = new Thread(() => resize.SetResult(adapter.ResizeAsync(120, 35).AsTask())) { IsBackground = true };
+        try
+        {
+            await Task.Run(() =>
+            {
+                lock (gate)
+                {
+                    resizeThread.Start();
+                    Assert.True(SpinWait.SpinUntil(
+                        () => (resizeThread.ThreadState & ThreadState.WaitSleepJoin) != 0,
+                        TestConstants.DefaultTimeoutTimeSpan));
+
+                    connection.SetResult(transport);
+                    Assert.True(adapter.ConnectedTask.IsCompletedSuccessfully);
+                }
+            }).DefaultTimeout();
+        }
+        finally
+        {
+            connection.TrySetResult(transport);
+        }
+
+        await resize.Task.Unwrap().DefaultTimeout();
+        await output.DefaultTimeout();
+        Assert.Equal([0x05, 8, 0, 0, 0, 120, 0, 0, 0, 35, 0, 0, 0], transport.ToArray());
+    }
+
     [Fact]
     public async Task CachedResizeIsSentBeforeLiveResizeWithoutBlockingStartup()
     {
