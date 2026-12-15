@@ -78,7 +78,7 @@ await identity.withFederatedCredential(
     "github",
     identityIssuer,
     refExpr`repo:${identitySubject}`,
-    "api://AzureADTokenExchange");
+    { audience: "api://AzureADTokenExchange" });
 const identityBicepIdentifier = await identity.getBicepIdentifier();
 await identity.configureInfrastructure(async infrastructureContext => {
     await infrastructureContext.bicepName();
