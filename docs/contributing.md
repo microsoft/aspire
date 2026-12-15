@@ -271,6 +271,17 @@ export const runProject = (projectName: string) => vscode.l10n.t({
 
 Keep the comment on one line. VS Code looks up the translation by `message`, or by `message/comment` when there's a comment, and OneLoc drops line breaks from notes, so a multi-line comment never matches its translation. For the same reason, editing the English text or the comment of an existing string changes its key: OneLoc gets a new unit to translate and the old translation stops applying until it does. Edit a comment on purpose when you want a string retranslated, and avoid casual comment edits that would throw away a good translation. Don't hand-edit targets in the locale `.xlf` files; the next OneLoc handback overwrites them.
 
+Like the RESX check below, PR CI checks new and changed VS Code strings for translator notes. A new `vscode.l10n.t` call, or one whose English message changed, needs a one-line `comment` that mentions every `{0}` or `{name}` placeholder, as in the example above.
+
+New or changed `extension/package.nls.json` entries need a non-empty `comment` array that mentions every `{0}` placeholder, for example `"command.restart": { "message": "Restart", "comment": ["Command Palette action."] }`. Keys used by top-level manifest fields such as `extension.description` must stay plain strings, so the check lists them without requiring a note and fails if one is converted to the object form. Formatting, key order, moved calls, note-only edits, and switching unchanged text to the object form don't count as changes. From the repository root, after `yarn install` in `extension/`, run it against the merge base with your PR's target branch:
+
+```bash
+target=origin/main  # use origin/release/X.Y for a PR targeting a release branch
+node extension/scripts/check-translator-notes.cjs --base "$(git merge-base "$target" HEAD)"
+```
+
+It checks your working tree by default. Pass `--head HEAD` to check only committed changes.
+
 PR CI runs the RESX check when source `.resx` files or the checker change. From the repository root, run it locally against the merge base with your PR's target branch, such as `main` or `release/13.3`:
 
 ```bash

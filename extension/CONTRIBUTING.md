@@ -260,6 +260,17 @@ All user-facing text must be localized:
 - Strings shown from extension code: add a `vscode.l10n.t` call to `src/loc/strings.ts`. Use the object form, `vscode.l10n.t({ message, args, comment })`, to give translators a note, and keep the comment on one line.
 - `package.json` contribution strings (command titles, setting descriptions, …): use a `%placeholder%` key defined in `package.nls.json`.
 
+`yarn lint` checks VS Code notifications, prompts, and related UI calls for hardcoded text, and for
+error text such as `error.message` shown without a localized sentence around it. If you add a helper
+that passes its arguments on to a notification or prompt, add it to `promptWrappers` in
+`eslint.config.mjs` so its callers are checked too. Lint also checks for missing manifest labels and
+unused manifest keys in `package.nls.json`. Existing
+findings are listed in `scripts/localization-lint-baseline.json`; remove an entry when you fix it
+rather than adding new exceptions.
+
+Every new or changed `vscode.l10n.t` call and `package.nls.json` entry also needs a translator note,
+except keys used by top-level `package.json` fields, which stay plain strings. CI checks this on pull requests; see [Translator notes](../docs/contributing.md#translator-notes) for the format and the local command.
+
 After editing `package.nls.json` or `strings.ts`, run `yarn run localize` and commit the generated catalog
 changes. `loc/aspire-vscode.xliff` is the English reference. It has a `package` section exported from
 `package.nls.json` and a `bundle` section exported from the `vscode.l10n.t` calls into `l10n/bundle.l10n.json`.
