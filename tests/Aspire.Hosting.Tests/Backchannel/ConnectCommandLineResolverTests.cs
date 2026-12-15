@@ -478,28 +478,65 @@ public class ConnectCommandLineResolverTests
         Assert.Null(await ResolveAsync(container.Resource, "web-abcdefgh", "docker"));
     }
 
-    [Theory]
-    [InlineData("a {0} b", nameof(ShellQuoteState.Unquoted))]
-    [InlineData("a '{0}' b", nameof(ShellQuoteState.SingleQuoted))]
-    [InlineData("a \"{0}\" b", nameof(ShellQuoteState.DoubleQuoted))]
-    [InlineData("a \"it's {0}\"", nameof(ShellQuoteState.DoubleQuoted))]
-    [InlineData("a '\"' {0}", nameof(ShellQuoteState.Unquoted))]
-    [InlineData("a \\' {0}", nameof(ShellQuoteState.Unquoted))]
-    [InlineData("a \"\\\"\" {0}", nameof(ShellQuoteState.Unquoted))]
-    [InlineData("[ -e x ] || {{ echo 'y'; }}; '{0}'", nameof(ShellQuoteState.SingleQuoted))]
-    [InlineData("a '{0,5:uri}' b", nameof(ShellQuoteState.SingleQuoted))]
-    public void FindsTheQuoteStateOfEachPlaceholder(string format, string expected)
+    [Fact]
+    public async Task TracksQuotesOpenedByAPrecedingNestedExpression()
     {
-        // The enum is internal, so the theory takes its name: a public test method cannot have an internal parameter type.
-        Assert.Equal([Enum.Parse<ShellQuoteState>(expected)], ConnectCommandLineResolver.GetPlaceholderQuoteStates(format, 1, ShellQuoteState.Unquoted));
+        // The quote opens in the nested expression's text and closes in the outer format, so the endpoint between them
+        // is single-quoted even though the outer format shows no quote before it.
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var container = builder.AddContainer("web", "image")
+            .WithHttpEndpoint(targetPort: 80, name: "http")
+            .WithEndpoint("http", e => e.AllocatedEndpoint = new(e, "::1", 18080));
+        var prefix = ReferenceExpression.Create($"env URL='");
+        container.WithConnectCommandLine(
+            "client",
+            ConnectCommandLineLocation.Host,
+            ReferenceExpression.Create($"{prefix}{container.GetEndpoint("http")}/' client"));
+
+        var connect = await ResolveAsync(container.Resource, "web-abcdefgh", "docker");
+
+        Assert.NotNull(connect);
+        Assert.Equal("env URL='http://[::1]:18080/' client", connect.Command);
     }
 
     [Fact]
-    public void NestedFormatStartsInTheStateOfItsPlaceholder()
+    public async Task IgnoresQuotesInShellComments()
     {
-        Assert.Equal(
-            [ShellQuoteState.SingleQuoted, ShellQuoteState.Unquoted],
-            ConnectCommandLineResolver.GetPlaceholderQuoteStates("x={0}' {1}", 2, ShellQuoteState.SingleQuoted));
+        // The apostrophe is in a comment, so the shell does not open a quote there and the endpoint is single-quoted
+        // by the quotes around it.
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var container = builder.AddContainer("web", "image")
+            .WithHttpEndpoint(targetPort: 80, name: "http")
+            .WithEndpoint("http", e => e.AllocatedEndpoint = new(e, "::1", 18080));
+        container.WithConnectCommandLine(
+            "curl",
+            ConnectCommandLineLocation.Host,
+            ReferenceExpression.Create($"# resource's client\ncurl '{container.GetEndpoint("http")}'"));
+
+        var connect = await ResolveAsync(container.Resource, "web-abcdefgh", "docker");
+
+        Assert.NotNull(connect);
+        Assert.Equal("# resource's client\ncurl 'http://[::1]:18080'", connect.Command);
+    }
+
+    [Theory]
+    [InlineData("a ", nameof(ShellQuoteState.Unquoted))]
+    [InlineData("a '", nameof(ShellQuoteState.SingleQuoted))]
+    [InlineData("a \"", nameof(ShellQuoteState.DoubleQuoted))]
+    [InlineData("a \"it's ", nameof(ShellQuoteState.DoubleQuoted))]
+    [InlineData("a '\"' ", nameof(ShellQuoteState.Unquoted))]
+    [InlineData("a \\' ", nameof(ShellQuoteState.Unquoted))]
+    [InlineData("a \"\\\"\" ", nameof(ShellQuoteState.Unquoted))]
+    [InlineData("x # it's", nameof(ShellQuoteState.Comment))]
+    [InlineData("x # it's\n", nameof(ShellQuoteState.Unquoted))]
+    [InlineData("# resource's client\nexec curl '", nameof(ShellQuoteState.SingleQuoted))]
+    [InlineData("x;# it's", nameof(ShellQuoteState.Comment))]
+    [InlineData("echo a#b'", nameof(ShellQuoteState.SingleQuoted))]
+    [InlineData("echo '#' '", nameof(ShellQuoteState.SingleQuoted))]
+    public void TracksTheShellQuoteState(string text, string expected)
+    {
+        // The enum is internal, so the theory takes its name: a public test method cannot have an internal parameter type.
+        Assert.Equal(Enum.Parse<ShellQuoteState>(expected), ShellScanState.CommandStart.Advance(text).Quote);
     }
 
     [Fact]

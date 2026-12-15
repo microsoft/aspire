@@ -157,8 +157,9 @@ public sealed class DescribeCommandTests(ITestOutputHelper output)
 
         await auto.WaitForSuccessPromptAsync(counter);
 
-        // The connect command targets the running container's ID, so wait for Redis to run before capturing the JSON.
-        await auto.TypeAsync("aspire wait cache --status up --timeout 300");
+        // The connect command targets the running container's ID, and the PING below needs Redis to accept connections,
+        // so wait for its health check rather than only for the container to run.
+        await auto.TypeAsync("aspire wait cache --status healthy --timeout 300");
         await auto.EnterAsync();
         await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromMinutes(6));
 

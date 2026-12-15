@@ -5,6 +5,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Dashboard.Model;
@@ -126,7 +127,7 @@ internal static partial class ConnectCommandLineResolver
             var context = new ValueProviderContext { Network = KnownNetworkIdentifiers.LocalhostNetwork };
             // Both a host command line and an in-container script start outside any quotes. FormatContainerCommand
             // quotes the rendered script for the host shell afterwards, and the container's `sh -c` parses it as rendered.
-            (command, var unsafeValue) = await RenderAsync(annotation.Command, ShellQuoteState.Unquoted, context, cancellationToken).ConfigureAwait(false);
+            (command, var unsafeValue) = await RenderAsync(annotation.Command, ShellScanState.CommandStart, context, cancellationToken).ConfigureAwait(false);
             if (unsafeValue is not null)
             {
                 logger.LogDebug("Connect command for resource '{ResourceName}' is not shown: endpoint value '{Value}' contains characters a shell would interpret.", resource.Name, unsafeValue);
@@ -216,10 +217,13 @@ internal static partial class ConnectCommandLineResolver
     /// </para>
     /// </remarks>
     /// <param name="valueProvider">The expression or endpoint value to render.</param>
-    /// <param name="quoteState">Whether the value sits inside quotes in the command, which decides how IPv6 brackets are written.</param>
+    /// <param name="state">
+    /// The shell's parsing state where the value is written, which decides how IPv6 brackets are written. It follows
+    /// every character written before the value, including text that earlier nested expressions rendered.
+    /// </param>
     /// <param name="context">The value provider context.</param>
     /// <param name="cancellationToken">A cancellation token.</param>
-    private static async Task<(string? Value, string? UnsafeValue)> RenderAsync(IValueProvider valueProvider, ShellQuoteState quoteState, ValueProviderContext context, CancellationToken cancellationToken)
+    private static async Task<(string? Value, string? UnsafeValue)> RenderAsync(IValueProvider valueProvider, ShellScanState state, ValueProviderContext context, CancellationToken cancellationToken)
     {
         if (valueProvider is not ReferenceExpression expression)
         {
@@ -230,7 +234,7 @@ internal static partial class ConnectCommandLineResolver
             }
 
             var property = valueProvider is EndpointReferenceExpression endpointExpression ? endpointExpression.Property : EndpointProperty.Url;
-            return FormatEndpointValue(endpointValue, property, quoteState) is { } formatted ? (formatted, null) : (null, endpointValue);
+            return FormatEndpointValue(endpointValue, property, state.Quote) is { } formatted ? (formatted, null) : (null, endpointValue);
         }
 
         if (expression.IsConditional)
@@ -238,33 +242,68 @@ internal static partial class ConnectCommandLineResolver
             // The condition only selects a branch and is never written into the command, so its value is not checked.
             var condition = await expression.Condition!.GetValueAsync(context, cancellationToken).ConfigureAwait(false);
             var branch = string.Equals(condition, expression.MatchValue, StringComparison.OrdinalIgnoreCase) ? expression.WhenTrue! : expression.WhenFalse!;
-            return await RenderAsync(branch, quoteState, context, cancellationToken).ConfigureAwait(false);
+            return await RenderAsync(branch, state, context, cancellationToken).ConfigureAwait(false);
         }
 
-        if (expression.Format.Length == 0)
+        var format = expression.Format;
+        if (format.Length == 0)
         {
             return (null, null);
         }
 
-        var quoteStates = GetPlaceholderQuoteStates(expression.Format, expression.ValueProviders.Count, quoteState);
-        var values = new object?[expression.ValueProviders.Count];
-        for (var i = 0; i < values.Length; i++)
+        // Expand the composite format as string.Format does, tracking the shell state over every character written.
+        // Literal braces are doubled ("{{" and "}}") and placeholders are written "{0}" by ReferenceExpressionBuilder.
+        // A nested expression or a value can open or close quotes for the text after it, so the state is advanced over
+        // what each placeholder rendered too, not only over this format's literal text.
+        var builder = new StringBuilder();
+        for (var i = 0; i < format.Length; i++)
         {
-            // A string format such as "uri" percent-encodes the value, brackets included, so no shell escape may be
-            // added before it: render the value as if it were quoted, which writes plain brackets.
-            var format = expression.StringFormats[i];
-            var (value, unsafeValue) = await RenderAsync(expression.ValueProviders[i], format is null ? quoteStates[i] : ShellQuoteState.DoubleQuoted, context, cancellationToken).ConfigureAwait(false);
-            if (unsafeValue is not null)
+            var c = format[i];
+            if (c is '{' && (i + 1 >= format.Length || format[i + 1] != '{'))
             {
-                return (null, unsafeValue);
+                var end = format.IndexOf('}', i);
+                // A string rather than a span: the span could not be kept across the await below.
+                var spec = format[(i + 1)..end];
+                var indexEnd = spec.IndexOfAny([',', ':']);
+                var index = int.Parse(indexEnd < 0 ? spec : spec[..indexEnd], NumberStyles.None, CultureInfo.InvariantCulture);
+                i = end;
+
+                // A string format such as "uri" percent-encodes the value, brackets included, so no shell escape may be
+                // added before it: render the value as if it were quoted, which writes plain brackets.
+                var stringFormat = expression.StringFormats[index];
+                var (value, unsafeValue) = await RenderAsync(
+                    expression.ValueProviders[index],
+                    stringFormat is null ? state : new ShellScanState(ShellQuoteState.DoubleQuoted),
+                    context,
+                    cancellationToken).ConfigureAwait(false);
+                if (unsafeValue is not null)
+                {
+                    return (null, unsafeValue);
+                }
+
+                var text = value is not null && stringFormat is not null ? FormattingHelpers.FormatValue(value, stringFormat) : value ?? string.Empty;
+                if (indexEnd >= 0)
+                {
+                    // Alignment or a format specifier, which ReferenceExpressionBuilder does not write; apply it as
+                    // string.Format would.
+                    text = string.Format(CultureInfo.InvariantCulture, $"{{0{spec[indexEnd..]}}}", text);
+                }
+
+                builder.Append(text);
+                state = state.Advance(text);
+                continue;
             }
 
-            values[i] = value is not null && format is not null
-                ? FormattingHelpers.FormatValue(value, format)
-                : value;
+            if (c is '{' or '}' && i + 1 < format.Length && format[i + 1] == c)
+            {
+                i++;
+            }
+
+            builder.Append(c);
+            state = state.Advance(c);
         }
 
-        return (string.Format(CultureInfo.InvariantCulture, expression.Format, values), null);
+        return (builder.ToString(), null);
     }
 
     /// <summary>
@@ -364,78 +403,6 @@ internal static partial class ConnectCommandLineResolver
 
         // "[name]" is not an IPv6 address; leave it to the shell-safe check, which rejects the brackets.
         return address.Contains(':');
-    }
-
-    /// <summary>
-    /// Returns, for each placeholder of a composite format string, whether it sits inside quotes in a POSIX shell.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <see cref="ReferenceExpression.Format"/> holds the literal text with placeholders such as <c>{0}</c>, and
-    /// literal braces doubled as <c>{{</c> and <c>}}</c>. For
-    /// <c>env AZURE_STORAGE_CONNECTION_STRING='{0}' az storage</c>, placeholder 0 is single-quoted. The scan follows the
-    /// shell's rules: a single quote opens or closes a single-quoted string unless inside double quotes, a double quote
-    /// does the same outside single quotes, and a backslash outside single quotes escapes the next character.
-    /// See https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_02.
-    /// </para>
-    /// <para>
-    /// A nested expression starts in the state of the placeholder it fills, which is passed as <paramref name="initialState"/>.
-    /// </para>
-    /// </remarks>
-    internal static ShellQuoteState[] GetPlaceholderQuoteStates(string format, int placeholderCount, ShellQuoteState initialState)
-    {
-        var states = new ShellQuoteState[placeholderCount];
-        var state = initialState;
-        for (var i = 0; i < format.Length; i++)
-        {
-            var c = format[i];
-            if (c is '{' or '}')
-            {
-                if (i + 1 < format.Length && format[i + 1] == c)
-                {
-                    // A doubled brace is a literal brace, which the shell does not treat as a quote.
-                    i++;
-                    continue;
-                }
-
-                if (c == '{')
-                {
-                    // "{0}", or "{0,10:fmt}" with alignment and format.
-                    var end = format.IndexOf('}', i);
-                    var spec = format.AsSpan(i + 1, end - i - 1);
-                    var specEnd = spec.IndexOfAny(',', ':');
-                    var index = int.Parse(specEnd < 0 ? spec : spec[..specEnd], NumberStyles.None, CultureInfo.InvariantCulture);
-                    states[index] = state;
-                    i = end;
-                }
-
-                continue;
-            }
-
-            switch (state)
-            {
-                case ShellQuoteState.Unquoted when c == '\\':
-                case ShellQuoteState.DoubleQuoted when c == '\\':
-                    // Skip the escaped character, unless it starts a placeholder, which is never escaped text.
-                    if (i + 1 < format.Length && format[i + 1] is not ('{' or '}'))
-                    {
-                        i++;
-                    }
-                    break;
-                case ShellQuoteState.Unquoted when c == '\'':
-                    state = ShellQuoteState.SingleQuoted;
-                    break;
-                case ShellQuoteState.Unquoted when c == '"':
-                    state = ShellQuoteState.DoubleQuoted;
-                    break;
-                case ShellQuoteState.SingleQuoted when c == '\'':
-                case ShellQuoteState.DoubleQuoted when c == '"':
-                    state = ShellQuoteState.Unquoted;
-                    break;
-            }
-        }
-
-        return states;
     }
 
     internal static bool CanResolveWithoutSecrets(object? valueProvider, IResource owner, [NotNullWhen(false)] out string? reason)
@@ -546,11 +513,87 @@ internal static partial class ConnectCommandLineResolver
 }
 
 /// <summary>
-/// Whether a position in a POSIX shell command line is inside quotes.
+/// Whether a position in a POSIX shell command line is inside quotes or a comment.
 /// </summary>
 internal enum ShellQuoteState
 {
     Unquoted,
     SingleQuoted,
-    DoubleQuoted
+    DoubleQuoted,
+    Comment
+}
+
+/// <summary>
+/// Tracks how a POSIX shell parses a command line, one character at a time, so that a value can be written correctly
+/// for its position.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Follows the shell's quoting rules: a single quote opens or closes a single-quoted string unless inside double
+/// quotes, a double quote does the same outside single quotes, and a backslash outside single quotes escapes the next
+/// character. See https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_02.
+/// </para>
+/// <para>
+/// An unquoted <c>#</c> that starts a word starts a comment, which runs to the end of the line, so quotes in it do not
+/// count. In <c># resource's client</c> followed by a newline and <c>exec curl '{0}'</c>, placeholder 0 is single-quoted.
+/// A <c>#</c> inside a word, as in <c>a#b</c>, is ordinary text. Words are separated by blanks, newlines, and the
+/// operator characters <c>; &amp; | ( ) &lt; &gt;</c>.
+/// See https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_03.
+/// </para>
+/// </remarks>
+/// <param name="Quote">Whether the position is inside quotes or a comment.</param>
+/// <param name="AtWordStart">Whether the next character starts a word.</param>
+/// <param name="Escaped">Whether the next character is escaped by a backslash.</param>
+internal readonly record struct ShellScanState(ShellQuoteState Quote, bool AtWordStart = false, bool Escaped = false)
+{
+    /// <summary>
+    /// The state at the start of a command line or script.
+    /// </summary>
+    public static ShellScanState CommandStart => new(ShellQuoteState.Unquoted, AtWordStart: true);
+
+    /// <summary>
+    /// Returns the state after the shell reads <paramref name="text"/>.
+    /// </summary>
+    public ShellScanState Advance(string text)
+    {
+        var state = this;
+        foreach (var c in text)
+        {
+            state = state.Advance(c);
+        }
+
+        return state;
+    }
+
+    /// <summary>
+    /// Returns the state after the shell reads <paramref name="c"/>.
+    /// </summary>
+    public ShellScanState Advance(char c)
+    {
+        if (Escaped)
+        {
+            return this with { AtWordStart = false, Escaped = false };
+        }
+
+        return Quote switch
+        {
+            ShellQuoteState.Comment => c == '\n' ? CommandStart : this,
+            ShellQuoteState.SingleQuoted => c == '\'' ? new(ShellQuoteState.Unquoted) : this,
+            ShellQuoteState.DoubleQuoted => c switch
+            {
+                '\\' => this with { Escaped = true },
+                '"' => new(ShellQuoteState.Unquoted),
+                _ => this
+            },
+            _ => c switch
+            {
+                '#' when AtWordStart => new(ShellQuoteState.Comment),
+                ' ' or '\t' or '\n' or ';' or '&' or '|' or '(' or ')' or '<' or '>' => CommandStart,
+                '\\' => new(ShellQuoteState.Unquoted, Escaped: true),
+                '\'' => new(ShellQuoteState.SingleQuoted),
+                '"' => new(ShellQuoteState.DoubleQuoted),
+                _ => new(ShellQuoteState.Unquoted)
+            }
+        };
+    }
 }
