@@ -615,7 +615,7 @@ public class ProjectUpdaterNuGetConfigurationTests(ITestOutputHelper outputHelpe
                     inspectionCount++;
                     Assert.Equal(inspectionCount == 1, result.ExitCode != 0);
                 }
-                return result;
+                return (result.ExitCode, result.Output);
             },
             SearchPackagesAsyncCallback = (_, query, _, _, _, _, _, _, _, _) =>
                 (0, [new NuGetPackageCli { Id = query, Version = newVersion, Source = newFeed.FullName }]),
@@ -722,7 +722,7 @@ public class ProjectUpdaterNuGetConfigurationTests(ITestOutputHelper outputHelpe
                 Assert.Equal(evaluatedPath, package.GetProperty("DefiningProjectFullPath").GetString());
                 evaluatedMetadata = true;
             }
-            return result;
+            return (result.ExitCode, result.Output);
         };
         runner.SearchPackagesAsyncCallback = (_, query, _, _, _, _, _, _, _, _) =>
             (0, [new NuGetPackageCli { Id = query, Version = newVersion, Source = feed.FullName }]);

@@ -74,8 +74,10 @@ internal sealed class NativeAuxiliaryBackchannel : IDisposable
         {
             case "GetCapabilitiesAsync":
                 ReadRequest(request, json.NativeAuxiliaryEmptyRequest, required: false);
+                // ordered-console-logs.v1: ReadLogsAsync orders lines by the time they were logged, but sends only their
+                // text. Clients must keep that order instead of sorting by timestamps the application wrote.
                 return NativeBackchannelReply.Value(new NativeAuxiliaryCapabilities(
-                    ["aux.v1", "aux.v2", "aux.v3", "resource-snapshot-versions.v1"]), json.NativeAuxiliaryCapabilities);
+                    ["aux.v1", "aux.v2", "aux.v3", "resource-snapshot-versions.v1", "ordered-console-logs.v1"]), json.NativeAuxiliaryCapabilities);
             case "GetAppHostInformationAsync":
                 LegacyArguments(request, 0);
                 return NativeBackchannelReply.Value(GetAppHostInformation(), json.NativeAuxiliaryAppHostInformation);

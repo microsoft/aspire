@@ -2310,6 +2310,12 @@ public partial class FoundryModel
         public static readonly FoundryModel Gpt62Sol = new() { Name = "gpt-6.2-sol", Version = "2026-11-17", Format = "OpenAI" };
 
         /// <summary>
+        /// We're excited about OpenAI's GPT-6.3 Astra. We remain committed to Day 0 releases and model safety. In this instance, we need more time for additional red teaming and are completing final safety testing. We will share an update soon.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel Gpt63Astra = new() { Name = "gpt-6.3-astra", Version = "2026-12-11", Format = "OpenAI" };
+
+        /// <summary>
         /// Best suited for rich, asynchronous audio input/output interactions, such as creating spoken summaries from text.
         /// </summary>
         [AspireValue("FoundryModels")]
@@ -2368,6 +2374,12 @@ public partial class FoundryModel
         /// </summary>
         [AspireValue("FoundryModels")]
         public static readonly FoundryModel GptLive1 = new() { Name = "gpt-live-1", Version = "2026-09-10", Format = "OpenAI" };
+
+        /// <summary>
+        /// Gpt-live-1.1 is a bidirectional voice API that lets applications listen and speak simultaneously instead of forcing rigid turn boundaries. It is being developed as a new specialized API surface rather than a small extension of the current Realtime S2S depl
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel GptLive11 = new() { Name = "gpt-live-1.1", Version = "2026-09-10", Format = "OpenAI" };
 
         /// <summary>
         /// A new real-time speech-to-text (STT) model with enhanced transcription accuracy and low-latency streaming capabilities.

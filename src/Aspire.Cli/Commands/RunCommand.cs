@@ -716,6 +716,15 @@ internal sealed class RunCommand : BaseCommand
             // than flowing through this catch.
             return CommandResult.Cancelled(CliExitCodes.Success);
         }
+        catch (OperationCanceledException ex) when (
+            launcherMonitor is { LauncherExited: true } &&
+            runCts is { IsCancellationRequested: true } && ex.CancellationToken == runCts.Token)
+        {
+            // The foreground launcher disappeared before readiness. Startup still failed, but
+            // the monitor deliberately canceled the AppHost wait and already logged why.
+            Telemetry.SetActivityProperty(runActivity, TelemetryConstants.Tags.ErrorType, "canceled");
+            return CommandResult.Failure(CliExitCodes.FailedToDotnetRunAppHost);
+        }
         catch (ProjectLocatorException ex)
         {
             return HandleProjectLocatorException(ex, runActivity);

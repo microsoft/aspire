@@ -483,6 +483,38 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task RunCommand_WhenCancellationNoticeWriteFails_PreservesCancellationResult()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService
+        {
+            DisplayCancellationMessageCallback = (_, _) => throw new IOException("The pipe is broken.")
+        };
+        var projectLocator = new TestProjectLocator
+        {
+            UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (_, _, _, cancellationToken) =>
+                throw new OperationCanceledException(cancellationToken)
+        };
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interactionService;
+            options.ProjectLocatorFactory = _ => projectLocator;
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("run");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var cancellation = Assert.Single(interactionService.DisplayedCancellations);
+        Assert.Equal(InteractionServiceStrings.StoppingAspire, cancellation.Message);
+        Assert.Empty(interactionService.DisplayedErrors);
+    }
+
+    [Fact]
     public async Task RunCommand_WhenCancelledDuringBuild_ExitsSuccessfully()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -908,62 +940,95 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         Assert.Empty(interactionService.DisplayedErrors);
     }
 
-    [Fact]
-    public async Task RunCommand_DetachedChild_WhenLauncherDiesBeforeReadiness_CancelsRun()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RunCommand_DirectAppHostWait_PreservesCancellationAndProcessExitCode(bool cancel)
     {
-        // End-to-end coverage for the detached launcher-death wiring: a detached child CLI
-        // (ASPIRE_CLI_RUN_DETACHED) must watch the foreground launcher (ASPIRE_LAUNCHER_PID/STARTED) and,
-        // if the launcher dies before the AppHost reaches readiness, cancel the run so the AppHost tree is
-        // torn down instead of leaking. This exercises IsDetachedStartChild() ->
-        // LauncherLivenessMonitor.StartIfConfigured -> run cancellation that the isolated monitor unit
-        // tests do not cover.
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var runCancellationObserved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var buildCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        var appHostDir = workspace.WorkspaceRoot.CreateSubdirectory("AppHost");
-        var appHostFile = new FileInfo(Path.Combine(appHostDir.FullName, "AppHost.csproj"));
-        await File.WriteAllTextAsync(appHostFile.FullName, "<Project />", TestContext.Current.CancellationToken);
-
-        var projectLocator = new TestProjectLocator
-        {
-            UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (_, _, _, _) =>
-                Task.FromResult(new AppHostProjectSearchResult(appHostFile, [appHostFile]))
-        };
-
-        var projectFactory = new TestAppHostProjectFactory
-        {
-            RunAsyncCallback = async (context, ct) =>
-            {
-                context.BuildCompletionSource?.TrySetResult(true);
-                buildCompleted.SetResult();
-
-                try
-                {
-                    // Block during startup without ever signaling the backchannel, so the only thing that
-                    // can end the run is the launcher-death watchdog cancelling the run token.
-                    await Task.Delay(Timeout.InfiniteTimeSpan, ct);
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                {
-                    runCancellationObserved.SetResult();
-                    throw;
-                }
-
-                return 0;
-            }
-        };
-
-        // A real, short-lived process stands in for the foreground launcher that spawned this detached
-        // child. The child watches it via ASPIRE_LAUNCHER_PID/STARTED and must react to its death.
-        outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Starting foreground launcher stand-in.");
-        using var launcher = TestProcesses.StartLongRunning();
-        outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Foreground launcher PID={launcher.Id}.");
-
+        using var caller = new CancellationTokenSource();
+        var appHostFile = CreateAppHostFile(workspace);
+        var interaction = new TestInteractionService();
+        var telemetrySink = new TestSink();
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var exit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var processFactory = CreateDirectAppHostProcessFactory(appHostFile, exit.Task.WaitAsync);
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
-            options.ProjectLocatorFactory = _ => projectLocator;
-            options.AppHostProjectFactory = _ => projectFactory;
+            options.DotNetCliExecutionFactoryFactory = _ => processFactory;
+            options.AppHostBackchannelFactory = _ => new TestAppHostBackchannel
+            {
+                NotifyAppHostReadyAsyncCalled = ready,
+                GetDashboardUrlsAsyncCallback = _ => Task.FromResult(new DashboardUrlsState { DashboardHealthy = true })
+            };
+            options.InteractionServiceFactory = _ => interaction;
+            options.TelemetryFactory = _ => TestTelemetryHelper.CreateInitializedTelemetry(telemetrySink);
+        });
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var pendingRun = command.Parse(["run", "--no-build", "--apphost", appHostFile.FullName]).InvokeAsync(cancellationToken: caller.Token);
+
+        try
+        {
+            await ready.Task.DefaultTimeout();
+            if (cancel)
+            {
+                caller.Cancel();
+            }
+            else
+            {
+                exit.SetResult(42);
+            }
+
+            Assert.Equal(cancel ? CliExitCodes.Success : 42, await pendingRun.DefaultTimeout());
+            Assert.Equal("AppHost.exe", Path.GetFileName(processFactory.LastFileName));
+            Assert.Empty(interaction.DisplayedErrors);
+            Assert.Empty(TestTelemetryHelper.GetRecordedErrors(telemetrySink));
+        }
+        finally
+        {
+            exit.TrySetResult(0);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunCommand_DetachedChild_WhenLauncherDiesBeforeReadiness_CancelsRun(bool unrelatedCancellation)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = CreateAppHostFile(workspace);
+        var interaction = new TestInteractionService();
+        var telemetrySink = new TestSink();
+        var waitStarted = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var processFactory = CreateDirectAppHostProcessFactory(appHostFile, async token =>
+        {
+            waitStarted.SetResult(token);
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            }
+            catch (OperationCanceledException) when (unrelatedCancellation)
+            {
+                // A separate operation can time out while the launcher is shutting down.
+                throw new OperationCanceledException("Unrelated timeout", new CancellationToken(canceled: true));
+            }
+
+            return 0;
+        });
+
+        using var launcher = TestProcesses.StartLongRunning();
+        outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Foreground launcher PID={launcher.Id}.");
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.TelemetryFactory = _ => TestTelemetryHelper.CreateInitializedTelemetry(telemetrySink);
+            options.InteractionServiceFactory = _ => interaction;
+            options.DotNetCliExecutionFactoryFactory = _ => processFactory;
+            options.AppHostBackchannelFactory = _ => new TestAppHostBackchannel
+            {
+                // Connecting would disarm the launcher monitor before the process wait is canceled.
+                ConnectAsyncCallback = (_, _) => throw new SocketException((int)SocketError.ConnectionRefused)
+            };
             options.ConfigurationCallback += config =>
             {
                 config[KnownConfigNames.CliRunDetached] = "true";
@@ -974,28 +1039,145 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
-        var result = command.Parse($"run --apphost {appHostFile.FullName}");
-
+        var result = command.Parse(["run", "--no-build", "--apphost", appHostFile.FullName]);
         var pendingRun = result.InvokeAsync(cancellationToken: TestContext.Current.CancellationToken);
-        outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Detached run invoked; waiting for build completion.");
-
-        // Once build completes the child is in the startup window with the launcher watchdog armed.
-        // Killing the launcher now must cancel the run rather than leak the AppHost.
-        await buildCompleted.Task.DefaultTimeout();
-        outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Build completed; killing foreground launcher tree {launcher.Id}.");
-        launcher.Kill(entireProcessTree: true);
-        outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Launcher Kill returned; waiting for PID {launcher.Id} to exit.");
-        launcher.WaitForExit();
-        outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Launcher exited; waiting for run cancellation.");
+        CancellationToken runToken;
+        try
+        {
+            runToken = await waitStarted.Task.DefaultTimeout();
+            Assert.False(runToken.IsCancellationRequested);
+        }
+        finally
+        {
+            outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Killing foreground launcher tree {launcher.Id}.");
+            launcher.Kill(entireProcessTree: true);
+            await launcher.WaitForExitAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+            outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Launcher exited; waiting for run cancellation.");
+        }
 
         // The monitor polls roughly once a second; allow generous margin for CI contention.
-        await runCancellationObserved.Task.WaitAsync(TimeSpan.FromSeconds(30));
-        outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Run cancellation observed; waiting for command completion.");
-        var exitCode = await pendingRun.DefaultTimeout();
-        outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Detached run completed with exit code {exitCode}.");
-
-        Assert.True(runCancellationObserved.Task.IsCompletedSuccessfully);
+        var exitCode = await pendingRun.DefaultTimeout(TimeSpan.FromSeconds(30));
+        Assert.True(runToken.IsCancellationRequested);
+        Assert.Equal("AppHost.exe", Path.GetFileName(processFactory.LastFileName));
         Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+        string[] expectedErrors = unrelatedCancellation
+            ? [string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.UnexpectedErrorOccurred, "Unrelated timeout")]
+            : [];
+        Assert.Equal(expectedErrors, TestTelemetryHelper.GetRecordedErrors(telemetrySink));
+        Assert.Equal(expectedErrors, interaction.DisplayedErrors);
+    }
+
+    [Fact]
+    public async Task RunCommand_DetachedChild_WhenLauncherDiesDuringBackchannelHandshake_DoesNotReportError()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = CreateAppHostFile(workspace);
+        var interaction = new TestInteractionService();
+        var telemetrySink = new TestSink();
+        var handshakeStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var appHostKilled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Reuse the helper's MSBuild inspection response, but replace the AppHost execution below so
+        // HasExited flips before the canceled process wait completes.
+        var processFactory = CreateDirectAppHostProcessFactory(appHostFile, static _ => throw new UnreachableException());
+        processFactory.CreateExecutionWithFileNameCallback = (fileName, args, env, _, options) =>
+        {
+            if (options.Lifetime != Aspire.Shared.ChildProcessLifetime.AppHost)
+            {
+                return new TestProcessExecution(fileName, args, env, options, processFactory.AsyncAttemptCallback!, () => 1);
+            }
+
+            TestProcessExecution? execution = null;
+            execution = new TestProcessExecution(fileName, args, env, options, (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
+            {
+                ExitsWhenKilled = true,
+                // Mirror ChildProcess.WaitForExitAsync: on cancellation the AppHost is killed (so HasExited
+                // becomes true) and output is drained before the OperationCanceledException is rethrown.
+                // The drain delay lets the backchannel failure win the startup race.
+                WaitForExitAsyncCallback = async (_, token) =>
+                {
+                    try
+                    {
+                        await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        execution!.Kill(entireProcessTree: true);
+                        appHostKilled.SetResult();
+                        await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
+                        throw;
+                    }
+
+                    return 0;
+                }
+            };
+            return execution;
+        };
+
+        using var launcher = TestProcesses.StartLongRunning();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.TelemetryFactory = _ => TestTelemetryHelper.CreateInitializedTelemetry(telemetrySink);
+            options.InteractionServiceFactory = _ => interaction;
+            options.DotNetCliExecutionFactoryFactory = _ => processFactory;
+            options.AppHostBackchannelFactory = _ => new TestAppHostBackchannel
+            {
+                // The socket is connected and the capabilities request is in flight. Killing the AppHost
+                // drops the connection, which surfaces as ConnectionLostException rather than cancellation.
+                ConnectAsyncCallback = async (_, _) =>
+                {
+                    handshakeStarted.TrySetResult();
+                    await appHostKilled.Task;
+                    throw new ConnectionLostException();
+                }
+            };
+            options.ConfigurationCallback += config =>
+            {
+                config[KnownConfigNames.CliRunDetached] = "true";
+                config[KnownConfigNames.CliLauncherProcessId] = launcher.Id.ToString(CultureInfo.InvariantCulture);
+                config[KnownConfigNames.CliLauncherProcessStarted] = GetProcessStartTimeUnixMilliseconds(launcher).ToString(CultureInfo.InvariantCulture);
+            };
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var pendingRun = command.Parse(["run", "--no-build", "--apphost", appHostFile.FullName]).InvokeAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        await handshakeStarted.Task.DefaultTimeout();
+        launcher.Kill(entireProcessTree: true);
+        await launcher.WaitForExitAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+
+        // The monitor polls roughly once a second; allow generous margin for CI contention.
+        var exitCode = await pendingRun.DefaultTimeout(TimeSpan.FromSeconds(30));
+        Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+        Assert.Empty(interaction.DisplayedErrors);
+        Assert.Empty(TestTelemetryHelper.GetRecordedErrors(telemetrySink));
+    }
+
+    private static TestProcessExecutionFactory CreateDirectAppHostProcessFactory(FileInfo appHostFile, Func<CancellationToken, Task<int>> waitForExit)
+    {
+        // Supply the MSBuild inspection result so the real .NET project and runner launch
+        // the AppHost directly and forward the run token to the simulated process wait.
+        File.WriteAllText(Path.Combine(appHostFile.DirectoryName!, "AppHost.exe"), string.Empty);
+        return new TestProcessExecutionFactory
+        {
+            AsyncAttemptCallback = async (_, options, token) =>
+            {
+                if (options.Lifetime == Aspire.Shared.ChildProcessLifetime.AppHost)
+                {
+                    return (await waitForExit(token), null);
+                }
+
+                return (0, $$"""
+                    {
+                      "Properties": {
+                        "IsAspireHost": "true",
+                        "AspireHostingSDKVersion": "{{VersionHelper.GetDefaultTemplateVersion()}}",
+                        "RunCommand": "AppHost.exe"
+                      }
+                    }
+                    """);
+            }
+        };
     }
 
     [Fact]
@@ -1302,9 +1484,9 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
     [InlineData(".", CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionNotSpecifiedMultipleAppHostsFound), "selection_required", new[] { "One.AppHost.csproj", "Two.AppHost.csproj" })]
     [InlineData(null, CliExitCodes.SdkNotInstalled, nameof(InteractionServiceStrings.NoSupportedAppHostsFound), "unsupported_prerequisites", new[] { "Unsupported.AppHost.csproj" })]
     [InlineData("Unsupported.AppHost.csproj", CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.ProjectOptionDoesntExist), "unsupported_prerequisites", new[] { "Unsupported.AppHost.csproj" })]
-    [InlineData(null, CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.UnbuildableAppHostsDetected), null, new[] { "Broken.AppHost.csproj" })]
+    [InlineData(null, CliExitCodes.FailedToFindProject, nameof(InteractionServiceStrings.UnbuildableAppHostsDetected), "unbuildable_apphost", new[] { "Broken.AppHost.csproj" })]
     public async Task RunCommand_LogsExpectedDiscoveryOutcomesLocallyWithoutProductTelemetry(
-        string? explicitPath, int expectedExitCode, string expectedMessageResource, string? expectedReason, string[] projectFiles)
+        string? explicitPath, int expectedExitCode, string expectedMessageResource, string expectedReason, string[] projectFiles)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         foreach (var projectFile in projectFiles)
@@ -1347,24 +1529,12 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
 
         var telemetryLogs = telemetryLogger.Collector.GetSnapshot().Skip(initialTelemetryLogCount).ToArray();
         var localLogs = localLoggerProvider.Collector.GetSnapshot();
-        if (expectedReason is not null)
-        {
-            Assert.Empty(telemetryLogs);
-            var discoveryLog = Assert.Single(localLogs, log => log.Category == typeof(BaseCommand).FullName);
-            Assert.Equal(LogLevel.Information, discoveryLog.Level);
-            Assert.Equal($"AppHost discovery outcome ({expectedReason}): {expectedMessage}", discoveryLog.Message);
-            Assert.Null(discoveryLog.Exception);
-            Assert.All(localLogs, log => Assert.True(log.Level < LogLevel.Error, log.Message));
-        }
-        else
-        {
-            var reported = Assert.Single(telemetryLogs, log => log.Id.Name == "aspire/cli/error");
-            Assert.NotNull(reported.StructuredState);
-            var properties = reported.StructuredState.ToDictionary();
-            Assert.Equal(typeof(ProjectLocatorException).FullName, properties["exception.type"]);
-            Assert.Equal(ErrorStrings.AppHostsMayNotBeBuildable, properties["exception.message"]);
-            Assert.IsType<ProjectLocatorException>(Assert.Single(telemetryLogs, log => log.Level >= LogLevel.Error).Exception);
-        }
+        Assert.Empty(telemetryLogs);
+        var discoveryLog = Assert.Single(localLogs, log => log.Category == typeof(BaseCommand).FullName);
+        Assert.Equal(LogLevel.Information, discoveryLog.Level);
+        Assert.Equal($"AppHost discovery outcome ({expectedReason}): {expectedMessage}", discoveryLog.Message);
+        Assert.Null(discoveryLog.Exception);
+        Assert.All(localLogs, log => Assert.True(log.Level < LogLevel.Error, log.Message));
     }
 
     [Fact]
@@ -1433,6 +1603,10 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         // A non-zero exit with no JSON payload is what DotNetCliRunner returns when MSBuild cannot
         // evaluate the project at all, which is what produces the possibly-unbuildable classification.
         runner.GetProjectItemsAndPropertiesAsyncCallbackWithTargets = (_, _, _, _, _, _) => (1, null);
+        runner.ProjectEvaluationFailureStandardError = string.Join(Environment.NewLine,
+            "AppHost.csproj : warning MSB4011: A project was imported twice.",
+            MissingSdkBuildError,
+            "Build failed. Properties, Items, and Target results cannot be obtained.");
         runner.BuildAsyncCallback = (_, _, buildOptions, _) =>
         {
             buildOptions.StandardErrorCallback?.Invoke(MissingSdkBuildError);
@@ -1501,9 +1675,8 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task RunCommand_WhenAmbientDiscoveryOnlyFindsUnbuildableAppHosts_ReportsProjectResolutionFailure()
     {
-        // Nothing was named by the user here, so this stays a project-resolution failure: the CLI never
-        // built anything and must keep the pre-existing message, exit code, and telemetry tag.
-        using var fixture = new TelemetryFixture();
+        var logger = new FakeLogger<AspireCliTelemetry>();
+        using var fixture = new TelemetryFixture(logger: logger);
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         var appHostProjectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost", "AppHost.csproj"));
@@ -1520,6 +1693,7 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
 
         var command = provider.GetRequiredService<RootCommand>();
         var result = command.Parse("run");
+        var initialTelemetryLogCount = logger.Collector.GetSnapshot().Count;
 
         var stopwatch = Stopwatch.StartNew();
         outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Starting ambient project discovery for '{workspace.Path}'.");
@@ -1527,11 +1701,17 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         outputHelper.WriteLine($"[{DateTimeOffset.UtcNow:O}] Ambient project discovery returned {exitCode} after {stopwatch.Elapsed}.");
 
         Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
-        Assert.Contains(InteractionServiceStrings.UnbuildableAppHostsDetected, interactionService.DisplayedErrors);
+        Assert.Equal([InteractionServiceStrings.UnbuildableAppHostsDetected + Environment.NewLine + MissingSdkBuildError], interactionService.DisplayedErrors);
+
+        Assert.Empty(logger.Collector.GetSnapshot().Skip(initialTelemetryLogCount));
 
         Assert.NotNull(fixture.CapturedActivity);
-        var tags = fixture.CapturedActivity.TagObjects.ToDictionary(t => t.Key, t => t.Value);
-        Assert.Equal("project_not_found", tags[TelemetryConstants.Tags.ErrorType]);
+        Assert.Equal(TelemetryConstants.Activities.RunAppHost, fixture.CapturedActivity.OperationName);
+        var expectedTags = (await fixture.Telemetry.GetDefaultTagsAsync()).ToDictionary(t => t.Key, t => t.Value);
+        expectedTags[TelemetryConstants.Tags.AppHostDetached] = false;
+        Assert.Equal(
+            expectedTags.OrderBy(t => t.Key, StringComparer.Ordinal),
+            fixture.CapturedActivity.TagObjects.OrderBy(t => t.Key, StringComparer.Ordinal));
     }
 
     [Fact]

@@ -6,7 +6,8 @@ description: |
   main repository breaks create a dedicated issue.
 
 on:
-  # Main-branch CI runs arrive here directly. Failed pull-request CI runs are dispatched by
+  # Main-branch CI runs arrive here directly; their analysis also decides whether to retry them. Failed
+  # pull-request CI runs are dispatched by
   # auto-rerun-transient-ci-failures.yml, because strict mode requires a positive branch scope for
   # workflow_run and pull-request head branches can have any name.
   workflow_run:
@@ -34,7 +35,7 @@ on:
 
 jobs:
   # Reports a relevant CI failure that did not reach a published analysis decision. For a pull-request run, the
-  # fallback hands the run back to the auto-rerun workflow, or explains it once retries are exhausted, so enforce mode
+  # fallback retries the failed jobs, or explains the failure once retries are exhausted, so enforce mode
   # never leaves the PR silent. This covers every unpublished outcome: activation or collection failed, collection
   # found incomplete evidence, the daily AI credit cap was reached, the agent failed, or threat detection rejected the
   # proposal or could not run.
@@ -51,7 +52,7 @@ jobs:
     if: always()
     permissions:
       contents: read
-      # The pull-request fallback dispatches the auto-rerun workflow, or comments once retries are exhausted.
+      # The pull-request fallback reruns failed jobs and comments on the PR.
       actions: write
       pull-requests: write
     env:
@@ -89,7 +90,6 @@ jobs:
         id: pr-fallback
         if: env.FALLBACK_NEEDED == 'true'
         env:
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           CI_PR_ANALYSIS_MODE: ${{ vars.CI_PR_ANALYSIS_MODE || 'enforce' }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -244,10 +244,11 @@ safe-outputs:
     create-issue: "${{ inputs.scope != 'pull-request' }}"
   jobs:
     publish-data:
-      name: "Publish analysis data and act on the PR"
+      name: "Publish analysis data and retry or report the run"
       description: |
-        For main-branch runs, publishes the CI failure analysis to the memory branch and updates cause
-        issues. For pull-request runs, retries transient failures or comments on the PR without writing
+        For main-branch runs, publishes the CI failure analysis to the memory branch, updates cause
+        issues, and then retries the failed jobs once when every failure is transient infrastructure.
+        For pull-request runs, retries transient failures or comments on the PR without writing
         any shared state.
         Write /tmp/gh-aw/agent/proposal.json. Emit exactly one publish_data item with string run_id
         and, only when present in trusted context, pr_numbers.
@@ -271,8 +272,7 @@ safe-outputs:
       env:
         GH_TOKEN: ${{ github.token }}
         # 'enforce' (the default when the variable is unset) lets this workflow retry and comment on PRs.
-        # Any other value is shadow mode, which only reports the decision while
-        # auto-rerun-transient-ci-failures keeps owning PR retries.
+        # Any other value is shadow mode, which only reports the decision; PR runs are then not retried automatically.
         CI_PR_ANALYSIS_MODE: ${{ vars.CI_PR_ANALYSIS_MODE || 'enforce' }}
       steps:
         - name: Download CI analysis files
@@ -300,7 +300,7 @@ safe-outputs:
           with:
             name: ci-failure-evidence
             path: ci-failure-analysis/evidence/
-        - name: Publish analysis history, issues, or PR retry and comment
+        - name: Publish analysis history and issues, retry the run, or comment on the PR
           id: publish
           env:
             ANALYSIS_DIR: ${{ steps.download-analysis.outputs.download-path }}
@@ -377,7 +377,7 @@ The summary groups exact diagnostic records and lists every member ref to make s
 
 For main, investigate every candidate merge since the last successful main run. Name a causal PR only when current diagnostics and changed code provide direct evidence and candidate history is a complete `ahead` comparison. Identical, behind, diverged, malformed, or incomplete comparisons are non-attributable: do not name any PR as causal, including the triggering merge.
 
-Use overall verdict `transient-infra` when every job and test observation is infrastructure-caused; `flaky-test` when failures are all transient and at least one is flaky; `code-issue` when all failures are PR-caused; `main-repository-breakage` when all are deterministic main failures; otherwise `mixed`. For pull requests, the publisher automatically retries only `transient-infra` and `flaky-test` verdicts, so never label a deterministic failure transient to obtain a retry.
+Use overall verdict `transient-infra` when every job and test observation is infrastructure-caused; `flaky-test` when failures are all transient and at least one is flaky; `code-issue` when all failures are PR-caused; `main-repository-breakage` when all are deterministic main failures; otherwise `mixed`. For pull requests, the publisher automatically retries only `transient-infra` and `flaky-test` verdicts; for main, it retries only `transient-infra`. Never label a deterministic failure transient, or a flaky test infrastructure, to obtain a retry.
 
 A single job can contain a deterministic failure and a flaky test. Classify the job by the deterministic failure, include the flaky observation and cause, and use `mixed` so neither is omitted.
 
@@ -464,6 +464,6 @@ Do not merge distinct mechanisms or omit observations to reduce issue count. A s
 
 ## Request effects
 
-Always emit exactly one `publish-data` safe output with `run_id`, including code-issue verdicts and closed/locked PRs. Include `pr_numbers` only when trusted context contains a subject PR; omit it for main runs rather than sending an empty string. For pull requests the application decides from the validated verdict whether to retry the failed jobs, and posts a retry or final report comment; pull-request runs never write recurring history or cause issues. Main reports use cause issues, not PR comments. Main issue titles and public diagnostics derive from trusted context, not agent attribution. Publication rechecks open/unlocked PR state and the run attempt immediately before PR-directed effects.
+Always emit exactly one `publish-data` safe output with `run_id`, including code-issue verdicts and closed/locked PRs. Include `pr_numbers` only when trusted context contains a subject PR; omit it for main runs rather than sending an empty string. For pull requests the application decides from the validated verdict whether to retry the failed jobs, and posts a retry or final report comment; pull-request runs never write recurring history or cause issues. Main reports use cause issues, not PR comments, and the application retries a main run once only for a `transient-infra` verdict. Main issue titles and public diagnostics derive from trusted context, not agent attribution. Publication rechecks open/unlocked PR state and the run attempt immediately before PR-directed effects.
 
 Do not call GitHub MCP/API tools, post comments, or request reruns directly. All needed evidence is already prepared; deterministic validation, history, issue updates, retries, and PR comments belong to the application.

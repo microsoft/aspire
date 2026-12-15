@@ -1841,15 +1841,15 @@ public sealed partial class AnalyzeCiFailureWorkflowTests(ITestOutputHelper outp
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal(
-            "- ` Build and Test (ubuntu-latest) ` — ` Request timed out ` (transient-infra)",
-            Assert.Single(result.Output.Split('\n'), line => line.StartsWith("- `", StringComparison.Ordinal)));
+            ["- **Transient**: Request timed out", "  - [` Build and Test (ubuntu-latest) `](https://github.com/microsoft/aspire/actions/runs/123/job/123)"],
+            result.Output.Split('\n').Where(line => line.StartsWith("- **", StringComparison.Ordinal) || line.StartsWith("  - [`", StringComparison.Ordinal)));
     }
 
     [Theory]
-    [InlineData("Forged job name", "- ` Tests.Flaky ` (flaky)")]
+    [InlineData("Forged job name", "  - ` Tests.Flaky `")]
     [InlineData(
         "Build and Test (ubuntu-latest)",
-        "- ` Tests.Flaky ` in job ` Build and Test (ubuntu-latest) ` (flaky)")]
+        "  - ` Tests.Flaky ` in [` Build and Test (ubuntu-latest) `](https://github.com/microsoft/aspire/actions/runs/123/job/123)")]
     [RequiresTools(["bash", "jq"])]
     public async Task CommentRendererDisplaysOnlyTrustedFailedTestJobName(
         string reportedJobName,
@@ -1888,9 +1888,10 @@ public sealed partial class AnalyzeCiFailureWorkflowTests(ITestOutputHelper outp
         var result = await RunCommentRendererAsync([analysisPath, trustedJobsPath, "https://github.com/microsoft/aspire/actions/runs/123"]);
 
         Assert.Equal(0, result.ExitCode);
+        // The errors section lists the same test as "- ` Tests.Flaky `:", so match only the indented failed-tests entry.
         Assert.Equal(
             expectedTestLine,
-            Assert.Single(result.Output.Split('\n'), line => line.StartsWith("- ` Tests.Flaky `", StringComparison.Ordinal)));
+            Assert.Single(result.Output.Split('\n'), line => line.StartsWith("  - ` Tests.Flaky `", StringComparison.Ordinal)));
     }
 
     [Theory]
@@ -1944,11 +1945,18 @@ public sealed partial class AnalyzeCiFailureWorkflowTests(ITestOutputHelper outp
         var result = await RunCommentRendererAsync([analysisPath, trustedJobsPath, "https://github.com/microsoft/aspire/actions/runs/123"]);
 
         Assert.Equal(0, result.ExitCode);
-        Assert.Collection(
-            result.Output.Split('\n').Where(line => line.StartsWith("- `", StringComparison.Ordinal)),
-            line => Assert.Equal("- ` Tests ` — ` Known intermittent signature ` (flaky-test)", line),
-            line => Assert.Equal("- ` Infrastructure ` — ` Runner disconnected ` (transient-infra)", line),
-            line => Assert.Equal("- ` Tests.Flaky ` in job ` Tests ` (flaky)", line));
+        Assert.Equal(
+            [
+                "- ` Tests.Flaky `:",
+                "- **Flaky**: Known intermittent signature",
+                "  - [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)",
+                "- **Transient**: Runner disconnected",
+                "  - [` Infrastructure `](https://github.com/microsoft/aspire/actions/runs/123/job/456)",
+                "- **Flaky**: Known intermittent signature",
+                "  - ` Tests.Flaky ` in [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)",
+            ],
+            result.Output.Split('\n').Where(line => line.StartsWith("- `", StringComparison.Ordinal) || line.StartsWith("- **", StringComparison.Ordinal) ||
+                line.StartsWith("  - `", StringComparison.Ordinal) || line.StartsWith("  - [`", StringComparison.Ordinal)));
         Assert.Contains("**Standard Output** (sensitive values redacted):", result.Output, StringComparison.Ordinal);
         Assert.Contains("        stdout", result.Output, StringComparison.Ordinal);
         Assert.Contains("**Standard Error** (sensitive values redacted):", result.Output, StringComparison.Ordinal);
@@ -4583,23 +4591,21 @@ public sealed partial class AnalyzeCiFailureWorkflowTests(ITestOutputHelper outp
 
         Assert.Equal(0, result.ExitCode);
         Assert.Contains(
-            "- `` Tests ` Linux `` — ` [job reason](https://evil.example) ` (flaky-test)",
+            "- **Flaky**: \\[job reason\\]\\(https\\:\u200B\\/\\/evil\\.example\\)\n" +
+            "  - [`` Tests ` Linux ``](https://github.com/microsoft/aspire/actions/runs/123/job/1)",
             result.Output,
             StringComparison.Ordinal);
         Assert.Contains(
-            "- `` Tests.`![image](https://evil.example/image.png) `` in job `` Tests ` Linux ``",
+            "- **Flaky**: \\[test reason\\]\\(https\\:\u200B\\/\\/evil\\.example\\)\n" +
+            "  - `` Tests.`![image](https://evil.example/image.png) `` in [`` Tests ` Linux ``](https://github.com/microsoft/aspire/actions/runs/123/job/1)",
             result.Output,
             StringComparison.Ordinal);
         Assert.Contains(
-            "  - **Error**:\n\n        Failure\n        # heading\n        ```\n        @reviewers",
+            "- `` Tests.`![image](https://evil.example/image.png) ``:\n\n      Failure\n      # heading\n      ```\n      @reviewers",
             result.Output,
             StringComparison.Ordinal);
         Assert.Contains(
             "  - **Stack Trace** (first frames):\n\n        frame\n        ```\n        [link](https://evil.example)",
-            result.Output,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "  - **Reason**: ` [test reason](https://evil.example) `",
             result.Output,
             StringComparison.Ordinal);
     }

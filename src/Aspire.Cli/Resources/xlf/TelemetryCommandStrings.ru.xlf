@@ -232,10 +232,45 @@
         <target state="translated">Не удалось найти трассировку с идентификатором "{0}".</target>
         <note />
       </trans-unit>
+      <trans-unit id="TraceSummaryFirstErrorSpanLabel">
+        <source>Failed</source>
+        <target state="new">Failed</target>
+        <note>Label in the 'aspire otel traces --view summary' output, followed by a colon and the first span (operation) that failed. Short for "Failed span"; it describes a state, not an action. Keep it short.</note>
+      </trans-unit>
+      <trans-unit id="TraceSummaryResourcesLabel">
+        <source>Resources</source>
+        <target state="new">Resources</target>
+        <note>Label in the 'aspire otel traces --view summary' output, followed by a colon and the names of the resources (services) that took part in the trace. Noun.</note>
+      </trans-unit>
+      <trans-unit id="TraceSummaryRootSpanLabel">
+        <source>Root</source>
+        <target state="new">Root</target>
+        <note>Label in the 'aspire otel traces --view summary' output, followed by a colon and the root span (the first, top-level operation) of the trace. Short for "Root span"; keep it short.</note>
+      </trans-unit>
+      <trans-unit id="TraceSummarySlowestSpanLabel">
+        <source>Slowest</source>
+        <target state="new">Slowest</target>
+        <note>Label in the 'aspire otel traces --view summary' output, followed by a colon and the span (operation) that took the most time. Short for "Slowest span"; keep it short.</note>
+      </trans-unit>
+      <trans-unit id="TraceSummarySpanCount">
+        <source>{0} spans</source>
+        <target state="new">{0} spans</target>
+        <note>Number of spans (operations) in a trace, shown in the 'aspire otel traces --view summary' output when the number is not 1. {0} is the number of spans (for example, 4).</note>
+      </trans-unit>
+      <trans-unit id="TraceSummarySpanCountOne">
+        <source>{0} span</source>
+        <target state="new">{0} span</target>
+        <note>Number of spans (operations) in a trace, shown in the 'aspire otel traces --view summary' output when the number is 1. {0} is the number of spans (always 1).</note>
+      </trans-unit>
       <trans-unit id="TracesDescription">
         <source>View traces from the Dashboard telemetry API</source>
         <target state="translated">Просмотр трассировок через API телеметрии панели мониторинга</target>
         <note />
+      </trans-unit>
+      <trans-unit id="TracesViewOptionDescription">
+        <source>Trace view (Full or Summary). Summary shows one entry per trace with its root span, slowest span and first failed span, as text or with --format Json.</source>
+        <target state="new">Trace view (Full or Summary). Summary shows one entry per trace with its root span, slowest span and first failed span, as text or with --format Json.</target>
+        <note>Help text for the --view option of the 'aspire otel traces' command. Keep Full, Summary, --format and Json unchanged; they are literal option names and values.</note>
       </trans-unit>
       <trans-unit id="UnexpectedContentType">
         <source>Dashboard API returned unexpected content type '{0}'. Expected JSON response.</source>

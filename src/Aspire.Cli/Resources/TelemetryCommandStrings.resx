@@ -263,4 +263,32 @@
   <data name="DashboardLoginTokenFailedAnonymousHint" xml:space="preserve">
     <value>Alternatively, allow anonymous access with 'aspire dashboard run --allow-anonymous' or by setting the ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS environment variable to true.</value>
   </data>
+  <data name="TracesViewOptionDescription" xml:space="preserve">
+    <value>Trace view (Full or Summary). Summary shows one entry per trace with its root span, slowest span and first failed span, as text or with --format Json.</value>
+    <comment>Help text for the --view option of the 'aspire otel traces' command. Keep Full, Summary, --format and Json unchanged; they are literal option names and values.</comment>
+  </data>
+  <data name="TraceSummaryResourcesLabel" xml:space="preserve">
+    <value>Resources</value>
+    <comment>Label in the 'aspire otel traces --view summary' output, followed by a colon and the names of the resources (services) that took part in the trace. Noun.</comment>
+  </data>
+  <data name="TraceSummaryRootSpanLabel" xml:space="preserve">
+    <value>Root</value>
+    <comment>Label in the 'aspire otel traces --view summary' output, followed by a colon and the root span (the first, top-level operation) of the trace. Short for "Root span"; keep it short.</comment>
+  </data>
+  <data name="TraceSummarySlowestSpanLabel" xml:space="preserve">
+    <value>Slowest</value>
+    <comment>Label in the 'aspire otel traces --view summary' output, followed by a colon and the span (operation) that took the most time. Short for "Slowest span"; keep it short.</comment>
+  </data>
+  <data name="TraceSummaryFirstErrorSpanLabel" xml:space="preserve">
+    <value>Failed</value>
+    <comment>Label in the 'aspire otel traces --view summary' output, followed by a colon and the first span (operation) that failed. Short for "Failed span"; it describes a state, not an action. Keep it short.</comment>
+  </data>
+  <data name="TraceSummarySpanCount" xml:space="preserve">
+    <value>{0} spans</value>
+    <comment>Number of spans (operations) in a trace, shown in the 'aspire otel traces --view summary' output when the number is not 1. {0} is the number of spans (for example, 4).</comment>
+  </data>
+  <data name="TraceSummarySpanCountOne" xml:space="preserve">
+    <value>{0} span</value>
+    <comment>Number of spans (operations) in a trace, shown in the 'aspire otel traces --view summary' output when the number is 1. {0} is the number of spans (always 1).</comment>
+  </data>
 </root>
