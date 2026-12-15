@@ -33,8 +33,8 @@ internal static partial class ConnectCommandLineResolver
     // characters that hosts, IP literals, ports, and scheme://host:port URLs use, none of which a POSIX shell
     // interprets unquoted. Square brackets are excluded: they are glob characters, so an unquoted "[::1]" expands to
     // "1" when a file named "1" or ":" exists in the working directory, and the command would reach another host.
-    // Aspire does not bracket the addresses it allocates, so this only drops the command for an address configured
-    // with brackets. See https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_14.
+    // The brackets an IPv6 URL needs are added by FormatEndpointValue, quoted for where the value sits in the command.
+    // See https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_14.
     // \z rather than $, which also matches before a final "\n".
     [GeneratedRegex(@"^[A-Za-z0-9._:/-]+\z")]
     private static partial Regex ShellSafeEndpointValueRegex();
@@ -124,7 +124,9 @@ internal static partial class ConnectCommandLineResolver
             }
 
             var context = new ValueProviderContext { Network = KnownNetworkIdentifiers.LocalhostNetwork };
-            (command, var unsafeValue) = await RenderAsync(annotation.Command, context, cancellationToken).ConfigureAwait(false);
+            // Both a host command line and an in-container script start outside any quotes. FormatContainerCommand
+            // quotes the rendered script for the host shell afterwards, and the container's `sh -c` parses it as rendered.
+            (command, var unsafeValue) = await RenderAsync(annotation.Command, ShellQuoteState.Unquoted, context, cancellationToken).ConfigureAwait(false);
             if (unsafeValue is not null)
             {
                 logger.LogDebug("Connect command for resource '{ResourceName}' is not shown: endpoint value '{Value}' contains characters a shell would interpret.", resource.Name, unsafeValue);
@@ -198,8 +200,8 @@ internal static partial class ConnectCommandLineResolver
         => value.Replace("'", "'\\''", StringComparison.Ordinal);
 
     /// <summary>
-    /// Renders a command, or returns the first endpoint value that is not safe to write unquoted into a shell command
-    /// line as <c>UnsafeValue</c>.
+    /// Renders a command, or returns the first endpoint value that cannot be written safely into a shell command line as
+    /// <c>UnsafeValue</c>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -213,12 +215,22 @@ internal static partial class ConnectCommandLineResolver
     /// step with <see cref="ReferenceExpression.GetValueAsync(ValueProviderContext, CancellationToken)"/>.
     /// </para>
     /// </remarks>
-    private static async Task<(string? Value, string? UnsafeValue)> RenderAsync(IValueProvider valueProvider, ValueProviderContext context, CancellationToken cancellationToken)
+    /// <param name="valueProvider">The expression or endpoint value to render.</param>
+    /// <param name="quoteState">Whether the value sits inside quotes in the command, which decides how IPv6 brackets are written.</param>
+    /// <param name="context">The value provider context.</param>
+    /// <param name="cancellationToken">A cancellation token.</param>
+    private static async Task<(string? Value, string? UnsafeValue)> RenderAsync(IValueProvider valueProvider, ShellQuoteState quoteState, ValueProviderContext context, CancellationToken cancellationToken)
     {
         if (valueProvider is not ReferenceExpression expression)
         {
             var endpointValue = await valueProvider.GetValueAsync(context, cancellationToken).ConfigureAwait(false);
-            return endpointValue is null || ShellSafeEndpointValueRegex().IsMatch(endpointValue) ? (endpointValue, null) : (null, endpointValue);
+            if (endpointValue is null)
+            {
+                return (null, null);
+            }
+
+            var property = valueProvider is EndpointReferenceExpression endpointExpression ? endpointExpression.Property : EndpointProperty.Url;
+            return FormatEndpointValue(endpointValue, property, quoteState) is { } formatted ? (formatted, null) : (null, endpointValue);
         }
 
         if (expression.IsConditional)
@@ -226,7 +238,7 @@ internal static partial class ConnectCommandLineResolver
             // The condition only selects a branch and is never written into the command, so its value is not checked.
             var condition = await expression.Condition!.GetValueAsync(context, cancellationToken).ConfigureAwait(false);
             var branch = string.Equals(condition, expression.MatchValue, StringComparison.OrdinalIgnoreCase) ? expression.WhenTrue! : expression.WhenFalse!;
-            return await RenderAsync(branch, context, cancellationToken).ConfigureAwait(false);
+            return await RenderAsync(branch, quoteState, context, cancellationToken).ConfigureAwait(false);
         }
 
         if (expression.Format.Length == 0)
@@ -234,21 +246,196 @@ internal static partial class ConnectCommandLineResolver
             return (null, null);
         }
 
+        var quoteStates = GetPlaceholderQuoteStates(expression.Format, expression.ValueProviders.Count, quoteState);
         var values = new object?[expression.ValueProviders.Count];
         for (var i = 0; i < values.Length; i++)
         {
-            var (value, unsafeValue) = await RenderAsync(expression.ValueProviders[i], context, cancellationToken).ConfigureAwait(false);
+            // A string format such as "uri" percent-encodes the value, brackets included, so no shell escape may be
+            // added before it: render the value as if it were quoted, which writes plain brackets.
+            var format = expression.StringFormats[i];
+            var (value, unsafeValue) = await RenderAsync(expression.ValueProviders[i], format is null ? quoteStates[i] : ShellQuoteState.DoubleQuoted, context, cancellationToken).ConfigureAwait(false);
             if (unsafeValue is not null)
             {
                 return (null, unsafeValue);
             }
 
-            values[i] = value is not null && expression.StringFormats[i] is { } format
+            values[i] = value is not null && format is not null
                 ? FormattingHelpers.FormatValue(value, format)
                 : value;
         }
 
         return (string.Format(CultureInfo.InvariantCulture, expression.Format, values), null);
+    }
+
+    /// <summary>
+    /// Formats an endpoint value for the shell, or returns <see langword="null"/> when it cannot be written safely.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Aspire writes an allocated IPv6 address without brackets, so the URL of an endpoint on <c>::1</c> is
+    /// <c>http://::1:18080</c>, which clients such as curl reject. A URL needs the address in brackets:
+    /// <c>http://[::1]:18080</c> (see https://www.rfc-editor.org/rfc/rfc3986#section-3.2.2). The same applies to the
+    /// <c>host:port</c> form. An address configured with brackets keeps them.
+    /// </para>
+    /// <para>
+    /// Square brackets are glob characters, so where the value is unquoted in the command they are escaped as
+    /// <c>http://\[::1\]:18080</c>. Inside single or double quotes the shell does not glob, and a backslash there would
+    /// stay in the URL, so the brackets are written plainly. Choosing by position, rather than adding quotes around the
+    /// value, keeps the result runnable when the command already quotes the value, as the Azurite connection string
+    /// does: quotes added inside quotes would end them and leave the brackets unquoted.
+    /// </para>
+    /// </remarks>
+    internal static string? FormatEndpointValue(string value, EndpointProperty property, ShellQuoteState quoteState)
+    {
+        if (property is EndpointProperty.Url or EndpointProperty.HostAndPort &&
+            TrySplitIPv6Authority(value, hasScheme: property == EndpointProperty.Url, out var prefix, out var address, out var rest))
+        {
+            // Everything but the brackets must still be shell safe; the address alone has at least two colons.
+            if (!ShellSafeEndpointValueRegex().IsMatch(string.Concat(prefix, address, rest)))
+            {
+                return null;
+            }
+
+            return quoteState == ShellQuoteState.Unquoted
+                ? $"{prefix}\\[{address}\\]{rest}"
+                : $"{prefix}[{address}]{rest}";
+        }
+
+        return ShellSafeEndpointValueRegex().IsMatch(value) ? value : null;
+    }
+
+    /// <summary>
+    /// Splits a URL or <c>host:port</c> value whose host is an IPv6 address into the text before the address, the
+    /// address without brackets, and the text after it.
+    /// </summary>
+    /// <remarks>
+    /// Values look like <c>http://::1:18080</c>, <c>::1:18080</c>, <c>http://[::1]:18080</c>, or, for an IPv4 or
+    /// named host, <c>http://localhost:18080</c>. Aspire always writes the port after the address, so in an unbracketed
+    /// authority the last colon separates the port; an authority with fewer than two colons has no IPv6 address.
+    /// </remarks>
+    private static bool TrySplitIPv6Authority(string value, bool hasScheme, out string prefix, out string address, out string rest)
+    {
+        prefix = address = rest = string.Empty;
+
+        var authorityStart = 0;
+        if (hasScheme)
+        {
+            var schemeEnd = value.IndexOf("://", StringComparison.Ordinal);
+            if (schemeEnd < 0)
+            {
+                return false;
+            }
+
+            authorityStart = schemeEnd + 3;
+        }
+
+        var authorityEnd = value.IndexOf('/', authorityStart);
+        var authority = value.AsSpan(authorityStart, (authorityEnd < 0 ? value.Length : authorityEnd) - authorityStart);
+
+        int addressStart, addressEnd, restStart;
+        if (authority.StartsWith('['))
+        {
+            var close = authority.IndexOf(']');
+            if (close < 0)
+            {
+                return false;
+            }
+
+            addressStart = authorityStart + 1;
+            addressEnd = authorityStart + close;
+            restStart = addressEnd + 1;
+        }
+        else
+        {
+            var lastColon = authority.LastIndexOf(':');
+            if (lastColon < 0 || authority.IndexOf(':') == lastColon)
+            {
+                return false;
+            }
+
+            addressStart = authorityStart;
+            addressEnd = authorityStart + lastColon;
+            restStart = addressEnd;
+        }
+
+        prefix = value[..authorityStart];
+        address = value[addressStart..addressEnd];
+        rest = value[restStart..];
+
+        // "[name]" is not an IPv6 address; leave it to the shell-safe check, which rejects the brackets.
+        return address.Contains(':');
+    }
+
+    /// <summary>
+    /// Returns, for each placeholder of a composite format string, whether it sits inside quotes in a POSIX shell.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="ReferenceExpression.Format"/> holds the literal text with placeholders such as <c>{0}</c>, and
+    /// literal braces doubled as <c>{{</c> and <c>}}</c>. For
+    /// <c>env AZURE_STORAGE_CONNECTION_STRING='{0}' az storage</c>, placeholder 0 is single-quoted. The scan follows the
+    /// shell's rules: a single quote opens or closes a single-quoted string unless inside double quotes, a double quote
+    /// does the same outside single quotes, and a backslash outside single quotes escapes the next character.
+    /// See https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_02.
+    /// </para>
+    /// <para>
+    /// A nested expression starts in the state of the placeholder it fills, which is passed as <paramref name="initialState"/>.
+    /// </para>
+    /// </remarks>
+    internal static ShellQuoteState[] GetPlaceholderQuoteStates(string format, int placeholderCount, ShellQuoteState initialState)
+    {
+        var states = new ShellQuoteState[placeholderCount];
+        var state = initialState;
+        for (var i = 0; i < format.Length; i++)
+        {
+            var c = format[i];
+            if (c is '{' or '}')
+            {
+                if (i + 1 < format.Length && format[i + 1] == c)
+                {
+                    // A doubled brace is a literal brace, which the shell does not treat as a quote.
+                    i++;
+                    continue;
+                }
+
+                if (c == '{')
+                {
+                    // "{0}", or "{0,10:fmt}" with alignment and format.
+                    var end = format.IndexOf('}', i);
+                    var spec = format.AsSpan(i + 1, end - i - 1);
+                    var specEnd = spec.IndexOfAny(',', ':');
+                    var index = int.Parse(specEnd < 0 ? spec : spec[..specEnd], NumberStyles.None, CultureInfo.InvariantCulture);
+                    states[index] = state;
+                    i = end;
+                }
+
+                continue;
+            }
+
+            switch (state)
+            {
+                case ShellQuoteState.Unquoted when c == '\\':
+                case ShellQuoteState.DoubleQuoted when c == '\\':
+                    // Skip the escaped character, unless it starts a placeholder, which is never escaped text.
+                    if (i + 1 < format.Length && format[i + 1] is not ('{' or '}'))
+                    {
+                        i++;
+                    }
+                    break;
+                case ShellQuoteState.Unquoted when c == '\'':
+                    state = ShellQuoteState.SingleQuoted;
+                    break;
+                case ShellQuoteState.Unquoted when c == '"':
+                    state = ShellQuoteState.DoubleQuoted;
+                    break;
+                case ShellQuoteState.SingleQuoted when c == '\'':
+                case ShellQuoteState.DoubleQuoted when c == '"':
+                    state = ShellQuoteState.Unquoted;
+                    break;
+            }
+        }
+
+        return states;
     }
 
     internal static bool CanResolveWithoutSecrets(object? valueProvider, IResource owner, [NotNullWhen(false)] out string? reason)
@@ -356,4 +543,14 @@ internal static partial class ConnectCommandLineResolver
             return true;
         }
     }
+}
+
+/// <summary>
+/// Whether a position in a POSIX shell command line is inside quotes.
+/// </summary>
+internal enum ShellQuoteState
+{
+    Unquoted,
+    SingleQuoted,
+    DoubleQuoted
 }

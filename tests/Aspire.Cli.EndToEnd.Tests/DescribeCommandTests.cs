@@ -157,6 +157,11 @@ public sealed class DescribeCommandTests(ITestOutputHelper output)
 
         await auto.WaitForSuccessPromptAsync(counter);
 
+        // The connect command targets the running container's ID, so wait for Redis to run before capturing the JSON.
+        await auto.TypeAsync("aspire wait cache --status up --timeout 300");
+        await auto.EnterAsync();
+        await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromMinutes(6));
+
         // Test aspire describe --format json output - pipe to file to avoid terminal buffer issues
         await auto.TypeAsync("aspire describe --format json > resources.json");
         await auto.EnterAsync();
@@ -175,6 +180,25 @@ public sealed class DescribeCommandTests(ITestOutputHelper output)
         AssertResourceTypes(resources, "cache", "Container", "Redis");
         AssertResourceTypes(resources, "apiservice", "Project", "Orders API");
         AssertResourceTypes(resources, "webfrontend", "Project", "Project");
+
+        // Run the Redis connect command exactly as describe emitted it, so a regression in the container ID or
+        // runtime that real DCP snapshots report shows up here. Unit tests supply both values themselves. The command
+        // looks like:
+        //   docker exec -i 3f9c2a6b1d4e sh -c '[ -n "$REDIS_PASSWORD" ] && ...; exec redis-cli -h 127.0.0.1 -p 6379 "$@"' sh
+        // and the caller appends the redis-cli command. It is written to a script on the bind-mounted workspace so
+        // that its quotes reach the container's shell unchanged instead of being typed through the terminal.
+        var cache = Assert.Single(resources, r => r.GetProperty("displayName").GetString() == "cache");
+        var connect = cache.GetProperty("connect");
+        Assert.Equal("container", connect.GetProperty("runs").GetString());
+        var connectCommand = connect.GetProperty("command").GetString();
+        Assert.NotNull(connectCommand);
+        File.WriteAllText(Path.Combine(appHostDir, "redis-ping.sh"), $"{connectCommand} PING\n");
+
+        // "PONG" only appears in redis-cli's reply, never in the typed command line.
+        await auto.TypeAsync("sh redis-ping.sh");
+        await auto.EnterAsync();
+        await auto.WaitUntilTextAsync("PONG", timeout: TimeSpan.FromSeconds(30));
+        await auto.WaitForSuccessPromptAsync(counter);
 
         // Stop the AppHost using aspire stop
         await auto.TypeAsync("aspire stop");

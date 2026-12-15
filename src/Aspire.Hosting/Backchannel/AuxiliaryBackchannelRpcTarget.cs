@@ -1123,7 +1123,8 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                 // s_mcpDiscoveryTimeout, and a parameter can resolve during that window, so a set computed once up
                 // front could miss a secret that a later resource's snapshot already carries and leak it in
                 // plaintext. Resolving per snapshot keeps redaction bound to each snapshot.
-                snapshotFactories.Add(await PrepareResourceSnapshotAsync(resourceEvent, resourcePropertiesAsJson, cancellationToken).ConfigureAwait(false));
+                var (createSnapshot, _) = await PrepareResourceSnapshotAsync(resourceEvent, resourcePropertiesAsJson, cancellationToken).ConfigureAwait(false);
+                snapshotFactories.Add(createSnapshot);
             }
         }
     }
@@ -1154,22 +1155,25 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             // The environment redaction set is resolved per event inside PrepareResourceSnapshotAsync, so a
             // secret resolved (or replaced, or newly referenced after a resource restart) while the watch is open
             // is reflected on later events rather than fixed to when the watch started.
-            var createSnapshot = await PrepareResourceSnapshotAsync(resourceEvent, resourcePropertiesAsJson, cancellationToken).ConfigureAwait(false);
-
-            // Read after preparing the snapshot, so the connect filter sees every secret value known when it is published.
-            yield return createSnapshot(await GetResolvedSecretParameterValuesAsync(cancellationToken).ConfigureAwait(false));
+            // A single snapshot has no later await, so the set its environment was redacted with is read after its
+            // connect entry was resolved and is up to date for that entry too. Reusing it avoids walking the model
+            // and copying the redaction history a second time on every event.
+            var (createSnapshot, secretParameterValues) = await PrepareResourceSnapshotAsync(resourceEvent, resourcePropertiesAsJson, cancellationToken).ConfigureAwait(false);
+            yield return createSnapshot(secretParameterValues);
         }
     }
 
     /// <summary>
-    /// Does all the asynchronous work for a resource snapshot and returns a synchronous function that builds it.
+    /// Does all the asynchronous work for a resource snapshot and returns a synchronous function that builds it, with
+    /// the secret values the snapshot's environment was redacted with.
     /// </summary>
     /// <remarks>
-    /// The function takes the secret values to check the connect entry against. Callers read them after their last
-    /// await, so a list of snapshots can be checked against one up-to-date set. <see cref="ResourceSnapshot"/> is an
+    /// The function takes the secret values to check the connect entry against. Those returned here were read after the
+    /// connect entry was resolved, so a single snapshot can use them. A list of snapshots instead reads them again after
+    /// its last await, so that every entry is checked against one up-to-date set. <see cref="ResourceSnapshot"/> is an
     /// init-only contract type, so the entry cannot be dropped once the snapshot is built.
     /// </remarks>
-    private async Task<Func<HashSet<string>, ResourceSnapshot>> PrepareResourceSnapshotAsync(
+    private async Task<(Func<HashSet<string>, ResourceSnapshot> CreateSnapshot, HashSet<string> SecretParameterValues)> PrepareResourceSnapshotAsync(
         ResourceEvent resourceEvent,
         bool resourcePropertiesAsJson,
         CancellationToken cancellationToken)
@@ -1244,9 +1248,23 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             })
             .ToArray();
 
-        // Resolve the secret redaction set for THIS snapshot, after the MCP discovery await above. The snapshot's
-        // environment values were captured before that await, so any secret they carry was already resolved by the
-        // time we get here. Resolving now (rather than once for a whole describe batch) keeps redaction bound to
+        // Snapshots are built one after another, so connect resolution must not wait on anything: read the container
+        // runtime DCP already selected and cached instead of starting or awaiting runtime discovery. DCP reports it
+        // before it creates any container, so it is known by the time a container command can be shown (the
+        // container must be running). An empty runtime means DCP could not query it.
+        var containerRuntime = serviceProvider.GetService<IDcpDependencyCheckService>()?.CachedDcpInfo?.Containers?.Runtime is { Length: > 0 } dcpRuntime
+            ? dcpRuntime
+            : null;
+        var connect = await ConnectCommandLineResolver.ResolveAsync(
+            resource,
+            snapshot,
+            containerRuntime,
+            logger,
+            cancellationToken).ConfigureAwait(false);
+
+        // Resolve the secret redaction set for THIS snapshot, after the MCP discovery and connect resolution awaits
+        // above. The snapshot's environment values were captured before those awaits, so any secret they carry was
+        // already resolved by the time we get here. Resolving now (rather than once for a whole describe batch) keeps redaction bound to
         // the snapshot even though building each snapshot can block on MCP discovery for up to s_mcpDiscoveryTimeout,
         // during which another parameter can resolve. The redaction history is add-only and AppHost-scoped (see
         // GetResolvedSecretParameterValuesAsync), so resolving per snapshot only ever grows the set and also keeps
@@ -1308,21 +1326,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             })
             .ToArray();
 
-        // Snapshots are built one after another, so connect resolution must not wait on anything: read the container
-        // runtime DCP already selected and cached instead of starting or awaiting runtime discovery. DCP reports it
-        // before it creates any container, so it is known by the time a container command can be shown (the
-        // container must be running). An empty runtime means DCP could not query it.
-        var containerRuntime = serviceProvider.GetService<IDcpDependencyCheckService>()?.CachedDcpInfo?.Containers?.Runtime is { Length: > 0 } dcpRuntime
-            ? dcpRuntime
-            : null;
-        var connect = await ConnectCommandLineResolver.ResolveAsync(
-            resource,
-            snapshot,
-            containerRuntime,
-            logger,
-            cancellationToken).ConfigureAwait(false);
-
-        return connectSecretValues => new ResourceSnapshot
+        return (connectSecretValues => new ResourceSnapshot
         {
             Name = resourceEvent.ResourceId,
             Version = snapshot.Version,
@@ -1348,7 +1352,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             McpServer = mcpServer,
             Commands = commands,
             Connect = connect is null ? null : OmitConnectContainingSecretValue(connect, resourceEvent.ResourceId, connectSecretValues)
-        };
+        }, secretParameterValues);
     }
 
     /// <summary>

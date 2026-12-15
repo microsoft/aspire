@@ -375,7 +375,6 @@ public class ConnectCommandLineResolverTests
     [Theory]
     [InlineData("localhost")]
     [InlineData("127.0.0.1")]
-    [InlineData("::1")]
     [InlineData("host.docker.internal")]
     public async Task ResolvesHostCommandWithShellSafeEndpointValue(string host)
     {
@@ -392,6 +391,115 @@ public class ConnectCommandLineResolverTests
 
         Assert.NotNull(connect);
         Assert.Equal($"curl -sS http://{host}:18080/", connect.Command);
+    }
+
+    // Aspire writes an allocated IPv6 address without brackets, so the endpoint URL would be http://::1:18080, which
+    // curl rejects. Unquoted, the brackets are escaped because they are glob characters.
+    [Theory]
+    [InlineData("::1")]
+    [InlineData("[::1]")]
+    [InlineData("fd00::1:2")]
+    public async Task BracketsIPv6AddressInUnquotedHostCommandUrl(string host)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var container = builder.AddContainer("web", "image")
+            .WithHttpEndpoint(targetPort: 80, name: "http")
+            .WithEndpoint("http", e => e.AllocatedEndpoint = new(e, host, 18080));
+        container.WithConnectCommandLine(
+            "curl",
+            ConnectCommandLineLocation.Host,
+            ReferenceExpression.Create($"curl -sS {container.GetEndpoint("http")}/"));
+
+        var connect = await ResolveAsync(container.Resource, "web-abcdefgh", "docker");
+
+        Assert.NotNull(connect);
+        var address = host.Trim('[', ']');
+        Assert.Equal($@"curl -sS http://\[{address}\]:18080/", connect.Command);
+    }
+
+    [Fact]
+    public async Task BracketsIPv6AddressWithoutEscapesInsideQuotes()
+    {
+        // Inside quotes the shell does not glob and a backslash would stay in the URL. The nested expression starts
+        // inside the outer single quotes, as the Azurite connection string does.
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var container = builder.AddContainer("web", "image")
+            .WithHttpEndpoint(targetPort: 80, name: "http")
+            .WithEndpoint("http", e => e.AllocatedEndpoint = new(e, "::1", 18080));
+        var endpoint = container.GetEndpoint("http");
+        var nested = ReferenceExpression.Create($"BlobEndpoint={endpoint}/account;");
+        container.WithConnectCommandLine(
+            "client",
+            ConnectCommandLineLocation.Host,
+            ReferenceExpression.Create($"env CONNECTION='{nested}' client --url \"{endpoint}\" --server {endpoint.Property(EndpointProperty.HostAndPort)} --host {endpoint.Property(EndpointProperty.Host)}"));
+
+        var connect = await ResolveAsync(container.Resource, "web-abcdefgh", "docker");
+
+        Assert.NotNull(connect);
+        Assert.Equal(
+            @"env CONNECTION='BlobEndpoint=http://[::1]:18080/account;' client --url ""http://[::1]:18080"" --server \[::1\]:18080 --host ::1",
+            connect.Command);
+    }
+
+    [Fact]
+    public async Task BracketsIPv6AddressInContainerScriptForTheContainerShell()
+    {
+        // The container's `sh -c` parses the script, so the escapes are written for it and then single-quoted for the host.
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var container = builder.AddContainer("db", "image")
+            .WithHttpEndpoint(targetPort: 80, name: "http")
+            .WithEndpoint("http", e => e.AllocatedEndpoint = new(e, "::1", 18080));
+        container.WithConnectCommandLine(
+            "client",
+            ConnectCommandLineLocation.Container,
+            ReferenceExpression.Create($"exec client --url {container.GetEndpoint("http")}"));
+
+        var connect = await ResolveAsync(container.Resource, "3f9c2a6b1d4e", "docker");
+
+        Assert.NotNull(connect);
+        Assert.Equal(@"docker exec -i 3f9c2a6b1d4e sh -c 'exec client --url http://\[::1\]:18080 ""$@""' sh", connect.Command);
+    }
+
+    [Theory]
+    [InlineData("::1$(id)")]
+    [InlineData("[::1;id]")]
+    [InlineData("[name]")]
+    public async Task OmitsHostCommandWhenIPv6UrlIsNotShellSafe(string host)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var container = builder.AddContainer("web", "image")
+            .WithHttpEndpoint(targetPort: 80, name: "http")
+            .WithEndpoint("http", e => e.AllocatedEndpoint = new(e, host, 18080));
+        container.WithConnectCommandLine(
+            "curl",
+            ConnectCommandLineLocation.Host,
+            ReferenceExpression.Create($"curl -sS {container.GetEndpoint("http")}/"));
+
+        Assert.Null(await ResolveAsync(container.Resource, "web-abcdefgh", "docker"));
+    }
+
+    [Theory]
+    [InlineData("a {0} b", nameof(ShellQuoteState.Unquoted))]
+    [InlineData("a '{0}' b", nameof(ShellQuoteState.SingleQuoted))]
+    [InlineData("a \"{0}\" b", nameof(ShellQuoteState.DoubleQuoted))]
+    [InlineData("a \"it's {0}\"", nameof(ShellQuoteState.DoubleQuoted))]
+    [InlineData("a '\"' {0}", nameof(ShellQuoteState.Unquoted))]
+    [InlineData("a \\' {0}", nameof(ShellQuoteState.Unquoted))]
+    [InlineData("a \"\\\"\" {0}", nameof(ShellQuoteState.Unquoted))]
+    [InlineData("[ -e x ] || {{ echo 'y'; }}; '{0}'", nameof(ShellQuoteState.SingleQuoted))]
+    [InlineData("a '{0,5:uri}' b", nameof(ShellQuoteState.SingleQuoted))]
+    public void FindsTheQuoteStateOfEachPlaceholder(string format, string expected)
+    {
+        // The enum is internal, so the theory takes its name: a public test method cannot have an internal parameter type.
+        Assert.Equal([Enum.Parse<ShellQuoteState>(expected)], ConnectCommandLineResolver.GetPlaceholderQuoteStates(format, 1, ShellQuoteState.Unquoted));
+    }
+
+    [Fact]
+    public void NestedFormatStartsInTheStateOfItsPlaceholder()
+    {
+        Assert.Equal(
+            [ShellQuoteState.SingleQuoted, ShellQuoteState.Unquoted],
+            ConnectCommandLineResolver.GetPlaceholderQuoteStates("x={0}' {1}", 2, ShellQuoteState.SingleQuoted));
     }
 
     [Fact]
