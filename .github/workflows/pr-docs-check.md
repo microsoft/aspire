@@ -215,6 +215,71 @@ safe-outputs:
           --raw-safe-outputs /tmp/gh-aw/safeoutputs.jsonl \
           --github-output "${GITHUB_OUTPUT}" \
           --expected-source-pr-number "${EXPECTED_SOURCE_PR_NUMBER}"
+    # The agent's bundle requires the aspire.dev base commit it branched from, but
+    # this job's checkout and the handler's base fetch are depth 1 at the CURRENT
+    # base tip. When the base branch advances between the agent and safe-outputs
+    # jobs, the handler refuses to apply the bundle ("Bundle prerequisites are
+    # unavailable locally"). Fetch exactly the missing prerequisites instead of
+    # setting allow-full-history-fetch, which unshallows all of aspire.dev.
+    - name: Provision docs bundle prerequisites
+      if: contains(needs.agent.outputs.output_types, 'create_pull_request')
+      env:
+        BASE_BRANCH: ${{ steps.resolve-target.outputs.branch || 'main' }}
+      run: |
+        set -euo pipefail
+        shopt -s nullglob
+
+        # A git bundle starts with a text header that ends at the first blank line;
+        # the packfile follows. Prerequisite commits are the lines prefixed with '-':
+        #   # v2 git bundle
+        #   -072738ddd1f33ccd56be2a56eb5103e930de7a0d Merge commit '...' into release/17.1
+        #   ef3f908d86cde9eb9fd8c3a5f962d60b37cff1da refs/heads/docs/pr-23116-49473203782-1
+        #   <blank line>
+        # https://git-scm.com/docs/gitformat-bundle
+        prereqs=()
+        for bundle in /tmp/gh-aw/aw-*.bundle; do
+          while IFS= read -r line; do
+            [[ -z "${line}" ]] && break
+            if [[ "${line}" =~ ^-([0-9a-f]{40}|[0-9a-f]{64})([[:space:]]|$) ]]; then
+              prereqs+=("${BASH_REMATCH[1]}")
+            fi
+          done < "${bundle}"
+        done
+
+        missing=()
+        declare -A seen=()
+        for sha in "${prereqs[@]}"; do
+          [[ -n "${seen[${sha}]:-}" ]] && continue
+          seen["${sha}"]=1
+          git cat-file -e "${sha}^{commit}" 2>/dev/null || missing+=("${sha}")
+        done
+        if (( ${#missing[@]} == 0 )); then
+          echo "Bundle prerequisites are already present; nothing to fetch."
+          exit 0
+        fi
+        # Leave unexpected bundles to the handler, which reports its own error.
+        if (( ${#missing[@]} > 5 )); then
+          echo "::warning::Bundle declares ${#missing[@]} missing prerequisites; skipping targeted fetch."
+          exit 0
+        fi
+
+        echo "Fetching missing bundle prerequisites: ${missing[*]}"
+        if ! git fetch --no-tags --depth=1 origin "${missing[@]}"; then
+          echo "::warning::Could not fetch bundle prerequisites from origin."
+          exit 0
+        fi
+
+        # Connect the prerequisites to the current base tip. When signing commits,
+        # the handler replays origin/<base>..HEAD; a prerequisite left as a
+        # disconnected shallow root would be replayed into the docs PR. Deepening
+        # the base back to the oldest prerequisite only fetches commits merged
+        # while this run was in flight.
+        read -r oldest < <(git log --no-walk --format=%ct "${missing[@]}" | sort -n)
+        (( since = oldest - 3600 ))
+        if ! git fetch --no-tags --shallow-since="@${since}" origin \
+          "+refs/heads/${BASE_BRANCH}:refs/remotes/origin/${BASE_BRANCH}"; then
+          echo "::warning::Could not deepen origin/${BASE_BRANCH} to the bundle prerequisites."
+        fi
   create-pull-request:
     title-prefix: "[docs] "
     labels: [docs-from-code]
