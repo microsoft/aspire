@@ -21,4 +21,4 @@ Keep commands, flags, fixed URLs, and other text that must not be translated out
 </data>
 ```
 
-Also update the matching `*.Designer.cs` and let the build update the `xlf` files; don't edit `*.xlf` by hand. `dotnet build` reports `RESXNOTE001` at the entry when a new or changed string has no note or its note skips a placeholder, in local and CI builds. Build the project before you push. Fix it by writing the note; don't add entries to `eng/ResxTranslatorNotes/baseline.txt`. See [Translator notes](../../docs/contributing.md#translator-notes) for more guidance.
+Also update the matching `*.Designer.cs` and let the build update the `xlf` files; don't edit `*.xlf` by hand. `dotnet build` reports `RESXNOTE001` at the entry when a new or changed string has no note or its note skips a placeholder, in local and CI builds. A string whose key and English value match a baseline entry isn't reported, so still write its note. Build the project before you push. Fix it by writing the note; don't add entries to `eng/ResxTranslatorNotes/baseline.txt`. See [Translator notes](../../docs/contributing.md#translator-notes) for more guidance.
