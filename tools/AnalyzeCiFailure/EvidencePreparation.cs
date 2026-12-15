@@ -100,7 +100,8 @@ internal static class EvidencePreparation
             }
 
             // Acquire evidence first; a legitimate no-work result needs no diagnostic views.
-            var result = await collector.CollectAsync(new(repository, runId, runAttempt), progress, ct);
+            var result = await collector.CollectAsync(
+                new(repository, runId, runAttempt) { IsLocalUrlAnalysis = invocation.IsLocalUrlAnalysis }, progress, ct);
             if (!result.HasRelevantFailures)
             {
                 var noWork = progress.CreateOutcome("no-work");
@@ -320,7 +321,15 @@ internal static class EvidencePreparation
             Inspect the `ci-failure-evidence`, collection recovery, and collection diagnostics artifacts for source job annotations and acquisition details.
             """.ReplaceLineEndings("\n") + "\n";
         await File.WriteAllTextAsync(Path.Combine(invocation.Evidence.RootDirectory, "limited-analysis.md"), report, ct);
-        await GitHubActionsIntegration.AppendStepSummaryAsync(report, ct);
-        Console.WriteLine("::notice::Limited CI analysis recorded; unavailable test results prevent a complete diagnosis and reruns.");
+        const string notice = "Limited CI analysis recorded; unavailable test results prevent a complete diagnosis and reruns.";
+        if (invocation.IsLocalUrlAnalysis)
+        {
+            Console.WriteLine(notice);
+        }
+        else
+        {
+            await GitHubActionsIntegration.AppendStepSummaryAsync(report, ct);
+            Console.WriteLine($"::notice::{notice}");
+        }
     }
 }
