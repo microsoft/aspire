@@ -89,6 +89,37 @@ public sealed class AnalyzeCiFailureTemplateTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FlakyRetryCommentWithoutSummaryStatesWhetherFailuresMatchKnownFlakyTests(bool matchesKnownFlakyTests)
+    {
+        var id = JsonSerializer.SerializeToElement(value: 123);
+        var report = new AnalysisReport
+        {
+            Verdict = AnalysisVerdict.FlakyTest,
+            Jobs = [new AnalysisJob { Id = id, Classification = JobClassification.FlakyTest, Reason = "Test timed out" }],
+            Tests =
+            [
+                new AnalysisTest
+                {
+                    Name = "Aspire.Tests.SampleTests.Fails", Job = "Tests", Classification = TestClassification.Flaky, Reason = "Test timed out",
+                    Error = "Timed out after 30 seconds.",
+                },
+            ],
+            Causes = ["sample-cause"],
+        };
+
+        var body = PrCommentRenderer.RenderRetry(
+            report,
+            [new WorkflowJob { Id = id, Name = "Tests" }],
+            "https://github.com/microsoft/aspire/actions/runs/123",
+            new PrCommentDetails { MatchesKnownFlakyTests = matchesKnownFlakyTests },
+            retryNumber: 1);
+
+        await Verifier.Verify(body, "md").UseDirectory("Snapshots").UseParameters(matchesKnownFlakyTests ? "Known" : "Unmatched");
+    }
+
+    [Theory]
     [InlineData("existing-flaky", true)]
     [InlineData("existing-flaky,new-infra", true)]
     [InlineData("new-flaky", false)]
