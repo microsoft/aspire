@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "`aspire docs` now reads per-page Source URLs from llms-full.txt so agents and users can cite and link the canonical aspire.dev page for each document.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🔗",
+  "firstMergedAt": "2026-12-15T05:42:47Z",
+  "lastMergedAt": "2026-12-15T05:42:47Z",
+  "name": "Docs source URLs in aspire docs",
+  "owner": "IEvangelist",
+  "prs": [
+    23116
+  ]
+}

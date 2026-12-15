@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "CI automation change only; no user-facing impact",
+  "mergedAt": "2026-12-15T00:39:57Z",
+  "number": 23162,
+  "runDate": "2026-12-15T06:08:00Z",
+  "status": "excluded",
+  "title": "Retry CI failures from the analysis verdict and post one short PR comment per run"
+}
