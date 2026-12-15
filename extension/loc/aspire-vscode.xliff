@@ -77,9 +77,6 @@
     <trans-unit id="++CODE++773c34181a004cf2e22313a5e94c45c823e509ab5e22063d534e5e7df357a34e">
       <source xml:lang="en">Aspire restore failed (click to retry)</source>
     </trans-unit>
-    <trans-unit id="++CODE++7cb60204e8347660e6c6de5c861409c8763931524d5e7d1f146a6f3757f200cf">
-      <source xml:lang="en">Aspire terminal</source>
-    </trans-unit>
     <trans-unit id="++CODE++8efca2941fd612c7dca3bc391f5b0d6746ca0e9fda483f14b44cb5cc9fc112a7">
       <source xml:lang="en">Aspire terminal closed before its process started.</source>
     </trans-unit>
@@ -122,8 +119,9 @@
     <trans-unit id="++CODE++2be871369b295daf8bcf2ad23d72e005695a8ef9e21d4270fb3592f3853e0334">
       <source xml:lang="en">Authorization header is required.</source>
     </trans-unit>
-    <trans-unit id="++CODE++5225ebfce2f4374cc7b659454acd4d4e3d30ce885721bcf654d128a289be2286">
-      <source xml:lang="en">Authorization header must start with &apos;Bearer &apos;.</source>
+    <trans-unit id="++CODE++e48acba2f0c010f4dd52f6b4b07563ae3b9b22edebc4f310ba4bc471e3b33c80">
+      <source xml:lang="en">Authorization header must start with &apos;{0}&apos;.</source>
+      <note>Error returned to a local client. {0} is the HTTP authorization scheme prefix &apos;Bearer &apos;, which must stay in English.</note>
     </trans-unit>
     <trans-unit id="++CODE++1dd362e290f0fe050271be9b08d9eff2e5f99afac88df3a96cd8e293c5f70c9c">
       <source xml:lang="en">Azure Functions launch arguments containing &quot;!&quot; are not supported by cmd.exe because delayed environment variable expansion may change them. Configure terminal.integrated.automationProfile.windows to use PowerShell and try again.</source>
@@ -413,9 +411,6 @@
     </trans-unit>
     <trans-unit id="++CODE++21550583390e8417ea0c53f70ea6269dc28183e57bb890027379daec0d7735c6">
       <source xml:lang="en">Go AppHosts require Go debugger support. Set up {0} in the Extensions view, then start the AppHost again.</source>
-    </trans-unit>
-    <trans-unit id="++CODE++13451b056f842296cee39001376d36f1a66af881994ce095d4fe9fe8816adf7d">
-      <source xml:lang="en">Go: {0}</source>
     </trans-unit>
     <trans-unit id="++CODE++19a0e0c87ba20d16beec1686a33e034ed56c919481127e86a8123bc2cc9a069a">
       <source xml:lang="en">Health Checks</source>
@@ -828,8 +823,9 @@
     <trans-unit id="++CODE++8c9f09b8a60f2fd681a098a352ee2ab5d4b6b063c7b28cbaf19fe01a3b272ae2">
       <source xml:lang="en">The Blazor client project &apos;{0}&apos; does not exist. Restore or rebuild the AppHost, then start debugging again.</source>
     </trans-unit>
-    <trans-unit id="++CODE++2e2d4e1099ff5dcb4ca8f29253db60db9933a4bd2864550c5a5b6734a102db74">
-      <source xml:lang="en">The Deno AppHost command does not contain the required &apos;run&apos; subcommand.</source>
+    <trans-unit id="++CODE++0de93198224ab05583c038d606968401af7acf144dd3eb4396367270ff454462">
+      <source xml:lang="en">The Deno AppHost command does not contain the required &apos;{0}&apos; subcommand.</source>
+      <note>Error when debugging a Deno AppHost. {0} is the Deno subcommand name (run), which must stay in English.</note>
     </trans-unit>
     <trans-unit id="++CODE++a3402959d9eab41397ce74fdb9811ef98d683e3bff2fbae40ac7c9be80e3b73c">
       <source xml:lang="en">The Deno AppHost inspector at {0} did not become ready within {1} seconds, so the debugger could not attach: {2}</source>
@@ -1061,6 +1057,10 @@
     <trans-unit id="++CODE++c70f06f9ce51df6af5dd9884a642d390fa8e9c40957331710cc6e91581e54edc">
       <source xml:lang="en">{0} · {1}</source>
     </trans-unit>
+    <trans-unit id="++CODE++8a0573f75d411532cfa55b9b55a327552beea8a2b0a48fb742ddf7ade110a3f2">
+      <source xml:lang="en">{0}: {1}</source>
+      <note>Debug session name. {0} is the Go programming language name, not the verb; {1} is the program path.</note>
+    </trans-unit>
     <trans-unit id="++CODE++fb62fe2ae6b2ae6cd472717ded838cce62600f4789e31aa5873e7e69407848bc">
       <source xml:lang="en">{0}: {1}</source>
     </trans-unit>
@@ -1087,7 +1087,7 @@
     <trans-unit id="command.add">
       <source xml:lang="en">Add an integration</source>
     </trans-unit>
-    <trans-unit id="walkthrough.getStarted.nextSteps.descriptionV2">
+    <trans-unit id="walkthrough.getStarted.nextSteps.description">
       <source xml:lang="en">Add integrations, move toward production, or go deeper in the Aspire docs.&#10;&#10;[Add an integration](command:aspire-vscode.add)&#10;&#10;[Open Aspire docs](https://aspire.dev/docs/)</source>
       <note>Keep each Markdown link as [link text](target). Translate only the link text; don&apos;t translate, reformat, or reorder the targets (command:... or https://...).</note>
     </trans-unit>
@@ -1124,11 +1124,11 @@
     <trans-unit id="configuration.aspire.enableAutoRestore">
       <source xml:lang="en">Automatically run &apos;aspire restore&apos; when the workspace opens and whenever aspire.config.json changes (e.g. after switching git branches). Keeps integration packages in sync and prevents editor errors.</source>
     </trans-unit>
-    <trans-unit id="walkthrough.getStarted.installCli.descriptionV2">
+    <trans-unit id="walkthrough.getStarted.installCli.description">
       <source xml:lang="en">Choose a package manager, install the Aspire CLI, and get ready to run your first app.&#10;&#10;[Install the Aspire CLI](command:aspire-vscode.installCli)</source>
       <note>Keep each Markdown link as [link text](target). Translate only the link text; don&apos;t translate, reformat, or reorder the targets (command:... or https://...).</note>
     </trans-unit>
-    <trans-unit id="walkthrough.getStarted.createProject.descriptionV2">
+    <trans-unit id="walkthrough.getStarted.createProject.description">
       <source xml:lang="en">Choose a starter for your stack, or begin with an empty AppHost.&#10;&#10;[Create a new Aspire project](command:aspire-vscode.new)</source>
       <note>Keep each Markdown link as [link text](target). Translate only the link text; don&apos;t translate, reformat, or reorder the targets (command:... or https://...).</note>
     </trans-unit>
@@ -1234,7 +1234,7 @@
     <trans-unit id="command.settings">
       <source xml:lang="en">Extension settings</source>
     </trans-unit>
-    <trans-unit id="walkthrough.getStarted.dashboard.descriptionV2">
+    <trans-unit id="walkthrough.getStarted.dashboard.description">
       <source xml:lang="en">Follow resources, endpoints, logs, traces, and metrics from one dashboard.&#10;&#10;[Open dashboard](command:aspire-vscode.openDashboard)</source>
       <note>Keep each Markdown link as [link text](target). Translate only the link text; don&apos;t translate, reformat, or reorder the targets (command:... or https://...).</note>
     </trans-unit>
@@ -1304,11 +1304,11 @@
     <trans-unit id="command.new">
       <source xml:lang="en">New Aspire project</source>
     </trans-unit>
-    <trans-unit id="views.appHosts.welcomeV2">
+    <trans-unit id="views.appHosts.welcome">
       <source xml:lang="en">No Aspire AppHosts detected in this workspace.&#10;[Set up Aspire](command:aspire-vscode.createWithAspire)</source>
       <note>Keep each Markdown link as [link text](target). Translate only the link text; don&apos;t translate, reformat, or reorder the targets (command:... or https://...).</note>
     </trans-unit>
-    <trans-unit id="views.appHosts.globalWelcomeV2">
+    <trans-unit id="views.appHosts.globalWelcome">
       <source xml:lang="en">No running Aspire AppHosts detected on this machine.&#10;[Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
       <note>Keep each Markdown link as [link text](target). Translate only the link text; don&apos;t translate, reformat, or reorder the targets (command:... or https://...).</note>
     </trans-unit>
@@ -1432,7 +1432,7 @@
     <trans-unit id="command.runAppHost">
       <source xml:lang="en">Run AppHost</source>
     </trans-unit>
-    <trans-unit id="walkthrough.getStarted.runApp.descriptionV2">
+    <trans-unit id="walkthrough.getStarted.runApp.description">
       <source xml:lang="en">Run or debug your AppHost and let Aspire start every resource in the right order.&#10;&#10;[Run AppHost](command:aspire-vscode.runAppHostCommand)&#10;&#10;[Debug AppHost](command:aspire-vscode.debugAppHostCommand)</source>
       <note>Keep each Markdown link as [link text](target). Translate only the link text; don&apos;t translate, reformat, or reorder the targets (command:... or https://...).</note>
     </trans-unit>
@@ -1493,11 +1493,11 @@
     <trans-unit id="extension.debug.command">
       <source xml:lang="en">The Aspire CLI command to execute (run, deploy, publish, or do)</source>
     </trans-unit>
-    <trans-unit id="views.appHosts.genericErrorWelcomeV2">
+    <trans-unit id="views.appHosts.genericErrorWelcome">
       <source xml:lang="en">The Aspire panel couldn&apos;t load AppHost data right now. See Aspire Extension output for details.&#10;[Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
       <note>Keep each Markdown link as [link text](target). Translate only the link text; don&apos;t translate, reformat, or reorder the targets (command:... or https://...).</note>
     </trans-unit>
-    <trans-unit id="views.appHosts.errorWelcomeV2">
+    <trans-unit id="views.appHosts.errorWelcome">
       <source xml:lang="en">The Aspire panel workspace view requires Aspire CLI 13.2.0 or newer and an AppHost that references Aspire.Hosting 13.2.0 or newer. Install or update the Aspire CLI and update your AppHost package to get started.&#10;[Update Aspire CLI](command:aspire-vscode.updateSelf)&#10;[Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
       <note>Keep each Markdown link as [link text](target). Translate only the link text; don&apos;t translate, reformat, or reorder the targets (command:... or https://...).</note>
     </trans-unit>
