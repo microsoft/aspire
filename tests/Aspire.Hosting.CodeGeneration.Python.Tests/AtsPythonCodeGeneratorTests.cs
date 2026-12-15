@@ -578,6 +578,8 @@ public class AtsPythonCodeGeneratorTests
     [Theory]
     [InlineData("tuple")]
     [InlineData("readonly_mapping")]
+    [InlineData("callable_sequence")]
+    [InlineData("callable_mapping")]
     [InlineData("binary_values")]
     [InlineData("mutable_collection_round_trip")]
     [InlineData("dto_nested_collections")]
@@ -590,6 +592,8 @@ public class AtsPythonCodeGeneratorTests
     [Theory]
     [InlineData("tuple")]
     [InlineData("readonly_mapping")]
+    [InlineData("callable_sequence")]
+    [InlineData("callable_mapping")]
     [InlineData("binary_values")]
     [InlineData("mutable_collection_round_trip")]
     [InlineData("dto_nested_collections")]
@@ -631,6 +635,7 @@ public class AtsPythonCodeGeneratorTests
             $"scenario = '{scenario}'{Environment.NewLine}" +
             """
             import json
+            from collections import UserDict, UserList
             from types import MappingProxyType
             import aspire_app
 
@@ -659,14 +664,24 @@ public class AtsPythonCodeGeneratorTests
             items = ["build", "restore"]
             options = {"build": "debug", "restore": "cached"}
 
-            if scenario == "tuple":
-                aspire_app.ExecutableResource(handle, client, args=tuple(items))
+            class CallableSequence(UserList):
+                def __call__(self, context):
+                    return {"fileName": "test"}
+
+            class CallableMapping(UserDict):
+                def __call__(self):
+                    raise AssertionError("Mapping should not be invoked")
+
+            if scenario in ("tuple", "callable_sequence"):
+                value = tuple(items) if scenario == "tuple" else CallableSequence(items)
+                aspire_app.ExecutableResource(handle, client, args=value)
                 assert calls == [("Aspire.Hosting/withArgs", {
                     "builder": handle.to_json(), "args": items,
                 })], calls
-            elif scenario == "readonly_mapping":
+            elif scenario in ("readonly_mapping", "callable_mapping"):
                 command_service = aspire_app.ResourceCommandService(handle, client)
-                command_service.execute_command("app", "restart", arguments=MappingProxyType(options))
+                value = MappingProxyType(options) if scenario == "readonly_mapping" else CallableMapping(options)
+                command_service.execute_command("app", "restart", arguments=value)
                 assert calls == [("Aspire.Hosting/executeResourceCommand", {
                     "resourceCommandService": handle.to_json(),
                     "resource": "app",
@@ -677,13 +692,10 @@ public class AtsPythonCodeGeneratorTests
                 client.invoke_capability("Tests/sendBinary", {"items": (b"a", bytearray(b"b"), None)})
                 assert calls == [("Tests/sendBinary", {"items": ["YQ==", "Yg==", None]})], calls
             elif scenario == "dto_nested_collections":
-                def create_spec(context):
-                    return {"fileName": "test"}
-
                 resource.with_process_command("test", "Test", {
                     "successExitCodes": range(2),
                     "arguments": tuple(items),
-                    "createProcessSpec": create_spec,
+                    "createProcessSpec": CallableSequence(),
                 })
                 [(_, args)] = calls
                 callback_id = args["options"]["createProcessSpec"]

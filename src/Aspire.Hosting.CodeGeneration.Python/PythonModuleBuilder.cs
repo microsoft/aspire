@@ -802,6 +802,11 @@ internal sealed class PythonModuleBuilder
                 }
 
 
+        class _CollectionArgument(typing.NamedTuple):
+            value: typing.Any
+            sequence: bool
+
+
         class AspireClient:
             '''Client for connecting to the Aspire AppHost via socket/named pipe (synchronous with threads).'''
 
@@ -1187,14 +1192,18 @@ internal sealed class PythonModuleBuilder
                 return _wrap_if_handle(result, self, kwargs)
 
             def _marshal_transport_value(self, value: typing.Any) -> typing.Any:
-                if callable(value):
+                sequence = None
+                if isinstance(value, _CollectionArgument):
+                    sequence = value.sequence
+                    value = value.value
+                elif callable(value):
                     return self.register_callback(value)
                 if isinstance(value, (AspireDict, AspireList)):
                     # Iterating these collections would fetch their contents from the server.
                     return value._handle
-                if isinstance(value, collections.abc.Mapping):
+                if sequence is False or (sequence is None and isinstance(value, collections.abc.Mapping)):
                     return {key: self._marshal_transport_value(nested_value) for key, nested_value in value.items()}
-                if _is_sequence(value):
+                if sequence is True or _is_sequence(value):
                     return [self._marshal_transport_value(item) for item in value]
                 return value
 
@@ -1748,6 +1757,13 @@ internal sealed class PythonModuleBuilder
         def _is_sequence(value: typing.Any) -> bool:
             # The JSON encoder writes strings and binary values as scalars, not arrays.
             return isinstance(value, collections.abc.Sequence) and not isinstance(value, (str, bytes, bytearray))
+
+
+        def _as_collection_argument(value: typing.Any, *, sequence: bool) -> typing.Any:
+            # Only override callback detection when a declared collection accepts the value.
+            if callable(value) and (_is_sequence(value) if sequence else isinstance(value, collections.abc.Mapping)):
+                return _CollectionArgument(value, sequence)
+            return value
 
 
         def _validate_type(arg: typing.Any, expected_type: typing.Any) -> bool:

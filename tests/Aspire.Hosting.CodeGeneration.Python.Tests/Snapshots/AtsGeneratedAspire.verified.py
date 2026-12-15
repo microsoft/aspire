@@ -567,6 +567,11 @@ class _CallbackDto(dict[str, typing.Any]):
         }
 
 
+class _CollectionArgument(typing.NamedTuple):
+    value: typing.Any
+    sequence: bool
+
+
 class AspireClient:
     '''Client for connecting to the Aspire AppHost via socket/named pipe (synchronous with threads).'''
 
@@ -952,14 +957,18 @@ class AspireClient:
         return _wrap_if_handle(result, self, kwargs)
 
     def _marshal_transport_value(self, value: typing.Any) -> typing.Any:
-        if callable(value):
+        sequence = None
+        if isinstance(value, _CollectionArgument):
+            sequence = value.sequence
+            value = value.value
+        elif callable(value):
             return self.register_callback(value)
         if isinstance(value, (AspireDict, AspireList)):
             # Iterating these collections would fetch their contents from the server.
             return value._handle
-        if isinstance(value, collections.abc.Mapping):
+        if sequence is False or (sequence is None and isinstance(value, collections.abc.Mapping)):
             return {key: self._marshal_transport_value(nested_value) for key, nested_value in value.items()}
-        if _is_sequence(value):
+        if sequence is True or _is_sequence(value):
             return [self._marshal_transport_value(item) for item in value]
         return value
 
@@ -1515,6 +1524,13 @@ def _is_sequence(value: typing.Any) -> bool:
     return isinstance(value, collections.abc.Sequence) and not isinstance(value, (str, bytes, bytearray))
 
 
+def _as_collection_argument(value: typing.Any, *, sequence: bool) -> typing.Any:
+    # Only override callback detection when a declared collection accepts the value.
+    if callable(value) and (_is_sequence(value) if sequence else isinstance(value, collections.abc.Mapping)):
+        return _CollectionArgument(value, sequence)
+    return value
+
+
 def _validate_type(arg: typing.Any, expected_type: typing.Any) -> bool:
     origin = typing.get_origin(expected_type)
     if origin is collections.abc.Sequence:
@@ -1919,7 +1935,7 @@ class TestMutableCollectionContext:
         """Sets the Tags property"""
         self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestMutableCollectionContext.setTags',
-            {'context': self._handle, 'value': value}
+            {'context': self._handle, 'value': _as_collection_argument(value, sequence=True)}
         )
 
     @_uncached_property
@@ -1936,7 +1952,7 @@ class TestMutableCollectionContext:
         """Sets the Counts property"""
         self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestMutableCollectionContext.setCounts',
-            {'context': self._handle, 'value': value}
+            {'context': self._handle, 'value': _as_collection_argument(value, sequence=False)}
         )
 
 
@@ -2475,7 +2491,7 @@ class _BaseResource(AbstractResource):
     def with_endpoints(self, endpoints: typing.Sequence[str]) -> typing.Self:
         """Sets the endpoints"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['endpoints'] = endpoints
+        rpc_args['endpoints'] = _as_collection_argument(endpoints, sequence=True)
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/withEndpoints',
             rpc_args,
@@ -2653,7 +2669,7 @@ class _BaseResource(AbstractResource):
         if (_endpoints := kwargs.pop("endpoints", None)) is not None:
             if _validate_type(_endpoints, typing.Sequence[str]):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["endpoints"] = typing.cast(typing.Sequence[str], _endpoints)
+                rpc_args["endpoints"] = _as_collection_argument(typing.cast(typing.Sequence[str], _endpoints), sequence=True)
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withEndpoints', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'endpoints'. Expected: Sequence[str]")
@@ -2750,7 +2766,7 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
     def with_env_vars(self, vars: typing.Mapping[str, str]) -> typing.Self:
         """Sets environment variables"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['variables'] = vars
+        rpc_args['variables'] = _as_collection_argument(vars, sequence=False)
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/withEnvironmentVariables',
             rpc_args,
@@ -2769,7 +2785,7 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
         if (_env_vars := kwargs.pop("env_vars", None)) is not None:
             if _validate_type(_env_vars, typing.Mapping[str, str]):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["variables"] = typing.cast(typing.Mapping[str, str], _env_vars)
+                rpc_args["variables"] = _as_collection_argument(typing.cast(typing.Mapping[str, str], _env_vars), sequence=False)
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withEnvironmentVariables', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'env_vars'. Expected: Mapping[str, str]")

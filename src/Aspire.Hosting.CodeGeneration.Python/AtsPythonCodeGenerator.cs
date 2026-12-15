@@ -276,7 +276,7 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         {
             return $"self._client.register_cancellation_token({paramName})";
         }
-        return paramName;
+        return GetCollectionArgument(param.Type, paramName);
     }
 
     private static string GetConstructorParamHandler(AtsParameterInfo param, string paramName)
@@ -289,8 +289,16 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         {
             return $"client.register_cancellation_token({paramName})";
         }
-        return paramName;
+        return GetCollectionArgument(param.Type, paramName);
     }
+
+    private static string GetCollectionArgument(AtsTypeRef? type, string expression) =>
+        type?.Category switch
+        {
+            AtsTypeCategory.Array or AtsTypeCategory.List => $"_as_collection_argument({expression}, sequence=True)",
+            AtsTypeCategory.Dict => $"_as_collection_argument({expression}, sequence=False)",
+            _ => expression
+        };
 
     private static string GetCallbackRegistrationOptions(AtsParameterInfo parameter)
     {
@@ -1342,9 +1350,10 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
                 }
                 if (!isInterface)
                 {
+                    var valueArgument = GetCollectionArgument(valueParam.Type, "value");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"        self._client.invoke_capability(");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"            '{setter.CapabilityId}',");
-                    sb.AppendLine(CultureInfo.InvariantCulture, $"            {{'context': self._handle, 'value': value}}");
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"            {{'context': self._handle, 'value': {valueArgument}}}");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"        )");
                 }
                 sb.AppendLine();
@@ -1876,15 +1885,16 @@ internal sealed class AtsPythonCodeGenerator : ICodeGenerator
         foreach (var param in userParams)
         {
             var paramName = GetParamName(param);
+            var paramHandler = GetCollectionArgument(param.Type, paramName);
             if (param.IsOptional || param.IsNullable)
             {
                 var presenceCheck = GetOptionalParameterPresenceCheck(param, paramName);
                 sb.AppendLine(CultureInfo.InvariantCulture, $"    if {presenceCheck}:");
-                sb.AppendLine(CultureInfo.InvariantCulture, $"        rpc_args['{param.Name}'] = {paramName}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"        rpc_args['{param.Name}'] = {paramHandler}");
             }
             else
             {
-                sb.AppendLine(CultureInfo.InvariantCulture, $"    rpc_args['{param.Name}'] = {paramName}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"    rpc_args['{param.Name}'] = {paramHandler}");
             }
         }
 
