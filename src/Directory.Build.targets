@@ -35,6 +35,52 @@
                     OutputItemType="Analyzer" />
   </ItemGroup>
 
+  <!-- Hardcoded user-facing text report (ASPIRELOC001).
+       Reports English written in C# and passed to the user-facing APIs listed in HardcodedTextSinks.txt. It's
+       report-only, so it's opt-in: build with /p:AspireHardcodedTextReportDir=<dir> to write a SARIF log per
+       project for eng/scripts/report-hardcoded-text.cs, or set EnableAspireHardcodedTextAnalyzer=true to see
+       the Info diagnostics in the IDE. Keeping it out of ordinary builds means editing the sink list or the
+       analyzer doesn't make every src project (and nearly every PR test) look affected.
+       This is deliberately separate from SkipAspireIntegrationAnalyzersReference, which only covers
+       Aspire.Hosting* projects and is tied to polyglot export checks. Roslyn components are skipped because
+       they're loaded by the compiler, and non-C# projects have nothing to analyze.
+       See "Report hardcoded C# text" in docs/contributing.md. -->
+  <PropertyGroup>
+    <_AspireHardcodedTextAnalyzerEnabled>false</_AspireHardcodedTextAnalyzerEnabled>
+    <_AspireHardcodedTextAnalyzerEnabled Condition="('$(EnableAspireHardcodedTextAnalyzer)' == 'true' Or '$(AspireHardcodedTextReportDir)' != '') And '$(EnableAspireHardcodedTextAnalyzer)' != 'false' And '$(Language)' == 'C#' And '$(IsRoslynComponent)' != 'true'">true</_AspireHardcodedTextAnalyzerEnabled>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(_AspireHardcodedTextAnalyzerEnabled)' == 'true'">
+    <!-- RID-specific and AOT publishes (the native CLI bundle) would otherwise build the analyzer again with
+         their RuntimeIdentifier/SelfContained/PublishAot, and those builds race other builds of it on the same
+         netstandard2.0 output files. The analyzer is RID-agnostic, so build it once. -->
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Aspire.Localization.Analyzers\Aspire.Localization.Analyzers.csproj"
+                      PrivateAssets="all"
+                      ReferenceOutputAssembly="false"
+                      OutputItemType="Analyzer"
+                      GlobalPropertiesToRemove="PublishAot;RuntimeIdentifier;SelfContained" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)HardcodedTextSinks.txt" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(_AspireHardcodedTextAnalyzerEnabled)' == 'true' And '$(AspireHardcodedTextReportDir)' != ''">
+    <ErrorLog>$([MSBuild]::EnsureTrailingSlash('$(AspireHardcodedTextReportDir)'))$(MSBuildProjectName).$(TargetFramework).sarif,version=2.1</ErrorLog>
+  </PropertyGroup>
+
+  <!-- CoreCompile is skipped when outputs are up to date, and then no SARIF log is written. Touching a
+       per-project stamp and adding it as a compile input makes report builds always recompile. -->
+  <Target Name="PrepareAspireHardcodedTextReport"
+          BeforeTargets="CoreCompile"
+          Condition="'$(_AspireHardcodedTextAnalyzerEnabled)' == 'true' And '$(AspireHardcodedTextReportDir)' != ''">
+    <PropertyGroup>
+      <_AspireHardcodedTextReportStamp>$([MSBuild]::EnsureTrailingSlash('$(AspireHardcodedTextReportDir)'))$(MSBuildProjectName).$(TargetFramework).stamp</_AspireHardcodedTextReportStamp>
+    </PropertyGroup>
+    <MakeDir Directories="$(AspireHardcodedTextReportDir)" />
+    <Touch Files="$(_AspireHardcodedTextReportStamp)" AlwaysCreate="true" />
+    <ItemGroup>
+      <CustomAdditionalCompileInputs Include="$(_AspireHardcodedTextReportStamp)" />
+    </ItemGroup>
+  </Target>
+
   <!-- Polyglot-compatible integration marker (opt-out).
        Every in-repo Aspire.Hosting integration that runs the export analyzer is treated as
        polyglot-compatible by default: it gets the well-known 'polyglot' NuGet tag so `aspire add`

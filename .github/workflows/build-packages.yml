@@ -36,7 +36,46 @@ jobs:
             -p:SkipTestProjects=true \
             -p:SkipBundleDeps=true \
             -p:SkipNativeBuild=true \
+            -p:AspireHardcodedTextReportDir="$GITHUB_WORKSPACE/artifacts/hardcoded-text" \
             "${version_args[@]}"
+
+      # The build above already compiles nearly every src project, so the hardcoded C# text report (ASPIRELOC001)
+      # reuses its SARIF logs instead of paying for a second full build. SkipBundleDeps leaves out the CLI,
+      # Dashboard and TerminalHost (the native CLI archive jobs build them), so compile only those three here.
+      # This job still finishes before the native archive jobs that the test jobs also wait for. It's report-only
+      # for now: findings and report errors never fail the job. See "Report hardcoded C# text" in
+      # docs/contributing.md.
+      - name: Report hardcoded C# text
+        continue-on-error: true
+        shell: bash
+        run: |
+          for project in Aspire.Cli Aspire.Dashboard Aspire.TerminalHost; do
+            ./dotnet.sh build "src/$project/$project.csproj" \
+              -p:AspireHardcodedTextReportDir="$GITHUB_WORKSPACE/artifacts/hardcoded-text"
+          done
+          ./dotnet.sh run eng/scripts/report-hardcoded-text.cs -- \
+            --baseline src/HardcodedTextBaseline.json \
+            --summary artifacts/hardcoded-text/summary.md
+          if [ -f artifacts/hardcoded-text/summary.md ]; then
+            cat artifacts/hardcoded-text/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # The Razor report parses markup without a build, so it adds only a few seconds. Report-only like the step
+      # above; see "Report hardcoded Dashboard text" in docs/contributing.md.
+      - name: Report hardcoded Dashboard text
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/hardcoded-text
+          ./dotnet.sh run eng/scripts/report-dashboard-hardcoded-text.cs | tee artifacts/hardcoded-text/dashboard.txt
+          {
+            echo "### Hardcoded Dashboard text"
+            echo
+            tail -n 1 artifacts/hardcoded-text/dashboard.txt
+            echo
+            echo "See this step's log for each candidate."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Generate template component manifest
         shell: pwsh

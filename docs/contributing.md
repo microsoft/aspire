@@ -229,6 +229,49 @@ until `OnInitialized`.
 
 The `*.Designer.cs` files are checked in with the matching `*.resx` files. If you add, remove, or rename resources, update the matching designer file too. If the project has an `xlf` directory, run `dotnet build /t:UpdateXlf <path-to-project.csproj>` to update localization files instead of editing `*.xlf` files manually.
 
+#### Find hardcoded text
+
+Two report-only checks find English that people see but that hasn't moved to a resource yet: the [C# report](#report-hardcoded-c-text) and the [Dashboard Razor report](#report-hardcoded-dashboard-text). Both print one candidate per line as `path:line:col: kind: "text"`, followed by a line like `N candidate(s) in M of T C# file(s).`. Findings never change the exit code or fail the build or CI. Both exit with code `2` only when the report can't run or is incomplete. CI runs both in the `Build packages` job and adds the results to the job summary.
+
+The checks only see text passed straight to a known API. Reviewers cover the rest with the localization rules in the [CLI](../.github/instructions/cli.instructions.md), [Dashboard](../.github/instructions/dashboard.instructions.md) and [hosting](../.github/instructions/hosting-core.instructions.md) review instructions, which list the text that must come from a resource and the text that's exempt, like logs, IDs, machine output and resource state values.
+
+##### Report hardcoded C# text
+
+`ASPIRELOC001` reports English written directly in C# and passed to an API whose text people see, like a resource command name, a CLI error or an interaction prompt. That text can't be localized until it moves to a resource.
+
+The analyzer is in `src/Aspire.Localization.Analyzers`. It's report-only: an `Info` diagnostic that never fails a build, and ordinary builds don't load it. CI runs it in the `Build packages` job, which already compiles almost every `src` project, so only the CLI, Dashboard and TerminalHost are compiled again. The summary is added to the job page. To run it locally, build in report mode with an empty directory, then run the report from the repository root:
+
+```bash
+rm -rf artifacts/hardcoded-text
+./build.sh --build /p:SkipNativeBuild=true /p:AspireHardcodedTextReportDir=$PWD/artifacts/hardcoded-text
+dotnet run eng/scripts/report-hardcoded-text.cs -- --baseline src/HardcodedTextBaseline.json
+```
+
+Without `--baseline`, the report lists every finding on one line with the file, line, column, user-facing API and text, followed by a count:
+
+```text
+src/Aspire.Cli/Commands/NewCommand.cs:343:45: IInteractionService.DisplayError(errorMessage): "Template '{0}' is not available. Ensure the required runtime is installed."
+499 candidate(s) in 102 of 3627 C# file(s).
+```
+
+With `--baseline`, it lists only findings that `src/HardcodedTextBaseline.json` doesn't cover, and adds a line like `0 not in the baseline; 0 baseline entries can be lowered or removed.` The baseline stores a count per file, API and text instead of line numbers, so unrelated edits don't change it, and a second copy of baselined text still shows up as new. After you move text to a resource, delete `artifacts/hardcoded-text`, rebuild in report mode and run the report with `--write-baseline src/HardcodedTextBaseline.json`. The report reads the SARIF logs from the last build, so skipping the rebuild keeps the old text. Pass `--summary <file.md>` for counts by API, top-level `src` directory and file. Findings don't change the exit code. It's `2` when the report can't run, for example when the directory has no SARIF logs or the baseline is missing or isn't valid JSON. Set `EnableAspireHardcodedTextAnalyzer=true` to see findings as IDE suggestions instead.
+
+Only the APIs listed in [`src/HardcodedTextSinks.txt`](../src/HardcodedTextSinks.txt) are checked: resource command text and results, resource URL labels, health check descriptions, AppHost interaction prompts, publish and deploy step text, Aspire CLI `IInteractionService` output and prompts, direct Spectre.Console markup, table columns and titles, dashboard labels built in C#, and `System.CommandLine` descriptions and parse errors. IDs, machine output and logs aren't listed, so plain `Console.Write*` and Spectre `Write*` calls aren't checked. The analyzer checks literals, constants, interpolated strings, concatenation, `?:`, `??`, `switch` expressions, arrays, `string.Concat`/`Join` and the format string of `string.Format`. It reports each branch on its own. Text needs a word of two or more letters. Numbered holes like `{0}` are ignored, and so are Spectre markup tags for APIs that render markup. Values from resources, variables, method calls and `nameof` aren't reported. To check another API, add a line like `Namespace.Type.Method(parameter)`, `Namespace.Type..ctor(parameter)` or `Namespace.Type.Property`. Append `; markup` if the text is always rendered as Spectre markup, or `; markup=allowMarkup` if that depends on the call's `allowMarkup` argument. To skip findings that aren't text to translate, add `!file <path>`, `!text <text>` or `!text-prefix <text>` with a comment explaining why. For example, the list skips the hidden `aspire render` smoke-test command, `[[DEBUG]]` pipeline traces and literal shell commands.
+
+##### Report hardcoded Dashboard text
+
+From the repository root, run:
+
+```bash
+dotnet run eng/scripts/report-dashboard-hardcoded-text.cs
+```
+
+The report lists the file, line, and column of literal text in Dashboard `.razor` markup and attributes like `Title`, `Placeholder`, `AriaLabel`, and `TooltipText`. It also checks the `data-tooltip` and `data-tooltip-option` text that the tooltip provider shows, and generic parameters like `Value` only on components that render them as text. It ignores component IDs, classes, other `data-*` attributes, and known invariant values. It doesn't evaluate C# expressions or check code-behind. Review the candidates before treating them as localization bugs.
+
+The command exits with code `2` if it can't finish the scan. Files with Razor parse errors are skipped and the report is marked incomplete.
+
+This report covers Razor markup only. Text set in Dashboard code-behind and view models is covered by the [C# report](#report-hardcoded-c-text).
+
 #### Translator notes
 
 Add or update the translator note when you add or change English text. Say where the text appears and, if a label is ambiguous, whether it names an action or describes a state. For each placeholder, use its index (for example, `{0}` even if formatted as `{0:N2}`) and describe what it contains with an example. Identify literal commands, flags, URLs, or other tokens that must stay unchanged. Where possible, pass executable text as a placeholder instead of embedding it in the translation.
