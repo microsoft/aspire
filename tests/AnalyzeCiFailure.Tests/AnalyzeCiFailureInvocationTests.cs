@@ -40,7 +40,7 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
     [InlineData("valid", 0, false)]
     [InlineData("missing-artifact", 0, true)]
     [InlineData("history-transport", 1, true)]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task WorkflowArtifactInputsSurviveScratchCleanup(
         string scenario,
         int expectedExitCode,
@@ -73,7 +73,7 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task GeneratedDiagnosticJsonUsesNativeLineEnding()
     {
         var result = await RunCollectionAsync();
@@ -116,7 +116,7 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task UnavailableTestResultsAllowCollectionAndReplayButNotValidation(bool useWorkflowAdapter)
     {
         var collection = await RunCollectionAsync("missing-artifact", useWorkflowAdapter: useWorkflowAdapter);

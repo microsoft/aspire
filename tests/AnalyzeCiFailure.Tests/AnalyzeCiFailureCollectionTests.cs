@@ -12,7 +12,7 @@ namespace Infrastructure.Tests;
 public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task CompletedJobsCannotClaimRunnerLossFromMatchingWorkflowAnnotations()
     {
         var result = await RunCollectionAsync("runner-confirmed-loss-completed-missing-artifact", useWorkflowAdapter: true);
@@ -30,7 +30,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     [InlineData("ambiguous")]
     [InlineData("expired")]
     [InlineData("ambiguous-job")]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task RunnerLossDoesNotExcuseAnExistingUnusableArtifact(string kind)
     {
         var result = await RunCollectionAsync("runner-confirmed-loss-" + kind, useWorkflowAdapter: true);
@@ -43,7 +43,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task ConfirmedRunnerLossExplainsMissingResultsWithoutBlockingAnalysis()
     {
         var result = await RunCollectionAsync("runner-confirmed-loss", useWorkflowAdapter: true);
@@ -63,7 +63,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task MalformedJobRowsFailCollectionInsteadOfReportingNoWork()
     {
         var result = await RunCollectionAsync("malformed-job-rows");
@@ -102,7 +102,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     [InlineData("valid", 0, true)]
     [InlineData("healthy", 0, false)]
     [InlineData("history-transport", 1, true)]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task CollectionWritesSummaryIncludingProgressBeforeFailure(string scenario, int exitCode, bool hasFailures)
     {
         var result = await RunCollectionAsync(scenario);
@@ -119,7 +119,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task CollectionSkipsPullRequestRunsWhoseCommitAlreadyPassed()
     {
         var result = await RunCollectionAsync("commit-already-passed");
@@ -128,12 +128,11 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
         Assert.Contains("::notice::Skipping analysis because commit failed-sha already passed CI in attempt 1 of run 123.", result.Output, StringComparison.Ordinal);
         var summary = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "collection-outcome.json")))!;
         Assert.False(summary["has_work"]!.GetValue<bool>());
-        var calls = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log"));
-        Assert.Equal("api repos/microsoft/aspire/actions/runs/123/attempts/1", calls[^1]);
+        Assert.Equal("GET /repos/microsoft/aspire/actions/runs/123/attempts/1", CollectionRequests.Last());
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task CollectionUsesExplicitRunInputsInsteadOfAmbientWorkflowVariables()
     {
         var result = await RunCollectionAsync(environment: new Dictionary<string, string>
@@ -145,15 +144,14 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
         });
 
         Assert.True(result.ExitCode == 0, result.Output);
-        var calls = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log"));
-        Assert.Contains("api repos/microsoft/aspire/actions/runs/123/attempts/2", calls);
+        Assert.Contains("GET /repos/microsoft/aspire/actions/runs/123/attempts/2", CollectionRequests);
     }
 
     [Theory]
     [InlineData("valid", 0, true)]
     [InlineData("healthy", 0, false)]
     [InlineData("history-transport", 1, true)]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task CollectionWritesOutputsAtCompletionIncludingFailures(string scenario, int exitCode, bool hasWork)
     {
         await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "require-final-outputs"), "");
@@ -173,7 +171,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     [Theory]
     [InlineData("manual")]
     [InlineData("runner-missing-diagnostics")]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task WorkflowAdapterPreservesLatestAttemptAndDegradedEvidencePaths(string scenario)
     {
         var result = await RunCollectionAsync(scenario, useWorkflowAdapter: true);
@@ -185,8 +183,8 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
         if (scenario == "manual")
         {
             Assert.Contains(
-                "api repos/microsoft/aspire/actions/runs/123",
-                await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log")));
+                "GET /repos/microsoft/aspire/actions/runs/123",
+                CollectionRequests);
         }
         else
         {
@@ -199,7 +197,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task WorkflowAdapterDoesNotInventNoWorkOnEarlyFailure(bool hasStaleResults)
     {
         if (hasStaleResults)
@@ -245,7 +243,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task CollectionRejectsEmptyExplicitOutputBeforeAnyGitHubCalls()
     {
         var result = await RunCollectionAsync(
@@ -258,11 +256,11 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
 
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("--github-output must name a nonempty file path", result.Output, StringComparison.Ordinal);
-        Assert.False(File.Exists(Path.Combine(_workspace.Path, "gh-calls.log")));
+        Assert.Empty(CollectionRequests);
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task LocalCollectionDoesNotRequireWorkflowOutputFile()
     {
         var result = await RunCollectionAsync(environment: new Dictionary<string, string>
@@ -277,7 +275,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task WorkflowAdapterRejectsOutputDirectoryBeforeCollection()
     {
         var outputDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "output-is-directory")).FullName;
@@ -291,13 +289,13 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
 
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("--github-output must name a file", result.Output, StringComparison.Ordinal);
-        Assert.False(File.Exists(Path.Combine(_workspace.Path, "gh-calls.log")));
+        Assert.Empty(CollectionRequests);
     }
 
     [Theory]
     [InlineData("valid")]
     [InlineData("history-transport")]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task WorkflowAdapterReportsOutputAppendFailureWithoutHidingCollectionFailure(string scenario)
     {
         var result = await RunCollectionAsync(
@@ -310,13 +308,13 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
 
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("workflow-output", result.Output, StringComparison.Ordinal);
-        Assert.False(File.Exists(Path.Combine(_workspace.Path, "gh-calls.log")));
+        Assert.Empty(CollectionRequests);
     }
 
     [Theory]
     [InlineData("valid")]
     [InlineData("history-transport")]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task CollectionReportsSummaryWriteFailureWithoutLosingCollectionError(string scenario)
     {
         await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "fail-outcome-write"), "");
@@ -336,7 +334,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task CollectionRejectsNewlinesBeforeWritingAnyOutputs()
     {
         var result = await RunCollectionAsync("newline-output", useWorkflowAdapter: true);
@@ -360,7 +358,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     [InlineData("runner-missing-diagnostics")]
     [InlineData("runner-empty-artifact")]
     [InlineData("runner-download-failure")]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task PrepareRetainsRunnerFailuresWithoutFailedSteps(string scenario)
     {
         var result = await RunCollectionAsync(scenario);
@@ -398,7 +396,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task PrepareSkipsHealthyJobsAndDependencyFailureWrappers()
     {
         var result = await RunCollectionAsync("healthy");
@@ -409,7 +407,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task PrepareIndependentlyExcludesFinalResultsAndDependencyFailureWrappers()
     {
         var result = await RunCollectionAsync("independent-wrappers");
@@ -421,7 +419,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task PrepareRetainsNeverStartedCancelledBuildWithoutInventingTestEvidence()
     {
         var result = await RunCollectionAsync("cancelled-build");
@@ -437,7 +435,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task PrepareKeepsCompletedSuccessfulTestsDistinctFromInterruptedTestsWhenCleanupFails()
     {
         var result = await RunCollectionAsync("runner-successful-tests-with-failed-post");
@@ -453,7 +451,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task PrepareCollectsPinnedAttemptPagedEvidenceAndExactProvenance()
     {
         var result = await RunCollectionAsync();
@@ -472,11 +470,10 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
         Assert.Equal("42", bundle["subject_pr"]!["number"]!.GetValue<string>());
         var jobs = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(data, "diagnostics/failed-jobs.json")))!.AsArray();
         Assert.Equal(77, Assert.Single(jobs)!["id"]!.GetValue<int>());
-        var calls = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log"));
-        Assert.Contains(calls, c => c.Contains("actions/runs/123/attempts/2", StringComparison.Ordinal));
-        Assert.Contains(calls, c => c.Contains("actions/runs/123/attempts/2/jobs", StringComparison.Ordinal) && c.Contains("--paginate --slurp", StringComparison.Ordinal));
-        Assert.Contains(calls, c => c.Contains("actions/artifacts/10/zip", StringComparison.Ordinal));
-        Assert.Contains(calls, c => c.Contains("commits/failed-sha/pulls", StringComparison.Ordinal) && c.Contains("--paginate --slurp", StringComparison.Ordinal));
+        Assert.Contains("GET /repos/microsoft/aspire/actions/runs/123/attempts/2", CollectionRequests);
+        Assert.Contains("GET /repos/microsoft/aspire/actions/runs/123/attempts/2/jobs?page=2", CollectionRequests);
+        Assert.Contains("GET /repos/microsoft/aspire/actions/artifacts/10/zip", CollectionRequests);
+        Assert.Contains("GET /repos/microsoft/aspire/commits/failed-sha/pulls?per_page=100&page=2", CollectionRequests);
         Assert.True(JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(data, "collection-outcome.json")))!["has_work"]!.GetValue<bool>());
         Assert.Contains("Error: token=[REDACTED]", await File.ReadAllTextAsync(Path.Combine(data, "diagnostics/job-77.log")), StringComparison.Ordinal);
     }
@@ -485,7 +482,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     [InlineData("wrong-run", "requested run")]
     [InlineData("wrong-attempt", "requested attempt")]
     [InlineData("history-transport", "Unable to load CI failure history")]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task PrepareSurfacesRunIdentityAndHistoryTransportFailures(string scenario, string error)
     {
         var result = await RunCollectionAsync(scenario);
@@ -511,7 +508,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     [InlineData("malformed-trx")]
     [InlineData("missing-trx")]
     [InlineData("malformed-mocha")]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task PrepareRetainsUnavailableStateForWrongMissingOrMalformedRequiredEvidence(string scenario)
     {
         var result = await RunCollectionAsync(scenario);
@@ -527,7 +524,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     [Theory]
     [InlineData("optional-empty-mocha")]
     [InlineData("optional-missing-mocha")]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task PrepareKeepsOptionalEmptyExtensionEvidenceAtJobLevel(string scenario)
     {
         var result = await RunCollectionAsync(scenario);
@@ -549,32 +546,32 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     [InlineData("1.5")]
     [InlineData("not-a-run")]
     [InlineData("9223372036854775808")]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task PrepareRejectsInvalidRunIdentifierBeforeAnyGitHubCalls(string runId)
     {
         var result = await RunCollectionAsync("manual", runId: runId);
 
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("canonical positive 64-bit decimal text", result.Output, StringComparison.Ordinal);
-        Assert.False(File.Exists(Path.Combine(_workspace.Path, "gh-calls.log")));
+        Assert.Empty(CollectionRequests);
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task PrepareParsesExplicitRunIdentifiersAndAttemptsOnce()
     {
         var result = await RunCollectionAsync(runId: "123", runAttempt: "02");
 
         Assert.True(result.ExitCode == 0, result.Output);
         Assert.Contains(
-            "api repos/microsoft/aspire/actions/runs/123/attempts/2",
-            await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log")));
+            "GET /repos/microsoft/aspire/actions/runs/123/attempts/2",
+            CollectionRequests);
     }
 
     [Theory]
     [InlineData("main")]
     [InlineData("manual")]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task PrepareCollectsMainComparisonAndManualLatestAttempt(string scenario)
     {
         var result = await RunCollectionAsync(scenario);
@@ -593,13 +590,12 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
         }
         else
         {
-            var calls = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log"));
-            Assert.Contains("api repos/microsoft/aspire/actions/runs/123", calls);
+            Assert.Contains("GET /repos/microsoft/aspire/actions/runs/123", CollectionRequests);
         }
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task PreparePreservesPartialLogAndSafeDownloadFailureAsEvidence()
     {
         var result = await RunCollectionAsync("failed-logs");
@@ -616,7 +612,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     [InlineData("fork", "42")]
     [InlineData("fork-wrong-sha", "")]
     [InlineData("ambiguous", "")]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task PrepareUsesExactForkHeadAndNeverGuessesAmbiguousSubject(string scenario, string expected)
     {
         var result = await RunCollectionAsync(scenario);
@@ -626,13 +622,12 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
         Assert.Equal(expected, bundle["subject_pr"]?["number"]?.GetValue<string>() ?? "");
         if (scenario.StartsWith("fork", StringComparison.Ordinal))
         {
-            var calls = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log"));
-            Assert.Contains("api --method GET --paginate --slurp repos/microsoft/aspire/pulls -f state=all -f per_page=100 -f head=fork-owner:feature", calls);
+            Assert.Contains("GET /repos/microsoft/aspire/pulls?state=all&per_page=100&head=fork-owner%3Afeature", CollectionRequests);
         }
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task PrepareReadsCompleteStoredCausesFromMemoryRemote()
     {
         var result = await RunCollectionAsync("stored-history");

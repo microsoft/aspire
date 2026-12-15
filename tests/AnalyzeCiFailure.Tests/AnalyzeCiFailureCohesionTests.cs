@@ -129,7 +129,7 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
     [Theory]
     [InlineData("populated")]
     [InlineData("empty")]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task LimitedReportUsesExactUtf8LayoutAndAppendsWithoutRewritingSummary(string summaryKind)
     {
         var summary = Path.Combine(_workspace.Path, "summary.md");

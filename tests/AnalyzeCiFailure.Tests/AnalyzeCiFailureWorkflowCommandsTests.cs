@@ -15,7 +15,7 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests(ITestOutputHel
     [Theory]
     [InlineData("runner-missing-diagnostics")]
     [InlineData("malformed-trx")]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task LimitedReportsDefaultToTestOwnedStepSummary(string scenario)
     {
         var result = await RunCollectionAsync(scenario, useWorkflowAdapter: true);
@@ -26,7 +26,7 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests(ITestOutputHel
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task UnavailableSourceResultsProduceLimitedReportInsteadOfRequestingAgentDiagnosis()
     {
         var summary = Path.Combine(_workspace.Path, "step-summary");
@@ -68,7 +68,7 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests(ITestOutputHel
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task LimitedReportWriteFailureDoesNotBecomeSuccessfulCollection()
     {
         var summary = Directory.CreateDirectory(Path.Combine(_workspace.Path, "step-summary")).FullName;

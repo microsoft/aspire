@@ -33,7 +33,7 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
         }
         foreach (var directory in _invocationDirectories)
         {
-            Directory.Delete(directory, recursive: true);
+            TemporaryWorkspace.DeleteDirectoryWithRetries(new DirectoryInfo(directory));
         }
         _workspace.Dispose();
     }
@@ -68,7 +68,8 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
 
     protected async Task<CommandResult> RunCommandAsync(
         IReadOnlyList<string> arguments,
-        IReadOnlyDictionary<string, string>? environment = null)
+        IReadOnlyDictionary<string, string>? environment = null,
+        Func<GitHubApiClient>? createGitHubClient = null)
     {
         var overrides = new Dictionary<string, string>(environment ?? new Dictionary<string, string>());
         overrides.TryAdd("GITHUB_STEP_SUMMARY", Path.Combine(_workspace.Path, "step-summary"));
@@ -81,7 +82,7 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         var exitCode = await Program.RunAsync(
             WithFixtureEvidence(arguments).ToArray(),
-            () => CreateGitHubClient(overrides),
+            createGitHubClient ?? (() => CreateGitHubClient(overrides)),
             new AnalysisCommandContext(_workspace.Path, TextWriter.Synchronized(stdout), TextWriter.Synchronized(stderr), overrides),
             timeout.Token);
 
@@ -234,8 +235,11 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
             .Select(text => System.Text.Json.Nodes.JsonNode.Parse(text)).ToArray());
 
     protected GitHubApiClient CreateGitHubClient(IReadOnlyDictionary<string, string>? environment = null)
+        => CreateGitHubClient(new AnalyzeCiFailure.TestServices.GitHubFixtureHandler(_workspace.Path, environment), disposeHandler: true);
+
+    private protected GitHubApiClient CreateGitHubClient(HttpMessageHandler handler, bool disposeHandler = false)
     {
-        var http = new HttpClient(new AnalyzeCiFailure.TestServices.GitHubFixtureHandler(_workspace.Path, environment));
+        var http = new HttpClient(handler, disposeHandler);
         _httpClients.Add(http);
         return new GitHubApiClient(
             http,

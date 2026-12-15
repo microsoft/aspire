@@ -34,7 +34,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task CollectionStreamsProgressToStderrWithoutChangingStdoutPathProtocol()
     {
         var result = await RunCollectionAsync();
@@ -101,7 +101,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task JobListingFailureNamesOperationAndDoesNotReachTestParsing()
     {
         var result = await RunCollectionAsync("job-list-api-failure");
@@ -121,7 +121,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task MalformedTestResultsAreIdentifiedAsParsingProblems()
     {
         var result = await RunCollectionAsync("malformed-trx");

@@ -7,6 +7,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Infrastructure.Tests.TestServices;
 using Xunit;
 
 namespace Infrastructure.Tests;
@@ -14,6 +15,9 @@ namespace Infrastructure.Tests;
 public abstract partial class AnalyzeCiFailureScenario
 {
     private AnalyzeCiFailure.EvidenceBundle? _preparationEvidence;
+    private GitHubScenarioFixture? _collectionFixture;
+
+    protected IReadOnlyCollection<string> CollectionRequests => _collectionFixture!.Requests;
 
     protected async Task<CommandResult> RunCollectionAsync(
         string scenario = "valid",
@@ -47,17 +51,14 @@ public abstract partial class AnalyzeCiFailureScenario
             ["run_started_at"] = "2026-09-04T12:00:00Z",
             ["updated_at"] = "2026-09-04T12:02:00Z",
         };
-        await File.WriteAllTextAsync(Path.Combine(responses, "run.json"), run.ToJsonString());
-        await File.WriteAllTextAsync(
-            Path.Combine(responses, "jobs.json"),
+        var jobs = JsonNode.Parse(
             $$"""
             [{"jobs":[{"id":77,"name":{{JsonSerializer.Serialize(jobName)}},"conclusion":"failure","check_run_url":"https://api.github.com/repos/microsoft/aspire/check-runs/88","steps":[{"name":"Run tests","conclusion":"failure"}]}]},
              {"jobs":[{"id":78,"name":"Final Results","conclusion":"failure","steps":[{"name":"Check dependent jobs failed","conclusion":"failure"}]}]}]
-            """);
+            """)!.AsArray();
         if (scenario == "independent-wrappers")
         {
-            var pages = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(responses, "jobs.json")))!;
-            pages[1]!["jobs"] = new JsonArray(
+            jobs[1]!["jobs"] = new JsonArray(
                 new JsonObject
                 {
                     ["id"] = 78,
@@ -72,12 +73,10 @@ public abstract partial class AnalyzeCiFailureScenario
                     ["conclusion"] = "failure",
                     ["steps"] = new JsonArray(),
                 });
-            await File.WriteAllTextAsync(Path.Combine(responses, "jobs.json"), pages.ToJsonString());
         }
         if (runnerFailure || scenario is "healthy" or "cancelled-build")
         {
-            var pages = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(responses, "jobs.json")))!;
-            var job = pages[0]!["jobs"]![0]!;
+            var job = jobs[0]!["jobs"]![0]!;
             job["conclusion"] = scenario switch
             {
                 "runner-cancelled" or "runner-fail-fast" or "runner-cancelled-step" or "cancelled-build" => "cancelled",
@@ -114,24 +113,21 @@ public abstract partial class AnalyzeCiFailureScenario
                     step["conclusion"] = step["name"]!.GetValue<string>() == "Run extension E2E tests" ? "failure" : "success";
                 }
             }
-            await File.WriteAllTextAsync(Path.Combine(responses, "jobs.json"), pages.ToJsonString());
         }
         if (scenario != "missing-step-number")
         {
-            var pages = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(responses, "jobs.json")))!.AsArray();
-            foreach (var page in pages)
+            foreach (var page in jobs)
             {
                 AnalyzeCiFailureFixtures.AddFixtureStepNumbers(page!["jobs"]!.AsArray());
             }
             if (scenario == "nonpositive-step")
             {
-                pages[0]!["jobs"]![0]!["steps"]![0]!["number"] = 0;
+                jobs[0]!["jobs"]![0]!["steps"]![0]!["number"] = 0;
             }
-            await File.WriteAllTextAsync(Path.Combine(responses, "jobs.json"), pages.ToJsonString());
         }
         if (scenario == "malformed-job-rows")
         {
-            await File.WriteAllTextAsync(Path.Combine(responses, "jobs.json"), """[{"jobs":[null,5]}]""");
+            jobs = new JsonArray(new JsonObject { ["jobs"] = new JsonArray(null, JsonValue.Create(5)) });
         }
         var zip = Path.Combine(responses, "results.zip");
         using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
@@ -213,99 +209,21 @@ public abstract partial class AnalyzeCiFailureScenario
                 ["created_at"] = "2026-09-04T12:01:00Z", ["size_in_bytes"] = new FileInfo(otherZip).Length,
                 ["workflow_run"] = new JsonObject { ["id"] = 123, ["head_sha"] = "failed-sha" },
             });
-            var pages = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(responses, "jobs.json")))!;
-            pages[0]!["jobs"]!.AsArray().Add(new JsonObject
+            var failedJobs = jobs[0]!["jobs"]!.AsArray();
+            failedJobs.Add(new JsonObject
             {
                 ["id"] = 79, ["name"] = "Tests / No-package tests / Other (ubuntu-latest)", ["conclusion"] = "failure",
                 ["steps"] = new JsonArray(new JsonObject { ["number"] = 1, ["name"] = "Run tests", ["conclusion"] = "failure" }),
             });
             if (scenario == "runner-confirmed-loss-ambiguous-job")
             {
-                var duplicate = pages[0]!["jobs"]![0]!.DeepClone();
+                var duplicate = failedJobs[0]!.DeepClone();
                 duplicate["id"] = 80;
                 duplicate.AsObject().Remove("check_run_url");
-                pages[0]!["jobs"]!.AsArray().Add(duplicate);
+                failedJobs.Add(duplicate);
             }
-            await File.WriteAllTextAsync(Path.Combine(responses, "jobs.json"), pages.ToJsonString());
         }
-        await File.WriteAllTextAsync(
-            Path.Combine(responses, "artifacts.json"),
-            new JsonArray(new JsonObject { ["artifacts"] = artifacts }, new JsonObject { ["artifacts"] = new JsonArray() }).ToJsonString());
-        var fakeGh = await CreateFakeGhAsync("""
-            #!/usr/bin/env bash
-            set -eu
-            if [ -f require-final-outputs ] && grep -q '^has_work=' "$GITHUB_OUTPUT"; then
-              printf '%s\n' 'Workflow outputs were written before collection finished' >&2
-              exit 98
-            fi
-            printf '%s\n' "$*" >> gh-calls.log
-            paths_file="${INVOCATION_PATHS:-$GITHUB_OUTPUT}"
-            evidence_dir=$(sed -n 's/^evidence_dir=//p' "$paths_file" | head -n 1)
-            if [ -f fail-outcome-write ]; then mkdir -p "$evidence_dir/collection-outcome.json"; fi
-            case "$*" in
-              "api --help") printf '%s' '--allow-escape-sequences' ;;
-              *"actions/runs/123/attempts/2/jobs"*)
-                if [ "$PR_SCENARIO" = job-list-api-failure ]; then
-                  printf '%s' 'gh: Server Error (HTTP 502)' >&2
-                  exit 1
-                fi
-                cat responses/jobs.json
-                ;;
-              *"actions/runs/123/attempts/2") cat responses/run.json ;;
-              *"actions/runs/123/attempts/1")
-                if [ "$PR_SCENARIO" = commit-already-passed ]; then conclusion=success; else conclusion=failure; fi
-                printf '{"id":123,"run_attempt":1,"status":"completed","conclusion":"%s","head_sha":"failed-sha"}' "$conclusion" ;;
-              *"actions/runs/123") cat responses/run.json ;;
-              *"actions/workflows/7/runs"*) printf '%s' '{"total_count":1,"workflow_runs":[{"id":100,"created_at":"2026-09-04T11:00:00Z","head_sha":"successful-sha"}]}' ;;
-              *"compare/successful-sha...failed-sha"*) printf '%s' '[{"status":"ahead","total_commits":1,"commits":[{"sha":"candidate-sha","commit":{"message":"Candidate"},"html_url":"https://github.com/microsoft/aspire/commit/candidate-sha"}]}]' ;;
-              *"commits/candidate-sha/pulls"*) printf '%s' '[[{"number":41,"title":"Merged","html_url":"https://github.com/microsoft/aspire/pull/41","merged_at":"2026-09-04T11:30:00Z","base":{"ref":"main","repo":{"full_name":"microsoft/aspire"}}}]]' ;;
-              *"commits/failed-sha/pulls"*)
-                case "$PR_SCENARIO" in
-                  fork*) printf '[[]]' ;;
-                  ambiguous) printf '%s' '[[{"number":42,"base":{"repo":{"full_name":"microsoft/aspire"}}},{"number":43,"base":{"repo":{"full_name":"microsoft/aspire"}}}]]' ;;
-                  *) printf '%s' '[[],[{"number":42,"base":{"repo":{"full_name":"microsoft/aspire"}}}]]' ;;
-                esac
-                ;;
-              *"repos/microsoft/aspire/pulls -f state=all"*)
-                if [ "$PR_SCENARIO" = fork ]; then
-                  printf '%s' '[[{"number":42,"head":{"sha":"failed-sha"}}]]'
-                else
-                  printf '%s' '[[{"number":42,"head":{"sha":"other-sha"}}]]'
-                fi
-                ;;
-              *"actions/jobs/77/logs"*)
-                if [ "$PR_SCENARIO" = failed-noisy-logs ]; then
-                  for ((i=1; i<=300; i++)); do printf 'Build FAILED: earlier failure %s\n' "$i"; done
-                else
-                  printf '%s\n' 'Error: token=collector-secret'
-                fi
-                if [ "${LOG_FAILURE:-false}" = true ]; then printf '%s\n' 'fetch failed: token=collector-secret' >&2; exit 23; fi
-                ;;
-              *"actions/jobs/79/logs"*) printf '%s\n' 'Other test failure' ;;
-              *"check-runs/88/annotations"*)
-                case "$PR_SCENARIO" in
-                  runner-missing-diagnostics) printf '%s\n' 'injected annotations lookup failure' >&2; exit 23 ;;
-                  runner-confirmed-loss*) printf '%s' '[[{"message":"The hosted runner lost communication with the server."}],[]]' ;;
-                  runner-fail-fast) printf '%s' '[[{"message":"Cancelled after another matrix job failed"}],[]]' ;;
-                  runner-*) printf '%s' '[[{"message":"Runner lost communication"}],[]]' ;;
-                  *) printf '%s' '[[],[]]' ;;
-                esac
-                ;;
-              *"pulls/42/files"*) printf '%s' '[[{"filename":"first.cs","status":"modified"}],[{"filename":"second.cs","status":"added"}]]' ;;
-              *"pulls/42")
-                if [ "$PR_SCENARIO" = missing-pr-metadata ]; then printf 'not JSON';
-                elif [ "$PR_SCENARIO" = wrong-pr-metadata ]; then printf '{"number":43,"title":"Wrong PR"}';
-                else printf '%s' '{"number":42,"title":"PR","state":"open","locked":false,"user":{"login":"user"},"head":{"ref":"feature"},"base":{"ref":"main"}}'; fi ;;
-              *"actions/runs/123/artifacts"*)
-                if [[ "$PR_SCENARIO" = write-evidence-failure* ]]; then mkdir "$evidence_dir/evidence.json"; fi
-                cat responses/artifacts.json ;;
-              *"actions/artifacts/10/zip")
-                if [ "$PR_SCENARIO" = runner-download-failure ]; then printf '%s\n' 'injected download failure' >&2; exit 23; fi
-                cat responses/results.zip ;;
-              *"actions/artifacts/11/zip") cat responses/other.zip ;;
-              *) printf 'Unexpected gh arguments: %s\n' "$*" >&2; exit 99 ;;
-            esac
-            """);
+        var artifactPages = new JsonArray(new JsonObject { ["artifacts"] = artifacts }, new JsonObject { ["artifacts"] = new JsonArray() });
         Assert.Equal(0, (await RunProcessAsync("git", ["--no-pager", "init"])).ExitCode);
         Assert.Equal(0, (await RunProcessAsync("git", ["--no-pager", "init", "--bare", "remote.git"])).ExitCode);
         Assert.Equal(
@@ -357,19 +275,20 @@ public abstract partial class AnalyzeCiFailureScenario
             ["GITHUB_ACTIONS"] = useWorkflowAdapter ? "true" : "",
             ["EVENT_NAME"] = scenario == "manual" ? "workflow_dispatch" : "workflow_run",
             ["MANUAL_RUN_ID"] = "123",
-            ["LOG_FAILURE"] = scenario is "failed-logs" or "failed-noisy-logs" or "runner-missing-diagnostics" ? "true" : "false",
-            ["PR_SCENARIO"] = scenario,
             ["WORKFLOW_RUN_ID"] = "123",
             ["WORKFLOW_RUN_ATTEMPT"] = "2",
             ["GITHUB_OUTPUT"] = Path.Combine(_workspace.Path, "workflow-output"),
             ["INVOCATION_PATHS"] = useWorkflowAdapter ? Path.Combine(_workspace.Path, "workflow-output") : Path.Combine(_workspace.Path, "invocation-paths"),
-            ["PATH"] = $"{Path.GetDirectoryName(fakeGh)}{Path.PathSeparator}{Environment.GetEnvironmentVariable("PATH")}",
         };
         foreach (var (name, value) in environment ?? new Dictionary<string, string>())
         {
             variables[name] = value;
         }
 
+        using var fixture = CollectionGitHubFixture.Create(
+            _workspace.Path, responses, scenario, variables[useWorkflowAdapter ? "GITHUB_OUTPUT" : "INVOCATION_PATHS"],
+            run, jobs, artifactPages);
+        _collectionFixture = fixture;
         List<string> command = [];
         if (useWorkflowAdapter)
         {
@@ -380,7 +299,7 @@ public abstract partial class AnalyzeCiFailureScenario
             {
                 command.AddRange(["--run-attempt", variables["WORKFLOW_RUN_ATTEMPT"]]);
             }
-            return await RunCommandAsync(command, variables);
+            return await RunCommandAsync(command, variables, () => CreateGitHubClient(fixture));
         }
         command.AddRange(["collect", "--repo", "microsoft/aspire", "--run-id", runId,
             "--github-output", variables["INVOCATION_PATHS"]]);
@@ -389,7 +308,7 @@ public abstract partial class AnalyzeCiFailureScenario
             command.AddRange(["--run-attempt", runAttempt]);
         }
 
-        return await RunCommandAsync(command, variables);
+        return await RunCommandAsync(command, variables, () => CreateGitHubClient(fixture));
     }
 
     protected static string FrameworkResult(string name, string execution, string error)
