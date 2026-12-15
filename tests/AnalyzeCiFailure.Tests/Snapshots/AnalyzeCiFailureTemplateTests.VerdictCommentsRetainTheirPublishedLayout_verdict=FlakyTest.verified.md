@@ -1,6 +1,6 @@
 ﻿⚠️ **CI Failure Analysis: Possible Flaky Test(s)**
 
-The CI build failed due to test failure(s) that appear unrelated to the PR changes. These may be flaky tests.
+The CI build failed due to intermittent test failure(s). These may be flaky tests.
 
 **Summary**: Tests failed after a classified failure\.
 
@@ -58,6 +58,7 @@ The CI build failed due to test failure(s) that appear unrelated to the PR chang
 </details>
 
 **Suggested actions:**
+- Check whether this PR added or changed the failing test, or code it depends on, in a way that makes it timing-sensitive
 - Search [existing issues](https://github.com/microsoft/aspire/issues?q=is%3Aissue+label%3Atest-failure) to see if this test is already known to be flaky
 
 You can re-run the failed jobs from the [workflow run page](https://github.com/microsoft/aspire/actions/runs/123).
