@@ -1,3 +1,0 @@
-﻿
-[93mHay disponible una nueva versión de Aspire: 13.2.0-preview [beta][0m
-[2mPara obtener más información, vea: [0m]8;id=link-id;https://aka.ms/aspire/update\[2mhttps://aka.ms/aspire/update[0m]8;;\
