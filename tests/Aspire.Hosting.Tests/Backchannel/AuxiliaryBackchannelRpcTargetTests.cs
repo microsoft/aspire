@@ -233,15 +233,21 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         await app.StopAsync().DefaultTimeout();
     }
 
-    [Fact]
-    public async Task GetResourceSnapshotsAsync_OmitsConnectCommandLineContainingSecretParameterValue()
+    // Each form passes s3cr3t-value to the client: a backslash-newline is a line continuation, removed even inside
+    // double quotes, and adjacent quoted strings join into one word.
+    [Theory]
+    [InlineData("s3cr3t-value")]
+    [InlineData("s3cr3t\\\n-value")]
+    [InlineData("\"s3cr3t\\\n-value\"")]
+    [InlineData("'s3cr3t''-value'")]
+    public async Task GetResourceSnapshotsAsync_OmitsConnectCommandLineContainingSecretParameterValue(string quotedSecret)
     {
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
 
         builder.AddParameter("toolpassword", "s3cr3t-value", secret: true);
 #pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
         builder.AddResource(new CustomResource("in-command"))
-            .WithConnectCommandLine("tool-cli", ConnectCommandLineLocation.Host, ReferenceExpression.Create($"tool-cli --password s3cr3t-value"));
+            .WithConnectCommandLine("tool-cli", ConnectCommandLineLocation.Host, ReferenceExpression.Create($"tool-cli --password {quotedSecret}"));
         builder.AddResource(new CustomResource("in-note"))
             .WithConnectCommandLine("tool-cli", ConnectCommandLineLocation.Host, ReferenceExpression.Create($"tool-cli --local"), note: "Sign in with s3cr3t-value.");
         builder.AddResource(new CustomResource("public"))
@@ -275,6 +281,8 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     [InlineData(@"""s3'cret-value""")]
     [InlineData(@"'s3'""'""'cret-value'")]
     [InlineData(@"'s3'\''cret'-value")]
+    [InlineData("s3\\'cret\\\n-value")]
+    [InlineData("\"s3'cret\\\n-value\"")]
     public async Task GetResourceSnapshotsAsync_OmitsContainerConnectCommandLineContainingShellEscapedSecretParameterValue(string quotedSecret)
     {
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);

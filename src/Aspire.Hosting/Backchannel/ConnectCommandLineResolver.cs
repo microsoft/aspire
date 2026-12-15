@@ -200,8 +200,10 @@ internal static partial class ConnectCommandLineResolver
     /// </summary>
     /// <remarks>
     /// <c>--password 's3'\''cret' "x\"y" a\ b</c> becomes <c>--password s3'cret x"y a b</c>. Inside double quotes a
-    /// backslash escapes only <c>$</c>, a backtick, <c>"</c>, <c>\</c> and a newline, and is otherwise kept. It is used to
-    /// recognize a secret written in quoted form, so the whole line is processed as one string.
+    /// backslash escapes only <c>$</c>, a backtick, <c>"</c> and <c>\</c>, and is otherwise kept. A backslash followed by a
+    /// newline, outside single quotes, is a line continuation and both characters are removed, so <c>s3\</c>, a newline,
+    /// and <c>cret</c> become <c>s3cret</c>. It is used to recognize a secret written in quoted form, so the whole line is
+    /// processed as one string.
     /// See https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_02.
     /// </remarks>
     internal static string RemoveShellQuotes(string value)
@@ -222,7 +224,11 @@ internal static partial class ConnectCommandLineResolver
                 case ShellQuoteState.DoubleQuoted when c == '"':
                     quote = ShellQuoteState.Unquoted;
                     break;
-                case ShellQuoteState.DoubleQuoted when c == '\\' && i + 1 < value.Length && value[i + 1] is '$' or '`' or '"' or '\\' or '\n':
+                // A backslash-newline is a line continuation: both characters are removed, inside double quotes too.
+                case ShellQuoteState.DoubleQuoted or ShellQuoteState.Unquoted when c == '\\' && i + 1 < value.Length && value[i + 1] == '\n':
+                    i++;
+                    break;
+                case ShellQuoteState.DoubleQuoted when c == '\\' && i + 1 < value.Length && value[i + 1] is '$' or '`' or '"' or '\\':
                     builder.Append(value[++i]);
                     break;
                 case ShellQuoteState.DoubleQuoted:
