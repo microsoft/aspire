@@ -44,7 +44,7 @@ internal static partial class ReportDetails
             }
             else
             {
-                Console.WriteLine($"::warning::Discarded the proposed error excerpt for job {id} because it does not occur in the captured log or annotations.");
+                AnalysisCommandContext.Output.WriteLine($"::warning::Discarded the proposed error excerpt for job {id} because it does not occur in the captured log or annotations.");
             }
         }
         return verified.ToImmutable();
@@ -74,7 +74,7 @@ internal static partial class ReportDetails
         }
         catch (Exception ex) when (ex is JsonException or IOException or InvalidOperationException)
         {
-            Console.WriteLine($"::warning::Unable to read cause issue links: {Display(DiagnosticTextSanitizer.Sanitize(ex.Message, limit: 300))}");
+            AnalysisCommandContext.Output.WriteLine($"::warning::Unable to read cause issue links: {Display(DiagnosticTextSanitizer.Sanitize(ex.Message, limit: 300))}");
         }
         return urls.ToImmutable();
     }
@@ -123,7 +123,7 @@ internal static partial class ReportDetails
             }
             catch (Exception ex) when (ex is JsonException or IOException or InvalidOperationException)
             {
-                Console.WriteLine($"::warning::Unable to read occurrences for cause {cause.Id}: {Display(DiagnosticTextSanitizer.Sanitize(ex.Message, limit: 300))}");
+                AnalysisCommandContext.Output.WriteLine($"::warning::Unable to read occurrences for cause {cause.Id}: {Display(DiagnosticTextSanitizer.Sanitize(ex.Message, limit: 300))}");
             }
         }
         return result.ToImmutable();

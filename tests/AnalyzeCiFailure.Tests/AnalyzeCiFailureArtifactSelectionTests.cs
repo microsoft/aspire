@@ -9,7 +9,7 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Exercises artifact matching, deterministic budgets and bounded archive extraction.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowTests
+public sealed partial class AnalyzeCiFailurePreparationTests
 {
     private const string RequiredSelectionJob =
         """{"name":"Custom / Infrastructure (ubuntu-latest)","steps":[null,5,{"name":false},{"name":"Upload logs, and test results"}]}""";

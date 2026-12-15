@@ -13,7 +13,7 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Verifies trusted evidence construction, immutable facts and rejection of unsupported authority.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowTests
+public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
     [Theory]
     [InlineData("""{"test":"Test","display_test":"Test","job":"Tests","error":false,"stack_trace":"","standard_output":"","standard_error":""}""")]

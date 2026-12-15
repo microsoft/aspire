@@ -23,25 +23,25 @@ namespace AnalyzeCiFailure;
 internal static class PullRequestFallback
 {
     internal static Task<int> RunAsync(string repository, GitHubApiClient api, CancellationToken ct)
-        => RunAsync(repository, api, Environment.GetEnvironmentVariable, ct);
+        => RunAsync(repository, api, AnalysisCommandContext.GetEnvironmentVariable, ct);
 
     internal static async Task<int> RunAsync(string repository, GitHubApiClient api, Func<string, string?> environment, CancellationToken ct)
     {
         // The scope is empty when collection failed before identifying the run; the live run is checked below.
         if (environment("RUN_SCOPE") is { Length: > 0 } scope && scope != "pull-request")
         {
-            Console.WriteLine("::notice::The CI run is not a pull-request run; no pull-request fallback is needed.");
+            AnalysisCommandContext.Output.WriteLine("::notice::The CI run is not a pull-request run; no pull-request fallback is needed.");
             return 0;
         }
         if (!PullRequestAnalysisMode.IsEnforced(environment(PullRequestAnalysisMode.EnvironmentVariable)))
         {
-            Console.WriteLine("::notice::Shadow mode: pull-request runs are not retried or commented on.");
+            AnalysisCommandContext.Output.WriteLine("::notice::Shadow mode: pull-request runs are not retried or commented on.");
             return 0;
         }
         if (!long.TryParse(environment("RUN_ID"), NumberStyles.None, CultureInfo.InvariantCulture, out var runId) || runId <= 0 ||
             !int.TryParse(environment("RUN_ATTEMPT"), NumberStyles.None, CultureInfo.InvariantCulture, out var attempt) || attempt <= 0)
         {
-            Console.WriteLine("::notice::The failed run is unknown; skipping the pull-request fallback.");
+            AnalysisCommandContext.Output.WriteLine("::notice::The failed run is unknown; skipping the pull-request fallback.");
             return 0;
         }
 
@@ -56,13 +56,13 @@ internal static class PullRequestFallback
             var (isPullRequestRun, recovered) = await RecoverPullRequestNumberAsync(gitHub, repository, runId, runUrl);
             if (!isPullRequestRun)
             {
-                Console.WriteLine("::notice::The CI run is not a pull-request run; no pull-request fallback is needed.");
+                AnalysisCommandContext.Output.WriteLine("::notice::The CI run is not a pull-request run; no pull-request fallback is needed.");
                 return 0;
             }
             if (recovered is null)
             {
                 // Without the PR the fallback cannot check that the run is still the PR's latest failure.
-                Console.WriteLine($"::notice::The subject PR of {runUrl} is unknown; not retrying or reporting the run.");
+                AnalysisCommandContext.Output.WriteLine($"::notice::The subject PR of {runUrl} is unknown; not retrying or reporting the run.");
                 return 0;
             }
             prNumber = recovered;
@@ -71,14 +71,14 @@ internal static class PullRequestFallback
         // Publication can fail after the analysis already retried or commented; that decision stands.
         if (await effects.HasCommentAsync(run))
         {
-            Console.WriteLine($"::notice::The analysis decision for {runUrl} attempt={run.AttemptText} is already on PR #{run.PrNumber}.");
+            AnalysisCommandContext.Output.WriteLine($"::notice::The analysis decision for {runUrl} attempt={run.AttemptText} is already on PR #{run.PrNumber}.");
             return 0;
         }
         // Check staleness last, immediately before the rerun. Rerunning an older commit after a push would cancel the
         // newer CI run, because pull-request CI runs share a concurrency group that cancels in-progress runs.
         if (await effects.GetStaleReasonAsync(run) is { } stale)
         {
-            Console.WriteLine($"::notice::Skipping the pull-request fallback for {runUrl} attempt={run.AttemptText}: {Display(stale)}.");
+            AnalysisCommandContext.Output.WriteLine($"::notice::Skipping the pull-request fallback for {runUrl} attempt={run.AttemptText}: {Display(stale)}.");
             return 0;
         }
         ct.ThrowIfCancellationRequested();
@@ -125,14 +125,14 @@ internal static class PullRequestFallback
             var association = await PullRequestAssociation.FindAsync(gitHub, repository, liveRun);
             if (association.Number is not { } number)
             {
-                Console.WriteLine($"::notice::Unable to resolve the subject PR for {runUrl} ({association.Outcome}).");
+                AnalysisCommandContext.Output.WriteLine($"::notice::Unable to resolve the subject PR for {runUrl} ({association.Outcome}).");
                 return (true, null);
             }
             return (true, number.ToString(CultureInfo.InvariantCulture));
         }
         catch (Exception ex) when (ex is ValidationException or JsonException)
         {
-            Console.WriteLine($"::warning::Unable to resolve the subject PR for {runUrl}: {Display(DiagnosticTextSanitizer.Sanitize(ex.Message, limit: 500))}");
+            AnalysisCommandContext.Output.WriteLine($"::warning::Unable to resolve the subject PR for {runUrl}: {Display(DiagnosticTextSanitizer.Sanitize(ex.Message, limit: 500))}");
             return (true, null);
         }
     }

@@ -11,9 +11,8 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Exercises structured-result projection, copied-execution consolidation and diagnosis input generation.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowTests
+public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
-    private AnalyzeCiFailure.EvidenceBundle? _preparationEvidence;
     [Theory]
     [InlineData("job-name")]
     [InlineData("parser-detail")]
@@ -210,72 +209,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.StartsWith("Cannot summarize prior cause record: ", entry["read_error"]?.GetValue<string>());
         Assert.Null(entry["id"]);
         Assert.Equal(json, await File.ReadAllTextAsync(file));
-    }
-
-    private async Task<CommandResult> RunPreparationAsync()
-    {
-        var paths = new AnalyzeCiFailure.EvidencePaths(EvidenceDirectory);
-        var state = AnalyzeCiFailure.CiFailureJson.ReadContract<AnalyzeCiFailureFixtures.TestEvidenceState>(Path.Combine(paths.RootDirectory, "test-evidence.json"))?.State
-            ?? AnalyzeCiFailure.EvidenceState.Unavailable;
-        System.Collections.Immutable.ImmutableArray<AnalyzeCiFailure.CollectedTestFailure> failures = [];
-        var basis = _preparationEvidence ?? throw new InvalidOperationException("Create a preparation fixture before parsing results.");
-        var jobs = basis.Jobs;
-        string diagnostic = "";
-        if (state == AnalyzeCiFailure.EvidenceState.Complete)
-        {
-            try
-            {
-                var jobData = (JsonArray)AnalyzeCiFailure.CiFailureJson.Read(paths.FailedJobs)!;
-                AnalyzeCiFailureFixtures.AddFixtureStepNumbers(jobData);
-                jobs = AnalyzeCiFailure.CollectionProjection.ProjectJobs(jobData);
-                var selected = AnalyzeCiFailure.CiFailureJson.ReadContract<System.Collections.Immutable.ImmutableArray<AnalyzeCiFailure.TestResultArtifactRecord>>(paths.SelectedTestArtifacts);
-                var artifacts = selected.Select(artifact => new AnalyzeCiFailure.SelectedTestArtifact(
-                    new AnalyzeCiFailure.WorkflowArtifact(JsonNode.Parse(artifact.Id!.Value.GetRawText()), artifact.Name, SizeInBytes: null, Expired: false, CreatedAt: null),
-                    new AnalyzeCiFailure.TestArtifactExpectation(
-                        artifact.Job!,
-                        artifact.Name!,
-                        artifact.Format!.Value,
-                        artifact.Format == AnalyzeCiFailure.TestArtifactFormat.Trx
-                            ? AnalyzeCiFailure.TestEvidencePolicy.Required : AnalyzeCiFailure.TestEvidencePolicy.OptionalDiagnostics))).ToArray();
-                failures = AnalyzeCiFailure.TestFailureReader.ConsolidateFailures(AnalyzeCiFailure.TestFailureReader.Read(Path.Combine(paths.RootDirectory, "test-results"), jobs, artifacts));
-                var projection = AnalyzeCiFailure.PublicationEvidenceProjection.ProjectTestFailures(basis with
-                {
-                    Jobs = jobs,
-                    TestEvidence = basis.TestEvidence with { State = state, Failures = failures },
-                });
-                AnalyzeCiFailure.CiFailureJson.WriteContract(Path.Combine(paths.RootDirectory, "test-failures.json"), projection);
-            }
-            catch (Exception ex) when (ex is AnalyzeCiFailure.ValidationException or IOException or JsonException or InvalidOperationException or NullReferenceException or InvalidCastException)
-            {
-                state = AnalyzeCiFailure.EvidenceState.Unavailable;
-                File.Delete(Path.Combine(paths.RootDirectory, "test-failures.json"));
-                diagnostic = "::error::" + AnalyzeCiFailure.CiFailureJson.Display(ex.Message);
-            }
-        }
-        AnalyzeCiFailure.CiFailureJson.WriteContract(Path.Combine(paths.RootDirectory, "test-evidence.json"), new AnalyzeCiFailureFixtures.TestEvidenceState(state));
-        var attachments = Directory.GetFiles(paths.RootDirectory, "*", SearchOption.AllDirectories)
-            .Where(file => file.StartsWith(paths.PriorCausesDirectory + Path.DirectorySeparatorChar, StringComparison.Ordinal) || file.EndsWith(".log", StringComparison.Ordinal))
-            .ToImmutableDictionary(
-                file => Path.GetRelativePath(paths.RootDirectory, file).Replace(Path.DirectorySeparatorChar, '/'),
-                file => new AnalyzeCiFailure.CollectedAttachment(File.ReadAllBytes(file).ToImmutableArray()));
-        var catalogue = AnalyzeCiFailure.PriorCauseCatalogue.BuildIndex(attachments, failures);
-        AnalyzeCiFailure.CiFailureJson.WriteContract(paths.PriorCauseIndex, catalogue);
-        var bundle = basis with { Jobs = jobs, TestEvidence = basis.TestEvidence with { State = state, Failures = failures } };
-        var input = AnalyzeCiFailure.WorkflowFailureDiagnosisContextBuilder.Build(new(bundle, attachments, catalogue));
-        await File.WriteAllTextAsync(paths.Bundle, AnalyzeCiFailure.TransientJson.Write(bundle));
-        await File.WriteAllTextAsync(paths.Summary, input.Summary);
-        return new(state == AnalyzeCiFailure.EvidenceState.Unavailable ? 1 : 0, diagnostic);
-    }
-
-    private async Task<string> WritePreparationFixtureAsync(string format = "trx", string job = "Tests")
-    {
-        await WriteGroupedFixtureAsync();
-        _preparationEvidence = AnalyzeCiFailureFixtures.Read(_workspace.Path).Evidence;
-        var data = EvidenceDirectory;
-        await File.WriteAllTextAsync(
-            Path.Combine(data, "diagnostics/selected-test-result-artifacts.json"),
-            JsonSerializer.Serialize(new[] { new { id = 8, name = "selected-results", job, format } }));
-        return Directory.CreateDirectory(Path.Combine(data, "test-results", "8")).FullName;
     }
 
     private async Task<CommandResult> RunResultPreparationAsync(

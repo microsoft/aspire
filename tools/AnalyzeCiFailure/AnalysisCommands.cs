@@ -261,13 +261,17 @@ internal static class AnalysisCommands
     {
         try
         {
-            var directory = GetAbsolutePath(workingDirectory ?? Directory.GetCurrentDirectory(), baseDirectory: null);
+            var defaultDirectory = AnalysisCommandContext.Current?.WorkingDirectory;
+            // The base-path overload treats an empty path as the base, but an explicit empty --working-dir is invalid.
+            var directory = GetAbsolutePath(
+                workingDirectory ?? defaultDirectory ?? Directory.GetCurrentDirectory(),
+                workingDirectory is { Length: > 0 } ? defaultDirectory : null);
 
             return await action(directory);
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"::error::{CiFailureJson.Display(DiagnosticTextSanitizer.Sanitize(ex.Message, limit: 1000))}");
+            AnalysisCommandContext.Output.WriteLine($"::error::{CiFailureJson.Display(DiagnosticTextSanitizer.Sanitize(ex.Message, limit: 1000))}");
 
             return 1;
         }
@@ -296,11 +300,11 @@ internal static class AnalysisCommands
         {
             ct.ThrowIfCancellationRequested();
             GitHubActionsIntegration.EnsureExpectedCompletion(
-                Environment.GetEnvironmentVariable("HAS_WORK"),
-                Environment.GetEnvironmentVariable("PUBLICATION_RESULT"),
-                Environment.GetEnvironmentVariable("COLLECTION_STATUS"),
-                Environment.GetEnvironmentVariable("COLLECTION_RESULT"),
-                Environment.GetEnvironmentVariable("FALLBACK_OUTCOME"));
+                AnalysisCommandContext.GetEnvironmentVariable("HAS_WORK"),
+                AnalysisCommandContext.GetEnvironmentVariable("PUBLICATION_RESULT"),
+                AnalysisCommandContext.GetEnvironmentVariable("COLLECTION_STATUS"),
+                AnalysisCommandContext.GetEnvironmentVariable("COLLECTION_RESULT"),
+                AnalysisCommandContext.GetEnvironmentVariable("FALLBACK_OUTCOME"));
             return Task.FromResult(result: 0);
         }));
         fallback.SetAction((result, ct) => AnalysisCommands.ExecuteAsync(

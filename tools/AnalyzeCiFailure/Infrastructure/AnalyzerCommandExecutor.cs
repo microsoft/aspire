@@ -20,7 +20,7 @@ internal sealed class AnalyzerCommandExecutor(
             executable,
             arguments,
             workingDirectory,
-            environment,
+            environment ?? AnalysisCommandContext.Current?.EnvironmentOverrides,
             outputFile);
         cancellationToken.ThrowIfCancellationRequested();
         return result;

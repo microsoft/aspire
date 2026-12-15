@@ -10,7 +10,7 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Pins lifecycle facts, completion aliases, exact report bytes and early-failure finalization.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowTests
+public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
 {
     [Fact]
     public async Task EarlyClientFactoryFailureRetainsUnknownFactsAndOriginalError()
@@ -97,7 +97,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     {
         foreach (var command in new[] { "check-completion", "require-publication" })
         {
-            var result = await RunValidatorCommandAsync(
+            var result = await RunCommandAsync(
                 ["workflow", command],
                 new Dictionary<string, string>
                 {
@@ -121,7 +121,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("require-publication")]
     public async Task CompletionHelpDoesNotAcquireCredentials(string command)
     {
-        var result = await RunValidatorCommandAsync(["workflow", command, "--help"]);
+        var result = await RunCommandAsync(["workflow", command, "--help"]);
         Assert.Equal(0, result.ExitCode);
         Assert.Empty(Directory.GetFileSystemEntries(_workspace.Path));
     }

@@ -9,7 +9,7 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Checks successful-run search windows, branch selection and candidate-merge context.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowTests
+public sealed partial class AnalyzeCiFailureBranchHistoryTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
     [Theory]
     [InlineData("main")]

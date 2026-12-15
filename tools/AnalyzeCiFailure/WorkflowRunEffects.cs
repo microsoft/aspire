@@ -88,6 +88,6 @@ internal static class WorkflowRunEffects
                 Display(DiagnosticTextSanitizer.Sanitize(error.Message, limit: 500)), error);
         }
         diagnostics.Receipt("rerun-failed-jobs", "confirmed", new { url = runUrl, attempt });
-        Console.WriteLine($"::notice::Requested rerun of failed jobs for {runUrl} attempt={attemptText}.");
+        AnalysisCommandContext.Output.WriteLine($"::notice::Requested rerun of failed jobs for {runUrl} attempt={attemptText}.");
     }
 }

@@ -33,7 +33,7 @@ internal sealed class AnalysisScratchWorkspace : IDisposable
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             // Cleanup must not hide the collection/publication failure or prevent artifact upload.
-            Console.Error.WriteLine($"::warning::Unable to remove analysis scratch: {CiFailureJson.Display(error.Message)}");
+            AnalysisCommandContext.Error.WriteLine($"::warning::Unable to remove analysis scratch: {CiFailureJson.Display(error.Message)}");
         }
     }
 }

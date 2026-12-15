@@ -8,7 +8,7 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Verifies exact identifier handling above floating-point integer precision.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowTests
+public sealed partial class AnalyzeCiFailureBranchHistoryTests
 {
     [Theory]
     [InlineData(9007199254740994, 9007199254740993)]

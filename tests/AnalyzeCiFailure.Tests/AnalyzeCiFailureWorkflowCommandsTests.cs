@@ -10,7 +10,7 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Checks Actions output protocol, completion policy and limited-evidence finalization.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowTests
+public sealed partial class AnalyzeCiFailureWorkflowCommandsTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
     [Theory]
     [InlineData("runner-missing-diagnostics")]
@@ -54,7 +54,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("failed", "success", 1)]
     public async Task LimitedReportSatisfiesGateOnlyWhenCollectionCompleted(string status, string collection, int exitCode)
     {
-        var result = await RunValidatorCommandAsync(
+        var result = await RunCommandAsync(
             ["workflow", "require-publication"],
             new Dictionary<string, string>
             {
@@ -162,7 +162,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("invalid", "success", 1)]
     public async Task CSharpPublicationGateRequiresSuccessfulPublication(string hasWork, string publication, int exitCode)
     {
-        var result = await RunValidatorCommandAsync(
+        var result = await RunCommandAsync(
             ["workflow", "require-publication"],
             new Dictionary<string, string> { ["HAS_WORK"] = hasWork, ["PUBLICATION_RESULT"] = publication });
 
@@ -185,7 +185,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("failure", "cancelled", 1)]
     public async Task SuccessfulPullRequestFallbackSatisfiesCompletionGate(string publication, string fallback, int exitCode)
     {
-        var result = await RunValidatorCommandAsync(
+        var result = await RunCommandAsync(
             ["workflow", "check-completion"],
             new Dictionary<string, string>
             {
@@ -210,7 +210,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [Fact]
     public async Task CollectionRejectsValuelessOutputBeforeAcquisition()
     {
-        var result = await RunValidatorCommandAsync(
+        var result = await RunCommandAsync(
             ["collect", "--repo", "microsoft/aspire", "--run-id", "123", "--working-dir", _workspace.Path, "--github-output"],
             new Dictionary<string, string>
             {
@@ -228,7 +228,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [Fact]
     public async Task CollectionRequiresExplicitRunDespiteAmbientWorkflowInputs()
     {
-        var result = await RunValidatorCommandAsync(
+        var result = await RunCommandAsync(
             ["collect", "--repo", "microsoft/aspire", "--working-dir", _workspace.Path],
             new Dictionary<string, string>
             {

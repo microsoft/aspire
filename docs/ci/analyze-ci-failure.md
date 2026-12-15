@@ -783,6 +783,11 @@ dotnet test --project tests/AnalyzeCiFailure.Tests/AnalyzeCiFailure.Tests.csproj
 ```
 
 Analyzer-owned tests and snapshots live in `tests/AnalyzeCiFailure.Tests/`.
+Workflow scenario classes run in parallel. Most call the production command
+entry point in-process with isolated output, working-directory, and environment
+overrides. A few tests still launch the analyzer as a subprocess to cover the
+command boundary. The scripted GitHub fixtures still require Bash and `jq`; use
+Linux for the full suite.
 Generated Markdown snapshots preserve issue/comment layout and arbitrary
 operator notes, so documentation lint excludes those verified outputs.
 Generic process/report-reader and selector tests remain in `Infrastructure.Tests`.

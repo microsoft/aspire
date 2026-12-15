@@ -12,7 +12,7 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Checks legacy history compatibility, replay recovery and preservation of established failure facts.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowTests
+public sealed partial class AnalyzeCiFailurePublicationTests
 {
     [Fact]
     public void ExecutionIdProjectionBoundsDurableMetadataWithoutChangingRawIdentity()
@@ -91,7 +91,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.True(index >= 0);
         bytes[index] = 0xff;
         await File.WriteAllBytesAsync(path, bytes);
-        var result = await RunValidatorCommandAsync(["validate", "--repo", "microsoft/aspire", "--working-dir", _workspace.Path,
+        var result = await RunCommandAsync(["validate", "--repo", "microsoft/aspire", "--working-dir", _workspace.Path,
             "--analysis-dir", Path.Combine(_workspace.Path, "ci-analysis-output")]);
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("UTF-8", result.Output, StringComparison.Ordinal);
@@ -123,15 +123,12 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.Equal(
             readableUtf16 ? new[] { "evidence", "keyless-infra", "opaque-test" } : ["keyless-infra", "opaque-test"],
             bundle.PriorCauseIdentities.Select(cause => cause.Id));
-        var regenerated = await RunValidatorCommandAsync(["replay", "--working-dir", _workspace.Path]);
+        var regenerated = await RunCommandAsync(["replay", "--working-dir", _workspace.Path]);
         Assert.True(regenerated.ExitCode == 0, regenerated.Output);
         Assert.Equal(HistoricalAttachmentBytes(readableUtf16), await File.ReadAllBytesAsync(path));
         var regeneratedIndex = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(root, "history/cause-index.json")))!.AsArray();
         Assert.Single(regeneratedIndex, item => item!["file"]!.GetValue<string>() == "history/causes/" + name);
     }
-
-    private static byte[] HistoricalAttachmentBytes(bool utf16) => !utf16 ? [0xff, 0x7b, 0x7d] :
-        Encoding.Unicode.GetPreamble().Concat(Encoding.Unicode.GetBytes("""{"id":"evidence","type":"infra-failure","title":"Legacy UTF-16","error_pattern":"HTTP 504","custom":{"keep":true}}""")).ToArray();
 
     [Theory]
     [InlineData(null)]
@@ -468,7 +465,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         await File.WriteAllTextAsync(Path.Combine(agent, "evidence.json"), "not trusted evidence");
         await File.WriteAllTextAsync(Path.Combine(agent, "ci-validation-result.json"), """{"verdict":"transient-infra"}""");
         var arguments = new[] { "validate", "--repo", "microsoft/aspire", "--working-dir", _workspace.Path, "--analysis-dir", agent };
-        var accepted = await RunValidatorCommandAsync(arguments);
+        var accepted = await RunCommandAsync(arguments);
         Assert.Equal(0, accepted.ExitCode);
         if (rejection == "unavailable")
         {
@@ -479,7 +476,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         var rejectedText = rejection == "malformed" ? "not JSON" : TransientJson.Write(rejection == "identity"
             ? proposal with { Run = proposal.Run with { Attempt = proposal.Run.Attempt + 1 } } : proposal);
         await File.WriteAllTextAsync(Path.Combine(agent, "proposal.json"), rejectedText);
-        var rejected = await RunValidatorCommandAsync(arguments);
+        var rejected = await RunCommandAsync(arguments);
         Assert.Equal(1, rejected.ExitCode);
         Assert.Equal(rejectedText, await File.ReadAllTextAsync(Path.Combine(agent, "proposal.json")));
     }
@@ -492,7 +489,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         var agent = Path.Combine(_workspace.Path, "ci-analysis-output");
         var inside = Path.Combine(agent, "planted-result.json");
         await File.WriteAllTextAsync(inside, "agent-owned bytes");
-        var result = await RunValidatorCommandAsync(["validate", "--repo", "microsoft/aspire", "--working-dir", _workspace.Path,
+        var result = await RunCommandAsync(["validate", "--repo", "microsoft/aspire", "--working-dir", _workspace.Path,
             "--analysis-dir", agent, "--result-file", inside]);
         Assert.Equal(2, result.ExitCode);
         Assert.Contains("--result-file", result.Output, StringComparison.Ordinal);
@@ -532,7 +529,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         };
         var agent = Directory.CreateDirectory(Path.Combine(_workspace.Path, "agent-artifact")).FullName;
         await File.WriteAllTextAsync(Path.Combine(agent, "proposal.json"), TransientJson.Write(proposal));
-        var validation = await RunValidatorCommandAsync(["validate", "--repo", "microsoft/aspire", "--working-dir", transferred, "--analysis-dir", agent]);
+        var validation = await RunCommandAsync(["validate", "--repo", "microsoft/aspire", "--working-dir", transferred, "--analysis-dir", agent]);
         Assert.True(validation.ExitCode == 0, validation.Output);
         var remote = Path.Combine(transferred, "remote.git");
         var memory = Path.Combine(transferred, "history-checkout");
@@ -557,10 +554,8 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
               exit 99
             fi
             """);
-        var publish = await RunProcessAsync(
-            Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
-            ["exec", "--runtimeconfig", Path.ChangeExtension(typeof(AnalyzeCiFailureWorkflowTests).Assembly.Location, ".runtimeconfig.json"),
-                typeof(AnalyzeCiFailure.Program).Assembly.Location, "publish", "--repo", "microsoft/aspire", "--working-dir", transferred,
+        var publish = await RunCommandAsync(
+            ["publish", "--repo", "microsoft/aspire", "--working-dir", transferred,
                 "--evidence-dir", data, "--analysis-dir", agent, "--history-dir", memory, "--observed-at", "2026-10-21T01:00:00Z"],
             new Dictionary<string, string> { ["PATH"] = $"{Path.GetDirectoryName(fakeGh)}{Path.PathSeparator}{Environment.GetEnvironmentVariable("PATH")}" });
         Assert.True(publish.ExitCode == 0, publish.Output);

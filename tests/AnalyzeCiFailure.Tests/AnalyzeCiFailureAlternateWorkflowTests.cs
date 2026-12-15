@@ -12,7 +12,7 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Checks collector policy against independently defined workflow and artifact conventions.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowTests
+public sealed partial class AnalyzeCiFailureCollectionTests
 {
     [Fact]
     [RequiresTools(["bash", "git"])]
@@ -319,7 +319,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         await CollectAlternateWorkflowAsync(
             new AlternateWorkflowConventions(TestArtifactFormat.Mocha, TestEvidencePolicy.Required),
             "valid");
-        var result = await RunValidatorCommandAsync(
+        var result = await RunCommandAsync(
             ["collect", "--repo", "microsoft/aspire", "--working-dir", _workspace.Path, "--run-id", "123", "--run-attempt", "2"],
             _alternateEnvironment);
 
@@ -555,10 +555,4 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                 ["err"] = new JsonObject { ["name"] = "AssertionError", ["message"] = "assertion failed" },
             }).ToArray()),
         }.ToJsonString();
-
-    private static string FrameworkResult(string name, string execution, string error)
-        => $$"""
-            <TestRun><Results><UnitTestResult testName="{{name}}" executionId="{{execution}}" outcome="Failed">
-            <Output><ErrorInfo><Message>{{error}}</Message></ErrorInfo></Output></UnitTestResult></Results></TestRun>
-            """;
 }

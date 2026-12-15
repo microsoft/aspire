@@ -8,7 +8,7 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Checks fresh history checkout, ordered persistence and command-boundary cancellation.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowTests
+public sealed partial class AnalyzeCiFailureBranchHistoryTests
 {
     [Fact]
     [RequiresTools(["bash"])]
