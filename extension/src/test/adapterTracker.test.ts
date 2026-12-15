@@ -2,6 +2,7 @@ import * as assert from 'assert';
 import * as sinon from 'sinon';
 import * as vscode from 'vscode';
 import { createDebugAdapterTracker } from '../debugger/adapterTracker';
+import { sessionEndExitCodeGracePeriodMs } from '../debugger/resourceRunTermination';
 import AspireDcpServer from '../dcp/AspireDcpServer';
 import { AspireResourceExtendedDebugConfiguration, ServiceLogsNotification, SessionTerminatedNotification } from '../dcp/types';
 
@@ -285,18 +286,60 @@ suite('Debug Adapter Tracker Tests', () => {
         terminated.dispose();
     });
 
-    test('session termination without an exited event reports exit code 0', () => {
+    test('session termination without an exit code reports the run without exit_code after the grace period', () => {
+        const clock = sinon.useFakeTimers();
         const terminated = stubSessionTermination();
         const disposable = createDebugAdapterTracker(dcpServer as any, 'coreclr');
         const factory = registerFactoryStub.lastCall.args[1];
         factory.createDebugAdapterTracker(debugSession);
 
         terminated.fire(debugSession);
+        clock.tick(sessionEndExitCodeGracePeriodMs - 1);
+        assert.strictEqual(dcpServer.sendNotification.called, false);
 
+        clock.tick(1);
         assert.strictEqual(dcpServer.sendNotification.calledOnce, true);
-        assert.strictEqual((dcpServer.sendNotification.firstCall.args[0] as SessionTerminatedNotification).exit_code, 0);
+        const notification = dcpServer.sendNotification.firstCall.args[0] as SessionTerminatedNotification;
+        assert.strictEqual(notification.notification_type, 'sessionTerminated');
+        assert.strictEqual('exit_code' in notification, false);
 
         disposable.dispose();
+        terminated.dispose();
+    });
+
+    test('adapter exit after session termination supplies the exit code when no exited event was sent', () => {
+        const clock = sinon.useFakeTimers();
+        const terminated = stubSessionTermination();
+        const disposable = createDebugAdapterTracker(dcpServer as any, 'coreclr');
+        const factory = registerFactoryStub.lastCall.args[1];
+        const tracker = factory.createDebugAdapterTracker(debugSession);
+
+        terminated.fire(debugSession);
+        clock.tick(10);
+        tracker.onExit(5);
+        clock.tick(sessionEndExitCodeGracePeriodMs);
+
+        assert.strictEqual(dcpServer.sendNotification.calledOnce, true);
+        assert.strictEqual((dcpServer.sendNotification.firstCall.args[0] as SessionTerminatedNotification).exit_code, 5);
+
+        disposable.dispose();
+        terminated.dispose();
+    });
+
+    test('disposing the tracker factory during the grace period reports the run without exit_code', () => {
+        const clock = sinon.useFakeTimers();
+        const terminated = stubSessionTermination();
+        const disposable = createDebugAdapterTracker(dcpServer as any, 'coreclr');
+        const factory = registerFactoryStub.lastCall.args[1];
+        factory.createDebugAdapterTracker(debugSession);
+
+        terminated.fire(debugSession);
+        disposable.dispose();
+        clock.tick(sessionEndExitCodeGracePeriodMs);
+
+        assert.strictEqual(dcpServer.sendNotification.calledOnce, true);
+        assert.strictEqual('exit_code' in dcpServer.sendNotification.firstCall.args[0], false);
+
         terminated.dispose();
     });
 
@@ -392,6 +435,66 @@ suite('Debug Adapter Tracker Tests', () => {
 
         assert.strictEqual(dcpServer.sendNotification.called, false);
 
+        terminated.dispose();
+    });
+
+    for (const command of ['terminate', 'disconnect']) {
+        test(`non-native restart via ${command} keeps the run and forwards the relaunched process`, () => {
+            const terminated = stubSessionTermination();
+            const disposable = createDebugAdapterTracker(dcpServer as any, 'coreclr');
+            const factory = registerFactoryStub.lastCall.args[1];
+            const oldTracker = factory.createDebugAdapterTracker(debugSession);
+
+            oldTracker.onWillReceiveMessage({ type: 'request', seq: 1, command, arguments: { restart: true } });
+            terminated.fire(debugSession);
+            oldTracker.onExit(143);
+
+            const newTracker = factory.createDebugAdapterTracker(debugSession);
+            newTracker.onDidSendMessage({ type: 'event', event: 'process', body: { systemProcessId: 4242 } });
+            newTracker.onDidSendMessage({ type: 'event', event: 'exited', body: { exitCode: 7 } });
+            terminated.fire(debugSession);
+
+            const notifications = dcpServer.sendNotification.getCalls().map(call => call.args[0]);
+            assert.deepStrictEqual(notifications.map(n => n.notification_type), ['processRestarted', 'sessionTerminated']);
+            assert.strictEqual((notifications[1] as SessionTerminatedNotification).exit_code, 7);
+
+            disposable.dispose();
+            terminated.dispose();
+        });
+    }
+
+    test('failed non-native restart reports the run when VS Code ends the session again', () => {
+        const terminated = stubSessionTermination();
+        const disposable = createDebugAdapterTracker(dcpServer as any, 'coreclr');
+        const factory = registerFactoryStub.lastCall.args[1];
+        const tracker = factory.createDebugAdapterTracker(debugSession);
+
+        tracker.onWillReceiveMessage({ type: 'request', seq: 1, command: 'terminate', arguments: { restart: true } });
+        terminated.fire(debugSession);
+        assert.strictEqual(dcpServer.sendNotification.called, false);
+
+        terminated.fire(debugSession);
+
+        assert.strictEqual(dcpServer.sendNotification.calledOnce, true);
+        assert.strictEqual(dcpServer.sendNotification.firstCall.args[0].notification_type, 'sessionTerminated');
+
+        disposable.dispose();
+        terminated.dispose();
+    });
+
+    test('terminate without restart ends the run', () => {
+        const terminated = stubSessionTermination();
+        const disposable = createDebugAdapterTracker(dcpServer as any, 'coreclr');
+        const factory = registerFactoryStub.lastCall.args[1];
+        const tracker = factory.createDebugAdapterTracker(debugSession);
+
+        tracker.onWillReceiveMessage({ type: 'request', seq: 1, command: 'terminate', arguments: { restart: false } });
+        tracker.onExit(0);
+
+        assert.strictEqual(dcpServer.sendNotification.calledOnce, true);
+        assert.strictEqual((dcpServer.sendNotification.firstCall.args[0] as SessionTerminatedNotification).exit_code, 0);
+
+        disposable.dispose();
         terminated.dispose();
     });
 

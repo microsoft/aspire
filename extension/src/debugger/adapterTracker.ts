@@ -4,6 +4,7 @@ import { extensionLogOutputChannel } from "../utils/logging";
 import AspireDcpServer from '../dcp/AspireDcpServer';
 import { removeTrailingNewline } from '../utils/strings';
 import { dcpServerNotInitialized } from '../loc/strings';
+import { ResourceRunTermination } from './resourceRunTermination';
 
 /**
  * Callback invoked when a restart is requested on an app host debug session.
@@ -43,9 +44,12 @@ export function createDebugAdapterTracker(
     appHostTracker?: AppHostTrackerOptions,
     onDebuggeeProcess?: DebuggeeProcessHandler,
 ): vscode.Disposable {
-    // Per-session termination listeners. Each one disposes itself when its session ends; the rest
-    // are disposed with the factory so a factory torn down mid-session does not leak them.
-    const sessionTerminationListeners = new Set<vscode.Disposable>();
+    // Keyed by VS Code session ID, which a non-native restart keeps.
+    const terminations = new Map<string, ResourceRunTermination>();
+
+    // Server, named-pipe and inline adapters never call onExit, so session end is reported too.
+    const sessionEndListener = vscode.debug.onDidTerminateDebugSession(
+        session => terminations.get(session.id)?.onSessionEnded());
 
     const factoryRegistration = vscode.debug.registerDebugAdapterTrackerFactory(debugAdapter, {
         createDebugAdapterTracker(session: vscode.DebugSession) {
@@ -63,60 +67,43 @@ export function createDebugAdapterTracker(
             // lifecycle would make DCP reject the notification and recycle the shared socket.
             const hasDcpRunSession = configuration.isApphost !== true;
 
-            let debuggeeExitCode: number | undefined;
             let appHostExitObserved = false;
 
             // Browser adapters are server-hosted or can disconnect without exiting the
             // launched browser. The root VS Code debug session owns their terminal
             // notification, so this tracker must not report the run a second time.
             const reportsTermination = hasDcpRunSession && configuration.resourceType !== 'browser';
-            let terminationReported = false;
-            const reportTermination = (adapterExitCode: number | undefined) => {
-                if (!reportsTermination || terminationReported) {
-                    return;
-                }
-
-                terminationReported = true;
-                let exitCode = debuggeeExitCode ?? adapterExitCode;
-
-                // Exit code 143 should be treated as normal exit (SIGTERM) on macOS and Linux
-                if ((process.platform === 'darwin' || process.platform === 'linux') && exitCode === 143) {
-                    exitCode = 0;
-                }
-
-                const notification: SessionTerminatedNotification = {
-                    notification_type: 'sessionTerminated',
-                    session_id: configuration.runId,
-                    dcp_id: debugSessionId,
-                    exit_code: exitCode ?? 0
-                };
-
-                dcpServer.sendNotification(notification);
-            };
-
+            let termination: ResourceRunTermination | undefined;
             if (reportsTermination) {
-                // Server, named-pipe and inline adapters don't trigger onExit, so also report
-                // termination when the debug session ends. reportTermination deduplicates both paths.
-                const terminationListener = vscode.debug.onDidTerminateDebugSession(terminatedSession => {
-                    if (terminatedSession.id !== session.id) {
-                        return;
-                    }
-
-                    terminationListener.dispose();
-                    sessionTerminationListeners.delete(terminationListener);
-                    reportTermination(undefined);
-                });
-                sessionTerminationListeners.add(terminationListener);
+                termination = terminations.get(session.id);
+                if (termination) {
+                    termination.onRelaunched();
+                }
+                else {
+                    termination = new ResourceRunTermination(exitCode => {
+                        terminations.delete(session.id);
+                        sendSessionTerminated(dcpServer, configuration.runId, debugSessionId, exitCode);
+                    });
+                    terminations.set(session.id, termination);
+                }
             }
 
             return {
                 onWillReceiveMessage: message => {
+                    const isStopRequest = message.command === 'disconnect' || message.command === 'terminate';
+                    // VS Code sends `restart: true` before a non-native restart of the session.
+                    const isRestartRequest = isStopRequest && !!message.arguments?.restart;
+
+                    if (termination && isRestartRequest) {
+                        termination.onRestartRequested();
+                    }
+
                     if (configuration.isApphost
                         && isOwnedAppHostSession
-                        && (message.command === 'disconnect' || message.command === 'terminate')
+                        && isStopRequest
                         && !appHostExitObserved
                         && debugSessionId) {
-                        if (message.arguments?.restart) {
+                        if (isRestartRequest) {
                             const shouldSuppress = appHostTracker?.onRestartRequested?.(debugSessionId) ?? false;
                             if (shouldSuppress) {
                                 message.arguments.restart = false;
@@ -154,7 +141,7 @@ export function createDebugAdapterTracker(
                         // A new debuggee process invalidates exit state captured from a prior run.
                         // Reset before the DCP-session guard: AppHost child sessions do not have a
                         // DCP run session, but a restarted child must accept later user termination.
-                        debuggeeExitCode = undefined;
+                        termination?.onDebuggeeProcess();
                         appHostExitObserved = false;
                     }
 
@@ -201,10 +188,6 @@ export function createDebugAdapterTracker(
 
                     // Listen for process event with isRestart (if supported by adapter)
                     if (message.type === 'event' && message.event === 'process') {
-                        // A new debuggee process invalidates any exit code captured from a prior run.
-                        // Reset before the PID guard: `systemProcessId` is optional in DAP, so a
-                        // restart reported without it must still clear the stale exit code.
-                        debuggeeExitCode = undefined;
                         if (!configuration.isApphost) {
                             onDebuggeeProcess?.(
                                 session,
@@ -236,11 +219,11 @@ export function createDebugAdapterTracker(
                         if (!configuration.isApphost) {
                             onDebuggeeProcess?.(session, undefined);
                         }
-                        debuggeeExitCode = message.body.exitCode;
+                        termination?.onDebuggeeExited(message.body.exitCode);
                     }
                 },
                 onExit(code: number | undefined) {
-                    reportTermination(code);
+                    termination?.onAdapterExited(code);
                 }
             };
         }
@@ -248,11 +231,30 @@ export function createDebugAdapterTracker(
 
     return new vscode.Disposable(() => {
         factoryRegistration.dispose();
-        for (const listener of sessionTerminationListeners) {
-            listener.dispose();
+        sessionEndListener.dispose();
+        for (const termination of [...terminations.values()]) {
+            termination.dispose();
         }
-        sessionTerminationListeners.clear();
+        terminations.clear();
     });
+}
+
+function sendSessionTerminated(dcpServer: AspireDcpServer, runId: string, dcpId: string, exitCode: number | undefined): void {
+    // Exit code 143 should be treated as normal exit (SIGTERM) on macOS and Linux
+    if ((process.platform === 'darwin' || process.platform === 'linux') && exitCode === 143) {
+        exitCode = 0;
+    }
+
+    // An undefined exit code is omitted, which DCP treats as "not captured"
+    // (docs/specs/IDE-execution.md#session-terminated-notification).
+    const notification: SessionTerminatedNotification = {
+        notification_type: 'sessionTerminated',
+        session_id: runId,
+        dcp_id: dcpId,
+        ...(exitCode === undefined ? {} : { exit_code: exitCode })
+    };
+
+    dcpServer.sendNotification(notification);
 }
 
 function isDebugConfigurationWithId(session: vscode.DebugConfiguration): session is AspireResourceExtendedDebugConfiguration {
