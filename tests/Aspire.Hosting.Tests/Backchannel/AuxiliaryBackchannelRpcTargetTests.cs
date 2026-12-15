@@ -266,8 +266,16 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         await app.StopAsync().DefaultTimeout();
     }
 
-    [Fact]
-    public async Task GetResourceSnapshotsAsync_OmitsContainerConnectCommandLineContainingShellEscapedSecretParameterValue()
+    // Each form passes s3'cret-value to the client. The container wrapper quotes the script once more, so a form that
+    // already escapes the quote is escaped twice in the published command.
+    [Theory]
+    [InlineData(@"s3'cret-value")]
+    [InlineData(@"'s3'\''cret-value'")]
+    [InlineData(@"s3\'cret-value")]
+    [InlineData(@"""s3'cret-value""")]
+    [InlineData(@"'s3'""'""'cret-value'")]
+    [InlineData(@"'s3'\''cret'-value")]
+    public async Task GetResourceSnapshotsAsync_OmitsContainerConnectCommandLineContainingShellEscapedSecretParameterValue(string quotedSecret)
     {
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
         // Container commands use the runtime DCP reported; the fake reports docker.
@@ -276,7 +284,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         builder.AddParameter("dbpassword", "s3'cret-value", secret: true);
 #pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
         var secretContainer = builder.AddContainer("db", "image")
-            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client --password s3'cret-value"));
+            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client --password {quotedSecret}"));
         var publicContainer = builder.AddContainer("public", "image")
             .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client --local"));
 #pragma warning restore ASPIRECONNECT001

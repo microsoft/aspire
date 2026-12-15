@@ -195,6 +195,58 @@ internal static partial class ConnectCommandLineResolver
     }
 
     /// <summary>
+    /// Applies a POSIX shell's quote removal to <paramref name="value"/>: drops the quotes that delimit single- and
+    /// double-quoted text and the backslashes that escape a character, keeping the characters they protect.
+    /// </summary>
+    /// <remarks>
+    /// <c>--password 's3'\''cret' "x\"y" a\ b</c> becomes <c>--password s3'cret x"y a b</c>. Inside double quotes a
+    /// backslash escapes only <c>$</c>, a backtick, <c>"</c>, <c>\</c> and a newline, and is otherwise kept. It is used to
+    /// recognize a secret written in quoted form, so the whole line is processed as one string.
+    /// See https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_02.
+    /// </remarks>
+    internal static string RemoveShellQuotes(string value)
+    {
+        var builder = new StringBuilder(value.Length);
+        var quote = ShellQuoteState.Unquoted;
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+            switch (quote)
+            {
+                case ShellQuoteState.SingleQuoted when c == '\'':
+                    quote = ShellQuoteState.Unquoted;
+                    break;
+                case ShellQuoteState.SingleQuoted:
+                    builder.Append(c);
+                    break;
+                case ShellQuoteState.DoubleQuoted when c == '"':
+                    quote = ShellQuoteState.Unquoted;
+                    break;
+                case ShellQuoteState.DoubleQuoted when c == '\\' && i + 1 < value.Length && value[i + 1] is '$' or '`' or '"' or '\\' or '\n':
+                    builder.Append(value[++i]);
+                    break;
+                case ShellQuoteState.DoubleQuoted:
+                    builder.Append(c);
+                    break;
+                case ShellQuoteState.Unquoted when c == '\'':
+                    quote = ShellQuoteState.SingleQuoted;
+                    break;
+                case ShellQuoteState.Unquoted when c == '"':
+                    quote = ShellQuoteState.DoubleQuoted;
+                    break;
+                case ShellQuoteState.Unquoted when c == '\\' && i + 1 < value.Length:
+                    builder.Append(value[++i]);
+                    break;
+                default:
+                    builder.Append(c);
+                    break;
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>
     /// Escapes text for use inside a single-quoted POSIX shell string by writing each <c>'</c> as <c>'\''</c>.
     /// </summary>
     internal static string EscapeForSingleQuotedShellString(string value)

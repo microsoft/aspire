@@ -1415,6 +1415,15 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     /// </remarks>
     private ResourceSnapshotConnect? OmitConnectContainingSecretValue(ResourceSnapshotConnect connect, string resourceName, HashSet<string> secretParameterValues)
     {
+        // The command is shell text, so a secret in its literal text can be written in quoted form and still reach the
+        // client: s3\'cret, 's3'\''cret' and "s3'cret" all pass s3'cret. A container command quotes its script once
+        // more for `sh -c`, writing each embedded quote as '\'' (see ConnectCommandLineResolver.FormatContainerCommand).
+        // Match against the command as written and after the shell's quote removal, once for a host command line and
+        // twice to undo the container wrapper as well. Removal is applied to the whole line, which can only add matches,
+        // and a match only hides the entry, which fails safe.
+        var unquotedCommand = ConnectCommandLineResolver.RemoveShellQuotes(connect.Command);
+        var twiceUnquotedCommand = ConnectCommandLineResolver.RemoveShellQuotes(unquotedCommand);
+
         foreach (var secretValue in secretParameterValues)
         {
             // An empty value would match every string; it cannot leak anything.
@@ -1423,13 +1432,9 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                 continue;
             }
 
-            // A container command wraps its script in a single-quoted `sh -c` string, which writes each embedded
-            // quote as '\'' (see ConnectCommandLineResolver.FormatContainerCommand). A secret containing a quote then
-            // appears only in escaped form, yet running the command still reconstructs the original value.
-            var escapedSecretValue = ConnectCommandLineResolver.EscapeForSingleQuotedShellString(secretValue);
-
             if (connect.Command.Contains(secretValue, StringComparison.Ordinal) ||
-                connect.Command.Contains(escapedSecretValue, StringComparison.Ordinal) ||
+                unquotedCommand.Contains(secretValue, StringComparison.Ordinal) ||
+                twiceUnquotedCommand.Contains(secretValue, StringComparison.Ordinal) ||
                 connect.Tool.Contains(secretValue, StringComparison.Ordinal) ||
                 connect.Append?.Contains(secretValue, StringComparison.Ordinal) == true ||
                 connect.Note?.Contains(secretValue, StringComparison.Ordinal) == true)
