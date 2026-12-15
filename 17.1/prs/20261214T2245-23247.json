@@ -1,0 +1,9 @@
+{
+  "author": "eerhardt",
+  "comment": "Dependency flow/engineering maintenance",
+  "mergedAt": "2026-12-14T22:45:48Z",
+  "number": 23247,
+  "runDate": "2026-12-15T00:10:00Z",
+  "status": "excluded",
+  "title": "Remove framework package records from Version.Details.xml"
+}

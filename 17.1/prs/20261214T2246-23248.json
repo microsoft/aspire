@@ -1,0 +1,9 @@
+{
+  "author": "eerhardt",
+  "comment": "Repository workflow maintenance",
+  "mergedAt": "2026-12-14T22:46:11Z",
+  "number": 23248,
+  "runDate": "2026-12-15T00:10:00Z",
+  "status": "excluded",
+  "title": "Use package feed proxy for dependency update checks"
+}
