@@ -297,12 +297,28 @@ Every outcome other than `stopped` has a nonzero exit code. Without
 
 ### `aspire describe`
 
+For scripts that query a running AppHost, use `--apphost <path>` to select it explicitly.
+If selection is required and the CLI cannot show a picker, `describe` exits with code 21 (`MissingRequiredArgument`)
+and writes guidance to stderr instead of emitting a JSON snapshot.
+
 The standard table's **Type** column shows the resource's type display name, such as
 `Redis` or `PostgreSQL Server`. Integrations supply defaults from their resource classes;
 `.WithResourceTypeDisplayName("ASP.NET Core")` overrides the label for an individual resource.
 Resources without a specific label, and older AppHosts that do not supply this metadata,
 fall back to the technical resource type. This is presentation metadata only: it does not
 change resource identity, service discovery, or OpenTelemetry's `service.name`.
+
+For `Finished` and `Exited` resources with a known exit code, the snapshot table's
+**State** cell includes the code, for example `Finished (exit code: -532462766)`.
+Nonzero exits are highlighted red; zero exits remain neutral. When no exit code
+is available, the cell shows only the state. This presentation applies only to
+the table without `--follow`; JSON and NDJSON retain the separate `state` and
+numeric `exitCode` fields.
+
+Without `--follow`, when the dashboard reports no telemetry from a `Running` resource
+whose AppHost configured OTLP export for it, the table is followed by a note naming those
+resources and explaining that the `OTEL_*` settings only take effect when the app registers
+an OpenTelemetry SDK. JSON snapshot output carries the same information in `telemetryReceived`.
 
 `aspire resources` is an alias for `aspire describe`. Use `--format mermaid` to export a resource graph snapshot directly to stdout:
 
@@ -375,6 +391,7 @@ Progress and informational messages go to stderr, so redirection captures only M
 | `exitCode` | Process exit code, when the resource has exited. |
 | `healthStatus` | Current health status, when available. |
 | `dashboardUrl` | Dashboard URL for the resource, when available. |
+| `telemetryReceived` | Whether the dashboard has received any telemetry from the resource. Present only in snapshot output (not `--follow`), when the AppHost configured OTLP export for the resource (the AppHost set `OTEL_EXPORTER_OTLP_ENDPOINT` on it; an inherited or image-defined value doesn't count) and the dashboard telemetry API could be read. `false` usually means the app doesn't register an OpenTelemetry SDK, or hasn't done any work yet. |
 | `relationships` | Related resources as `{ "type": "...", "resourceName": "..." }`. |
 | `urls` | Endpoint objects with `name`, `displayName`, `url`, and `isInternal`. |
 | `volumes` | Volume objects with `source`, `target`, `mountType`, and `isReadOnly`. |
@@ -396,6 +413,92 @@ authoritative MSBuild `TargetPath` produced with the coordinated build inputs, a
 `project.useAppHost` is `true` or `false` according to the corresponding MSBuild property.
 Debugger clients must verify that the reported process matches this authoritative project output
 before attaching.
+
+### `aspire wait`
+
+`aspire wait <resource>...` waits for one or more named resources, and `aspire wait --all` waits for every
+resource the AppHost starts. All resources share the `--timeout` budget and are waited for concurrently.
+
+A resource is done when it reaches the `--status` target (`healthy` by default). For `healthy` and `up`,
+a resource that exits with code 0, such as a database migration, also counts as done and is reported
+as `completed`. The first resource that fails, for example by exiting with a nonzero code, stops the
+remaining waits, which are reported as `cancelled`. A resource without health checks is healthy as soon
+as it runs, so exits are also watched until the whole wait ends: a resource that exits after its own
+wait succeeded is still reported as `completed` or `failure`. A resource can stop before its exit code is
+reported; such a stop is neither `completed` nor `failure`, so the wait gives the exit code about two seconds,
+never past `--timeout`, to arrive. If it does not, the resource is reported as `unknown`: it stopped, but whether
+it succeeded is not known. Some resources never report an exit code, for example a Dev Tunnel port that stops
+forwarding. An `unknown` resource does not stop the other waits, and an exit code that arrives while they are
+still running settles it as `completed` or `failure`. `--all` first waits until the AppHost reports
+every resource, so it does not miss resources that are still being registered while the AppHost starts.
+This wait counts toward `--timeout`. `--all` then excludes hidden resources, unless `--include-hidden` is passed, and skips explicit-start
+resources, such as those using `WithExplicitStart`, that are not starting or running: those that have not
+been started yet, and those whose last manual run has stopped, such as a closed tracked browser. This includes
+child resources that follow such a parent's lifetime, such as a database on an explicit-start server. An
+explicit-start resource that is already starting or running is waited on. Child resources that follow a
+parent's lifetime report the parent's exit code along with its state. AppHosts that predate the `resource-inventory.v1`
+backchannel capability do not report explicit-start resources, so `--all` skips resources whose state is
+`NotStarted` instead. `--all` also skips resources in the `Active` state, such as certificate authority
+collections: they have no lifetime and never run or stop.
+
+Without `--format json`, a single resource name keeps the original one-line success or error message.
+Multiple names and `--all` print a table to stdout with each resource's outcome, final state and non-internal
+endpoint URLs, followed by a summary. A failed wait writes the summary to stderr. Like `aspire describe`, the
+table has no borders when stdout is not an interactive terminal:
+
+```text
+Name       Outcome   State                   URLs
+admin      skipped   NotStarted              -
+api        success   Running                 https://localhost:7001, http://localhost:5001
+migrations completed Finished (exit code: 0) -
+✅ Done waiting for 2 resources. (12.4s)
+```
+
+The `Outcome` column uses the same values as `resources[].outcome` below. When a failure has no state, for
+example a name that was not found, the `State` column shows the error instead.
+
+`aspire wait --format json` emits one document after every wait ends:
+
+```json
+{
+  "outcome": "failure",
+  "status": "healthy",
+  "resources": [
+    {
+      "name": "api-x7k2q",
+      "displayName": "api",
+      "outcome": "cancelled",
+      "state": "Starting",
+      "urls": []
+    },
+    {
+      "name": "worker",
+      "displayName": "worker",
+      "outcome": "failure",
+      "state": "Exited",
+      "exitCode": 1,
+      "urls": [],
+      "error": "Stopped waiting for resource 'worker' to become healthy because it stopped in state 'Exited' with exit code 1."
+    }
+  ]
+}
+```
+
+| Field | Description |
+| ----- | ----------- |
+| `outcome` | `success`, `failure`, or `timeout` for the whole wait. Matches the exit code. |
+| `status` | Target status: `healthy`, `up`, or `down`. |
+| `resources[].name` | Runtime resource name, or the requested name when the resource was not found. |
+| `resources[].displayName` | User-facing resource name, when available. |
+| `resources[].outcome` | `success`, `completed`, `skipped`, `timeout`, `cancelled`, `unknown`, or `failure`. |
+| `resources[].state` | Resource state when the wait ended. |
+| `resources[].healthStatus` | Health status, when available. |
+| `resources[].exitCode` | Process exit code, when the resource has exited. |
+| `resources[].urls` | Endpoint objects with `name`, `displayName`, `url`, and `isInternal`, as in `aspire describe`. |
+| `resources[].error` | Failure detail, when available. |
+
+The exit code is `0` when every waited resource is done, `18` when any resource fails or is `unknown`, and `17`
+when none failed or is `unknown` but at least one timed out.
 
 ## Logs
 
@@ -478,7 +581,7 @@ before attaching.
     "attributes": {
       "http.response.status_code": "200 OK"
     },
-    "dashboardUrl": "https://localhost:17010/traces/4bf92f...?spanId=6f1d..."
+    "dashboardUrl": "https://localhost:17010/traces/detail/4bf92f...?spanId=6f1d..."
   }
 ]
 ```
@@ -508,12 +611,101 @@ before attaching.
     ],
     "hasError": false,
     "timestamp": "2026-05-17T16:00:00Z",
-    "dashboardUrl": "https://localhost:17010/traces/4bf92f..."
+    "dashboardUrl": "https://localhost:17010/traces/detail/4bf92f..."
   }
 ]
 ```
 
-`aspire otel traces <trace-id> --format json` emits a single trace object with the same shape.
+`aspire otel traces --trace-id <trace-id> --format json` emits a single trace object with the same shape.
+
+#### Trace summary view
+
+`--view` selects what is emitted for each trace and is independent of `--format`. The default, `--view full`, is the shape above. `aspire otel traces --view summary --format json` emits an array with one summary object per trace, oldest trace first:
+
+```json
+[
+  {
+    "traceId": "0af765...",
+    "title": "GET /orders",
+    "timestamp": "2026-05-17T16:00:00Z",
+    "durationMs": 1200,
+    "spanCount": 4,
+    "resources": ["frontend", "api"],
+    "hasError": true,
+    "rootSpan": {
+      "spanId": "1000...",
+      "name": "GET /orders",
+      "kind": "Server",
+      "source": "frontend",
+      "durationMs": 1200,
+      "status": "Error",
+      "httpStatus": "500 Internal Server Error"
+    },
+    "slowestSpan": {
+      "spanId": "2000...",
+      "name": "postgres",
+      "kind": "Client",
+      "source": "api",
+      "destination": "ordersdb",
+      "durationMs": 900,
+      "status": "Ok",
+      "statement": "SELECT * FROM orders WHERE customer_id = $1"
+    },
+    "firstErrorSpan": {
+      "spanId": "2001...",
+      "name": "postgres",
+      "kind": "Client",
+      "source": "api",
+      "destination": "ordersdb",
+      "durationMs": 70,
+      "status": "Error",
+      "statusMessage": "permission denied",
+      "statement": "UPDATE orders SET status = 'seen'",
+      "exception": "Npgsql.PostgresException: 25006: cannot execute UPDATE in a read-only transaction"
+    },
+    "dashboardUrl": "https://localhost:17010/traces/detail/0af765..."
+  }
+]
+```
+
+`aspire otel traces --trace-id <trace-id> --view summary --format json` emits a single summary object with the same shape.
+
+Each summary object has the same shape as a trace in the MCP `list_traces` tool's summary response; both are produced by the same code. The MCP tool also limits its response to a token budget and can drop older traces to fit. The CLI emits every trace returned for the requested `--limit`.
+
+| Field | Description |
+| ----- | ----------- |
+| `traceId` | Trace ID. Pass it to `--trace-id` to get the full trace. |
+| `title` | Name of the root span. |
+| `timestamp` | Start time of the root span. |
+| `durationMs` | Duration of the whole trace, rounded to whole milliseconds. |
+| `spanCount` | Number of spans in the trace. |
+| `resources` | Distinct names of the resources in the trace, in the order their first spans started. At most 16 names are listed. |
+| `resourcesOmitted` | Number of resource names left out of `resources`. Present only when names were left out. |
+| `hasError` | Whether any span in the trace has an error status. |
+| `rootSpan` | The span without a parent, or the top-most received span when the trace has none. |
+| `slowestSpan` | The span, other than the root span, with the most self time (duration not covered by its own children). Omitted when the trace has only one span. |
+| `firstErrorSpan` | The failed span that ended first, which is usually the closest to the origin of the failure. Omitted when no span failed. |
+| `dashboardUrl` | Dashboard link to the trace. Omitted when the dashboard URL isn't available. |
+
+`rootSpan`, `slowestSpan` and `firstErrorSpan` share the same shape, and can refer to the same span:
+
+| Field | Description |
+| ----- | ----------- |
+| `spanId` | Span ID. |
+| `name` | Span name. |
+| `kind` | Span kind, such as `Server` or `Client`. |
+| `source` | Name of the resource that emitted the span. |
+| `destination` | Name of the resource the span calls, or the peer service name or address recorded on the span (for example, `localhost:5432`) when the dashboard can't match it to a resource. Omitted when neither is known. |
+| `durationMs` | Span duration, rounded to whole milliseconds. |
+| `status` | `Ok` or `Error`. Omitted when the status is unset. |
+| `statusMessage` | Status message reported with the span. |
+| `httpStatus` | HTTP response status code and reason phrase, such as `500 Internal Server Error`, or only the code, such as `206`, when the CLI has no phrase for it. |
+| `statement` | Database statement, from the `db.query.text` or `db.statement` attribute. |
+| `exception` | Type and message of the first exception recorded on the span, without its stack trace. |
+
+Fields without a value are omitted. Long strings are shortened and end with `...[TRUNCATED]`: resource names (`resources`, `source` and `destination`) at 128 bytes, and `title`, `name`, `statusMessage`, `statement` and `exception` at 512 bytes, measured as serialized UTF-8 JSON before the marker is added.
+
+Use `--view full --format json` for other values without the summary's truncation. The full CLI view omits span events in both formats. For exception details, open the trace in the Aspire dashboard (using `dashboardUrl` when available), select the span, and look for the `exception` event in the **Events** section.
 
 ## Documentation
 
@@ -526,7 +718,8 @@ before attaching.
   {
     "title": "Service discovery",
     "slug": "service-discovery",
-    "summary": "Learn how Aspire apps discover services."
+    "summary": "Learn how Aspire apps discover services.",
+    "sourceUrl": "https://aspire.dev/fundamentals/service-discovery/"
   }
 ]
 ```
@@ -538,6 +731,7 @@ before attaching.
   {
     "title": "Service discovery",
     "slug": "service-discovery",
+    "sourceUrl": "https://aspire.dev/fundamentals/service-discovery/",
     "content": "Service discovery lets services find each other...",
     "section": "Configuration",
     "score": 12.5
@@ -545,13 +739,14 @@ before attaching.
 ]
 ```
 
-`aspire docs get <slug> --format json` emits a documentation page:
+`aspire docs get <slug|url|path> --format json` emits a documentation page:
 
 ```json
 {
   "title": "Service discovery",
   "slug": "service-discovery",
   "summary": "Learn how Aspire apps discover services.",
+  "sourceUrl": "https://aspire.dev/fundamentals/service-discovery/",
   "content": "# Service discovery\n...",
   "sections": [
     "Overview",
@@ -559,6 +754,8 @@ before attaching.
   ]
 }
 ```
+
+`sourceUrl` is the page's canonical URL from the docs source and is omitted when the source doesn't provide one.
 
 ### `aspire docs api`
 
@@ -711,6 +908,10 @@ The JSON form includes secret values. Do not redirect it to logs or files unless
 
 The `devtools` category surfaces development-tooling recommendations. The `vscode-extension` check only appears when VS Code is detected: it reports `warning` when the [Aspire VS Code extension](https://aka.ms/aspire/vscode-extension) is missing and `pass` when it is installed. Its `metadata` exposes `vsCodeInstalled` (bool), `extensionInstalled` (bool), and `extensionId` (string).
 
+The `environment` check `config-source` reports machine configuration-source availability without acquiring or authenticating to the repository. Its `metadata` includes `available` (bool). An available candidate also includes `repository`, `path`, optional `ref`, and `origin` (`ASPIRE_INIT_SOURCE_URL` or `microsoftEmployee`). Invalid candidate settings produce a warning instead of asserting availability.
+
+When doctor identifies a current AppHost, `apphost-config-source` in the `apphost` category reports its nearest local configuration's choice. Its `metadata` includes `appHostPath`, `settingsFile`, and `state` (`bound`, `optedOut`, or `unconfigured`). Bound sources also include `repository`, `path`, optional `ref`, and optional `appliedVersion`. An unconfigured AppHost with an available candidate gets a non-blocking warning and an `aspire update` suggestion; an explicit opt-out is reported as `pass`. Without an AppHost, or without both a saved choice and a candidate, no project adoption check is emitted. Invalid project bindings produce warnings. These checks do not change configuration or fetch source content.
+
 ### `aspire config info`
 
 `aspire config info --json` is a hidden tooling command that emits configuration paths, feature metadata, settings schemas, and advertised CLI capabilities:
@@ -787,6 +988,8 @@ The `agent-mcp.v1` capability indicates that `aspire agent mcp` is supported. To
 
 ### `aspire sdk dump`
 
+The SDK commands (`sdk generate`, `sdk dump`, and `sdk export`) create their scanner working directories under `<ASPIRE_HOME>/tmp/sdk/<unique-id>`, not the OS temporary directory. Scanner configuration and build artifacts stay inside that directory, isolated from ancestor workspace settings. Each invocation removes its working directory on completion, including preparation failures. Normal AppHost integration caches remain workspace-local.
+
 `aspire sdk dump --format json` is a hidden SDK-generation command that emits Aspire type-system capabilities:
 
 ```json
@@ -829,3 +1032,19 @@ Each entry in `capabilities` includes an `isExperimental` boolean indicating whe
 The top-level fields are `schemaVersion`, `language`, `generator`, `package`, `modules`, and `declarations`. The language exporter owns the schema; the CLI passes it through without reshaping it.
 
 TypeScript (`--language typescript`) and Go (`--language go`) ship exporters. The Go exporter projects through the same code paths as the Go SDK generator, so every `declaration` is the Go the generator emits, including the surface that is written by hand rather than discovered from capabilities: `Build()` on the builder, the `Get`, `Required`, `Value`, and `RequiredValue` helpers on interaction input collections, `Err()` on every handle, `ToMap()` on options and DTO structs, and the runtime types. Go `modules[].items[]` have kind `function`, `interface`, `augmentation`, `dto`, `options`, `enum`, `variable`, or `type`; an `augmentation` lists the members a package adds to a type that another package declares. Capability-backed members carry `capabilityId`, and members that the generator writes itself are marked `synthesized`. The top-level `declarations` hold the Go fragments that signatures refer to. Go names are resolved over the exported package and the types it references, not over a whole app host. When an app host combines integrations whose names collide, the generated SDK can qualify a name that this reference gives bare, and an `options` struct that several packages could share is documented by each package under its own `typeId`. The `Any<Type>` interfaces, which accept a handle type or any type derived from it, follow the same rule: one exists only when the set holds a type derived from its base, so a signature here can name a handle interface where an app host that includes the derived type's integration accepts `Any<Type>`.
+
+Go field and constant members include `type` (the declared Go type) and `optional` (a boolean), additive to schema version 1. This includes DTO fields, options fields, runtime fields, enum constants, and exported value leaves. DTO optionality comes from ATS property metadata: neither a pointer type nor the generated `omitempty` tag alone means the property can be omitted. Options fields are optional; constants and exported value leaves are not. Consumers do not need to parse `declaration` to recover these values.
+
+For example, an options field is exported as:
+
+```json
+{
+  "id": "WithPersistenceOptions.Mode",
+  "kind": "field",
+  "name": "Mode",
+  "declaration": "Mode *TestPersistenceMode `json:\"mode,omitempty\"`",
+  "jsonName": "mode",
+  "type": "*TestPersistenceMode",
+  "optional": true
+}
+```

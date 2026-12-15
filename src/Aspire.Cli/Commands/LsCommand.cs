@@ -68,6 +68,9 @@ internal sealed class LsCommand : BaseCommand
         });
     }
 
+    // --stream only streams discovery results and then exits, so every mode is a one-shot query.
+    internal override bool DiscardsLogOnSuccess(ParseResult parseResult) => true;
+
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
     {
         using var activity = Telemetry.StartDiagnosticActivity(Name);
@@ -133,12 +136,9 @@ internal sealed class LsCommand : BaseCommand
         }
         catch (OperationCanceledException ex) when (ex.CancellationToken == cancellationToken || cancellationToken.IsCancellationRequested)
         {
-            if (format != OutputFormat.Json || !stream)
-            {
-                InteractionService.DisplayCancellationMessage();
-            }
-
-            return CommandResult.Success();
+            return format == OutputFormat.Json && stream
+                ? CommandResult.Success()
+                : CommandResult.Cancelled(CliExitCodes.Success);
         }
     }
 

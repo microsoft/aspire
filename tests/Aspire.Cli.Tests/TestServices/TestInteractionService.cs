@@ -19,14 +19,23 @@ internal sealed class TestInteractionService : IInteractionService
     public ConsoleOutput Console { get; set; }
 
     public bool SupportsLinks { get; set; }
+    public bool SupportsSelectionPrompts { get; set; } = true;
 
     // Callback hooks
     public Action<string>? DisplaySubtleMessageCallback { get; set; }
     public Action<string>? DisplayConsoleWriteLineMessage { get; set; }
     public Func<string, bool, bool>? ConfirmCallback { get; set; }
     public Action<string>? ShowStatusCallback { get; set; }
+    public Action<string>? ShowStatusCompletedCallback { get; set; }
+
+    /// <summary>
+    /// Optional asynchronous gate awaited before a status action runs, so tests can control the order in which
+    /// concurrent operations proceed.
+    /// </summary>
+    public Func<string, Task>? ShowStatusGateAsync { get; set; }
     public Action<string>? ShowDynamicStatusCallback { get; set; }
     public Action<KnownEmoji, string, ConsoleOutput?>? DisplayMessageCallback { get; set; }
+    public Action<string>? DisplayErrorCallback { get; set; }
     public Action<string?, ConsoleOutput?>? DisplayCancellationMessageCallback { get; set; }
     public Action<string>? DisplayVersionUpdateNotificationCallback { get; set; }
     public string? LastVersionUpdateCommand { get; private set; }
@@ -77,7 +86,7 @@ internal sealed class TestInteractionService : IInteractionService
         }
     }
 
-    public Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false)
+    public async Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false, bool showElapsedTime = false)
     {
         lock (_displayLock)
         {
@@ -85,12 +94,24 @@ internal sealed class TestInteractionService : IInteractionService
         }
 
         ShowStatusCallback?.Invoke(statusText);
-        return action();
+        try
+        {
+            if (ShowStatusGateAsync is { } gate)
+            {
+                await gate(statusText).ConfigureAwait(false);
+            }
+
+            return await action().ConfigureAwait(false);
+        }
+        finally
+        {
+            ShowStatusCompletedCallback?.Invoke(statusText);
+        }
     }
 
     public List<string> DynamicStatusTexts { get; } = [];
 
-    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null)
+    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
     {
         AddDynamicStatusText(initialStatusText);
 
@@ -114,7 +135,14 @@ internal sealed class TestInteractionService : IInteractionService
             ShownStatuses.Add(statusText);
         }
 
-        action();
+        try
+        {
+            action();
+        }
+        finally
+        {
+            ShowStatusCompletedCallback?.Invoke(statusText);
+        }
     }
 
     public Task<string> PromptForStringAsync(string promptText, Func<string, ValidationResult>? validator = null, bool isSecret = false, bool required = false, PromptBinding<string?>? binding = null, bool logResponse = true, CancellationToken cancellationToken = default)
@@ -270,7 +298,12 @@ internal sealed class TestInteractionService : IInteractionService
         {
             DisplayedErrors.Add(errorMessage);
         }
+
+        DisplayErrorCallback?.Invoke(errorMessage);
     }
+
+    public void DisplayWarning(string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
+        => DisplayMessage(KnownEmojis.PoliceCarLight, message, allowMarkup, consoleOverride);
 
     public void DisplayMessage(KnownEmoji emoji, string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null)
     {

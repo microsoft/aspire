@@ -28,7 +28,11 @@ public static class ModelTestHelpers
         IconVariant? iconVariant = null,
         ImmutableArray<VolumeViewModel>? volumes = null,
         ImmutableArray<HealthReportViewModel>? healthReports = null,
-        string? resourceTypeDisplayName = null)
+        string? resourceTypeDisplayName = null,
+        DateTime? startTimeStamp = null,
+        DateTime? stopTimeStamp = null,
+        string? stateText = null,
+        bool isStateInProgress = false)
     {
         return new ResourceViewModel
         {
@@ -39,15 +43,16 @@ public static class ModelTestHelpers
             Uid = Guid.NewGuid().ToString(),
             ReplicaIndex = 0,
             CreationTimeStamp = DateTime.UtcNow,
-            StartTimeStamp = DateTime.UtcNow,
-            StopTimeStamp = DateTime.UtcNow,
+            StartTimeStamp = startTimeStamp ?? DateTime.UtcNow,
+            StopTimeStamp = stopTimeStamp ?? DateTime.UtcNow,
             Environment = environment ?? [],
             Urls = urls ?? [],
             Volumes = volumes ?? [],
             Properties = properties?.ToImmutableDictionary() ?? ImmutableDictionary<string, ResourcePropertyViewModel>.Empty,
-            State = state?.ToString(),
+            State = stateText ?? state?.ToString(),
             KnownState = state,
             StateStyle = stateStyle,
+            IsStateInProgress = isStateInProgress,
             HealthReports = healthReports ?? (reportHealthStatus is null && !createNullHealthReport ? [] : [new HealthReportViewModel("healthcheck", reportHealthStatus, null, null)]),
             Commands = commands ?? [],
             Relationships = relationships ?? [],

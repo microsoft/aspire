@@ -25,6 +25,7 @@
     <Project Path="src/Components/Aspire.Microsoft.EntityFrameworkCore.Cosmos/Aspire.Microsoft.EntityFrameworkCore.Cosmos.csproj" />
     <Project Path="src/Components/Aspire.Microsoft.EntityFrameworkCore.SqlServer/Aspire.Microsoft.EntityFrameworkCore.SqlServer.csproj" />
     <Project Path="src/Components/Aspire.Microsoft.Extensions.Configuration.AzureAppConfiguration/Aspire.Microsoft.Extensions.Configuration.AzureAppConfiguration.csproj" />
+    <Project Path="src/Components/Aspire.Microting.EntityFrameworkCore.MySql/Aspire.Microting.EntityFrameworkCore.MySql.csproj" />
     <Project Path="src/Components/Aspire.Milvus.Client/Aspire.Milvus.Client.csproj" />
     <Project Path="src/Components/Aspire.MongoDB.Driver/Aspire.MongoDB.Driver.csproj" />
     <Project Path="src/Components/Aspire.MongoDB.EntityFrameworkCore/Aspire.MongoDB.EntityFrameworkCore.csproj" Id="61b0efc4-439c-4d09-a336-b4c5763c6bd7" />
@@ -34,7 +35,6 @@
     <Project Path="src/Components/Aspire.Npgsql/Aspire.Npgsql.csproj" />
     <Project Path="src/Components/Aspire.OpenAI/Aspire.OpenAI.csproj" />
     <Project Path="src/Components/Aspire.Oracle.EntityFrameworkCore/Aspire.Oracle.EntityFrameworkCore.csproj" />
-    <Project Path="src/Components/Aspire.Pomelo.EntityFrameworkCore.MySql/Aspire.Pomelo.EntityFrameworkCore.MySql.csproj" />
     <Project Path="src/Components/Aspire.Qdrant.Client/Aspire.Qdrant.Client.csproj" />
     <Project Path="src/Components/Aspire.RabbitMQ.Client/Aspire.RabbitMQ.Client.csproj" />
     <Project Path="src/Components/Aspire.Seq/Aspire.Seq.csproj" />
@@ -334,6 +334,8 @@
   </Folder>
   <Folder Name="/playground/HealthChecks/">
     <Project Path="playground/HealthChecks/HealthChecksSandbox.AppHost/HealthChecksSandbox.AppHost.csproj" />
+    <Project Path="playground/HealthChecks/HealthChecksSandbox.ExpandedHealthService/HealthChecksSandbox.ExpandedHealthService.csproj" />
+    <Project Path="playground/HealthChecks/HealthChecksSandbox.PlainHealthService/HealthChecksSandbox.PlainHealthService.csproj" />
   </Folder>
   <Folder Name="/playground/kafka/">
     <Project Path="playground/kafka/Consumer/Consumer.csproj" />
@@ -509,6 +511,7 @@
     <Project Path="src/Aspire.Hosting.CodeGeneration.Rust/Aspire.Hosting.CodeGeneration.Rust.csproj" />
     <Project Path="src/Aspire.Hosting.CodeGeneration.TypeScript/Aspire.Hosting.CodeGeneration.TypeScript.csproj" />
     <Project Path="src/Aspire.Hosting.RemoteHost/Aspire.Hosting.RemoteHost.csproj" />
+    <Project Path="src/Aspire.HealthChecks/Aspire.HealthChecks.csproj" />
     <Project Path="src/Aspire.Managed/Aspire.Managed.csproj" />
     <Project Path="src/Aspire.Tray/Linux/Aspire.Tray.Linux.csproj" />
     <Project Path="src/Aspire.Tray/Mac/Aspire.Tray.Mac.csproj" />
@@ -553,6 +556,7 @@
     <Project Path="tests/Aspire.Azure.Storage.Queues.Tests/Aspire.Azure.Storage.Queues.Tests.csproj" />
     <Project Path="tests/Aspire.Components.Common.TestUtilities/Aspire.Components.Common.TestUtilities.csproj" />
     <Project Path="tests/Aspire.Confluent.Kafka.Tests/Aspire.Confluent.Kafka.Tests.csproj" />
+    <Project Path="tests/Aspire.HealthChecks.Tests/Aspire.HealthChecks.Tests.csproj" />
     <Project Path="tests/Aspire.Keycloak.Authentication.Tests/Aspire.Keycloak.Authentication.Tests.csproj" />
     <Project Path="tests/Aspire.Microsoft.Azure.Cosmos.Tests/Aspire.Microsoft.Azure.Cosmos.Tests.csproj" />
     <Project Path="tests/Aspire.Microsoft.Azure.StackExchangeRedis.Tests/Aspire.Microsoft.Azure.StackExchangeRedis.Tests.csproj" />
@@ -560,6 +564,7 @@
     <Project Path="tests/Aspire.Microsoft.EntityFrameworkCore.Cosmos.Tests/Aspire.Microsoft.EntityFrameworkCore.Cosmos.Tests.csproj" />
     <Project Path="tests/Aspire.Microsoft.EntityFrameworkCore.SqlServer.Tests/Aspire.Microsoft.EntityFrameworkCore.SqlServer.Tests.csproj" />
     <Project Path="tests/Aspire.Microsoft.Extensions.Configuration.AzureAppConfiguration.Tests/Aspire.Microsoft.Extensions.Configuration.AzureAppConfiguration.Tests.csproj" />
+    <Project Path="tests/Aspire.Microting.EntityFrameworkCore.MySql.Tests/Aspire.Microting.EntityFrameworkCore.MySql.Tests.csproj" />
     <Project Path="tests/Aspire.Milvus.Client.Tests/Aspire.Milvus.Client.Tests.csproj" />
     <Project Path="tests/Aspire.MongoDB.Driver.Tests/Aspire.MongoDB.Driver.Tests.csproj" />
     <Project Path="tests/Aspire.MongoDB.EntityFrameworkCore.Tests/Aspire.MongoDB.EntityFrameworkCore.Tests.csproj" Id="79ef6bd3-8f2b-4b42-8993-6707fd8be598" />
@@ -569,7 +574,6 @@
     <Project Path="tests/Aspire.Npgsql.Tests/Aspire.Npgsql.Tests.csproj" />
     <Project Path="tests/Aspire.OpenAI.Tests/Aspire.OpenAI.Tests.csproj" />
     <Project Path="tests/Aspire.Oracle.EntityFrameworkCore.Tests/Aspire.Oracle.EntityFrameworkCore.Tests.csproj" />
-    <Project Path="tests/Aspire.Pomelo.EntityFrameworkCore.MySql.Tests/Aspire.Pomelo.EntityFrameworkCore.MySql.Tests.csproj" />
     <Project Path="tests/Aspire.Qdrant.Client.Tests/Aspire.Qdrant.Client.Tests.csproj" />
     <Project Path="tests/Aspire.RabbitMQ.Client.Tests/Aspire.RabbitMQ.Client.Tests.csproj" />
     <Project Path="tests/Aspire.Seq.Tests/Aspire.Seq.Tests.csproj" />
@@ -644,6 +648,7 @@
   </Folder>
   <Folder Name="/tests/testproject/">
     <Project Path="tests/testproject/TestProject.AppHost/TestProject.AppHost.csproj" />
+    <Project Path="tests/testproject/TestProject.HealthCheckService/TestProject.HealthCheckService.csproj" />
     <Project Path="tests/testproject/TestProject.IntegrationServiceA/TestProject.IntegrationServiceA.csproj" />
     <Project Path="tests/testproject/TestProject.ServiceA/TestProject.ServiceA.csproj" />
     <Project Path="tests/testproject/TestProject.ServiceB/TestProject.ServiceB.csproj" />

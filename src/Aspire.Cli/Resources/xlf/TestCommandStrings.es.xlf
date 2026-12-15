@@ -1,0 +1,262 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
+  <file datatype="xml" source-language="en" target-language="es" original="../TestCommandStrings.resx">
+    <body>
+      <trans-unit id="AppHost">
+        <source>AppHost</source>
+        <target state="translated">AppHost</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="AppHostExitedEarly">
+        <source>The AppHost exited before all test resources completed.</source>
+        <target state="translated">AppHost se cerró antes de que se completaran todos los recursos de prueba.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="AppHostExitedWithCode">
+        <source>AppHost process exited with code {0}.</source>
+        <target state="translated">El proceso AppHost se cerró con código {0}.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="AppHostIncompatible">
+        <source>This AppHost does not support aspire test. Update its Aspire.Hosting package to a version that supports test resource lifetimes.</source>
+        <target state="translated">Este AppHost no admite aspire test. Actualice su paquete Aspire.Hosting a una versión compatible con la duración de los recursos de prueba.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ArtifactFailure">
+        <source>Failed to create or write test run artifacts: {0}</source>
+        <target state="translated">No se pudieron crear o escribir artefactos de serie de pruebas: {0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Cancelled">
+        <source>cancelled</source>
+        <target state="translated">cancelada</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="CommandTimedOut">
+        <source>The test command exceeded its {0}-second --timeout-seconds deadline.</source>
+        <target state="translated">El comando de prueba superó su fecha límite de {0}-second --timeout-seconds.</target>
+        <note>Do not localize --timeout-seconds. It is a command-line option.</note>
+      </trans-unit>
+      <trans-unit id="ConnectingToAppHost">
+        <source>Connecting to AppHost...</source>
+        <target state="translated">Conectando a AppHost...</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Dashboard">
+        <source>Dashboard</source>
+        <target state="translated">Panel</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFailedToStart">
+        <source>Aspire Dashboard failed to start or is disabled.</source>
+        <target state="translated">Error al iniciar el panel de Aspire o está deshabilitado.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Description">
+        <source>Run an AppHost until all resources marked with WithTesting() and their collectors finish (Preview)</source>
+        <target state="translated">Ejecutar un AppHost hasta que finalicen todos los recursos marcados con WithTesting() y sus recopiladores (versión preliminar)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Error">
+        <source>error</source>
+        <target state="translated">error</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ExitCode">
+        <source>Exit code</source>
+        <target state="translated">Código de salida</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Failed">
+        <source>failed</source>
+        <target state="translated">con error</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="FormatDescription">
+        <source>Output format for test results (JSON or table; table renders log-style text)</source>
+        <target state="translated">Formato de salida de los resultados de las pruebas (JSON o tabla; la tabla muestra el texto en formato de registro)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="IncompatibleOptions">
+        <source>aspire test does not support detached execution, profile capture, or extension-managed debug sessions.</source>
+        <target state="translated">aspire test no admite la ejecución desacoplada, la captura de perfiles ni las sesiones de depuración administradas por extensiones.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Incomplete">
+        <source>incomplete</source>
+        <target state="translated">incompleta</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Inconclusive">
+        <source>inconclusive</source>
+        <target state="translated">no concluyente</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="InvalidStartupTimeout">
+        <source>{0} must be a positive integer number of seconds for test AppHost startup.</source>
+        <target state="translated">{0} debe ser un número entero positivo de segundos para el inicio de AppHost de prueba.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="InvalidTimeoutSeconds">
+        <source>--timeout-seconds must be an integer between 1 and {0}.</source>
+        <target state="translated">--timeout-seconds debe ser un número entero entre 1 y {0}.</target>
+        <note>Do not localize --timeout-seconds. It is a command-line option.</note>
+      </trans-unit>
+      <trans-unit id="IsolatedModeRunningInstanceWarning">
+        <source>A running instance of this AppHost was found and will be stopped. To run multiple isolated instances simultaneously, run from different directories such as git worktree directories.</source>
+        <target state="translated">Se ha encontrado una instancia en ejecución de este AppHost y se detendrá. Para ejecutar varias instancias aisladas simultáneamente, ejecute desde directorios diferentes, como directorios de árbol de trabajo de Git.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="KeepAliveDescription">
+        <source>Keep the CLI and AppHost running after tests complete for dashboard inspection</source>
+        <target state="translated">Mantenga la CLI y AppHost en ejecución después de que se completen las pruebas para la inspección del panel</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="KeepAliveDisconnected">
+        <source>The AppHost disconnected while being kept alive for test inspection and did not finish shutting down.</source>
+        <target state="translated">AppHost se desconectó mientras se mantiene activo para la inspección de pruebas y no finalizó el apagado.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="KeepAliveMessage">
+        <source>Tests have completed. The CLI and AppHost are still running for inspection. Press Ctrl+C to stop.</source>
+        <target state="translated">Las pruebas se han completado. La CLI y AppHost todavía se están ejecutando para su inspección. Presione Ctrl+C para detener.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="LogCaptureFailed">
+        <source>No longer receiving logs from the test AppHost.</source>
+        <target state="translated">Ya no recibe registros del AppHost de prueba.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Logs">
+        <source>Logs</source>
+        <target state="translated">Registros</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="NoBuildArgumentDescription">
+        <source>Do not build or restore the AppHost before testing</source>
+        <target state="translated">No compile ni restaure AppHost antes de realizar las pruebas</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Outcome">
+        <source>Outcome</source>
+        <target state="translated">Resultado</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="OutputDirectory">
+        <source>Test output: {0}</source>
+        <target state="translated">Salida de prueba: {0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PartialResourceResults">
+        <source>Resource {0}: {1}; published so far: {2} passed, {3} failed, {4} other</source>
+        <target state="translated">Recurso {0}: {1}; Publicado hasta ahora: {2} aprobados, {3} fallidos, {4} otros</target>
+        <note>Other counts published skipped test results. Partial counts do not imply collector completion.</note>
+      </trans-unit>
+      <trans-unit id="Passed">
+        <source>passed</source>
+        <target state="translated">correcto</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Pending">
+        <source>pending</source>
+        <target state="translated">pendiente</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PublishedResult">
+        <source>Test {0} / {1}: {2}</source>
+        <target state="translated">Prueba {0} / {1}: {2}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PublishedSummary">
+        <source>Published test results: {0} passed, {1} failed, {2} skipped</source>
+        <target state="translated">Resultados de pruebas publicados: {0} superadas, {1} con errores, {2} omitidas</target>
+        <note>Failed includes failed, inconclusive, error, timed out, and cancelled test results. Each published result is counted once.</note>
+      </trans-unit>
+      <trans-unit id="RecentAppHostStartupOutput">
+        <source>Recent AppHost startup output</source>
+        <target state="translated">Salida de inicio reciente de AppHost</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Resource">
+        <source>Resource</source>
+        <target state="translated">Recurso</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceResults">
+        <source>Resource {0}: {1}; {2} passed, {3} failed, {4} other</source>
+        <target state="translated">Recurso {0}: {1}; {2} aprobados, {3} fallidos, {4} otros</target>
+        <note>Other counts published skipped test results. Counts are final after resources and collectors complete.</note>
+      </trans-unit>
+      <trans-unit id="ResourceStatus">
+        <source>Resource {0}: {1}</source>
+        <target state="translated">Recurso {0}: {1}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="RunningHeader">
+        <source>Tests are running</source>
+        <target state="translated">Las pruebas se están ejecutando</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ShutdownTimeout">
+        <source>The test AppHost did not shut down within {0} seconds.</source>
+        <target state="translated">El AppHost de prueba no se cerró en un plazo de {0} segundos.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Skipped">
+        <source>skipped</source>
+        <target state="translated">omitida</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="StartingDashboard">
+        <source>Starting dashboard...</source>
+        <target state="translated">Iniciando el panel...</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="State">
+        <source>State</source>
+        <target state="translated">Estado</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SummaryFile">
+        <source>Summary JSON: {0}</source>
+        <target state="translated">JSON de resumen: {0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SummaryHeader">
+        <source>Test run {0}</source>
+        <target state="translated">Serie de pruebas {0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TerminalResourceStatus">
+        <source>Resource {0}: {1} (exit code {2})</source>
+        <target state="translated">Recurso {0}: {1} (código de salida {2})</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TimedOut">
+        <source>timed out</source>
+        <target state="translated">tiempo de espera agotado</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TimeoutSecondsDescription">
+        <source>Limit the entire test command, including build, startup, collection and keep-alive inspection, to this many seconds (no limit by default)</source>
+        <target state="translated">Limita todo el comando de prueba, incluida la compilación, el inicio, la recopilación y la inspección del estado activo, a este número de segundos (sin límite de forma predeterminada)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TimeoutWaitingForAppHost">
+        <source>Timed out waiting {0}s for AppHost to start. If the AppHost is still building or starting, set {1} to a higher value and try again.</source>
+        <target state="translated">Se ha agotado el tiempo de espera de {0} mientras se iniciaba AppHost. Si AppHost todavía se está compilando o iniciando, establezca {1} en un valor mayor e inténtelo de nuevo.</target>
+        <note>Do not localize the {1} placeholder. It is an environment variable name.</note>
+      </trans-unit>
+      <trans-unit id="UnknownExitCode">
+        <source>unknown</source>
+        <target state="translated">desconocido</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="UnrecognizedAppHost">
+        <source>The selected AppHost type is not supported for testing.</source>
+        <target state="translated">El tipo AppHost seleccionado no se admite para las pruebas.</target>
+        <note />
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

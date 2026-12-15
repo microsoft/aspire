@@ -17,6 +17,7 @@ public class SkillSourceTests(ITestOutputHelper output)
     {
         var source = new SkillSource { Marketplace = "team" };
 
+        Assert.Equal(SkillSource.DefaultName, source.GetName());
         Assert.Equal(["aspire@team"], source.GetPluginNames());
         Assert.Null(source.Plugins);
     }
@@ -48,6 +49,22 @@ public class SkillSourceTests(ITestOutputHelper output)
                 Assert.Equal("https://example.com/v1/", source.OpenCodeV1Catalog);
                 Assert.Equal("https://example.com/v2/", source.OpenCodeV2Catalog);
             });
+    }
+
+    [Theory]
+    [InlineData("team")]
+    [InlineData("TEAM")]
+    public void GetName_PreservesConfigurationKeyWhenMarketplaceDiffers(string name)
+    {
+        using var configuration = new ConfigurationManager();
+        configuration["skillSources:default:enabled"] = "false";
+        configuration[$"skillSources:{name}:repository"] = "example/team";
+        configuration[$"skillSources:{name}:marketplace"] = "custom-market";
+
+        var source = Assert.Single(SkillSource.Resolve(configuration));
+
+        Assert.Equal(name, source.GetName());
+        Assert.Equal("custom-market", source.Marketplace);
     }
 
     [Fact]
@@ -210,6 +227,28 @@ public class SkillSourceTests(ITestOutputHelper output)
         await Verify(configurations.ToJsonString(), "json").UseParameters(global, openCodeV2);
     }
 
+    [Theory]
+    [InlineData("copilot")]
+    [InlineData("claude")]
+    public async Task Configure_AutoUpdatePreferencesAreIndependentForEachMarketplace(string clientId)
+    {
+        using var context = new AgentConfigurationTestContext(output);
+        context.Configuration["skillSources:team:repository"] = "example/team";
+        var client = context.Clients.Single(client => client.Id == clientId);
+        var path = client.GetIntegrationConfigPath(AgentConfigurationScope.Global, context.Project);
+        await AgentConfigurationTestContext.WriteAsync(path, """
+            {"extraKnownMarketplaces":{"team":{"source":{"source":"github","repo":"example/team","ref":"release"},"autoUpdate":false}}}
+            """);
+
+        var result = Assert.Single(await context.ConfigureIntegrationAsync(AgentConfigurationScope.Global, [client]));
+
+        Assert.Equal(AgentConfigurationStatus.Configured, result.Status);
+        var marketplaces = AgentConfiguration.ReadObject(path)!["extraKnownMarketplaces"]!;
+        Assert.False(marketplaces["team"]!["autoUpdate"]!.GetValue<bool>());
+        Assert.Equal("release", marketplaces["team"]!["source"]!["ref"]!.GetValue<string>());
+        Assert.True(marketplaces["aspire-skills"]!["autoUpdate"]!.GetValue<bool>());
+    }
+
     [Fact]
     public async Task Configure_DisablesDefaultAndPreservesUnrelatedRegistrations()
     {
@@ -329,7 +368,7 @@ public class SkillSourceTests(ITestOutputHelper output)
         const string original = """
             {
               "extraKnownMarketplaces": {
-                "aspire-skills": { "source": { "source": "github", "repo": "microsoft/aspire-skills", "ref": "release" } }
+                "aspire-skills": { "source": { "source": "github", "repo": "microsoft/aspire-skills", "ref": "release" }, "autoUpdate": true }
               },
               "enabledPlugins": { "aspire@aspire-skills": true }
             }
@@ -376,7 +415,7 @@ public class SkillSourceTests(ITestOutputHelper output)
         var original = $$"""
             {
               "extraKnownMarketplaces": {
-                "aspire-skills": { "source": { "source": "git", "url": "{{existingRepository}}", "ref": "release" } }
+                "aspire-skills": { "source": { "source": "git", "url": "{{existingRepository}}", "ref": "release" }, "autoUpdate": true }
               },
               "enabledPlugins": { "aspire@aspire-skills": true }
             }

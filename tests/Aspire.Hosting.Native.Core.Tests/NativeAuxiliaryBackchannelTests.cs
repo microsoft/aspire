@@ -29,7 +29,7 @@ public class NativeAuxiliaryBackchannelTests
         await using var host = new NativeAuxiliaryTestHost(new NativeApplicationServer(), options, rpc);
         var established = host.Connect();
         await rpc.WaitForConnectionAsync(timeout.Token);
-        Assert.Equal(["aux.v1", "aux.v2", "aux.v3", "resource-snapshot-versions.v1"],
+        Assert.Equal(["aux.v1", "aux.v2", "aux.v3", "resource-snapshot-versions.v1", "ordered-console-logs.v1"],
             (await established.InvokeAsync<GetCapabilitiesResponse>("GetCapabilitiesAsync")).Capabilities);
         host.Logs.Append(new(Guid.NewGuid(), "ipc.watch", OperationOutcome.Ok, null, null, null, null, null,
             clock.GetUtcNow(), 0, null));
@@ -61,7 +61,7 @@ public class NativeAuxiliaryBackchannelTests
         var implementation = new RecordingBackchannelRpc(new NativeBackchannelRpc(options, NullLogger.Instance));
         await using var host = new NativeAuxiliaryTestHost(new NativeApplicationServer(), options, implementation);
         var rpc = host.Connect();
-        Assert.Equal(["aux.v1", "aux.v2", "aux.v3", "resource-snapshot-versions.v1"],
+        Assert.Equal(["aux.v1", "aux.v2", "aux.v3", "resource-snapshot-versions.v1", "ordered-console-logs.v1"],
             (await rpc.InvokeAsync<GetCapabilitiesResponse>("GetCapabilitiesAsync")).Capabilities);
         Assert.Empty((await rpc.InvokeAsync<GetResourcesResponse>("GetResourcesAsync")).Resources);
         Assert.Equal(["GetCapabilitiesAsync", "GetResourcesAsync"], implementation.Methods);
@@ -172,7 +172,7 @@ public class NativeAuxiliaryBackchannelTests
         var first = host.Connect();
         var second = host.Connect();
         var capabilities = await first.InvokeAsync<GetCapabilitiesResponse>("GetCapabilitiesAsync");
-        Assert.Equal(["aux.v1", "aux.v2", "aux.v3", "resource-snapshot-versions.v1"], capabilities.Capabilities);
+        Assert.Equal(["aux.v1", "aux.v2", "aux.v3", "resource-snapshot-versions.v1", "ordered-console-logs.v1"], capabilities.Capabilities);
         var legacy = await second.InvokeAsync<AppHostInformation>("GetAppHostInformationAsync");
         Assert.Equal(Environment.ProcessId, legacy.ProcessId);
         Assert.Equal(host.AppHostPath, legacy.AppHostPath);

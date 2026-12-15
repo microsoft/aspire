@@ -11,13 +11,18 @@ internal static class KafkaContainerImageTags
     /// <remarks>confluentinc/confluent-local</remarks>
     public const string Image = "confluentinc/confluent-local";
 
-    /// <remarks>8.2.0</remarks>
-    public const string Tag = "8.2.0";
+    /// <remarks>8.4.0</remarks>
+    public const string Tag = "8.4.0";
 
     /// <remarks>kafbat/kafka-ui</remarks>
     public const string KafkaUiImage = "kafbat/kafka-ui";
 
     /// <remarks>v1.5.0</remarks>
     public const string KafkaUiTag = "v1.5.0";
-}
 
+    /// <remarks>confluentinc/cp-schema-registry</remarks>
+    public const string KafkaSchemaRegistryImage = "confluentinc/cp-schema-registry";
+
+    /// <remarks>8.4.0</remarks>
+    public const string KafkaSchemaRegistryTag = "8.4.0";
+}

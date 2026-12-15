@@ -24,7 +24,8 @@ public class ProcessGuestLauncherTests(ITestOutputHelper outputHelper) : IDispos
             _loggerFactory.CreateLogger<ProcessGuestLauncher>(),
             fileLoggerProvider: null,
             processExecutionFactory: processExecutionFactory ?? TestProcessExecutionFactory.CreateForCliGuardian(
-                new TestEnvironment(), _loggerFactory.CreateLogger<ProcessExecutionFactory>()));
+                new TestEnvironment(), _loggerFactory.CreateLogger<ProcessExecutionFactory>()),
+            outputCollectorCreated: null);
 
     [Fact]
     public async Task LaunchAsync_WithIsolatedConsoleForGracefulShutdown_RequestsKillOnParentExit()

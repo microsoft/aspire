@@ -72,67 +72,45 @@ jobs:
       # runners ship Node by default, but installing it explicitly pins the
       # version and avoids relying on the runner image.
       - name: Install node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22.x
 
-      # Build RID-specific NuGet packages (DCP + Dashboard) locally instead of
-      # downloading them from the build_packages job. This allows the CLI archive
-      # build to run in parallel with build_packages.
-      #
-      # Capture the complete build output so the expected framework-owned IL2026
-      # can remain visible while verification rejects any additional IL2026 warnings.
-      - name: Build RID-specific packages
+      # Bundle.proj owns publish, warning validation, signing, payload assembly,
+      # and the clipack build/sign/pack flow in both CI systems.
+      - name: Build native bundle and CLI packages
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $buildLog = "$env:GITHUB_WORKSPACE/artifacts/log/$env:BUILD_CONFIGURATION/BuildBundleDeps.log"
-          # Repository cleanup can remove artifacts/log while the build is streaming output.
-          $temporaryLog = Join-Path '${{ runner.temp }}' 'BuildBundleDeps.log'
-          # Overrides contain multiple MSBuild switches; split them into arguments without evaluating them as code.
-          $versionOverrideArgs = @($env:VERSION_OVERRIDE_ARG -split '\s+' | Where-Object { $_ })
-          & '${{ runner.os == 'Windows' && './build.cmd' || './build.sh' }}' `
-            -ci `
-            -restore `
-            -build `
-            -pack `
-            -configuration $env:BUILD_CONFIGURATION `
-            "/bl:$env:GITHUB_WORKSPACE/artifacts/log/$env:BUILD_CONFIGURATION/BuildBundleDeps.binlog" `
-            /p:ContinuousIntegrationBuild=true `
-            /p:BuildBundleDepsOnly=true `
-            "/p:TargetRids=$env:TARGET_RIDS" `
-            "/p:AspireCliChannel=$env:ASPIRE_CLI_CHANNEL" `
-            @versionOverrideArgs 2>&1 | Tee-Object -FilePath $temporaryLog
-          $buildExitCode = $LASTEXITCODE
-          New-Item -ItemType Directory -Force -Path (Split-Path $buildLog -Parent) | Out-Null
-          Copy-Item -LiteralPath $temporaryLog -Destination $buildLog
-          exit $buildExitCode
+          $python = if ($IsWindows) { 'python' } else { 'python3' }
+          $versionArgsJson = & $python .github/workflows/parse-command-line.py VERSION_OVERRIDE_ARG
+          if ($LASTEXITCODE -ne 0) { throw 'Invalid versionOverrideArg.' }
+          $versionArgs = @($versionArgsJson | ConvertFrom-Json)
+          $dotnetScript = './dotnet.sh'
+          if ($IsWindows) {
+            . ./eng/common/tools.ps1
+            $dotnetScript = Join-Path (InitializeDotNetCli -install:$true -createSdkLocationFile:$true) 'dotnet.exe'
+            $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE = '1'
+          }
+          $arguments = @(
+            "msbuild",
+            "eng/Bundle.proj",
+            "/t:Build",
+            "/p:BuildDistributionPackages=true",
+            "/p:Configuration=$env:BUILD_CONFIGURATION",
+            "/p:TargetRid=$env:TARGET_RIDS",
+            "/p:BundleVersion=ci-bundlepayload",
+            "/p:PackDcpPackage=true",
+            "/p:ContinuousIntegrationBuild=true",
+            "/p:AspireCliChannel=$env:ASPIRE_CLI_CHANNEL",
+            "/bl:$env:GITHUB_WORKSPACE/artifacts/log/$env:BUILD_CONFIGURATION/BuildNativeBundle.binlog"
+          )
+          $arguments += $versionArgs
 
-      - name: Verify Native AOT Dashboard warnings
-        shell: pwsh
-        run: >
-          ./eng/scripts/verify-native-dashboard-warnings.ps1
-          -BuildLog "$env:GITHUB_WORKSPACE/artifacts/log/$env:BUILD_CONFIGURATION/BuildBundleDeps.log"
-
-      - name: Build bundle payload archive
-        # SkipNativeBuild skips only the outer CLI. Bundle.proj still publishes
-        # native desktop tray payloads and verifies the actual archive.
-        shell: pwsh
-        # Overrides contain multiple MSBuild switches; split them into arguments without evaluating them as code.
-        run: >
-          $versionOverrideArgs = @($env:VERSION_OVERRIDE_ARG -split '\s+' | Where-Object { $_ })
-
-          ${{ runner.os == 'Windows' && './dotnet.cmd' || './dotnet.sh' }}
-          msbuild
-          eng/Bundle.proj
-          /restore
-          "/p:Configuration=$env:BUILD_CONFIGURATION"
-          "/p:TargetRid=$env:TARGET_RIDS"
-          /p:BundleVersion=ci-bundlepayload
-          /p:SkipNativeBuild=true
-          /p:ContinuousIntegrationBuild=true
-          "/bl:$env:GITHUB_WORKSPACE/artifacts/log/$env:BUILD_CONFIGURATION/BundlePayload.binlog"
-          @versionOverrideArgs
+          & $dotnetScript @arguments
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
 
       - name: Smoke test packaged native tray
         shell: pwsh
@@ -157,26 +135,6 @@ jobs:
         run: >
           ./eng/scripts/test-native-terminalhost.ps1
           -TerminalHostPath "$env:GITHUB_WORKSPACE/artifacts/bundle/$env:TARGET_RIDS/terminalhost/Aspire.TerminalHost${{ runner.os == 'Windows' && '.exe' || '' }}"
-
-      - name: Build CLI packages
-        shell: pwsh
-        # Overrides contain multiple MSBuild switches; split them into arguments without evaluating them as code.
-        run: >
-          $versionOverrideArgs = @($env:VERSION_OVERRIDE_ARG -split '\s+' | Where-Object { $_ })
-
-          ${{ runner.os == 'Windows' && './build.cmd' || './build.sh' }}
-          -ci
-          -build
-          -pack
-          -restore
-          -configuration $env:BUILD_CONFIGURATION
-          "/bl:$env:GITHUB_WORKSPACE/artifacts/log/$env:BUILD_CONFIGURATION/BuildCli.binlog"
-          /p:ContinuousIntegrationBuild=true
-          /p:SkipManagedBuild=true
-          "/p:TargetRids=$env:TARGET_RIDS"
-          "/p:BundlePayloadPath=$env:GITHUB_WORKSPACE/artifacts/bundle/aspire-ci-bundlepayload-$env:TARGET_RIDS.tar.gz"
-          "/p:AspireCliChannel=$env:ASPIRE_CLI_CHANNEL"
-          @versionOverrideArgs
 
       - name: Verify CLI tool nupkg
         shell: pwsh
@@ -298,7 +256,7 @@ jobs:
 
       # Upload DCP, Dashboard, and CLI tool packages so test/polyglot jobs can download them
       - name: Upload RID-specific packages
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: built-nugets-for-${{ matrix.targets.rids }}
           path: |
@@ -309,7 +267,7 @@ jobs:
           retention-days: 15
 
       - name: Upload CLI npm packages
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cli-npm-packages-${{ matrix.targets.rids }}
           path: artifacts/packages/${{ inputs.configuration }}/Shipping/microsoft-aspire-cli*.tgz
@@ -318,7 +276,7 @@ jobs:
 
       - name: Upload CLI archives
         if: success()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cli-native-archives-${{ matrix.targets.rids }}
           path: artifacts/packages/**/aspire-cli*
@@ -327,7 +285,7 @@ jobs:
 
       - name: Upload Native AOT Dashboard archive
         if: success()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-dashboard-${{ matrix.targets.rids }}
           path: artifacts/DashboardArtifacts/${{ inputs.configuration }}/${{ matrix.targets.rids }}/aspire-dashboard-${{ matrix.targets.rids }}.zip
@@ -336,7 +294,7 @@ jobs:
 
       - name: Upload logs
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cli-native-logs-${{ matrix.targets.rids }}
           path: artifacts/log/**

@@ -147,9 +147,9 @@ public class NuGetPackageCacheTests(ITestOutputHelper outputHelper)
                         new NuGetPackage { Id = "Aspire.Hosting.Redis", Version = "1.0.0", Source = selectedFeed }
                     ])
                     : (0, [
-                        new NuGetPackage { Id = "Aspire.Hosting.Redis", Version = "9.0.0", Source = "ambient" },
-                        new NuGetPackage { Id = "Aspire.Hosting.Redis", Version = "1.0.0", Source = "selected" },
-                        new NuGetPackage { Id = "CommunityToolkit.Aspire.Hosting.Custom", Version = "2.0.0", Source = "ambient" }
+                        new NuGetPackage { Id = "Aspire.Hosting.Redis", Version = "9.0.0", Source = ambientFeed },
+                        new NuGetPackage { Id = "Aspire.Hosting.Redis", Version = "1.0.0", Source = selectedFeed },
+                        new NuGetPackage { Id = "CommunityToolkit.Aspire.Hosting.Custom", Version = "2.0.0", Source = ambientFeed }
                     ])
             };
         });
@@ -167,8 +167,13 @@ public class NuGetPackageCacheTests(ITestOutputHelper outputHelper)
             {
                 Assert.Equal("Aspire.Hosting.Redis", package.Id);
                 Assert.Equal("1.0.0", package.Version);
+                Assert.Equal(selectedFeed, package.Source);
             },
-            package => Assert.Equal("CommunityToolkit.Aspire.Hosting.Custom", package.Id));
+            package =>
+            {
+                Assert.Equal("CommunityToolkit.Aspire.Hosting.Custom", package.Id);
+                Assert.Equal(ambientFeed, package.Source);
+            });
 
         var versions = await cache.GetPackageVersionsAsync(
             configuration,
@@ -176,7 +181,7 @@ public class NuGetPackageCacheTests(ITestOutputHelper outputHelper)
             prerelease: true,
             useCache: false,
             TestContext.Current.CancellationToken);
-        var selected = Assert.Single(versions);
+        var selected = Assert.Single(versions.Packages);
         Assert.Equal("1.0.0", selected.Version);
         Assert.Equal(selectedFeed, selected.Source);
     }
@@ -228,6 +233,7 @@ public class NuGetPackageCacheTests(ITestOutputHelper outputHelper)
                     // Simulate a search that returns both regular and deprecated packages
                     return (0, [
                         new NuGetPackage { Id = "Aspire.Hosting.Redis", Version = "9.4.0", Source = "nuget.org" },
+                        new NuGetPackage { Id = "Aspire.Hosting.Azure.AIFoundry", Version = "9.4.0", Source = "nuget.org" }, // Deprecated
                         new NuGetPackage { Id = "Aspire.Hosting.Dapr", Version = "9.4.0", Source = "nuget.org" }, // Deprecated
                         new NuGetPackage { Id = "Aspire.Hosting.GitHub.Models", Version = "9.4.0", Source = "nuget.org" }, // Deprecated
                         new NuGetPackage { Id = "Aspire.Hosting.NodeJs", Version = "9.4.0", Source = "nuget.org" }, // Deprecated
@@ -248,6 +254,7 @@ public class NuGetPackageCacheTests(ITestOutputHelper outputHelper)
         var packageIds = packages.Packages.Select(p => p.Id).ToList();
         Assert.Contains("Aspire.Hosting.Redis", packageIds);
         Assert.Contains("Aspire.Hosting.PostgreSQL", packageIds);
+        Assert.DoesNotContain("Aspire.Hosting.Azure.AIFoundry", packageIds);
         Assert.DoesNotContain("Aspire.Hosting.Dapr", packageIds);
         Assert.DoesNotContain("Aspire.Hosting.GitHub.Models", packageIds);
         Assert.DoesNotContain("Aspire.Hosting.NodeJs", packageIds);
@@ -270,6 +277,7 @@ public class NuGetPackageCacheTests(ITestOutputHelper outputHelper)
                     // Simulate a search that returns both regular and deprecated packages
                     return (0, [
                         new NuGetPackage { Id = "Aspire.Hosting.Redis", Version = "9.4.0", Source = "nuget.org" },
+                        new NuGetPackage { Id = "Aspire.Hosting.Azure.AIFoundry", Version = "9.4.0", Source = "nuget.org" }, // Deprecated
                         new NuGetPackage { Id = "Aspire.Hosting.Dapr", Version = "9.4.0", Source = "nuget.org" }, // Deprecated
                         new NuGetPackage { Id = "Aspire.Hosting.GitHub.Models", Version = "9.4.0", Source = "nuget.org" }, // Deprecated
                         new NuGetPackage { Id = "Aspire.Hosting.NodeJs", Version = "9.4.0", Source = "nuget.org" }, // Deprecated
@@ -290,6 +298,7 @@ public class NuGetPackageCacheTests(ITestOutputHelper outputHelper)
         var packageIds = packages.Packages.Select(p => p.Id).ToList();
         Assert.Contains("Aspire.Hosting.Redis", packageIds);
         Assert.Contains("Aspire.Hosting.PostgreSQL", packageIds);
+        Assert.Contains("Aspire.Hosting.Azure.AIFoundry", packageIds);
         Assert.Contains("Aspire.Hosting.Dapr", packageIds);
         Assert.Contains("Aspire.Hosting.GitHub.Models", packageIds);
         Assert.Contains("Aspire.Hosting.NodeJs", packageIds);
@@ -318,6 +327,15 @@ public class NuGetPackageCacheTests(ITestOutputHelper outputHelper)
     [InlineData("aspire.azure.ai.inference", true, true)]
     [InlineData("aspire.azure.ai.openai", true, false)]
     [InlineData("aspire.azure.ai.openai", true, true)]
+    [InlineData("Aspire.MongoDB.Driver.v2", true, false)]
+    [InlineData("Aspire.MongoDB.Driver.v3", true, false)]
+    [InlineData("Aspire.Pomelo.EntityFrameworkCore.MySql", true, false)]
+    [InlineData("Aspire.Pomelo.EntityFrameworkCore.MySql", true, true)]
+    [InlineData("Aspire.RabbitMQ.Client.v6", true, false)]
+    [InlineData("Aspire.RabbitMQ.Client.v7", true, false)]
+    [InlineData("Aspire.MongoDB.Driver", false, false)]
+    [InlineData("Aspire.Microting.EntityFrameworkCore.MySql", false, false)]
+    [InlineData("Aspire.RabbitMQ.Client", false, false)]
     [InlineData("Aspire.Azure.AI.Projects", false, false)]
     [InlineData("Aspire.Azure.AI.Projects", false, true)]
     [InlineData("Aspire.Azure.AI.Extensions.OpenAI", false, false)]
@@ -358,7 +376,7 @@ public class NuGetPackageCacheTests(ITestOutputHelper outputHelper)
             prerelease: false,
             nugetConfigFile: null,
             useCache: true,
-            CancellationToken.None).DefaultTimeout()).ToArray();
+            CancellationToken.None).DefaultTimeout()).Packages.ToArray();
 
         string[] expectedVersions = showDeprecatedPackages || !deprecated ? ["13.3.0", "13.2.0"] : [];
         Assert.Equal(expectedVersions, packages.Select(package => package.Version));
@@ -521,7 +539,7 @@ public class NuGetPackageCacheTests(ITestOutputHelper outputHelper)
             prerelease: false,
             nugetConfigFile: null,
             useCache: true,
-            CancellationToken.None)).OrderBy(package => package.Version).ToArray();
+            CancellationToken.None)).Packages.OrderBy(package => package.Version).ToArray();
 
         Assert.True(observedExactMatch);
         Assert.Equal(0, observedTake);

@@ -3,7 +3,9 @@
 
 using System.Collections;
 using System.Formats.Tar;
+using System.Globalization;
 using System.IO.Compression;
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Aspire.Cli.Acquisition;
@@ -15,12 +17,16 @@ using Aspire.Cli.Migrations;
 using Aspire.Cli.Packaging;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
+using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Spectre.Console;
 using Spectre.Console.Rendering;
 using Microsoft.AspNetCore.InternalTesting;
@@ -76,6 +82,83 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
         var error = Assert.Single(result.Errors);
         Assert.Equal(string.Format(System.Globalization.CultureInfo.CurrentCulture, SharedCommandStrings.NonInteractiveRequiresYesFormat, "update"), error.Message);
+    }
+
+    [Theory]
+    [InlineData("stable", false, false)]
+    [InlineData("stable", true, false)]
+    [InlineData("stable", false, true)]
+    [InlineData("default", true, false)]
+    public async Task UpdateCommand_WhenRequiredSdkIsMissing_ReportsSearchCompletenessLocally(string channel, bool sourceFailed, bool limitReached)
+    {
+        var cache = new FakeNuGetPackageCache
+        {
+            SearchFailedSources = sourceFailed ? ["https://private.example/v3/index.json?sig=secret"] : [],
+            SearchLimitReached = limitReached
+        };
+        var (exitCode, interaction, telemetrySink, commandLogSink) = await RunSdkUpdateAsync(channel, cache);
+
+        var format = sourceFailed || limitReached
+            ? UpdateCommandStrings.AppHostSdkSearchIncompleteFormat
+            : UpdateCommandStrings.AppHostSdkNotFoundFormat;
+        var expected = string.Format(CultureInfo.CurrentCulture, format, channel);
+        Assert.Equal(CliExitCodes.FailedToUpgradeProject, exitCode);
+        Assert.Equal(expected, Assert.Single(interaction.DisplayedErrors));
+        Assert.Equal(expected, Assert.Single(commandLogSink.Writes, write => write.LogLevel == LogLevel.Error).Message);
+        Assert.Empty(TestTelemetryHelper.GetRecordedErrors(telemetrySink));
+    }
+
+    [Fact]
+    public async Task UpdateCommand_WhenAnotherSourceFails_UsesAvailableSdk()
+    {
+        var cache = new FakeNuGetPackageCache
+        {
+            SearchFailedSources = ["unavailable"],
+            GetPackagesAsyncCallback = (_, packageId, _, _, _, _, _) =>
+                Task.FromResult<IEnumerable<Aspire.Shared.NuGetPackageCli>>([new() { Id = packageId, Version = "17.0.1", Source = "available" }])
+        };
+        var (exitCode, interaction, telemetrySink, _) = await RunSdkUpdateAsync("stable", cache);
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Contains(interaction.DisplayedMessages, message => message.Message == UpdateCommandStrings.ProjectUpToDateMessage);
+        Assert.Empty(interaction.DisplayedErrors);
+        Assert.Empty(TestTelemetryHelper.GetRecordedErrors(telemetrySink));
+    }
+
+    private async Task<(int ExitCode, TestInteractionService Interaction, TestSink TelemetrySink, TestSink CommandLogSink)> RunSdkUpdateAsync(
+        string channel, FakeNuGetPackageCache cache)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHost = Path.Combine(workspace.Path, "AppHost.csproj");
+        const string project = """<Project Sdk="Aspire.AppHost.Sdk/17.0.1" />""";
+        await File.WriteAllTextAsync(appHost, project);
+        // Keep project metadata current so a successful lookup needs no unrelated settings update.
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, AspireConfigFile.FileName),
+            """{ "appHost": { "path": "AppHost.csproj" }, "sdk": { "version": "17.0.1" } }""");
+        var interaction = new TestInteractionService();
+        var telemetrySink = new TestSink();
+        var commandLogSink = new TestSink();
+        using var commandLoggerFactory = new TestLoggerFactory(commandLogSink, enabled: true);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                GetAppHostInformationAsyncCallback = (_, _, _) => (0, true, "17.0.1")
+            };
+            options.InteractionServiceFactory = _ => interaction;
+            options.TelemetryFactory = _ => TestTelemetryHelper.CreateInitializedTelemetry(telemetrySink);
+            options.NuGetPackageCacheFactory = _ => cache;
+        });
+        services.Replace(ServiceDescriptor.Singleton<ILogger<UpdateCommand>>(new TestLogger<UpdateCommand>(commandLoggerFactory)));
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        string[] args = ["update", "--apphost", appHost, "--yes", "--non-interactive"];
+        var result = command.Parse(channel == PackageChannelNames.Default ? args : [.. args, "--channel", channel]);
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(project, await File.ReadAllTextAsync(appHost));
+        return (exitCode, interaction, telemetrySink, commandLogSink);
     }
 
     [Fact]
@@ -1161,6 +1244,45 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         Assert.Contains(MigrationStrings.NothingToMigrate, subtleMessages);
     }
 
+    [Theory]
+    [InlineData("""<Project Sdk="Aspire.AppHost.Sdk/13.2.0"></Project>""", true)]
+    [InlineData("""<Project Sdk="Microsoft.NET.Sdk"><Sdk Name="Aspire.AppHost.Sdk" Version="13.2.0" /></Project>""", true)]
+    [InlineData("""<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.0" /></ItemGroup></Project>""", false)]
+    public async Task UpdateCommand_WithMigrateFlag_AndNothingPending_ReportsObsoleteAppHostSdk(string projectContent, bool expectObsoleteSdkMessage)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        File.WriteAllText(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"), projectContent);
+
+        var migration = new TestMigration("test-no-pending-migration", 100, descriptor: null);
+
+        var subtleMessages = new List<string>();
+        var interactionService = new TestInteractionService()
+        {
+            DisplaySubtleMessageCallback = subtleMessages.Add
+        };
+        var services = CreateMigrationUpdateServices(workspace, interactionService, migration);
+
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("update --apphost AppHost.csproj --migrate --yes");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.False(migration.ApplyInvoked);
+        if (expectObsoleteSdkMessage)
+        {
+            Assert.Contains(MigrationStrings.NoAutomaticMigrationsAppHostSdkObsolete, subtleMessages);
+            Assert.DoesNotContain(MigrationStrings.NothingToMigrate, subtleMessages);
+        }
+        else
+        {
+            Assert.Contains(MigrationStrings.NothingToMigrate, subtleMessages);
+            Assert.DoesNotContain(MigrationStrings.NoAutomaticMigrationsAppHostSdkObsolete, subtleMessages);
+        }
+    }
+
     private IServiceCollection CreateMigrationUpdateServices(
         TemporaryWorkspace workspace,
         TestInteractionService interactionService,
@@ -1538,6 +1660,99 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         // Assert
         Assert.False(promptForSelectionInvoked, "Channel prompt should not be shown when --channel is provided");
         Assert.Equal("daily", capturedChannel);
+    }
+
+    [Theory]
+    [InlineData("daily", "staging")]
+    [InlineData("local", "staging")]
+    [InlineData("pr-123", "staging")]
+    [InlineData("daily", "StAgInG")]
+    public async Task UpdateCommand_SelfUpdate_WhenStagingUnavailable_DisplaysReason(string identityChannel, string requestedChannel)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.CliExecutionContextFactory = _ => workspace.CreateExecutionContext(identityChannel: identityChannel);
+            options.InteractionServiceFactory = _ => interactionService;
+            options.CliDownloaderFactory = sp => ActivatorUtilities.CreateInstance<CliDownloader>(sp);
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse($"update --self --channel {requestedChannel}");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        var expectedReason = string.Format(PackagingStrings.StagingChannelUnavailableOnDailyCli, identityChannel);
+        Assert.Equal($"Failed to update CLI: {expectedReason}", Assert.Single(interactionService.DisplayedErrors));
+    }
+
+    [Theory]
+    [InlineData("archive")]
+    [InlineData("checksum")]
+    public async Task UpdateCommand_SelfUpdate_WhenDownloadInterrupted_ReportsFailedTransferAndKeepsInstalledCli(string interruptedTransfer)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var installDirectory = workspace.CreateDirectory("install");
+        var processPath = Path.Combine(installDirectory.FullName, GetAspireExecutableName());
+        const string originalExecutable = "original cli payload";
+        await File.WriteAllTextAsync(processPath, originalExecutable);
+
+        var interactionService = new TestInteractionService();
+        var temporaryStorage = new RecordingTemporaryStorage(workspace.WorkspaceRoot.FullName);
+        var interruption = new HttpRequestException("The response ended prematurely.", new IOException("Unexpected end of stream."));
+        string? interruptedFileName = null;
+
+        using var handler = new MockHttpMessageHandler(request =>
+        {
+            var isChecksum = request.RequestUri!.AbsolutePath.EndsWith(".sha512", StringComparison.Ordinal);
+            if ((isChecksum && interruptedTransfer == "checksum")
+                || (!isChecksum && interruptedTransfer == "archive"))
+            {
+                interruptedFileName = Path.GetFileName(request.RequestUri!.AbsolutePath);
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StreamContent(new FaultingReadStream([0x1, 0x2, 0x3], interruption))
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(isChecksum ? [0x31] : [0x1, 0x2, 0x3])
+            };
+        });
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            UseProcessPath(options, processPath);
+            options.InteractionServiceFactory = _ => interactionService;
+            options.PackagingServiceFactory = _ => new TestPackagingService
+            {
+                GetChannelsAsyncCallback = _ => Task.FromResult<IEnumerable<PackageChannel>>(
+                    [CreatePackageChannelWithGuestSdkVersion("13.5.0", "https://example.test/aspire")])
+            };
+            options.CliDownloaderFactory = sp => ActivatorUtilities.CreateInstance<CliDownloader>(sp);
+        });
+        services.Replace(ServiceDescriptor.Singleton<IHttpClientFactory>(new MockHttpClientFactory(handler)));
+        services.Replace(ServiceDescriptor.Singleton<Aspire.Shared.ITemporaryStorage>(temporaryStorage));
+
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("update --self --channel stable");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        var error = Assert.Single(interactionService.DisplayedErrors);
+        Assert.NotNull(interruptedFileName);
+        Assert.Equal(
+            $"Failed to update CLI: {string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.CliDownloadInterruptedFormat, interruptedFileName, PackageChannelNames.Stable, "aspire update --self")}",
+            error);
+        Assert.Equal(originalExecutable, await File.ReadAllTextAsync(processPath));
+        Assert.Empty(Directory.GetDirectories(workspace.WorkspaceRoot.FullName, "download-*"));
     }
 
     [Fact]
@@ -2237,8 +2452,10 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.FailedToUpgradeProject, exitCode);
     }
 
-    [Fact]
-    public async Task UpdateCommand_ChannelStagingRequestedButPackagingServiceReportsUnavailable_SurfacesStagingReason()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UpdateCommand_ChannelStagingRequestedButPackagingServiceReportsUnavailable_SurfacesStagingReason(bool channelFromConfig)
     {
         // Regression: https://github.com/microsoft/aspire/issues/16652
         // When `aspire update --channel staging` is run on a daily/local/pr-N CLI, the packaging
@@ -2247,6 +2464,11 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         // "No channel found matching 'staging'" message — the generic message hides the actual
         // recovery action (set overrideStagingFeed or install a staging CLI) from the user.
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        if (channelFromConfig)
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(workspace.Path, AspireConfigFile.FileName), """{ "channel": "staging" }""");
+        }
 
         const string unavailableReason = "FAKE staging unavailable reason (identity=daily)";
 
@@ -2290,16 +2512,17 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
 
         var command = provider.GetRequiredService<RootCommand>();
-        var result = command.Parse("update --channel staging");
+        var result = command.Parse(channelFromConfig ? "update" : "update --channel staging");
 
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.FailedToUpgradeProject, exitCode);
 
         Assert.NotNull(capturedInteractionService);
-        var errorText = string.Join("\n", capturedInteractionService!.DisplayedErrors);
-        Assert.Contains(unavailableReason, errorText);
-        Assert.DoesNotContain("No channel found matching", errorText);
+        var expectedError = channelFromConfig
+            ? string.Format(UpdateCommandStrings.ConfiguredChannelNotFoundFormat, "staging", unavailableReason)
+            : unavailableReason;
+        Assert.Equal(expectedError, Assert.Single(capturedInteractionService.DisplayedErrors));
     }
 
     [Fact]
@@ -2693,7 +2916,7 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task UpdateCommand_CSharp_OutsideLaunchDirectoryIgnoresConfiguredStaging()
+    public async Task UpdateCommand_CSharp_OutsideLaunchDirectoryUsesProjectConfiguredChannel()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var projectDirectory = Directory.CreateDirectory(Path.Combine(workspace.WorkspaceRoot.FullName, "elsewhere"));
@@ -2702,6 +2925,9 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         File.WriteAllText(
             Path.Combine(projectDirectory.FullName, AspireConfigFile.FileName),
             """{ "channel": "staging" }""");
+        File.WriteAllText(
+            Path.Combine(workspace.Path, AspireConfigFile.FileName),
+            """{ "channel": "daily" }""");
 
         var promptForSelectionInvoked = false;
         var updatedWithChannel = string.Empty;
@@ -2742,7 +2968,7 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.False(promptForSelectionInvoked);
-        Assert.Equal(PackageChannelNames.Default, updatedWithChannel);
+        Assert.Equal(PackageChannelNames.Staging, updatedWithChannel);
     }
 
     [Theory]
@@ -2866,12 +3092,15 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
     [InlineData("daily", "update --quality daily", "local", "daily", true)]
     [InlineData("staging", "update --quality daily", "local", "daily", true)]
     [InlineData("daily", "update --channel default", "local", "default", true)]
-    [InlineData("daily", "update", "staging", "default", false)]
+    [InlineData("daily", "update", "staging", "daily", true)]
+    [InlineData("DAILY", "update", "local", "daily", true)]
+    [InlineData("stable", "update", "daily", "stable", true)]
+    [InlineData("default", "update", "daily", "default", true)]
     [InlineData(null, "update", "local", "default", false)]
     [InlineData(null, "update", "daily", "default", false)]
     [InlineData("", "update", "daily", "default", false)]
-    [InlineData("unknown-channel", "update", "daily", "default", false)]
-    public async Task UpdateCommand_CSharp_OnlyExplicitOptionsSelectChannel(
+    [InlineData(" ", "update", "daily", "default", false)]
+    public async Task UpdateCommand_CSharp_ExplicitOptionsOverrideConfiguredChannel(
         string? configuredChannel, string arguments, string identityChannel, string expectedChannel, bool hasExplicitChannel)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -2882,7 +3111,7 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
                 JsonSerializer.Serialize(new { channel = configuredChannel }));
         }
 
-        var (exitCode, context, promptInvoked) = await RunUpdateAndCaptureContextAsync(
+        var (exitCode, context, promptInvoked, _) = await RunUpdateAndCaptureContextAsync(
             workspace, arguments, workspace.WorkspaceRoot, identityChannel, includeLocalInChannels: false,
             selectedChannelName: null, KnownLanguageId.CSharp, "AppHost.csproj");
 
@@ -2890,6 +3119,53 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         Assert.NotNull(context);
         Assert.Equal(expectedChannel, context.Channel.Name);
         Assert.Equal(hasExplicitChannel, context.HasExplicitChannel);
+        Assert.False(promptInvoked);
+    }
+
+    [Theory]
+    [InlineData("update --channel daily", false, true)]
+    [InlineData("update --channel daily --dry-run", true, true)]
+    [InlineData("update --quality daily --dry-run --non-interactive", true, true)]
+    [InlineData("update", false, false)]
+    public async Task UpdateCommand_PassesDryRunToProjectUpdater(string arguments, bool dryRun, bool hasExplicitChannel)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var (exitCode, context, _, _) = await RunUpdateAndCaptureContextAsync(
+            workspace, arguments, workspace.WorkspaceRoot, "local", includeLocalInChannels: false,
+            selectedChannelName: null, KnownLanguageId.CSharp, "AppHost.csproj");
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.NotNull(context);
+        Assert.Equal(dryRun, context.DryRun);
+        Assert.Equal(hasExplicitChannel, context.HasExplicitChannel);
+    }
+
+    [Theory]
+    [InlineData("update --dry-run")]
+    [InlineData("update --channel daily --dry-run --self")]
+    [InlineData("update --channel daily --dry-run --migrate")]
+    public void UpdateCommand_RejectsInvalidDryRunOptions(string arguments)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var provider = CliTestHelper.CreateServiceCollection(workspace, outputHelper).BuildServiceProvider();
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(arguments);
+
+        Assert.Equal(UpdateCommandStrings.DryRunRequiresChannel, Assert.Single(result.Errors).Message);
+    }
+
+    [Theory]
+    [InlineData(KnownLanguageId.TypeScript, "apphost.mts")]
+    [InlineData(KnownLanguageId.Python, "apphost.py")]
+    public async Task UpdateCommand_RejectsGuestDryRun(string languageId, string fileName)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var (exitCode, context, promptInvoked, _) = await RunUpdateAndCaptureContextAsync(
+            workspace, "update --channel daily --dry-run", workspace.WorkspaceRoot, "local",
+            includeLocalInChannels: false, selectedChannelName: null, languageId, fileName);
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.Null(context);
         Assert.False(promptInvoked);
     }
 
@@ -2908,7 +3184,7 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
             : Path.Combine(workspace.Path, ".aspire", "settings.global.json");
         await File.WriteAllTextAsync(configPath, """{ "channel": "daily" }""");
 
-        var (exitCode, context, _) = await RunUpdateAndCaptureContextAsync(
+        var (exitCode, context, _, _) = await RunUpdateAndCaptureContextAsync(
             workspace,
             $"update --apphost {Path.Combine(projectDirectory.FullName, "AppHost.csproj")} --channel {selectedChannel}",
             projectDirectory, identityChannel: "local", includeLocalInChannels: false, selectedChannelName: null,
@@ -2929,16 +3205,14 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
     [InlineData("apphost.cs", "daily")]
     [InlineData("apphost.cs", "staging")]
     [InlineData("apphost.cs", "pr-12345")]
-    public async Task UpdateCommand_CSharpWithoutExplicitChannel_IgnoresHivesAndInheritedConfiguration(
+    public async Task UpdateCommand_CSharpWithoutSelectedChannel_IgnoresHivesAndIdentity(
         string fileName, string identityChannel)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         workspace.CreateDirectory(".aspire").CreateSubdirectory("hives").CreateSubdirectory("pr-12345");
-        await File.WriteAllTextAsync(Path.Combine(workspace.Path, AspireConfigFile.FileName), """{ "channel": "staging" }""");
-        await File.WriteAllTextAsync(Path.Combine(workspace.Path, ".aspire", "settings.global.json"), """{ "channel": "daily" }""");
         var projectDirectory = workspace.CreateDirectory("nested");
 
-        var (exitCode, context, promptInvoked) = await RunUpdateAndCaptureContextAsync(
+        var (exitCode, context, promptInvoked, _) = await RunUpdateAndCaptureContextAsync(
             workspace, $"update --apphost {Path.Combine(projectDirectory.FullName, fileName)}", projectDirectory, identityChannel,
             includeLocalInChannels: true, selectedChannelName: "daily", KnownLanguageId.CSharp, fileName);
 
@@ -2947,6 +3221,97 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal("default", context.Channel.Name);
         Assert.False(context.HasExplicitChannel);
         Assert.False(promptInvoked);
+    }
+
+    [Theory]
+    [InlineData("AppHost.csproj", "project")]
+    [InlineData("AppHost.csproj", "parent")]
+    [InlineData("AppHost.csproj", "legacy")]
+    [InlineData("AppHost.csproj", "global")]
+    [InlineData("apphost.cs", "project")]
+    [InlineData("apphost.cs", "parent")]
+    [InlineData("apphost.cs", "legacy")]
+    [InlineData("apphost.cs", "global")]
+    public async Task UpdateCommand_CSharp_ConfiguredChannelOverridesIdentityAndHives(string fileName, string configScope)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        workspace.CreateDirectory(".aspire").CreateSubdirectory("hives").CreateSubdirectory("pr-12345");
+        var projectDirectory = workspace.CreateDirectory("nested");
+        var configPath = configScope switch
+        {
+            "project" => Path.Combine(projectDirectory.FullName, AspireConfigFile.FileName),
+            "parent" => Path.Combine(workspace.Path, AspireConfigFile.FileName),
+            "legacy" => Path.Combine(workspace.Path, ".aspire", "settings.json"),
+            _ => Path.Combine(workspace.Path, ".aspire", "settings.global.json")
+        };
+        await File.WriteAllTextAsync(configPath, """{ "channel": "staging" }""");
+        if (configScope != "global")
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(workspace.Path, ".aspire", "settings.global.json"), """{ "channel": "daily" }""");
+        }
+
+        var (exitCode, context, promptInvoked, _) = await RunUpdateAndCaptureContextAsync(
+            workspace, $"update --apphost {Path.Combine(projectDirectory.FullName, fileName)}", projectDirectory,
+            identityChannel: "pr-12345", includeLocalInChannels: true, selectedChannelName: "daily", KnownLanguageId.CSharp, fileName);
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.NotNull(context);
+        Assert.Equal("staging", context.Channel.Name);
+        Assert.True(context.HasExplicitChannel);
+        Assert.False(promptInvoked);
+    }
+
+    [Theory]
+    [InlineData(KnownLanguageId.CSharp, "daily", "update", true)]
+    [InlineData(KnownLanguageId.CSharp, "stable", "update", false)]
+    [InlineData(KnownLanguageId.CSharp, "STABLE", "update", false)]
+    [InlineData(KnownLanguageId.CSharp, "daily", "update --channel staging", false)]
+    [InlineData(KnownLanguageId.CSharp, "daily", "update --quality staging", false)]
+    [InlineData(KnownLanguageId.TypeScript, "daily", "update", true)]
+    [InlineData(KnownLanguageId.TypeScript, "stable", "update", false)]
+    [InlineData(KnownLanguageId.TypeScript, "STABLE", "update", false)]
+    [InlineData(KnownLanguageId.TypeScript, "daily", "update --channel staging", false)]
+    [InlineData(KnownLanguageId.TypeScript, "daily", "update --quality staging", false)]
+    public async Task UpdateCommand_ConfiguredNonStableChannel_DisplaysMessage(
+        string languageId, string configuredChannel, string arguments, bool expectMessage)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, AspireConfigFile.FileName),
+            JsonSerializer.Serialize(new { channel = configuredChannel }));
+
+        var (exitCode, context, _, interaction) = await RunUpdateAndCaptureContextAsync(
+            workspace, arguments, workspace.WorkspaceRoot, identityChannel: "local", includeLocalInChannels: false,
+            selectedChannelName: null, languageId, languageId == KnownLanguageId.CSharp ? "AppHost.csproj" : "apphost.mts");
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.NotNull(context);
+        string[] expectedMessages = expectMessage
+            ? [string.Format(UpdateCommandStrings.UsingConfiguredChannelFormat, context.Channel.Name)]
+            : [];
+        Assert.Equal(expectedMessages, interaction.DisplayedMessages.Select(message => message.Message));
+    }
+
+    [Theory]
+    [InlineData(KnownLanguageId.CSharp)]
+    [InlineData(KnownLanguageId.TypeScript)]
+    public async Task UpdateCommand_UnknownConfiguredChannel_ReportsConfigurationError(string languageId)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await File.WriteAllTextAsync(
+            Path.Combine(workspace.Path, AspireConfigFile.FileName), """{ "channel": "unknown-channel" }""");
+
+        var (exitCode, context, promptInvoked, interaction) = await RunUpdateAndCaptureContextAsync(
+            workspace, "update", workspace.WorkspaceRoot, identityChannel: "daily", includeLocalInChannels: false,
+            selectedChannelName: null, languageId, languageId == KnownLanguageId.CSharp ? "AppHost.csproj" : "apphost.mts");
+
+        Assert.Equal(CliExitCodes.FailedToUpgradeProject, exitCode);
+        Assert.Null(context);
+        Assert.False(promptInvoked);
+        var reason = string.Format(UpdateCommandStrings.NoChannelFoundMatching, "unknown-channel", "default, stable, staging, daily");
+        Assert.Equal(
+            string.Format(UpdateCommandStrings.ConfiguredChannelNotFoundFormat, "unknown-channel", reason),
+            Assert.Single(interaction.DisplayedErrors));
     }
 
     private Task<(int ExitCode, string UpdatedWithChannel, bool PromptInvoked)> RunGuestUpdateAndCaptureChannelAsync(
@@ -2977,13 +3342,13 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         string identityChannel = "local",
         bool includeLocalInChannels = false)
     {
-        var (exitCode, context, promptInvoked) = await RunUpdateAndCaptureContextAsync(
+        var (exitCode, context, promptInvoked, _) = await RunUpdateAndCaptureContextAsync(
             workspace, updateArgs, projectDirectory, identityChannel, includeLocalInChannels,
             selectedChannelName: null, KnownLanguageId.TypeScript, "apphost.mts");
         return (exitCode, context?.Channel.Name ?? string.Empty, promptInvoked);
     }
 
-    private async Task<(int ExitCode, UpdatePackagesContext? Context, bool PromptInvoked)> RunUpdateAndCaptureContextAsync(
+    private async Task<(int ExitCode, UpdatePackagesContext? Context, bool PromptInvoked, TestInteractionService Interaction)> RunUpdateAndCaptureContextAsync(
         TemporaryWorkspace workspace,
         string updateArgs,
         DirectoryInfo projectDirectory,
@@ -2995,6 +3360,17 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
     {
         var promptForSelectionInvoked = false;
         UpdatePackagesContext? capturedContext = null;
+        var packagingService = new TestPackagingService();
+        var interaction = new TestInteractionService
+        {
+            PromptForSelectionCallback = (prompt, choices, formatter, ct) =>
+            {
+                promptForSelectionInvoked = true;
+                return selectedChannelName is null
+                    ? choices.Cast<PackageChannel>().First()
+                    : choices.Cast<PackageChannel>().Single(channel => channel.Name == selectedChannelName);
+            }
+        };
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
@@ -3002,22 +3378,18 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
 
             options.ProjectLocatorFactory = _ => new TestProjectLocator()
             {
+                FindAppHostProjectFilesAsyncCallback = (_, _, _, skipValidation) =>
+                {
+                    Assert.True(skipValidation);
+                    return Task.FromResult(new List<FileInfo> { new(Path.Combine(projectDirectory.FullName, appHostFileName)) });
+                },
                 UseOrFindAppHostProjectFileAsyncCallback = (projectFile, _, _) =>
                 {
                     return Task.FromResult<FileInfo?>(new FileInfo(Path.Combine(projectDirectory.FullName, appHostFileName)));
                 }
             };
 
-            options.InteractionServiceFactory = _ => new TestInteractionService()
-            {
-                PromptForSelectionCallback = (prompt, choices, formatter, ct) =>
-                {
-                    promptForSelectionInvoked = true;
-                    return selectedChannelName is null
-                        ? choices.Cast<PackageChannel>().First()
-                        : choices.Cast<PackageChannel>().Single(channel => channel.Name == selectedChannelName);
-                }
-            };
+            options.InteractionServiceFactory = _ => interaction;
 
             options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner();
 
@@ -3032,19 +3404,19 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
                 }
             };
 
-            options.PackagingServiceFactory = _ => new TestPackagingService()
+            options.PackagingServiceFactory = _ =>
             {
-                GetChannelsAsyncCallback = (ct) =>
+                packagingService.GetChannelsAsyncCallback = (ct) =>
                 {
                     Assert.False(languageId == KnownLanguageId.CSharp &&
-                        !updateArgs.Contains("--channel", StringComparison.Ordinal) &&
-                        !updateArgs.Contains("--quality", StringComparison.Ordinal),
+                        string.IsNullOrWhiteSpace(packagingService.LastRequestedChannelName),
                         "Unqualified C# updates must not enumerate identity or hive feeds.");
                     var fakeCache = new FakeNuGetPackageCache();
                     var implicitChannel = PackageChannel.CreateImplicitChannel(fakeCache, new TestFeatures(), NullLogger.Instance);
+                    var stableChannel = PackageChannel.CreateExplicitChannel("stable", PackageChannelQuality.Stable, mappings: null, fakeCache, new TestFeatures(), NullLogger.Instance);
                     var stagingChannel = PackageChannel.CreateExplicitChannel("staging", PackageChannelQuality.Stable, mappings: null, fakeCache, new TestFeatures(), NullLogger.Instance);
                     var dailyChannel = PackageChannel.CreateExplicitChannel("daily", PackageChannelQuality.Both, mappings: null, fakeCache, new TestFeatures(), NullLogger.Instance);
-                    var channels = new List<PackageChannel> { implicitChannel, stagingChannel, dailyChannel };
+                    var channels = new List<PackageChannel> { implicitChannel, stableChannel, stagingChannel, dailyChannel };
 
                     // Optional pr-* and local channels for identity-channel tests. Production
                     // PackagingService enumerates pr-* hives from disk; we register them here
@@ -3067,7 +3439,8 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
                     }
 
                     return Task.FromResult<IEnumerable<PackageChannel>>(channels);
-                }
+                };
+                return packagingService;
             };
         });
 
@@ -3077,7 +3450,7 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         var result = command.Parse(updateArgs);
 
         var exitCode = await result.InvokeAsync().DefaultTimeout();
-        return (exitCode, capturedContext, promptForSelectionInvoked);
+        return (exitCode, capturedContext, promptForSelectionInvoked, interaction);
     }
 
     [Fact]
@@ -3693,6 +4066,7 @@ internal sealed class CancellationTrackingInteractionService : IInteractionServi
     }
 
     public bool SupportsLinks => _innerService.SupportsLinks;
+    public bool SupportsSelectionPrompts => _innerService.SupportsSelectionPrompts;
 
     public Action? OnCancellationMessageDisplayed { get; set; }
 
@@ -3701,8 +4075,8 @@ internal sealed class CancellationTrackingInteractionService : IInteractionServi
         _innerService = innerService;
     }
 
-    public Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false) => _innerService.ShowStatusAsync(statusText, action, emoji, allowMarkup);
-    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null) => _innerService.ShowDynamicStatusAsync(initialStatusText, action, emoji);
+    public Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false, bool showElapsedTime = false) => _innerService.ShowStatusAsync(statusText, action, emoji, allowMarkup, showElapsedTime);
+    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false) => _innerService.ShowDynamicStatusAsync(initialStatusText, action, emoji, showElapsedTime);
     public void ShowStatus(string statusText, Action action, KnownEmoji? emoji = null, bool allowMarkup = false) => _innerService.ShowStatus(statusText, action, emoji, allowMarkup);
     public Task<string> PromptForStringAsync(string promptText, Func<string, ValidationResult>? validator = null, bool isSecret = false, bool required = false, PromptBinding<string?>? binding = null, bool logResponse = true, CancellationToken cancellationToken = default)
         => _innerService.PromptForStringAsync(promptText, validator, isSecret, required, binding, logResponse, cancellationToken);
@@ -3717,6 +4091,7 @@ internal sealed class CancellationTrackingInteractionService : IInteractionServi
     public int DisplayIncompatibleVersionError(AppHostIncompatibleException ex, string appHostHostingVersion) 
         => _innerService.DisplayIncompatibleVersionError(ex, appHostHostingVersion);
     public void DisplayError(string errorMessage, bool allowMarkup = false) => _innerService.DisplayError(errorMessage, allowMarkup);
+    public void DisplayWarning(string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null) => _innerService.DisplayWarning(message, allowMarkup, consoleOverride);
     public void DisplayMessage(KnownEmoji emoji, string message, bool allowMarkup = false, ConsoleOutput? consoleOverride = null) => _innerService.DisplayMessage(emoji, message, allowMarkup, consoleOverride);
     public void DisplayPlainText(string text) => _innerService.DisplayPlainText(text);
     public void DisplayRawText(string text, ConsoleOutput? consoleOverride = null) => _innerService.DisplayRawText(text, consoleOverride);

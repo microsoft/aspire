@@ -732,9 +732,12 @@ internal static class ContainerImageArchiveRewriter
                 imageName
             };
 
+            // Only a first component followed by '/' can be a registry host, so a single-component
+            // name such as "worker.api" is always unqualified even though it contains a '.'.
+            // https://github.com/distribution/reference/blob/v0.6.0/normalize.go
             var firstSlash = imageName.IndexOf('/');
             var firstComponent = firstSlash >= 0 ? imageName[..firstSlash] : imageName;
-            if (!HasExplicitRegistry(firstComponent))
+            if (firstSlash < 0 || !HasExplicitRegistry(firstComponent))
             {
                 aliases.Add($"localhost/{imageName}");
                 aliases.Add(firstSlash >= 0

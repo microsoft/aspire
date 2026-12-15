@@ -11,18 +11,23 @@ using Aspire.Cli.Agents.Playwright;
 using Aspire.Cli.Certificates;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Configuration;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Npm;
 using Aspire.Cli.Tests.Acquisition;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Utils;
+using Aspire.Cli.Utils.EnvironmentChecker;
+using Aspire.Hosting;
+using Aspire.Shared;
 using Aspire.TestUtilities;
 using Microsoft.AspNetCore.Certificates.Generation;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Sigstore;
 using Tuf;
 #if DEBUG
@@ -43,13 +48,86 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
 
     private static async Task<IHost> BuildHostAsync(Dictionary<string, string?>? configurationValues = null)
     {
+        var startupContext = CreateStartupContext();
+        try
+        {
+            var host = await Program.BuildApplicationAsync([], startupContext, configurationValues);
+            return new CliBootstrapHost(host, startupContext);
+        }
+        catch
+        {
+            try
+            {
+                startupContext.Dispose();
+            }
+            finally
+            {
+                startupContext.CancellationManager.Dispose();
+            }
+
+            throw;
+        }
+    }
+
+    private static Program.CliStartupContext CreateStartupContext()
+    {
         var loggingOptions = Program.ParseLoggingOptions([]);
         var errorWriter = new TestStartupErrorWriter();
         var logBufferContext = new ConsoleLogBufferContext();
-        var (loggerFactory, fileLoggerProvider) = Program.CreateLoggerFactory([], loggingOptions, errorWriter, logBufferContext);
+        var fileLoggerProvider = FileLoggerProvider.CreateDisabled(loggingOptions.LogFilePath);
+        var loggerFactory = LoggerFactory.Create(builder => builder.AddProvider(fileLoggerProvider));
         var identityChannelReader = new IdentityChannelReader(typeof(Program).Assembly);
-        var startupContext = new Program.CliStartupContext(loggingOptions, errorWriter, loggerFactory, fileLoggerProvider, logBufferContext, loggerFactory.CreateLogger(Program.RootLoggerName), new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan), identityChannelReader);
-        return await Program.BuildApplicationAsync([], startupContext, configurationValues);
+        return new Program.CliStartupContext(loggingOptions, errorWriter, loggerFactory, fileLoggerProvider, logBufferContext, loggerFactory.CreateLogger(Program.RootLoggerName), new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan), identityChannelReader);
+    }
+
+    [Fact]
+    public void CreateStartupContext_DoesNotWriteFileLogs()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var aspireHome = workspace.CreateDirectory("aspire-home");
+        using var homeOverride = new EnvVarOverride(CliPathHelper.AspireHomeEnvironmentVariable, aspireHome.FullName);
+        using var startupContext = CreateStartupContext();
+        using var cancellationManager = startupContext.CancellationManager;
+
+        startupContext.Logger.LogWarning("A bootstrap test log message");
+
+        Assert.Equal(Path.Combine(aspireHome.FullName, "logs"), startupContext.LoggingOptions.LogsDirectory);
+        Assert.False(Directory.Exists(startupContext.LoggingOptions.LogsDirectory));
+    }
+
+    [Fact]
+    public async Task LateCancellationAfterHostDisposalKeepsAutomaticLog()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var homeOverride = new EnvVarOverride(CliPathHelper.AspireHomeEnvironmentVariable, workspace.Path);
+        var options = Program.ParseLoggingOptions([]);
+        var errorWriter = new TestStartupErrorWriter();
+        var logBuffer = new ConsoleLogBufferContext();
+        var fileLoggerProvider = new FileLoggerProvider(options.LogFilePath, options.LogsDirectory, errorWriter, options.IsAutomaticLogFile);
+        var loggerFactory = Program.CreateLoggerFactory([], options, logBuffer, fileLoggerProvider);
+        using var cancellationManager = new ConsoleCancellationManager(finalDrainBudget: Timeout.InfiniteTimeSpan);
+        using (var startup = new Program.CliStartupContext(options, errorWriter, loggerFactory, fileLoggerProvider, logBuffer,
+            loggerFactory.CreateLogger(Program.RootLoggerName), cancellationManager, new IdentityChannelReader(typeof(Program).Assembly)))
+        {
+            var host = await Program.BuildApplicationAsync([], startup);
+            try
+            {
+                Assert.Same(cancellationManager, host.Services.GetRequiredService<ConsoleCancellationManager>());
+                Assert.Same(cancellationManager, host.Services.GetRequiredService<IGracefulShutdownWindow>());
+            }
+            finally
+            {
+                await ((IAsyncDisposable)host).DisposeAsync();
+            }
+
+            startup.DiscardLogRequested = true;
+            cancellationManager.SetStartedHandler(Task.CompletedTask);
+            cancellationManager.Cancel(CliExitCodes.Cancelled);
+            Assert.True(cancellationManager.Token.IsCancellationRequested);
+        }
+
+        Assert.True(File.Exists(options.LogFilePath));
+        Assert.True(File.Exists(AutomaticLogFiles.GetCompletionMarkerPath(options.LogsDirectory, options.LogFilePath)));
     }
 
     private static string GetBakedEntryAssemblyChannel()
@@ -62,6 +140,44 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
             .Value;
         Assert.False(string.IsNullOrEmpty(bakedChannel));
         return bakedChannel!;
+    }
+
+    [Theory]
+    [InlineData("TRUE")]
+    [InlineData("1")]
+    public async Task BuildApplication_ForwardsStartupStatuses_WhenDetached(string detachedValue)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var statusFile = Path.Combine(workspace.Path, "child.status");
+        await File.WriteAllTextAsync(statusFile, "");
+        using var host = await BuildHostAsync(new Dictionary<string, string?>
+        {
+            [KnownConfigNames.CliRunDetached] = detachedValue,
+            [KnownConfigNames.CliStartupStatusFile] = statusFile,
+            [KnownConfigNames.ExtensionEndpoint] = null
+        });
+
+        var interactionService = host.Services.GetRequiredService<IInteractionService>();
+        await interactionService.ShowStatusAsync("Building AppHost...", () => Task.FromResult(0));
+
+        Assert.Equal(["Building AppHost..."], await File.ReadAllLinesAsync(statusFile));
+    }
+
+    [Fact]
+    public async Task BuildApplication_UsesPrivateTemporaryStorageUnderExecutionContextHome()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var home = Path.Combine(workspace.Path, ".aspire");
+        var configuredHome = Path.Combine(workspace.Path, "workspace-config-home");
+        using var homeOverride = new EnvVarOverride(CliPathHelper.AspireHomeEnvironmentVariable, home);
+        using var host = await BuildHostAsync(new Dictionary<string, string?> { ["ASPIRE_HOME"] = configuredHome });
+        var context = host.Services.GetRequiredService<CliExecutionContext>();
+        var storage = host.Services.GetRequiredService<ITemporaryStorage>();
+        Assert.IsType<PrivateTemporaryStorage>(storage);
+        Assert.Equal(home, context.AspireHomeDirectory.FullName);
+        Assert.StartsWith(Path.Combine(context.AspireHomeDirectory.FullName, "tmp") + Path.DirectorySeparatorChar, storage.GetTempPath());
+        Assert.False(Directory.Exists(configuredHome));
+        Assert.NotNull(host.Services.GetRequiredService<IDcpConnectionChecker>());
     }
 
     [Fact]
@@ -134,6 +250,37 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
             Assert.NotNull(verifyBundle.Target);
             Assert.Same(verifier, GetInstanceField<SigstoreVerifier>(verifyBundle.Target));
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BuildApplication_InteractionServiceUsesStartupFileLoggerProvider(bool extensionEndpointConfigured)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var aspireHome = workspace.CreateDirectory("aspire-home");
+        using var aspireHomeOverride = new EnvVarOverride(CliPathHelper.AspireHomeEnvironmentVariable, aspireHome.FullName);
+        using var startupContext = CreateStartupContext();
+        using var cancellationManager = startupContext.CancellationManager;
+
+        // A null value hides an extension endpoint inherited from the environment running the tests.
+        var configurationValues = extensionEndpointConfigured
+            ? new Dictionary<string, string?>
+            {
+                [KnownConfigNames.ExtensionEndpoint] = "localhost:1",
+                [KnownConfigNames.ExtensionToken] = "token"
+            }
+            : new Dictionary<string, string?> { [KnownConfigNames.ExtensionEndpoint] = null };
+        using var host = await Program.BuildApplicationAsync([], startupContext, configurationValues);
+
+        var interactionService = host.Services.GetRequiredService<IInteractionService>();
+        var consoleInteractionService = extensionEndpointConfigured
+            ? GetInstanceField<ConsoleInteractionService>(Assert.IsType<ExtensionInteractionService>(interactionService))
+            : Assert.IsType<ConsoleInteractionService>(interactionService);
+
+        // Showing an error or warning keeps the log through this provider. Main deletes the log through
+        // the startup provider, so a separate instance would record the retention where Main never checks.
+        Assert.Same(startupContext.FileLoggerProvider, GetInstanceField<FileLoggerProvider>(consoleInteractionService));
     }
 
     [Fact]
@@ -348,6 +495,62 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public void ParseLoggingOptions_AutomaticLogFile_IsManaged()
+    {
+        var loggingOptions = Program.ParseLoggingOptions([]);
+
+        Assert.True(loggingOptions.IsAutomaticLogFile);
+        Assert.Matches(@"cli_[0-9]{8}T[0-9]{6}_[0-9a-f]{8}\.log$", Path.GetFileName(loggingOptions.LogFilePath));
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("cli_20261209T110000123_detach-child_0123456789abcdef0123456789abcdef.log", true)]
+    [InlineData("cli_20261209T110000_12345678.log", false)]
+    [InlineData("custom.log", false)]
+    public void GetDetachedChildLogFilePath_OnlyAcceptsGeneratedDetachedChildNames(string? fileName, bool expectedAccepted)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var logPath = fileName is null ? null : Path.Combine(workspace.WorkspaceRoot.FullName, fileName);
+        string[] args = logPath is null ? ["run"] : ["run", "--log-file", logPath];
+
+        var selectedPath = Program.GetDetachedChildLogFilePath(args, workspace.Path);
+
+        Assert.Equal(expectedAccepted ? logPath : null, selectedPath);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void GetDetachedChildLogFilePath_RequiresDirectChildOfLogsDirectory(bool inLogsDirectory)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var logsDirectory = Path.Combine(workspace.Path, "logs");
+        var logPath = AutomaticLogFiles.GenerateDetachedChildLogFilePath(
+            inLogsDirectory ? logsDirectory : Path.Combine(logsDirectory, "nested"), TimeProvider.System);
+
+        var selectedPath = Program.GetDetachedChildLogFilePath(["run", "--log-file", logPath], logsDirectory);
+
+        Assert.Equal(inLogsDirectory ? logPath : null, selectedPath);
+    }
+
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, false)]
+    public void GetDetachedChildLogFilePath_ReadsOptionBeforeSeparator(bool inlineValue, bool afterSeparator, bool expectedAccepted)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var logPath = AutomaticLogFiles.GenerateDetachedChildLogFilePath(workspace.Path, TimeProvider.System);
+        string[] logFileArgs = inlineValue ? [$"--log-file={logPath}"] : ["--log-file", logPath];
+        string[] args = afterSeparator ? ["run", "--", .. logFileArgs] : ["run", .. logFileArgs, "--", "--log-file", "other.log"];
+
+        var selectedPath = Program.GetDetachedChildLogFilePath(args, workspace.Path);
+
+        Assert.Equal(expectedAccepted ? logPath : null, selectedPath);
+    }
+
+    [Fact]
     public void BuildCliExecutionContext_PrInstall_UsesInstallPrefixForStateDirectoriesAndKeepsIdentityChannel()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -494,5 +697,47 @@ public class CliBootstrapTests(ITestOutputHelper outputHelper)
         File.WriteAllText(Path.Combine(binaryDir, InstallSidecarReader.SidecarFileName), $$"""{"source":"{{source}}"{{channelField}}}""");
 
         return binaryPath;
+    }
+
+    private sealed class CliBootstrapHost(IHost host, Program.CliStartupContext startupContext) : IHost
+    {
+        private int _disposed;
+
+        public IServiceProvider Services => host.Services;
+
+        public Task StartAsync(CancellationToken cancellationToken = default)
+            => host.StartAsync(cancellationToken);
+
+        public Task StopAsync(CancellationToken cancellationToken = default)
+            => host.StopAsync(cancellationToken);
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
+            try
+            {
+                host.Dispose();
+            }
+            finally
+            {
+                DisposeStartupContext();
+            }
+        }
+
+        private void DisposeStartupContext()
+        {
+            try
+            {
+                startupContext.Dispose();
+            }
+            finally
+            {
+                startupContext.CancellationManager.Dispose();
+            }
+        }
     }
 }

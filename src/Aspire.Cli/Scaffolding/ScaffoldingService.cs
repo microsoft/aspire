@@ -23,8 +23,18 @@ namespace Aspire.Cli.Scaffolding;
 internal sealed class ScaffoldingService : IScaffoldingService
 {
     private const string PackageJsonFileName = "package.json";
+    private const string PnpmWorkspaceFileName = "pnpm-workspace.yaml";
+    private const string YarnLockFileName = "yarn.lock";
     private const string VsCodeSettingsFileName = ".vscode/settings.json";
     internal const string BrownfieldTypeScriptAppHostDirectoryName = "aspire-apphost";
+
+    private const string NestedPnpmWorkspaceContent = """
+        packages:
+          - .
+        allowBuilds:
+          esbuild: true
+
+        """;
 
     private static readonly JsonSerializerOptions s_scaffoldJsonSerializerOptions = new()
     {
@@ -179,6 +189,14 @@ internal sealed class ScaffoldingService : IScaffoldingService
             scaffoldDirectory.FullName,
             context.ProjectName,
             cancellationToken);
+        if (language.LanguageId.Value.Equals(KnownLanguageId.Go, StringComparison.OrdinalIgnoreCase) &&
+            !StringComparers.FileSystemPath.Equals(directory.FullName, scaffoldDirectory.FullName))
+        {
+            // A nested Go module is still subject to an ancestor's go.work. Give the AppHost its own
+            // workspace so it runs without adding it to, or otherwise changing, the application's workspace.
+            scaffoldFiles["go.work"] = "go 1.26\n\nuse .\n";
+        }
+
         var appHostRelativePath = GetScaffoldedAppHostRelativePath(directory, scaffoldDirectory, language, scaffoldFiles.Keys);
 
         var conflictingFiles = GetConflictingScaffoldFiles(scaffoldDirectory.FullName, scaffoldFiles.Keys);
@@ -231,6 +249,8 @@ internal sealed class ScaffoldingService : IScaffoldingService
 
         if (IsNestedBrownfieldTypeScriptAppHost(directory, scaffoldDirectory, language))
         {
+            var toolchain = TypeScriptAppHostToolchainResolver.Resolve(scaffoldDirectory, _environment, _logger);
+            EnsureNestedBrownfieldTypeScriptToolchainFiles(scaffoldDirectory, toolchain);
             await AddRootTypeScriptAppHostScriptsAsync(directory, scaffoldDirectory, cancellationToken);
         }
 
@@ -287,6 +307,13 @@ internal sealed class ScaffoldingService : IScaffoldingService
             return new DirectoryInfo(Path.Combine(directory.FullName, BrownfieldTypeScriptAppHostDirectoryName));
         }
 
+        if (language.LanguageId.Value.Equals(KnownLanguageId.Go, StringComparison.OrdinalIgnoreCase) &&
+            File.Exists(Path.Combine(directory.FullName, "go.mod")))
+        {
+            // Keep the AppHost's main package and generated-SDK dependencies out of the application's module.
+            return new DirectoryInfo(Path.Combine(directory.FullName, "aspire-apphost"));
+        }
+
         return directory;
     }
 
@@ -303,6 +330,35 @@ internal sealed class ScaffoldingService : IScaffoldingService
                rootDirectory.FullName.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
                scaffoldDirectory.FullName.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
                StringComparison.Ordinal);
+
+    internal static void EnsureNestedBrownfieldTypeScriptToolchainFiles(DirectoryInfo appHostDirectory, TypeScriptAppHostToolchain toolchain)
+    {
+        switch (toolchain)
+        {
+            case TypeScriptAppHostToolchain.Yarn:
+                // Yarn 2+ rejects a nested package that is not listed in its parent's workspace. An empty
+                // lockfile establishes the generated AppHost as an independent project without changing
+                // the user's workspace package graph. See https://yarnpkg.com/features/workspaces.
+                EnsureFileExists(appHostDirectory, YarnLockFileName, string.Empty);
+                break;
+            case TypeScriptAppHostToolchain.Pnpm:
+                // pnpm 11 fails installs with unreviewed dependency build scripts. The generated AppHost
+                // owns tsx, whose esbuild dependency requires a postinstall, so approve only that reviewed
+                // package in the isolated AppHost. pnpm 10 also requires a nonempty packages list, and
+                // `.` includes only this workspace root. See https://pnpm.io/settings/build#allowbuilds.
+                EnsureFileExists(appHostDirectory, PnpmWorkspaceFileName, NestedPnpmWorkspaceContent);
+                break;
+        }
+    }
+
+    private static void EnsureFileExists(DirectoryInfo directory, string fileName, string content)
+    {
+        var filePath = Path.Combine(directory.FullName, fileName);
+        if (!File.Exists(filePath))
+        {
+            File.WriteAllText(filePath, content);
+        }
+    }
 
     private async Task AddRootTypeScriptAppHostScriptsAsync(DirectoryInfo rootDirectory, DirectoryInfo appHostDirectory, CancellationToken cancellationToken)
     {
@@ -328,8 +384,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
 
         if (preservedScriptNames.Count > 0)
         {
-            _interactionService.DisplayMessage(
-                KnownEmojis.PoliceCarLight,
+            _interactionService.DisplayWarning(
                 $"Preserved existing package.json script(s) {string.Join(", ", preservedScriptNames)}. Run the AppHost directly from {relativeAppHostDirectory} or remove the existing script(s) and rerun 'aspire init' to regenerate the root delegates.");
         }
 
@@ -441,12 +496,12 @@ internal sealed class ScaffoldingService : IScaffoldingService
         if (TypeScriptAppHostToolchainResolver.IsTypeScriptLanguage(language))
         {
             var toolchain = TypeScriptAppHostToolchainResolver.Resolve(directory, _environment, _logger);
-            runtimeSpec = TypeScriptAppHostToolchainResolver.ApplyToRuntimeSpec(runtimeSpec, toolchain);
+            runtimeSpec = TypeScriptAppHostToolchainResolver.ApplyToRuntimeSpec(runtimeSpec, toolchain, directory);
         }
 
         var runtime = new GuestRuntime(runtimeSpec, _logger, PathLookupHelper.FindFullPathFromPath, _environment, _profilingTelemetry, _processExecutionFactory);
 
-        var (initResult, initOutput) = await runtime.InitializeAsync(directory, cancellationToken);
+        var (initResult, initOutput) = await runtime.InitializeAsync(directory, statusDisplay: null, cancellationToken);
         if (initResult != 0)
         {
             var lines = initOutput.GetLines().ToArray();
@@ -464,6 +519,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
         var (result, output) = await runtime.InstallDependenciesAsync(
             directory,
             new Dictionary<string, string>(),
+            statusDisplay: null,
             cancellationToken);
         if (result != 0)
         {
@@ -475,8 +531,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
                     _interactionService.DisplayLines(lines);
                 }
 
-                _interactionService.DisplayMessage(
-                    KnownEmojis.PoliceCarLight,
+                _interactionService.DisplayWarning(
                     MissingJavaScriptToolWarning.GetMessage(directory, language, _environment));
                 return 0;
             }

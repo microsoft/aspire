@@ -10,6 +10,7 @@ using System.Threading.Channels;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Diagnostics;
+using Aspire.Hosting.Orchestrator;
 using Aspire.Shared;
 using Aspire.Shared.ConsoleLogs;
 using Microsoft.Extensions.Configuration;
@@ -33,7 +34,21 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     ProfilingTelemetry profilingTelemetry,
     IServiceProvider serviceProvider)
 {
+    private const int MaxLogBatchSize = 256;
+    private const int LogChannelCapacity = 1024;
+
     private static readonly TimeSpan s_mcpDiscoveryTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Gets the token that is canceled when the backchannel stops serving the client connection of this target.
+    /// </summary>
+    /// <remarks>
+    /// The connection stops being served when the client disconnects, and also when the AppHost shuts down while the
+    /// client is still connected. A request bound to this token can therefore still have a client to reply to.
+    /// <see cref="CancellationToken.None"/> when the target is not bound to a connection, for example when it is
+    /// invoked directly in-process.
+    /// </remarks>
+    public CancellationToken ConnectionClosed { get; init; }
 
     #region V2 API Methods
 
@@ -58,7 +73,10 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                 AuxiliaryBackchannelCapabilities.V2,
                 AuxiliaryBackchannelCapabilities.V3,
                 AuxiliaryBackchannelCapabilities.Terminals_V1,
-                AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1
+                AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1,
+                AuxiliaryBackchannelCapabilities.ResourceInventory_V1,
+                AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1,
+                AuxiliaryBackchannelCapabilities.ConsoleLogSnapshots_V1
             ]
         });
     }
@@ -209,6 +227,18 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     public IAsyncEnumerable<ResourceLogBatch> GetConsoleLogBatchesAsync(GetConsoleLogsRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+
+        if (request.Snapshot is { } snapshot)
+        {
+            if (request.Follow)
+            {
+                throw new ArgumentException($"{nameof(GetConsoleLogsRequest.Snapshot)} can't be combined with {nameof(GetConsoleLogsRequest.Follow)}.", nameof(request));
+            }
+
+            ArgumentOutOfRangeException.ThrowIfLessThan(snapshot.Limit, 1);
+            return GetResourceLogSnapshotAsync("GetConsoleLogBatchesAsync", request, snapshot, cancellationToken);
+        }
+
         return GetResourceLogBatchesAsync(
             "GetConsoleLogBatchesAsync",
             request.TraceContext,
@@ -263,8 +293,56 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     public async Task<StopAppHostResponse> StopAsync(StopAppHostRequest? request = null, CancellationToken cancellationToken = default)
     {
         using var activity = profilingTelemetry.StartJsonRpcServerCall(nameof(StopAsync), streaming: false, request?.TraceContext);
-        await StopAppHostAsync(cancellationToken).ConfigureAwait(false);
-        return new StopAppHostResponse();
+        if (request?.WaitForResourceCleanup is not true)
+        {
+            await StopAppHostAsync(cancellationToken).ConfigureAwait(false);
+            return new StopAppHostResponse();
+        }
+
+        var orchestrator = serviceProvider.GetService<ApplicationOrchestrator>();
+        if (orchestrator is null)
+        {
+            // The orchestrator only exists in run mode. Without it the AppHost created no resources to tear down.
+            await StopAppHostAsync(cancellationToken).ConfigureAwait(false);
+            return new StopAppHostResponse { ResourcesCleanedUp = true };
+        }
+
+        // The regular stop returns immediately and the resources are torn down by DCP after the AppHost
+        // process has exited, so a caller has no way to know when they are gone. Tear them down here,
+        // before responding, so the response can report that the application resources (for example,
+        // fixed-name containers) no longer exist. The caller bounds the wait with its cancellation token.
+        //
+        // Concurrent callers share one cleanup, and the AppHost stop is scheduled once, when that cleanup
+        // completes, rather than by each caller. Otherwise a caller that gives up early would stop the AppHost
+        // and close the connections of callers that are still waiting for the result. The AppHost still always
+        // stops: when the last waiter gives up, the cleanup is canceled, completes, and schedules the stop.
+        //
+        // A client that disconnects must stop counting as a waiter, or a stalled cleanup it was waiting for could
+        // never be canceled. The connection does not cancel this method when it closes (StreamJsonRpc's
+        // CancelLocallyInvokedMethodsWhenConnectionIsClosed is off), and a client that exits while waiting, for
+        // example a CLI killed with Ctrl+C, may never send its $/cancelRequest, so the wait is also bound to the
+        // connection's lifetime.
+        logger.LogDebug("Tearing down application resources before stopping the AppHost");
+        using var waitCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, ConnectionClosed);
+        try
+        {
+            var resourcesCleanedUp = await orchestrator.StopAndWaitForResourceCleanupAsync(
+                () => _ = StopAppHostAsync(CancellationToken.None),
+                waitCancellation.Token).ConfigureAwait(false);
+
+            return new StopAppHostResponse { ResourcesCleanedUp = resourcesCleanedUp };
+        }
+        catch (OperationCanceledException) when (ConnectionClosed.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            // The connection stopped being served while the client was still waiting. That also happens when the AppHost
+            // shuts down with the client connected (for example after Ctrl+C in `aspire run`, an IDE stop, or a plain
+            // `aspire stop` sent by another client), and that client is then still there to receive a reply. Throwing
+            // would make StreamJsonRpc reply that the request was canceled, which the client did not ask for. The
+            // cleanup was not confirmed, so say that instead. The reply is best effort: the connection is about to be
+            // closed and may not carry it, which the client reports the same way.
+            logger.LogDebug("Stopped waiting for the application resource cleanup because the connection is no longer served.");
+            return new StopAppHostResponse { ResourcesCleanedUp = false };
+        }
     }
 
     /// <summary>
@@ -668,6 +746,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             {
                 Success = false,
                 ResourceNotFound = targetResolution.ResourceNotFound,
+                ResourceAmbiguous = targetResolution.ResourceAmbiguous,
                 ErrorMessage = targetResolution.ErrorMessage
             };
         }
@@ -706,7 +785,20 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
         if (resourceEvent.Snapshot.HealthStatus != HealthStatus.Healthy)
         {
-            throw new DistributedApplicationException($"Stopped waiting for resource '{target.DisplayName}' to become healthy because it failed to start.");
+            // Return the snapshot that stopped the wait instead of only an error. Callers read the snapshots on a
+            // separate stream, so the state and exit code here are the only reliable way for them to tell a
+            // resource that ran to completion (for example, a migration that exited with 0) from one that crashed.
+            return new WaitForResourceResponse
+            {
+                Success = false,
+                State = resourceEvent.Snapshot.State?.Text,
+                HealthStatus = resourceEvent.Snapshot.HealthStatus?.ToString(),
+                ExitCode = resourceEvent.Snapshot.ExitCode,
+                // A resource that ran and then exited did start, so name the state and exit code instead.
+                ErrorMessage = resourceEvent.Snapshot.ExitCode is int exitCode
+                    ? $"Stopped waiting for resource '{target.DisplayName}' to become healthy because it stopped in state '{resourceEvent.Snapshot.State?.Text}' with exit code {exitCode}."
+                    : $"Stopped waiting for resource '{target.DisplayName}' to become healthy because it failed to start."
+            };
         }
 
         resourceEvent = await WaitForResourceEventAsync(
@@ -746,6 +838,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             Success = isRunning,
             State = state,
             HealthStatus = resourceEvent.Snapshot.HealthStatus?.ToString(),
+            ExitCode = resourceEvent.Snapshot.ExitCode,
             ErrorMessage = isRunning ? null : $"Resource '{target.DisplayName}' failed to reach 'Running' state. Current state: {state ?? "Unknown"}."
         };
     }
@@ -763,7 +856,8 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         {
             Success = true,
             State = resourceEvent.Snapshot.State?.Text,
-            HealthStatus = resourceEvent.Snapshot.HealthStatus?.ToString()
+            HealthStatus = resourceEvent.Snapshot.HealthStatus?.ToString(),
+            ExitCode = resourceEvent.Snapshot.ExitCode
         };
     }
 
@@ -854,18 +948,20 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         }
     }
 
-    private sealed record WaitTargetResolutionResult(WaitResourceTarget? Target, bool ResourceNotFound, string ErrorMessage)
+    private sealed record WaitTargetResolutionResult(WaitResourceTarget? Target, bool ResourceNotFound, bool ResourceAmbiguous, string ErrorMessage)
     {
-        public static WaitTargetResolutionResult Success(WaitResourceTarget target) => new(target, ResourceNotFound: false, string.Empty);
+        public static WaitTargetResolutionResult Success(WaitResourceTarget target) => new(target, ResourceNotFound: false, ResourceAmbiguous: false, string.Empty);
 
         public static WaitTargetResolutionResult NotFound(string requestedResourceName) => new(
             null,
             ResourceNotFound: true,
+            ResourceAmbiguous: false,
             $"Resource '{requestedResourceName}' was not found.");
 
         public static WaitTargetResolutionResult Ambiguous(string requestedResourceName) => new(
             null,
             ResourceNotFound: false,
+            ResourceAmbiguous: true,
             $"Resource '{requestedResourceName}' is ambiguous because it has multiple replicas. Specify the exact instance name.");
     }
 
@@ -972,6 +1068,22 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         var startupState = serviceProvider.GetRequiredService<AppHostStartupState>();
         await startupState.WaitForReadyAsync(cancellationToken).ConfigureAwait(false);
         return new WaitForAppHostReadyResponse { IsReady = true };
+    }
+
+    /// <summary>
+    /// Waits until every resource in the application model has published its initial snapshot, so a following
+    /// resource listing contains the complete inventory.
+    /// </summary>
+    /// <param name="request">The request (currently unused, for future expansion).</param>
+    /// <param name="cancellationToken">A cancellation token.</param>
+    /// <returns>The resource initialization state.</returns>
+    public async Task<WaitForResourcesInitializedResponse> WaitForResourcesInitializedAsync(WaitForResourcesInitializedRequest? request = null, CancellationToken cancellationToken = default)
+    {
+        using var activity = profilingTelemetry.StartJsonRpcServerCall(nameof(WaitForResourcesInitializedAsync), streaming: false, request?.TraceContext);
+
+        var notificationService = serviceProvider.GetRequiredService<ResourceNotificationService>();
+        await notificationService.WaitForInitialStatesPublishedAsync(cancellationToken).ConfigureAwait(false);
+        return new WaitForResourcesInitializedResponse { IsInitialized = true };
     }
 
     /// <summary>
@@ -1215,6 +1327,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             WaitingFor = waitingFor,
             StateStyle = snapshot.State?.Style,
             IsHidden = snapshot.IsHidden,
+            IsExplicitStart = IsExplicitStartResource(resource),
             HealthStatus = snapshot.HealthStatus?.ToString(),
             ExitCode = snapshot.ExitCode,
             CreatedAt = snapshot.CreationTimeStamp,
@@ -1229,6 +1342,35 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             McpServer = mcpServer,
             Commands = commands
         };
+    }
+
+    /// <summary>
+    /// Determines whether a resource stays idle until something explicitly starts it.
+    /// </summary>
+    /// <remarks>
+    /// A child without its own lifetime, such as a database on a server container, follows its parent's state
+    /// (see <see cref="ApplicationOrchestrator.ResourceHasOwnLifetime(IResource)"/>). When an ancestor
+    /// that owns that lifetime uses <c>WithExplicitStart</c>, the child cannot start either, so it is reported as
+    /// explicit-start too. Children that run on their own, such as a container parented to another resource, only
+    /// report their own annotation.
+    /// </remarks>
+    internal static bool IsExplicitStartResource(IResource resource)
+    {
+        var current = resource;
+        while (true)
+        {
+            if (current.HasAnnotationOfType<ExplicitStartupAnnotation>())
+            {
+                return true;
+            }
+
+            if (ApplicationOrchestrator.ResourceHasOwnLifetime(current) || current is not IResourceWithParent { Parent: var parent })
+            {
+                return false;
+            }
+
+            current = parent;
+        }
     }
 
     /// <summary>
@@ -1574,7 +1716,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         int? tail,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var maxBatchSize = follow ? 1 : 256;
+        var maxBatchSize = follow ? 1 : MaxLogBatchSize;
         var logLines = GetResourceLogsAsync(
             rpcMethodName,
             traceContext,
@@ -1601,48 +1743,32 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         int? tail,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var resourceLoggerService = serviceProvider.GetRequiredService<ResourceLoggerService>();
-        var appModel = serviceProvider.GetRequiredService<DistributedApplicationModel>();
-        var notificationService = serviceProvider.GetRequiredService<ResourceNotificationService>();
         using var activity = profilingTelemetry.StartJsonRpcServerCall(rpcMethodName, streaming: true, traceContext);
         var yieldedCount = 0;
-        using var logStreamCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var logStreamCancellationToken = logStreamCts.Token;
-        Task? completeWriterTask = null;
 
         try
         {
-            // Resolve logical resource names to runtime resource ids before reading logs.
-            // Replicated resources can produce multiple ids for a single app model resource.
-            var resourcesToLog = resourceName is not null
-                ? ResolveResourceIds(appModel, resourceName)
-                : ResolveAllResourceIds(appModel);
-
-            // IncludeHidden only filters the all-resource stream. A named resource request is
-            // treated as an explicit request for that resource, even when the resource is hidden.
-            if (!includeHidden && resourceName is null)
-            {
-                resourcesToLog = resourcesToLog
-                    .Where(resolvedResourceName => !IsHiddenResource(notificationService, resolvedResourceName))
-                    .ToList();
-            }
-
-            if (resourceName is not null && resourcesToLog.Count == 0)
-            {
-                logger.LogWarning("Resource '{ResourceName}' not found. No logs will be returned.", resourceName);
-                yield break;
-            }
-
+            var resourcesToLog = ResolveResourcesToLog(resourceName, includeHidden);
             if (resourcesToLog.Count == 0)
             {
                 yield break;
             }
 
+            var searchFragments = SearchTextParser.ParseFragments(search);
+
             // Server-side tailing only applies to finite snapshots for a single resource. Follow
             // streams return new log lines, so any Tail value on a follow request is ignored here.
-            // For multiple resources, the CLI needs the parsed/merged ordering across resources
+            // For multiple resources, the client needs the parsed/merged ordering across resources
             // before it can choose the final tail entries without changing observable output order.
-            var serverTailLineCount = !follow && tail.GetValueOrDefault() > 0 && resourcesToLog.Count == 1
+            //
+            // A search also leaves the tail to the client. Clients filter the returned lines again with the
+            // resource names they show, and the search below matches more than that, so cutting its result
+            // could keep a line the client rejects in place of one it wants. For example, with "api-abc"
+            // shown as "api", --tail 1 --search "abc ready" would keep the line "ready" over an earlier
+            // "abc ready". Every released CLI that sends Tail applies it again.
+            //
+            // Clients that want the AppHost to select the lines opt in with GetConsoleLogsRequest.Snapshot.
+            var serverTailLineCount = !follow && tail.GetValueOrDefault() > 0 && resourcesToLog.Count == 1 && searchFragments.Length == 0
                 ? tail.GetValueOrDefault()
                 : 0;
 
@@ -1650,66 +1776,17 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             // enforces the fixed-size tail window.
             Queue<ResourceLogLine>? tailBuffer = serverTailLineCount > 0 ? new Queue<ResourceLogLine>(serverTailLineCount) : null;
 
-            // Read each resource in parallel and filter before writing to the JSON-RPC stream.
-            // This keeps large non-matching log histories inside the AppHost instead of forcing
-            // the CLI to transfer and parse them just to discard them.
-            var channel = Channel.CreateUnbounded<ResourceLogLine>(new UnboundedChannelOptions
+            await foreach (var (resource, logLine) in ReadLogLinesAsync(resourcesToLog, follow, cancellationToken).ConfigureAwait(false))
             {
-                SingleReader = true,
-                SingleWriter = false
-            });
-            var tasks = new List<Task>();
-
-            foreach (var name in resourcesToLog)
-            {
-                var task = Task.Run(async () =>
+                // Search on the server as a transport optimization: this keeps large non-matching log
+                // histories inside the AppHost instead of forcing the client to transfer and parse them
+                // just to discard them. The client filters again, so match both the replica id and the
+                // resource name: whichever one the client shows, none of its matches are dropped.
+                if (!MatchesSearch(logLine, searchFragments, resource.Id, resource.Resource.Name))
                 {
-                    try
-                    {
-                        var logStream = follow
-                            ? resourceLoggerService.WatchAsync(name)
-                            : resourceLoggerService.GetAllAsync(name);
+                    continue;
+                }
 
-                        await foreach (var batch in logStream.WithCancellation(logStreamCancellationToken).ConfigureAwait(false))
-                        {
-                            foreach (var logLine in batch)
-                            {
-                                var resourceLogLine = new ResourceLogLine
-                                {
-                                    ResourceName = name,
-                                    LineNumber = logLine.LineNumber,
-                                    Content = logLine.Content,
-                                    IsError = logLine.IsErrorMessage
-                                };
-
-                                // Search on the server as a transport optimization. The CLI applies
-                                // its parsed-log filter again so older AppHosts and display-name edge
-                                // cases keep the same output.
-                                if (!MatchesSearch(resourceLogLine, search))
-                                {
-                                    continue;
-                                }
-
-                                await channel.Writer.WriteAsync(resourceLogLine, logStreamCancellationToken).ConfigureAwait(false);
-                            }
-                        }
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        // Expected when cancelled
-                    }
-                    catch (Exception ex)
-                    {
-                        logger.LogDebug(ex, "Error streaming logs for resource {ResourceName}", name);
-                    }
-                }, logStreamCancellationToken);
-                tasks.Add(task);
-            }
-
-            completeWriterTask = Task.WhenAll(tasks).ContinueWith(_ => channel.Writer.Complete(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
-
-            await foreach (var logLine in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
-            {
                 if (tailBuffer is not null)
                 {
                     if (tailBuffer.Count == serverTailLineCount)
@@ -1748,44 +1825,227 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         }
         finally
         {
-            // Consumers can stop enumerating a follow stream without cancelling the RPC token.
-            // Cancel the per-resource producers so they don't keep watching logs after the
-            // JSON-RPC stream has ended.
-            await logStreamCts.CancelAsync().ConfigureAwait(false);
-            if (completeWriterTask is not null)
-            {
-                await completeWriterTask.ConfigureAwait(false);
-            }
-
             activity.SetJsonRpcStreamItemCount(yieldedCount);
         }
     }
 
-    private static bool IsHiddenResource(ResourceNotificationService notificationService, string resourceName)
+    /// <summary>
+    /// Gets the first or last matching log lines of the requested resources, merged across replicas in log order. The
+    /// last batch carries the number of matching lines.
+    /// </summary>
+    private async IAsyncEnumerable<ResourceLogBatch> GetResourceLogSnapshotAsync(
+        string rpcMethodName,
+        GetConsoleLogsRequest request,
+        ConsoleLogSnapshotOptions options,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        return notificationService.TryGetCurrentState(resourceName, out var resourceEvent) && resourceEvent.Snapshot.IsHidden;
+        using var activity = profilingTelemetry.StartJsonRpcServerCall(rpcMethodName, streaming: true, request.TraceContext);
+        var yieldedCount = 0;
+
+        try
+        {
+            var searchFragments = SearchTextParser.ParseFragments(request.Search);
+            var collector = new ConsoleLogSnapshotCollector<ResourceLogLine>(options.Limit, fromHead: options.Direction is ConsoleLogSnapshotDirection.Head);
+
+            // The map arrives as JSON, which deserializes with an ordinal comparer. The client looks replicas up with
+            // the resource name comparer, so use the same one here.
+            var labels = options.ResourceLabels is null
+                ? null
+                : new Dictionary<string, string>(options.ResourceLabels, StringComparers.ResourceName);
+
+            var resourcesToLog = ResolveResourcesToLog(request.ResourceName, request.IncludeHidden);
+            await foreach (var (resource, logLine) in ReadLogLinesAsync(resourcesToLog, follow: false, cancellationToken).ConfigureAwait(false))
+            {
+                // ResourceLoggerService stores lines with an RFC 3339 timestamp prefix, for example:
+                //   2000-12-29T20:59:59.0000000Z Ready
+                // Lines written without one (such as continuation lines) have no timestamp, and the collector places
+                // them after the replica's previous timestamped line.
+                DateTime? timestamp = TimestampParser.TryParseConsoleTimestamp(logLine.Content, out var parsed)
+                    ? parsed.Value.Timestamp.UtcDateTime
+                    : null;
+
+                // Match only the label the client shows (see ConsoleLogSnapshotOptions.ResourceLabels). A line that
+                // matches on another name would take the place of one that the client's search does find.
+                var label = labels is not null
+                    ? labels.GetValueOrDefault(resource.Id, resource.Id)
+                    : request.ResourceName ?? resource.Id;
+
+                // Add the lines that don't match too: the collector needs them to place a matching continuation line.
+                collector.Add(resource.Id, timestamp, MatchesSearch(logLine, searchFragments, label, alternateName: null), logLine);
+            }
+
+            var lines = collector.GetLines();
+
+            // An empty snapshot still sends one batch to carry the count.
+            for (var start = 0; start < lines.Count || start == 0; start += MaxLogBatchSize)
+            {
+                var count = Math.Min(MaxLogBatchSize, lines.Count - start);
+                if (yieldedCount == 0 && count > 0)
+                {
+                    activity.AddJsonRpcStreamFirstItemEvent();
+                }
+
+                yieldedCount += count;
+                yield return new ResourceLogBatch
+                {
+                    Lines = lines.GetRange(start, count).ToArray(),
+                    TotalMatchCount = start + count >= lines.Count ? collector.MatchCount : null
+                };
+            }
+
+            activity.AddJsonRpcStreamCompletedEvent();
+        }
+        finally
+        {
+            activity.SetJsonRpcStreamItemCount(yieldedCount);
+        }
     }
 
-    private static bool MatchesSearch(ResourceLogLine logLine, string? search)
+    /// <summary>
+    /// Reads the raw log lines of the given replicas concurrently. Each replica's lines are returned in its own order,
+    /// interleaved with the other replicas' lines as they arrive.
+    /// </summary>
+    private async IAsyncEnumerable<(ResourceToLog Resource, ResourceLogLine LogLine)> ReadLogLinesAsync(
+        List<ResourceToLog> resourcesToLog,
+        bool follow,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        if (string.IsNullOrEmpty(search))
+        var resourceLoggerService = serviceProvider.GetRequiredService<ResourceLoggerService>();
+        // A dropped connection may not dispose the remote enumerator, so the iterator's finally is not enough.
+        using var logStreamCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, ConnectionClosed);
+        var logStreamCancellationToken = logStreamCts.Token;
+
+        // Every line goes through the channel, also the ones the caller's search leaves out, so bound it: producers wait
+        // for the reader instead of buffering whole histories when they outpace it.
+        var channel = Channel.CreateBounded<(ResourceToLog, ResourceLogLine)>(new BoundedChannelOptions(LogChannelCapacity)
         {
-            return true;
+            SingleReader = true,
+            SingleWriter = false,
+            FullMode = BoundedChannelFullMode.Wait
+        });
+
+        // Read the replicas in parallel because reading one can mean fetching its history from DCP, and because a follow
+        // stream never ends.
+        var tasks = resourcesToLog.Select(resource => Task.Run(async () =>
+        {
+            try
+            {
+                var logStream = follow
+                    ? resourceLoggerService.WatchAsync(resource.Id)
+                    : resourceLoggerService.GetAllAsync(resource.Id);
+
+                await foreach (var batch in logStream.WithCancellation(logStreamCancellationToken).ConfigureAwait(false))
+                {
+                    foreach (var logLine in batch)
+                    {
+                        await channel.Writer.WriteAsync(
+                            (resource, new ResourceLogLine
+                            {
+                                ResourceName = resource.Id,
+                                LineNumber = logLine.LineNumber,
+                                Content = logLine.Content,
+                                IsError = logLine.IsErrorMessage
+                            }),
+                            logStreamCancellationToken).ConfigureAwait(false);
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Expected when cancelled
+            }
+            catch (Exception ex)
+            {
+                // A replica whose logs can't be read is left out rather than failing the whole request.
+                logger.LogDebug(ex, "Error reading logs for resource {ResourceName}", resource.Id);
+            }
+        }, logStreamCancellationToken)).ToList();
+
+        var completeWriterTask = Task.WhenAll(tasks).ContinueWith(_ => channel.Writer.Complete(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+
+        try
+        {
+            await foreach (var line in channel.Reader.ReadAllAsync(logStreamCancellationToken).ConfigureAwait(false))
+            {
+                yield return line;
+            }
+        }
+        finally
+        {
+            // The reader can stop without cancelling the RPC token, for example when a client stops enumerating a follow
+            // stream. Cancel the producers so they don't keep watching logs or stay blocked on the full channel, and wait
+            // for them before disposing the token source.
+            await logStreamCts.CancelAsync().ConfigureAwait(false);
+            await completeWriterTask.ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Resolves the runtime resource ids whose logs are read for a request.
+    /// </summary>
+    private List<ResourceToLog> ResolveResourcesToLog(string? resourceName, bool includeHidden)
+    {
+        var appModel = serviceProvider.GetRequiredService<DistributedApplicationModel>();
+        var notificationService = serviceProvider.GetRequiredService<ResourceNotificationService>();
+
+        // Resolve logical resource names to runtime resource ids before reading logs.
+        // Replicated resources can produce multiple ids for a single app model resource.
+        var resourcesToLog = resourceName is not null
+            ? ResolveResourceIds(appModel, resourceName)
+            : ResolveAllResourceIds(appModel);
+
+        // IncludeHidden only filters the all-resource stream. A named resource request is
+        // treated as an explicit request for that resource, even when the resource is hidden.
+        if (!includeHidden && resourceName is null)
+        {
+            resourcesToLog = resourcesToLog
+                .Where(resource => !IsHiddenResource(notificationService, resource.Id))
+                .ToList();
         }
 
-        if (logLine.Content.Contains(search, StringComparisons.FullTextSearch) ||
-            logLine.ResourceName.Contains(search, StringComparisons.FullTextSearch))
+        if (resourceName is not null && resourcesToLog.Count == 0)
         {
-            return true;
+            logger.LogWarning("Resource '{ResourceName}' not found. No logs will be returned.", resourceName);
         }
 
-        // ResourceLoggerService stores raw lines like:
-        //   2000-12-29T20:59:59.0000000Z Re\u001b[31mady
-        // Strip ANSI control sequences for the server-side pre-filter so a
-        // visible-text search for "Ready" does not drop the line before the CLI
-        // can apply its parsed-log search semantics.
-        return AnsiParser.StripControlSequences(logLine.Content)
-            .Contains(search, StringComparisons.FullTextSearch);
+        return resourcesToLog;
+    }
+
+    // Matches the CLI's ResourceSnapshotMapper.IsHiddenResource, which also treats the legacy "Hidden" state as hidden.
+    // A bounded snapshot leaves hidden resources out before it selects lines, and the CLI doesn't check them again, so the
+    // two must agree on what hidden means.
+    private static bool IsHiddenResource(ResourceNotificationService notificationService, string resourceName)
+    {
+        return notificationService.TryGetCurrentState(resourceName, out var resourceEvent) &&
+            (resourceEvent.Snapshot.IsHidden || string.Equals(resourceEvent.Snapshot.State?.Text, "Hidden", StringComparison.OrdinalIgnoreCase));
+    }
+
+    // The search uses the same semantics as the CLI's console log search: the text is split into fragments by
+    // SearchTextParser.ParseFragments (for example `timeout "connection refused"` is two fragments), and a line
+    // matches when every fragment is found in its content or in one of the resource's names.
+    private static bool MatchesSearch(ResourceLogLine logLine, string[] fragments, string name, string? alternateName)
+    {
+        string? strippedContent = null;
+        foreach (var fragment in fragments)
+        {
+            if (logLine.Content.Contains(fragment, StringComparisons.FullTextSearch) ||
+                name.Contains(fragment, StringComparisons.FullTextSearch) ||
+                alternateName?.Contains(fragment, StringComparisons.FullTextSearch) == true)
+            {
+                continue;
+            }
+
+            // ResourceLoggerService stores raw lines like:
+            //   2000-12-29T20:59:59.0000000Z Re\u001b[31mady
+            // Strip ANSI control sequences so a visible-text search for "Ready" still matches.
+            strippedContent ??= AnsiParser.StripControlSequences(logLine.Content);
+            if (!strippedContent.Contains(fragment, StringComparisons.FullTextSearch))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -2004,7 +2264,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     /// Matches by logical name first (returning all instances), then falls back to matching a specific
     /// resolved instance name like "apiservice-abc123".
     /// </summary>
-    private static List<string> ResolveResourceIds(DistributedApplicationModel appModel, string resourceName)
+    private static List<ResourceToLog> ResolveResourceIds(DistributedApplicationModel appModel, string resourceName)
     {
         foreach (var resource in appModel.Resources)
         {
@@ -2012,13 +2272,13 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
             if (string.Equals(resource.Name, resourceName, StringComparisons.ResourceName))
             {
-                return [.. resolvedNames];
+                return [.. resolvedNames.Select(id => new ResourceToLog(id, resource))];
             }
 
             var matchedInstance = resolvedNames.FirstOrDefault(n => string.Equals(n, resourceName, StringComparisons.ResourceName));
             if (matchedInstance is not null)
             {
-                return [matchedInstance];
+                return [new ResourceToLog(matchedInstance, resource)];
             }
         }
 
@@ -2028,13 +2288,18 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     /// <summary>
     /// Returns the resolved resource IDs for all resources in the application model.
     /// </summary>
-    private static List<string> ResolveAllResourceIds(DistributedApplicationModel appModel)
+    private static List<ResourceToLog> ResolveAllResourceIds(DistributedApplicationModel appModel)
     {
-        var result = new List<string>();
+        var result = new List<ResourceToLog>();
         foreach (var resource in appModel.Resources)
         {
-            result.AddRange(resource.GetResolvedResourceNames());
+            result.AddRange(resource.GetResolvedResourceNames().Select(id => new ResourceToLog(id, resource)));
         }
         return result;
     }
+
+    /// <summary>
+    /// A runtime resource id whose logs are read, and the app model resource it belongs to.
+    /// </summary>
+    private readonly record struct ResourceToLog(string Id, IResource Resource);
 }

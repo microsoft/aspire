@@ -21,7 +21,7 @@ using Microsoft.Extensions.Logging.Testing;
 namespace Aspire.Hosting.Tests.Orchestrator;
 
 [Trait("Partition", "3")]
-public class ParameterProcessorTests
+public class ParameterProcessorTests(ITestOutputHelper outputHelper)
 {
     [Fact]
     public async Task InitializeParametersAsync_WithValidParameters_SetsRunningState()
@@ -120,6 +120,67 @@ public class ParameterProcessorTests
         Assert.False(parameterWithMissingValue.WaitForValueTcs.Task.IsCompleted);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task InitializeParametersAsync_WithExplicitEmptyRequiredValue_PassesEmptyValueToConsumer(bool connectionString, bool interactionAvailable)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var consumer = builder.AddExecutable("api", "unused", ".");
+        ParameterResource parameter;
+        string variableName;
+        if (connectionString)
+        {
+            builder.Configuration["ConnectionStrings:selector"] = "";
+            var source = builder.AddConnectionString("selector");
+            consumer.WithReference(source, optional: true);
+            parameter = Assert.IsAssignableFrom<ParameterResource>(source.Resource);
+            variableName = "ConnectionStrings__selector";
+        }
+        else
+        {
+            var source = ParameterResourceBuilderExtensions.AddParameterForPolyglot(builder, "selector", value: "");
+            variableName = "OPTIONAL_SELECTOR";
+            consumer.WithEnvironment(variableName, source);
+            parameter = source.Resource;
+        }
+
+        var interactionService = new TestInteractionService { IsAvailable = interactionAvailable };
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var processor = CreateParameterProcessor(notificationService: notificationService, interactionService: interactionService);
+
+        Assert.True(parameter.TryGetCurrentValue(out var configuredValue));
+        Assert.Equal("", configuredValue);
+
+        await processor.InitializeParametersAsync([parameter]).DefaultTimeout();
+
+        Assert.True(parameter.TryGetCurrentValue(out var initializedValue));
+        Assert.Equal("", initializedValue);
+        Assert.Equal("", parameter.TryGetCurrentValue());
+        Assert.True(notificationService.TryGetCurrentState(parameter.Name, out var state));
+        Assert.Equal(KnownResourceStates.Running, state.Snapshot.State?.Text);
+        AssertParameterValueProperty(state.Snapshot, "", isSensitive: connectionString);
+        Assert.False(interactionService.Interactions.Reader.TryRead(out _));
+        var config = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(consumer.Resource, serviceProvider: TestServiceProvider.Instance).DefaultTimeout();
+        Assert.Equal("", config[variableName]);
+    }
+
+    [Fact]
+    public async Task AsRequired_AfterInitializationWithExplicitEmptyValue_PreservesValue()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var parameter = builder.AddParameter("selector", "");
+        var processor = CreateParameterProcessor();
+        await processor.InitializeParametersAsync([parameter.Resource]).DefaultTimeout();
+
+        parameter.AsOptional().AsRequired();
+
+        Assert.True(parameter.Resource.Required);
+        Assert.Equal("", await parameter.Resource.GetValueAsync(CancellationToken.None).DefaultTimeout());
+    }
+
     [Fact]
     public async Task InitializeParametersAsync_WithMissingOptionalParameterValue_DoesNotPrompt()
     {
@@ -138,6 +199,9 @@ public class ParameterProcessorTests
         Assert.NotNull(parameter.WaitForValueTcs);
         Assert.True(parameter.WaitForValueTcs.Task.IsCompletedSuccessfully);
         Assert.Null(await parameter.WaitForValueTcs.Task.DefaultTimeout());
+        Assert.False(parameter.TryGetCurrentValue(out var currentValue));
+        Assert.Null(currentValue);
+        Assert.Null(parameter.TryGetCurrentValue());
         Assert.False(interactionService.Interactions.Reader.TryRead(out _));
 
         await updates.MoveNextAsync().DefaultTimeout();
@@ -1033,12 +1097,11 @@ public class ParameterProcessorTests
         await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
 
         // Assert - Command should be added when interaction service is available
-        var setValueCommand = parameter.Annotations.OfType<ResourceCommandAnnotation>()
-            .SingleOrDefault(a => a.Name == KnownResourceCommands.SetParameterCommand);
-        Assert.NotNull(setValueCommand);
+        var commands = parameter.Annotations.OfType<ResourceCommandAnnotation>();
+        var setValueCommand = Assert.Single(commands, a => a.IsHighlighted);
+        Assert.Equal(KnownResourceCommands.SetParameterCommand, setValueCommand.Name);
         Assert.Equal(CommandStrings.SetParameterName, setValueCommand.DisplayName);
         Assert.Equal(CommandStrings.SetParameterDescription, setValueCommand.DisplayDescription);
-        Assert.True(setValueCommand.IsHighlighted);
     }
 
     [Fact]
@@ -1381,6 +1444,186 @@ public class ParameterProcessorTests
     }
 
     [Fact]
+    public async Task InitializeParametersAsync_WithDynamicInputThatDoesNotDeclareDependency_KeepsGeneratedNames()
+    {
+        var testInteractionService = new TestInteractionService { IsAvailable = true };
+        var parameterProcessor = CreateParameterProcessor(interactionService: testInteractionService);
+        var regionParameter = CreateParameterWithMissingValue("regionParam");
+        var zoneParameter = CreateParameterWithMissingValue("zoneParam");
+        regionParameter.Annotations.Add(new InputGeneratorAnnotation(_ => new InteractionInput
+        {
+            Name = "Region",
+            InputType = InputType.Text,
+            Label = "Region"
+        }));
+
+        // DependsOnInputs only schedules reloads. A callback that runs once can still read any input by name.
+        zoneParameter.Annotations.Add(new InputGeneratorAnnotation(_ => new InteractionInput
+        {
+            Name = "Zone",
+            InputType = InputType.Choice,
+            Label = "Zone",
+            DynamicLoading = new InputLoadOptions
+            {
+                LoadCallback = context =>
+                {
+                    context.Input.Options = [KeyValuePair.Create($"{context.AllInputs["Region"].Value}-a", "a")];
+                    return Task.CompletedTask;
+                }
+            }
+        }));
+
+        await parameterProcessor.InitializeParametersAsync([regionParameter, zoneParameter]).DefaultTimeout();
+
+        var notificationInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
+        notificationInteraction.CompletionTcs.SetResult(InteractionResult.Ok(true));
+
+        var inputsInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
+        Assert.Equal(["Region", "Zone", "SaveToUserSecrets"], inputsInteraction.Inputs.Select(input => input.Name));
+    }
+
+    [Fact]
+    public async Task InitializeParametersAsync_WithGeneratedNameOfResolvedParameter_InputNamesItsOwnParameter()
+    {
+        var testInteractionService = new TestInteractionService { IsAvailable = true };
+        var parameterProcessor = CreateParameterProcessor(interactionService: testInteractionService);
+        var resolvedParameter = CreateParameterResource("Value", "existing");
+        var regionParameter = CreateParameterWithMissingValue("region");
+
+        // The generator's name is kept because a dynamically loaded input is in the prompt, and it's the name of the
+        // resolved parameter. The dashboard must still be able to tell the input is for region.
+        regionParameter.Annotations.Add(new InputGeneratorAnnotation(_ => new InteractionInput
+        {
+            Name = "Value",
+            InputType = InputType.Choice,
+            Label = "Region",
+            Required = true,
+            DynamicLoading = new InputLoadOptions
+            {
+                LoadCallback = context =>
+                {
+                    context.Input.Options = [KeyValuePair.Create("west", "West")];
+                    return Task.CompletedTask;
+                }
+            }
+        }));
+
+        await parameterProcessor.InitializeParametersAsync([resolvedParameter, regionParameter]).DefaultTimeout();
+
+        var notificationInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
+        notificationInteraction.CompletionTcs.SetResult(InteractionResult.Ok(true));
+
+        var inputsInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
+        Assert.Collection(inputsInteraction.Inputs,
+            input =>
+            {
+                Assert.Equal("Value", input.Name);
+                Assert.Equal("region", input.RelatedResourceName);
+                Assert.Equal("region", Aspire.Hosting.Dashboard.DashboardService.CreateInteractionInputDto(input).RelatedResourceName);
+            },
+            input =>
+            {
+                Assert.Equal("SaveToUserSecrets", input.Name);
+                Assert.Null(input.RelatedResourceName);
+                Assert.Equal(string.Empty, Aspire.Hosting.Dashboard.DashboardService.CreateInteractionInputDto(input).RelatedResourceName);
+            });
+
+        inputsInteraction.Inputs["Value"].Value = "west";
+        inputsInteraction.CompletionTcs.SetResult(InteractionResult.Ok(inputsInteraction.Inputs));
+
+        Assert.Equal("west", await regionParameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
+        Assert.Equal("existing", await resolvedParameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
+    }
+
+    [Fact]
+    public async Task InitializeParametersAsync_WithDynamicInputAndDuplicateGeneratedNames_RenamesOnlyDuplicates()
+    {
+        var testInteractionService = new TestInteractionService { IsAvailable = true };
+        var parameterProcessor = CreateParameterProcessor(interactionService: testInteractionService);
+        var firstParameter = CreateParameterWithMissingValue("firstParam");
+        var secondParameter = CreateParameterWithMissingValue("secondParam");
+        var zoneParameter = CreateParameterWithMissingValue("zoneParam");
+        foreach (var parameter in new[] { firstParameter, secondParameter })
+        {
+            parameter.Annotations.Add(new InputGeneratorAnnotation(_ => new InteractionInput
+            {
+                Name = "Value",
+                InputType = InputType.Text,
+                Label = "Value"
+            }));
+        }
+        zoneParameter.Annotations.Add(new InputGeneratorAnnotation(_ => new InteractionInput
+        {
+            Name = "Zone",
+            InputType = InputType.Choice,
+            Label = "Zone",
+            DynamicLoading = new InputLoadOptions
+            {
+                LoadCallback = _ => Task.CompletedTask
+            }
+        }));
+
+        await parameterProcessor.InitializeParametersAsync([firstParameter, secondParameter, zoneParameter]).DefaultTimeout();
+
+        var notificationInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
+        notificationInteraction.CompletionTcs.SetResult(InteractionResult.Ok(true));
+
+        var inputsInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
+        Assert.Equal(["firstParam", "secondParam", "Zone", "SaveToUserSecrets"], inputsInteraction.Inputs.Select(input => input.Name));
+    }
+
+    [Fact]
+    public async Task InitializeParametersAsync_WithReplacementNameTaken_KeepsOtherGeneratedNamesForCallback()
+    {
+        var testInteractionService = new TestInteractionService { IsAvailable = true };
+        var parameterProcessor = CreateParameterProcessor(interactionService: testInteractionService);
+        static InteractionInput CreateInput(string name) => new() { Name = name, InputType = InputType.Text, Label = name };
+
+        // "Value" isn't unique, and the first input's parameter name is the name the last input keeps.
+        var duplicate = CreateParameterWithMissingValue("Zone");
+        duplicate.Annotations.Add(new InputGeneratorAnnotation(_ => CreateInput("Value")));
+        var otherDuplicate = CreateParameterWithMissingValue("other");
+        otherDuplicate.Annotations.Add(new InputGeneratorAnnotation(_ => CreateInput("Value")));
+        var regionParameter = CreateParameterWithMissingValue("regionParam");
+        regionParameter.Annotations.Add(new InputGeneratorAnnotation(_ => CreateInput("Region")));
+        var zoneParameter = CreateParameterWithMissingValue("zoneParam");
+        zoneParameter.Annotations.Add(new InputGeneratorAnnotation(_ => new InteractionInput
+        {
+            Name = "Zone",
+            InputType = InputType.Choice,
+            Label = "Zone",
+            DynamicLoading = new InputLoadOptions
+            {
+                LoadCallback = context =>
+                {
+                    context.Input.Options = [KeyValuePair.Create($"{context.AllInputs["Region"].Value}-a", "a")];
+                    return Task.CompletedTask;
+                }
+            }
+        }));
+
+        await parameterProcessor.InitializeParametersAsync([duplicate, otherDuplicate, regionParameter, zoneParameter]).DefaultTimeout();
+
+        var notificationInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
+        notificationInteraction.CompletionTcs.SetResult(InteractionResult.Ok(true));
+
+        var inputsInteraction = await testInteractionService.Interactions.Reader.ReadAsync().DefaultTimeout();
+        Assert.Equal(["Zone2", "other", "Region", "Zone", "SaveToUserSecrets"], inputsInteraction.Inputs.Select(input => input.Name));
+
+        inputsInteraction.Inputs["Region"].Value = "west";
+        var zoneInput = inputsInteraction.Inputs["Zone"];
+        await zoneInput.DynamicLoading!.LoadCallback(new LoadInputContext
+        {
+            Input = zoneInput,
+            AllInputs = inputsInteraction.Inputs,
+            Services = new ServiceCollection().BuildServiceProvider(),
+            CancellationToken = CancellationToken.None
+        }).DefaultTimeout();
+
+        Assert.Equal("west-a", Assert.Single(zoneInput.Options!).Key);
+    }
+
+    [Fact]
     public async Task InitializeParametersAsync_WithCustomInputForParameterNamedLikeSaveCheckbox_KeepsGeneratedName()
     {
         var testInteractionService = new TestInteractionService { IsAvailable = true };
@@ -1429,7 +1672,7 @@ public class ParameterProcessorTests
         var options = Assert.IsType<NotificationInteractionOptions>(notificationInteraction.Options);
         Assert.Equal(InteractionStrings.ParametersBarPrimaryButtonText, options.PrimaryButtonText);
         Assert.Null(options.LinkUrl);
-        Assert.Equal(["firstParam", "secondParam"], options.UnresolvedParameterNames);
+        Assert.Equal(["firstParam", "secondParam"], options.RelatedResourceNames);
     }
 
     [Fact]
@@ -1663,6 +1906,108 @@ public class ParameterProcessorTests
         Assert.Equal("form-value", await secondParameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
         Assert.False(stateManager.State.TryGetPropertyValue(firstParameter.ConfigurationKey, out _));
         Assert.Equal("form-value", stateManager.State[secondParameter.ConfigurationKey]?.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, null)]
+    public async Task InitializeParametersAsync_PublishesSavedToUserSecretsProperty(bool hasSavedState, bool userSecretsAvailable, bool? expected)
+    {
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var deploymentStateManager = new CapturingMockDeploymentStateManager();
+        var parameter = CreateParameterResource("testParam", "testValue");
+        if (hasSavedState)
+        {
+            var section = await deploymentStateManager.AcquireSectionAsync(parameter.ConfigurationKey).DefaultTimeout();
+            section.SetValue("testValue");
+            await deploymentStateManager.SaveSectionAsync(section).DefaultTimeout();
+        }
+        var parameterProcessor = CreateParameterProcessor(
+            notificationService: notificationService,
+            deploymentStateManager: deploymentStateManager,
+            userSecretsManager: new MockUserSecretsManager(isAvailable: userSecretsAvailable));
+
+        await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+
+        Assert.Equal(expected, GetSavedToUserSecretsProperty(notificationService, parameter));
+    }
+
+    [Fact]
+    public async Task SaveParameterToUserSecrets_KeepsGeneratedDefaultSavedAtStartup()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var userSecretsManager = CreateUserSecretsManager(workspace.WorkspaceRoot);
+        var parameterProcessor = CreateParameterProcessor(
+            notificationService: notificationService,
+            deploymentStateManager: new UserSecretsDeploymentStateManager(NullLogger<UserSecretsDeploymentStateManager>.Instance, userSecretsManager),
+            userSecretsManager: userSecretsManager);
+        var generatedParameter = new ParameterResource("generatedParam", parameterDefault => parameterDefault!.GetDefaultValue(), secret: true)
+        {
+            Default = new UserSecretsParameterDefault("TestApp", "generatedParam", new GenerateParameterDefault(), userSecretsManager)
+        };
+        var otherParameter = CreateParameterResource("otherParam", "initialValue");
+
+        await parameterProcessor.InitializeParametersAsync([generatedParameter, otherParameter]).DefaultTimeout();
+        var generatedValue = await generatedParameter.GetValueAsync(CancellationToken.None).DefaultTimeout();
+        Assert.True(GetSavedToUserSecretsProperty(notificationService, generatedParameter));
+        Assert.False(GetSavedToUserSecretsProperty(notificationService, otherParameter));
+
+        await parameterProcessor.SetParameterCoreAsync(otherParameter, CreateSetParameterArguments("savedValue", saveToUserSecrets: "true"), CancellationToken.None).DefaultTimeout();
+
+        var secrets = JsonNode.Parse(File.ReadAllText(userSecretsManager.FilePath))!.AsObject();
+        Assert.Equal(generatedValue, secrets["Parameters:generatedParam"]?.GetValue<string>());
+        Assert.Equal("savedValue", secrets["Parameters:otherParam"]?.GetValue<string>());
+        Assert.True(GetSavedToUserSecretsProperty(notificationService, otherParameter));
+    }
+
+    private static IUserSecretsManager CreateUserSecretsManager(DirectoryInfo directory)
+    {
+        var factory = new UserSecrets.UserSecretsManagerFactory(new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage()));
+        return factory.GetOrCreate(Path.Combine(directory.FullName, "secrets.json"));
+    }
+
+    [Fact]
+    public async Task SavedToUserSecretsProperty_UpdatedWhenValueSavedAndDeleted()
+    {
+        var notificationService = ResourceNotificationServiceTestHelpers.Create();
+        var parameterProcessor = CreateParameterProcessor(
+            notificationService: notificationService,
+            deploymentStateManager: new CapturingMockDeploymentStateManager(),
+            userSecretsManager: new MockUserSecretsManager());
+        var parameter = CreateParameterResource("testParam", "initialValue");
+
+        await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
+        Assert.False(GetSavedToUserSecretsProperty(notificationService, parameter));
+
+        await parameterProcessor.SetParameterCoreAsync(parameter, CreateSetParameterArguments("unsavedValue"), CancellationToken.None).DefaultTimeout();
+        Assert.False(GetSavedToUserSecretsProperty(notificationService, parameter));
+
+        await parameterProcessor.SetParameterCoreAsync(parameter, CreateSetParameterArguments("savedValue", saveToUserSecrets: "true"), CancellationToken.None).DefaultTimeout();
+        Assert.True(GetSavedToUserSecretsProperty(notificationService, parameter));
+
+        // Clearing the value without deleting it from user secrets leaves the saved value in place.
+        await parameterProcessor.DeleteParameterCoreAsync(parameter, CreateDeleteParameterArguments(), CancellationToken.None).DefaultTimeout();
+        Assert.True(GetSavedToUserSecretsProperty(notificationService, parameter));
+
+        await parameterProcessor.DeleteParameterCoreAsync(parameter, CreateDeleteParameterArguments(deleteFromUserSecrets: "true"), CancellationToken.None).DefaultTimeout();
+        Assert.False(GetSavedToUserSecretsProperty(notificationService, parameter));
+    }
+
+    private static bool? GetSavedToUserSecretsProperty(ResourceNotificationService notificationService, ParameterResource parameter)
+    {
+        Assert.True(notificationService.TryGetCurrentState(parameter.Name, out var resourceEvent));
+        var property = resourceEvent.Snapshot.Properties.SingleOrDefault(p => p.Name == KnownProperties.Parameter.SavedToUserSecrets);
+        if (property is null)
+        {
+            return null;
+        }
+
+        Assert.Equal(MessageStrings.ResourcePropertyParameterSavedToUserSecretsDisplayName, property.DisplayName);
+        Assert.True(property.IsHighlighted);
+        Assert.Equal(1, property.SortOrder);
+        return Assert.IsType<bool>(property.Value);
     }
 
     private static InteractionInputCollection CreateSetParameterArguments(string? value, string? saveToUserSecrets = null)
@@ -2052,8 +2397,10 @@ public class ParameterProcessorTests
         Assert.False(testInteractionService.Interactions.Reader.TryRead(out _));
     }
 
-    [Fact]
-    public async Task SetValueAsync_UpdatesCurrentValueAndDeploymentState()
+    [Theory]
+    [InlineData("programmaticValue")]
+    [InlineData("")]
+    public async Task SetValueAsync_UpdatesCurrentValueAndDeploymentState(string value)
     {
         var capturingStateManager = new CapturingMockDeploymentStateManager();
         var notificationService = ResourceNotificationServiceTestHelpers.Create();
@@ -2066,15 +2413,15 @@ public class ParameterProcessorTests
         await parameterProcessor.InitializeParametersAsync([parameter]).DefaultTimeout();
         await updates.MoveNextAsync().DefaultTimeout();
 
-        await parameterProcessor.SetValueAsync(parameter, "programmaticValue", saveToUserSecrets: true, CancellationToken.None).DefaultTimeout();
+        await parameterProcessor.SetValueAsync(parameter, value, saveToUserSecrets: true, CancellationToken.None).DefaultTimeout();
 
-        Assert.Equal("programmaticValue", await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
+        Assert.Equal(value, await parameter.GetValueAsync(CancellationToken.None).DefaultTimeout());
         Assert.True(capturingStateManager.State.TryGetPropertyValue($"Parameters:{parameter.Name}", out var savedValueNode));
-        Assert.Equal("programmaticValue", savedValueNode?.GetValue<string>());
+        Assert.Equal(value, savedValueNode?.GetValue<string>());
 
         await updates.MoveNextAsync().DefaultTimeout();
         Assert.Equal(KnownResourceStates.Running, updates.Current.Snapshot.State?.Text);
-        AssertParameterValueProperty(updates.Current.Snapshot, "programmaticValue", isSensitive: false);
+        AssertParameterValueProperty(updates.Current.Snapshot, value, isSensitive: false);
     }
 
     [Fact]

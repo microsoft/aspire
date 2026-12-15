@@ -1,8 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#pragma warning disable AZPROVISION001 // Kusto provisioning APIs are experimental.
+
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Utils;
+using Azure.Provisioning.Kusto;
 using Microsoft.Extensions.DependencyInjection;
 using static Aspire.Hosting.Utils.AzureManifestUtils;
 
@@ -15,7 +18,11 @@ public class AzureKustoExtensionsTests(ITestOutputHelper testOutputHelper)
     {
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
 
-        var kusto = builder.AddAzureKustoCluster("kusto");
+        KustoCluster? cluster = null;
+        var kusto = builder.AddAzureKustoCluster("kusto").ConfigureInfrastructure(infrastructure =>
+        {
+            cluster = Assert.Single(infrastructure.GetProvisionableResources().OfType<KustoCluster>());
+        });
         kusto.AddReadWriteDatabase("testdb");
         kusto.Resource.Outputs["clusterUri"] = "https://kusto-cluster.eastus.kusto.windows.net";
         Assert.Equal("https://kusto-cluster.eastus.kusto.windows.net", await kusto.Resource.ConnectionStringExpression.GetValueAsync(default));
@@ -23,6 +30,9 @@ public class AzureKustoExtensionsTests(ITestOutputHelper testOutputHelper)
         using var app = builder.Build();
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
         var manifest = await GetManifestWithBicep(model, kusto.Resource);
+
+        Assert.NotNull(cluster);
+        Assert.Equal("take('kusto${uniqueString(resourceGroup().id)}', 24)", cluster.Name.Compile().ToString());
 
         var connectionStringResource = (IResourceWithConnectionString)kusto.Resource;
         Assert.Equal("https://kusto-cluster.eastus.kusto.windows.net", await connectionStringResource.GetConnectionStringAsync());

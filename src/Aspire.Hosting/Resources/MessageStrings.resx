@@ -172,6 +172,9 @@
   <data name="ResourcePropertyExecutableWorkingDirectoryDisplayName" xml:space="preserve">
     <value>Working directory</value>
   </data>
+  <data name="ResourcePropertyParameterSavedToUserSecretsDisplayName" xml:space="preserve">
+    <value>Saved to user secrets</value>
+  </data>
   <data name="ResourcePropertyParameterValueDisplayName" xml:space="preserve">
     <value>Value</value>
   </data>

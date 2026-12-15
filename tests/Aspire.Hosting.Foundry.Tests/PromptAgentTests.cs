@@ -4,6 +4,7 @@
 #pragma warning disable ASPIRECOMPUTE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIREFOUNDRY001 // Preview tool types
 #pragma warning disable OPENAI001 // Responses API is experimental
+#pragma warning disable AAIP002 // Agent-scoped Responses clients are evaluation-only in Azure.AI.Extensions.OpenAI 3.0.0
 
 using System.ClientModel.Primitives;
 using System.Net;
@@ -37,11 +38,16 @@ public class PromptAgentTests(ITestOutputHelper testOutputHelper)
         var bingTool = project.AddBingGroundingTool("bing").WithReference(bingConnection);
         var sharePoint = project.AddSharePointTool("sharepoint", "/connections/sharepoint");
         var fabric = project.AddFabricTool("fabric", "/connections/fabric");
-        var function = project.AddAzureFunctionTool(
-            "function", "get_weather", "Get the weather.",
-            BinaryData.FromString("""{"type":"object","properties":{"city":{"type":"string"}}}"""),
-            "https://storage.queue.core.windows.net", "input",
-            "https://storage.queue.core.windows.net", "output");
+        var function = project.AddAzureFunctionTool("function", new AzureFunctionToolOptions
+        {
+            FunctionName = "get_weather",
+            Description = "Get the weather.",
+            ParametersJson = """{"type":"object","properties":{"city":{"type":"string"}}}""",
+            InputQueueEndpoint = "https://storage.queue.core.windows.net",
+            InputQueueName = "input",
+            OutputQueueEndpoint = "https://storage.queue.core.windows.net",
+            OutputQueueName = "output"
+        });
         var definition = new DeclarativeAgentDefinition("gpt-4.1")
         {
             Tools =
@@ -492,19 +498,60 @@ public class PromptAgentTests(ITestOutputHelper testOutputHelper)
         var project = builder.AddFoundry("account")
             .AddProject("my-project");
 
-        var tool = project.AddAzureFunctionTool(
-            "func-tool",
-            "myFunc",
-            "Does something useful",
-            BinaryData.FromString("""{"type":"object","properties":{}}"""),
-            "https://queue.core.windows.net",
-            "input-queue",
-            "https://queue.core.windows.net",
-            "output-queue");
+        var tool = project.AddAzureFunctionTool("func-tool", new AzureFunctionToolOptions
+        {
+            FunctionName = "myFunc",
+            Description = "Does something useful",
+            ParametersJson = """{"type":"object","properties":{}}""",
+            InputQueueEndpoint = "https://input.queue.core.windows.net",
+            InputQueueName = "input-queue",
+            OutputQueueEndpoint = "https://output.queue.core.windows.net",
+            OutputQueueName = "output-queue"
+        });
 
         Assert.NotNull(tool);
         Assert.IsType<AzureFunctionToolResource>(tool.Resource);
+        Assert.Equal("func-tool", tool.Resource.Name);
+        Assert.Same(project.Resource, tool.Resource.Project);
+        Assert.Contains(tool.Resource, builder.Resources);
         Assert.Equal("myFunc", tool.Resource.FunctionName);
+        Assert.Equal("Does something useful", tool.Resource.Description);
+        Assert.Equal("""{"type":"object","properties":{}}""", tool.Resource.Parameters.ToString());
+        Assert.Equal("https://input.queue.core.windows.net", tool.Resource.InputQueueEndpoint);
+        Assert.Equal("input-queue", tool.Resource.InputQueueName);
+        Assert.Equal("https://output.queue.core.windows.net", tool.Resource.OutputQueueEndpoint);
+        Assert.Equal("output-queue", tool.Resource.OutputQueueName);
+    }
+
+    [Fact]
+    public void AddAzureFunctionTool_NullOptions_Throws()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var project = builder.AddFoundry("account").AddProject("my-project");
+
+        Assert.Throws<ArgumentNullException>("options", () => project.AddAzureFunctionTool("func-tool", null!));
+    }
+
+    [Theory]
+    [InlineData(null, "input-queue")]
+    [InlineData("{}", null)]
+    [InlineData("{}", "")]
+    public void AddAzureFunctionTool_InvalidOptions_Throws(string? parametersJson, string? inputQueueName)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var project = builder.AddFoundry("account").AddProject("my-project");
+        var options = new AzureFunctionToolOptions
+        {
+            FunctionName = "myFunc",
+            Description = "Does something useful",
+            ParametersJson = parametersJson!,
+            InputQueueEndpoint = "https://input.queue.core.windows.net",
+            InputQueueName = inputQueueName!,
+            OutputQueueEndpoint = "https://output.queue.core.windows.net",
+            OutputQueueName = "output-queue"
+        };
+
+        Assert.ThrowsAny<ArgumentException>(() => project.AddAzureFunctionTool("func-tool", options));
     }
 
     [Fact]
@@ -728,5 +775,72 @@ public class PromptAgentTests(ITestOutputHelper testOutputHelper)
         Assert.Contains("deploy-my-agent-before-start", activityReporter.CreatedSteps);
         // Verify the azure-prepare-resources step (the dependency) was also executed.
         Assert.Contains(AzureEnvironmentResource.PrepareResourcesStepName, activityReporter.CreatedSteps);
+    }
+
+    [Fact]
+    public async Task RunModeCancellationStopsAgentAndToolboxProgress()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        var administration = new BlockingToolboxAdministration();
+        builder.Services.AddSingleton<IFoundryToolboxAdministration>(administration);
+
+        var project = builder.AddFoundry("account").AddProject("my-project");
+        var model = project.AddModelDeployment("gpt41", FoundryModel.OpenAI.Gpt41);
+        var agent = project.AddPromptAgent("my-agent", model);
+        var toolbox = project.AddToolbox("my-toolbox").WithWebSearchTool();
+        var tool = new BlockingFoundryTool("blocking-tool", project.Resource);
+        builder.AddResource(tool);
+        agent.Resource.AddTool(tool);
+        project.Resource.Outputs["endpoint"] = "https://account.services.ai.azure.com/api/projects/my-project";
+        project.Resource.ProvisioningTaskCompletionSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        project.Resource.ProvisioningTaskCompletionSource.SetResult();
+
+        using var app = builder.Build();
+        using var cancellation = new CancellationTokenSource();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var pipelineContext = new PipelineContext(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            app.Services,
+            NullLogger.Instance,
+            cancellation.Token);
+        var reporter = new TestPipelineActivityReporter(testOutputHelper);
+
+        try
+        {
+            foreach (var resource in new IResource[] { agent.Resource, toolbox.Resource })
+            {
+                var annotation = Assert.Single(resource.Annotations.OfType<PipelineStepAnnotation>());
+                var steps = await annotation.CreateStepsAsync(new PipelineStepFactoryContext
+                {
+                    PipelineContext = pipelineContext,
+                    Resource = resource
+                });
+                var step = Assert.Single(steps, s => s.Name == $"deploy-{resource.Name}-before-start");
+                var reportingStep = await reporter.CreateStepAsync(step.Name);
+                await step.Action(new PipelineStepContext { PipelineContext = pipelineContext, ReportingStep = reportingStep });
+            }
+
+            await Task.WhenAll(tool.Started.Task, administration.Started.Task).WaitAsync(timeout.Token);
+            var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+            Assert.True(notifications.TryGetCurrentState(agent.Resource.Name, out var agentEvent));
+            Assert.Equal("Deploying agent", agentEvent.Snapshot.State?.Text);
+            Assert.True(agentEvent.Snapshot.State?.IsInProgress);
+            Assert.True(notifications.TryGetCurrentState(toolbox.Resource.Name, out var toolboxEvent));
+            Assert.Equal("Reconciling Toolbox", toolboxEvent.Snapshot.State?.Text);
+            Assert.True(toolboxEvent.Snapshot.State?.IsInProgress);
+
+            cancellation.Cancel();
+            await notifications.WaitForResourceAsync(agent.Resource.Name, "Canceled", timeout.Token);
+            await notifications.WaitForResourceAsync(toolbox.Resource.Name, "Canceled", timeout.Token);
+            Assert.True(notifications.TryGetCurrentState(agent.Resource.Name, out agentEvent));
+            Assert.False(agentEvent.Snapshot.State?.IsInProgress);
+            Assert.True(notifications.TryGetCurrentState(toolbox.Resource.Name, out toolboxEvent));
+            Assert.False(toolboxEvent.Snapshot.State?.IsInProgress);
+        }
+        finally
+        {
+            cancellation.Cancel();
+        }
     }
 }

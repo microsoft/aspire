@@ -4,9 +4,8 @@ import * as path from 'path';
 import type { ProjectLaunchConfiguration } from '../dcp/types';
 import { getCommandInvocationCount, waitForCommandOutcome, waitForDebugSessionStartup, waitForNoDebugSessions, waitForNoRunningAppHost, waitForRepositoryIdle, waitForResourceState, waitForSelectedWorkspaceAppHost, waitForWorkspaceAppHost } from './helpers/assertions';
 import { executeE2eControlCommand, removePath, restoreWorkspaceAppHostConfig, runE2eTeardown, stopAppHostIfRunning, writeFileWithRetry, writeWorkspaceAppHostConfigForPath } from './helpers/fixtures';
-import { runProcess } from './helpers/process';
 import { getProcessEntry } from './helpers/processArguments';
-import { getCliPath, getPrimaryAppHostProjectPath, getWorkspaceRoot } from './helpers/paths';
+import { getPrimaryAppHostProjectPath, getWorkspaceRoot } from './helpers/paths';
 import { acceptModalDialog, openAspireView } from './helpers/vscode';
 
 suite('Aspire launch profiles E2E', function () {
@@ -45,19 +44,25 @@ suite('Aspire launch profiles E2E', function () {
         this.timeout(600000);
 
         fs.mkdirSync(denoAppHostDirectory, { recursive: true });
-        await runProcess(
-            getCliPath(),
-            ['init', '--language', 'typescript', '--non-interactive', '--suppress-agent-init'],
-            { cwd: denoAppHostDirectory, timeoutMs: 180000 });
-        const packageJsonPath = path.join(denoAppHostDirectory, 'package.json');
-        const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8')) as Record<string, unknown>;
-        packageJson.packageManager = 'deno@2.9.0';
-        writeFileWithRetry(packageJsonPath, JSON.stringify(packageJson, undefined, 2));
-        await runProcess('deno', ['install'], { cwd: denoAppHostDirectory, timeoutMs: 180000 });
+        // Debug startup generates the SDK and restores its dependencies with Deno. Scaffolding
+        // via `aspire init` would first install npm tooling unrelated to the debugger.
+        writeFileWithRetry(path.join(denoAppHostDirectory, 'package.json'), JSON.stringify({
+            private: true,
+            packageManager: 'deno@2.9.0',
+            dependencies: { 'vscode-jsonrpc': '8.2.1' },
+            devDependencies: { '@types/node': '22.20.1' },
+        }, undefined, 2));
+        writeFileWithRetry(denoAppHostPath, `import { createBuilder } from './.aspire/modules/aspire.mjs';
+
+const builder = await createBuilder();
+await builder.build().run();
+`);
 
         writeWorkspaceAppHostConfigForPath(denoAppHostPath);
         await openAspireView();
         await waitForSelectedWorkspaceAppHost(denoAppHostPath, 180000);
+        // The wait above can open the workspace folder, which restarts the window with Explorer showing.
+        await openAspireView();
 
         const beforeDebug = getCommandInvocationCount('aspire-vscode.debugAppHost');
         await executeE2eControlCommand({ name: 'debugAppHost', appHostPath: denoAppHostPath }, { waitFor: 'started' });

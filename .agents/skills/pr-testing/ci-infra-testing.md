@@ -47,7 +47,8 @@ Follow this file when the PR touches any of:
 - `.github/aw/**`, `.github/agents/**` — gh-aw config / agent docs
 - `eng/scripts/*.ps1`, `eng/scripts/*.sh` — scripts invoked by workflows
 - `eng/github-ci/ci-skip-entirely-patterns.txt` — the CI-skip pattern file
-- `eng/test-retry-patterns.json` — auto-rerun retry patterns
+- `eng/test-retry-patterns.json` — transient failure patterns the CI failure
+  analyzer consults
 
 **Azure DevOps (Track B):**
 
@@ -255,16 +256,16 @@ dotnet test --project tests/Infrastructure.Tests/Infrastructure.Tests.csproj \
   --no-launch-profile -- \
   --filter-not-trait "quarantined=true" --filter-not-trait "outerloop=true"
 
-# Or target one class, e.g. the auto-rerun JS:
+# Or target one class, e.g. the trigger map:
 dotnet test --project tests/Infrastructure.Tests/Infrastructure.Tests.csproj \
   --no-launch-profile -- \
-  --filter-class "*.AutoRerunTransientCiFailuresTests" \
+  --filter-class "*.TestTriggerMapTests" \
   --filter-not-trait "quarantined=true" --filter-not-trait "outerloop=true"
 ```
 
 | Changed file | Test class |
 |--------------|-----------|
-| `.github/workflows/auto-rerun-transient-ci-failures.js`, `eng/test-retry-patterns.json` | `AutoRerunTransientCiFailuresTests` |
+| `tools/AnalyzeCiFailure/**`, `.github/workflows/analyze-ci-failure*`, `eng/test-retry-patterns.json` | `tests/AnalyzeCiFailure.Tests` (separate project) |
 | `.github/workflows/create-failing-test-issue.js`, `workflow-command-helpers.js` | `CreateFailingTestIssueWorkflowTests`, `CreateFailingTestIssueToolTests` |
 | `eng/scripts/build-test-matrix.ps1` | `BuildTestMatrixTests` |
 | `eng/scripts/split-test-projects-for-ci.ps1` | `SplitTestProjectsTests` |
@@ -516,9 +517,10 @@ gh run watch "$(gh run list --workflow <workflow>.yml -L1 --json databaseId \
   validation branch, and otherwise validate statically and lean on the PR's own
   required checks. Never trigger one against `microsoft/aspire` just to "see if it
   works."
-- `auto-rerun-transient-ci-failures.yml` has a `dry_run` input that produces the
-  full analysis summary without requesting a rerun — use it to validate matcher
-  changes against a real failed CI run id.
+- `analyze-ci-failure` has no dry run: a dispatched analysis can retry the run
+  and comment on its PR. Use the analyzer's `replay` command against downloaded
+  evidence, or `tests/AnalyzeCiFailure.Tests`, to validate retry decisions
+  without side effects.
 
 A green `--exit-status` from a dispatched run is necessary but **not** sufficient —
 always follow it with Step I-5 against that run.
@@ -562,9 +564,10 @@ eyeballing — e.g. `eng/scripts/verify-cli-tool-nupkg.ps1`, `verify-cli-archive
 itself a finding.
 
 **Build behavior changed → read the binlog, not just the console.** CI build jobs emit
-MSBuild binlogs via `/bl:` — e.g. `BuildAndArchive.binlog`, `BuildCli.binlog`,
-`BundlePayload.binlog` under `artifacts/log/...` (`run-tests.yml`,
-`build-cli-native-archives.yml`) and `SendToHelix.binlog` on the AzDO Helix path. Download
+MSBuild binlogs via `/bl:` — e.g. `BuildAndArchive.binlog` from `run-tests.yml`,
+`BuildNativeBundle.binlog` from `build-cli-native-archives.yml`, and child-build
+`PublishAndPackageCli.binlog` from `eng/Bundle.proj`, under `artifacts/log/...`.
+The AzDO Helix path emits `SendToHelix.binlog`. Download
 the binlog and confirm the change took effect: the target/task ran, the property/condition
 evaluated as intended, and the right items were (or were not) included.
 

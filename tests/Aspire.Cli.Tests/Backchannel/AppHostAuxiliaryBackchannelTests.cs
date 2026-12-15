@@ -5,16 +5,18 @@ using System.Net;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using Aspire.Cli.Backchannel;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using StreamJsonRpc;
 
 namespace Aspire.Cli.Tests.Backchannel;
 
-public class AppHostAuxiliaryBackchannelTests
+public class AppHostAuxiliaryBackchannelTests(ITestOutputHelper outputHelper)
 {
     [Fact]
     public async Task GetResourceSnapshotsAsync_SendsClientCapabilities()
@@ -59,6 +61,24 @@ public class AppHostAuxiliaryBackchannelTests
         Assert.True(backchannel.SupportsResourceSnapshotVersionsV1);
     }
 
+    [Theory]
+    // The released lists. They are literals because they must not change with the constants.
+    [InlineData("aux.v1 aux.v2 aux.v3 resource-snapshot-versions.v1", true)] // Native server in 17.0.
+    [InlineData("aux.v1 aux.v2 aux.v3 terminals.v1 resource-snapshot-versions.v1", false)] // Managed AppHost in 17.0.
+    [InlineData("aux.v1 aux.v2 aux.v3 terminals.v1", false)]
+    [InlineData("aux.v1 aux.v2 aux.v3", false)]
+    [InlineData("aux.v1", false)]
+    // Later AppHosts say so, whatever else they support.
+    [InlineData("aux.v1 aux.v2 aux.v3 terminals.v1 resource-snapshot-versions.v1 ordered-console-logs.v1", true)]
+    public async Task ConnectAsync_SendsConsoleLogsInOrder_RecognizesNativeAppHosts(string capabilities, bool expected)
+    {
+        using var server = TestAppHostBackchannelServer.Start();
+        server.Target.Capabilities = capabilities.Split(' ');
+        using var backchannel = await server.ConnectAsync().DefaultTimeout();
+
+        Assert.Equal(expected, backchannel.SendsConsoleLogsInOrder);
+    }
+
     [Fact]
     public async Task GetTerminalInfoAsync_WhenTerminalsCapabilityMissing_ReturnsUnavailableWithoutCallingRpc()
     {
@@ -92,6 +112,24 @@ public class AppHostAuxiliaryBackchannelTests
         Assert.Empty(response.AppHostTerminals);
     }
 
+    [Fact]
+    public async Task GetDashboardUrlsAsync_WhenRpcMissing_ReturnsNullWithoutRetainingLogFile()
+    {
+        // Older AppHosts don't expose GetDashboardUrlsAsync, and neither does the test target. Polling commands
+        // such as `aspire ps` call it on every run, so the expected fallback must not keep the run's log.
+        using var workspace = new TemporaryWorkspace(outputHelper, Directory.CreateTempSubdirectory("dashboard-urls-"));
+        var fileLoggerProvider = new FileLoggerProvider(
+            Path.Combine(workspace.WorkspaceRoot.FullName, "cli.log"), logsDirectory: null, new TestStartupErrorWriter(), isAutomaticLog: true);
+        using var loggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Trace).AddProvider(fileLoggerProvider));
+        using var server = TestAppHostBackchannelServer.Start();
+        using var backchannel = await server.ConnectAsync(loggerFactory.CreateLogger<AppHostAuxiliaryBackchannel>()).DefaultTimeout();
+
+        Assert.Null(await backchannel.GetDashboardUrlsAsync().DefaultTimeout());
+
+        Program.FinalizeCliLog(fileLoggerProvider, discardRequested: true, CancellationToken.None);
+        Assert.False(File.Exists(fileLoggerProvider.LogFilePath));
+    }
+
     [Theory]
     [InlineData(nameof(TestAppHostRpcTarget.GetAppHostInformationAsync))]
     [InlineData(nameof(TestAppHostRpcTarget.GetCapabilitiesAsync))]
@@ -104,6 +142,32 @@ public class AppHostAuxiliaryBackchannelTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connectTask).DefaultTimeout();
         await server.WaitForClientDisconnectAsync().DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task StopAppHostAndWaitForResourceCleanupAsync_WhenAppHostWithholdsResponse_StopsWaitingWhenCanceled()
+    {
+        using var server = TestAppHostBackchannelServer.Start(nameof(TestAppHostRpcTarget.StopAsync));
+        using var backchannel = await server.ConnectAsync().DefaultTimeout();
+        using var cancellation = new CancellationTokenSource();
+
+        var stopTask = backchannel.StopAppHostAndWaitForResourceCleanupAsync(cancellation.Token);
+        await server.WaitForStalledMethodEntryAsync().DefaultTimeout();
+        await cancellation.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stopTask).DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task StopAppHostAndWaitForResourceCleanupAsync_WhenBackchannelDisposed_ReportsRequestNotSent()
+    {
+        using var server = TestAppHostBackchannelServer.Start();
+        var backchannel = await server.ConnectAsync().DefaultTimeout();
+        backchannel.Dispose();
+
+        var exception = await Assert.ThrowsAsync<AppHostRequestNotSentException>(() => backchannel.StopAppHostAndWaitForResourceCleanupAsync()).DefaultTimeout();
+
+        Assert.IsType<ObjectDisposedException>(exception.InnerException);
     }
 
     private sealed class TestAppHostBackchannelServer : IDisposable
@@ -128,11 +192,13 @@ public class AppHostAuxiliaryBackchannelTests
             return server;
         }
 
-        public Task<AppHostAuxiliaryBackchannel> ConnectAsync() => ConnectAsyncCore(handshakeTimeout: null);
+        public Task<AppHostAuxiliaryBackchannel> ConnectAsync() => ConnectAsyncCore(handshakeTimeout: null, NullLogger.Instance);
 
-        public Task<AppHostAuxiliaryBackchannel> ConnectAsync(TimeSpan handshakeTimeout) => ConnectAsyncCore(handshakeTimeout);
+        public Task<AppHostAuxiliaryBackchannel> ConnectAsync(ILogger logger) => ConnectAsyncCore(handshakeTimeout: null, logger);
 
-        private async Task<AppHostAuxiliaryBackchannel> ConnectAsyncCore(TimeSpan? handshakeTimeout)
+        public Task<AppHostAuxiliaryBackchannel> ConnectAsync(TimeSpan handshakeTimeout) => ConnectAsyncCore(handshakeTimeout, NullLogger.Instance);
+
+        private async Task<AppHostAuxiliaryBackchannel> ConnectAsyncCore(TimeSpan? handshakeTimeout, ILogger logger)
         {
             var clientSocket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
             var acceptTask = _listener.AcceptSocketAsync();
@@ -149,10 +215,10 @@ public class AppHostAuxiliaryBackchannelTests
 
             if (handshakeTimeout is { } timeout)
             {
-                return await AppHostAuxiliaryBackchannel.CreateFromSocketAsync(new TestAppHostSocket("socket.hash1"), isInScope: true, NullLogger.Instance, new ProfilingTelemetry(new ConfigurationBuilder().Build()), clientSocket, timeout, CancellationToken.None).DefaultTimeout();
+                return await AppHostAuxiliaryBackchannel.CreateFromSocketAsync(new TestAppHostSocket("socket.hash1"), isInScope: true, logger, new ProfilingTelemetry(new ConfigurationBuilder().Build()), clientSocket, timeout, CancellationToken.None).DefaultTimeout();
             }
 
-            return await AppHostAuxiliaryBackchannel.CreateFromSocketAsync(new TestAppHostSocket("socket.hash1"), isInScope: true, NullLogger.Instance, new ProfilingTelemetry(new ConfigurationBuilder().Build()), clientSocket, CancellationToken.None).DefaultTimeout();
+            return await AppHostAuxiliaryBackchannel.CreateFromSocketAsync(new TestAppHostSocket("socket.hash1"), isInScope: true, logger, new ProfilingTelemetry(new ConfigurationBuilder().Build()), clientSocket, CancellationToken.None).DefaultTimeout();
         }
 
         public Task WaitForClientDisconnectAsync() => _clientDisconnected.Task;
@@ -178,11 +244,12 @@ public class AppHostAuxiliaryBackchannelTests
         private readonly string? _stalledMethod;
         private readonly TaskCompletionSource _stalledMethodEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _releaseStall = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly string[] _capabilities =
+        public string[] Capabilities { get; set; } =
         [
             AuxiliaryBackchannelCapabilities.V1,
             AuxiliaryBackchannelCapabilities.V2,
-            AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1
+            AuxiliaryBackchannelCapabilities.ResourceSnapshotVersions_V1,
+            AuxiliaryBackchannelCapabilities.StopResourceCleanup_V1
         ];
 
         public TestAppHostRpcTarget(string? stalledMethod)
@@ -214,7 +281,7 @@ public class AppHostAuxiliaryBackchannelTests
 
             return new GetCapabilitiesResponse
             {
-                Capabilities = _capabilities
+                Capabilities = Capabilities
             };
         }
 
@@ -234,6 +301,17 @@ public class AppHostAuxiliaryBackchannelTests
             WatchResourcesRequest = request;
             yield return CreateResourceSnapshot();
             await Task.CompletedTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        public async Task<StopAppHostResponse> StopAsync(StopAppHostRequest? request = null, CancellationToken cancellationToken = default)
+        {
+            _ = request;
+            _ = cancellationToken;
+
+            // A stalled stop ignores the cancellation notification, modeling an AppHost that never replies.
+            await StallIfRequestedAsync(nameof(StopAsync));
+
+            return new StopAppHostResponse { ResourcesCleanedUp = true };
         }
 
         private static ResourceSnapshot CreateResourceSnapshot() =>
