@@ -274,7 +274,7 @@ steps:
       $pullRequestUrl = "https://github.com/microsoft/winget-pkgs/pull/$pullRequestNumber"
       Write-Host "Opened WinGet PR #$pullRequestNumber (ready for review): $pullRequestUrl"
       Write-Host "Successfully submitted WinGet manifest for $packageId $version"
-    displayName: '🟣Submit to WinGet'
+    displayName: 'WinGet submission (wingetcreate)'
     condition: |
       and(
         succeeded(),
