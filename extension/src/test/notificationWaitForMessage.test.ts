@@ -24,11 +24,11 @@ interface NotificationExtesterStubModule {
 
 interface VscodeHelpersModule {
     dismissAllNotifications(timeoutMs?: number): Promise<void>;
-    takeNotificationAction(expectedText: string, actionTitle: string, timeoutMs?: number): Promise<void>;
     waitForCodeLensText(fileName: string, expectedText: string, timeoutMs?: number): Promise<string[]>;
     waitForEditorTitle(expectedText: string, timeoutMs?: number): Promise<string>;
     waitForNotificationMessage(expectedText: string, timeoutMs?: number): Promise<NotificationLike>;
     waitForTerminalChannel(expectedText: string, timeoutMs?: number): Promise<string>;
+    takeNotificationAction(expectedText: string, actionTitle: string, timeoutMs?: number): Promise<void>;
 }
 
 const extensionRoot = path.resolve(__dirname, '..', '..');
