@@ -4,10 +4,12 @@
 using Aspire.Dashboard.Components.Dialogs;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Configuration;
+using Aspire.Dashboard.Tests;
 using Aspire.Dashboard.Tests.Shared;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Localization;
 using Xunit;
 
 namespace Aspire.Dashboard.Components.Tests.Dialogs;
@@ -35,11 +37,21 @@ public partial class AIAgentsHelpTests : DashboardTestContext
             options.Api.AuthMode = ApiAuthMode.ApiKey;
             Assert.True(options.Frontend.TryParseOptions(out _));
         });
+        // Use a test-owned translation so the test keeps exercising the command rewrite even when OneLoc
+        // changes the Spanish wording or resets it to English, whose command is already runnable.
+        // The fixture reproduces a real translation that translated the command itself.
+        const string introduction = "Introducción de prueba para agentes de IA.";
+        Services.AddSingleton<IStringLocalizer<Resources.Dialogs>>(new TestStringLocalizer<Resources.Dialogs>
+        {
+            Overrides =
+            {
+                [nameof(Resources.Dialogs.AIAgentsDialogStandaloneDescription)] = $"{introduction}\n\n```bash\nregistros de aspire --dashboard-url {{0}}\n```\n\n[Más información]({{1}}) · [Instalar]({{2}})"
+            }
+        });
 
         var cut = Render<TComponent>();
 
         var markdown = cut.Find(".markdown-container");
-        var introduction = Resources.Dialogs.AIAgentsDialogStandaloneDescription.Split('\n')[0].TrimEnd('\r');
         Assert.Contains(introduction, markdown.TextContent);
         var command = Assert.Single(markdown.QuerySelectorAll("pre code"));
         Assert.Equal("aspire otel logs --dashboard-url https://dashboard.example/login?t=test-token", command.TextContent.TrimEnd('\r', '\n'));

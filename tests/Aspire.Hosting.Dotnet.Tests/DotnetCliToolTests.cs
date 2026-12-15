@@ -136,6 +136,12 @@ public class DotnetCliToolTests(ITestOutputHelper testOutputHelper)
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("fr");
+            // Compare against the resources at runtime so OneLoc can change or reset the French wording,
+            // but still require the French satellite to ship so the labels can't silently fall back to English.
+            var frenchResources = MessageStrings.ResourceManager.GetResourceSet(CultureInfo.CurrentUICulture, createIfNotExists: true, tryParents: false);
+            Assert.NotNull(frenchResources);
+            Assert.NotNull(frenchResources.GetString(nameof(MessageStrings.ResourcePropertyToolPackageDisplayName)));
+            Assert.NotNull(frenchResources.GetString(nameof(MessageStrings.ResourcePropertyToolVersionDisplayName)));
             var tool = new DotnetCliToolResource("tool", "package");
             tool.ToolConfiguration!.Version = "1.2.3";
             Assert.Collection(tool.CreateSnapshotProperties(),
