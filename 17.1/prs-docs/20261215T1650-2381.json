@@ -1,0 +1,9 @@
+{
+  "author": "app/dependabot",
+  "comment": "Bot dependency bump; no matching changelog entry",
+  "mergedAt": "2026-12-15T16:50:04Z",
+  "number": 2381,
+  "runDate": "2026-12-15T18:13:06Z",
+  "status": "excluded",
+  "title": "Bump the nuget-selected group with 1 update"
+}

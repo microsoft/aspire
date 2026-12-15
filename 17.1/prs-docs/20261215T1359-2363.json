@@ -1,0 +1,9 @@
+{
+  "author": "alistairmatthews",
+  "comment": "General EF Core doc examples; no matching changelog entry",
+  "mergedAt": "2026-12-15T13:59:55Z",
+  "number": 2363,
+  "runDate": "2026-12-15T18:13:06Z",
+  "status": "excluded",
+  "title": "Add TypeScript and Go AppHost examples to the general EF Core articles"
+}
