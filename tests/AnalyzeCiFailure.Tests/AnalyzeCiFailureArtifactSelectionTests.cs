@@ -1,8 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using AnalyzeCiFailure;
 using VerifyXunit;
 using Xunit;
 
@@ -33,20 +34,25 @@ public sealed partial class AnalyzeCiFailurePreparationTests
             """;
         var jobs = $"[null,7,{{\"name\":false,\"steps\":[null]}},{{\"name\":\"Build\",\"steps\":false}},{(optional ? OptionalSelectionJob : RequiredSelectionJob)}]";
 
-        var result = await RunArtifactSelectionFixtureAsync(artifacts, jobs);
+        JsonArray Select() => SelectArtifactFixture(artifacts, jobs);
 
-        if (!valid)
+        if (!valid && !optional)
         {
-            Assert.Equal(optional ? 0 : 1, result.ExitCode);
+            var exception = Assert.Throws<ValidationException>(Select);
             Assert.Equal(
-                optional ? "[]\n" :
-                "::error::test result artifact has invalid or excessive size metadata: job='Custom / Infrastructure (ubuntu-latest)' artifact='logs-Infrastructure-ubuntu-latest' id={} size=invalid limit=104857600\n",
-                result.Output);
+                "test result artifact has invalid or excessive size metadata: job='Custom / Infrastructure (ubuntu-latest)' artifact='logs-Infrastructure-ubuntu-latest' id={} size=invalid limit=104857600",
+                exception.Message);
             return;
         }
 
-        Assert.True(result.ExitCode == 0, result.Output);
-        await Verifier.Verify(result.Output, "json").UseDirectory("Snapshots").UseParameters(optional, valid);
+        var selected = Select();
+        if (!valid)
+        {
+            Assert.Empty(selected);
+            return;
+        }
+
+        await Verifier.Verify(selected.ToJsonString() + "\n", "json").UseDirectory("Snapshots").UseParameters(optional, valid);
     }
 
     [Theory]
@@ -61,25 +67,26 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     [InlineData("10", "10.00000000000000001", false)]
     public async Task TestResultArtifactSelectorRejectsNonIntegralIdsAndPreservesBoundedSizeArithmetic(string id, string size, bool accepted)
     {
-        var result = await RunArtifactSelectionFixtureAsync(
+        JsonArray Select() => SelectArtifactFixture(
             $$"""[{"id":{{id}},"name":"logs-Infrastructure-ubuntu-latest","expired":false,"created_at":"2026-09-04T12:01:00Z","size_in_bytes":{{size}}}]""",
             $"[{RequiredSelectionJob}]",
             maxArtifacts: 1,
             maxTotalBytes: 10,
             maxArtifactBytes: 10);
 
-        Assert.Equal(accepted ? 0 : 1, result.ExitCode);
         if (!accepted)
         {
-            Assert.Equal($"::error::test result artifact has invalid or excessive size metadata: job='Custom / Infrastructure (ubuntu-latest)' artifact='logs-Infrastructure-ubuntu-latest' id={id} size={size} limit=10\n", result.Output);
+            var exception = Assert.Throws<ValidationException>(Select);
+            Assert.Equal($"test result artifact has invalid or excessive size metadata: job='Custom / Infrastructure (ubuntu-latest)' artifact='logs-Infrastructure-ubuntu-latest' id={id} size={size} limit=10", exception.Message);
             return;
         }
 
-        using var selected = JsonDocument.Parse(result.Output);
+        var json = Select().ToJsonString();
+        using var selected = JsonDocument.Parse(json);
         var artifact = Assert.Single(selected.RootElement.EnumerateArray());
         Assert.Equal(id, artifact.GetProperty("id").GetRawText());
         Assert.Equal(size, artifact.GetProperty("size_in_bytes").GetRawText());
-        await Verifier.Verify(result.Output, "json").UseDirectory("Snapshots").UseParameters(id, size);
+        await Verifier.Verify(json + "\n", "json").UseDirectory("Snapshots").UseParameters(id, size);
     }
 
     [Theory]
@@ -95,7 +102,7 @@ public sealed partial class AnalyzeCiFailurePreparationTests
         var secondName = optional ? "extension-e2e-diagnostics-linux-x64-debug-attempt1" : "logs-Other-ubuntu-latest";
         var secondJob = optional ? OptionalSelectionJob :
             """{"name":"Custom / Other (ubuntu-latest)","steps":[{"name":"Upload logs, and test results"}]}""";
-        var result = await RunArtifactSelectionFixtureAsync(
+        JsonArray Select() => SelectArtifactFixture(
             $$"""
             [
               {"id":{{firstId}},"name":"logs-Infrastructure-ubuntu-latest","expired":false,"created_at":"2026-09-04T12:01:00Z","size_in_bytes":1},
@@ -104,18 +111,18 @@ public sealed partial class AnalyzeCiFailurePreparationTests
             """,
             $"[{RequiredSelectionJob},{secondJob}]");
 
-        Assert.Equal(duplicate ? 1 : 0, result.ExitCode);
         if (duplicate)
         {
+            var exception = Assert.Throws<ValidationException>(Select);
             Assert.Equal(
                 optional
-                ? "::error::test result artifact does not identify exactly one failed job: repeated artifact IDs among selected results\n"
-                : "::error::test result artifact does not identify exactly one failed job: repeated artifact IDs among required results\n",
-                result.Output);
+                ? "test result artifact does not identify exactly one failed job: repeated artifact IDs among selected results"
+                : "test result artifact does not identify exactly one failed job: repeated artifact IDs among required results",
+                exception.Message);
             return;
         }
 
-        await Verifier.Verify(result.Output, "json").UseDirectory("Snapshots").UseParameters(firstId, secondId);
+        await Verifier.Verify(Select().ToJsonString() + "\n", "json").UseDirectory("Snapshots").UseParameters(firstId, secondId);
     }
 
     [Theory]
@@ -131,25 +138,24 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     [InlineData("\"2026-09-04T12:01:00Z\"", "\"false\"", false)]
     [InlineData("\"2026-09-04T12:01:00Z\"", "0", false)]
     [InlineData("\"2026-09-04T12:01:00Z\"", "{}", false)]
-    public async Task TestResultArtifactSelectorPreservesOrdinalWindowAndExplicitExpiration(
+    public void TestResultArtifactSelectorPreservesOrdinalWindowAndExplicitExpiration(
         string createdAt,
         string expired,
         bool accepted)
     {
         var expiration = expired.Length == 0 ? "" : $"\"expired\":{expired},";
-        var result = await RunArtifactSelectionFixtureAsync(
+        JsonArray Select() => SelectArtifactFixture(
             $$"""[{"id":10,"name":"logs-Infrastructure-ubuntu-latest",{{expiration}}"created_at":{{createdAt}},"size_in_bytes":1}]""",
             $"[{RequiredSelectionJob}]");
 
-        Assert.Equal(accepted ? 0 : 1, result.ExitCode);
         if (!accepted)
         {
-            Assert.Equal("::error::test result artifact is missing for a failed test job: job='Custom / Infrastructure (ubuntu-latest)' artifact='logs-Infrastructure-ubuntu-latest'\n", result.Output);
+            var exception = Assert.Throws<ValidationException>(Select);
+            Assert.Equal("test result artifact is missing for a failed test job: job='Custom / Infrastructure (ubuntu-latest)' artifact='logs-Infrastructure-ubuntu-latest'", exception.Message);
             return;
         }
 
-        using var selected = JsonDocument.Parse(result.Output);
-        Assert.Equal(10, Assert.Single(selected.RootElement.EnumerateArray()).GetProperty("id").GetInt32());
+        Assert.Equal(10, Assert.Single(Select())!["id"]!.GetValue<int>());
     }
 
     [Theory]
@@ -160,7 +166,7 @@ public sealed partial class AnalyzeCiFailurePreparationTests
         int maxArtifacts,
         long maxTotalBytes)
     {
-        var result = await RunArtifactSelectionFixtureAsync(
+        var selected = SelectArtifactFixture(
             """
             [
               {"id":20,"name":"extension-e2e-diagnostics-linux-x64-debug-attempt1","expired":false,"created_at":"2026-09-04T12:01:00Z","size_in_bytes":4},
@@ -181,24 +187,33 @@ public sealed partial class AnalyzeCiFailurePreparationTests
             maxTotalBytes,
             maxArtifactBytes: 4);
 
-        Assert.True(result.ExitCode == 0, result.Output);
-        await Verifier.Verify(result.Output, "json").UseDirectory("Snapshots").UseParameters(maxArtifacts, maxTotalBytes);
+        await Verifier.Verify(selected.ToJsonString() + "\n", "json").UseDirectory("Snapshots").UseParameters(maxArtifacts, maxTotalBytes);
     }
 
-    private async Task<CommandResult> RunArtifactSelectionFixtureAsync(
+    private static JsonArray SelectArtifactFixture(
         string artifacts,
         string jobs,
         int maxArtifacts = 20,
         long maxTotalBytes = 1073741824,
         long maxArtifactBytes = 104857600)
-    {
-        var artifactsPath = Path.Combine(_workspace.Path, "artifacts.json");
-        var jobsPath = Path.Combine(_workspace.Path, "jobs.json");
-        await File.WriteAllTextAsync(artifactsPath, artifacts);
-        await File.WriteAllTextAsync(jobsPath, jobs);
+        => SelectArtifacts(JsonNode.Parse(artifacts)!.AsArray(), JsonNode.Parse(jobs)!.AsArray(), maxArtifacts, maxTotalBytes, maxArtifactBytes);
 
-        return await RunSelectionAsync([artifactsPath, "2026-09-04T12:00:00Z", "2026-09-04T12:02:00Z", jobsPath,
-            maxArtifacts.ToString(CultureInfo.InvariantCulture), maxTotalBytes.ToString(CultureInfo.InvariantCulture),
-            maxArtifactBytes.ToString(CultureInfo.InvariantCulture)]);
+    private static JsonArray SelectArtifacts(
+        JsonArray artifacts,
+        JsonArray jobs,
+        int maxArtifacts = 20,
+        long maxTotalBytes = 1073741824,
+        long maxArtifactBytes = 104857600,
+        int attempt = 1)
+    {
+        var conventions = new AspireCiWorkflowConventions();
+        return TestResultArtifacts.SerializeSelection(TestResultArtifacts.Select(
+            TestResultArtifacts.ReadArtifacts(artifacts),
+            jobs.OfType<JsonObject>().SelectMany(job => conventions.DescribeTestArtifacts(job, attempt)).ToArray(),
+            "2026-09-04T12:00:00Z",
+            "2026-09-04T12:02:00Z",
+            maxArtifacts,
+            maxTotalBytes,
+            maxArtifactBytes));
     }
 }

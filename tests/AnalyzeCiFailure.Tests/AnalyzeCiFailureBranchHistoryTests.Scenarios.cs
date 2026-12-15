@@ -2,7 +2,10 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Net;
 using System.Text.Json;
+using AnalyzeCiFailure;
+using Aspire.TestTools;
 using Infrastructure.Tests.TestServices;
 using Xunit;
 using static Infrastructure.Tests.TestServices.GitHubHttpMessageHandler;
@@ -27,15 +30,10 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
             }
             """));
 
-        var result = await RunHistoryAsync(
-            fixture,
-            "2026-08-30T10:00:00Z",
-            Path.Combine(_workspace.Path, "last-success.json"));
+        var run = await FindLastSuccessfulRunAsync(fixture, "2026-08-30T10:00:00Z");
 
-        Assert.Equal(0, result.ExitCode);
-        using var output = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "last-success.json")));
-        Assert.Equal(20, output.RootElement.GetProperty("id").GetInt64());
-        Assert.Equal("latest", output.RootElement.GetProperty("head_sha").GetString());
+        Assert.Equal(20, run["id"]!.GetValue<long>());
+        Assert.Equal("latest", run["head_sha"]!.GetValue<string>());
         AssertWorkflowRunFilters(fixture);
     }
 
@@ -52,18 +50,11 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
               ]
             }
             """));
-        var outputPath = Path.Combine(_workspace.Path, "last-success.json");
 
-        var result = await RunHistoryAsync(
-            fixture,
-            "2026-08-30T10:00:00Z",
-            outputPath,
-            failedRunId: 25);
+        var run = await FindLastSuccessfulRunAsync(fixture, "2026-08-30T10:00:00Z", failedRunId: 25);
 
-        Assert.Equal(0, result.ExitCode);
-        using var output = JsonDocument.Parse(await File.ReadAllTextAsync(outputPath));
-        Assert.Equal(24, output.RootElement.GetProperty("id").GetInt64());
-        Assert.Equal("earlier", output.RootElement.GetProperty("head_sha").GetString());
+        Assert.Equal(24, run["id"]!.GetValue<long>());
+        Assert.Equal("earlier", run["head_sha"]!.GetValue<string>());
     }
 
     [Fact]
@@ -73,12 +64,9 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
             ? Json("""{"total_count":101,"workflow_runs":[{"id":101,"created_at":"2026-08-30T09:30:00Z","head_sha":"page-two"}]}""")
             : WorkflowRunPage(101, 1, "2026-08-30T09:00:00Z", "page-one"));
 
-        var outputPath = Path.Combine(_workspace.Path, "last-success.json");
-        var result = await RunHistoryAsync(fixture, "2026-08-30T10:00:00Z", outputPath);
+        var run = await FindLastSuccessfulRunAsync(fixture, "2026-08-30T10:00:00Z");
 
-        Assert.Equal(0, result.ExitCode);
-        using var output = JsonDocument.Parse(await File.ReadAllTextAsync(outputPath));
-        Assert.Equal(101, output.RootElement.GetProperty("id").GetInt64());
+        Assert.Equal(101, run["id"]!.GetValue<long>());
         Assert.Equal(2, fixture.Requests.Count);
         AssertWorkflowRunFilters(fixture);
     }
@@ -93,13 +81,10 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
             1 => WorkflowRunPage(150, 2, "2026-08-30T09:00:00Z", "page-one"),
             _ => throw new InvalidOperationException($"Unexpected history page: {page}"),
         });
-        var outputPath = Path.Combine(_workspace.Path, "last-success.json");
 
-        var result = await RunHistoryAsync(fixture, "2026-08-30T10:00:00Z", outputPath);
+        var run = await FindLastSuccessfulRunAsync(fixture, "2026-08-30T10:00:00Z");
 
-        Assert.Equal(0, result.ExitCode);
-        using var output = JsonDocument.Parse(await File.ReadAllTextAsync(outputPath));
-        Assert.Equal(301, output.RootElement.GetProperty("id").GetInt64());
+        Assert.Equal(301, run["id"]!.GetValue<long>());
         Assert.Contains(
             fixture.Requests,
             call => call.Contains("&page=3&", StringComparison.Ordinal));
@@ -112,13 +97,10 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
             ? Json("""{"total_count":150,"workflow_runs":[{"id":101,"created_at":"2026-08-30T09:30:00Z","head_sha":"partial"}]}""")
             : WorkflowRunPage(150, 1, "2026-08-30T09:00:00Z", "page-one"));
 
-        var result = await RunHistoryAsync(
-            fixture,
-            "2026-08-30T10:00:00Z",
-            Path.Combine(_workspace.Path, "last-success.json"));
+        var exception = await Assert.ThrowsAsync<ValidationException>(() =>
+            FindLastSuccessfulRunAsync(fixture, "2026-08-30T10:00:00Z"));
 
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("GitHub returned only 101 of 150 unique workflow runs.", result.Output, StringComparison.Ordinal);
+        Assert.Contains("GitHub returned only 101 of 150 unique workflow runs.", exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -129,13 +111,10 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
     {
         using var fixture = WorkflowRuns((_, _) => Json(response));
 
-        var result = await RunHistoryAsync(
-            fixture,
-            "2026-08-30T10:00:00Z",
-            Path.Combine(_workspace.Path, "last-success.json"));
+        var exception = await Assert.ThrowsAsync<ValidationException>(() =>
+            FindLastSuccessfulRunAsync(fixture, "2026-08-30T10:00:00Z"));
 
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("GitHub returned invalid workflow-run metadata.", result.Output, StringComparison.Ordinal);
+        Assert.Contains("GitHub returned invalid workflow-run metadata.", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -145,14 +124,9 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
             ? """{"total_count":1000,"workflow_runs":[]}"""
             : """{"total_count":1,"workflow_runs":[{"id":77,"created_at":"2026-08-30T09:30:00Z","head_sha":"subdivided"}]}"""));
 
-        var result = await RunHistoryAsync(
-            fixture,
-            "2026-08-30T10:00:00Z",
-            Path.Combine(_workspace.Path, "last-success.json"));
+        var run = await FindLastSuccessfulRunAsync(fixture, "2026-08-30T10:00:00Z");
 
-        Assert.Equal(0, result.ExitCode);
-        using var output = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "last-success.json")));
-        Assert.Equal(77, output.RootElement.GetProperty("id").GetInt64());
+        Assert.Equal(77, run["id"]!.GetValue<long>());
         Assert.True(fixture.Requests.Count >= 2);
         Assert.True(RequestedWindows(fixture).Count() >= 2);
     }
@@ -164,14 +138,9 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
             ? """{"total_count":0,"workflow_runs":[]}"""
             : """{"total_count":1,"workflow_runs":[{"id":55,"created_at":"2026-08-28T09:00:00Z","head_sha":"older-window"}]}"""));
 
-        var result = await RunHistoryAsync(
-            fixture,
-            "2026-08-30T10:00:00Z",
-            Path.Combine(_workspace.Path, "last-success.json"));
+        var run = await FindLastSuccessfulRunAsync(fixture, "2026-08-30T10:00:00Z");
 
-        Assert.Equal(0, result.ExitCode);
-        using var output = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "last-success.json")));
-        Assert.Equal(55, output.RootElement.GetProperty("id").GetInt64());
+        Assert.Equal(55, run["id"]!.GetValue<long>());
         Assert.Equal(2, fixture.Requests.Count);
         Assert.Equal(2, RequestedWindows(fixture).Count());
     }
@@ -180,12 +149,10 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
     public async Task LastSuccessfulMainRunSurfacesApiFailure()
     {
         using var fixture = WorkflowRuns((_, _) => Failure());
-        var result = await RunHistoryAsync(
-            fixture,
-            "2026-08-30T10:00:00Z",
-            Path.Combine(_workspace.Path, "last-success.json"));
+        var exception = await Assert.ThrowsAsync<ValidationException>(() =>
+            FindLastSuccessfulRunAsync(fixture, "2026-08-30T10:00:00Z"));
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.Equal(HttpStatusCode.InternalServerError, Assert.IsType<GitHubApiException>(exception.InnerException).StatusCode);
     }
 
     [Theory]

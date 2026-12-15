@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using AnalyzeCiFailure;
 using Xunit;
 
 namespace Infrastructure.Tests;
@@ -26,7 +28,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             var path = Path.Combine(EvidenceDirectory, file);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await File.WriteAllTextAsync(path, json.Replace("{", """{"id":"flaky",""", StringComparison.Ordinal));
-            Assert.Equal(0, (await RunValidationScriptAsync("")).ExitCode);
+            AnalyzeCiFailureFixtures.Write(_workspace.Path);
+            Assert.Equal(0, (await RunValidationAsync()).ExitCode);
             return;
         }
         var (evidence, proposal) = AnalyzeCiFailureFixtures.Read(_workspace.Path);
@@ -77,7 +80,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             """[{"id":123,"name":"Build"}]""");
         Directory.CreateDirectory(Path.Combine(_workspace.Path, "ci-analysis-output", "causes", "ghost.json"));
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.Equal(0, result.ExitCode);
         Assert.True(Directory.Exists(Path.Combine(_workspace.Path, "ci-analysis-output", "causes", "ghost.json")));
@@ -105,56 +109,45 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         Assert.Contains("Cannot decode", result.Output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task AnalysisValidatorPreservesSerializedJobIdentity()
+    [Theory]
+    [InlineData("123.0")]
+    [InlineData("123.000000000000000001")]
+    [InlineData("123.00000000000001")]
+    [InlineData("123.5")]
+    [InlineData("1e-400")]
+    [InlineData("1e400")]
+    public async Task AnalysisValidatorRejectsRoundedOrNoncanonicalIdentifiers(string id)
     {
-        await WriteValidationFixtureAsync(
-            """{"run_id":123,"run_scope":"pull-request","verdict":"code-issue","pr":null,"failed_jobs":[{"id":123.0,"classification":"code-issue"}],"failed_tests":[],"causes":[]}""",
-            """{"run_id":123,"run_scope":"pull-request","pr_numbers":""}""",
-            """[{"id":123,"name":"Build"}]""");
+        var evidence = AnalyzeCiFailureFixtures.CreateEvidence(RunScope.PullRequest);
+        var proposal = AnalyzeCiFailureFixtures.CreateInfrastructureProposal(evidence);
+        var input = JsonNode.Parse(TransientJson.Write(proposal))!;
+        input["jobs"]![0]!["job_id"] = JsonNode.Parse(id);
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        var result = await RunStrictValidationAsync(TransientJson.Write(evidence), input.ToJsonString());
 
         Assert.Equal(1, result.ExitCode);
-        Assert.Contains("positive 64-bit integer ID", result.Output, StringComparison.Ordinal);
+        Assert.Equal(
+            "::error::Cannot decode the versioned analysis contract: Identifiers must be JSON strings containing canonical decimal digits.",
+            Assert.Single(GetWorkflowCommandLines(result.Output)));
     }
 
     [Theory]
-    [InlineData("123.000000000000000001", 1)]
-    [InlineData("123.00000000000001", 1)]
-    [InlineData("1e-400", 1)]
-    [InlineData("1e400", 1)]
-    public async Task AnalysisValidatorRejectsRoundedOrNoncanonicalIdentifiers(string id, int expectedExitCode)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnalysisValidatorRejectsMalformedTrustedUnicodeWithoutStackTrace(bool malformedPropertyName)
     {
-        await WriteValidationFixtureAsync(
-            $$"""{"run_id":123,"run_scope":"main","verdict":"transient-infra","pr":null,"failed_jobs":[{"id":{{id}},"classification":"transient-infra"}],"failed_tests":[],"causes":["infra"]}""",
-            """{"run_id":123,"run_scope":"main"}""",
-            $$"""[{"id":{{id}},"name":"Build"}]""",
-            "infra.json",
-            $$"""{"id":"infra","type":"infra-failure","title":"Infra","error_pattern":"boom","job_ids":[{{id}}]}""");
+        var evidence = AnalyzeCiFailureFixtures.CreateEvidence(RunScope.PullRequest);
+        var proposal = AnalyzeCiFailureFixtures.CreateInfrastructureProposal(evidence);
+        var input = TransientJson.Write(evidence).Replace(
+            "\"scope\": \"pull-request\"",
+            malformedPropertyName ? """ "scope\uD800": "pull-request" """ : """ "scope": "\uD800" """,
+            StringComparison.Ordinal);
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
-
-        Assert.Equal(expectedExitCode, result.ExitCode);
-        if (expectedExitCode != 0)
-        {
-            Assert.Contains("positive 64-bit integer ID", result.Output, StringComparison.Ordinal);
-        }
-    }
-
-    [Fact]
-    public async Task AnalysisValidatorRejectsMalformedPropertyNameWithoutStackTrace()
-    {
-        await WriteValidationFixtureAsync(
-            """{"run_id":123,"run_scope":"pull-request","verdict":"code-issue","pr":null,"failed_jobs":[{"id":123,"classification":"code-issue"}],"failed_tests":[],"causes":[]}""",
-            """{"run_id":123,"run_scope":"pull-request","pr_numbers":"","bad\ud800":0}""",
-            """[{"id":123,"name":"Build"}]""");
-
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        var result = await RunStrictValidationAsync(input, TransientJson.Write(proposal));
 
         Assert.Equal(1, result.ExitCode);
-        Assert.Single(GetWorkflowCommandLines(result.Output));
-        Assert.False(result.Output.Contains(" at ", StringComparison.Ordinal));
+        Assert.StartsWith("::error::Cannot decode the versioned analysis contract:", Assert.Single(GetWorkflowCommandLines(result.Output)), StringComparison.Ordinal);
+        Assert.DoesNotContain(" at ", result.Output, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -182,17 +175,11 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    public async Task AcquisitionRejectsFractionalJobIds()
+    public void AcquisitionRejectsFractionalJobIds()
     {
-        await WriteValidationFixtureAsync(
-            """{"run_id":123,"run_scope":"pull-request","verdict":"code-issue","pr":null,"failed_jobs":[{"id":123.5,"classification":"code-issue"}],"failed_tests":[],"causes":[]}""",
-            """{"run_id":123,"run_scope":"pull-request","pr_numbers":""}""",
-            """[{"id":123.5,"name":"Build"}]""");
-
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
-
-        Assert.Equal(1, result.ExitCode);
-        Assert.Contains("positive 64-bit integer ID", result.Output, StringComparison.Ordinal);
+        var jobs = JsonNode.Parse("""[{"id":123.5,"name":"Build"}]""")!.AsArray();
+        var exception = Assert.Throws<ValidationException>(() => CollectionProjection.ProjectJobs(jobs));
+        Assert.Equal("GitHub metadata must contain a positive 64-bit integer ID.", exception.Message);
     }
 
     [Fact]
@@ -203,7 +190,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             """{"run_id":123,"run_scope":"pull-request","pr_numbers":""}""",
             """[{"id":9007199254740992,"name":"Build"},{"id":9007199254740993,"name":"Tests"}]""");
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.Equal(0, result.ExitCode);
     }
@@ -216,24 +204,11 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             """{"run_id":123,"run_scope":"pull-request","pr_numbers":""}""",
             """[{"id":9007199254740993,"name":"Build"}]""");
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.Equal(1, result.ExitCode);
         Assert.Equal("::error::Analysis failed-job IDs do not match the trusted failed jobs; classify every collected job exactly once without unknown or duplicate IDs.\n", result.Output.ReplaceLineEndings("\n"));
-    }
-
-    [Fact]
-    public async Task AnalysisValidatorRejectsMalformedTrustedUnicodeWithoutStackTrace()
-    {
-        await WriteValidationFixtureAsync(
-            """{"run_id":123,"run_scope":"pull-request","verdict":"code-issue","pr":null,"failed_jobs":[{"id":123,"classification":"code-issue"}],"failed_tests":[],"causes":[]}""",
-            """{"run_id":123,"run_scope":"\ud800","pr_numbers":""}""",
-            """[{"id":123,"name":"Build"}]""");
-
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
-
-        Assert.Equal(1, result.ExitCode);
-        Assert.Equal("::error::JSON contains malformed Unicode text\n", result.Output.ReplaceLineEndings("\n"));
     }
 
     [Fact]
@@ -249,7 +224,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
                 ["second.json"] = CreateCause("second", "flaky-test", jobId: 123),
             });
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.Equal(0, result.ExitCode);
     }
@@ -295,7 +271,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             JsonSerializer.Serialize(
                 failedJobs.Select(job => new { job.id, name = $"Job {job.id}" })));
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.Equal(0, result.ExitCode);
     }
@@ -318,50 +295,55 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Theory]
-    [PlatformSpecific(TestPlatforms.AnyUnix)]
-    [InlineData("not-json")]
-    [InlineData("""{"id":"nuget-timeout","type":"infra-failure","job_ids":[123]}""")]
-    [InlineData("""{"id":"nuget-timeout","type":"infra-failure","title":"Failure","error_pattern":"boom","job_ids":[123]}""")]
-    public async Task RejectedCausePayloadsDoNotEmitWorkflowCommands(string cause)
+    [InlineData("invalid-json")]
+    [InlineData("missing-title")]
+    [InlineData("unknown-property")]
+    public async Task RejectedCausePayloadsEmitOnlyTheValidatorError(string failure)
     {
-        await WriteValidationFixtureAsync(
-            """{"run_id":123,"run_scope":"pull-request","verdict":"transient-infra","pr":{"number":42},"failed_jobs":[{"id":123,"classification":"transient-infra"}],"failed_tests":[],"causes":["nuget-timeout"]}""",
-            """{"run_id":123,"run_scope":"pull-request","pr_numbers":"42"}""",
-            """[{"id":123,"name":"Tests"}]""",
-            "invalid\n::warning::injected.json",
-            cause);
-
-        CommandResult result;
-        if (cause == "not-json" || System.Text.Json.Nodes.JsonNode.Parse(cause)?["title"] is null)
+        var evidence = AnalyzeCiFailureFixtures.CreateEvidence(RunScope.PullRequest);
+        var proposal = AnalyzeCiFailureFixtures.CreateInfrastructureProposal(evidence);
+        var input = JsonNode.Parse(TransientJson.Write(proposal))!;
+        var cause = input["causes"]![0]!.AsObject();
+        var proposalText = failure switch
         {
-            result = await RunValidationScriptAsync("");
-        }
-        else
+            "invalid-json" => input.ToJsonString().Replace(cause.ToJsonString(), "{broken\n::warning::injected}", StringComparison.Ordinal),
+            "missing-title" => RemoveTitle(),
+            "unknown-property" => AddUnknownProperty(),
+            _ => throw new ArgumentOutOfRangeException(nameof(failure)),
+        };
+
+        var result = await RunStrictValidationAsync(TransientJson.Write(evidence), proposalText);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.StartsWith("::error::Cannot decode the versioned analysis contract:", Assert.Single(GetWorkflowCommandLines(result.Output)), StringComparison.Ordinal);
+
+        string RemoveTitle()
         {
-            var (evidence, proposal) = AnalyzeCiFailureFixtures.Read(_workspace.Path);
-            var node = System.Text.Json.Nodes.JsonNode.Parse(AnalyzeCiFailure.TransientJson.Write(proposal))!;
-            node["causes"]![0]!["invalid\n::warning::injected"] = true;
-            result = await RunStrictValidationAsync(AnalyzeCiFailure.TransientJson.Write(evidence), node.ToJsonString());
+            Assert.True(cause["definition"]!.AsObject().Remove("title"));
+            return input.ToJsonString();
         }
 
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.Single(GetWorkflowCommandLines(result.Output));
+        string AddUnknownProperty()
+        {
+            cause["invalid\n::warning::injected"] = true;
+            return input.ToJsonString();
+        }
     }
 
     [Fact]
     public async Task AnalysisValidatorKeepsRejectedCauseTypeOnOneWorkflowCommandLine()
     {
-        await WriteValidationFixtureAsync(
-            """{"run_id":123,"run_scope":"pull-request","verdict":"transient-infra","pr":{"number":42},"failed_jobs":[{"id":123,"classification":"transient-infra"}],"failed_tests":[],"causes":["nuget-timeout"]}""",
-            """{"run_id":123,"run_scope":"pull-request","pr_numbers":"42"}""",
-            """[{"id":123,"name":"Tests"}]""",
-            "nuget-timeout.json",
-            """{"id":"nuget-timeout","type":"invalid\n::warning::injected","title":"Failure","error_pattern":"boom","job_ids":[123]}""");
+        var evidence = AnalyzeCiFailureFixtures.CreateEvidence(RunScope.PullRequest);
+        var proposal = AnalyzeCiFailureFixtures.CreateInfrastructureProposal(evidence);
+        var input = JsonNode.Parse(TransientJson.Write(proposal))!;
+        input["causes"]![0]!["definition"]!["type"] = "invalid\n::warning::injected";
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        var result = await RunStrictValidationAsync(TransientJson.Write(evidence), input.ToJsonString());
 
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.Single(GetWorkflowCommandLines(result.Output));
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal(
+            "::error::Cannot decode the versioned analysis contract: Unrecognized CauseType; use its documented string value.",
+            Assert.Single(GetWorkflowCommandLines(result.Output)));
     }
 
     [Fact]
@@ -406,7 +388,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             Path.Combine(priorCausesDirectory, "flaky-failure.json"),
             """{"id":"flaky-failure","type":"flaky-test","title":"Stored failure","test_name":"Tests.Original","error_pattern":"old"}""");
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal(
@@ -425,7 +408,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             """{"id":"flaky-failure","type":"flaky-test","title":"Flaky failure","test_name":"Tests.Invented","error_pattern":"invented","job_ids":[123]}""",
             writeTrustedTestFailures: false);
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
@@ -456,7 +440,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
                     """{"id":"second-failure","type":"flaky-test","title":"Second failure","test_name":"Tests.Second","error_pattern":"second","job_ids":[1]}""",
             });
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
@@ -482,7 +467,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             "first-failure.json",
             """{"id":"first-failure","type":"flaky-test","title":"First failure","test_name":"Tests.First","error_pattern":"first","job_ids":[123]}""");
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
@@ -516,7 +502,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             Path.Combine(EvidenceDirectory, "test-failures.json"),
             """[{"test":"Tests.First","job":"Tests","job_id":1,"error":"first"},{"test":"Tests.Second","job":"Tests","job_id":2,"error":"second"}]""");
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.Equal(0, result.ExitCode);
     }
@@ -534,7 +521,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             Path.Combine(EvidenceDirectory, "test-failures.json"),
             """[{"test":"Tests.Flaky","job":"Tests","error":"Trusted\r\nerror\u001b[31m","stack_trace":"trusted\r\nframe","standard_output":"Authorization: Bearer artifact-secret\r\nassertion context","standard_error":"Server=db;Password='artifact-secret';Timeout=30"}]""");
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.Equal(0, result.ExitCode);
         using var analysis = JsonDocument.Parse(AnalyzeCiFailure.CiFailureJson.Serialize(AnalyzeCiFailureFixtures.Validate(_workspace.Path).Report));
@@ -565,7 +553,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             Path.Combine(EvidenceDirectory, "test-failures.json"),
             """[{"test":"Tests.Failed","job":"First job","error":"trusted","stack_trace":"trusted frame"}]""");
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
@@ -599,7 +588,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             ]
             """);
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.Equal(0, result.ExitCode);
         using var analysis = JsonDocument.Parse(AnalyzeCiFailure.CiFailureJson.Serialize(AnalyzeCiFailureFixtures.Validate(_workspace.Path).Report));
@@ -625,7 +615,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             """{"run_id":123,"run_scope":"pull-request","pr_numbers":"42"}""",
             """[{"id":123,"name":"Tests"}]""");
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
@@ -645,7 +636,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             """{"id":"nuget-timeout","type":"infra-failure","title":"NuGet timeout","error_pattern":"timed out","job_ids":[123]}""",
             testEvidenceState: "unavailable");
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
@@ -665,7 +657,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             """{"id":"nuget-timeout","type":"infra-failure","title":"NuGet timeout","error_pattern":"timed out","job_ids":[123]}""",
             testEvidenceState: "not-applicable");
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.Equal(0, result.ExitCode);
     }
@@ -683,7 +676,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             Path.Combine(EvidenceDirectory, "test-failures.json"),
             """[{"test":"Tests.Failed","job":"Tests","error":"boom","stack_trace":"frame"}]""");
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
@@ -702,7 +696,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             "flaky-failure.json",
             """{"id":"flaky-failure","type":"flaky-test","title":"Flaky failure","test_name":"Tests.Other","error_pattern":"boom","job_ids":[123]}""");
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
@@ -714,18 +709,19 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     [Fact]
     public async Task AnalysisValidatorRejectsEmptyFailedTestName()
     {
-        await WriteValidationFixtureAsync(
-            """{"run_id":123,"run_scope":"pull-request","verdict":"flaky-test","pr":{"number":42},"failed_jobs":[{"id":123,"classification":"flaky-test"}],"failed_tests":[{"name":"","job":"Tests","error":"boom","stack_trace":"","classification":"flaky","reason":"Intermittent"}],"causes":["flaky-failure"]}""",
-            """{"run_id":123,"run_scope":"pull-request","pr_numbers":"42"}""",
-            """[{"id":123,"name":"Tests"}]""",
-            "flaky-failure.json",
-            """{"id":"flaky-failure","type":"flaky-test","title":"Flaky failure","test_name":"","error_pattern":"boom","job_ids":[123]}""");
+        await WriteGroupedFixtureAsync();
+        var (evidence, proposal) = AnalyzeCiFailureFixtures.Read(_workspace.Path);
+        var failure = evidence.TestEvidence.Failures[0] with { Name = "" };
+        evidence = evidence with
+        {
+            TestEvidence = evidence.TestEvidence with { Failures = evidence.TestEvidence.Failures.SetItem(0, failure) },
+        };
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        var result = await RunStrictValidationAsync(TransientJson.Write(evidence), TransientJson.Write(proposal));
 
-        Assert.NotEqual(0, result.ExitCode);
+        Assert.Equal(1, result.ExitCode);
         Assert.Contains(
-            "::error::Collected test failures must have a nonempty test name.",
+            "::error::Each test failure needs an opaque reference, a collected job, all diagnostic strings, and at least one valid result source.",
             result.Output,
             StringComparison.Ordinal);
     }
@@ -743,7 +739,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             Path.Combine(EvidenceDirectory, "test-failures.json"),
             """[{"test":"Tests.Flaky","job":"Tests","execution_id":"copied-execution","error":"trusted","stack_trace":"frame"},{"test":"Tests.Flaky","job":"Tests","execution_id":"copied-execution","error":"trusted","stack_trace":"frame"}]""");
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.Equal(0, result.ExitCode);
     }
@@ -761,7 +758,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             Path.Combine(EvidenceDirectory, "test-failures.json"),
             """[{"test":"Tests.Flaky","job":"Tests","error":"linux failure","stack_trace":"linux frame"},{"test":"Tests.Flaky","job":"Tests","error":"windows failure","stack_trace":"windows frame"}]""");
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
@@ -783,7 +781,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             Path.Combine(EvidenceDirectory, "test-failures.json"),
             """[{"test":"Tests.Flaky","job":"Tests","error":"first","stack_trace":"first frame"},{"test":"Tests.Flaky","job":"Tests","error":"second","stack_trace":"second frame"}]""");
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
@@ -814,7 +813,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             """[{"id":123,"name":"Tests"}]""",
             causes);
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.True(result.ExitCode == 0, result.Output);
     }
@@ -842,8 +842,7 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             causes);
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "ci-analysis-output", "causes", "unreferenced.json"), "not-json");
-        var result = await RunCommandAsync(["validate", "--repo", "microsoft/aspire", "--working-dir", _workspace.Path,
-            "--analysis-dir", Path.Combine(_workspace.Path, "ci-analysis-output")]);
+        var result = await RunValidationAsync();
         Assert.Equal(0, result.ExitCode);
     }
 
@@ -873,7 +872,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             JsonSerializer.Serialize(
                 failedJobs.Select(job => new { job.id, name = $"Job {job.id}" })));
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         // 150 jobs with 500-character reasons exceed the budget, so the report lists the leading jobs that fit.
         Assert.True(result.ExitCode == 0, result.Output);
@@ -889,8 +889,7 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
         File.Delete(Path.Combine(EvidenceDirectory, "evidence.json"));
 
-        var result = await RunCommandAsync(["validate", "--repo", "microsoft/aspire", "--working-dir", _workspace.Path,
-            "--analysis-dir", Path.Combine(_workspace.Path, "ci-analysis-output")]);
+        var result = await RunValidationAsync();
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
@@ -910,7 +909,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             Path.Combine(EvidenceDirectory, "diagnostics/run.json"),
             """{"id":123,"html_url":"https://github.com/microsoft\n@reviewers/aspire/actions/runs/123"}""");
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
@@ -1093,7 +1093,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             """{"run_id":123,"run_scope":"pull-request","pr_numbers":"42"}""",
             """[{"id":123,"name":"Tests"}]""");
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.Equal(0, result.ExitCode);
         using var sanitized = JsonDocument.Parse(AnalyzeCiFailure.CiFailureJson.Serialize(AnalyzeCiFailureFixtures.Validate(_workspace.Path).Report));
@@ -1121,7 +1122,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             "nuget-timeout.json",
             """{"id":"nuget-timeout","type":"infra-failure","title":"NuGet timeout","error_pattern":"Request timed out","job_ids":[123]}""");
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
@@ -1140,7 +1142,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             "flaky-failure.json",
             """{"id":"flaky-failure","type":"flaky-test","title":"Flaky test","error_pattern":"Tests.Deterministic","job_ids":[123]}""");
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
@@ -1198,7 +1201,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             causeFileName,
             cause);
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.Equal(0, result.ExitCode);
     }
@@ -1213,7 +1217,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             "nuget-timeout.json",
             """{"id":"nuget-timeout","type":"infra-failure","title":"NuGet timeout","error_pattern":"Request timed out"}""");
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
@@ -1245,7 +1250,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         }
         else
         {
-            result = await RunValidationScriptAsync("");
+            AnalyzeCiFailureFixtures.Write(_workspace.Path);
+            result = await RunValidationAsync();
         }
 
         Assert.NotEqual(0, result.ExitCode);
@@ -1276,7 +1282,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             "nuget-timeout.json",
             JsonSerializer.Serialize(cause));
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
@@ -1310,7 +1317,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             "flaky-failure.json",
             JsonSerializer.Serialize(cause));
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.Equal(0, result.ExitCode);
         using var sanitizedCause = JsonDocument.Parse(AnalyzeCiFailure.CiFailureJson.Serialize(
@@ -1367,7 +1375,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             }));
 
         var causePath = Path.Combine(_workspace.Path, "ci-analysis-output", "causes", "nuget-timeout.json");
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.Equal(0, result.ExitCode);
         using var cause = JsonDocument.Parse(await File.ReadAllTextAsync(causePath));
@@ -1385,7 +1394,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             "nuget-timeout.json",
             """{"id":"nuget-timeout","type":"infra-failure","title":"NuGet timeout","error_pattern":"Request timed out","job_ids":[999]}""");
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
@@ -1404,7 +1414,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             "flaky-failure.json",
             """{"id":"flaky-failure","type":"flaky-test","title":"Flaky failure","error_pattern":"Failed","test_name":"Tests.Flaky","job_ids":[999]}""");
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
@@ -1571,7 +1582,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             $"{causeId}.json",
             CreateCause(causeId, causeType, jobId: 1));
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
@@ -1621,7 +1633,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             """[{"id":1,"name":"Build"},{"id":2,"name":"Tests"},{"id":3,"name":"Setup"}]""",
             causes);
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.Equal(0, result.ExitCode);
     }
@@ -1643,7 +1656,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
                 ["flaky-failure.json"] = CreateCause("flaky-failure", "flaky-test", jobId: 1),
             });
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.Equal(0, result.ExitCode);
     }
@@ -1661,7 +1675,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             """{"run_id":123,"run_scope":"pull-request","pr_numbers":"42"}""",
             """[{"id":1,"name":"Tests"}]""");
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
@@ -1688,7 +1703,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
                 ["flaky-failure.json"] = CreateCause("flaky-failure", "flaky-test", jobId: 1),
             });
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.Equal(0, result.ExitCode);
     }
@@ -1708,7 +1724,8 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
             "main-failure.json",
             CreateCause("main-failure", "main-repository-breakage", jobId: 1));
 
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(

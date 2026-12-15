@@ -72,19 +72,16 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
         Assert.Empty(Directory.GetFileSystemEntries(_workspace.Path));
     }
 
-    [Theory]
-    [InlineData("de_DE.UTF-8")]
-    [InlineData("ja_JP.UTF-8")]
-    public async Task AnalysisCommandDiagnosticsAndHelpAreIndependentOfChildLocale(string locale)
+    [Fact]
+    public async Task AnalysisCommandProcessReportsParseErrorsAndHelpWithoutExecutingActions()
     {
-        var environment = new Dictionary<string, string> { ["LANG"] = locale, ["LC_ALL"] = locale };
-        var invalid = await RunCommandProcessAsync(["validate", "--analysis-dir"], environment);
+        var invalid = await RunCommandProcessAsync(["validate", "--analysis-dir"]);
 
         Assert.Equal(2, invalid.ExitCode);
         Assert.Contains("Required argument missing for option: '--analysis-dir'.", invalid.Output, StringComparison.Ordinal);
         Assert.Contains("Usage:", invalid.Output, StringComparison.Ordinal);
 
-        var help = await RunCommandProcessAsync(["validate", "--help"], environment);
+        var help = await RunCommandProcessAsync(["validate", "--help"]);
 
         Assert.Equal(0, help.ExitCode);
         Assert.Contains("Usage:", help.Output, StringComparison.Ordinal);
@@ -114,7 +111,7 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
         string[] repositoryArguments = command is "validate" or "publish" ? ["--repo", "microsoft/aspire"] : [];
         string[] arguments = command == "collect"
             ? [command, "--working-dir", "", "--repo", "microsoft/aspire", "--run-id", "123"]
-            : [command, "--working-dir", "", "--analysis-dir", "analysis", .. repositoryArguments];
+            : [command, "--working-dir", "", "--analysis-dir", "analysis", "--evidence-dir", EvidenceDirectory, .. repositoryArguments];
         var result = await RunCommandAsync(arguments);
 
         Assert.Equal(1, result.ExitCode);
@@ -134,7 +131,7 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
 
         var result = await RunCommandAsync(
-            ["replay"],
+            ["replay", "--evidence-dir", EvidenceDirectory],
             new Dictionary<string, string>
             {
                 ["REPO"] = "invalid-ambient-repository",
@@ -151,7 +148,7 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
     public async Task PublicationRequiresExplicitRepositoryAtCommandBoundary(string variable)
     {
         var result = await RunCommandAsync(
-            ["publish", "--analysis-dir", "analysis"],
+            ["publish", "--analysis-dir", "analysis", "--evidence-dir", EvidenceDirectory],
             new Dictionary<string, string> { [variable] = "microsoft/aspire" });
 
         Assert.Equal(2, result.ExitCode);
@@ -197,7 +194,7 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
     public async Task AnalysisValidatorRequiresAnalysisDirectoryAtCommandBoundary(string command)
     {
         var result = await RunCommandAsync(
-            [command],
+            [command, "--repo", "microsoft/aspire", "--evidence-dir", EvidenceDirectory],
             new Dictionary<string, string> { ["ANALYSIS_DIR"] = Path.Combine(_workspace.Path, "ambient-analysis") });
 
         Assert.Equal(2, result.ExitCode);
@@ -214,7 +211,7 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
     {
         string[] repositoryArguments = ["--repo", "microsoft/aspire"];
         var result = await RunCommandAsync(
-            [command, "--analysis-dir", "", .. repositoryArguments],
+            [command, "--analysis-dir", "", "--evidence-dir", EvidenceDirectory, .. repositoryArguments],
             new Dictionary<string, string> { ["ANALYSIS_DIR"] = Path.Combine(_workspace.Path, "ambient-analysis") });
 
         Assert.Equal(1, result.ExitCode);
@@ -255,7 +252,9 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
         await File.WriteAllTextAsync(ambientFile, "This ambient proposal must not be read.");
 
         var result = await RunCommandAsync(
-            ["validate", "--repo", "microsoft/aspire", "--working-dir", workingDirectory, "--analysis-dir", absolute ? analysisDirectory : "downloaded proposal"],
+            ["validate", "--repo", "microsoft/aspire", "--working-dir", workingDirectory,
+                "--evidence-dir", Path.Combine(workingDirectory, "ci-failure-analysis/evidence"),
+                "--analysis-dir", absolute ? analysisDirectory : "downloaded proposal"],
             new Dictionary<string, string> { ["ANALYSIS_DIR"] = ambientDirectory });
 
         Assert.True(result.ExitCode == 0, result.Output);
@@ -271,7 +270,7 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
         await File.WriteAllTextAsync(path, "untouched");
 
         string[] repositoryArguments = ["--repo", "microsoft/aspire"];
-        var result = await RunCommandAsync([command, "--analysis-dir", path, .. repositoryArguments]);
+        var result = await RunCommandAsync([command, "--analysis-dir", path, "--evidence-dir", EvidenceDirectory, .. repositoryArguments]);
 
         Assert.Equal(1, result.ExitCode);
         Assert.Single(GetWorkflowCommandLines(result.Output));

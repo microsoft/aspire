@@ -77,46 +77,6 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
     }
 
     [Theory]
-    [InlineData("true", "success", "ready", "success", 0)]
-    [InlineData("true", "skipped", "ready", "success", 1)]
-    [InlineData("true", "skipped", "degraded", "success", 0)]
-    [InlineData("true", "failure", "degraded", "success", 0)]
-    [InlineData("true", "skipped", "degraded", "failure", 1)]
-    [InlineData("true", "success", "failed", "failure", 0)]
-    [InlineData("true", "success", "failed", "cancelled", 0)]
-    [InlineData("false", "failure", "failed", "failure", 0)]
-    [InlineData(null, "failure", "failed", "failure", 0)]
-    [InlineData("", "failure", "failed", "failure", 0)]
-    [InlineData("invalid", "success", "degraded", "success", 1)]
-    public async Task CompletionCommandAndLegacyAliasPreserveResultPolicy(
-        string? relevantFailures,
-        string publication,
-        string status,
-        string collection,
-        int expected)
-    {
-        foreach (var command in new[] { "check-completion", "require-publication" })
-        {
-            var result = await RunCommandAsync(
-                ["workflow", command],
-                new Dictionary<string, string>
-                {
-                    ["HAS_WORK"] = relevantFailures ?? "",
-                    ["PUBLICATION_RESULT"] = publication,
-                    ["COLLECTION_STATUS"] = status,
-                    ["COLLECTION_RESULT"] = collection,
-                });
-            Assert.Equal(expected, result.ExitCode);
-            if (expected == 1 && relevantFailures == "true")
-            {
-                Assert.Contains($"collection status: {status}", result.Output, StringComparison.Ordinal);
-                Assert.Contains($"collection result: {collection}", result.Output, StringComparison.Ordinal);
-                Assert.Contains($"publication result: {publication}", result.Output, StringComparison.Ordinal);
-            }
-        }
-    }
-
-    [Theory]
     [InlineData("check-completion")]
     [InlineData("require-publication")]
     public async Task CompletionHelpDoesNotAcquireCredentials(string command)

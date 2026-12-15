@@ -451,7 +451,8 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
 
         var prepared = await RunPreparationAsync();
         Assert.True(prepared.ExitCode == 0, prepared.Output);
-        var validated = await RunValidationScriptAsync("");
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var validated = await RunValidationAsync();
         Assert.True(validated.ExitCode == 0, validated.Output);
         var failures = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "test-failures.json")))!.AsArray();
         Assert.Equal(2, failures.Count);
@@ -779,7 +780,8 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
 
         var prepared = await RunPreparationAsync();
         Assert.True(prepared.ExitCode == 0, prepared.Output);
-        var validated = await RunValidationScriptAsync("");
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var validated = await RunValidationAsync();
         Assert.True(validated.ExitCode == 0, validated.Output);
         summary = AnalyzeCiFailure.CiFailureJson.ToNode(AnalyzeCiFailureFixtures.Validate(_workspace.Path).Report)!;
         Assert.Equal("Trusted assertion", summary["failed_tests"]![0]!["error"]!.GetValue<string>());

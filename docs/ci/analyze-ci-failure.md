@@ -785,7 +785,11 @@ dotnet test --project tests/AnalyzeCiFailure.Tests/AnalyzeCiFailure.Tests.csproj
 Analyzer-owned tests and snapshots live in `tests/AnalyzeCiFailure.Tests/`.
 Workflow scenario classes run in parallel. Most call the production command
 entry point in-process with isolated output, working-directory, and environment
-overrides. A few tests still launch the analyzer as a subprocess to cover the
+overrides and explicit evidence and proposal paths. Validation tests write
+versioned inputs before making assertions about the command's diagnostics.
+Tests for rendering, artifact selection, and completion policy call the
+production helpers directly; command tests verify argument and environment
+binding. A few tests still launch the analyzer as a subprocess to cover the
 command boundary. GitHub API fixtures serve responses in-process, including
 pagination, partial downloads, and publication failures. Local history
 scenarios use Git. Two Git command-boundary tests still use Bash to simulate

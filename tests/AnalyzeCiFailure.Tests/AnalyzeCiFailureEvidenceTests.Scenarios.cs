@@ -38,9 +38,8 @@ public sealed partial class AnalyzeCiFailureEvidenceTests
             """{"state":"available"}""");
 
         var outputPath = Path.Combine(_workspace.Path, "persisted-main.json");
-        var result = await RunSummaryAsync(outputPath);
+        WriteSummary(outputPath);
 
-        Assert.Equal(0, result.ExitCode);
         using var document = JsonDocument.Parse(await File.ReadAllTextAsync(outputPath));
         var root = document.RootElement;
         Assert.Equal(12, root.EnumerateObject().Count());
@@ -95,9 +94,8 @@ public sealed partial class AnalyzeCiFailureEvidenceTests
             $$"""{"state":"{{historyState}}"}""");
 
         var outputPath = Path.Combine(_workspace.Path, $"persisted-{historyState}.json");
-        var result = await RunSummaryAsync(outputPath);
+        WriteSummary(outputPath);
 
-        Assert.Equal(0, result.ExitCode);
         using var document = JsonDocument.Parse(await File.ReadAllTextAsync(outputPath));
         var root = document.RootElement;
         Assert.Equal(JsonValueKind.Null, root.GetProperty("triggering_merge_pr").ValueKind);
@@ -135,9 +133,8 @@ public sealed partial class AnalyzeCiFailureEvidenceTests
             """{"number":42,"title":"Fix ConnectionString: preserve named configuration; PrimaryKey=pr-secret; \"ConnectionStrings\": \"Server=db.internal\"; ConnectionString=\"Server=quoted.internal\"; ConnectionStrings__db='Server=named.internal'","state":"open","user":"octocat","head_branch":"ConnectionStrings__branch=branch-secret","base_branch":"main","html_url":"https://github.com/microsoft/aspire/pull/42"}""");
 
         var outputPath = Path.Combine(_workspace.Path, "persisted-pr.json");
-        var result = await RunSummaryAsync(outputPath);
+        WriteSummary(outputPath);
 
-        Assert.Equal(0, result.ExitCode);
         using var document = JsonDocument.Parse(await File.ReadAllTextAsync(outputPath));
         var root = document.RootElement;
         Assert.Equal(12, root.EnumerateObject().Count());
@@ -187,9 +184,8 @@ public sealed partial class AnalyzeCiFailureEvidenceTests
             """{"number":42}""");
 
         var outputPath = Path.Combine(_workspace.Path, "persisted-pr.json");
-        var result = await RunSummaryAsync(outputPath);
+        WriteSummary(outputPath);
 
-        Assert.Equal(0, result.ExitCode);
         using var document = JsonDocument.Parse(await File.ReadAllTextAsync(outputPath));
         Assert.Equal(expectedJob, document.RootElement.GetProperty("failed_tests")[0].GetProperty("job").GetString());
     }
@@ -218,9 +214,8 @@ public sealed partial class AnalyzeCiFailureEvidenceTests
             """{"number":42}""");
 
         var outputPath = Path.Combine(_workspace.Path, "persisted-pr.json");
-        var result = await RunSummaryAsync(outputPath);
+        WriteSummary(outputPath);
 
-        Assert.Equal(0, result.ExitCode);
         using var document = JsonDocument.Parse(await File.ReadAllTextAsync(outputPath));
         Assert.Equal("Tests Linux", document.RootElement.GetProperty("failed_jobs")[0].GetProperty("name").GetString());
         Assert.Equal("Tests Linux", document.RootElement.GetProperty("failed_tests")[0].GetProperty("job").GetString());

@@ -52,20 +52,10 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
         return $$"""{"id":"{{id}}","type":"{{type}}","title":"Failure"{{testName}},"error_pattern":"boom","job_ids":{{JsonSerializer.Serialize(new[] { jobId }.Concat(additionalJobIds))}}}""";
     }
 
-    protected async Task<CommandResult> RunValidationScriptAsync(string _)
-    {
-        try
-        {
-            AnalyzeCiFailureFixtures.Write(_workspace.Path);
-        }
-        catch (Exception ex) when (ex is AnalyzeCiFailure.ValidationException or JsonException or IOException or InvalidOperationException)
-        {
-            return new(ExitCode: 1, "::error::" + AnalyzeCiFailure.CiFailureJson.Display(ex.Message) + "\n");
-        }
-        return await RunCommandAsync(
-            ["validate", "--repo", "microsoft/aspire", "--working-dir", _workspace.Path,
+    protected Task<CommandResult> RunValidationAsync()
+        => RunCommandAsync(
+            ["validate", "--repo", "microsoft/aspire", "--evidence-dir", EvidenceDirectory,
                 "--analysis-dir", Path.Combine(_workspace.Path, "ci-analysis-output")]);
-    }
 
     protected async Task<CommandResult> RunCommandAsync(
         IReadOnlyList<string> arguments,
@@ -82,7 +72,7 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         var exitCode = await Program.RunAsync(
-            WithFixtureEvidence(arguments).ToArray(),
+            arguments.ToArray(),
             createGitHubClient ?? CreateGitHubClient,
             new AnalysisCommandContext(_workspace.Path, TextWriter.Synchronized(stdout), TextWriter.Synchronized(stderr), overrides),
             timeout.Token);
@@ -90,14 +80,12 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
         return RecordCommandResult(exitCode, stdout.ToString(), stderr.ToString());
     }
 
-    protected Task<CommandResult> RunCommandProcessAsync(
-        IReadOnlyList<string> arguments,
-        IReadOnlyDictionary<string, string>? environment = null)
+    protected Task<CommandResult> RunCommandProcessAsync(IReadOnlyList<string> arguments)
         => RunProcessAsync(
             Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
             ["exec", "--runtimeconfig", Path.ChangeExtension(typeof(AnalyzeCiFailureScenario).Assembly.Location, ".runtimeconfig.json"),
                 typeof(AnalyzeCiFailure.TestHost.CommandHost).Assembly.Location, .. arguments],
-            new Dictionary<string, string>(environment ?? new Dictionary<string, string>())
+            new Dictionary<string, string>
             {
                 // Library diagnostics must match the English assertions regardless of the host UI culture.
                 ["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "1"
@@ -109,39 +97,25 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
         var analysis = Directory.CreateDirectory(Path.Combine(_workspace.Path, "ci-analysis-output")).FullName;
         await File.WriteAllTextAsync(Path.Combine(data, "evidence.json"), evidence);
         await File.WriteAllTextAsync(Path.Combine(analysis, "proposal.json"), proposal);
-        return await RunCommandAsync(["validate", "--repo", "microsoft/aspire", "--working-dir", _workspace.Path, "--analysis-dir", analysis]);
+        return await RunValidationAsync();
     }
 
-    protected Task<CommandResult> RunHistoryAsync(
+    protected async Task<System.Text.Json.Nodes.JsonObject> FindLastSuccessfulRunAsync(
         HttpMessageHandler handler,
         string failedRunCreatedAt,
-        string outputPath,
         long failedRunId = 25)
-        => RunFunctionAsync(async () =>
-        {
-            using var api = CreateGitHubClient(handler);
-            var github = new AnalyzeCiFailure.AnalysisGitHubClient(api, CancellationToken.None);
-            var run = await new AnalyzeCiFailure.BranchHistoryReader(github, "microsoft/aspire").FindLastSuccessfulRunAsync("137649006", failedRunCreatedAt, failedRunId);
-            AnalyzeCiFailure.CiFailureJson.Write(outputPath, run);
-            return "";
-        });
-
-    protected async Task<(string Candidates, string? State)> RunCandidateHistoryAsync(HttpMessageHandler handler)
     {
-        var candidatesPath = Path.Combine(_workspace.Path, "candidate-merges.json");
-        var statusPath = Path.Combine(_workspace.Path, "candidate-merge-history-status.json");
-        var result = await RunFunctionAsync(async () =>
-        {
-            using var api = CreateGitHubClient(handler);
-            var github = new AnalyzeCiFailure.AnalysisGitHubClient(api, CancellationToken.None);
-            var (candidates, state) = await new AnalyzeCiFailure.BranchHistoryReader(github, "microsoft/aspire").FindCandidateMergesAsync("trusted-success", "trusted-failure");
-            AnalyzeCiFailure.CiFailureJson.WriteContract(candidatesPath, candidates);
-            AnalyzeCiFailure.CiFailureJson.WriteContract(statusPath, new AnalyzeCiFailure.CandidateHistoryStatus { State = state });
-            return "";
-        });
-        Assert.True(result.ExitCode == 0, result.Output);
-        using var status = JsonDocument.Parse(await File.ReadAllTextAsync(statusPath));
-        return (await File.ReadAllTextAsync(candidatesPath), status.RootElement.GetProperty("state").GetString());
+        using var api = CreateGitHubClient(handler);
+        var github = new AnalyzeCiFailure.AnalysisGitHubClient(api, CancellationToken.None);
+        return await new AnalyzeCiFailure.BranchHistoryReader(github, "microsoft/aspire").FindLastSuccessfulRunAsync("137649006", failedRunCreatedAt, failedRunId);
+    }
+
+    protected async Task<(string Candidates, string State)> RunCandidateHistoryAsync(HttpMessageHandler handler)
+    {
+        using var api = CreateGitHubClient(handler);
+        var github = new AnalyzeCiFailure.AnalysisGitHubClient(api, CancellationToken.None);
+        var (candidates, state) = await new AnalyzeCiFailure.BranchHistoryReader(github, "microsoft/aspire").FindCandidateMergesAsync("trusted-success", "trusted-failure");
+        return (AnalyzeCiFailure.CiFailureJson.Serialize(candidates) + "\n", AnalyzeCiFailure.CiFailureJson.EnumText(state));
     }
 
     protected static Task WriteExecutableAsync(string path, string script)
@@ -181,27 +155,25 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
         await File.WriteAllTextAsync(Path.Combine(failureDataDirectory, "diagnostics/pr-metadata.json"), prMetadata);
     }
 
-    protected Task<CommandResult> RunSummaryAsync(string outputPath)
-        => RunFunctionAsync(() =>
-        {
-            var analysis = AnalyzeCiFailure.CiFailureJson.ReadContract<AnalyzeCiFailure.AnalysisReport>(
-                Path.Combine(_workspace.Path, "ci-analysis-output", "analysis-result.json"))!;
-            var paths = new AnalyzeCiFailure.EvidencePaths(EvidenceDirectory);
-            var context = AnalyzeCiFailure.CiFailureJson.ReadContract<AnalyzeCiFailure.RunContext>(Path.Combine(paths.RootDirectory, "run-context.json"))!;
-            var jobs = AnalyzeCiFailure.CiFailureJson.Read(paths.FailedJobs);
-            var evidence = new AnalyzeCiFailure.RunEvidence(
-                context,
-                AnalyzeCiFailure.CiFailureJson.ReadContract<AnalyzeCiFailure.WorkflowRun>(paths.Run)!,
-                AnalyzeCiFailure.CiFailureJson.ToContract<System.Collections.Immutable.ImmutableArray<AnalyzeCiFailure.WorkflowJob>>(jobs));
-            AnalyzeCiFailure.CiFailureJson.WriteContract(
-                outputPath,
-                AnalyzeCiFailure.RunSummaryBuilder.Create(
-                    analysis,
-                    evidence,
-                    AnalyzeCiFailureFixtures.ReadPublication(paths, context),
-                    "2026-08-31T12:00:00Z"));
-            return "";
-        });
+    protected void WriteSummary(string outputPath)
+    {
+        var analysis = AnalyzeCiFailure.CiFailureJson.ReadContract<AnalyzeCiFailure.AnalysisReport>(
+            Path.Combine(_workspace.Path, "ci-analysis-output", "analysis-result.json"))!;
+        var paths = new AnalyzeCiFailure.EvidencePaths(EvidenceDirectory);
+        var context = AnalyzeCiFailure.CiFailureJson.ReadContract<AnalyzeCiFailure.RunContext>(Path.Combine(paths.RootDirectory, "run-context.json"))!;
+        var jobs = AnalyzeCiFailure.CiFailureJson.Read(paths.FailedJobs);
+        var evidence = new AnalyzeCiFailure.RunEvidence(
+            context,
+            AnalyzeCiFailure.CiFailureJson.ReadContract<AnalyzeCiFailure.WorkflowRun>(paths.Run)!,
+            AnalyzeCiFailure.CiFailureJson.ToContract<System.Collections.Immutable.ImmutableArray<AnalyzeCiFailure.WorkflowJob>>(jobs));
+        AnalyzeCiFailure.CiFailureJson.WriteContract(
+            outputPath,
+            AnalyzeCiFailure.RunSummaryBuilder.Create(
+                analysis,
+                evidence,
+                AnalyzeCiFailureFixtures.ReadPublication(paths, context),
+                "2026-08-31T12:00:00Z"));
+    }
 
     protected string _lastStandardOutput = "";
     protected string _lastStandardError = "";
@@ -282,19 +254,6 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
             }
         }
         return new CommandResult(exitCode, text);
-    }
-
-    private IReadOnlyList<string> WithFixtureEvidence(IReadOnlyList<string> arguments)
-    {
-        if (arguments.Count == 0 || arguments.Contains("--evidence-dir") || arguments.Contains("--help") ||
-            arguments[^1].StartsWith("--", StringComparison.Ordinal) ||
-            arguments[0] is not ("validate" or "publish" or "replay"))
-        {
-            return arguments;
-        }
-        var workingIndex = arguments.ToList().IndexOf("--working-dir");
-        var directory = workingIndex >= 0 && workingIndex + 1 < arguments.Count ? arguments[workingIndex + 1] : _workspace.Path;
-        return [.. arguments, "--evidence-dir", directory == _workspace.Path ? EvidenceDirectory : Path.Combine(directory, "ci-failure-analysis", "evidence")];
     }
 
     protected async Task WriteValidationFixtureAsync(
@@ -384,7 +343,8 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
 
     protected async Task AssertValidationRejectsMismatchedCausePresenceAsync()
     {
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(
@@ -395,7 +355,8 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
 
     protected async Task AssertValidationRejectsIncompatibleCauseJobAsync()
     {
-        var result = await RunValidationScriptAsync(Path.Combine(_workspace.Path, "output.json"));
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains(

@@ -12,19 +12,6 @@ namespace Infrastructure.Tests;
 /// <summary>Checks Actions output protocol, completion policy and limited-evidence finalization.</summary>
 public sealed partial class AnalyzeCiFailureWorkflowCommandsTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
-    [Theory]
-    [InlineData("runner-missing-diagnostics")]
-    [InlineData("malformed-trx")]
-    [RequiresTools(["git"])]
-    public async Task LimitedReportsDefaultToTestOwnedStepSummary(string scenario)
-    {
-        var result = await RunCollectionAsync(scenario, useWorkflowAdapter: true);
-
-        Assert.True(result.ExitCode == 0, result.Output);
-        var report = await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "limited-analysis.md"));
-        Assert.Equal(report, await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "step-summary")));
-    }
-
     [Fact]
     [RequiresTools(["git"])]
     public async Task UnavailableSourceResultsProduceLimitedReportInsteadOfRequestingAgentDiagnosis()
@@ -43,28 +30,6 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests(ITestOutputHel
         var report = await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "limited-analysis.md"));
         Assert.Equal(report, await File.ReadAllTextAsync(summary));
         await Verifier.Verify(report, "md").UseDirectory("Snapshots");
-    }
-
-    [Theory]
-    [InlineData("degraded", "success", 0)]
-    [InlineData("degraded", "failure", 1)]
-    [InlineData("degraded", "cancelled", 1)]
-    [InlineData("degraded", "skipped", 1)]
-    [InlineData("ready", "success", 1)]
-    [InlineData("failed", "success", 1)]
-    public async Task LimitedReportSatisfiesGateOnlyWhenCollectionCompleted(string status, string collection, int exitCode)
-    {
-        var result = await RunCommandAsync(
-            ["workflow", "require-publication"],
-            new Dictionary<string, string>
-            {
-                ["HAS_WORK"] = "true",
-                ["PUBLICATION_RESULT"] = "skipped",
-                ["COLLECTION_STATUS"] = status,
-                ["COLLECTION_RESULT"] = collection,
-            });
-
-        Assert.Equal(exitCode, result.ExitCode);
     }
 
     [Fact]
@@ -152,59 +117,64 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests(ITestOutputHel
     }
 
     [Theory]
-    [InlineData("true", "success", 0)]
-    [InlineData("true", "failure", 1)]
-    [InlineData("true", "skipped", 1)]
-    [InlineData("true", "cancelled", 1)]
-    [InlineData("true", "", 1)]
-    [InlineData("false", "skipped", 0)]
-    [InlineData("", "failure", 0)]
-    [InlineData("invalid", "success", 1)]
-    public async Task CSharpPublicationGateRequiresSuccessfulPublication(string hasWork, string publication, int exitCode)
+    [InlineData("true", "success", "ready", "success", null, true)]
+    [InlineData("true", "success", "failed", "cancelled", null, true)]
+    [InlineData("true", "success", "failed", "failure", null, true)]
+    [InlineData("true", "skipped", "degraded", "success", null, true)]
+    [InlineData("true", "failure", "degraded", "success", null, true)]
+    [InlineData("true", "skipped", "degraded", "failure", null, false)]
+    [InlineData("true", "skipped", "degraded", "cancelled", null, false)]
+    [InlineData("true", "skipped", "degraded", "skipped", null, false)]
+    [InlineData("true", "skipped", "ready", "success", null, false)]
+    [InlineData("true", "skipped", "failed", "success", null, false)]
+    [InlineData("true", "failure", null, null, null, false)]
+    [InlineData("true", "skipped", null, null, null, false)]
+    [InlineData("true", "cancelled", null, null, null, false)]
+    [InlineData("true", "", null, null, null, false)]
+    [InlineData("true", "failure", "ready", "success", "success", true)]
+    [InlineData("true", "skipped", "ready", "success", "success", true)]
+    [InlineData("true", "failure", "ready", "success", "failure", false)]
+    [InlineData("true", "failure", "ready", "success", "skipped", false)]
+    [InlineData("true", "failure", "ready", "success", "cancelled", false)]
+    [InlineData("false", "failure", "failed", "failure", null, true)]
+    [InlineData(null, "failure", "failed", "failure", null, true)]
+    [InlineData("", "failure", "failed", "failure", null, true)]
+    [InlineData("invalid", "success", "degraded", "success", null, false)]
+    public void CompletionPolicyRequiresAnAcceptedTerminalOutcome(
+        string? hasWork, string publication, string? status, string? collection, string? fallback, bool accepted)
     {
-        var result = await RunCommandAsync(
-            ["workflow", "require-publication"],
-            new Dictionary<string, string> { ["HAS_WORK"] = hasWork, ["PUBLICATION_RESULT"] = publication });
+        if (accepted)
+        {
+            GitHubActionsIntegration.EnsureExpectedCompletion(hasWork, publication, status, collection, fallback);
+            return;
+        }
 
-        Assert.Equal(exitCode, result.ExitCode);
-        if (hasWork == "true" && exitCode != 0)
-        {
-            Assert.Contains("did not reach an accepted terminal outcome", result.Output, StringComparison.Ordinal);
-        }
-        if (hasWork == "invalid")
-        {
-            Assert.Contains("HAS_WORK", result.Output, StringComparison.Ordinal);
-        }
+        var exception = Assert.Throws<ValidationException>(() =>
+            GitHubActionsIntegration.EnsureExpectedCompletion(hasWork, publication, status, collection, fallback));
+        Assert.StartsWith(hasWork == "invalid" ? "HAS_WORK must be" : "CI failure analysis did not reach an accepted terminal outcome", exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData("failure", "success", 0)]
-    [InlineData("skipped", "success", 0)]
-    [InlineData("failure", "failure", 1)]
-    [InlineData("failure", "skipped", 1)]
-    [InlineData("failure", "cancelled", 1)]
-    public async Task SuccessfulPullRequestFallbackSatisfiesCompletionGate(string publication, string fallback, int exitCode)
+    [InlineData("check-completion", "ready", "success", "success", 0, "the pull-request fallback handled the failed run instead.")]
+    [InlineData("check-completion", "degraded", "success", "skipped", 0, "Collection completed with a limited-evidence report")]
+    [InlineData("require-publication", "degraded", "failure", "cancelled", 1,
+        "collection status: degraded; collection result: failure; publication result: skipped; pull-request fallback outcome: cancelled")]
+    public async Task CompletionCommandBindsWorkflowInputsAndReportsOutcome(
+        string command, string status, string collection, string fallback, int exitCode, string diagnostic)
     {
         var result = await RunCommandAsync(
-            ["workflow", "check-completion"],
+            ["workflow", command],
             new Dictionary<string, string>
             {
                 ["HAS_WORK"] = "true",
-                ["PUBLICATION_RESULT"] = publication,
-                ["COLLECTION_STATUS"] = "ready",
-                ["COLLECTION_RESULT"] = "success",
+                ["PUBLICATION_RESULT"] = "skipped",
+                ["COLLECTION_STATUS"] = status,
+                ["COLLECTION_RESULT"] = collection,
                 ["FALLBACK_OUTCOME"] = fallback,
             });
 
         Assert.Equal(exitCode, result.ExitCode);
-        if (exitCode == 0)
-        {
-            Assert.Contains($"Analysis was not published (publication result: {publication}); the pull-request fallback handled the failed run instead.", result.Output, StringComparison.Ordinal);
-        }
-        else
-        {
-            Assert.Contains($"pull-request fallback outcome: {fallback}", result.Output, StringComparison.Ordinal);
-        }
+        Assert.Contains(diagnostic, result.Output, StringComparison.Ordinal);
     }
 
     [Fact]

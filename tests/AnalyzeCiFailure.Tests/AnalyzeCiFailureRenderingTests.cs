@@ -1,7 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using AnalyzeCiFailure;
 using Xunit;
 
 namespace Infrastructure.Tests;
@@ -47,12 +50,10 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             trustedJobsPath,
             """[{"id":123,"name":"Build and Test (ubuntu-latest)"}]""");
 
-        var result = await RunCommentRendererAsync([analysisPath, trustedJobsPath, "https://github.com/microsoft/aspire/actions/runs/123"]);
-
-        Assert.Equal(0, result.ExitCode);
+        var comment = RenderComment(analysisPath, trustedJobsPath, "https://github.com/microsoft/aspire/actions/runs/123");
         Assert.Equal(
             ["- **Transient**: Request timed out", "  - [` Build and Test (ubuntu-latest) `](https://github.com/microsoft/aspire/actions/runs/123/job/123)"],
-            result.Output.Split('\n').Where(line => line.StartsWith("- **", StringComparison.Ordinal) || line.StartsWith("  - [`", StringComparison.Ordinal)));
+            comment.Split('\n').Where(line => line.StartsWith("- **", StringComparison.Ordinal) || line.StartsWith("  - [`", StringComparison.Ordinal)));
     }
 
     [Theory]
@@ -94,13 +95,11 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             trustedJobsPath,
             """[{"id":123,"name":"Build and Test (ubuntu-latest)"}]""");
 
-        var result = await RunCommentRendererAsync([analysisPath, trustedJobsPath, "https://github.com/microsoft/aspire/actions/runs/123"]);
-
-        Assert.Equal(0, result.ExitCode);
+        var comment = RenderComment(analysisPath, trustedJobsPath, "https://github.com/microsoft/aspire/actions/runs/123");
         // The errors section lists the same test as "- ` Tests.Flaky `:", so match only the indented failed-tests entry.
         Assert.Equal(
             expectedTestLine,
-            Assert.Single(result.Output.Split('\n'), line => line.StartsWith("  - ` Tests.Flaky `", StringComparison.Ordinal)));
+            Assert.Single(comment.Split('\n'), line => line.StartsWith("  - ` Tests.Flaky `", StringComparison.Ordinal)));
     }
 
     [Theory]
@@ -150,9 +149,7 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             ]
             """);
 
-        var result = await RunCommentRendererAsync([analysisPath, trustedJobsPath, "https://github.com/microsoft/aspire/actions/runs/123"]);
-
-        Assert.Equal(0, result.ExitCode);
+        var comment = RenderComment(analysisPath, trustedJobsPath, "https://github.com/microsoft/aspire/actions/runs/123");
         Assert.Equal(
             [
                 "- ` Tests.Flaky `:",
@@ -163,12 +160,12 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
                 "- **Flaky**: Known intermittent signature",
                 "  - ` Tests.Flaky ` in [` Tests `](https://github.com/microsoft/aspire/actions/runs/123/job/123)",
             ],
-            result.Output.Split('\n').Where(line => line.StartsWith("- `", StringComparison.Ordinal) || line.StartsWith("- **", StringComparison.Ordinal) ||
+            comment.Split('\n').Where(line => line.StartsWith("- `", StringComparison.Ordinal) || line.StartsWith("- **", StringComparison.Ordinal) ||
                 line.StartsWith("  - `", StringComparison.Ordinal) || line.StartsWith("  - [`", StringComparison.Ordinal)));
-        Assert.Contains("**Standard Output** (sensitive values redacted):", result.Output, StringComparison.Ordinal);
-        Assert.Contains("        stdout", result.Output, StringComparison.Ordinal);
-        Assert.Contains("**Standard Error** (sensitive values redacted):", result.Output, StringComparison.Ordinal);
-        Assert.Contains("        stderr", result.Output, StringComparison.Ordinal);
+        Assert.Contains("**Standard Output** (sensitive values redacted):", comment, StringComparison.Ordinal);
+        Assert.Contains("        stdout", comment, StringComparison.Ordinal);
+        Assert.Contains("**Standard Error** (sensitive values redacted):", comment, StringComparison.Ordinal);
+        Assert.Contains("        stderr", comment, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -179,8 +176,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
         var lastSuccessfulRunPath = Path.Combine(_workspace.Path, "last-successful-main-run.json");
         var triggeringMergePath = Path.Combine(_workspace.Path, "triggering-merge-pr.json");
         var candidateHistoryStatusPath = Path.Combine(_workspace.Path, "candidate-merge-history-status.json");
-        var bodyPath = Path.Combine(_workspace.Path, "issue-body.md");
-        var metadataPath = Path.Combine(_workspace.Path, "issue-metadata.json");
         await File.WriteAllTextAsync(
             causePath,
             """{"id":"main-build-break","type":"main-repository-breakage","title":"PR #19999 broke main","error_pattern":"Introduced by PR #19999; revert it"}""");
@@ -191,28 +186,21 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             """{"number":41,"title":"Candidate\r\n@reviewers [details](https://evil.example) `quoted`","html_url":"https://github.com/microsoft/aspire/pull/41"}""");
         await File.WriteAllTextAsync(candidateHistoryStatusPath, """{"state":"available"}""");
 
-        var result = await RunIssueRendererAsync([
-                causePath,
-                runContextPath,
-                lastSuccessfulRunPath,
-                triggeringMergePath,
-                candidateHistoryStatusPath,
-                "https://github.com/microsoft/aspire/actions/runs/123",
-                "main",
-                "0",
-                "Build",
-                "| 2026-08-31 | [123](https://github.com/microsoft/aspire/actions/runs/123) | Build | main |",
-                bodyPath,
-                metadataPath,
-            ]);
+        var issue = CauseIssueRenderer.RenderCanonicalIssue(
+            CiFailureJson.Read(causePath)!.AsObject(),
+            CiFailureJson.ReadContract<RunContext>(runContextPath),
+            ReadIssueEvidence(lastSuccessfulRunPath, triggeringMergePath, candidateHistoryStatusPath),
+            "https://github.com/microsoft/aspire/actions/runs/123",
+            scope: "main",
+            pr: "0",
+            jobs: "Build",
+            row: "| 2026-08-31 | [123](https://github.com/microsoft/aspire/actions/runs/123) | Build | main |");
 
-        Assert.Equal(0, result.ExitCode);
-        Assert.Empty(result.Output);
-        using var metadata = JsonDocument.Parse(await File.ReadAllTextAsync(metadataPath));
+        Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(issue.Body), []));
         Assert.Equal(
             "[Main CI Failure] Main branch CI failure at trusted-failure",
-            metadata.RootElement.GetProperty("title").GetString());
-        Assert.Equal("ci-failure-cause,main-ci-break", metadata.RootElement.GetProperty("labels").GetString());
+            issue.Title);
+        Assert.Equal("ci-failure-cause,main-ci-break", issue.Labels);
         Assert.Equal(
             """
             <!-- ci-failure-cause:main-build-break -->
@@ -246,7 +234,7 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             | 2026-08-31 | [123](https://github.com/microsoft/aspire/actions/runs/123) | Build | main |
             <!-- ci-failure-occurrences:end -->
             """.ReplaceLineEndings("\n") + "\n",
-            (await File.ReadAllTextAsync(bodyPath)).ReplaceLineEndings("\n"));
+            Assert.IsType<string>(issue.Body).ReplaceLineEndings("\n"));
     }
 
     [Theory]
@@ -259,8 +247,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
         var lastSuccessfulRunPath = Path.Combine(_workspace.Path, "last-successful-main-run.json");
         var triggeringMergePath = Path.Combine(_workspace.Path, "triggering-merge-pr.json");
         var candidateHistoryStatusPath = Path.Combine(_workspace.Path, "candidate-merge-history-status.json");
-        var bodyPath = Path.Combine(_workspace.Path, "issue-body.md");
-        var metadataPath = Path.Combine(_workspace.Path, "issue-metadata.json");
         await File.WriteAllTextAsync(
             causePath,
             """{"id":"main-build-break","type":"main-repository-breakage","title":"PR #19999 broke main","error_pattern":"Introduced by PR #19999; revert it"}""");
@@ -273,26 +259,20 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             candidateHistoryStatusPath,
             $$"""{"state":"{{historyState}}"}""");
 
-        var result = await RunIssueRendererAsync([
-                causePath,
-                runContextPath,
-                lastSuccessfulRunPath,
-                triggeringMergePath,
-                candidateHistoryStatusPath,
-                "https://github.com/microsoft/aspire/actions/runs/123",
-                "main",
-                "0",
-                "Build",
-                "| occurrence |",
-                bodyPath,
-                metadataPath,
-            ]);
+        var issue = CauseIssueRenderer.RenderCanonicalIssue(
+            CiFailureJson.Read(causePath)!.AsObject(),
+            CiFailureJson.ReadContract<RunContext>(runContextPath),
+            ReadIssueEvidence(lastSuccessfulRunPath, triggeringMergePath, candidateHistoryStatusPath),
+            "https://github.com/microsoft/aspire/actions/runs/123",
+            scope: "main",
+            pr: "0",
+            jobs: "Build",
+            row: "| occurrence |");
 
-        Assert.Equal(0, result.ExitCode);
-        using var metadata = JsonDocument.Parse(await File.ReadAllTextAsync(metadataPath));
+        Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(issue.Body), []));
         Assert.Equal(
             "[Main CI Failure] Main branch CI failure at trusted-failure",
-            metadata.RootElement.GetProperty("title").GetString());
+            issue.Title);
         Assert.Equal(
             """
             <!-- ci-failure-cause:main-build-break -->
@@ -325,15 +305,13 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             | occurrence |
             <!-- ci-failure-occurrences:end -->
             """.ReplaceLineEndings("\n") + "\n",
-            (await File.ReadAllTextAsync(bodyPath)).ReplaceLineEndings("\n"));
+            Assert.IsType<string>(issue.Body).ReplaceLineEndings("\n"));
     }
 
     [Fact]
     public async Task IssueRendererUsesStoredOccurrenceTotalWhenRecreatingIssue()
     {
         var causePath = Path.Combine(_workspace.Path, "flaky-failure.json");
-        var bodyPath = Path.Combine(_workspace.Path, "issue-body.md");
-        var metadataPath = Path.Combine(_workspace.Path, "issue-metadata.json");
         await File.WriteAllTextAsync(
             causePath,
             """
@@ -348,25 +326,20 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             }
             """);
 
-        var result = await RunIssueRendererAsync([
-                causePath,
-                "unused-run-context.json",
-                "unused-last-success.json",
-                "unused-triggering-merge.json",
-                "unused-history-status.json",
-                "https://github.com/microsoft/aspire/actions/runs/3",
-                "pull-request",
-                "42",
-                "Tests",
-                "| current occurrence |",
-                bodyPath,
-                metadataPath,
-            ]);
+        var issue = CauseIssueRenderer.RenderCanonicalIssue(
+            CiFailureJson.Read(causePath)!.AsObject(),
+            null,
+            new PublicationEvidence(null, null, null, CandidateHistoryState.Unavailable, null),
+            "https://github.com/microsoft/aspire/actions/runs/3",
+            scope: "pull-request",
+            pr: "42",
+            jobs: "Tests",
+            row: "| current occurrence |");
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(issue.Body), []));
         Assert.Contains(
             "Showing 1 most recent of 3 occurrences.",
-            await File.ReadAllTextAsync(bodyPath),
+            Assert.IsType<string>(issue.Body),
             StringComparison.Ordinal);
     }
 
@@ -408,74 +381,53 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     }
 
     [Fact]
-    public async Task UntrustedJsonRendererSanitizesBoundsAndIndentsEveryString()
+    public void JsonSanitizerBoundsAndSanitizesNestedStrings()
     {
-        var metadataPath = Path.Combine(_workspace.Path, "metadata.json");
-        await File.WriteAllTextAsync(
-            metadataPath,
-            JsonSerializer.Serialize(new
+        var metadata = JsonSerializer.SerializeToNode(new
+        {
+            title = "Candidate\r\n@reviewers\u202E" + new string('x', count: 600),
+            nested = new
             {
-                title = "Candidate\r\n@reviewers\u202E" + new string('x', count: 600),
-                nested = new
-                {
-                    branch = "feature\t[details](https://evil.example)\u00AD",
-                },
-                number = 41,
-            }));
+                branch = "feature\t[details](https://evil.example)\u00AD",
+            },
+            number = 41,
+        });
 
-        var result = await RunJsonRenderingAsync([metadataPath]);
+        var sanitized = DiagnosticTextSanitizer.SanitizeJson(metadata)!;
 
-        Assert.Equal(0, result.ExitCode);
-        Assert.StartsWith("    {", result.Output, StringComparison.Ordinal);
-        using var rendered = JsonDocument.Parse(result.Output.Trim());
-        Assert.Equal(500, rendered.RootElement.GetProperty("title").GetString()!.Length);
-        Assert.StartsWith("Candidate @reviewers", rendered.RootElement.GetProperty("title").GetString(), StringComparison.Ordinal);
+        Assert.Equal(500, sanitized["title"]!.GetValue<string>().Length);
+        Assert.StartsWith("Candidate @reviewers", sanitized["title"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Equal(
             "feature [details](https://evil.example)",
-            rendered.RootElement.GetProperty("nested").GetProperty("branch").GetString());
-        Assert.Equal(41, rendered.RootElement.GetProperty("number").GetInt32());
+            sanitized["nested"]!["branch"]!.GetValue<string>());
+        Assert.Equal(41, sanitized["number"]!.GetValue<int>());
     }
 
     [Fact]
-    public async Task UntrustedJsonRendererPreservesBoundedMultilineDiagnostics()
+    public void JsonSanitizerPreservesBoundedMultilineDiagnostics()
     {
-        var diagnosticsPath = Path.Combine(_workspace.Path, "diagnostics.json");
-        await File.WriteAllTextAsync(
-            diagnosticsPath,
-            JsonSerializer.Serialize(new
-            {
-                stack_trace = "first\r\nsecond\u202E\n" + new string('x', count: 2100),
-            }));
+        var diagnostics = new JsonObject { ["stack_trace"] = "first\r\nsecond\u202E\n" + new string('x', count: 2100) };
+        var sanitized = DiagnosticTextSanitizer.SanitizeJson(diagnostics, limit: 2000, multiline: true)!;
 
-        var result = await RunJsonRenderingAsync([diagnosticsPath, "2000", "multiline"]);
-
-        Assert.Equal(0, result.ExitCode);
-        using var rendered = JsonDocument.Parse(result.Output.Trim());
-        var stackTrace = rendered.RootElement.GetProperty("stack_trace").GetString()!;
+        var stackTrace = sanitized["stack_trace"]!.GetValue<string>();
         Assert.StartsWith("first\nsecond\n", stackTrace, StringComparison.Ordinal);
         Assert.Equal(2000, stackTrace.Length);
     }
 
     [Fact]
-    public async Task UntrustedTextRendererKeepsFenceBreakoutsInsideBoundedIndentedBlock()
+    public void UntrustedTextRendererKeepsFenceBreakoutsInsideBoundedIndentedBlock()
     {
-        var logPath = Path.Combine(_workspace.Path, "job.log");
-        await File.WriteAllTextAsync(
-            logPath,
-            "first\r\n\u001b[31m```\r\n@reviewers [details](https://evil.example)\u202E\n" + new string('x', count: 70000));
+        var log = "first\r\n\u001b[31m```\r\n@reviewers [details](https://evil.example)\u202E\n" + new string('x', count: 70000);
+        var rendered = MarkdownFormatting.Indent(DiagnosticTextSanitizer.Sanitize(log, limit: 65536, multiline: true));
 
-        var result = await RunTextRenderingAsync([logPath, "65536"]);
-
-        Assert.Equal(0, result.ExitCode);
-        var outputLines = result.Output.ReplaceLineEndings("\n").Split('\n');
-        Assert.Equal(string.Empty, outputLines[^1]);
-        Assert.All(outputLines[..^1], line => Assert.StartsWith("    ", line, StringComparison.Ordinal));
+        var outputLines = rendered.Split('\n');
+        Assert.All(outputLines, line => Assert.StartsWith("    ", line, StringComparison.Ordinal));
         Assert.Contains("    ```", outputLines);
         Assert.Contains("    @reviewers [details](https://evil.example)", outputLines);
-        Assert.DoesNotContain("\u001b", result.Output, StringComparison.Ordinal);
-        Assert.DoesNotContain("\u202E", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u001b", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u202E", rendered, StringComparison.Ordinal);
 
-        var renderedText = string.Join('\n', outputLines[..^1].Select(line => line[4..]));
+        var renderedText = string.Join('\n', outputLines.Select(line => line[4..]));
         Assert.Equal(65536, renderedText.Length);
         Assert.EndsWith("x", renderedText, StringComparison.Ordinal);
     }
@@ -507,61 +459,39 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     [InlineData(
         "https://example.test/path?token=query-secret&mode=diagnostic",
         "https://example.test/path?token=[REDACTED]&mode=diagnostic")]
-    public async Task UntrustedTextSanitizerRedactsRecognizableCredentials(string input, string expected)
-    {
-        var inputPath = Path.Combine(_workspace.Path, "job.log");
-        var outputPath = Path.Combine(_workspace.Path, "sanitized.log");
-        await File.WriteAllTextAsync(inputPath, input);
-
-        var result = await RunTextSanitizingAsync([inputPath, outputPath]);
-
-        Assert.Equal(0, result.ExitCode);
-        Assert.Equal(expected, (await File.ReadAllTextAsync(outputPath)).TrimEnd('\r', '\n'));
-    }
+    public void UntrustedTextSanitizerRedactsRecognizableCredentials(string input, string expected)
+        => Assert.Equal(expected, DiagnosticTextSanitizer.Sanitize(input, limit: 10485760, multiline: true));
 
     [Fact]
-    public async Task UntrustedTextSanitizerRedactsCredentialsBeforeBounding()
+    public void UntrustedTextSanitizerRedactsCredentialsBeforeBounding()
     {
-        var inputPath = Path.Combine(_workspace.Path, "job.log");
-        var outputPath = Path.Combine(_workspace.Path, "sanitized.log");
         var input =
             $"{new string('x', count: 3950)}-----BEGIN PRIVATE KEY-----\n{new string('k', count: 200)}\n-----END PRIVATE KEY-----\nExpected 42 but got 41";
-        await File.WriteAllTextAsync(inputPath, input);
 
-        var result = await RunTextSanitizingAsync([inputPath, outputPath, "4096"]);
-
-        Assert.Equal(0, result.ExitCode);
         Assert.Equal(
             $"{new string('x', count: 3950)}[REDACTED]\nExpected 42 but got 41",
-            (await File.ReadAllTextAsync(outputPath)).TrimEnd('\r', '\n'));
+            DiagnosticTextSanitizer.Sanitize(input, limit: 4096, multiline: true));
     }
 
     [Fact]
     public async Task IssueRendererTreatsCauseTextAsInertCode()
     {
         var causePath = Path.Combine(_workspace.Path, "cause.json");
-        var bodyPath = Path.Combine(_workspace.Path, "issue-body.md");
-        var metadataPath = Path.Combine(_workspace.Path, "issue-metadata.json");
         await File.WriteAllTextAsync(
             causePath,
             """{"id":"test-failure","type":"flaky-test","title":"[click](https://evil.example)","test_name":"Tests.`![img](https://evil.example/image.png)","error_pattern":"Failure\r# heading\n```\n@reviewers","job_ids":[1]}""");
 
-        var result = await RunIssueRendererAsync([
-                causePath,
-                "unused-run-context.json",
-                "unused-last-success.json",
-                "unused-triggering-merge.json",
-                "unused-history-status.json",
-                "https://github.com/microsoft/aspire/actions/runs/123",
-                "pull-request",
-                "42",
-                "Tests",
-                "| occurrence |",
-                bodyPath,
-                metadataPath,
-            ]);
+        var issue = CauseIssueRenderer.RenderCanonicalIssue(
+            CiFailureJson.Read(causePath)!.AsObject(),
+            null,
+            new PublicationEvidence(null, null, null, CandidateHistoryState.Unavailable, null),
+            "https://github.com/microsoft/aspire/actions/runs/123",
+            scope: "pull-request",
+            pr: "42",
+            jobs: "Tests",
+            row: "| occurrence |");
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(issue.Body), []));
         Assert.Equal(
             """
             <!-- ci-failure-cause:test-failure -->
@@ -596,7 +526,7 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             | occurrence |
             <!-- ci-failure-occurrences:end -->
             """.ReplaceLineEndings("\n") + "\n",
-            (await File.ReadAllTextAsync(bodyPath)).ReplaceLineEndings("\n"));
+            Assert.IsType<string>(issue.Body).ReplaceLineEndings("\n"));
     }
 
     [Fact]
@@ -630,26 +560,24 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             """);
         await File.WriteAllTextAsync(trustedJobsPath, """[{"id":1,"name":"Tests `\r\nLinux"}]""");
 
-        var result = await RunCommentRendererAsync([analysisPath, trustedJobsPath, "https://github.com/microsoft/aspire/actions/runs/123"]);
-
-        Assert.Equal(0, result.ExitCode);
+        var comment = RenderComment(analysisPath, trustedJobsPath, "https://github.com/microsoft/aspire/actions/runs/123");
         Assert.Contains(
             "- **Flaky**: \\[job reason\\]\\(https\\:\u200B\\/\\/evil\\.example\\)\n" +
             "  - [`` Tests ` Linux ``](https://github.com/microsoft/aspire/actions/runs/123/job/1)",
-            result.Output,
+            comment,
             StringComparison.Ordinal);
         Assert.Contains(
             "- **Flaky**: \\[test reason\\]\\(https\\:\u200B\\/\\/evil\\.example\\)\n" +
             "  - `` Tests.`![image](https://evil.example/image.png) `` in [`` Tests ` Linux ``](https://github.com/microsoft/aspire/actions/runs/123/job/1)",
-            result.Output,
+            comment,
             StringComparison.Ordinal);
         Assert.Contains(
             "- `` Tests.`![image](https://evil.example/image.png) ``:\n\n      Failure\n      # heading\n      ```\n      @reviewers",
-            result.Output,
+            comment,
             StringComparison.Ordinal);
         Assert.Contains(
             "  - **Stack Trace** (first frames):\n\n        frame\n        ```\n        [link](https://evil.example)",
-            result.Output,
+            comment,
             StringComparison.Ordinal);
     }
 
@@ -657,7 +585,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     public async Task IssueOccurrenceRendererPreservesHumanTextAndKeepsNewestRowsWithinBudget()
     {
         var currentBodyPath = Path.Combine(_workspace.Path, "current-body.md");
-        var outputPath = Path.Combine(_workspace.Path, "updated-body.md");
         var largeJob = new string('x', count: 900);
         await File.WriteAllTextAsync(
             currentBodyPath,
@@ -679,11 +606,10 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             """.ReplaceLineEndings("\r\n"));
         var newRow = $"| 2026-08-04 | [4](https://github.com/microsoft/aspire/actions/runs/4) | ` {largeJob}-new ` | main |";
 
-        var result = await RunOccurrencesAsync([currentBodyPath, newRow, "4", outputPath, "2500"]);
+        var outputBody = Assert.IsType<string>(CauseIssueRenderer.FitIssue(
+            CauseIssueRenderer.AppendOccurrence(await File.ReadAllTextAsync(currentBodyPath), newRow, total: 4), [], maxBytes: 2500));
 
-        Assert.Equal(0, result.ExitCode);
-        var outputBody = await File.ReadAllTextAsync(outputPath);
-        Assert.True(new FileInfo(outputPath).Length <= 2500);
+        Assert.True(Encoding.UTF8.GetByteCount(outputBody) <= 2500);
         Assert.Contains("Preserve this human-authored text.", outputBody, StringComparison.Ordinal);
         Assert.Contains("Showing 2 most recent of 4 occurrences.", outputBody, StringComparison.Ordinal);
         Assert.DoesNotContain("-oldest", outputBody, StringComparison.Ordinal);
@@ -699,7 +625,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     {
         var currentBodyPath = Path.Combine(_workspace.Path, "current-body.md");
         var canonicalBodyPath = Path.Combine(_workspace.Path, "canonical-body.md");
-        var outputPath = Path.Combine(_workspace.Path, "updated-body.md");
         await File.WriteAllTextAsync(
             currentBodyPath,
             """
@@ -769,9 +694,8 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             <!-- ci-failure-occurrences:end -->
             """);
 
-        var result = await RunMainMigrationAsync([currentBodyPath, canonicalBodyPath, outputPath]);
-
-        Assert.Equal(0, result.ExitCode);
+        var migrated = CauseIssueRenderer.MigrateMainBody(await File.ReadAllTextAsync(currentBodyPath), await File.ReadAllTextAsync(canonicalBodyPath));
+        var outputBody = Assert.IsType<string>(CauseIssueRenderer.FitIssue(migrated, []));
         Assert.Equal(
             """
             <!-- ci-failure-cause:main-failure -->
@@ -809,14 +733,13 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             | 2026-08-02 | [2](https://github.com/microsoft/aspire/actions/runs/2) | ` Build ` | main |
             <!-- ci-failure-occurrences:end -->
             """.ReplaceLineEndings("\n") + "\n",
-            (await File.ReadAllTextAsync(outputPath)).ReplaceLineEndings("\n"));
+            outputBody.ReplaceLineEndings("\n"));
     }
 
     [Fact]
     public async Task IssueOccurrenceRendererMigratesLegacyPrHeader()
     {
         var currentBodyPath = Path.Combine(_workspace.Path, "current-body.md");
-        var outputPath = Path.Combine(_workspace.Path, "updated-body.md");
         await File.WriteAllTextAsync(
             currentBodyPath,
             """
@@ -832,13 +755,9 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             | 2026-08-01 | [1](https://github.com/microsoft/aspire/actions/runs/1) | ` Tests ` | #123 |
             """.ReplaceLineEndings("\r\n"));
 
-        var result = await RunOccurrencesAsync([currentBodyPath,
-                "| 2026-08-02 | [2](https://github.com/microsoft/aspire/actions/runs/2) | ` Tests ` | #124 |",
-                "2",
-                outputPath,
-            ]);
+        var outputBody = Assert.IsType<string>(CauseIssueRenderer.FitIssue(
+            CauseIssueRenderer.AppendOccurrence(await File.ReadAllTextAsync(currentBodyPath), "| 2026-08-02 | [2](https://github.com/microsoft/aspire/actions/runs/2) | ` Tests ` | #124 |", total: 2), []));
 
-        Assert.Equal(0, result.ExitCode);
         Assert.Equal(
             """
             <!-- ci-failure-cause:test-failure -->
@@ -857,14 +776,13 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             | 2026-08-02 | [2](https://github.com/microsoft/aspire/actions/runs/2) | ` Tests ` | #124 |
             <!-- ci-failure-occurrences:end -->
             """.ReplaceLineEndings("\n") + "\n",
-            (await File.ReadAllTextAsync(outputPath)).ReplaceLineEndings("\n"));
+            outputBody.ReplaceLineEndings("\n"));
     }
 
     [Fact]
     public async Task IssueOccurrenceRendererRejectsPrHeaderInManagedSection()
     {
         var currentBodyPath = Path.Combine(_workspace.Path, "current-body.md");
-        var outputPath = Path.Combine(_workspace.Path, "updated-body.md");
         await File.WriteAllTextAsync(
             currentBodyPath,
             """
@@ -884,22 +802,17 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             <!-- ci-failure-occurrences:end -->
             """.ReplaceLineEndings("\n"));
 
-        var result = await RunOccurrencesAsync([currentBodyPath,
-                "| 2026-08-02 | [2](https://github.com/microsoft/aspire/actions/runs/2) | ` Tests ` | #124 |",
-                "2",
-                outputPath,
-            ]);
+        var current = await File.ReadAllTextAsync(currentBodyPath);
+        var exception = Assert.Throws<ValidationException>(() =>
+            CauseIssueRenderer.AppendOccurrence(current, "| 2026-08-02 | [2](https://github.com/microsoft/aspire/actions/runs/2) | ` Tests ` | #124 |", total: 2));
 
-        Assert.Equal(2, result.ExitCode);
-        Assert.False(File.Exists(outputPath));
+        Assert.Equal("unsupported occurrence section contents", exception.Message);
     }
 
     [Fact]
     public async Task IssueOccurrenceRendererDoesNotGrowWhitespaceAcrossUpdates()
     {
         var currentBodyPath = Path.Combine(_workspace.Path, "current-body.md");
-        var firstOutputPath = Path.Combine(_workspace.Path, "first-output.md");
-        var secondOutputPath = Path.Combine(_workspace.Path, "second-output.md");
         await File.WriteAllTextAsync(
             currentBodyPath,
             """
@@ -919,20 +832,11 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             <!-- ci-failure-occurrences:end -->
             """.ReplaceLineEndings("\r\n"));
 
-        var firstResult = await RunOccurrencesAsync([currentBodyPath,
-                "| 2026-08-02 | [2](https://github.com/microsoft/aspire/actions/runs/2) | ` Tests ` | main |",
-                "2",
-                firstOutputPath,
-            ]);
-        var secondResult = await RunOccurrencesAsync([firstOutputPath,
-                "| 2026-08-03 | [3](https://github.com/microsoft/aspire/actions/runs/3) | ` Tests ` | main |",
-                "3",
-                secondOutputPath,
-            ]);
+        var firstBody = Assert.IsType<string>(CauseIssueRenderer.FitIssue(
+            CauseIssueRenderer.AppendOccurrence(await File.ReadAllTextAsync(currentBodyPath), "| 2026-08-02 | [2](https://github.com/microsoft/aspire/actions/runs/2) | ` Tests ` | main |", total: 2), []));
+        var outputBody = Assert.IsType<string>(CauseIssueRenderer.FitIssue(
+            CauseIssueRenderer.AppendOccurrence(firstBody, "| 2026-08-03 | [3](https://github.com/microsoft/aspire/actions/runs/3) | ` Tests ` | main |", total: 3), []));
 
-        Assert.Equal(0, firstResult.ExitCode);
-        Assert.Equal(0, secondResult.ExitCode);
-        var outputBody = await File.ReadAllTextAsync(secondOutputPath);
         Assert.Contains(
             "**Type**: flaky-test\n\n<!-- ci-failure-occurrences:start -->",
             outputBody.ReplaceLineEndings("\n"),
@@ -952,35 +856,25 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     }
 
     [Fact]
-    public async Task IssueRendererRejectsBodyAbovePublicationBudget()
+    public async Task RenderedIssueCannotFitAbovePublicationBudget()
     {
         var causePath = Path.Combine(_workspace.Path, "cause.json");
-        var bodyPath = Path.Combine(_workspace.Path, "issue-body.md");
-        var metadataPath = Path.Combine(_workspace.Path, "issue-metadata.json");
         await File.WriteAllTextAsync(
             causePath,
             """{"id":"test-failure","type":"flaky-test","title":"Failure","test_name":"Tests.Flaky","error_pattern":"boom","job_ids":[1]}""");
 
-        var result = await RunIssueRendererAsync([
-                causePath,
-                "unused-run-context.json",
-                "unused-last-success.json",
-                "unused-triggering-merge.json",
-                "unused-history-status.json",
-                "https://github.com/microsoft/aspire/actions/runs/123",
-                "pull-request",
-                "42",
-                "Tests",
-                $"| 2026-08-04 | [123](https://github.com/microsoft/aspire/actions/runs/123) | {new string('x', count: 65000)} | #42 |",
-                bodyPath,
-                metadataPath,
-            ]);
+        var issue = CauseIssueRenderer.RenderCanonicalIssue(
+            CiFailureJson.Read(causePath)!.AsObject(),
+            null,
+            new PublicationEvidence(null, null, null, CandidateHistoryState.Unavailable, null),
+            "https://github.com/microsoft/aspire/actions/runs/123",
+            scope: "pull-request",
+            pr: "42",
+            jobs: "Tests",
+            row: $"| 2026-08-04 | [123](https://github.com/microsoft/aspire/actions/runs/123) | {new string('x', count: 65000)} | #42 |");
 
-        Assert.Equal(2, result.ExitCode);
-        Assert.Contains(
-            "::warning::Rendered cause issue exceeds the 65000-byte publication budget",
-            result.Output,
-            StringComparison.Ordinal);
+        var body = Assert.IsType<string>(issue.Body);
+        Assert.Null(CauseIssueRenderer.FitIssue(body, []));
     }
 
     [Theory]
@@ -994,8 +888,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
         var lastSuccessfulPath = Path.Combine(_workspace.Path, "last-successful.json");
         var triggeringMergePath = Path.Combine(_workspace.Path, "triggering-merge.json");
         var candidateHistoryStatusPath = Path.Combine(_workspace.Path, "candidate-merge-history-status.json");
-        var bodyPath = Path.Combine(_workspace.Path, "issue-body.md");
-        var metadataPath = Path.Combine(_workspace.Path, "issue-metadata.json");
         await File.WriteAllTextAsync(
             causePath,
             JsonSerializer.Serialize(new
@@ -1010,26 +902,20 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
         await File.WriteAllTextAsync(triggeringMergePath, "{}");
         await File.WriteAllTextAsync(candidateHistoryStatusPath, """{"state":"available"}""");
 
-        var result = await RunIssueRendererAsync([
-                causePath,
-                runContextPath,
-                lastSuccessfulPath,
-                triggeringMergePath,
-                candidateHistoryStatusPath,
-                "https://github.com/microsoft/aspire/actions/runs/123",
-                "main",
-                "0",
-                "Build",
-                "| occurrence |",
-                bodyPath,
-                metadataPath,
-            ]);
+        var issue = CauseIssueRenderer.RenderCanonicalIssue(
+            CiFailureJson.Read(causePath)!.AsObject(),
+            CiFailureJson.ReadContract<RunContext>(runContextPath),
+            ReadIssueEvidence(lastSuccessfulPath, triggeringMergePath, candidateHistoryStatusPath),
+            "https://github.com/microsoft/aspire/actions/runs/123",
+            scope: "main",
+            pr: "0",
+            jobs: "Build",
+            row: "| occurrence |");
 
-        Assert.Equal(0, result.ExitCode);
-        using var metadata = JsonDocument.Parse(await File.ReadAllTextAsync(metadataPath));
+        Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(issue.Body), []));
         Assert.Equal(
             "[Main CI Failure] Main branch CI failure at failed",
-            metadata.RootElement.GetProperty("title").GetString());
+            issue.Title);
     }
 
     [Fact]
@@ -1054,72 +940,79 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             Path.Combine(failureDataDirectory, "run-context.json"),
             """{"run_scope":"main"}""");
 
-        var buildResult = await RunJobNamesAsync([buildCausePath, trustedJobsPath, "display"]);
-        var plainResult = await RunJobNamesAsync([multiJobCausePath, trustedJobsPath, "plain"]);
-        var testResult = await RunJobNamesAsync([testCausePath, trustedJobsPath, "display"]);
-        var tableResult = await RunJobNamesAsync([multiJobCausePath, trustedJobsPath, "table"]);
-        var occurrence = CreateTrustedOccurrence("main", "", plainResult.Output.Trim());
+        var jobs = CiFailureJson.ReadContract<WorkflowJob[]>(trustedJobsPath)!;
+        var buildCause = CiFailureJson.Read(buildCausePath)!.AsObject();
+        var testCause = CiFailureJson.Read(testCausePath)!.AsObject();
+        var multiJobCause = CiFailureJson.Read(multiJobCausePath)!.AsObject();
+        var build = CauseIssueRenderer.JobNames(GetJobNames(buildCause, jobs), "display");
+        var test = CauseIssueRenderer.JobNames(GetJobNames(testCause, jobs), "display");
+        var multiJobNames = GetJobNames(multiJobCause, jobs);
+        var plain = CauseIssueRenderer.JobNames(multiJobNames, "plain");
+        var table = CauseIssueRenderer.JobNames(multiJobNames, "table");
+        var occurrence = CreateTrustedOccurrence("main", "", plain);
 
-        Assert.Equal(0, buildResult.ExitCode);
         Assert.Equal(
-            "`` Build | [Linux](https://evil.example) @reviewers `quoted` ``\n",
-            buildResult.Output);
-        Assert.Equal(0, plainResult.ExitCode);
+            "`` Build | [Linux](https://evil.example) @reviewers `quoted` ``",
+            build);
         Assert.Equal(
-            "Tests Windows, Build | [Linux](https://evil.example) @reviewers `quoted`\n",
-            plainResult.Output);
-        Assert.Equal(0, testResult.ExitCode);
-        Assert.Equal("` Tests Windows `\n", testResult.Output);
-        Assert.Equal(0, tableResult.ExitCode);
+            "Tests Windows, Build | [Linux](https://evil.example) @reviewers `quoted`",
+            plain);
+        Assert.Equal("` Tests Windows `", test);
         Assert.Equal(
-            "` Tests Windows `<br>`` Build \\| [Linux](https://evil.example) @reviewers `quoted` ``\n",
-            tableResult.Output);
+            "` Tests Windows `<br>`` Build \\| [Linux](https://evil.example) @reviewers `quoted` ``",
+            table);
         Assert.Equal(
             "Tests Windows, Build | [Linux](https://evil.example) @reviewers `quoted`",
             occurrence["job"]!.GetValue<string>());
 
-        var buildBodyPath = Path.Combine(_workspace.Path, "build-body.md");
-        var buildMetadataPath = Path.Combine(_workspace.Path, "build-metadata.json");
-        var testBodyPath = Path.Combine(_workspace.Path, "test-body.md");
-        var testMetadataPath = Path.Combine(_workspace.Path, "test-metadata.json");
-        var buildIssueResult = await RunIssueRendererAsync([
-                buildCausePath,
-                "unused-run-context.json",
-                "unused-last-success.json",
-                "unused-triggering-merge.json",
-                "unused-history-status.json",
-                "https://github.com/microsoft/aspire/actions/runs/123",
-                "pull-request",
-                "42",
-                buildResult.Output.TrimEnd(),
-                "| build occurrence |",
-                buildBodyPath,
-                buildMetadataPath,
-            ]);
-        var testIssueResult = await RunIssueRendererAsync([
-                testCausePath,
-                "unused-run-context.json",
-                "unused-last-success.json",
-                "unused-triggering-merge.json",
-                "unused-history-status.json",
-                "https://github.com/microsoft/aspire/actions/runs/123",
-                "pull-request",
-                "42",
-                testResult.Output.TrimEnd(),
-                "| test occurrence |",
-                testBodyPath,
-                testMetadataPath,
-            ]);
+        var buildIssue = CauseIssueRenderer.RenderCanonicalIssue(
+            buildCause,
+            null,
+            new PublicationEvidence(null, null, null, CandidateHistoryState.Unavailable, null),
+            "https://github.com/microsoft/aspire/actions/runs/123",
+            scope: "pull-request",
+            pr: "42",
+            jobs: build,
+            row: "| build occurrence |");
+        var testIssue = CauseIssueRenderer.RenderCanonicalIssue(
+            testCause,
+            null,
+            new PublicationEvidence(null, null, null, CandidateHistoryState.Unavailable, null),
+            "https://github.com/microsoft/aspire/actions/runs/123",
+            scope: "pull-request",
+            pr: "42",
+            jobs: test,
+            row: "| test occurrence |");
 
-        Assert.Equal(0, buildIssueResult.ExitCode);
-        Assert.Equal(0, testIssueResult.ExitCode);
+        Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(buildIssue.Body), []));
+        Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(testIssue.Body), []));
         Assert.Contains(
             "Build error leg: `` Build | [Linux](https://evil.example) @reviewers `quoted` ``\n",
-            await File.ReadAllTextAsync(buildBodyPath),
+            Assert.IsType<string>(buildIssue.Body),
             StringComparison.Ordinal);
         Assert.Contains(
             "Build error leg or test failing: ` Tests Windows ` / ` Tests.Flaky `\n",
-            await File.ReadAllTextAsync(testBodyPath),
+            Assert.IsType<string>(testIssue.Body),
             StringComparison.Ordinal);
     }
+
+    private static IEnumerable<string> GetJobNames(JsonObject cause, WorkflowJob[] jobs)
+        => cause["job_ids"]!.AsArray().Select(id =>
+            jobs.First(job => CiFailureJson.AsNormalizedNumber(job.Id) == CiFailureJson.ReadNormalizedNumber(id)).Name!);
+
+    private static string RenderComment(string analysisPath, string jobsPath, string runUrl)
+        => PrCommentRenderer.RenderFinalReport(
+            CiFailureJson.ReadContract<AnalysisReport>(analysisPath)!,
+            CiFailureJson.ReadContract<WorkflowJob[]>(jobsPath)!,
+            runUrl,
+            new PrCommentDetails());
+
+    private static PublicationEvidence ReadIssueEvidence(
+        string lastSuccessfulRunPath, string triggeringMergePath, string candidateHistoryStatusPath)
+        => new(
+            PullRequest: null,
+            CiFailureJson.ReadContract<WorkflowRun>(lastSuccessfulRunPath),
+            CiFailureJson.ReadContract<MergedPullRequest>(triggeringMergePath),
+            CiFailureJson.ReadContract<CandidateHistoryStatus>(candidateHistoryStatusPath)?.State ?? CandidateHistoryState.Unavailable,
+            Candidates: null);
 }

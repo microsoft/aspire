@@ -91,8 +91,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests
         Assert.True(index >= 0);
         bytes[index] = 0xff;
         await File.WriteAllBytesAsync(path, bytes);
-        var result = await RunCommandAsync(["validate", "--repo", "microsoft/aspire", "--working-dir", _workspace.Path,
-            "--analysis-dir", Path.Combine(_workspace.Path, "ci-analysis-output")]);
+        var result = await RunValidationAsync();
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("UTF-8", result.Output, StringComparison.Ordinal);
         Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
@@ -123,7 +122,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests
         Assert.Equal(
             readableUtf16 ? new[] { "evidence", "keyless-infra", "opaque-test" } : ["keyless-infra", "opaque-test"],
             bundle.PriorCauseIdentities.Select(cause => cause.Id));
-        var regenerated = await RunCommandAsync(["replay", "--working-dir", _workspace.Path]);
+        var regenerated = await RunCommandAsync(["replay", "--evidence-dir", root]);
         Assert.True(regenerated.ExitCode == 0, regenerated.Output);
         Assert.Equal(HistoricalAttachmentBytes(readableUtf16), await File.ReadAllBytesAsync(path));
         var regeneratedIndex = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(root, "history/cause-index.json")))!.AsArray();
@@ -460,8 +459,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests
         var agent = Path.Combine(_workspace.Path, "ci-analysis-output");
         await File.WriteAllTextAsync(Path.Combine(agent, "evidence.json"), "not trusted evidence");
         await File.WriteAllTextAsync(Path.Combine(agent, "ci-validation-result.json"), """{"verdict":"transient-infra"}""");
-        var arguments = new[] { "validate", "--repo", "microsoft/aspire", "--working-dir", _workspace.Path, "--analysis-dir", agent };
-        var accepted = await RunCommandAsync(arguments);
+        var accepted = await RunValidationAsync();
         Assert.Equal(0, accepted.ExitCode);
         if (rejection == "unavailable")
         {
@@ -472,7 +470,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests
         var rejectedText = rejection == "malformed" ? "not JSON" : TransientJson.Write(rejection == "identity"
             ? proposal with { Run = proposal.Run with { Attempt = proposal.Run.Attempt + 1 } } : proposal);
         await File.WriteAllTextAsync(Path.Combine(agent, "proposal.json"), rejectedText);
-        var rejected = await RunCommandAsync(arguments);
+        var rejected = await RunValidationAsync();
         Assert.Equal(1, rejected.ExitCode);
         Assert.Equal(rejectedText, await File.ReadAllTextAsync(Path.Combine(agent, "proposal.json")));
     }
@@ -485,7 +483,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests
         var agent = Path.Combine(_workspace.Path, "ci-analysis-output");
         var inside = Path.Combine(agent, "planted-result.json");
         await File.WriteAllTextAsync(inside, "agent-owned bytes");
-        var result = await RunCommandAsync(["validate", "--repo", "microsoft/aspire", "--working-dir", _workspace.Path,
+        var result = await RunCommandAsync(["validate", "--repo", "microsoft/aspire", "--evidence-dir", EvidenceDirectory,
             "--analysis-dir", agent, "--result-file", inside]);
         Assert.Equal(2, result.ExitCode);
         Assert.Contains("--result-file", result.Output, StringComparison.Ordinal);
@@ -525,7 +523,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests
         };
         var agent = Directory.CreateDirectory(Path.Combine(_workspace.Path, "agent-artifact")).FullName;
         await File.WriteAllTextAsync(Path.Combine(agent, "proposal.json"), TransientJson.Write(proposal));
-        var validation = await RunCommandAsync(["validate", "--repo", "microsoft/aspire", "--working-dir", transferred, "--analysis-dir", agent]);
+        var validation = await RunCommandAsync(["validate", "--repo", "microsoft/aspire", "--evidence-dir", data, "--analysis-dir", agent]);
         Assert.True(validation.ExitCode == 0, validation.Output);
         var remote = Path.Combine(transferred, "remote.git");
         var memory = Path.Combine(transferred, "history-checkout");

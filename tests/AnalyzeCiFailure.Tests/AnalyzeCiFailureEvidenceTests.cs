@@ -342,9 +342,8 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
             candidateHistoryStatus: $$"""{"state":"{{state}}"}""");
 
         var output = Path.Combine(_workspace.Path, "summary.json");
-        var result = await RunSummaryAsync(output);
+        WriteSummary(output);
 
-        Assert.True(result.ExitCode == 0, result.Output);
         var summary = JsonNode.Parse(await File.ReadAllTextAsync(output))!;
         Assert.Null(summary["main_context"]!["candidate_merges"]);
         Assert.Equal(state, summary["main_context"]!["candidate_merge_history_state"]!.GetValue<string>());
@@ -372,9 +371,8 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
         var original = await File.ReadAllTextAsync(capture);
         var output = Path.Combine(_workspace.Path, "summary.json");
 
-        var result = await RunSummaryAsync(output);
+        WriteSummary(output);
 
-        Assert.True(result.ExitCode == 0, result.Output);
         Assert.Equal(original, await File.ReadAllTextAsync(capture));
         await Verifier.Verify(await File.ReadAllTextAsync(output), "json").UseDirectory("Snapshots");
     }
@@ -407,9 +405,8 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
             """[{"sha":"candidate","pull_request":false}]""");
         var output = Path.Combine(_workspace.Path, "summary.json");
 
-        var result = await RunSummaryAsync(output);
+        WriteSummary(output);
 
-        Assert.True(result.ExitCode == 0, result.Output);
         await Verifier.Verify(await File.ReadAllTextAsync(output), "json").UseDirectory("Snapshots");
     }
 
@@ -429,9 +426,8 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
             candidateHistoryStatus: $$"""{"state":"{{state}}"}""");
         var output = Path.Combine(_workspace.Path, "summary.json");
 
-        var result = await RunSummaryAsync(output);
+        WriteSummary(output);
 
-        Assert.True(result.ExitCode == 0, result.Output);
         var summary = JsonNode.Parse(await File.ReadAllTextAsync(output))!;
         Assert.Null(summary["triggering_merge_pr"]);
     }

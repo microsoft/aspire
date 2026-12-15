@@ -123,7 +123,8 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
                 CreateCause("flaky-failure", "flaky-test", jobId: 123, 456));
         }
 
-        var result = await RunValidationScriptAsync("");
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.Equal(scenario is "valid" or "valid-shared-cause" or "legacy-valid" ? 0 : 1, result.ExitCode);
         if (wrongJob)
@@ -511,7 +512,8 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         cause["tests"]![0]!["name"] = name[..500];
         await File.WriteAllTextAsync(causePath, cause.ToJsonString());
 
-        var result = await RunValidationScriptAsync("");
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("do not match trusted test failure evidence", result.Output, StringComparison.Ordinal);
@@ -539,7 +541,8 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         cause["tests"]![0]!["name"] = name;
         await File.WriteAllTextAsync(causePath, cause.ToJsonString());
 
-        var validated = await RunValidationScriptAsync("");
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var validated = await RunValidationAsync();
         Assert.True(validated.ExitCode == 0, validated.Output);
         var published = await RunSuccessfulGroupedPublicationAsync();
         Assert.True(published.ExitCode == 0, published.Output);
@@ -672,7 +675,8 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         cause["test_name"] = legacy;
         await File.WriteAllTextAsync(Path.Combine(analysis, "causes", "legacy-timeout.json"), cause.ToJsonString());
 
-        var result = await RunValidationScriptAsync("");
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.True(result.ExitCode == 0, result.Output);
         summary = AnalyzeCiFailure.CiFailureJson.ToNode(AnalyzeCiFailureFixtures.Validate(_workspace.Path).Report)!;
@@ -879,7 +883,8 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
     public async Task GroupedCauseValidatesExactObservations()
     {
         await WriteGroupedFixtureAsync();
-        var result = await RunValidationScriptAsync("");
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
         Assert.True(result.ExitCode == 0, result.Output);
     }
 
@@ -945,7 +950,8 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         evidence[1]!["error"] = "Expected value was different";
         await File.WriteAllTextAsync(evidencePath, evidence.ToJsonString());
 
-        var result = await RunValidationScriptAsync("");
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.True(result.ExitCode == 0, result.Output);
     }
@@ -963,7 +969,8 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         ((JsonArray)summary["causes"]!).Add("other-mechanism");
         await File.WriteAllTextAsync(path, summary.ToJsonString());
 
-        var result = await RunValidationScriptAsync("");
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.True(result.ExitCode == 0, result.Output);
     }
@@ -989,7 +996,8 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         ((JsonArray)evidence).Add(failure);
         await File.WriteAllTextAsync(evidencePath, evidence.ToJsonString());
 
-        var result = await RunValidationScriptAsync("");
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.True(result.ExitCode == 0, result.Output);
         var published = await RunSuccessfulGroupedPublicationAsync(pullRequestMode: "enforce");
@@ -1033,7 +1041,8 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         evidence[1]!["test"] = "Tests.Method(value: 1/2)";
         await File.WriteAllTextAsync(evidencePath, evidence.ToJsonString());
 
-        var result = await RunValidationScriptAsync("");
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.True(result.ExitCode == 0, result.Output);
     }
@@ -1047,7 +1056,8 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
             Path.Combine(prior, "debugger-timeout.json"),
             """{"id":"debugger-timeout","type":"flaky-test","test_name":"Opaque/legacy/label"}""");
 
-        var result = await RunValidationScriptAsync("");
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunValidationAsync();
 
         Assert.True(result.ExitCode == 0, result.Output);
     }
