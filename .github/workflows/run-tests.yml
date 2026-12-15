@@ -667,12 +667,6 @@ jobs:
             --results-directory ${{ github.workspace }}/testresults \
             "${extra_args[@]}" || TEST_EXIT_CODE=$?
 
-          # `--ignore-exit-code 8` only remaps the test module's exit code. Normalize the
-          # aggregated `dotnet test` result with the same helper exercised by Infrastructure.Tests.
-          NORMALIZED_TEST_EXIT_CODE=0
-          bash .github/workflows/normalize-mtp-exit-code.sh "$TEST_EXIT_CODE" || NORMALIZED_TEST_EXIT_CODE=$?
-          TEST_EXIT_CODE=$NORMALIZED_TEST_EXIT_CODE
-
           # Persist the MTP exit code so the "Verify test results exist" gate can classify the outcome
           # (test outcome vs. infrastructure failure) even though we exit 0 below when failures are ignored.
           echo "$TEST_EXIT_CODE" > "${{ github.workspace }}/test-exit-code.txt"
@@ -741,11 +735,6 @@ jobs:
               --report-trx `
               --results-directory ${{ github.workspace }}/testresults `
               @extraArgs
-            $testExitCode = $LASTEXITCODE
-
-            # `--ignore-exit-code 8` only remaps the test module's exit code. Normalize the
-            # aggregated `dotnet test` result with the same helper exercised by Infrastructure.Tests.
-            & .github/workflows/normalize-mtp-exit-code.ps1 -ExitCode $testExitCode
             $testExitCode = $LASTEXITCODE
           }
           finally {
