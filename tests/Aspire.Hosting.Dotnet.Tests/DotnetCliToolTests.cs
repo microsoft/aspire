@@ -14,6 +14,7 @@ using Aspire.TestUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using DotnetSdkProbeResult = HostingDotnet::Aspire.Hosting.Utils.DotnetSdkProbeResult;
+using MessageStrings = HostingDotnet::Aspire.Hosting.Resources.MessageStrings;
 
 namespace Aspire.Hosting.Dotnet.Tests;
 
@@ -141,14 +142,14 @@ public class DotnetCliToolTests(ITestOutputHelper testOutputHelper)
                 property =>
                 {
                     Assert.Equal("tool.package", property.Name);
-                    Assert.Equal("Package d\u2019outils", property.DisplayName);
+                    Assert.Equal(MessageStrings.ResourcePropertyToolPackageDisplayName, property.DisplayName);
                     Assert.True(property.IsHighlighted);
                     Assert.Equal(0, property.SortOrder);
                 },
                 property =>
                 {
                     Assert.Equal("tool.version", property.Name);
-                    Assert.Equal("Version de l\u2019outil", property.DisplayName);
+                    Assert.Equal(MessageStrings.ResourcePropertyToolVersionDisplayName, property.DisplayName);
                     Assert.Equal("1.2.3", property.Value);
                     Assert.Equal(1, property.SortOrder);
                 },

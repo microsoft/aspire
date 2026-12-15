@@ -39,7 +39,8 @@ public partial class AIAgentsHelpTests : DashboardTestContext
         var cut = Render<TComponent>();
 
         var markdown = cut.Find(".markdown-container");
-        Assert.Contains("Use los comandos de la CLI de Aspire para recuperar datos de telemetría directamente en el terminal:", markdown.TextContent);
+        var introduction = Resources.Dialogs.AIAgentsDialogStandaloneDescription.Split('\n')[0].TrimEnd('\r');
+        Assert.Contains(introduction, markdown.TextContent);
         var command = Assert.Single(markdown.QuerySelectorAll("pre code"));
         Assert.Equal("aspire otel logs --dashboard-url https://dashboard.example/login?t=test-token", command.TextContent.TrimEnd('\r', '\n'));
     }
