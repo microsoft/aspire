@@ -189,7 +189,6 @@
     <PackageVersion Include="System.CommandLine" Version="3.0.0" />
     <!-- test dependencies shared with playground -->
     <PackageVersion Include="xunit.v3.assert" Version="$(XunitV3Version)" />
-    <!-- Used by the file-based test apps under .github/workflows/. -->
     <PackageVersion Include="xunit.v3" Version="$(XunitV3Version)" />
     <!-- playground apps dependencies -->
     <PackageVersion Include="Microsoft.Orleans.Clustering.AzureStorage" Version="10.4.2" />
