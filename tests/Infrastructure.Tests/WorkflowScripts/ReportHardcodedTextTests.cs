@@ -61,6 +61,26 @@ public sealed class ReportHardcodedTextTests : IDisposable
     }
 
     [Fact]
+    public async Task SkipsSuppressedFindings()
+    {
+        WriteSarif("App.net10.0.sarif", ("src/App/X.cs", 10, "Hello"), ("src/App/X.cs", 20, "Kept"));
+        var path = Path.Combine(_sarifDirectory, "App.net10.0.sarif");
+        var root = JsonNode.Parse(File.ReadAllText(path))!;
+        root["runs"]![0]!["results"]![0]!["suppressions"] = new JsonArray((JsonNode)new JsonObject { ["kind"] = "inSource" });
+        File.WriteAllText(path, root.ToJsonString());
+
+        var result = await RunToolAsync(_sarifDirectory);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(
+            [
+                $"src/App/X.cs:20:1: {Sink}: \"Kept\"",
+                "1 candidate(s) in 1 of 3 C# file(s)."
+            ],
+            Lines(result.StandardOutput));
+    }
+
+    [Fact]
     public async Task ComparesCountsWithBaselineAndRoundTrips()
     {
         // App.net10.0 and App.net8.0 both compile src/App/X.cs, so line 10 is reported twice but counts once.

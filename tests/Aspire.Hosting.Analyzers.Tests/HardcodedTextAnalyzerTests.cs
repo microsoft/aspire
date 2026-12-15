@@ -222,9 +222,13 @@ public class HardcodedTextAnalyzerTests
             var options = new Options { Description = {|#0:"Restarts the resource."|}, Name = "restart" };
             options.Description = {|#1:"Stops the resource."|};
             options.Name = "stop";
+            options.Description ??= {|#2:"Starts the resource."|};
+            options.Description += {|#3:" Waits for dependencies."|};
             """,
             Expected(0, "Restarts the resource.", "Options.Description"),
-            Expected(1, "Stops the resource.", "Options.Description"));
+            Expected(1, "Stops the resource.", "Options.Description"),
+            Expected(2, "Starts the resource.", "Options.Description"),
+            Expected(3, " Waits for dependencies.", "Options.Description"));
 
         await test.RunAsync();
     }

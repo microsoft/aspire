@@ -228,6 +228,13 @@ static List<Finding> ReadFindings(string sarifDirectory, string repoRoot)
                     continue;
                 }
 
+                // A finding silenced with #pragma or [SuppressMessage] stays in the log with a "suppressions"
+                // entry. It was reviewed and accepted, so it isn't a candidate.
+                if (result!["suppressions"] is JsonArray { Count: > 0 })
+                {
+                    continue;
+                }
+
                 var physical = result!["locations"] is JsonArray { Count: > 0 } locations ? locations[0]?["physicalLocation"] : null;
                 var uri = StringValue(physical?["artifactLocation"]?["uri"]);
                 var properties = result["properties"]?["customProperties"];

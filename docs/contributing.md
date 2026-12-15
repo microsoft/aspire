@@ -251,7 +251,7 @@ Without `--baseline`, the report lists every finding on one line with the file, 
 
 ```text
 src/Aspire.Cli/Commands/NewCommand.cs:343:45: IInteractionService.DisplayError(errorMessage): "Template '{0}' is not available. Ensure the required runtime is installed."
-499 candidate(s) in 102 of 3627 C# file(s).
+502 candidate(s) in 102 of 3627 C# file(s).
 ```
 
 With `--baseline`, it lists only findings that `src/HardcodedTextBaseline.json` doesn't cover, and adds a line like `0 not in the baseline; 0 baseline entries can be lowered or removed.` The baseline stores a count per file, API and text instead of line numbers, so unrelated edits don't change it, and a second copy of baselined text still shows up as new. After you move text to a resource, delete `artifacts/hardcoded-text`, rebuild in report mode and run the report with `--write-baseline src/HardcodedTextBaseline.json`. The report reads the SARIF logs from the last build, so skipping the rebuild keeps the old text. Pass `--summary <file.md>` for counts by API, top-level `src` directory and file. Findings don't change the exit code. It's `2` when the report can't run, for example when the directory has no SARIF logs or the baseline is missing or isn't valid JSON. Set `EnableAspireHardcodedTextAnalyzer=true` to see findings as IDE suggestions instead.

@@ -45,7 +45,10 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
             }
 
             compilationContext.RegisterOperationAction(c => AnalyzeArgument(c, catalog), OperationKind.Argument);
-            compilationContext.RegisterOperationAction(c => AnalyzeAssignment(c, catalog), OperationKind.SimpleAssignment);
+            // `Description ??= "..."` and `Description += "..."` put text on the property too.
+            compilationContext.RegisterOperationAction(
+                c => AnalyzeAssignment(c, catalog),
+                OperationKind.SimpleAssignment, OperationKind.CompoundAssignment, OperationKind.CoalesceAssignment);
         });
     }
 
@@ -69,7 +72,7 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzeAssignment(OperationAnalysisContext context, HardcodedTextSinkCatalog catalog)
     {
-        var assignment = (ISimpleAssignmentOperation)context.Operation;
+        var assignment = (IAssignmentOperation)context.Operation;
         if (assignment.Target is not IPropertyReferenceOperation propertyReference)
         {
             return;

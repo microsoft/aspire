@@ -121,6 +121,7 @@ Aspire.Dashboard.Model.SelectViewModel.Name
 # Command-line help text and parse errors.
 System.CommandLine.Symbol.Description
 System.CommandLine.Command..ctor(description)
+System.CommandLine.RootCommand..ctor(description)
 System.CommandLine.Parsing.SymbolResult.AddError(errorMessage)
 Aspire.Cli.Commands.BaseCommand..ctor(description)
 

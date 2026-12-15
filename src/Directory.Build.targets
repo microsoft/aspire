@@ -62,8 +62,12 @@
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)HardcodedTextSinks.txt" />
   </ItemGroup>
 
+  <!-- RID-specific builds of the same project and target framework (the native CLI) get their own log, so
+       parallel builds don't write the same file. The report removes the duplicate findings. -->
   <PropertyGroup Condition="'$(_AspireHardcodedTextAnalyzerEnabled)' == 'true' And '$(AspireHardcodedTextReportDir)' != ''">
-    <ErrorLog>$([MSBuild]::EnsureTrailingSlash('$(AspireHardcodedTextReportDir)'))$(MSBuildProjectName).$(TargetFramework).sarif,version=2.1</ErrorLog>
+    <_AspireHardcodedTextReportName>$(MSBuildProjectName).$(TargetFramework)</_AspireHardcodedTextReportName>
+    <_AspireHardcodedTextReportName Condition="'$(RuntimeIdentifier)' != ''">$(_AspireHardcodedTextReportName).$(RuntimeIdentifier)</_AspireHardcodedTextReportName>
+    <ErrorLog>$([MSBuild]::EnsureTrailingSlash('$(AspireHardcodedTextReportDir)'))$(_AspireHardcodedTextReportName).sarif,version=2.1</ErrorLog>
   </PropertyGroup>
 
   <!-- CoreCompile is skipped when outputs are up to date, and then no SARIF log is written. Touching a
@@ -72,7 +76,7 @@
           BeforeTargets="CoreCompile"
           Condition="'$(_AspireHardcodedTextAnalyzerEnabled)' == 'true' And '$(AspireHardcodedTextReportDir)' != ''">
     <PropertyGroup>
-      <_AspireHardcodedTextReportStamp>$([MSBuild]::EnsureTrailingSlash('$(AspireHardcodedTextReportDir)'))$(MSBuildProjectName).$(TargetFramework).stamp</_AspireHardcodedTextReportStamp>
+      <_AspireHardcodedTextReportStamp>$([MSBuild]::EnsureTrailingSlash('$(AspireHardcodedTextReportDir)'))$(_AspireHardcodedTextReportName).stamp</_AspireHardcodedTextReportStamp>
     </PropertyGroup>
     <MakeDir Directories="$(AspireHardcodedTextReportDir)" />
     <Touch Files="$(_AspireHardcodedTextReportStamp)" AlwaysCreate="true" />
