@@ -162,7 +162,7 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests(ITestOutputHel
     public async Task CompletionCommandBindsWorkflowInputsAndReportsOutcome(
         string command, string status, string collection, string fallback, int exitCode, string diagnostic)
     {
-        var result = await RunCommandAsync(
+        var result = await RunCommandProcessAsync(
             ["workflow", command],
             new Dictionary<string, string>
             {

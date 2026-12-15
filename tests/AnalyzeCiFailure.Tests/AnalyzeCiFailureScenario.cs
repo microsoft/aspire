@@ -80,16 +80,21 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
         return RecordCommandResult(exitCode, stdout.ToString(), stderr.ToString());
     }
 
-    protected Task<CommandResult> RunCommandProcessAsync(IReadOnlyList<string> arguments)
-        => RunProcessAsync(
+    protected Task<CommandResult> RunCommandProcessAsync(
+        IReadOnlyList<string> arguments,
+        IReadOnlyDictionary<string, string>? environment = null)
+    {
+        var overrides = new Dictionary<string, string>(environment ?? new Dictionary<string, string>())
+        {
+            // Library diagnostics must match the English assertions regardless of the host UI culture.
+            ["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "1"
+        };
+        return RunProcessAsync(
             Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
             ["exec", "--runtimeconfig", Path.ChangeExtension(typeof(AnalyzeCiFailureScenario).Assembly.Location, ".runtimeconfig.json"),
                 typeof(AnalyzeCiFailure.TestHost.CommandHost).Assembly.Location, .. arguments],
-            new Dictionary<string, string>
-            {
-                // Library diagnostics must match the English assertions regardless of the host UI culture.
-                ["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "1"
-            });
+            overrides);
+    }
 
     protected async Task<CommandResult> RunStrictValidationAsync(string evidence, string proposal)
     {

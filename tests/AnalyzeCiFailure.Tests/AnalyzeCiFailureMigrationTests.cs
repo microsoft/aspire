@@ -353,7 +353,11 @@ public sealed partial class AnalyzeCiFailurePublicationTests
             }).ToJsonString());
         var result = await RunSuccessfulGroupedPublicationAsync();
         Assert.Equal(1, result.ExitCode);
-        Assert.All(PublicationCalls, call => Assert.StartsWith("GET /repos/microsoft/aspire/issues?state=", call, StringComparison.Ordinal));
+        Assert.Contains("GitHub metadata must contain a positive 64-bit integer ID.", result.Output, StringComparison.Ordinal);
+        Assert.Equal(
+            ["GET /repos/microsoft/aspire/issues?state=open&labels=ci-failure-cause&per_page=100",
+             "GET /repos/microsoft/aspire/issues?state=closed&labels=ci-failure-cause&per_page=100"],
+            PublicationCalls);
         Assert.False(Directory.Exists(Path.Combine(_workspace.Path, "memory-repo", "runs")));
     }
 

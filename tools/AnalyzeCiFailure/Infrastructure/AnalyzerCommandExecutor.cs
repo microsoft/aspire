@@ -13,15 +13,13 @@ internal sealed class AnalyzerCommandExecutor(
 {
     internal async Task<ProcessResult> RunAsync(string executable, IReadOnlyList<string> arguments, string? outputFile = null)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        // The shared runner drains both streams. Observe orderly cancellation at command
-        // boundaries so the collector can finalize progress without changing shared tooling.
         var result = await ProcessRunner.RunAsync(
             executable,
             arguments,
             workingDirectory,
             environment ?? AnalysisCommandContext.Current?.EnvironmentOverrides,
-            outputFile);
+            outputFile,
+            cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return result;
     }

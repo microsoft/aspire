@@ -3,7 +3,7 @@
 
 namespace AnalyzeCiFailure.TestHost;
 
-/// <summary>Exercises argument parsing across the CLI process boundary without network access.</summary>
+/// <summary>Exercises the CLI process boundary without network access.</summary>
 public static class CommandHost
 {
     public static Task<int> Main(string[] args)
