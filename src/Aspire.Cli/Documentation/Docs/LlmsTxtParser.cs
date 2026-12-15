@@ -577,16 +577,19 @@ internal static partial class LlmsTxtParser
     /// and source-footer detection.
     /// </summary>
     /// <remarks>
-    /// A backtick run that starts a line (after up to three spaces) with no backticks in the rest
-    /// of that line opens a CommonMark fence, which closes only at a line holding a run of at
-    /// least as many backticks and nothing else, so a literal <c>"```"</c> inside the code does
-    /// not end it. Any other backtick run is matched inline because the minified corpus collapses
-    /// whole fenced blocks onto one line (for example <c>Trust it ```bash aspire certs trust ``` ## Next</c>);
-    /// it closes at the next run of at least as many backticks.
-    /// Tilde fences follow CommonMark (https://spec.commonmark.org/0.31.2/#fenced-code-blocks):
-    /// the opener is a line starting with up to three spaces and at least three <c>~</c>, the
-    /// closer is a line with at least as many <c>~</c> and nothing else, and an unterminated
-    /// fence runs to the end of the content. Whichever fence opens first wins, so a ``` inside a
+    /// Line-level fences follow CommonMark (https://spec.commonmark.org/0.31.2/#fenced-code-blocks):
+    /// a line that starts with a run of at least three backticks (with no backticks in the rest of
+    /// the line) or three tildes opens a fence, which closes only at a line holding a run of at
+    /// least as many of the same character and nothing else, so a literal <c>"```"</c> inside the
+    /// code does not end it. An unterminated fence runs to the end of the content.
+    /// Leading whitespace on opener and closer lines is ignored instead of applying CommonMark's
+    /// zero-to-three-space limit, because that limit is relative to the enclosing list item:
+    /// a fence opened at two spaces inside <c>- Run:</c> may close at four. Without modeling list
+    /// containers, an absolute limit would leave such a fence open and hide every later page;
+    /// ignoring indentation can at worst end a fence early on one page.
+    /// Any other backtick run is matched inline because the minified corpus collapses whole
+    /// fenced blocks onto one line (for example <c>Trust it ```bash aspire certs trust ``` ## Next</c>);
+    /// it closes at the next run of at least as many backticks. Whichever fence opens first wins, so a ``` inside a
     /// ~~~ block (or vice versa) is content of the outer block, keeping regions sorted and
     /// non-overlapping for <see cref="TryGetContainingCodeBlock"/>.
     /// </remarks>
@@ -689,8 +692,8 @@ internal static partial class LlmsTxtParser
         return -1;
     }
 
-    // True when the run at `runStart` is a line-level opener: preceded on its line by at most three
-    // spaces, and followed by an info string without backticks (CommonMark forbids them, and a
+    // True when the run at `runStart` is a line-level opener: preceded on its line only by
+    // whitespace, and followed by an info string without backticks (CommonMark forbids them, and a
     // later run on the same line means the minified inline form, e.g. "```bash aspire run ```").
     private static bool IsBacktickFenceOpenerLine(ReadOnlySpan<char> content, int runStart, int runLength)
     {
@@ -705,7 +708,7 @@ internal static partial class LlmsTxtParser
     }
 
     // Returns the exclusive end of the line that closes the backtick fence opened at `runStart`
-    // (up to three spaces, at least `openCount` backticks, then only whitespace), or -1 when the
+    // (any indentation, at least `openCount` backticks, then only whitespace), or -1 when the
     // fence is never closed.
     private static int FindBacktickFenceCloserLine(ReadOnlySpan<char> content, int runStart, int openCount)
     {
@@ -717,14 +720,9 @@ internal static partial class LlmsTxtParser
             var end = nextNewline < 0 ? content.Length : position + nextNewline;
             var line = content[position..end];
 
-            var indent = 0;
-            while (indent < line.Length && indent < 4 && line[indent] is ' ')
-            {
-                indent++;
-            }
-
+            var indent = CountIndent(line);
             var count = CountBackticks(line, indent);
-            if (indent <= 3 && count >= openCount && line[(indent + count)..].IsWhiteSpace())
+            if (count >= openCount && line[(indent + count)..].IsWhiteSpace())
             {
                 return end;
             }
@@ -735,17 +733,30 @@ internal static partial class LlmsTxtParser
         return -1;
     }
 
-    // True when only zero to three spaces sit between the start of the line and `index`. Checks at
-    // most four characters so repeated runs on one long (minified) line stay linear.
+    // True when only spaces or tabs sit between the start of the line and `index`. The backward
+    // walk stops at the first other character, and callers only ask about the start of a fence
+    // run, so each stretch of whitespace is walked at most once and long (minified) lines with
+    // repeated runs stay linear.
     private static bool IsAtLineStartAfterIndent(ReadOnlySpan<char> content, int index)
     {
         var lineStart = index;
-        while (lineStart > 0 && index - lineStart < 3 && content[lineStart - 1] is ' ')
+        while (lineStart > 0 && content[lineStart - 1] is ' ' or '\t')
         {
             lineStart--;
         }
 
         return lineStart is 0 || content[lineStart - 1] is '\n';
+    }
+
+    private static int CountIndent(ReadOnlySpan<char> line)
+    {
+        var indent = 0;
+        while (indent < line.Length && line[indent] is ' ' or '\t')
+        {
+            indent++;
+        }
+
+        return indent;
     }
 
     private static int CountBackticks(ReadOnlySpan<char> content, int start)
@@ -774,11 +785,11 @@ internal static partial class LlmsTxtParser
 
             var tildeStart = search + index;
 
-            // Only a run of up to three spaces may precede the tildes on an opener line.
+            // Only whitespace may precede the tildes on an opener line.
             if (IsAtLineStartAfterIndent(content, tildeStart))
             {
                 var lineStart = tildeStart;
-                while (lineStart > 0 && content[lineStart - 1] is ' ')
+                while (lineStart > 0 && content[lineStart - 1] is ' ' or '\t')
                 {
                     lineStart--;
                 }
@@ -830,7 +841,7 @@ internal static partial class LlmsTxtParser
         return content.Length;
     }
 
-    // Matches a line that starts with up to three spaces followed by three or more '~', returning
+    // Matches a line that starts with optional whitespace followed by three or more '~', returning
     // the run length and the remainder of the line (the info string for an opener).
     private static bool TryGetTildeFenceLength(ReadOnlySpan<char> line, out int tildeCount, out ReadOnlySpan<char> rest)
     {
@@ -840,11 +851,7 @@ internal static partial class LlmsTxtParser
             line = line[..lineEnd];
         }
 
-        var indent = 0;
-        while (indent < line.Length && indent < 4 && line[indent] is ' ')
-        {
-            indent++;
-        }
+        var indent = CountIndent(line);
 
         tildeCount = 0;
         while (indent + tildeCount < line.Length && line[indent + tildeCount] is '~')
@@ -853,7 +860,7 @@ internal static partial class LlmsTxtParser
         }
 
         rest = line[(indent + tildeCount)..];
-        return indent <= 3 && tildeCount >= 3;
+        return tildeCount >= 3;
     }
 
     /// <summary>

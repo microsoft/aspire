@@ -179,6 +179,73 @@ public class LlmsTxtParserTests
     }
 
     [Fact]
+    public async Task ParseAsync_WithListFenceClosedAtDeeperIndent_ParsesLaterDocuments()
+    {
+        var content = """
+            # First Page
+
+            - Run:
+              ```bash
+              # not a heading
+                ```
+
+            # Second Page
+            Body.
+            """;
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        Assert.Collection(result,
+            d => Assert.Equal("First Page", d.Title),
+            d => Assert.Equal("Second Page", d.Title));
+    }
+
+    [Fact]
+    public async Task ParseAsync_WithTildeListFenceClosedAtDeeperIndent_ParsesLaterDocuments()
+    {
+        var content = """
+            # First Page
+
+            - Run:
+              ~~~bash
+              # not a heading
+                ~~~
+
+            # Second Page
+            Body.
+            """;
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        Assert.Collection(result,
+            d => Assert.Equal("First Page", d.Title),
+            d => Assert.Equal("Second Page", d.Title));
+    }
+
+    [Fact]
+    public async Task ParseAsync_WithEmbeddedBacktickRunInNestedListFence_ParsesLaterDocuments()
+    {
+        var content = """
+            # First Page
+
+            - Step:
+              - Run:
+                    ```bash
+                    echo "```"
+                    ```
+
+            # Second Page
+            Body.
+            """;
+
+        var result = await LlmsTxtParser.ParseAsync(content).DefaultTimeout();
+
+        Assert.Collection(result,
+            d => Assert.Equal("First Page", d.Title),
+            d => Assert.Equal("Second Page", d.Title));
+    }
+
+    [Fact]
     public async Task ParseAsync_WithSourceLineAfterEmbeddedBacktickRunInUnterminatedFence_SourceUrlIsNull()
     {
         var content = """
