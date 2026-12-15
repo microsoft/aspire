@@ -55,6 +55,7 @@ jobs:
           done
           ./dotnet.sh run eng/scripts/report-hardcoded-text.cs -- \
             --baseline src/HardcodedTextBaseline.json \
+            --write-baseline artifacts/hardcoded-text/HardcodedTextBaseline.json \
             --summary artifacts/hardcoded-text/summary.md
           if [ -f artifacts/hardcoded-text/summary.md ]; then
             cat artifacts/hardcoded-text/summary.md >> "$GITHUB_STEP_SUMMARY"
@@ -79,6 +80,20 @@ jobs:
             echo "See this step's log for each candidate."
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
+
+      # A contributor who moves text to a resource can copy this baseline into src/ instead of running the
+      # report build locally. It's written from this run's build, so it matches the PR's code.
+      - name: Upload hardcoded text report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hardcoded-text-report
+          path: |
+            artifacts/hardcoded-text/HardcodedTextBaseline.json
+            artifacts/hardcoded-text/summary.md
+            artifacts/hardcoded-text/dashboard.txt
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Generate template component manifest
         shell: pwsh
