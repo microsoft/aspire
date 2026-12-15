@@ -36,23 +36,23 @@ internal sealed partial class PullRequestEffects(AnalysisGitHubClient github, An
     /// report for this attempt misleading, so effects are skipped rather than failed. The fallback acts on runs that
     /// collection rejected, so the shared run checks also reject runs of other workflows.
     /// </remarks>
-    internal async Task<string?> GetStaleReasonAsync(PullRequestRun run)
+    internal async Task<StaleReason?> GetStaleReasonAsync(PullRequestRun run)
     {
         var (closed, prHead) = await GetPullRequestStateAsync(run.Repository, run.PrNumber);
         if (closed is not null)
         {
-            return closed;
+            return new(closed, Superseded: false);
         }
         var current = await WorkflowRunEffects.GetCurrentRunAsync(github, run.Repository, run.RunId, run.Attempt, run.RunUrl);
-        if (current.StaleReason is { } stale)
+        if (current.Stale is { } stale)
         {
             return stale;
         }
         if (!string.Equals(prHead, current.HeadSha, StringComparison.OrdinalIgnoreCase))
         {
-            return $"PR #{run.PrNumber} has newer commits than the analyzed run";
+            return new($"PR #{run.PrNumber} has newer commits than the analyzed run", Superseded: false);
         }
-        return await GetCommitPassedReasonAsync(github, run.Repository, current.Json);
+        return await GetCommitPassedReasonAsync(github, run.Repository, current.Json) is { } passed ? new(passed, Superseded: false) : null;
     }
 
     /// <summary>

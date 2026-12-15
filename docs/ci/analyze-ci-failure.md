@@ -561,6 +561,14 @@ workflow run. The check run's conclusion is always `neutral`, so it never
 blocks a merge, and the publish job only warns when it can't be created. Its
 summary links the analyzed CI run and the analyzer run. For PRs it also links
 the PR comment, and for `main` it links each cause issue created or updated.
+An analysis whose run attempt was superseded by a newer attempt creates no
+check run, so it can't hide the newer attempt's decision.
+
+Never make `CI failure analysis` a required check. It's only created when CI
+fails, so a required check would leave passing PRs waiting for it. Check runs
+created with `GITHUB_TOKEN` are attached to a GitHub Actions check suite on the
+commit, and GitHub may ignore their `details_url`, which is why the summary
+also includes the run links.
 
 Because `transient-infra` requires every failed job and test observation to be
 an infrastructure failure, a `main` retry needs every failure to be
@@ -577,9 +585,11 @@ are recorded. The `collect-data` job analyzes `main` attempts up to
 When `main` has moved past the failed commit, the newer push already runs CI, so
 the retry is skipped and the run's causes are recorded immediately. When a newer
 attempt of the same run has started, for example a manual rerun, the retry is
-skipped and nothing is recorded, because that attempt's own analysis records the
-outcome. A failed rerun request records history and issues and then fails the
-publish job, so the failure stays visible.
+skipped and nothing is recorded, not even a check run, because that attempt's
+own analysis records the outcome. If the staleness checks or the rerun request
+fail, the rerun may not have started, so the run's history and issues are
+recorded, the check run reports that the retry didn't complete, and the publish
+job fails so the failure stays visible.
 
 [`eng/test-retry-patterns.json`](../../eng/test-retry-patterns.json) lists known
 transient failure patterns. It is included in the evidence for the agent to

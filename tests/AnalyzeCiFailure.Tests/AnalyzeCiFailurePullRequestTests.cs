@@ -88,7 +88,9 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
         }
         else
         {
-            Assert.Contains(expected, reason, StringComparison.Ordinal);
+            Assert.NotNull(reason);
+            Assert.Contains(expected, reason.Description, StringComparison.Ordinal);
+            Assert.Equal(scenario == "advanced", reason.Superseded);
         }
     }
 
@@ -113,7 +115,8 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
         else
         {
             Assert.NotNull(reason);
-            Assert.Contains(expected, reason.Description, StringComparison.Ordinal);
+            Assert.Contains(expected, reason.Reason.Description, StringComparison.Ordinal);
+            Assert.Equal(scenario == "advanced", reason.Reason.Superseded);
             Assert.Equal(scenario == "main-moved", reason.RecordCauses);
         }
     }
@@ -135,6 +138,7 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
             MainRun with { Attempt = attempt }, Enum.Parse<AnalysisVerdict>(verdict), CancellationToken.None);
 
         Assert.Equal(rerun, result.Retried);
+        Assert.Equal(scenario == "advanced", result.Superseded);
         Assert.Equal(recordCauses, result.RecordCauses);
         Assert.StartsWith(decision, result.Description, StringComparison.Ordinal);
         Assert.Equal(rerun, github.Requests.Contains("POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs"));

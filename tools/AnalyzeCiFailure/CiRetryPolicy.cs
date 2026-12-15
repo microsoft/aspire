@@ -31,6 +31,12 @@ internal static class CiRetryPolicy
 
     internal static int MaxRetries(RunScope scope) => scope == RunScope.Main ? MaxMainRetries : MaxPullRequestRetries;
 
+    /// <summary>Describes a retry for step summaries and check runs, such as <c>retried failed jobs (retry 1 of 2)</c>.</summary>
+    /// <param name="requested">Whether the rerun was already requested, which selects the past tense.</param>
+    internal static string DescribeRetry(RunScope scope, int retryNumber, bool requested) =>
+        $"{(requested ? "retried" : "retry")} failed jobs (retry {retryNumber.ToString(CultureInfo.InvariantCulture)} of " +
+        $"{MaxRetries(scope).ToString(CultureInfo.InvariantCulture)})";
+
     internal static RetryDecision Decide(RunScope scope, AnalysisVerdict verdict, int attempt) => scope switch
     {
         RunScope.Main => DecideMain(verdict, attempt),
@@ -58,8 +64,9 @@ internal static class CiRetryPolicy
         _ => new(false, 0, "The failures include non-infrastructure problems, so the build is not retried automatically."),
     };
 
+    // The attempt number counts manual reruns too, so this doesn't claim every earlier retry was automatic.
     private static RetryDecision AlreadyRetried(int max) =>
-        new(false, 0, $"The failed jobs were already retried automatically {max.ToString(CultureInfo.InvariantCulture)} {(max == 1 ? "time" : "times")}.");
+        new(false, 0, $"The failed jobs were already retried {max.ToString(CultureInfo.InvariantCulture)} {(max == 1 ? "time" : "times")}.");
 }
 
 /// <summary>Reads whether pull-request analysis performs retry and comment effects or only reports its decisions.</summary>

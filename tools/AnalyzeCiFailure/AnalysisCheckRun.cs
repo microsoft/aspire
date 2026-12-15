@@ -24,35 +24,15 @@ internal static class AnalysisCheckRun
     /// <summary>Returns the analyzer's own workflow run URL, or <see langword="null"/> outside GitHub Actions.</summary>
     internal static string? GetAnalysisRunUrl(string repository)
     {
-        // GITHUB_SERVER_URL is https://github.com on github.com and the GHES host otherwise; GITHUB_RUN_ID is numeric.
+        // The analyzer only runs on github.com, like every other URL it builds. GITHUB_RUN_ID is the numeric run ID.
         // https://docs.github.com/actions/reference/workflows-and-actions/variables#default-environment-variables
-        if (AnalysisCommandContext.GetEnvironmentVariable("GITHUB_SERVER_URL") is not { Length: > 0 } server ||
-            !Uri.TryCreate(server, UriKind.Absolute, out var serverUri) || serverUri.Scheme != Uri.UriSchemeHttps ||
-            AnalysisCommandContext.GetEnvironmentVariable("GITHUB_RUN_ID") is not { Length: > 0 } runId ||
+        if (AnalysisCommandContext.GetEnvironmentVariable("GITHUB_RUN_ID") is not { Length: > 0 } runId ||
             !long.TryParse(runId, NumberStyles.None, CultureInfo.InvariantCulture, out _))
         {
             return null;
         }
 
-        return $"{serverUri.GetLeftPart(UriPartial.Authority)}/{repository}/actions/runs/{runId}";
-    }
-
-    /// <summary>Formats the decision lines shared by the step summary and the check run summary.</summary>
-    internal static string FormatDecision(ValidatedAnalysis analysis, string decision, IEnumerable<string> details)
-    {
-        var lines = new List<string>
-        {
-            $"- Verdict: `{EnumText(analysis.Report.Verdict!.Value)}`",
-            $"- Attempt: {analysis.Bundle.Run.Attempt.ToString(CultureInfo.InvariantCulture)}",
-            $"- Decision: {decision}",
-        };
-        lines.AddRange(details);
-        if (analysis.Summary is { } summary)
-        {
-            lines.Add($"- Summary: {MarkdownFormatting.CodeSpan(summary)}");
-        }
-
-        return string.Join('\n', lines) + "\n";
+        return $"https://github.com/{repository}/actions/runs/{runId}";
     }
 
     /// <summary>Creates a completed, neutral check run on the analyzed commit, and warns instead of failing on errors.</summary>

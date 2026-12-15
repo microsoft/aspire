@@ -10,17 +10,18 @@ namespace AnalyzeCiFailure;
 
 /// <summary>The result of a main-branch retry decision.</summary>
 /// <param name="Retried">Whether the failed jobs were rerun.</param>
+/// <param name="Superseded">Whether a newer attempt of the run started, so that attempt's analysis owns the outcome.</param>
 /// <param name="RecordCauses">Whether this attempt's causes should be recorded in history and cause issues now.</param>
 /// <param name="Description">A description of the decision for the step summary.</param>
-internal sealed record MainRetryOutcome(bool Retried, bool RecordCauses, string Description);
+internal sealed record MainRetryOutcome(bool Retried, bool Superseded, bool RecordCauses, string Description);
 
 /// <summary>Why retrying a main run attempt would be stale.</summary>
-/// <param name="Description">The stale reason.</param>
+/// <param name="Reason">The stale reason.</param>
 /// <param name="RecordCauses">
 /// Whether the attempt still owns its outcome. Only a moved main branch leaves the failure with no later attempt to
 /// record it; a newer attempt of the same run, or a run that isn't a CI push to main, doesn't record here.
 /// </param>
-internal sealed record MainStaleReason(string Description, bool RecordCauses);
+internal sealed record MainStaleReason(StaleReason Reason, bool RecordCauses);
 
 /// <summary>Retries a failed main-branch run after rechecking live GitHub state.</summary>
 internal sealed class MainBranchEffects(AnalysisGitHubClient github, AnalysisDiagnostics diagnostics)
@@ -35,18 +36,24 @@ internal sealed class MainBranchEffects(AnalysisGitHubClient github, AnalysisDia
         if (!decision.Retry)
         {
             AnalysisCommandContext.Output.WriteLine($"::notice::Not retrying {run.Url} attempt={run.Attempt}: {Display(decision.Reason)}");
-            return new(false, true, $"not retried: {decision.Reason}");
+            return new(false, false, true, $"not retried: {decision.Reason}");
         }
         if (await GetStaleReasonAsync(run) is { } stale)
         {
-            diagnostics.Receipt("main-retry", "skipped", new { reason = "stale", detail = stale.Description, recordCauses = stale.RecordCauses });
-            AnalysisCommandContext.Output.WriteLine($"::notice::Skipping retry for {run.Url} attempt={run.Attempt}: {Display(stale.Description)}.");
-            return new(false, stale.RecordCauses, $"retry skipped: {stale.Description}");
+            var reason = stale.Reason;
+            diagnostics.Receipt("main-retry", "skipped", new
+            {
+                reason = "stale",
+                detail = reason.Description,
+                superseded = reason.Superseded,
+                recordCauses = stale.RecordCauses,
+            });
+            AnalysisCommandContext.Output.WriteLine($"::notice::Skipping retry for {run.Url} attempt={run.Attempt}: {Display(reason.Description)}.");
+            return new(false, reason.Superseded, stale.RecordCauses, $"retry skipped: {reason.Description}");
         }
         cancellationToken.ThrowIfCancellationRequested();
         await WorkflowRunEffects.RerunFailedJobsAsync(github, diagnostics, run.Repository, run.Id, run.Attempt, run.Url);
-        return new(true, false, $"retried failed jobs (retry {decision.RetryNumber.ToString(CultureInfo.InvariantCulture)} of " +
-            $"{CiRetryPolicy.MaxMainRetries.ToString(CultureInfo.InvariantCulture)})");
+        return new(true, false, false, CiRetryPolicy.DescribeRetry(RunScope.Main, decision.RetryNumber, requested: true));
     }
 
     /// <summary>
@@ -61,13 +68,13 @@ internal sealed class MainBranchEffects(AnalysisGitHubClient github, AnalysisDia
     internal async Task<MainStaleReason?> GetStaleReasonAsync(CollectedWorkflowRun run)
     {
         var current = await WorkflowRunEffects.GetCurrentRunAsync(github, run.Repository, run.Id, run.Attempt, run.Url);
-        if (current.StaleReason is { } stale)
+        if (current.Stale is { } stale)
         {
             return new(stale, RecordCauses: false);
         }
         if (Text(current.Json["event"]) != "push" || Text(current.Json["head_branch"]) != Branch)
         {
-            return new($"the run is not a push to {Branch}", RecordCauses: false);
+            return new(new($"the run is not a push to {Branch}", Superseded: false), RecordCauses: false);
         }
         string? mainHead;
         try
@@ -84,6 +91,6 @@ internal sealed class MainBranchEffects(AnalysisGitHubClient github, AnalysisDia
         }
         return string.Equals(mainHead, current.HeadSha, StringComparison.OrdinalIgnoreCase)
             ? null
-            : new($"{Branch} moved from {current.HeadSha} to {mainHead}", RecordCauses: true);
+            : new(new($"{Branch} moved from {current.HeadSha} to {mainHead}", Superseded: false), RecordCauses: true);
     }
 }

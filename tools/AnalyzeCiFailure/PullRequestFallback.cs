@@ -78,7 +78,7 @@ internal static class PullRequestFallback
         // newer CI run, because pull-request CI runs share a concurrency group that cancels in-progress runs.
         if (await effects.GetStaleReasonAsync(run) is { } stale)
         {
-            AnalysisCommandContext.Output.WriteLine($"::notice::Skipping the pull-request fallback for {runUrl} attempt={run.AttemptText}: {Display(stale)}.");
+            AnalysisCommandContext.Output.WriteLine($"::notice::Skipping the pull-request fallback for {runUrl} attempt={run.AttemptText}: {Display(stale.Description)}.");
             return 0;
         }
         ct.ThrowIfCancellationRequested();

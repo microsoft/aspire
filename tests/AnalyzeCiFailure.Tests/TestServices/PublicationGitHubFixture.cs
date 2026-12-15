@@ -57,7 +57,7 @@ internal sealed class PublicationGitHubFixture(string workspace, bool failIssueC
                 "pulls/42" => Json($$$"""{"state":"{{{(Exists("pr-closed") ? "closed" : "open")}}}","locked":false,"head":{"sha":"{{{Read("pr-head.txt", "pr-head")}}}"}}"""),
                 "actions/runs/123" => Exists("main-run-attempt")
                     ? Json($$"""{"id":123,"run_attempt":{{Read("main-run-attempt", "1")}},"status":"completed","conclusion":"failure","head_sha":"main-head","workflow_id":7,"path":".github/workflows/ci.yml","event":"push","head_branch":"main"}""")
-                    : Json("""{"id":123,"run_attempt":1,"status":"completed","conclusion":"failure","head_sha":"pr-head","workflow_id":7,"path":".github/workflows/ci.yml"}"""),
+                    : Json($$"""{"id":123,"run_attempt":{{Read("pr-run-attempt", "1")}},"status":"completed","conclusion":"failure","head_sha":"pr-head","workflow_id":7,"path":".github/workflows/ci.yml"}"""),
                 "git/ref/heads/main" => Json("""{"object":{"sha":"main-head"}}"""),
                 "issues/42/comments" => fixture.Pages(request, Read("comments.json", "[[]]")),
                 "issues/77/comments" => Json(Read("overflow-comments.json", "[]")),

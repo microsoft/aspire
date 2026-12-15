@@ -106,6 +106,8 @@ jobs:
             workflow check-completion
   collect-data:
     runs-on: ubuntu-latest
+    # The run_attempt limit is CiRetryPolicy.MaxMainRetries + 1, so the final main attempt, which
+    # isn't retried, is still analyzed and records its causes.
     if: >-
       github.repository == 'microsoft/aspire'
       && (

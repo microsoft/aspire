@@ -173,7 +173,6 @@ public abstract partial class AnalyzeCiFailureScenario
                 // Pin the mode so an ambient value on the test machine cannot change PR publication.
                 [AnalyzeCiFailure.PullRequestAnalysisMode.EnvironmentVariable] = pullRequestMode ?? "",
                 // Pin the analyzer run identity so check-run links don't depend on the CI run executing the tests.
-                ["GITHUB_SERVER_URL"] = "https://github.com",
                 ["GITHUB_RUN_ID"] = "456",
             },
             () => github);
