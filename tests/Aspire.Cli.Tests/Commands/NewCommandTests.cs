@@ -249,7 +249,7 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
             // Read the label from resources so OneLoc can change or reset the Spanish wording.
             if (testFramework == LocalizedNoneTestFramework)
             {
-                testFramework = $"\"{TemplatingStrings.None}\"";
+                testFramework = TemplatingStrings.None;
             }
 
             using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -258,7 +258,8 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
             using var provider = services.BuildServiceProvider();
 
             var command = provider.GetRequiredService<NewCommand>();
-            var result = command.Parse($"new aspire-starter --use-redis-cache --test-framework {testFramework}");
+            // Pass tokens directly so a translated label with spaces or quotes stays one argument.
+            var result = command.Parse(["new", "aspire-starter", "--use-redis-cache", "--test-framework", testFramework]);
 
             var exitCode = await result.InvokeAsync().DefaultTimeout();
 

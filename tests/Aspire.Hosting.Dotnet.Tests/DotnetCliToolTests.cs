@@ -7,6 +7,7 @@ extern alias HostingDotnet;
 #pragma warning disable CS0618 // Coexistence with legacy APIs is part of the compatibility contract.
 
 using System.Globalization;
+using System.Resources;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
@@ -138,24 +139,29 @@ public class DotnetCliToolTests(ITestOutputHelper testOutputHelper)
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("fr");
             // Compare against the resources at runtime so OneLoc can change or reset the French wording,
             // but still require the French satellite to ship so the labels can't silently fall back to English.
-            var frenchResources = MessageStrings.ResourceManager.GetResourceSet(CultureInfo.CurrentUICulture, createIfNotExists: true, tryParents: false);
+            // Use a fresh ResourceManager: the shared one caches the neutral fallback under "fr" after any
+            // earlier French lookup, and then returns it even with tryParents: false.
+            var frenchResources = new ResourceManager(MessageStrings.ResourceManager.BaseName, typeof(MessageStrings).Assembly)
+                .GetResourceSet(CultureInfo.CurrentUICulture, createIfNotExists: true, tryParents: false);
             Assert.NotNull(frenchResources);
-            Assert.NotNull(frenchResources.GetString(nameof(MessageStrings.ResourcePropertyToolPackageDisplayName)));
-            Assert.NotNull(frenchResources.GetString(nameof(MessageStrings.ResourcePropertyToolVersionDisplayName)));
+            var expectedPackageLabel = frenchResources.GetString(nameof(MessageStrings.ResourcePropertyToolPackageDisplayName));
+            var expectedVersionLabel = frenchResources.GetString(nameof(MessageStrings.ResourcePropertyToolVersionDisplayName));
+            Assert.NotNull(expectedPackageLabel);
+            Assert.NotNull(expectedVersionLabel);
             var tool = new DotnetCliToolResource("tool", "package");
             tool.ToolConfiguration!.Version = "1.2.3";
             Assert.Collection(tool.CreateSnapshotProperties(),
                 property =>
                 {
                     Assert.Equal("tool.package", property.Name);
-                    Assert.Equal(MessageStrings.ResourcePropertyToolPackageDisplayName, property.DisplayName);
+                    Assert.Equal(expectedPackageLabel, property.DisplayName);
                     Assert.True(property.IsHighlighted);
                     Assert.Equal(0, property.SortOrder);
                 },
                 property =>
                 {
                     Assert.Equal("tool.version", property.Name);
-                    Assert.Equal(MessageStrings.ResourcePropertyToolVersionDisplayName, property.DisplayName);
+                    Assert.Equal(expectedVersionLabel, property.DisplayName);
                     Assert.Equal("1.2.3", property.Value);
                     Assert.Equal(1, property.SortOrder);
                 },
