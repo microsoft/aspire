@@ -156,6 +156,19 @@ internal interface IAppHostAuxiliaryBackchannel : IDisposable
     bool SupportsStopResourceCleanupV1 { get; }
 
     /// <summary>
+    /// Gets a value indicating whether the AppHost advertises the <c>console-log-snapshots.v1</c> capability, meaning
+    /// <see cref="GetConsoleLogBatchesAsync"/> honors <see cref="GetConsoleLogsRequest.Snapshot"/>.
+    /// </summary>
+    bool SupportsConsoleLogSnapshotsV1 { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the AppHost sends existing console log lines in the order they were logged across
+    /// all resources, as the native AppHost server does. That order must be kept, because a timestamp found in one of its
+    /// lines was written by the application.
+    /// </summary>
+    bool SendsConsoleLogsInOrder { get; }
+
+    /// <summary>
     /// Asks the AppHost to tear down its resources, waits for the teardown to complete, and then stops the AppHost.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token that bounds how long to wait for the teardown.</param>

@@ -54,32 +54,32 @@
       </trans-unit>
       <trans-unit id="CliVersionNpmExecutionFailedDetailsFormat">
         <source>Could not run npm while resolving {0}.</source>
-        <target state="new">Could not run npm while resolving {0}.</target>
+        <target state="translated">{0}을(를) 해결하는 동안 npm을 실행할 수 없습니다.</target>
         <note>{0} is an npm package specifier (e.g., "@microsoft/aspire-cli@latest").</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmExitedDetailsFormat">
         <source>npm exited with code {0} while resolving {1}.</source>
-        <target state="new">npm exited with code {0} while resolving {1}.</target>
+        <target state="translated">{0}을(를) 해결하는 동안 npm이 코드 {1}(으)로 종료되었습니다.</target>
         <note>{0} is the npm process exit code. {1} is an npm package specifier.</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmIncompleteOutputDetailsFormat">
         <source>npm returned incomplete or oversized output while resolving {0} (limit: {1} characters).</source>
-        <target state="new">npm returned incomplete or oversized output while resolving {0} (limit: {1} characters).</target>
+        <target state="translated">npm에서 {0}을(를) 해결하는 동안 불완전하거나 너무 큰 출력을 반환했습니다(제한: {1}자).</target>
         <note>{0} is an npm package specifier. {1} is the maximum number of output characters.</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmInvalidVersionDetailsFormat">
         <source>npm returned an invalid version while resolving {0}; expected one version line but received {1}.</source>
-        <target state="new">npm returned an invalid version while resolving {0}; expected one version line but received {1}.</target>
+        <target state="translated">npm이 {0}을(를) 해결하는 동안 잘못된 버전을 반환했습니다. 하나의 버전 줄이 필요하지만 {1}줄을 받았습니다.</target>
         <note>{0} is an npm package specifier. {1} is the number of non-empty output lines.</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmNotFoundDetails">
         <source>npm is not installed or not found in PATH.</source>
-        <target state="new">npm is not installed or not found in PATH.</target>
+        <target state="translated">npm이 설치되어 있지 않거나 PATH에서 찾을 수 없습니다.</target>
         <note>PATH is the environment variable name.</note>
       </trans-unit>
       <trans-unit id="CliVersionNpmTimedOutDetailsFormat">
         <source>Timed out after {0} seconds while resolving {1} through npm.</source>
-        <target state="new">Timed out after {0} seconds while resolving {1} through npm.</target>
+        <target state="translated">npm을 통해 {1}을(를) 해결하는 데 {0}초가 지나 시간이 초과되었습니다.</target>
         <note>{0} is the timeout in seconds. {1} is an npm package specifier.</note>
       </trans-unit>
       <trans-unit id="CliVersionOutOfDateFixFormat">

@@ -264,7 +264,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [RequiresTools(["bash", "jq", "git"])]
     public async Task PureCodeIssuePublicationDoesNotReadOptionalMetadata()
     {
-        await WriteGroupedFixtureAsync();
+        await WriteGroupedFixtureAsync(pullRequest: true);
         var analysisDirectory = Path.Combine(_workspace.Path, "ci-analysis-output");
         var summaryPath = Path.Combine(analysisDirectory, "analysis-result.json");
         var summary = JsonNode.Parse(await File.ReadAllTextAsync(summaryPath))!;
@@ -283,13 +283,12 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             await File.WriteAllTextAsync(Path.Combine(EvidenceDirectory, name), "not JSON");
         }
 
-        var result = await RunSuccessfulGroupedPublicationAsync();
+        var result = await RunSuccessfulGroupedPublicationAsync(pullRequestMode: "enforce");
 
         Assert.True(result.ExitCode == 0, result.Output);
-        Assert.StartsWith(
-            "<!-- analyze-ci-failure -->\n",
-            await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "pr-comment.md")),
-            StringComparison.Ordinal);
+        var comment = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "pr-comment.md"));
+        Assert.StartsWith("<!-- analyze-ci-failure run:123 -->\n<!-- analyze-ci-failure attempts:1=reported/code-issue -->\n", comment, StringComparison.Ordinal);
+        Assert.Contains("**Not retried automatically**: ", comment, StringComparison.Ordinal);
         Assert.False(Directory.Exists(Path.Combine(_workspace.Path, "memory-repo", "runs")));
         var branch = await RunProcessAsync(
             "git",
@@ -317,7 +316,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         {
             ["summary"] = JsonNode.Parse(history.Output),
             ["issue"] = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "issue-body.md")),
-            ["comment"] = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "pr-comment.md")),
         };
         await Verifier.Verify(
             projection.ToJsonString(new JsonSerializerOptions
@@ -436,5 +434,83 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.True(result.ExitCode == 0, result.Output);
         var summary = JsonNode.Parse(await File.ReadAllTextAsync(output))!;
         Assert.Null(summary["triggering_merge_pr"]);
+    }
+
+    [Fact]
+    public async Task TestRetryPatternsJsonIsValidAndWellFormed()
+    {
+        using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(RepoRoot.Path, "eng", "test-retry-patterns.json")));
+        var root = doc.RootElement;
+
+        Assert.Equal(JsonValueKind.Object, root.ValueKind);
+        Assert.True(root.TryGetProperty("version", out var version));
+        Assert.Equal(1, version.GetInt32());
+        Assert.True(root.TryGetProperty("testFailurePatterns", out var testPatterns));
+        Assert.Equal(JsonValueKind.Array, testPatterns.ValueKind);
+        Assert.True(root.TryGetProperty("jobFailurePatterns", out var jobPatterns));
+        Assert.Equal(JsonValueKind.Array, jobPatterns.ValueKind);
+        Assert.Equal(
+            ["jobFailurePatterns", "testFailurePatterns", "version"],
+            root.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task TestRetryPatternsJsonHasValidRuleStructure()
+    {
+        using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(RepoRoot.Path, "eng", "test-retry-patterns.json")));
+        var root = doc.RootElement;
+
+        foreach (var rule in root.GetProperty("testFailurePatterns").EnumerateArray())
+        {
+            ValidatePatternRule(rule, ["testName", "testProject", "output", "reason", "enabled"], ["testName", "testProject", "output"]);
+        }
+
+        foreach (var rule in root.GetProperty("jobFailurePatterns").EnumerateArray())
+        {
+            ValidatePatternRule(rule, ["jobName", "output", "reason", "enabled"], ["jobName", "output"]);
+        }
+    }
+
+    private static void ValidatePatternRule(JsonElement rule, HashSet<string> allowedFields, HashSet<string> matcherFields)
+    {
+        Assert.Equal(JsonValueKind.Object, rule.ValueKind);
+        Assert.All(rule.EnumerateObject(), property => Assert.Contains(property.Name, allowedFields));
+        Assert.True(
+            rule.TryGetProperty("reason", out var reason) && reason.ValueKind == JsonValueKind.String && reason.GetString()!.Length > 0,
+            "Each rule must have a non-empty 'reason' string.");
+        if (rule.TryGetProperty("enabled", out var enabled))
+        {
+            Assert.True(enabled.ValueKind is JsonValueKind.True or JsonValueKind.False, "'enabled' must be a boolean.");
+        }
+
+        var hasMatcherField = false;
+        foreach (var field in matcherFields)
+        {
+            if (rule.TryGetProperty(field, out var value))
+            {
+                hasMatcherField = true;
+                ValidatePatternValue(value, field);
+            }
+        }
+
+        Assert.True(hasMatcherField, $"Rule must contain at least one matcher field ({string.Join(", ", matcherFields)}).");
+    }
+
+    private static void ValidatePatternValue(JsonElement value, string fieldName)
+    {
+        switch (value.ValueKind)
+        {
+            case JsonValueKind.String:
+                Assert.True(value.GetString()!.Length > 0, $"{fieldName}: string pattern must be non-empty.");
+                break;
+            case JsonValueKind.Object:
+                Assert.True(
+                    value.TryGetProperty("regex", out var regex) && regex.ValueKind == JsonValueKind.String && regex.GetString()!.Length > 0,
+                    $"{fieldName}: regex pattern must have a non-empty 'regex' string.");
+                break;
+            default:
+                Assert.Fail($"{fieldName}: must be a string or {{ \"regex\": \"...\" }} object.");
+                break;
+        }
     }
 }

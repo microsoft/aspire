@@ -99,6 +99,10 @@ internal sealed class LogsCommand : BaseCommand
     {
         Description = LogsCommandStrings.TailOptionDescription
     };
+    private static readonly Option<int?> s_headOption = new("--head")
+    {
+        Description = LogsCommandStrings.HeadOptionDescription
+    };
     private static readonly Option<bool> s_timestampsOption = new("--timestamps", "-t")
     {
         Description = LogsCommandStrings.TimestampsOptionDescription
@@ -134,6 +138,7 @@ internal sealed class LogsCommand : BaseCommand
         Options.Add(s_followOption);
         Options.Add(s_formatOption);
         Options.Add(s_tailOption);
+        Options.Add(s_headOption);
         Options.Add(s_timestampsOption);
         Options.Add(s_includeHiddenOption);
         Options.Add(s_searchOption);
@@ -148,6 +153,7 @@ internal sealed class LogsCommand : BaseCommand
         var follow = parseResult.GetValue(s_followOption);
         var format = parseResult.GetValue(s_formatOption);
         var tail = parseResult.GetValue(s_tailOption);
+        var head = parseResult.GetValue(s_headOption);
         var timestamps = parseResult.GetValue(s_timestampsOption);
         var includeHidden = parseResult.GetValue(s_includeHiddenOption);
         var search = parseResult.GetValue(s_searchOption);
@@ -156,6 +162,23 @@ internal sealed class LogsCommand : BaseCommand
         if (tail.HasValue && tail.Value < 1)
         {
             return CommandResult.Failure(CliExitCodes.InvalidCommand, LogsCommandStrings.TailMustBePositive);
+        }
+
+        if (head.HasValue && head.Value < 1)
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, LogsCommandStrings.HeadMustBePositive);
+        }
+
+        if (head.HasValue && tail.HasValue)
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, LogsCommandStrings.HeadAndTailCannotBeCombined);
+        }
+
+        // --head returns the first lines of a finite snapshot. A follow stream has no fixed start to count from once
+        // it starts showing new lines, so the combination is rejected rather than guessing what it should mean.
+        if (head.HasValue && follow)
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, LogsCommandStrings.HeadCannotBeCombinedWithFollow);
         }
 
         await using var result = await _connectionResolver.ResolveConnectionAsync(
@@ -225,7 +248,7 @@ internal sealed class LogsCommand : BaseCommand
         }
         else
         {
-            return CommandResult.FromExitCode(await ExecuteGetAsync(connection, resourceWatcher, resourceName, format, tail, timestamps, search, cancellationToken));
+            return CommandResult.FromExitCode(await ExecuteGetAsync(connection, resourceWatcher, resourceName, format, head, tail, timestamps, search, cancellationToken));
         }
     }
 
@@ -234,28 +257,15 @@ internal sealed class LogsCommand : BaseCommand
         ResourceSnapshotWatcher resourceWatcher,
         string? resourceName,
         OutputFormat format,
+        int? head,
         int? tail,
         bool timestamps,
         string? search,
         CancellationToken cancellationToken)
     {
-        // Collect all logs, parsing into LogEntry with resolved resource names sorted by timestamp
         var entries = await InteractionService.ShowStatusAsync(
             LogsCommandStrings.GettingLogs,
-            async () => await CollectLogsAsync(connection, resourceWatcher, resourceName, tail, search, cancellationToken).ConfigureAwait(false));
-
-        // Keep the client-side search and tail passes even when a v2 AppHost already applied
-        // them. Older AppHosts fall back to the legacy log stream, and this also preserves the
-        // CLI's parsed-log search semantics for any edge cases the server-side pre-filter misses.
-        if (!string.IsNullOrEmpty(search))
-        {
-            entries = entries.Where(e => MatchesSearch(e, search)).ToList();
-        }
-
-        if (tail.HasValue && entries.Count > tail.Value)
-        {
-            entries = entries.Skip(entries.Count - tail.Value).ToList();
-        }
+            async () => await CollectLogsAsync(connection, resourceWatcher, resourceName, head, tail, search, cancellationToken).ConfigureAwait(false));
 
         // Output the logs
         if (format == OutputFormat.Json)
@@ -304,26 +314,16 @@ internal sealed class LogsCommand : BaseCommand
         CancellationToken cancellationToken)
     {
         var logParser = new LogParser(ConsoleColor.Black);
+        var searchFragments = SearchTextParser.ParseFragments(search);
 
         // If tail is specified, show last N lines first before streaming
         if (tail.HasValue)
         {
             var entries = await InteractionService.ShowStatusAsync(
                 LogsCommandStrings.GettingLogs,
-                async () => await CollectLogsAsync(connection, resourceWatcher, resourceName, tail, search, cancellationToken).ConfigureAwait(false));
+                async () => await CollectLogsAsync(connection, resourceWatcher, resourceName, head: null, tail, search, cancellationToken).ConfigureAwait(false));
 
-            // Apply full-text search filter before tail so tail count reflects matching entries
-            if (!string.IsNullOrEmpty(search))
-            {
-                entries = entries.Where(e => MatchesSearch(e, search)).ToList();
-            }
-
-            // Output last N lines
-            var tailedEntries = entries.Count > tail.Value
-                ? entries.Skip(entries.Count - tail.Value)
-                : entries;
-
-            foreach (var entry in tailedEntries)
+            foreach (var entry in entries)
             {
                 OutputLogLine(entry, format, timestamps);
             }
@@ -343,19 +343,15 @@ internal sealed class LogsCommand : BaseCommand
             // When streaming all resources, skip logs from hidden resources.
             // We filter by exclusion so that new resources appearing after the
             // initial snapshot are included by default.
-            if (resourceName is null && !resourceWatcher.IncludeHidden)
+            if (resourceName is null && !resourceWatcher.IncludeHidden && IsHiddenResource(resourceWatcher, logLine.ResourceName))
             {
-                var resource = resourceWatcher.GetResource(logLine.ResourceName);
-                if (resource is not null && ResourceSnapshotMapper.IsHiddenResource(resource))
-                {
-                    continue;
-                }
+                continue;
             }
 
             var entry = ParseLogLine(logLine, logParser, resourceWatcher.GetAllResources());
 
             // Apply full-text search filter on streamed log content
-            if (!string.IsNullOrEmpty(search) && !MatchesSearch(entry, search))
+            if (!ConsoleLogSnapshotReader.MatchesSearch(entry, searchFragments))
             {
                 continue;
             }
@@ -367,49 +363,72 @@ internal sealed class LogsCommand : BaseCommand
     }
 
     /// <summary>
-    /// Collects all logs for a resource (or all resources if resourceName is null), parsing each
-    /// into a <see cref="LogEntry"/> with the resolved resource name set on <see cref="LogEntry.ResourcePrefix"/>
-    /// and returning entries sorted by timestamp.
+    /// Collects the existing log lines to show for a resource (or all resources if resourceName is null), in log order.
+    /// The search, head and tail have been applied, and each line has its displayed resource name set on
+    /// <see cref="LogEntry.ResourcePrefix"/>.
     /// </summary>
     private static async Task<IList<LogEntry>> CollectLogsAsync(
         IAppHostAuxiliaryBackchannel connection,
         ResourceSnapshotWatcher resourceWatcher,
         string? resourceName,
+        int? head,
         int? tail,
         string? search,
         CancellationToken cancellationToken)
     {
-        var logParser = new LogParser(ConsoleColor.Black);
-        var logEntries = new LogEntries(int.MaxValue) { BaseLineNumber = 1 };
-        // Snapshot the resource list once for the non-follow path since it doesn't change.
+        // Read the resource list once, so every line of this request is labeled from the same inventory.
         var allSnapshots = resourceWatcher.GetAllResources().ToList();
-        // For named resources, V2 AppHosts use Search/Tail to avoid sending non-matching
-        // logs over JSON-RPC. The client still applies the same filters after parsing for
-        // all-resource compatibility and to keep final output semantics centralized here.
+        var includeHidden = resourceName is not null || resourceWatcher.IncludeHidden;
+        Func<string, bool>? isHidden = includeHidden ? null : name => IsHiddenResource(resourceWatcher, name);
+
+        if ((head ?? tail) is { } limit)
+        {
+            var labels = new Dictionary<string, string>(StringComparers.ResourceName);
+            foreach (var snapshot in allSnapshots)
+            {
+                labels.TryAdd(snapshot.Name, ResourceSnapshotMapper.GetResourceName(snapshot, allSnapshots));
+            }
+
+            var logSnapshot = await ConsoleLogSnapshotReader.ReadAsync(
+                connection,
+                resourceName,
+                search,
+                head is not null ? ConsoleLogSnapshotDirection.Head : ConsoleLogSnapshotDirection.Tail,
+                limit,
+                labels,
+                isHidden,
+                cancellationToken).ConfigureAwait(false);
+
+            return logSnapshot.Entries;
+        }
+
+        // Nothing is bounded here, so let the AppHost drop lines that don't match to avoid sending them over JSON-RPC,
+        // and filter again with the names shown here. Older AppHosts ignore Search.
         var request = new GetConsoleLogsRequest
         {
             ResourceName = resourceName,
             Follow = false,
             Search = search,
-            Tail = tail,
-            IncludeHidden = resourceName is not null || resourceWatcher.IncludeHidden
+            IncludeHidden = includeHidden
         };
 
+        var logParser = new LogParser(ConsoleColor.Black);
+        var logEntries = new LogEntries(int.MaxValue) { BaseLineNumber = 1 };
         await foreach (var logLine in GetConsoleLogLinesAsync(connection, request, cancellationToken).ConfigureAwait(false))
         {
-            // When streaming all resources, skip logs from hidden resources
-            if (resourceName is null && !resourceWatcher.IncludeHidden)
+            if (isHidden?.Invoke(logLine.ResourceName) != true)
             {
-                var resource = resourceWatcher.GetResource(logLine.ResourceName);
-                if (resource is not null && ResourceSnapshotMapper.IsHiddenResource(resource))
-                {
-                    continue;
-                }
+                logEntries.InsertSorted(ParseLogLine(logLine, logParser, allSnapshots));
             }
-
-            logEntries.InsertSorted(ParseLogLine(logLine, logParser, allSnapshots));
         }
-        return logEntries.GetEntries();
+
+        var searchFragments = SearchTextParser.ParseFragments(search);
+        return logEntries.GetEntries().Where(entry => ConsoleLogSnapshotReader.MatchesSearch(entry, searchFragments)).ToList();
+    }
+
+    private static bool IsHiddenResource(ResourceSnapshotWatcher resourceWatcher, string resourceName)
+    {
+        return resourceWatcher.GetResource(resourceName) is { } resource && ResourceSnapshotMapper.IsHiddenResource(resource);
     }
 
     private static async IAsyncEnumerable<ResourceLogLine> GetConsoleLogLinesAsync(
@@ -473,26 +492,6 @@ internal sealed class LogsCommand : BaseCommand
     private static string FormatTimestamp(DateTime timestamp)
     {
         return timestamp.ToString("yyyy-MM-ddTHH:mm:ss.fffK", CultureInfo.InvariantCulture);
-    }
-
-    private static bool MatchesSearch(LogEntry entry, string search)
-    {
-        var fragments = SearchTextParser.ParseFragments(search);
-        if (fragments.Length == 0)
-        {
-            return true;
-        }
-
-        var content = entry.RawContent ?? entry.Content ?? string.Empty;
-        var prefix = entry.ResourcePrefix ?? string.Empty;
-        var stripped = AnsiParser.StripControlSequences(content);
-
-        // Console logs have no structured attributes, so all search text is treated as
-        // free-text fragments matched against the log content and resource name.
-        return SearchTextParser.MatchesAllFragments(fragments, (content, prefix, stripped), static (state, fragment) =>
-            state.content.Contains(fragment, StringComparisons.FullTextSearch) ||
-            state.prefix.Contains(fragment, StringComparisons.FullTextSearch) ||
-            state.stripped.Contains(fragment, StringComparisons.FullTextSearch));
     }
 
     private static string ResolveResourceName(string resourceName, IEnumerable<ResourceSnapshot> snapshots)

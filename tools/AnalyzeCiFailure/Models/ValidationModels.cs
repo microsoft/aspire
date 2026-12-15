@@ -58,4 +58,18 @@ internal sealed record ValidatedAnalysis(
 {
     internal required EvidenceBundle Bundle { get; init; }
     internal required PublicationEvidence CapturedPublication { get; init; }
+    /// <summary>The sanitized single-line failure summary proposed by the agent, when supplied.</summary>
+    internal string? Summary { get; init; }
+    /// <summary>Error excerpts keyed by job ID that were verified against the job's captured log or annotations.</summary>
+    internal ImmutableDictionary<long, string> ErrorExcerpts { get; init; } = ImmutableDictionary<long, string>.Empty;
+    /// <summary>Tracking-issue URLs of referenced existing causes, keyed by cause ID, read from the collected catalogue.</summary>
+    internal ImmutableDictionary<string, string> CauseIssueUrls { get; init; } = ImmutableDictionary<string, string>.Empty;
+    /// <summary>Recorded occurrences of referenced existing causes, keyed by cause ID, read from the collected cause history.</summary>
+    internal ImmutableDictionary<string, CauseOccurrences> CauseOccurrences { get; init; } = ImmutableDictionary<string, CauseOccurrences>.Empty;
 }
+/// <summary>Carries a cause's recorded occurrence count and its validated occurrences, most recent first.</summary>
+internal sealed record CauseOccurrences(int Total, ImmutableArray<CauseOccurrenceRow> Recent);
+/// <summary>One validated, sanitized occurrence of a cause, rendered as a row of the occurrences table.</summary>
+/// <param name="ObservedAt">The ISO 8601 observation timestamp, which also orders occurrences.</param>
+/// <param name="Context">The pull request reference (<c>#123</c>) or <c>main</c>.</param>
+internal sealed record CauseOccurrenceRow(string ObservedAt, string RunId, string RunUrl, string Job, string Context);

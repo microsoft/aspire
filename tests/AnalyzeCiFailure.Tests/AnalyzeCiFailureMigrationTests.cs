@@ -444,7 +444,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.Equal(
             new[] { "job", "observed_at", "pr_number", "run_id", "run_url", "tests" },
             occurrence.AsObject().Select(property => property.Key).Order(StringComparer.Ordinal));
-        Assert.Equal(42, occurrence["pr_number"]!.GetValue<int>());
+        Assert.Equal(0, occurrence["pr_number"]!.GetValue<int>());
         Assert.Equal(
             new[] { "error", "job", "job_id", "name", "result_file", "result_format", "stack_trace", "standard_error", "standard_output" },
             occurrence["tests"]![0]!.AsObject().Select(property => property.Key).Order(StringComparer.Ordinal));
@@ -452,7 +452,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.Equal("2026-10-23T12:00:00Z", summary["analyzed_at"]!.GetValue<string>());
         Assert.Equal(2, summary["run_attempt"]!.GetValue<int>());
         Assert.Null(summary["pr"]);
-        Assert.True(File.Exists(Path.Combine(_workspace.Path, "pr-comment.md")));
+        Assert.False(File.Exists(Path.Combine(_workspace.Path, "pr-comment.md")));
     }
 
     [Theory]
@@ -502,7 +502,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [Fact]
     public async Task CollectedArtifactAloneSupportsValidationAndPublicationInAnotherWorkspace()
     {
-        var collection = await RunCollectionAsync(useWorkflowAdapter: true);
+        var collection = await RunCollectionAsync(scenario: "main", useWorkflowAdapter: true);
         Assert.True(collection.ExitCode == 0, collection.Output);
         var transferred = Directory.CreateDirectory(Path.Combine(_workspace.Path, "transferred")).FullName;
         var data = Directory.CreateDirectory(Path.Combine(transferred, "ci-failure-analysis/evidence")).FullName;
@@ -550,14 +550,9 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             #!/usr/bin/env bash
             set -eu
             if [ "$1" = api ]; then
-              case "$*" in
-                *pulls/42*) printf '{"state":"open","locked":false}' ;;
-                *) printf '[]' ;;
-              esac
+              printf '[]'
             elif [ "$1 $2" = "issue create" ]; then
               printf 'https://github.com/microsoft/aspire/issues/77\n'
-            elif [ "$1 $2" = "pr comment" ]; then
-              printf 'https://github.com/microsoft/aspire/pull/42#issuecomment-123\n'
             else
               exit 99
             fi

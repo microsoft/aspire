@@ -30,6 +30,10 @@ namespace Aspire.Cli.Tests.Interaction;
 
 public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 {
+    private const string UpdateNoticeVersion = "13.2.0-preview [beta]";
+    private const string UpdateNoticeCommand = "aspire update --channel [stable]";
+    private const string UpdateNoticeUrl = "https://aka.ms/aspire/update";
+
     private static readonly DirectoryInfo s_tempRoot = Directory.CreateTempSubdirectory();
     private static readonly DirectoryInfo s_runtimeDirectory = s_tempRoot.CreateSubdirectory("runtimes");
     private static readonly DirectoryInfo s_logsDirectory = s_tempRoot.CreateSubdirectory("logs");
@@ -1450,6 +1454,78 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 
         Assert.Null(exception);
         Assert.Contains("Build failed for [Project Alpha].", output.ToString());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DisplayVersionUpdateNotification_RendersStyledNotice(bool includeUpdateCommand)
+    {
+        var rendered = RenderVersionUpdateNotification(CultureInfo.InvariantCulture, includeUpdateCommand, ansi: true);
+
+        TerminalLinkAssert.ContainsLink(rendered, UpdateNoticeUrl, UpdateNoticeUrl);
+        // OSC 8 links include process-specific IDs, e.g. ESC]8;id=123;urlESC\.
+        rendered = Regex.Replace(rendered, @"(?<=\x1b]8;id=)\d+", "link-id");
+        await Verify(rendered, "txt").UseParameters(includeUpdateCommand);
+    }
+
+    [Theory]
+    [InlineData("es-ES", true)]
+    [InlineData("es-ES", false)]
+    [InlineData("pl-PL", true)]
+    [InlineData("pl-PL", false)]
+    [InlineData("de-DE", true)]
+    [InlineData("de-DE", false)]
+    [InlineData("pt-BR", true)]
+    [InlineData("pt-BR", false)]
+    public void DisplayVersionUpdateNotification_LocalizedNotice(string cultureName, bool includeUpdateCommand)
+    {
+        var culture = CultureInfo.GetCultureInfo(cultureName);
+        var rendered = RenderVersionUpdateNotification(culture, includeUpdateCommand, ansi: false);
+
+        // Compare with the resources for this culture, including fallback when translations are pending.
+        var expectedLines = new List<string> { "", FormatResource(nameof(InteractionServiceStrings.NewCliVersionAvailable), UpdateNoticeVersion) };
+        if (includeUpdateCommand)
+        {
+            expectedLines.Add(FormatResource(nameof(InteractionServiceStrings.ToUpdateRunCommand), UpdateNoticeCommand));
+        }
+        expectedLines.Add(FormatResource(nameof(InteractionServiceStrings.MoreInfoNewCliVersion), UpdateNoticeUrl));
+        expectedLines.Add("");
+
+        Assert.Equal(string.Join(Environment.NewLine, expectedLines), rendered);
+
+        string FormatResource(string resourceName, string argument) =>
+            string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ResourceManager.GetString(resourceName, culture)!, argument);
+    }
+
+    private static string RenderVersionUpdateNotification(CultureInfo culture, bool includeUpdateCommand, bool ansi)
+    {
+        using var output = new StringWriter();
+        using var errors = new StringWriter();
+        var console = new ConsoleEnvironment(
+            CliServiceCollectionTestOptions.CreateAnsiConsole(output, ansi),
+            CliServiceCollectionTestOptions.CreateAnsiConsole(errors, ansi),
+            TextReader.Null);
+        console.Error.Profile.Capabilities.Links = ansi;
+        console.Error.Profile.Width = int.MaxValue;
+        var interactionService = new ConsoleInteractionService(console, CreateExecutionContext(),
+            TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(),
+            NullLoggerFactory.Instance, new ConsoleLogBufferContext(),
+            FileLoggerProvider.CreateDisabled("unused.log"), TimeProvider.System);
+
+        var previousCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = culture;
+            interactionService.DisplayVersionUpdateNotification(UpdateNoticeVersion, includeUpdateCommand ? UpdateNoticeCommand : null);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousCulture;
+        }
+
+        Assert.Empty(output.ToString());
+        return errors.ToString();
     }
 
     [Fact]

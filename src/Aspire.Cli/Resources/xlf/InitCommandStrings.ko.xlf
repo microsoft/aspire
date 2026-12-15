@@ -99,7 +99,7 @@
       </trans-unit>
       <trans-unit id="LanguageNotEnabled">
         <source>The '{0}' language is experimental and not enabled. Run 'aspire config set features.{1} true' to enable it.</source>
-        <target state="new">The '{0}' language is experimental and not enabled. Run 'aspire config set features.{1} true' to enable it.</target>
+        <target state="translated">'{0}' 언어는 실험적 기능이므로 사용하도록 설정되어 있지 않습니다. 사용하려면 'aspire config set features.{1} true'를 실행하세요.</target>
         <note>{0} is the language provided by the user, {1} is the feature flag name. Do not translate the command.</note>
       </trans-unit>
       <trans-unit id="LanguageOptionDescription">
@@ -139,7 +139,7 @@
       </trans-unit>
       <trans-unit id="UnknownLanguage">
         <source>Unknown language '{0}'. Supported languages: {1}.</source>
-        <target state="new">Unknown language '{0}'. Supported languages: {1}.</target>
+        <target state="translated">'{0}'(은)는 알 수 없는 언어입니다. 지원되는 언어는 {1}입니다.</target>
         <note>{0} is the language provided by the user, {1} is a comma-separated list of supported language IDs.</note>
       </trans-unit>
     </body>
