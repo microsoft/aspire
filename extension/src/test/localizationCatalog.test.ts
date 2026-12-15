@@ -224,35 +224,35 @@ suite('VS Code localization catalogs', () => {
 
         // Real OneLoc handback translations that broke the links.
         const restored = restoreCatalogLinkTargets(packageNls, {
-            'views.appHosts.globalWelcomeV2': 'Na tym komputerze nie wykryto uruchomionych hostów aplikacji środowiska Aspire.\n[Odśwież](polecenie:aspire-vscode.globalRefreshAppHosts)',
-            'walkthrough.getStarted.runApp.descriptionV2': 'Uruchom lub debuguj hosta aplikacji i pozwól środowisku Aspire uruchomić każdy zasób we właściwej kolejności.\n\n[Uruchom hosta aplikacji](polecenie:aspire-vscode.runAppHostCommand)\n\n[Debuguj hosta aplikacji](polecenie:aspire-vscode.debugAppHostCommand)',
-            'walkthrough.getStarted.nextSteps.descriptionV2': 'Dodaj integracje, przygotuj aplikację do wdrożenia produkcyjnego lub dowiedz się więcej z dokumentacji środowiska Aspire.\n\n[Dodaj integrację](polecenie:aspire-vscode.add)\n\n[Otwórz dokumentację środowiska Aspire](https://aspire.dev/docs/)',
-            'walkthrough.getStarted.dashboard.descriptionV2': 'Suivez les ressources, les points de terminaison, les journaux, les traces et les métriques à partir d’un tableau de bord.\n\n[Open dashboard](command\u00a0:aspire-vscode.openDashboard)',
-            'views.appHosts.genericErrorWelcomeV2': 'Aspire 面板当前无法加载 AppHost 数据。有关详细信息，请参阅 Aspire 扩展输出。\n[Refresh](command：aspire-vscode.globalRefreshAppHosts)',
-            'views.appHosts.errorWelcomeV2': 'Aspire 面板目前無法載入 AppHost 資料。\n[重新整理](command：aspire-vscode.globalRefreshAppHosts)',
+            'views.appHosts.globalWelcome': 'Na tym komputerze nie wykryto uruchomionych hostów aplikacji środowiska Aspire.\n[Odśwież](polecenie:aspire-vscode.globalRefreshAppHosts)',
+            'walkthrough.getStarted.runApp.description': 'Uruchom lub debuguj hosta aplikacji i pozwól środowisku Aspire uruchomić każdy zasób we właściwej kolejności.\n\n[Uruchom hosta aplikacji](polecenie:aspire-vscode.runAppHostCommand)\n\n[Debuguj hosta aplikacji](polecenie:aspire-vscode.debugAppHostCommand)',
+            'walkthrough.getStarted.nextSteps.description': 'Dodaj integracje, przygotuj aplikację do wdrożenia produkcyjnego lub dowiedz się więcej z dokumentacji środowiska Aspire.\n\n[Dodaj integrację](polecenie:aspire-vscode.add)\n\n[Otwórz dokumentację środowiska Aspire](https://aspire.dev/docs/)',
+            'walkthrough.getStarted.dashboard.description': 'Suivez les ressources, les points de terminaison, les journaux, les traces et les métriques à partir d’un tableau de bord.\n\n[Open dashboard](command\u00a0:aspire-vscode.openDashboard)',
+            'views.appHosts.genericErrorWelcome': 'Aspire 面板当前无法加载 AppHost 数据。有关详细信息，请参阅 Aspire 扩展输出。\n[Refresh](command：aspire-vscode.globalRefreshAppHosts)',
+            'views.appHosts.errorWelcome': 'Aspire 面板目前無法載入 AppHost 資料。\n[重新整理](command：aspire-vscode.globalRefreshAppHosts)',
             'views.appHosts.loading': 'Wyszukiwanie hostów aplikacji...',
         }, key => dropped.push(key));
 
         assert.deepStrictEqual(restored, {
-            'views.appHosts.globalWelcomeV2': 'Na tym komputerze nie wykryto uruchomionych hostów aplikacji środowiska Aspire.\n[Odśwież](command:aspire-vscode.globalRefreshAppHosts)',
-            'walkthrough.getStarted.runApp.descriptionV2': 'Uruchom lub debuguj hosta aplikacji i pozwól środowisku Aspire uruchomić każdy zasób we właściwej kolejności.\n\n[Uruchom hosta aplikacji](command:aspire-vscode.runAppHostCommand)\n\n[Debuguj hosta aplikacji](command:aspire-vscode.debugAppHostCommand)',
-            'walkthrough.getStarted.nextSteps.descriptionV2': 'Dodaj integracje, przygotuj aplikację do wdrożenia produkcyjnego lub dowiedz się więcej z dokumentacji środowiska Aspire.\n\n[Dodaj integrację](command:aspire-vscode.add)\n\n[Otwórz dokumentację środowiska Aspire](https://aspire.dev/docs/)',
-            'walkthrough.getStarted.dashboard.descriptionV2': 'Suivez les ressources, les points de terminaison, les journaux, les traces et les métriques à partir d’un tableau de bord.\n\n[Open dashboard](command:aspire-vscode.openDashboard)',
-            'views.appHosts.genericErrorWelcomeV2': 'Aspire 面板当前无法加载 AppHost 数据。有关详细信息，请参阅 Aspire 扩展输出。\n[Refresh](command:aspire-vscode.globalRefreshAppHosts)',
+            'views.appHosts.globalWelcome': 'Na tym komputerze nie wykryto uruchomionych hostów aplikacji środowiska Aspire.\n[Odśwież](command:aspire-vscode.globalRefreshAppHosts)',
+            'walkthrough.getStarted.runApp.description': 'Uruchom lub debuguj hosta aplikacji i pozwól środowisku Aspire uruchomić każdy zasób we właściwej kolejności.\n\n[Uruchom hosta aplikacji](command:aspire-vscode.runAppHostCommand)\n\n[Debuguj hosta aplikacji](command:aspire-vscode.debugAppHostCommand)',
+            'walkthrough.getStarted.nextSteps.description': 'Dodaj integracje, przygotuj aplikację do wdrożenia produkcyjnego lub dowiedz się więcej z dokumentacji środowiska Aspire.\n\n[Dodaj integrację](command:aspire-vscode.add)\n\n[Otwórz dokumentację środowiska Aspire](https://aspire.dev/docs/)',
+            'walkthrough.getStarted.dashboard.description': 'Suivez les ressources, les points de terminaison, les journaux, les traces et les métriques à partir d’un tableau de bord.\n\n[Open dashboard](command:aspire-vscode.openDashboard)',
+            'views.appHosts.genericErrorWelcome': 'Aspire 面板当前无法加载 AppHost 数据。有关详细信息，请参阅 Aspire 扩展输出。\n[Refresh](command:aspire-vscode.globalRefreshAppHosts)',
             'views.appHosts.loading': 'Wyszukiwanie hostów aplikacji...',
         });
         // errorWelcome has two English links but only one translated link, so it falls back to English.
-        assert.deepStrictEqual(dropped, ['views.appHosts.errorWelcomeV2']);
+        assert.deepStrictEqual(dropped, ['views.appHosts.errorWelcome']);
     });
 
     test('keeps reordered links on their own targets and ignores bracketed prose', () => {
         const packageNls = JSON.parse(readFileSync(join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, unknown>;
         const restored = restoreCatalogLinkTargets(packageNls, {
-            'walkthrough.getStarted.runApp.descriptionV2': 'Appuyez sur [F5] (débogage).\n\n[Déboguer](commande :aspire-vscode.debugAppHostCommand)\n\n[Exécuter](command:aspire-vscode.runAppHostCommand)',
+            'walkthrough.getStarted.runApp.description': 'Appuyez sur [F5] (débogage).\n\n[Déboguer](commande :aspire-vscode.debugAppHostCommand)\n\n[Exécuter](command:aspire-vscode.runAppHostCommand)',
         });
 
         assert.deepStrictEqual(restored, {
-            'walkthrough.getStarted.runApp.descriptionV2': 'Appuyez sur [F5] (débogage).\n\n[Déboguer](command:aspire-vscode.debugAppHostCommand)\n\n[Exécuter](command:aspire-vscode.runAppHostCommand)',
+            'walkthrough.getStarted.runApp.description': 'Appuyez sur [F5] (débogage).\n\n[Déboguer](command:aspire-vscode.debugAppHostCommand)\n\n[Exécuter](command:aspire-vscode.runAppHostCommand)',
         });
     });
 
@@ -260,44 +260,44 @@ suite('VS Code localization catalogs', () => {
         const packageNls = JSON.parse(readFileSync(join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, unknown>;
         const dropped: string[] = [];
         const restored = restoreCatalogLinkTargets(packageNls, {
-            'walkthrough.getStarted.runApp.descriptionV2': 'Appuyez sur [F5] (ou cliquez sur [Déboguer](commande:aspire-vscode.debugAppHostCommand)) et [Exécuter](command:aspire-vscode.runAppHostCommand).',
-            'views.appHosts.globalWelcomeV2': 'Aucun AppHost.\n[Actualiser](commande:aspire-vscode.globalRefreshAppHosts)\n[Actualiser](commande:aspire-vscode.globalRefreshAppHosts)',
-            'views.appHosts.genericErrorWelcomeV2': 'Erreur.\n[](commande:aspire-vscode.globalRefreshAppHosts)',
-            'views.appHosts.welcomeV2': 'Aucun AppHost.\n[Configurer](voir la documentation:aspire-vscode.createWithAspire)',
-            'walkthrough.getStarted.dashboard.descriptionV2': 'Suivez le tableau de bord.\n\n[Ouvrir](commande:aspire-vscode.openDashboard)\n\n[Mettre à jour](command:aspire-vscode.updateSelf)',
-            'walkthrough.getStarted.installCli.descriptionV2': '[CLI をインストール［F5］](コマンド：aspire-vscode.installCli)',
-            'walkthrough.getStarted.createProject.descriptionV2': 'Appuyez sur [F5] (macOS : Fn+F5).\n[Créer](commande:aspire-vscode.new)',
-            'views.appHosts.errorWelcomeV2': '[実行［F5］ (更新)](command:aspire-vscode.updateSelf)\n[更新](command:aspire-vscode.globalRefreshAppHosts)',
-            'walkthrough.getStarted.nextSteps.descriptionV2': '[Ajouter](command:aspire-vscode.add)\n[Docs](https://aspire.dev/docs/)\n[Ancienne option](command:example.removed)',
+            'walkthrough.getStarted.runApp.description': 'Appuyez sur [F5] (ou cliquez sur [Déboguer](commande:aspire-vscode.debugAppHostCommand)) et [Exécuter](command:aspire-vscode.runAppHostCommand).',
+            'views.appHosts.globalWelcome': 'Aucun AppHost.\n[Actualiser](commande:aspire-vscode.globalRefreshAppHosts)\n[Actualiser](commande:aspire-vscode.globalRefreshAppHosts)',
+            'views.appHosts.genericErrorWelcome': 'Erreur.\n[](commande:aspire-vscode.globalRefreshAppHosts)',
+            'views.appHosts.welcome': 'Aucun AppHost.\n[Configurer](voir la documentation:aspire-vscode.createWithAspire)',
+            'walkthrough.getStarted.dashboard.description': 'Suivez le tableau de bord.\n\n[Ouvrir](commande:aspire-vscode.openDashboard)\n\n[Mettre à jour](command:aspire-vscode.updateSelf)',
+            'walkthrough.getStarted.installCli.description': '[CLI をインストール［F5］](コマンド：aspire-vscode.installCli)',
+            'walkthrough.getStarted.createProject.description': 'Appuyez sur [F5] (macOS : Fn+F5).\n[Créer](commande:aspire-vscode.new)',
+            'views.appHosts.errorWelcome': '[実行［F5］ (更新)](command:aspire-vscode.updateSelf)\n[更新](command:aspire-vscode.globalRefreshAppHosts)',
+            'walkthrough.getStarted.nextSteps.description': '[Ajouter](command:aspire-vscode.add)\n[Docs](https://aspire.dev/docs/)\n[Ancienne option](command:example.removed)',
         }, key => dropped.push(key));
 
         assert.deepStrictEqual(restored, {
-            'walkthrough.getStarted.runApp.descriptionV2': 'Appuyez sur [F5] (ou cliquez sur [Déboguer](command:aspire-vscode.debugAppHostCommand)) et [Exécuter](command:aspire-vscode.runAppHostCommand).',
-            'walkthrough.getStarted.installCli.descriptionV2': '[CLI をインストール［F5］](command:aspire-vscode.installCli)',
-            'walkthrough.getStarted.createProject.descriptionV2': 'Appuyez sur [F5] (macOS : Fn+F5).\n[Créer](command:aspire-vscode.new)',
-            'views.appHosts.errorWelcomeV2': '[実行［F5］ (更新)](command:aspire-vscode.updateSelf)\n[更新](command:aspire-vscode.globalRefreshAppHosts)',
+            'walkthrough.getStarted.runApp.description': 'Appuyez sur [F5] (ou cliquez sur [Déboguer](command:aspire-vscode.debugAppHostCommand)) et [Exécuter](command:aspire-vscode.runAppHostCommand).',
+            'walkthrough.getStarted.installCli.description': '[CLI をインストール［F5］](command:aspire-vscode.installCli)',
+            'walkthrough.getStarted.createProject.description': 'Appuyez sur [F5] (macOS : Fn+F5).\n[Créer](command:aspire-vscode.new)',
+            'views.appHosts.errorWelcome': '[実行［F5］ (更新)](command:aspire-vscode.updateSelf)\n[更新](command:aspire-vscode.globalRefreshAppHosts)',
         });
         assert.deepStrictEqual(dropped, [
-            'views.appHosts.globalWelcomeV2',
-            'views.appHosts.genericErrorWelcomeV2',
-            'views.appHosts.welcomeV2',
-            'walkthrough.getStarted.dashboard.descriptionV2',
-            'walkthrough.getStarted.nextSteps.descriptionV2',
+            'views.appHosts.globalWelcome',
+            'views.appHosts.genericErrorWelcome',
+            'views.appHosts.welcome',
+            'walkthrough.getStarted.dashboard.description',
+            'walkthrough.getStarted.nextSteps.description',
         ]);
 
         // Bracketed prose before a valid link stays prose.
         const japanese = '［F5］を押すか、[ダッシュボードを開く](command:aspire-vscode.openDashboard)';
         assert.deepStrictEqual(restoreCatalogLinkTargets(packageNls, {
-            'walkthrough.getStarted.dashboard.descriptionV2': japanese,
-        }), { 'walkthrough.getStarted.dashboard.descriptionV2': japanese });
+            'walkthrough.getStarted.dashboard.description': japanese,
+        }), { 'walkthrough.getStarted.dashboard.description': japanese });
 
         // An extra link that VS Code renders (here with a tooltip), a label split across lines, a blank
         // label, and an extra blank link next to valid ones all fall back to English.
         assert.deepStrictEqual(restoreCatalogLinkTargets(packageNls, {
-            'walkthrough.getStarted.runApp.descriptionV2': '[Exécuter](command:aspire-vscode.runAppHostCommand)\n[Déboguer](command:aspire-vscode.debugAppHostCommand)\n[Ancienne option](command:example.removed "Ancienne option (retirée)")',
-            'views.appHosts.globalWelcomeV2': 'Aucun AppHost.\n[Actualiser la liste\ndes AppHosts](commande:aspire-vscode.globalRefreshAppHosts)',
-            'views.appHosts.genericErrorWelcomeV2': 'Erreur.\n[ ](commande:aspire-vscode.globalRefreshAppHosts)',
-            'views.appHosts.errorWelcomeV2': 'Mettez à jour.\n[Mettre à jour](command:aspire-vscode.updateSelf)\n[Actualiser](command:aspire-vscode.globalRefreshAppHosts)\n[ ](command:aspire-vscode.updateSelf)',
+            'walkthrough.getStarted.runApp.description': '[Exécuter](command:aspire-vscode.runAppHostCommand)\n[Déboguer](command:aspire-vscode.debugAppHostCommand)\n[Ancienne option](command:example.removed "Ancienne option (retirée)")',
+            'views.appHosts.globalWelcome': 'Aucun AppHost.\n[Actualiser la liste\ndes AppHosts](commande:aspire-vscode.globalRefreshAppHosts)',
+            'views.appHosts.genericErrorWelcome': 'Erreur.\n[ ](commande:aspire-vscode.globalRefreshAppHosts)',
+            'views.appHosts.errorWelcome': 'Mettez à jour.\n[Mettre à jour](command:aspire-vscode.updateSelf)\n[Actualiser](command:aspire-vscode.globalRefreshAppHosts)\n[ ](command:aspire-vscode.updateSelf)',
         }), {});
     });
 

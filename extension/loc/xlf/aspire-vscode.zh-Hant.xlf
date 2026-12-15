@@ -1973,59 +1973,87 @@
         <source xml:lang="en">Your whole app, one F5 away</source>
         <target state="translated">您的整個應用程式，只需按一下 F5 鍵即可啟動</target>
       </trans-unit>
-      <trans-unit id="walkthrough.getStarted.nextSteps.descriptionV2">
+      <trans-unit id="walkthrough.getStarted.nextSteps.description">
         <source xml:lang="en">Add integrations, move toward production, or go deeper in the Aspire docs.
 
 [Add an integration](command:aspire-vscode.add)
 
 [Open Aspire docs](https://aspire.dev/docs/)</source>
+        <target state="translated">新增整合、準備投入生產環境，或深入了解 Aspire 文件。
+
+[新增整合](command:aspire-vscode.add)
+
+[開啟 Aspire 文件](https://aspire.dev/docs/)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
-      <trans-unit id="walkthrough.getStarted.installCli.descriptionV2">
+      <trans-unit id="walkthrough.getStarted.installCli.description">
         <source xml:lang="en">Choose a package manager, install the Aspire CLI, and get ready to run your first app.
 
 [Install the Aspire CLI](command:aspire-vscode.installCli)</source>
+        <target state="translated">選擇套件管理員、安裝 Aspire CLI，準備執行您的第一個應用程式。
+
+[安裝 Aspire CLI](command:aspire-vscode.installCli)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
-      <trans-unit id="walkthrough.getStarted.createProject.descriptionV2">
+      <trans-unit id="walkthrough.getStarted.createProject.description">
         <source xml:lang="en">Choose a starter for your stack, or begin with an empty AppHost.
 
 [Create a new Aspire project](command:aspire-vscode.new)</source>
+        <target state="translated">為您的技術堆疊選擇入門範本，或從空白的 AppHost 開始。
+
+[建立新的 Aspire 專案](command:aspire-vscode.new)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
-      <trans-unit id="walkthrough.getStarted.dashboard.descriptionV2">
+      <trans-unit id="walkthrough.getStarted.dashboard.description">
         <source xml:lang="en">Follow resources, endpoints, logs, traces, and metrics from one dashboard.
 
 [Open dashboard](command:aspire-vscode.openDashboard)</source>
+        <target state="translated">在一個儀表板中查看資源、端點、記錄、追蹤和計量。
+
+[開啟儀表板](command:aspire-vscode.openDashboard)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
-      <trans-unit id="views.appHosts.welcomeV2">
+      <trans-unit id="views.appHosts.welcome">
         <source xml:lang="en">No Aspire AppHosts detected in this workspace.
 [Set up Aspire](command:aspire-vscode.createWithAspire)</source>
+        <target state="translated">此工作區中沒有偵測到 Aspire AppHost。
+[設定 Aspire](command:aspire-vscode.createWithAspire)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
-      <trans-unit id="views.appHosts.globalWelcomeV2">
+      <trans-unit id="views.appHosts.globalWelcome">
         <source xml:lang="en">No running Aspire AppHosts detected on this machine.
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
+        <target state="translated">這部電腦上沒有執行中的 Aspire AppHost。
+[重新整理](command:aspire-vscode.globalRefreshAppHosts)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
-      <trans-unit id="walkthrough.getStarted.runApp.descriptionV2">
+      <trans-unit id="walkthrough.getStarted.runApp.description">
         <source xml:lang="en">Run or debug your AppHost and let Aspire start every resource in the right order.
 
 [Run AppHost](command:aspire-vscode.runAppHostCommand)
 
 [Debug AppHost](command:aspire-vscode.debugAppHostCommand)</source>
+        <target state="translated">執行或偵錯您的 AppHost，讓 Aspire 依正確順序啟動所有資源。
+
+[執行 AppHost](command:aspire-vscode.runAppHostCommand)
+
+[偵錯 AppHost](command:aspire-vscode.debugAppHostCommand)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
-      <trans-unit id="views.appHosts.genericErrorWelcomeV2">
+      <trans-unit id="views.appHosts.genericErrorWelcome">
         <source xml:lang="en">The Aspire panel couldn't load AppHost data right now. See Aspire Extension output for details.
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
+        <target state="translated">Aspire 面板目前無法載入 AppHost 資料。如需詳細資料，請參閱 Aspire 延伸模組輸出。
+[Refresh](command：aspire-vscode.globalRefreshAppHosts)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
-      <trans-unit id="views.appHosts.errorWelcomeV2">
+      <trans-unit id="views.appHosts.errorWelcome">
         <source xml:lang="en">The Aspire panel workspace view requires Aspire CLI 13.2.0 or newer and an AppHost that references Aspire.Hosting 13.2.0 or newer. Install or update the Aspire CLI and update your AppHost package to get started.
 [Update Aspire CLI](command:aspire-vscode.updateSelf)
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
+        <target state="translated">Aspire 面板工作區檢視需要 Aspire CLI 13.2.0 或更新版本，以及參考 Aspire.Hosting 13.2.0 或更新版本的 AppHost。請安裝或更新 Aspire CLI，並更新 AppHost 套件以開始使用。
+[更新 Aspire CLI](command:aspire-vscode.updateSelf)
+[重新整理](command:aspire-vscode.globalRefreshAppHosts)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
     </body>

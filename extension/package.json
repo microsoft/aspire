@@ -372,22 +372,22 @@
       },
       {
         "view": "aspire-vscode.appHosts",
-        "contents": "%views.appHosts.welcomeV2%",
+        "contents": "%views.appHosts.welcome%",
         "when": "aspire.noAppHosts && !aspire.fetchAppHostsError && !aspire.loading && aspire.viewMode != 'global'"
       },
       {
         "view": "aspire-vscode.appHosts",
-        "contents": "%views.appHosts.globalWelcomeV2%",
+        "contents": "%views.appHosts.globalWelcome%",
         "when": "aspire.noAppHosts && !aspire.fetchAppHostsError && !aspire.loading && aspire.viewMode == 'global'"
       },
       {
         "view": "aspire-vscode.appHosts",
-        "contents": "%views.appHosts.errorWelcomeV2%",
+        "contents": "%views.appHosts.errorWelcome%",
         "when": "aspire.fetchAppHostsError && aspire.fetchAppHostsCompatibilityError && !aspire.loading"
       },
       {
         "view": "aspire-vscode.appHosts",
-        "contents": "%views.appHosts.genericErrorWelcomeV2%",
+        "contents": "%views.appHosts.genericErrorWelcome%",
         "when": "aspire.fetchAppHostsError && !aspire.fetchAppHostsCompatibilityError && !aspire.loading"
       }
     ],
@@ -1420,7 +1420,7 @@
           {
             "id": "aspire-vscode.getStarted.installCli",
             "title": "%walkthrough.getStarted.installCli.title%",
-            "description": "%walkthrough.getStarted.installCli.descriptionV2%",
+            "description": "%walkthrough.getStarted.installCli.description%",
             "media": {
               "markdown": "walkthrough/installCli.md"
             },
@@ -1431,7 +1431,7 @@
           {
             "id": "aspire-vscode.getStarted.createProject",
             "title": "%walkthrough.getStarted.createProject.title%",
-            "description": "%walkthrough.getStarted.createProject.descriptionV2%",
+            "description": "%walkthrough.getStarted.createProject.description%",
             "media": {
               "markdown": "walkthrough/createProject.md"
             },
@@ -1442,7 +1442,7 @@
           {
             "id": "aspire-vscode.getStarted.runApp",
             "title": "%walkthrough.getStarted.runApp.title%",
-            "description": "%walkthrough.getStarted.runApp.descriptionV2%",
+            "description": "%walkthrough.getStarted.runApp.description%",
             "media": {
               "markdown": "walkthrough/runApp.md"
             },
@@ -1458,7 +1458,7 @@
           {
             "id": "aspire-vscode.getStarted.dashboard",
             "title": "%walkthrough.getStarted.dashboard.title%",
-            "description": "%walkthrough.getStarted.dashboard.descriptionV2%",
+            "description": "%walkthrough.getStarted.dashboard.description%",
             "media": {
               "markdown": "walkthrough/dashboard.md"
             },
@@ -1469,7 +1469,7 @@
           {
             "id": "aspire-vscode.getStarted.nextSteps",
             "title": "%walkthrough.getStarted.nextSteps.title%",
-            "description": "%walkthrough.getStarted.nextSteps.descriptionV2%",
+            "description": "%walkthrough.getStarted.nextSteps.description%",
             "media": {
               "markdown": "walkthrough/nextSteps.md"
             }

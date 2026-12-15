@@ -65,10 +65,10 @@ suite('extension/package.json', () => {
         const manifest = readManifest();
         const runningAppHostsWelcome = manifest.contributes.viewsWelcome?.filter(item => item.view === 'aspire-vscode.appHosts') ?? [];
 
-        const workspaceWelcome = runningAppHostsWelcome.find(item => item.contents === '%views.appHosts.welcomeV2%');
-        const globalWelcome = runningAppHostsWelcome.find(item => item.contents === '%views.appHosts.globalWelcomeV2%');
-        const compatibilityErrorWelcome = runningAppHostsWelcome.find(item => item.contents === '%views.appHosts.errorWelcomeV2%');
-        const genericErrorWelcome = runningAppHostsWelcome.find(item => item.contents === '%views.appHosts.genericErrorWelcomeV2%');
+        const workspaceWelcome = runningAppHostsWelcome.find(item => item.contents === '%views.appHosts.welcome%');
+        const globalWelcome = runningAppHostsWelcome.find(item => item.contents === '%views.appHosts.globalWelcome%');
+        const compatibilityErrorWelcome = runningAppHostsWelcome.find(item => item.contents === '%views.appHosts.errorWelcome%');
+        const genericErrorWelcome = runningAppHostsWelcome.find(item => item.contents === '%views.appHosts.genericErrorWelcome%');
 
         assertContains(workspaceWelcome?.when, "aspire.viewMode != 'global'");
         assertContains(globalWelcome?.when, "aspire.viewMode == 'global'");
