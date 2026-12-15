@@ -1412,6 +1412,11 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     /// Like <see cref="RedactIfSecretValue"/>, this recognizes only values of parameters marked secret. Any other
     /// sensitive value written into the command's literal text is published as is, which the
     /// <c>WithConnectCommandLine</c> documentation states.
+    /// This is a best-effort backstop, not a guarantee. Shell syntax offers open-ended ways to rebuild a value from
+    /// pieces, and the check recognizes only the quoting it models (see
+    /// <see cref="ConnectCommandLineResolver.RemoveShellQuotes(string)"/>), failing closed at syntax it does not. The
+    /// guarantee is the documented rule: never write a secret into a connect command's literal text. Read it from the
+    /// container's environment instead, as the built-in integrations do.
     /// </remarks>
     private ResourceSnapshotConnect? OmitConnectContainingSecretValue(ResourceSnapshotConnect connect, string resourceName, HashSet<string> secretParameterValues)
     {
