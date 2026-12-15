@@ -110,7 +110,7 @@ internal sealed class ResourceAspireTerminal : ITerminalBackend
     public async Task SendKeyAsync(AspireTerminalKey key, CancellationToken cancellationToken = default)
     {
         var connection = await EnsureConnectedAsync(cancellationToken).ConfigureAwait(false);
-        await TerminalAutomation.SendKeyAsync(connection.Terminal, connection.Automator, key, cancellationToken).ConfigureAwait(false);
+        await TerminalAutomation.SendKeyAsync(connection.Automator, key, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task WaitForTextAsync(string text, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
@@ -254,7 +254,7 @@ internal sealed class ResourceAspireTerminal : ITerminalBackend
                 }
 
                 connection.Automator = automator;
-                connection.Ready.TrySetResult(new TerminalConnection(terminal, automator));
+                connection.Ready.TrySetResult(new TerminalConnection(automator));
             }
 
             _logger.LogDebug("Connected to resource terminal {TerminalId} ({Width}x{Height}).", Id, width, height);
@@ -386,5 +386,5 @@ internal sealed class ResourceAspireTerminal : ITerminalBackend
         public bool Disconnected { get; set; }
     }
 
-    private sealed record TerminalConnection(Hex1bTerminal Terminal, Hex1bTerminalAutomator Automator);
+    private sealed record TerminalConnection(Hex1bTerminalAutomator Automator);
 }
