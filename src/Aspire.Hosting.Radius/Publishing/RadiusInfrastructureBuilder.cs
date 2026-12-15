@@ -186,10 +186,10 @@ internal sealed class RadiusInfrastructureBuilder
         // Radius.Security/secrets is recipe-backed like any other type. Registered on demand when
         // a resource's credential is carried by a secret resource — see the call site in BuildAsync.
         [RadiusResourceTypes.SecuritySecrets] = "ghcr.io/radius-project/kube-recipes/secrets:latest",
-        // The Radius.Compute/containers UDT needs a recipe registered in the env's recipe pack;
-        // shipped Radius does not include one by default, so register the published container
-        // recipe so native containers deploy without a manually-authored recipe.
-        [RadiusResourceTypes.Containers] = "ghcr.io/radius-project/kube-recipes/containers:latest",
+        // Register a default recipe for Radius.Compute/containers, which Radius does not supply.
+        // Pin the recipe because :latest added a ServiceAccount resource that fails with HTTP 405
+        // on Radius 0.60.2: https://github.com/radius-project/resource-types-contrib/pull/476
+        [RadiusResourceTypes.Containers] = "ghcr.io/radius-project/kube-recipes/containers:0.61.0",
         // Legacy fallback types also get default recipes
         [RadiusResourceTypes.LegacyMongoDatabases] = "ghcr.io/radius-project/recipes/local-dev/mongodatabases:latest",
         // Paired with LegacySqlDatabases, which is what SqlServerServerResource emits. The
