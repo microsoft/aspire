@@ -16,11 +16,29 @@ public sealed class ResxTranslatorNotesTests(ITestOutputHelper output)
     public async Task ReportsStringsWithoutUsableNotesAtTheirEntries()
     {
         using var workspace = TemporaryWorkspace.Create(output);
+        await AssertReportsFindingsAsync(workspace, workspace.Path);
+    }
+
+    // A checkout reached through a symlink (for example macOS /tmp -> /private/tmp) can give
+    // $(RepoRoot) and the RESX item paths different spellings of the same directory. The check
+    // must still find every RESX file.
+    [Fact]
+    [SkipOnPlatform(TestPlatforms.Windows, "Creating symlinks on Windows needs elevation or developer mode.")]
+    public async Task ReportsFindingsWhenRepoRootIsSpelledThroughASymlink()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        var linkedRoot = Path.Combine(workspace.Path, "linked-root");
+        Directory.CreateSymbolicLink(linkedRoot, workspace.Path);
+        await AssertReportsFindingsAsync(workspace, linkedRoot);
+    }
+
+    private async Task AssertReportsFindingsAsync(TemporaryWorkspace workspace, string repoRoot)
+    {
         var targets = Path.Combine(RepoRoot.Path, "eng", "ResxTranslatorNotes", "ResxTranslatorNotes.targets");
         Write(workspace, "check.proj", $"""
             <Project>
               <PropertyGroup>
-                <RepoRoot>$(MSBuildThisFileDirectory)</RepoRoot>
+                <RepoRoot>{repoRoot}/</RepoRoot>
                 <IntermediateOutputPath>obj/</IntermediateOutputPath>
                 <ResxTranslatorNotesBaseline>$(MSBuildThisFileDirectory)baseline.txt</ResxTranslatorNotesBaseline>
               </PropertyGroup>

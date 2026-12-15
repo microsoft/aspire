@@ -9,7 +9,6 @@
       AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
       <Resources ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
-      <RepositoryRoot ParameterType="System.String" Required="true" />
       <BaselineFile ParameterType="System.String" />
     </ParameterGroup>
     <Task>
@@ -53,7 +52,6 @@
           Inputs="@(_ResxTranslatorNotesSource);$(IntermediateOutputPath)ResxTranslatorNotes.sources.txt;$(ResxTranslatorNotesBaseline);$(MSBuildThisFileFullPath);$(MSBuildThisFileDirectory)CheckResxTranslatorNotes.cs"
           Outputs="$(IntermediateOutputPath)ResxTranslatorNotes.lastrun">
     <CheckResxTranslatorNotes Resources="@(_ResxTranslatorNotesSource)"
-                              RepositoryRoot="$(RepoRoot)"
                               BaselineFile="$(ResxTranslatorNotesBaseline)"
                               Condition="'@(_ResxTranslatorNotesSource)' != ''" />
 

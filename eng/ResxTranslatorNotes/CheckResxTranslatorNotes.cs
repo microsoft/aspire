@@ -35,24 +35,20 @@ public class CheckResxTranslatorNotes : Task
     [Required]
     public ITaskItem[] Resources { get; set; } = Array.Empty<ITaskItem>();
 
-    [Required]
-    public string RepositoryRoot { get; set; } = "";
-
     public string BaselineFile { get; set; } = "";
 
     public override bool Execute()
     {
         var baseline = ReadBaseline();
-        var sourceRoot = Path.Combine(Path.GetFullPath(RepositoryRoot), "src") + Path.DirectorySeparatorChar;
         var checkedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var resource in Resources)
         {
             var path = resource.GetMetadata("FullPath");
-            // Neutral RESX files under src/ are the ones with a checked-in designer (see
-            // Directory.Build.targets). Culture-specific RESX files have none.
+            // Neutral RESX files are the ones with a checked-in designer. Culture-specific RESX
+            // files have none. src/Directory.Build.targets imports this check, so only src/
+            // projects run it.
             if (!checkedPaths.Add(path) ||
-                !path.StartsWith(sourceRoot, StringComparison.OrdinalIgnoreCase) ||
                 !File.Exists(Path.ChangeExtension(path, ".Designer.cs")))
             {
                 continue;
