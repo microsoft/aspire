@@ -8,9 +8,9 @@ namespace Aspire.Hosting.Kubernetes.Tests;
 public class DashboardImageTests
 {
     [Fact]
-    public void Name_UsesCanonicalAspireNightlyRepository()
+    public void Name_UsesStableAspireRepository()
     {
-        Assert.Equal("mcr.microsoft.com/aspire/nightly/dashboard", DashboardImage.Name);
+        Assert.Equal("mcr.microsoft.com/aspire/dashboard", DashboardImage.Name);
     }
 
     [Theory]
