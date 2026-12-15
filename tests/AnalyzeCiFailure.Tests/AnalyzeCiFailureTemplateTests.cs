@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using AnalyzeCiFailure;
+using System.Collections.Immutable;
 using System.Text.Json;
 using VerifyXunit;
 using Xunit;
@@ -14,6 +15,7 @@ public sealed class AnalyzeCiFailureTemplateTests
     [Theory]
     [InlineData("TransientInfrastructure")]
     [InlineData("FlakyTest")]
+    [InlineData("UnmatchedFlakyTest")]
     [InlineData("CodeIssue")]
     [InlineData("Mixed")]
     public async Task VerdictCommentsRetainTheirPublishedLayout(string verdict)
@@ -25,9 +27,11 @@ public sealed class AnalyzeCiFailureTemplateTests
             "CodeIssue" => JobClassification.CodeIssue,
             _ => JobClassification.FlakyTest,
         };
+        // A flaky-test failure that matches no tracked cause has a new cause, which has no issue link or history yet.
+        var unmatched = verdict == "UnmatchedFlakyTest";
         var report = new AnalysisReport
         {
-            Verdict = Enum.Parse<AnalysisVerdict>(verdict),
+            Verdict = unmatched ? AnalysisVerdict.FlakyTest : Enum.Parse<AnalysisVerdict>(verdict),
             Jobs = [new AnalysisJob { Id = id, Classification = classification, Reason = "Classified failure" }],
             Tests =
             [
@@ -47,9 +51,10 @@ public sealed class AnalyzeCiFailureTemplateTests
             {
                 Summary = "Tests failed after a classified failure.",
                 ErrorExcerpts = new Dictionary<long, string> { [123] = "error: classified failure" },
-                CauseIssueUrls = new Dictionary<string, string> { ["sample-cause"] = "https://github.com/microsoft/aspire/issues/456" },
-                CauseOccurrences = new Dictionary<string, CauseOccurrences> { ["sample-cause"] = SampleOccurrences },
+                CauseIssueUrls = unmatched ? new Dictionary<string, string>() : new Dictionary<string, string> { ["sample-cause"] = "https://github.com/microsoft/aspire/issues/456" },
+                CauseOccurrences = unmatched ? new Dictionary<string, CauseOccurrences>() : new Dictionary<string, CauseOccurrences> { ["sample-cause"] = SampleOccurrences },
                 Outcome = "**Not retried automatically**: retry limit reached.",
+                MatchesKnownFlakyTests = verdict == "FlakyTest",
             });
 
         await Verifier.Verify(body, "md").UseDirectory("Snapshots").UseParameters(verdict);
@@ -81,6 +86,28 @@ public sealed class AnalyzeCiFailureTemplateTests
             retryNumber: 1);
 
         await Verifier.Verify(body, "md").UseDirectory("Snapshots").UseParameters(summary is null ? "NoSummary" : "Summary");
+    }
+
+    [Theory]
+    [InlineData("existing-flaky", true)]
+    [InlineData("existing-flaky,new-infra", true)]
+    [InlineData("new-flaky", false)]
+    [InlineData("existing-flaky,new-flaky", false)]
+    [InlineData("existing-infra", false)]
+    public void FailuresAreKnownFlakyOnlyWhenEveryFlakyCauseIsTracked(string causes, bool expected)
+    {
+        var evidence = AnalyzeCiFailureFixtures.CreateEvidence(RunScope.PullRequest);
+        var analysis = AnalysisValidator.Validate(evidence, AnalyzeCiFailureFixtures.CreateInfrastructureProposal(evidence), "microsoft/aspire");
+        analysis = analysis with
+        {
+            Causes = causes.Split(',').Select((cause, index) =>
+                new FailureCause($"cause-{index}", $"cause-{index}.json", cause.EndsWith("-flaky", StringComparison.Ordinal) ? CauseType.FlakyTest : CauseType.InfrastructureFailure, [], [])
+                {
+                    IsExistingProposal = cause.StartsWith("existing-", StringComparison.Ordinal),
+                }).ToImmutableArray(),
+        };
+
+        Assert.Equal(expected, PrCommentDetails.From(analysis, "").MatchesKnownFlakyTests);
     }
 
     private static CauseOccurrences SampleOccurrences => new(Total: 3,

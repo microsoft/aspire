@@ -598,6 +598,12 @@ shows the agent's summary, and a final report gives the summary when the
 failure is not retryable or retries are exhausted. Only a `code-issue` report
 also states why it was not retried, because it asks the author to push a fix.
 
+A `flaky-test` comment calls the failures flaky only when every flaky-test
+cause matches a tracked cause. A failure that matches no tracked cause gets an
+"Unrecognized Test Failure(s)" report instead, which asks the author to check
+whether the PR added or changed the failing tests, because the verdict alone
+does not rule out a test that is simply broken.
+
 Each PR run has one analysis comment, which is edited on every attempt instead
 of adding a comment per attempt. The comment shows the latest attempt's retry
 or report. Its last line links each failed attempt, followed by the retry
