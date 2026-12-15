@@ -166,7 +166,7 @@ safe-outputs:
       working-directory: .github/workflows/dotnet-servicing-update
       env:
         GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
-      run: dotnet run patch-gate.cs -- /tmp/gh-aw "$GH_AW_AGENT_OUTPUT" "$RUNNER_TEMP/dotnet-servicing-targets.json" "$GITHUB_WORKSPACE/.github/workflows/dotnet-servicing-update.md"
+      run: dotnet run patch-gate.cs -- /tmp/gh-aw "$GH_AW_AGENT_OUTPUT" "$RUNNER_TEMP/dotnet-servicing-targets.json" "$GITHUB_WORKSPACE/.github/workflows/dotnet-servicing-update.md" "$GITHUB_SHA"
 ---
 
 # .NET servicing update

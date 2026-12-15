@@ -325,7 +325,8 @@ workflow runs every Wednesday at 19:00 UTC and can also be started manually.
 - **Safe outputs.** The Aspire bot App opens the PR so CI runs. Before the handler
   runs, `dotnet-servicing-update/patch-gate.cs` fails the job unless every change is
   a forward version (same major.minor) edit of a .NET pin in one of the
-  servicing files, in a single commit whose message is the fixed PR title. The workflow's `allowed-files` is the only
+  servicing files, in a single commit whose message is the fixed PR title, based on
+  the commit the workflow checked out. The workflow's `allowed-files` is the only
   list of servicing files: gh-aw's handler enforces it and the gate reads it from the
   workflow source in the trusted checkout. `tests/patch-gate.tests.cs` checks that each
   listed file exists. When a servicing pin moves to a new file, update that list.

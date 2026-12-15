@@ -26,7 +26,7 @@ public sealed class DotNetServicingUpdateAppTests(ITestOutputHelper output)
 
     [Theory]
     [InlineData("detect.cs", "Usage: dotnet run detect.cs -- <repo-root> <output-json>")]
-    [InlineData("patch-gate.cs", "Usage: dotnet run patch-gate.cs -- <patch-directory> <agent-output-json> <targets-json> <workflow-md>")]
+    [InlineData("patch-gate.cs", "Usage: dotnet run patch-gate.cs -- <patch-directory> <agent-output-json> <targets-json> <workflow-md> <base-commit>")]
     public async Task AppBuildsAndPrintsUsageWithoutArguments(string app, string usage)
     {
         var run = await RunAsync(SourceDirectory, ["run", app]);
@@ -45,9 +45,9 @@ public sealed class DotNetServicingUpdateAppTests(ITestOutputHelper output)
         var missing = Path.Combine(workspace.Path, "missing.json");
         var workflow = Path.Combine(RepoRoot.Path, ".github", "workflows", "dotnet-servicing-update.md");
 
-        var passed = await RunAsync(SourceDirectory, ["run", "patch-gate.cs", "--", patches, missing, missing, workflow]);
+        var passed = await RunAsync(SourceDirectory, ["run", "patch-gate.cs", "--", patches, missing, missing, workflow, "371d3b47d1fb814aeb4d594798b05de3186bbe88"]);
         await File.WriteAllTextAsync(Path.Combine(patches, "aw-dotnet-servicing.bundle"), "bundle");
-        var failed = await RunAsync(SourceDirectory, ["run", "patch-gate.cs", "--", patches, missing, missing, workflow]);
+        var failed = await RunAsync(SourceDirectory, ["run", "patch-gate.cs", "--", patches, missing, missing, workflow, "371d3b47d1fb814aeb4d594798b05de3186bbe88"]);
 
         Assert.Equal(0, passed.ExitCode);
         Assert.Equal(1, failed.ExitCode);

@@ -11,6 +11,8 @@
 //   * the patch is a single commit whose message is exactly `[PATCH] <PR title>` (no body or
 //     trailers, so nothing like `[skip ci]` can reach the published commit), and every line of
 //     the patch file is accounted for by the expected `git format-patch` layout,
+//   * any base commit recorded in the patch is the commit the workflow checked out, so the
+//     handler cannot build the PR branch on any other commit,
 //   * every changed file is listed in the workflow's `allowed-files` (no new, deleted, renamed,
 //     binary, or mode-changed files),
 //   * every changed line is replaced by a line that is identical except for version numbers,
@@ -25,16 +27,16 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-if (args is not [var patchDirectory, var agentOutputPath, var targetsPath, var workflowPath])
+if (args is not [var patchDirectory, var agentOutputPath, var targetsPath, var workflowPath, var baseCommit])
 {
-    Console.Error.WriteLine("Usage: dotnet run patch-gate.cs -- <patch-directory> <agent-output-json> <targets-json> <workflow-md>");
+    Console.Error.WriteLine("Usage: dotnet run patch-gate.cs -- <patch-directory> <agent-output-json> <targets-json> <workflow-md> <base-commit>");
     return 2;
 }
 
 GateResult result;
 try
 {
-    result = PatchGate.Run(patchDirectory, agentOutputPath, targetsPath, PatchGate.ReadAllowedFiles(workflowPath));
+    result = PatchGate.Run(patchDirectory, agentOutputPath, targetsPath, PatchGate.ReadAllowedFiles(workflowPath), baseCommit);
 }
 catch (Exception error) when (error is InvalidDataException or IOException)
 {
@@ -128,8 +130,11 @@ public static partial class PatchGate
     [GeneratedRegex(@"\AFrom [0-9a-f]{40} Mon Sep 17 00:00:00 2001\z")]
     private static partial Regex CommitHeader();
 
-    [GeneratedRegex(@"\AX-GH-AW-Base-Commit: [0-9a-f]{40}\z")]
+    [GeneratedRegex(@"\AX-GH-AW-Base-Commit: (?<sha>[0-9a-f]{40})\z")]
     private static partial Regex BaseCommitHeader();
+
+    [GeneratedRegex(@"\A[0-9a-f]{40}\z")]
+    private static partial Regex CommitSha();
 
     // The other headers git format-patch writes. MIME headers appear only for non-ASCII content.
     [GeneratedRegex(@"\A(?:From: .+|Date: .+|MIME-Version: 1\.0|Content-Type: text/plain; charset=UTF-8|Content-Transfer-Encoding: 8bit)\z")]
@@ -404,9 +409,11 @@ public static partial class PatchGate
     /// diffstat before the first file diff. <c>git am</c> applies unified hunks anywhere in a message
     /// and keeps the commit message verbatim, so unrecognized text before the first diff, a second
     /// message, or a message body (for example <c>[skip ci]</c>) would otherwise reach the branch.
-    /// The expected layout:
+    /// The expected layout, where the <c>X-GH-AW-Base-Commit</c> line is optional and must name
+    /// <paramref name="baseCommit"/>:
     /// <code>
     /// From 0123...cdef Mon Sep 17 00:00:00 2001
+    /// X-GH-AW-Base-Commit: 371d...be88
     /// From: Name &lt;email&gt;
     /// Date: Wed, 13 Jan 2027 19:00:00 +0000
     /// Subject: [PATCH] Update .NET servicing dependencies to 10.0.17 and 11.0.2
@@ -418,7 +425,7 @@ public static partial class PatchGate
     /// diff --git a/global.json b/global.json
     /// </code>
     /// </summary>
-    public static List<Violation> CheckEnvelope(string patchText)
+    public static List<Violation> CheckEnvelope(string patchText, string baseCommit)
     {
         var violations = new List<Violation>();
         var lines = patchText.Split('\n').Select(line => line.TrimEnd('\r')).ToArray();
@@ -432,8 +439,18 @@ public static partial class PatchGate
         // gh-aw records the patch's base commit as the line right after `From <sha>` (embedBaseCommit
         // in its generate_git_patch.cjs) and reads it back when applying, for example:
         //   X-GH-AW-Base-Commit: 371d3b47d1fb814aeb4d594798b05de3186bbe88
-        // It is accepted only in that position.
-        var index = lines.Length > 1 && BaseCommitHeader().IsMatch(lines[1]) ? 2 : 1;
+        // It is accepted only in that position, and only when it names the commit the workflow
+        // checked out. When `git am` fails, create_pull_request.cjs falls back to creating the PR
+        // branch at this commit without checking that it is on the base branch, so any other commit
+        // would bring its unreviewed changes into the PR. Without the line, the handler applies the
+        // patch to the base branch and has no fallback.
+        var baseCommitHeader = lines.Length > 1 ? BaseCommitHeader().Match(lines[1]) : Match.Empty;
+        if (baseCommitHeader.Success && baseCommitHeader.Groups["sha"].Value != baseCommit)
+        {
+            violations.Add(new("(commit)", "base-commit-mismatch"));
+        }
+
+        var index = baseCommitHeader.Success ? 2 : 1;
         string? subject = null;
         var inSubject = false;
         for (; index < lines.Length && lines[index].Length > 0; index++)
@@ -492,9 +509,9 @@ public static partial class PatchGate
         return violations;
     }
 
-    public static List<Violation> CheckPatch(string patchText, IReadOnlySet<string> targets, IReadOnlySet<string> allowedFiles)
+    public static List<Violation> CheckPatch(string patchText, string baseCommit, IReadOnlySet<string> targets, IReadOnlySet<string> allowedFiles)
     {
-        var violations = CheckEnvelope(patchText);
+        var violations = CheckEnvelope(patchText, baseCommit);
         var diffs = ParsePatch(patchText);
         if (diffs.Count == 0)
         {
@@ -566,10 +583,16 @@ public static partial class PatchGate
     /// <summary>
     /// The workflow uses the <c>am</c> patch transport, so the <c>aw-*.patch</c> files under
     /// <paramref name="patchDirectory"/> are exactly what the handler applies; a bundle would bypass
-    /// this check, so it fails the gate instead.
+    /// this check, so it fails the gate instead. <paramref name="baseCommit"/> is the commit the
+    /// workflow checked out (<c>GITHUB_SHA</c>), which is also the agent's starting point.
     /// </summary>
-    public static GateResult Run(string patchDirectory, string agentOutputPath, string targetsPath, IReadOnlySet<string> allowedFiles)
+    public static GateResult Run(string patchDirectory, string agentOutputPath, string targetsPath, IReadOnlySet<string> allowedFiles, string baseCommit)
     {
+        if (!CommitSha().IsMatch(baseCommit))
+        {
+            throw new InvalidDataException("The base commit must be a 40-character lowercase commit SHA.");
+        }
+
         var violations = new List<Violation>();
         var targets = ReadTargets(targetsPath);
         var items = agentOutputPath.Length > 0 && File.Exists(agentOutputPath)
@@ -601,7 +624,7 @@ public static partial class PatchGate
                 continue;
             }
 
-            violations.AddRange(CheckPatch(File.ReadAllText(Path.Combine(patchDirectory, name), Encoding.UTF8), targets, allowedFiles));
+            violations.AddRange(CheckPatch(File.ReadAllText(Path.Combine(patchDirectory, name), Encoding.UTF8), baseCommit, targets, allowedFiles));
         }
 
         if (items.Count > 0 && names.Count == 0)

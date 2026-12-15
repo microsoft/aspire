@@ -13,6 +13,7 @@ using Xunit;
 public sealed class PatchGateTests
 {
     private const string ValidTitle = "Update .NET servicing dependencies to 10.0.17 and 11.0.2";
+    private const string BaseCommit = "371d3b47d1fb814aeb4d594798b05de3186bbe88";
     private static readonly HashSet<string> s_targets = ["10.0.17", "10.0.406", "11.0.2", "11.0.102"];
     private static readonly IReadOnlySet<string> s_allowedFiles = PatchGate.ReadAllowedFiles(WorkflowPath());
 
@@ -59,7 +60,7 @@ public sealed class PatchGateTests
     [InlineData("tests/Aspire.Hosting.Blazor.Tests/Snapshots/AddBlazorGatewayTests.BlazorWasmPublishCompanion_UsesNet11Sdk.verified.Dockerfile", "FROM mcr.microsoft.com/dotnet/sdk:11.0.101 AS build", "FROM mcr.microsoft.com/dotnet/sdk:11.0.103 AS build", "version-not-servicing-pin")]
     public void RejectsChangesOutsideServicingPolicy(string path, string removed, string added, string reason)
     {
-        var violations = PatchGate.CheckPatch(Patch((path, [removed], [added])), s_targets, s_allowedFiles);
+        var violations = Check(Patch((path, [removed], [added])));
 
         Assert.Contains(new Violation(path, reason), violations);
     }
@@ -71,7 +72,7 @@ public sealed class PatchGateTests
             ["    <PackageVersion Include=\"Microsoft.A\" Version=\"1.0.0\" />"],
             ["    <PackageVersion Include=\"Microsoft.A\" Version=\"1.0.1\" />", "    <PackageVersion Include=\"Microsoft.B\" Version=\"1.0.0\" />"]));
 
-        Assert.Contains(new Violation("Directory.Packages.props", "added-or-removed-lines"), PatchGate.CheckPatch(patch, s_targets, s_allowedFiles));
+        Assert.Contains(new Violation("Directory.Packages.props", "added-or-removed-lines"), Check(patch));
     }
 
     [Fact]
@@ -87,7 +88,7 @@ public sealed class PatchGateTests
             + "+{}\n"
             + "-- \n2.43.0\n";
 
-        Assert.Contains(new Violation("global.json", "unsupported-file-diff"), PatchGate.CheckPatch(patch, s_targets, s_allowedFiles));
+        Assert.Contains(new Violation("global.json", "unsupported-file-diff"), Check(patch));
     }
 
     [Fact]
@@ -126,11 +127,46 @@ public sealed class PatchGateTests
     public void RejectsBaseCommitHeaderOutsideItsPosition()
     {
         var header = PatchHeader()
-            .Replace("X-GH-AW-Base-Commit: 371d3b47d1fb814aeb4d594798b05de3186bbe88\n", "", StringComparison.Ordinal)
-            .Replace("Date: ", "X-GH-AW-Base-Commit: 371d3b47d1fb814aeb4d594798b05de3186bbe88\nDate: ", StringComparison.Ordinal);
+            .Replace($"X-GH-AW-Base-Commit: {BaseCommit}\n", "", StringComparison.Ordinal)
+            .Replace("Date: ", $"X-GH-AW-Base-Commit: {BaseCommit}\nDate: ", StringComparison.Ordinal);
         var patch = PatchFrom(header, ("global.json", ["    \"version\": \"11.0.101\","], ["    \"version\": \"11.0.102\","]));
 
-        Assert.Contains(new Violation("(commit)", "unsupported-commit-header"), PatchGate.CheckPatch(patch, s_targets, s_allowedFiles));
+        Assert.Contains(new Violation("(commit)", "unsupported-commit-header"), Check(patch));
+    }
+
+    [Fact]
+    public void RejectsBaseCommitOtherThanTheCheckedOutCommit()
+    {
+        var header = PatchHeader().Replace(BaseCommit, "fedcba9876543210fedcba9876543210fedcba98", StringComparison.Ordinal);
+        var patch = PatchFrom(header, ("global.json", ["    \"version\": \"11.0.101\","], ["    \"version\": \"11.0.102\","]));
+
+        Assert.Equal(new[] { new Violation("(commit)", "base-commit-mismatch") }, Check(patch));
+    }
+
+    [Fact]
+    public void AcceptsPatchWithoutBaseCommitHeader()
+    {
+        var header = PatchHeader().Replace($"X-GH-AW-Base-Commit: {BaseCommit}\n", "", StringComparison.Ordinal);
+        var patch = PatchFrom(header, ("global.json", ["    \"version\": \"11.0.101\","], ["    \"version\": \"11.0.102\","]));
+
+        Assert.Empty(Check(patch));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("371d3b4")]
+    [InlineData("371D3B47D1FB814AEB4D594798B05DE3186BBE88")]
+    public void FailsClosedWhenTrustedBaseCommitIsInvalid(string baseCommit)
+    {
+        var work = Directory.CreateTempSubdirectory("dotnet-servicing-gate-");
+        try
+        {
+            Assert.Throws<InvalidDataException>(() => PatchGate.Run(work.FullName, "", "", s_allowedFiles, baseCommit));
+        }
+        finally
+        {
+            work.Delete(recursive: true);
+        }
     }
 
     [Fact]
@@ -150,7 +186,7 @@ public sealed class PatchGateTests
             + "+    \"version\": \"11.0.102\", \"msbuild-sdks\": { \"Evil.Sdk\": \"1.0.0\" },\n"
             + "-- \n2.43.0\n";
 
-        Assert.Contains(new Violation("(patch)", "multiple-commits"), PatchGate.CheckPatch(patch, s_targets, s_allowedFiles));
+        Assert.Contains(new Violation("(patch)", "multiple-commits"), Check(patch));
     }
 
     [Fact]
@@ -161,7 +197,7 @@ public sealed class PatchGateTests
             + "-  \"test\": {\n"
             + "+  \"test\": { \"evil\": true,\n";
 
-        Assert.Contains(new Violation("global.json", "unsupported-file-diff"), PatchGate.CheckPatch(patch, s_targets, s_allowedFiles));
+        Assert.Contains(new Violation("global.json", "unsupported-file-diff"), Check(patch));
     }
 
     [Theory]
@@ -173,7 +209,7 @@ public sealed class PatchGateTests
     {
         var patch = PatchFrom(PatchHeader(subject, body), ("global.json", ["    \"version\": \"11.0.101\","], ["    \"version\": \"11.0.102\","]));
 
-        Assert.Contains(new Violation("(commit)", reason), PatchGate.CheckPatch(patch, s_targets, s_allowedFiles));
+        Assert.Contains(new Violation("(commit)", reason), Check(patch));
     }
 
     [Fact]
@@ -181,7 +217,7 @@ public sealed class PatchGateTests
     {
         var commit = Patch(("global.json", ["    \"version\": \"11.0.101\","], ["    \"version\": \"11.0.102\","]));
 
-        Assert.Contains(new Violation("(patch)", "multiple-commits"), PatchGate.CheckPatch(commit + commit, s_targets, s_allowedFiles));
+        Assert.Contains(new Violation("(patch)", "multiple-commits"), Check(commit + commit));
     }
 
     [Fact]
@@ -190,7 +226,7 @@ public sealed class PatchGateTests
         var header = PatchHeader().Replace(" 1 file changed", "--- a/global.json\n 1 file changed", StringComparison.Ordinal);
         var patch = PatchFrom(header, ("global.json", ["    \"version\": \"11.0.101\","], ["    \"version\": \"11.0.102\","]));
 
-        Assert.Contains(new Violation("(patch)", "unsupported-patch-content"), PatchGate.CheckPatch(patch, s_targets, s_allowedFiles));
+        Assert.Contains(new Violation("(patch)", "unsupported-patch-content"), Check(patch));
     }
 
     [Fact]
@@ -263,7 +299,7 @@ public sealed class PatchGateTests
                     """);
             }
 
-            return PatchGate.Run(patches.FullName, agentOutput, targets, s_allowedFiles);
+            return PatchGate.Run(patches.FullName, agentOutput, targets, s_allowedFiles, BaseCommit);
         }
         finally
         {
@@ -275,7 +311,7 @@ public sealed class PatchGateTests
     // after the `From <sha>` line.
     private static string PatchHeader(string subject = $"[PATCH] {ValidTitle}", string body = "") =>
         "From 0123456789abcdef0123456789abcdef01234567 Mon Sep 17 00:00:00 2001\n" +
-        "X-GH-AW-Base-Commit: 371d3b47d1fb814aeb4d594798b05de3186bbe88\n" +
+        $"X-GH-AW-Base-Commit: {BaseCommit}\n" +
         "From: github-actions[bot] <github-actions[bot]@users.noreply.github.com>\n" +
         "Date: Wed, 13 Jan 2027 19:00:00 +0000\n" +
         $"Subject: {subject}\n" +
@@ -290,6 +326,8 @@ public sealed class PatchGateTests
     // with `added` after one line of context.
     private static string Patch(params (string Path, string[] Removed, string[] Added)[] files)
         => PatchFrom(PatchHeader(), files);
+
+    private static List<Violation> Check(string patch) => PatchGate.CheckPatch(patch, BaseCommit, s_targets, s_allowedFiles);
 
     private static string PatchFrom(string header, params (string Path, string[] Removed, string[] Added)[] files)
     {
