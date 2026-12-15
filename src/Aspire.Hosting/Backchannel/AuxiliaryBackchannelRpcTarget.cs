@@ -1420,9 +1420,11 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         // more for `sh -c`, writing each embedded quote as '\'' (see ConnectCommandLineResolver.FormatContainerCommand).
         // Match against the command as written and after the shell's quote removal, once for a host command line and
         // twice to undo the container wrapper as well. Removal is applied to the whole line, which can only add matches,
-        // and a match only hides the entry, which fails safe.
+        // and a match only hides the entry, which fails safe. When the command uses syntax quote removal does not model,
+        // such as "$(...)", a secret could be reassembled in ways the match cannot see, so the entry is hidden whenever
+        // a secret value is known. No built-in integration's command uses that syntax.
         var unquotedCommand = ConnectCommandLineResolver.RemoveShellQuotes(connect.Command);
-        var twiceUnquotedCommand = ConnectCommandLineResolver.RemoveShellQuotes(unquotedCommand);
+        var twiceUnquotedCommand = unquotedCommand is null ? null : ConnectCommandLineResolver.RemoveShellQuotes(unquotedCommand);
 
         foreach (var secretValue in secretParameterValues)
         {
@@ -1432,8 +1434,14 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                 continue;
             }
 
+            if (twiceUnquotedCommand is null)
+            {
+                logger.LogDebug("Omitting the connect command for resource '{ResourceName}' because it uses shell syntax the secret check cannot inspect.", resourceName);
+                return null;
+            }
+
             if (connect.Command.Contains(secretValue, StringComparison.Ordinal) ||
-                unquotedCommand.Contains(secretValue, StringComparison.Ordinal) ||
+                unquotedCommand!.Contains(secretValue, StringComparison.Ordinal) ||
                 twiceUnquotedCommand.Contains(secretValue, StringComparison.Ordinal) ||
                 connect.Tool.Contains(secretValue, StringComparison.Ordinal) ||
                 connect.Append?.Contains(secretValue, StringComparison.Ordinal) == true ||

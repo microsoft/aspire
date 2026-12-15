@@ -283,6 +283,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     [InlineData(@"'s3'\''cret'-value")]
     [InlineData("s3\\'cret\\\n-value")]
     [InlineData("\"s3'cret\\\n-value\"")]
+    [InlineData("\"$(printf x)\" 's3'\\''cret-value'")]
     public async Task GetResourceSnapshotsAsync_OmitsContainerConnectCommandLineContainingShellEscapedSecretParameterValue(string quotedSecret)
     {
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
@@ -348,6 +349,33 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         var result = await target.GetResourceSnapshotsAsync().DefaultTimeout();
 
         Assert.Null(Assert.Single(result, r => r.Name == "db").Connect);
+    }
+
+    [Fact]
+    public async Task GetResourceSnapshotsAsync_KeepsConnectCommandLineWithUnmodeledShellSyntaxWhenNoSecretIsKnown()
+    {
+        // The secret check hides a command that uses syntax its quote removal does not model, such as "$(...)", only
+        // when a secret value is known. Without one, there is nothing the command could leak.
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+#pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
+        builder.AddResource(new CustomResource("tool"))
+            .WithConnectCommandLine("tool-cli", ConnectCommandLineLocation.Host, ReferenceExpression.Create($"tool-cli --label \"$(printf label)\""));
+#pragma warning restore ASPIRECONNECT001
+
+        using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var target = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services);
+
+        var result = await target.GetResourceSnapshotsAsync().DefaultTimeout();
+
+        Assert.Equal("tool-cli --label \"$(printf label)\"", Assert.Single(result, r => r.Name == "tool").Connect?.Command);
+
+        await app.StopAsync().DefaultTimeout();
     }
 
     [Fact]

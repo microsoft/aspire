@@ -526,10 +526,19 @@ public class ConnectCommandLineResolverTests
     [InlineData("s3\\\ncret \"s3\\\ncret\" 's3\\\ncret'", "s3cret s3cret s3\\\ncret")]
     [InlineData("# client's local tool\nexec printf %s s3\\'cret-value", "# client's local tool\nexec printf %s s3'cret-value")]
     [InlineData("a#b's c' d", "a#bs c d")]
-    [InlineData("\"$(printf %s 's3'\\''cret')\"", "$(printf %s s3'cret)")]
     public void RemovesShellQuotes(string value, string expected)
     {
         Assert.Equal(expected, ConnectCommandLineResolver.RemoveShellQuotes(value));
+    }
+
+    [Theory]
+    [InlineData("\"$(printf label)\"")]
+    [InlineData("a `b` c")]
+    [InlineData("${HOME}")]
+    [InlineData("cat <<EOF")]
+    public void ReturnsNullForShellSyntaxQuoteRemovalDoesNotModel(string value)
+    {
+        Assert.Null(ConnectCommandLineResolver.RemoveShellQuotes(value));
     }
 
     [Theory]

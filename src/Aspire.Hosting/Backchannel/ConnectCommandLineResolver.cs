@@ -209,14 +209,16 @@ internal static partial class ConnectCommandLineResolver
     /// The quote state comes from <see cref="ShellScanState"/>, the scanner that places endpoint values, so both follow
     /// the same rules. In particular, a comment is kept as is and its quotes do not count: in
     /// <c># client's tool</c>, a newline, and <c>exec client s3\'cret</c>, the apostrophe in the comment opens no quote
-    /// and the result ends with <c>s3'cret</c>. Text after <c>$(</c>, <c>${</c>, a backtick or <c>&lt;&lt;</c> is parsed in
-    /// a context of its own, so the scan starts again as at the start of a command there.
+    /// and the result ends with <c>s3'cret</c>.
     /// </para>
     /// <para>
+    /// Text after <c>$(</c>, <c>${</c>, a backtick or <c>&lt;&lt;</c> is parsed in a context of its own, which the scanner
+    /// does not model, so the method returns <see langword="null"/> there rather than a result that could miss a secret.
     /// It is used to recognize a secret written in quoted form, so the whole line is processed as one string.
     /// </para>
     /// </remarks>
-    internal static string RemoveShellQuotes(string value)
+    /// <returns>The text after quote removal, or <see langword="null"/> when it contains syntax the scanner does not model.</returns>
+    internal static string? RemoveShellQuotes(string value)
     {
         var builder = new StringBuilder(value.Length);
         var state = ShellScanState.CommandStart;
@@ -246,7 +248,7 @@ internal static partial class ConnectCommandLineResolver
             state = state.Advance(c);
             if (state.Quote == ShellQuoteState.Unknown)
             {
-                state = ShellScanState.CommandStart;
+                return null;
             }
         }
 
