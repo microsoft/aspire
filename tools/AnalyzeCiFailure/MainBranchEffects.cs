@@ -8,34 +8,36 @@ using static AnalyzeCiFailure.CiFailureJson;
 
 namespace AnalyzeCiFailure;
 
+/// <summary>The result of a main-branch retry decision.</summary>
+/// <param name="Retried">Whether the failed jobs were rerun.</param>
+/// <param name="Description">A description of the decision for the step summary.</param>
+internal sealed record MainRetryOutcome(bool Retried, string Description);
+
 /// <summary>Retries a failed main-branch run after rechecking live GitHub state.</summary>
 internal sealed class MainBranchEffects(AnalysisGitHubClient github, AnalysisDiagnostics diagnostics)
 {
     internal const string Branch = "main";
 
-    /// <summary>
-    /// Reruns the failed jobs when <see cref="CiRetryPolicy"/> allows it and the run is not stale. Returns a description
-    /// of the decision for the step summary.
-    /// </summary>
-    internal async Task<string> RetryAsync(CollectedWorkflowRun run, AnalysisVerdict verdict, CancellationToken cancellationToken)
+    /// <summary>Reruns the failed jobs when <see cref="CiRetryPolicy"/> allows it and the run is not stale.</summary>
+    internal async Task<MainRetryOutcome> RetryAsync(CollectedWorkflowRun run, AnalysisVerdict verdict, CancellationToken cancellationToken)
     {
         var decision = CiRetryPolicy.Decide(RunScope.Main, verdict, run.Attempt);
         diagnostics.Record("publication", "main-retry", new { verdict, attempt = run.Attempt, retry = decision.Retry, reason = decision.Reason });
         if (!decision.Retry)
         {
             AnalysisCommandContext.Output.WriteLine($"::notice::Not retrying {run.Url} attempt={run.Attempt}: {Display(decision.Reason)}");
-            return $"not retried: {decision.Reason}";
+            return new(false, $"not retried: {decision.Reason}");
         }
         if (await GetStaleReasonAsync(run) is { } stale)
         {
             diagnostics.Receipt("main-retry", "skipped", new { reason = "stale", detail = stale });
             AnalysisCommandContext.Output.WriteLine($"::notice::Skipping retry for {run.Url} attempt={run.Attempt}: {Display(stale)}.");
-            return $"retry skipped: {stale}";
+            return new(false, $"retry skipped: {stale}");
         }
         cancellationToken.ThrowIfCancellationRequested();
         await WorkflowRunEffects.RerunFailedJobsAsync(github, diagnostics, run.Repository, run.Id, run.Attempt, run.Url);
-        return $"retried failed jobs (retry {decision.RetryNumber.ToString(CultureInfo.InvariantCulture)} of " +
-            $"{CiRetryPolicy.MaxMainRetries.ToString(CultureInfo.InvariantCulture)})";
+        return new(true, $"retried failed jobs (retry {decision.RetryNumber.ToString(CultureInfo.InvariantCulture)} of " +
+            $"{CiRetryPolicy.MaxMainRetries.ToString(CultureInfo.InvariantCulture)})");
     }
 
     /// <summary>

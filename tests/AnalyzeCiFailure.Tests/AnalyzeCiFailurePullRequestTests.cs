@@ -26,7 +26,8 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
     [InlineData("PullRequest", "CodeIssue", 3, false)]
     [InlineData("PullRequest", "Mixed", 1, false)]
     [InlineData("Main", "TransientInfrastructure", 1, true)]
-    [InlineData("Main", "TransientInfrastructure", 2, false)]
+    [InlineData("Main", "TransientInfrastructure", 2, true)]
+    [InlineData("Main", "TransientInfrastructure", 3, false)]
     [InlineData("Main", "FlakyTest", 1, false)]
     [InlineData("Main", "MainRepositoryBreakage", 1, false)]
     [InlineData("Main", "Mixed", 1, false)]
@@ -116,8 +117,9 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
     }
 
     [Theory]
-    [InlineData("TransientInfrastructure", 1, "fresh", true, "retried failed jobs (retry 1 of 1)")]
-    [InlineData("TransientInfrastructure", 2, "fresh", false, "not retried:")]
+    [InlineData("TransientInfrastructure", 1, "fresh", true, "retried failed jobs (retry 1 of 2)")]
+    [InlineData("TransientInfrastructure", 2, "fresh", true, "retried failed jobs (retry 2 of 2)")]
+    [InlineData("TransientInfrastructure", 3, "fresh", false, "not retried:")]
     [InlineData("FlakyTest", 1, "fresh", false, "not retried:")]
     [InlineData("Mixed", 1, "fresh", false, "not retried:")]
     [InlineData("TransientInfrastructure", 1, "main-moved", false, "retry skipped: main moved from A to B")]
@@ -129,9 +131,10 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
         var result = await github.CreateMainEffects().RetryAsync(
             MainRun with { Attempt = attempt }, Enum.Parse<AnalysisVerdict>(verdict), CancellationToken.None);
 
-        Assert.StartsWith(decision, result, StringComparison.Ordinal);
+        Assert.Equal(rerun, result.Retried);
+        Assert.StartsWith(decision, result.Description, StringComparison.Ordinal);
         Assert.Equal(rerun, github.Requests.Contains("POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs"));
-        if (!rerun && result.StartsWith("not retried", StringComparison.Ordinal))
+        if (!rerun && result.Description.StartsWith("not retried", StringComparison.Ordinal))
         {
             Assert.Empty(github.Requests);
         }

@@ -335,6 +335,69 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [RequiresTools(["git"])]
+    public async Task MainInfrastructurePublicationRecordsCausesOnlyAfterTheLastRetry(int attempt)
+    {
+        await WriteMainInfrastructureFixtureAsync(attempt);
+
+        var result = await RunSuccessfulGroupedPublicationAsync();
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        var retried = attempt <= AnalyzeCiFailure.CiRetryPolicy.MaxMainRetries;
+        var calls = PublicationCalls.Where(call => !call.StartsWith("GET /repos/microsoft/aspire/issues?", StringComparison.Ordinal));
+        if (retried)
+        {
+            Assert.Equal(
+                [
+                    "GET /repos/microsoft/aspire/actions/runs/123",
+                    "GET /repos/microsoft/aspire/git/ref/heads/main",
+                    "POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs",
+                ],
+                calls);
+        }
+        else
+        {
+            Assert.Equal(["POST /repos/microsoft/aspire/issues"], calls.Where(call => !call.StartsWith("GET ", StringComparison.Ordinal)));
+        }
+        var summary = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "step-summary"));
+        Assert.Contains(
+            retried
+                ? $"- Decision: retried failed jobs (retry {attempt} of 2)\n- Causes: not recorded until the run is no longer retried\n"
+                : "- Causes: recorded in history and cause issues\n",
+            summary,
+            StringComparison.Ordinal);
+        var branch = await RunProcessAsync(
+            "git",
+            ["--no-pager", "--git-dir", "remote.git",
+            "show-ref", "--verify", "--quiet", "refs/heads/memory/ci-failure-analysis"]);
+        Assert.Equal(retried ? 1 : 0, branch.ExitCode);
+    }
+
+    [Fact]
+    [RequiresTools(["git"])]
+    public async Task MainInfrastructurePublicationRecordsCausesWhenTheRerunIsRejected()
+    {
+        await WriteMainInfrastructureFixtureAsync(attempt: 1);
+        await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "fail-rerun"), "");
+
+        var result = await RunSuccessfulGroupedPublicationAsync();
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("Unable to request rerun", result.Output, StringComparison.Ordinal);
+        Assert.Equal(
+            ["POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs", "POST /repos/microsoft/aspire/issues"],
+            PublicationCalls.Where(call => !call.StartsWith("GET ", StringComparison.Ordinal)));
+        var branch = await RunProcessAsync(
+            "git",
+            ["--no-pager", "--git-dir", "remote.git",
+            "show-ref", "--verify", "--quiet", "refs/heads/memory/ci-failure-analysis"]);
+        Assert.Equal(0, branch.ExitCode);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     [RequiresTools(["git"])]

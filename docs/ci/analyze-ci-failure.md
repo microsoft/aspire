@@ -67,9 +67,10 @@ The implementation is in `tools/AnalyzeCiFailure/`:
   acquisition; full historical attachments retain their original bytes.
 - `AnalysisValidator.Validate(evidence, proposal, expectedRepository)` binds
   decisions to immutable evidence and derives the uniquely permitted verdict.
-- `AnalysisPublisher` checks fresh history and destinations, records
-  occurrences, publishes issues, records issue links, and then decides the retry
-  for main runs. PR runs only retry or comment through `PullRequestEffects`,
+- `AnalysisPublisher` first decides the retry for main runs. A main run that is
+  not retried has its history and destinations checked, occurrences recorded,
+  issues published and issue links recorded; a retried run leaves that to its
+  next attempt. PR runs only retry or comment through `PullRequestEffects`,
   using accepted facts and fresh PR state; they never write history or issues.
 - `PublicationEvidenceProjection` maps collected tests to publication-compatible
   evidence for validation. `MarkdownFormatting` handles code spans and
@@ -544,8 +545,8 @@ to the cause history and issues that track it.
 | Trigger | `workflow_dispatch` with `scope: pull-request`, sent by `auto-rerun-transient-ci-failures.yml` | `workflow_run` for completed `CI` push runs on `main` |
 | Verdicts retried | `transient-infra` and `flaky-test` | `transient-infra` only. Flaky tests are tracked by cause issues instead. |
 | Never retried | `code-issue`, `mixed`, `main-repository-breakage` | `flaky-test`, `code-issue`, `mixed`, `main-repository-breakage` |
-| Retries per run | 2 (`CiRetryPolicy.MaxPullRequestRetries`) | 1 (`CiRetryPolicy.MaxMainRetries`) |
-| Order of effects | Retry or report, with no shared state written | History and cause issues are published first, then the retry |
+| Retries per run | 2 (`CiRetryPolicy.MaxPullRequestRetries`) | 2 (`CiRetryPolicy.MaxMainRetries`) |
+| Order of effects | Retry or report, with no shared state written | Retry first. History and cause issues are published only when the run is not retried. |
 | Freshness checks | The run is the current, completed, failed attempt of `ci.yml`; the PR is open and unlocked and its head still matches the run; no earlier attempt of the run passed | The run is the current, completed, failed attempt of a `ci.yml` push to `main`, and `main` still points at the run's commit |
 | No published analysis | `require-publication` retries within the same budget and records that analysis was unavailable | Not retried |
 | Concurrency | One group per run, so analyses run in parallel | One shared group, so analyses and retries are serialized |
@@ -558,10 +559,16 @@ infrastructure, and one deterministic failure prevents it. GitHub's
 `rerun-failed-jobs` endpoint reruns the whole failed set of an attempt, which is
 why a partial match is never enough.
 
+A retried `main` run writes no history or cause issues, so a failure that a
+retry fixes is never recorded. The next attempt is analyzed again, and once the
+retries are exhausted, or the verdict is not retryable, that attempt's causes
+are recorded. The `collect-data` job analyzes `main` attempts up to
+`CiRetryPolicy.MaxMainRetries` + 1 so the final attempt is always recorded.
+
 When `main` has moved past the failed commit, the newer push already runs CI, so
-the retry is skipped. If history or issue publication fails, the run is not
-retried. A failed rerun request fails the publish job after history and issues
-are published, so the failure stays visible.
+the retry is skipped and the run's causes are recorded immediately. A failed
+rerun request records history and issues and then fails the publish job, so the
+failure stays visible.
 
 [`eng/test-retry-patterns.json`](../../eng/test-retry-patterns.json) lists known
 transient failure patterns. It is included in the evidence for the agent to

@@ -23,10 +23,11 @@ internal static class CiRetryPolicy
     internal const int MaxPullRequestRetries = 2;
 
     /// <summary>
-    /// Automatic retries per main run. Main retries only infrastructure failures, and only once: a second
-    /// infrastructure failure of the same commit is more likely a persistent outage that needs a person.
+    /// Automatic retries per main run. Main retries only infrastructure failures, with the same budget as pull requests.
+    /// <c>collect-data</c> in <c>analyze-ci-failure.md</c> analyzes main attempts up to this value plus one, so the final
+    /// attempt is analyzed and its causes are recorded.
     /// </summary>
-    internal const int MaxMainRetries = 1;
+    internal const int MaxMainRetries = 2;
 
     internal static int MaxRetries(RunScope scope) => scope == RunScope.Main ? MaxMainRetries : MaxPullRequestRetries;
 

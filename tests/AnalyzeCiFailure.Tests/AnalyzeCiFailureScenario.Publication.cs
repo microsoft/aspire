@@ -38,6 +38,27 @@ public abstract partial class AnalyzeCiFailureScenario
         await File.WriteAllTextAsync(
             Path.Combine(EvidenceDirectory, "test-failures.json"),
             """[{"test":"Tests.Method(value: 1/2)","job":"Tests","job_id":123,"result_file":"results.trx","result_format":"trx","error":"Trusted debugger timeout"},{"test":"Tests.Other","job":"Tests","job_id":123,"result_file":"results.trx","result_format":"trx","error":"Trusted debugger timeout"}]""");
+        await WriteTrustedPublicationContextAsync();
+    }
+
+    /// <summary>
+    /// Writes a main run attempt whose only failure is a transient infrastructure cause, and makes the live run and the
+    /// main ref report that attempt as the latest failure of main's head commit.
+    /// </summary>
+    protected async Task WriteMainInfrastructureFixtureAsync(int attempt)
+    {
+        await WriteValidationFixtureAsync(
+            $$"""{"run_id":123,"run_attempt":{{attempt}},"run_scope":"main","verdict":"transient-infra","pr":null,"failed_jobs":[{"id":123,"classification":"transient-infra"}],"failed_tests":[],"causes":["nuget-timeout"]}""",
+            $$"""{"run_id":123,"run_attempt":{{attempt}},"run_scope":"main","pr_numbers":""}""",
+            """[{"id":123,"name":"Build"}]""",
+            "nuget-timeout.json",
+            """{"id":"nuget-timeout","type":"infra-failure","title":"NuGet timeout","error_pattern":"timed out","job_ids":[123]}""");
+        await WriteTrustedPublicationContextAsync();
+        await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "main-run-attempt"), attempt.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    private async Task WriteTrustedPublicationContextAsync()
+    {
         foreach (var name in new[] { "pr-metadata.json", "triggering-merge-pr.json", "last-successful-main-run.json", "candidate-merge-history-status.json" })
         {
             await File.WriteAllTextAsync(Path.Combine(EvidenceDirectory, name), "{}");

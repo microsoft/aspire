@@ -82,10 +82,45 @@ internal sealed partial class AnalysisPublisher
             return;
         }
 
-        // History and issues are the purpose of main analysis, so they are published before the retry. A failed rerun
-        // request then fails the job visibly without losing the published causes.
-        await PublishMainAsync(analysis, cancellationToken);
-        await RetryMainAsync(analysis, cancellationToken);
+        await PublishMainWithRetryAsync(analysis, cancellationToken);
+    }
+
+    /// <summary>
+    /// Retries a main run whose failures are all transient infrastructure failures, according to the retry policy, and
+    /// records the causes in history and cause issues only when the run is not retried.
+    /// </summary>
+    /// <remarks>
+    /// History and cause issues track failures that automatic retries don't fix, so a retried run defers them to the
+    /// analysis of its next attempt. A run that isn't retried records them now: the verdict isn't retryable, the retry
+    /// budget is spent, or the run is stale because main moved and the newer commit's CI supersedes it.
+    /// </remarks>
+    private async Task PublishMainWithRetryAsync(ValidatedAnalysis analysis, CancellationToken cancellationToken)
+    {
+        var run = analysis.Bundle.Run;
+        var verdict = analysis.Report.Verdict!.Value;
+        MainRetryOutcome retry;
+        try
+        {
+            retry = await new MainBranchEffects(_github, _diagnostics).RetryAsync(run, verdict, cancellationToken);
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The rerun may not have started, so record the causes before failing the job visibly. If it did start, the
+            // next attempt records the same run again, which updates these entries instead of duplicating them.
+            await PublishMainAsync(analysis, cancellationToken);
+            throw;
+        }
+
+        if (!retry.Retried)
+        {
+            await PublishMainAsync(analysis, cancellationToken);
+        }
+
+        await GitHubActionsIntegration.AppendStepSummaryAsync(
+            $"### Main CI failure decision\n\n- Verdict: `{EnumText(verdict)}`\n- Attempt: {run.Attempt.ToString(System.Globalization.CultureInfo.InvariantCulture)}\n" +
+            $"- Decision: {retry.Description}\n" +
+            $"- Causes: {(retry.Retried ? "not recorded until the run is no longer retried" : "recorded in history and cause issues")}\n",
+            cancellationToken);
     }
 
     private async Task PublishMainAsync(ValidatedAnalysis analysis, CancellationToken cancellationToken)
@@ -124,18 +159,6 @@ internal sealed partial class AnalysisPublisher
 
         // Save resolved issue links.
         await history.CommitAndPushAsync(GetValueText(runId), prepared.Select(p => p.Path));
-    }
-
-    /// <summary>Retries a main run whose failures are all transient infrastructure failures, according to the retry policy.</summary>
-    private async Task RetryMainAsync(ValidatedAnalysis analysis, CancellationToken cancellationToken)
-    {
-        var run = analysis.Bundle.Run;
-        var verdict = analysis.Report.Verdict!.Value;
-        var described = await new MainBranchEffects(_github, _diagnostics).RetryAsync(run, verdict, cancellationToken);
-        await GitHubActionsIntegration.AppendStepSummaryAsync(
-            $"### Main CI failure decision\n\n- Verdict: `{EnumText(verdict)}`\n- Attempt: {run.Attempt.ToString(System.Globalization.CultureInfo.InvariantCulture)}\n" +
-            $"- Decision: {described}\n",
-            cancellationToken);
     }
 
     /// <summary>Retries a transient PR failure or posts the final report, according to the retry policy and mode.</summary>
