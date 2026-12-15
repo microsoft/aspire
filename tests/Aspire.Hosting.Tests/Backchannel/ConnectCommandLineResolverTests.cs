@@ -588,6 +588,13 @@ public class ConnectCommandLineResolverTests
     [InlineData("a \\$(x) ", nameof(ShellQuoteState.Unquoted))]
     [InlineData("a < in '", nameof(ShellQuoteState.SingleQuoted))]
     [InlineData("[ -n \"$VALKEY_PASSWORD\" ] && export VALKEYCLI_AUTH=\"$VALKEY_PASSWORD\"; exec valkey-cli -h ", nameof(ShellQuoteState.Unquoted))]
+    [InlineData("a \\\n# it's", nameof(ShellQuoteState.Comment))]
+    [InlineData("a$\\\n(x) ", nameof(ShellQuoteState.Unknown))]
+    [InlineData("echo $'x", nameof(ShellQuoteState.Unknown))]
+    [InlineData("echo $\"x", nameof(ShellQuoteState.Unknown))]
+    [InlineData("echo \"$'\" '", nameof(ShellQuoteState.SingleQuoted))]
+    [InlineData("echo \"$\" '", nameof(ShellQuoteState.SingleQuoted))]
+    [InlineData("echo a\\b '", nameof(ShellQuoteState.SingleQuoted))]
     public void TracksTheShellQuoteState(string text, string expected)
     {
         // The enum is internal, so the theory takes its name: a public test method cannot have an internal parameter type.

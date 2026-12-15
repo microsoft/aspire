@@ -234,12 +234,13 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     }
 
     // Each form passes s3cr3t-value to the client: a backslash-newline is a line continuation, removed even inside
-    // double quotes, and adjacent quoted strings join into one word.
+    // double quotes, adjacent quoted strings join into one word, and bash decodes $'...' escapes such as \x2d.
     [Theory]
     [InlineData("s3cr3t-value")]
     [InlineData("s3cr3t\\\n-value")]
     [InlineData("\"s3cr3t\\\n-value\"")]
     [InlineData("'s3cr3t''-value'")]
+    [InlineData("$'s3cr3t\\x2dvalue'")]
     public async Task GetResourceSnapshotsAsync_OmitsConnectCommandLineContainingSecretParameterValue(string quotedSecret)
     {
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
@@ -318,12 +319,15 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task GetResourceSnapshotsAsync_OmitsConnectCommandLineWithEscapedSecretAfterApostropheInComment(bool runsInContainer)
+    [InlineData(false, "# client's local tool\nexec printf %s s3\\'cret-value")]
+    [InlineData(true, "# client's local tool\nexec printf %s s3\\'cret-value")]
+    [InlineData(false, "exec true \\\n# client's local tool\nexec printf %s s3\\'cret-value")]
+    [InlineData(true, "exec true \\\n# client's local tool\nexec printf %s s3\\'cret-value")]
+    public async Task GetResourceSnapshotsAsync_OmitsConnectCommandLineWithEscapedSecretAfterApostropheInComment(bool runsInContainer, string script)
     {
         // The apostrophe is in a comment, so it opens no quote: the shell passes s3'cret-value to printf. Quote removal
-        // must follow the same rule, or the escaped secret after it is never recognized.
+        // must follow the same rule, or the escaped secret after it is never recognized. A line continuation before the
+        // comment is removed by the shell, so the "#" still starts a word.
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
         // Container commands use the runtime DCP reported; the fake reports docker.
         builder.Services.AddSingleton<IDcpDependencyCheckService>(new TestDcpDependencyCheckService());
@@ -331,7 +335,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         builder.AddParameter("dbpassword", "s3'cret-value", secret: true);
 #pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
         var container = builder.AddContainer("db", "image")
-            .WithConnectCommandLine("printf", runsInContainer ? ConnectCommandLineLocation.Container : ConnectCommandLineLocation.Host, ReferenceExpression.Create($"# client's local tool\nexec printf %s s3\\'cret-value"));
+            .WithConnectCommandLine("printf", runsInContainer ? ConnectCommandLineLocation.Container : ConnectCommandLineLocation.Host, ReferenceExpression.Create($"{script}"));
 #pragma warning restore ASPIRECONNECT001
 
         // The app is not started because starting would run the container. Published state is enough to build snapshots.

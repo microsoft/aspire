@@ -666,11 +666,20 @@ internal readonly record struct ShellScanState(
 
         if (Escaped)
         {
-            return this with { AtWordStart = false, Escaped = false };
+            // A backslash keeps the state from before it (see the '\\' cases below). A backslash-newline is a line
+            // continuation, which the shell removes before it reads words, so the state is exactly as if neither
+            // character were there: "a \<newline># x" still starts a comment. Any other escaped character is ordinary
+            // text in the current quote state.
+            return c == '\n' ? this with { Escaped = false } : new(Quote);
         }
 
-        // "$(", "${", "<<" and "<(" (a bash process substitution) open text parsed in a context of its own.
-        if ((AfterDollar && c is '(' or '{') || (AfterLess && c is '<' or '('))
+        // "$(", "${", "<<" and "<(" (a bash process substitution) open text parsed in a context of its own. Unquoted,
+        // "$'" and "$"" are bash's ANSI-C and locale quoting, which decode escapes such as \x2d, so quote removal could
+        // not see the text they produce.
+        // See https://www.gnu.org/software/bash/manual/bash.html#ANSI_002dC-Quoting.
+        if ((AfterDollar && c is '(' or '{') ||
+            (AfterDollar && Quote == ShellQuoteState.Unquoted && c is '\'' or '"') ||
+            (AfterLess && c is '<' or '('))
         {
             return new(ShellQuoteState.Unknown);
         }
@@ -681,7 +690,7 @@ internal readonly record struct ShellScanState(
             ShellQuoteState.SingleQuoted => c == '\'' ? new(ShellQuoteState.Unquoted) : this,
             ShellQuoteState.DoubleQuoted => c switch
             {
-                '\\' => new(ShellQuoteState.DoubleQuoted, Escaped: true),
+                '\\' => this with { Escaped = true },
                 '"' => new(ShellQuoteState.Unquoted),
                 '$' => new(ShellQuoteState.DoubleQuoted, AfterDollar: true),
                 '`' => new(ShellQuoteState.Unknown),
@@ -692,7 +701,7 @@ internal readonly record struct ShellScanState(
                 '#' when AtWordStart => new(ShellQuoteState.Comment),
                 '<' => CommandStart with { AfterLess = true },
                 ' ' or '\t' or '\n' or ';' or '&' or '|' or '(' or ')' or '>' => CommandStart,
-                '\\' => new(ShellQuoteState.Unquoted, Escaped: true),
+                '\\' => this with { Escaped = true },
                 '\'' => new(ShellQuoteState.SingleQuoted),
                 '"' => new(ShellQuoteState.DoubleQuoted),
                 '$' => new(ShellQuoteState.Unquoted, AfterDollar: true),
