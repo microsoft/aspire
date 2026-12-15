@@ -7,7 +7,7 @@ const extensionRoot = resolve(__dirname, '..', '..');
 const { syncLocaleXlf }: {
     syncLocaleXlf(reference: string, locale: string, localeName: string): Promise<string>;
 } = require(join(extensionRoot, 'scripts', 'sync-locale-xlf.cjs'));
-const { helpers: { restoreCatalogLinkTargets, filterBundleMessages, englishCatalog: fullEnglishCatalog, vscodeLanguageId, readLocaleCatalog } }: { helpers: {
+const { helpers: { restoreCatalogLinkTargets, filterBundleMessages, englishCatalog: fullEnglishCatalog, vscodeLanguageId, readLocaleCatalog, checkCatalogLanguage } }: { helpers: {
     restoreCatalogLinkTargets(
         englishMessages: Record<string, unknown>,
         localizedMessages: Record<string, string>,
@@ -19,6 +19,7 @@ const { helpers: { restoreCatalogLinkTargets, filterBundleMessages, englishCatal
     englishCatalog(packageNls: Record<string, unknown>, bundle: Record<string, unknown>): string;
     vscodeLanguageId(language: string): string;
     readLocaleCatalog(xml: string): Promise<{ name: string; language: string; messages: Record<string, string> }[]>;
+    checkCatalogLanguage(fileName: string, language: string, details: { name: string; language: string }[]): string;
 } } = require(join(extensionRoot, 'gulpfile.js'));
 const markdownLink = /\[[^\]\n]*\]\([^)\s]+\)/;
 const linkTranslatorNote = "Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).";
@@ -190,6 +191,13 @@ suite('VS Code localization catalogs', () => {
         assert.deepStrictEqual(
             ['de', 'pt-br', 'zh-hans', 'zh-hant'].map(vscodeLanguageId),
             ['de', 'pt-br', 'zh-cn', 'zh-tw']);
+    });
+
+    test('rejects a catalog whose target-language disagrees with its file name', () => {
+        assert.strictEqual(checkCatalogLanguage('aspire-vscode.zh-Hans.xlf', 'zh-Hans', [{ name: 'package', language: 'zh-hans' }, { name: 'bundle', language: 'zh-Hans' }]), 'zh-cn');
+        assert.throws(
+            () => checkCatalogLanguage('aspire-vscode.fr.xlf', 'fr', [{ name: 'package', language: 'fr' }, { name: 'bundle', language: 'de' }]),
+            /aspire-vscode\.fr\.xlf: <file original="bundle"> has target-language "de", expected "fr"\./);
     });
 
     test('every checked-in OneLoc locale is current with the English reference', async () => {

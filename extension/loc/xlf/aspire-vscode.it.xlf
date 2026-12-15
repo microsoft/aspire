@@ -95,10 +95,6 @@
         <source xml:lang="en">Aspire restore failed (click to retry)</source>
         <target state="translated">Ripristino di Aspire non riuscito (fare clic per riprovare)</target>
       </trans-unit>
-      <trans-unit id="++CODE++7cb60204e8347660e6c6de5c861409c8763931524d5e7d1f146a6f3757f200cf">
-        <source xml:lang="en">Aspire terminal</source>
-        <target state="translated">Terminale Aspire</target>
-      </trans-unit>
       <trans-unit id="++CODE++8efca2941fd612c7dca3bc391f5b0d6746ca0e9fda483f14b44cb5cc9fc112a7">
         <source xml:lang="en">Aspire terminal closed before its process started.</source>
         <target state="translated">Il terminale di Aspire è stato chiuso prima dell'avvio del processo.</target>
@@ -154,10 +150,6 @@
       <trans-unit id="++CODE++2be871369b295daf8bcf2ad23d72e005695a8ef9e21d4270fb3592f3853e0334">
         <source xml:lang="en">Authorization header is required.</source>
         <target state="translated">L'intestazione di autorizzazione è obbligatoria.</target>
-      </trans-unit>
-      <trans-unit id="++CODE++5225ebfce2f4374cc7b659454acd4d4e3d30ce885721bcf654d128a289be2286">
-        <source xml:lang="en">Authorization header must start with 'Bearer '.</source>
-        <target state="translated">L'intestazione di autorizzazione deve iniziare con ''Bearer ''.</target>
       </trans-unit>
       <trans-unit id="++CODE++1dd362e290f0fe050271be9b08d9eff2e5f99afac88df3a96cd8e293c5f70c9c">
         <source xml:lang="en">Azure Functions launch arguments containing "!" are not supported by cmd.exe because delayed environment variable expansion may change them. Configure terminal.integrated.automationProfile.windows to use PowerShell and try again.</source>
@@ -523,10 +515,6 @@
       <trans-unit id="++CODE++21550583390e8417ea0c53f70ea6269dc28183e57bb890027379daec0d7735c6">
         <source xml:lang="en">Go AppHosts require Go debugger support. Set up {0} in the Extensions view, then start the AppHost again.</source>
         <target state="translated">Gli AppHost Go richiedono il supporto per il debugger Go. Configuralo {0} nella visualizzazione Estensioni, quindi riavvia AppHost.</target>
-      </trans-unit>
-      <trans-unit id="++CODE++13451b056f842296cee39001376d36f1a66af881994ce095d4fe9fe8816adf7d">
-        <source xml:lang="en">Go: {0}</source>
-        <target state="translated">Vai a: {0}</target>
       </trans-unit>
       <trans-unit id="++CODE++19a0e0c87ba20d16beec1686a33e034ed56c919481127e86a8123bc2cc9a069a">
         <source xml:lang="en">Health Checks</source>
@@ -1039,10 +1027,6 @@
         <source xml:lang="en">The Blazor client project '{0}' does not exist. Restore or rebuild the AppHost, then start debugging again.</source>
         <target state="translated">Il progetto client Blazor '{0}' non esiste. Ripristinare o ricompilare AppHost, quindi avviare di nuovo il debug.</target>
       </trans-unit>
-      <trans-unit id="++CODE++2e2d4e1099ff5dcb4ca8f29253db60db9933a4bd2864550c5a5b6734a102db74">
-        <source xml:lang="en">The Deno AppHost command does not contain the required 'run' subcommand.</source>
-        <target state="translated">Il comando Deno AppHost non contiene il sottocomando obbligatorio ''run''.</target>
-      </trans-unit>
       <trans-unit id="++CODE++a3402959d9eab41397ce74fdb9811ef98d683e3bff2fbae40ac7c9be80e3b73c">
         <source xml:lang="en">The Deno AppHost inspector at {0} did not become ready within {1} seconds, so the debugger could not attach: {2}</source>
         <target state="translated">Il controllo AppHost Deno in {0} non è pronto entro {1} secondi, pertanto il debugger non è riuscito a connettersi: {2}</target>
@@ -1388,6 +1372,18 @@
       <trans-unit id="++CODE++7f7b98b081dbccf18cfa1c29f80bb870662a93e572e307e6b1ec6332396d3760">
         <source xml:lang="en">Launch profile '{0}' uses commandName '{1}' but does not specify an executablePath. Add an executablePath to the launch profile.</source>
         <note>{0} is the launch profile name. {1} is a commandName value. commandName and executablePath are launchSettings.json property names.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++e48acba2f0c010f4dd52f6b4b07563ae3b9b22edebc4f310ba4bc471e3b33c80">
+        <source xml:lang="en">Authorization header must start with '{0}'.</source>
+        <note>Error returned to a local client. {0} is the HTTP authorization scheme prefix 'Bearer ', which must stay in English.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++0de93198224ab05583c038d606968401af7acf144dd3eb4396367270ff454462">
+        <source xml:lang="en">The Deno AppHost command does not contain the required '{0}' subcommand.</source>
+        <note>Error when debugging a Deno AppHost. {0} is the Deno subcommand name (run), which must stay in English.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++8a0573f75d411532cfa55b9b55a327552beea8a2b0a48fb742ddf7ade110a3f2">
+        <source xml:lang="en">{0}: {1}</source>
+        <note>Debug session name. {0} is the Go programming language name, not the verb; {1} is the program path.</note>
       </trans-unit>
     </body>
   </file>

@@ -263,10 +263,17 @@ suite('loc/strings tests', () => {
         const literal = (node: ts.Node | undefined) =>
             node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : undefined;
 
+        // Recognize calls the same way the translator note check does, including `import { l10n as loc }`.
+        const { l10nNames, isL10nT }: {
+            l10nNames(source: ts.SourceFile): Set<string>;
+            isL10nT(callee: ts.Expression, names: Set<string>): boolean;
+        } = require(path.join(extensionRoot, 'scripts', 'check-translator-notes.cjs'));
+
         for (const file of sourceFiles(path.join(extensionRoot, 'src'))) {
             const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+            const names = l10nNames(source);
             const visit = (node: ts.Node): void => {
-                if (ts.isCallExpression(node) && /(^|\.)l10n\.t$/.test(node.expression.getText(source))) {
+                if (ts.isCallExpression(node) && isL10nT(node.expression, names)) {
                     const [argument] = node.arguments;
                     const where = `${path.relative(extensionRoot, file)}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1}`;
                     let key = literal(argument);

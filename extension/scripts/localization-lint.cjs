@@ -155,7 +155,22 @@ function createPromptRule(extensionRoot) {
             function checkRawError(expression, target) {
                 visitLocalValue(expression, node => {
                     if (node.type === 'MemberExpression' && propertyName(node) === 'message') {
-                        report(node, target, source.getText(node), 'rawError');
+                        // A local object literal such as { message: noCsprojFound } isn't error text; check
+                        // the value it holds instead.
+                        let resolved = false;
+                        visitLocalValue(node.object, object => {
+                            const property = object.type === 'ObjectExpression' ? object.properties.find(p =>
+                                p.type === 'Property' && !p.computed &&
+                                (p.key.type === 'Identifier' ? p.key.name : p.key.value) === 'message') : undefined;
+                            if (property !== undefined) {
+                                resolved = true;
+                                checkMessage(property.value, target);
+                            }
+                            return property !== undefined;
+                        });
+                        if (!resolved) {
+                            report(node, target, source.getText(node), 'rawError');
+                        }
                     } else if (node.type === 'TemplateLiteral') {
                         node.expressions.forEach(expression => checkRawError(expression, target));
                     } else if (node.type === 'BinaryExpression' && node.operator === '+') {

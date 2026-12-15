@@ -37,6 +37,8 @@ suite('VS Code translator notes', () => {
         assert.deepEqual(findTranslatorNoteIssues(base, head, {}), {
             findings: [
                 'extension/package.nls.json:command.new: missing translator context; add a non-empty "comment" array.',
+                'extension/package.nls.json:command.open: missing translator context; add a non-empty "comment" array.',
+                'extension/package.nls.json:command.restart: translator note does not mention {0}.',
                 'extension/package.nls.json:command.start: missing translator context; add a non-empty "comment" array.',
             ],
             skipped: [],
@@ -115,6 +117,7 @@ suite('VS Code translator notes', () => {
 
         assert.deepEqual(findRuntimeNoteIssues(base, head), [
             'extension/src/loc/strings.ts:1: missing translator context; add a "comment" to the vscode.l10n.t call.',
+            'extension/src/loc/strings.ts:3: missing translator context; add a "comment" to the vscode.l10n.t call.',
             'extension/src/loc/strings.ts:4: missing translator context; add a "comment" to the vscode.l10n.t call.',
             'extension/src/loc/strings.ts:7: missing translator context; add a "comment" to the vscode.l10n.t call.',
         ]);
@@ -144,6 +147,22 @@ suite('VS Code translator notes', () => {
         assert.deepEqual(findRuntimeNoteIssues(base, head), [
             'extension/src/a.ts:1: missing translator context; add a "comment" to the vscode.l10n.t call.',
             'extension/src/c.ts:1: missing translator context; add a "comment" to the vscode.l10n.t call.',
+        ]);
+    });
+
+    test('keeps an existing call matched to its declaration when a new copy of its text is added', () => {
+        const base: Sources = {
+            'extension/src/loc/strings.ts': "export const closePanel = vscode.l10n.t('Close');",
+        };
+        const head: Sources = {
+            'extension/src/loc/strings.ts': [
+                "export const closePanel = vscode.l10n.t({ message: 'Close', comment: 'Button that closes the panel.' });",
+                "export const closeWorkspace = vscode.l10n.t('Close');",
+            ].join('\n'),
+        };
+
+        assert.deepEqual(findRuntimeNoteIssues(base, head), [
+            'extension/src/loc/strings.ts:2: missing translator context; add a "comment" to the vscode.l10n.t call.',
         ]);
     });
 

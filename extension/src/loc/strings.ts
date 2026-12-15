@@ -22,7 +22,9 @@ export const incompatibleAppHostError = vscode.l10n.t('The AppHost is not compat
 export const aspireHostingSdkVersion = (version: string) => vscode.l10n.t('Aspire Hosting SDK Version: {0}.', version);
 export const aspireCliVersion = (version: string) => vscode.l10n.t('Aspire CLI Version: {0}.', version);
 export const requiredCapability = (capability: string) => vscode.l10n.t('Required capability: {0}.', capability);
-export const aspireTerminalName = vscode.l10n.t('Aspire terminal');
+// Not localized: the extension finds its terminals by name, and VS Code restores a persistent terminal with
+// the name it had in the previous session. A translated name would stop matching after a display-language change.
+export const aspireTerminalName = 'Aspire terminal';
 export const aspireTerminalClosedBeforeProcessStarted = vscode.l10n.t('Aspire terminal closed before its process started.');
 export const aspireTerminalProcessFailedToStart = vscode.l10n.t('Aspire terminal process failed to start.');
 export const createWithAspirePlaceholder = vscode.l10n.t('Choose how to set up Aspire');
@@ -210,7 +212,7 @@ export const outdatedAspireCliWarning = (version: string, cliPath: string, recom
 export const updateAspireCliAction = vscode.l10n.t({ message: 'Update Aspire CLI', comment: 'Button label that updates the installed Aspire CLI.' });
 export const invalidLaunchConfiguration = (projectPath: string) => vscode.l10n.t('Invalid launch configuration for {0}.', projectPath);
 export const denoInspectorAddressUnavailable = vscode.l10n.t('Could not reserve a loopback address for the Deno inspector.');
-export const denoAppHostRunCommandMissing = vscode.l10n.t("The Deno AppHost command does not contain the required 'run' subcommand.");
+export const denoAppHostRunCommandMissing = vscode.l10n.t({ message: "The Deno AppHost command does not contain the required '{0}' subcommand.", args: ['run'], comment: 'Error when debugging a Deno AppHost. {0} is the Deno subcommand name (run), which must stay in English.' });
 export const denoAppHostInspectorNotReady = (inspectorAddress: string, timeoutSeconds: number, reason: string) => vscode.l10n.t('The Deno AppHost inspector at {0} did not become ready within {1} seconds, so the debugger could not attach: {2}', inspectorAddress, timeoutSeconds, reason);
 export const denoAppHostProcessIdentificationTimedOut = vscode.l10n.t('Timed out while identifying Deno AppHost processes.');
 export const denoAppHostCleanupTimedOut = vscode.l10n.t('Timed out while confirming Deno AppHost process cleanup.');
@@ -223,7 +225,7 @@ export const unsupportedBrowserDebugTargetWithoutUrl = (browser: string, support
 export const csharpExtensionMissingForBlazorDebugging = (extensionId: string, minimumVersion: string) => vscode.l10n.t('Debugging this Blazor client requires {0} version {1} or later. Install the C# extension, then start debugging again.', extensionId, minimumVersion);
 export const csharpExtensionOutdatedForBlazorDebugging = (extensionId: string, installedVersion: string, minimumVersion: string) => vscode.l10n.t('Debugging this Blazor client requires {0} version {2} or later. Installed version: {1}. Update the C# extension, then start debugging again.', extensionId, installedVersion, minimumVersion);
 export const missingBlazorClientProject = (projectPath: string) => vscode.l10n.t("The Blazor client project '{0}' does not exist. Restore or rebuild the AppHost, then start debugging again.", projectPath);
-export const goDisplayName = (program: string) => vscode.l10n.t('Go: {0}', program);
+export const goDisplayName = (program: string) => vscode.l10n.t({ message: '{0}: {1}', args: ['Go', program], comment: 'Debug session name. {0} is the Go programming language name, not the verb; {1} is the program path.' });
 export const goLabel = vscode.l10n.t({ message: 'Go', comment: 'Name of the Go programming language, not the verb.' });
 export const goDebuggerExtensionNotInstalled = (extensionId: string) => vscode.l10n.t('Go AppHosts require Go debugger support. Set up {0} in the Extensions view, then start the AppHost again.', extensionId);
 export const goAppHostCommandNotRecognized = () => vscode.l10n.t('The Go AppHost launch command was not recognized and cannot be debugged.');
@@ -265,7 +267,7 @@ export const codespaces = vscode.l10n.t('Codespaces');
 export const encounteredErrorStartingResource = (error: string) => vscode.l10n.t('Encountered an error starting resource: {0}', error);
 export const invalidOrMissingToken = vscode.l10n.t('Invalid or missing token in Authorization header.');
 export const invalidTokenLength = vscode.l10n.t('Invalid token length in Authorization header.');
-export const authorizationHeaderMustStartWithBearer = vscode.l10n.t('Authorization header must start with \'Bearer \'.');
+export const authorizationHeaderMustStartWithBearer = vscode.l10n.t({ message: "Authorization header must start with '{0}'.", args: ['Bearer '], comment: "Error returned to a local client. {0} is the HTTP authorization scheme prefix 'Bearer ', which must stay in English." });
 export const authorizationAndDcpHeadersRequired = vscode.l10n.t('Authorization and Microsoft-Developer-DCP-Instance-ID headers are required.');
 export const authorizationHeaderRequired = vscode.l10n.t('Authorization header is required.');
 export const testRunSessionManagerNotInitialized = vscode.l10n.t('Test run session manager has not been initialized with DCP server connection information.');

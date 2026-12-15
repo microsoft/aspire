@@ -188,6 +188,19 @@ function readLocaleCatalog(xml) {
 	return getL10nFilesFromXlf(xml.replace(/\r\n/g, '\n'));
 }
 
+// The file name decides which locale a catalog is written as. A handback whose target-language disagrees
+// with its file name would otherwise overwrite another locale's catalogs, so fail instead of guessing.
+function checkCatalogLanguage(fileName, language, details) {
+	const expected = vscodeLanguageId(language.toLowerCase());
+	for (const detail of details) {
+		const actual = vscodeLanguageId((detail.language ?? '').toLowerCase());
+		if (actual !== expected) {
+			throw new Error(`${fileName}: <file original="${detail.name}"> has target-language "${detail.language}", expected "${language}".`);
+		}
+	}
+	return expected;
+}
+
 // Import translations from the locale XLF files and generate package.nls.<lang>.json and
 // l10n/bundle.l10n.<lang>.json.
 const importL10n = async (done) => {
@@ -199,7 +212,7 @@ const importL10n = async (done) => {
 			const xlfPath = path.join(xlfDir, `aspire-vscode.${language}.xlf`);
 			console.log(`Importing translations for ${language}...`);
 			const details = await readLocaleCatalog(fs.readFileSync(xlfPath, 'utf8'));
-			const languageId = vscodeLanguageId(details[0]?.language ?? language.toLowerCase());
+			const languageId = checkCatalogLanguage(path.basename(xlfPath), language, details);
 			const messagesByName = new Map(details.map(detail => [detail.name, detail.messages]));
 			const unexpected = [...messagesByName.keys()].filter(name => name !== 'package' && name !== 'bundle');
 			if (unexpected.length > 0) {
@@ -241,4 +254,4 @@ const generateAllLocalizationFiles = gulp.series(importL10n);
 module.exports.prepare = prepareLocFiles;
 module.exports.localizationBundle = generateAllLocalizationFiles;
 // An object rather than a function, so gulp doesn't register it as a task. Used by the unit tests.
-module.exports.helpers = { restoreCatalogLinkTargets, filterBundleMessages, englishCatalog, vscodeLanguageId, readLocaleCatalog };
+module.exports.helpers = { restoreCatalogLinkTargets, filterBundleMessages, englishCatalog, vscodeLanguageId, readLocaleCatalog, checkCatalogLanguage };

@@ -109,9 +109,10 @@ function findTranslatorNoteIssues(base, head, manifest) {
             findings.push(`${catalogPath}:${key}: top-level package.json fields need a plain string.`);
             continue;
         }
-        // Compare English text verbatim, so key order, formatting, the plain-to-object form,
-        // and note-only edits don't count as changes.
-        if (Object.hasOwn(base, key) && readEntry(key, base[key]).message === message) {
+        // Compare English text and note verbatim, so key order, formatting and the plain-to-object form
+        // don't count as changes. An edited note on unchanged text still has to be a valid note.
+        const previous = Object.hasOwn(base, key) ? readEntry(key, base[key]) : undefined;
+        if (previous !== undefined && previous.message === message && previous.note === note) {
             continue;
         }
         if (exempt.has(key)) {
@@ -168,7 +169,7 @@ function isL10nT(callee, names) {
 // Each comment line becomes a separate XLF <note> line, and the importer drops line breaks, so a
 // note must be one string, or an array that holds one string, with no line breaks.
 function runtimeCalls(path, text) {
-    const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
+    const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
     const names = l10nNames(source);
     const calls = [];
     function visit(node) {
@@ -190,7 +191,7 @@ function runtimeCalls(path, text) {
             }
             if (message !== undefined) {
                 const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
-                calls.push({ message, note, location: `${path}:${line}` });
+                calls.push({ message, note, path, owner: declarationName(node), location: `${path}:${line}` });
             }
         }
         ts.forEachChild(node, visit);
@@ -199,44 +200,54 @@ function runtimeCalls(path, text) {
     return calls;
 }
 
-function take(counts, key) {
-    const remaining = counts.get(key) ?? 0;
-    if (remaining > 0) {
-        counts.set(key, remaining - 1);
+// Names the declaration a call belongs to, such as startedResources in
+//   export const startedResources = (count: number) => vscode.l10n.t(...)
+// so a call keeps its identity when another call with the same English text is added.
+function declarationName(node) {
+    for (let current = node.parent; current !== undefined; current = current.parent) {
+        if ((ts.isVariableDeclaration(current) || ts.isPropertyAssignment(current) || ts.isFunctionDeclaration(current) ||
+            ts.isMethodDeclaration(current) || ts.isPropertyDeclaration(current)) &&
+            current.name !== undefined && (ts.isIdentifier(current.name) || ts.isStringLiteral(current.name))) {
+            return current.name.text;
+        }
     }
-    return remaining > 0;
+    return undefined;
 }
 
 function findRuntimeNoteIssues(base, head) {
-    // Each base call can account for one head call with the same English text, so moved calls and
-    // note-only edits don't count, but a new call that reuses existing text does. Match unchanged
-    // calls (same text and note) first, so a duplicate inserted before an existing call is the one
-    // checked. Then match the rest by text alone, which covers note edits. Calls with a note go
-    // first there, so when a note edit and a new copy can't be told apart, the copy without a note
-    // is the one reported.
-    const exact = new Map();
-    const byMessage = new Map();
-    for (const [path, text] of Object.entries(base)) {
-        for (const { message, note } of runtimeCalls(path, text)) {
-            const key = JSON.stringify([message, note ?? null]);
-            exact.set(key, (exact.get(key) ?? 0) + 1);
-            byMessage.set(message, (byMessage.get(message) ?? 0) + 1);
-        }
-    }
+    // Each base call can account for one head call with the same English text, so moved calls don't
+    // count, but a new call that reuses existing text does. A matched call whose note changed is checked
+    // again, since an edited note must still be valid. Match in three passes:
+    // 1. The same declaration in the same file with the same text, so adding a note to an existing call
+    //    can't let a new uncommented copy of that text pass as the existing call.
+    // 2. The same text and note anywhere, which covers moved calls.
+    // 3. The same text anywhere, which covers moved calls whose note also changed. Calls with a note go
+    //    first, so when a note edit and a new copy can't be told apart, the copy without a note is reported.
+    const baseCalls = Object.keys(base).sort().flatMap(path => runtimeCalls(path, base[path]));
     const calls = Object.keys(head).sort().flatMap(path => runtimeCalls(path, head[path]));
-    const unmatched = calls.filter(({ message, note }) => {
-        if (take(exact, JSON.stringify([message, note ?? null]))) {
-            take(byMessage, message);
-            return false;
+    const used = new Set();
+    const matched = new Map();
+    const claim = (call, predicate) => {
+        const match = baseCalls.find(candidate => !used.has(candidate) && candidate.message === call.message && predicate(candidate));
+        if (match !== undefined) {
+            used.add(match);
+            matched.set(call, match);
         }
-        return true;
-    });
+    };
     const hasNote = ({ note }) => note !== undefined && note.trim().length > 0;
-    const matched = new Set([...unmatched.filter(hasNote), ...unmatched.filter(call => !hasNote(call))]
-        .filter(({ message }) => take(byMessage, message)));
+    for (const call of calls.filter(call => call.owner !== undefined)) {
+        claim(call, candidate => candidate.path === call.path && candidate.owner === call.owner);
+    }
+    for (const call of calls.filter(call => !matched.has(call))) {
+        claim(call, candidate => (candidate.note ?? null) === (call.note ?? null));
+    }
+    for (const call of [...calls.filter(hasNote), ...calls.filter(call => !hasNote(call))].filter(call => !matched.has(call))) {
+        claim(call, () => true);
+    }
     const findings = [];
-    for (const call of unmatched) {
-        if (matched.has(call)) {
+    for (const call of calls) {
+        // An unchanged call passes. A call whose note was edited, added or removed is checked like a new one.
+        if (matched.has(call) && (matched.get(call).note ?? null) === (call.note ?? null)) {
             continue;
         }
         const { message, note, location } = call;
@@ -401,4 +412,4 @@ if (require.main === module) {
     process.exitCode = main(process.argv.slice(2));
 }
 
-module.exports = { findTranslatorNoteIssues, findRuntimeNoteIssues };
+module.exports = { findTranslatorNoteIssues, findRuntimeNoteIssues, l10nNames, isL10nT };

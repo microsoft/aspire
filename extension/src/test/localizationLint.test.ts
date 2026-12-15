@@ -238,6 +238,9 @@ suite('VS Code localization lint', () => {
             'vscode.window.showErrorMessage(failedToStart(error.message));',
             'vscode.window.showInformationMessage(localized, { detail: error.message });',
             'showNotice(err.message);',
+            "const notice = { message: noCsprojFound }, raw = { message: error.message };",
+            'vscode.window.showInformationMessage(notice.message);',
+            'vscode.window.showErrorMessage(raw.message);',
         ].join('\n'), {
             rules: {
                 'localization/no-hardcoded-prompts': ['error', {}, { wrappers: { showNotice: ['0'] } }],
@@ -249,6 +252,7 @@ suite('VS Code localization lint', () => {
             [3, 'Pass error text through a localized string from src/loc/strings.ts for showWarningMessage message: (err as Error).message'],
             [5, 'Pass error text through a localized string from src/loc/strings.ts for showInformationMessage options/action.detail: error.message'],
             [6, 'Pass error text through a localized string from src/loc/strings.ts for showNotice argument 0: err.message'],
+            [7, 'Pass error text through a localized string from src/loc/strings.ts for showErrorMessage message: error.message'],
         ]);
     });
 
