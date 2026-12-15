@@ -1121,6 +1121,9 @@ internal sealed class MockProcessRunner : IProcessRunner
     /// </summary>
     public ProcessResult DefaultResult { get; set; } = new(0);
 
+    public Action<ProcessSpec>? OnRun { get; set; }
+    public InvalidOperationException? ProcessFailure { get; set; }
+
     /// <summary>
     /// Represents a command that was executed.
     /// </summary>
@@ -1131,13 +1134,15 @@ internal sealed class MockProcessRunner : IProcessRunner
         // Capture the executed command
         var executedCommand = new ExecutedCommand(processSpec.ExecutablePath, processSpec.Arguments, processSpec.WorkingDirectory);
         ExecutedCommands.Add(executedCommand);
+        OnRun?.Invoke(processSpec);
 
         // Determine the result to return
         var commandKey = $"{processSpec.ExecutablePath} {processSpec.Arguments ?? ""}".Trim();
         var result = CommandResults.TryGetValue(commandKey, out var configuredResult) ? configuredResult : DefaultResult;
 
-        // Create a task that completes immediately with the configured result
-        var resultTask = Task.FromResult(result);
+        var resultTask = ProcessFailure is { } exception
+            ? Task.FromException<ProcessResult>(exception)
+            : Task.FromResult(result);
 
         // Create a no-op disposable
         var disposable = new NoOpAsyncDisposable();
