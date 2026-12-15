@@ -1,0 +1,15 @@
+{
+  "id": "aspire-cli-tests-macos-testhost-exit-7-no-failures",
+  "type": "infra-failure",
+  "title": "Aspire.Cli.Tests (macos-latest) test host exits unexpectedly (exit code 7) despite no failed tests",
+  "error_pattern": "Test run completed with non-success exit code: 7. The test host process exited unexpectedly.",
+  "occurrences": [
+    {
+      "run_id": 49636423815,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/49636423815",
+      "job": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (macos-latest)",
+      "observed_at": "2026-12-15T21:40:58Z",
+      "pr_number": 0
+    }
+  ]
+}

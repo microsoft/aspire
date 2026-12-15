@@ -1,0 +1,136 @@
+{
+  "run_id": 49636423815,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/49636423815",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-15T21:40:58Z",
+  "verdict": "mixed",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23238,
+    "title": "[automated] Fix Windows Go debugger attach when parent PIDs are recycled",
+    "author": "radical",
+    "state": "closed",
+    "head_branch": "cif/22588",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23238",
+    "merged_at": "2026-12-15T20:11:27Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "a0b3c4104c1fb9c0078a84827d899e9b81d4837c",
+    "failed_sha": "38c8b886dff830df547d1f2c2325c485e93de5d9",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "47dfd816ca22f9e47b00e864ae9cfb0f72ff4aa0",
+        "message": "Tighten CI failure cause-matching and error_pattern guidance (#22108) ## Description Tightens the CI failure analysis agent's guidance so causes are grouped by the observed failure mechanism, rather than a shared timeout, test name, or job name. Relates to #21698. - Inspect the available failing-step log and follow prerequisite failures upstream before treating a downstream symptom as the cause. - Compare diagnostics and failing phases when reusing a cause; platform differences or a shared timeo",
+        "html_url": "https://github.com/microsoft/aspire/commit/47dfd816ca22f9e47b00e864ae9cfb0f72ff4aa0",
+        "pull_request": {
+          "number": 22108,
+          "title": "Tighten CI failure cause-matching and error_pattern guidance",
+          "url": "https://github.com/microsoft/aspire/pull/22108",
+          "merged_at": "2026-12-15T20:08:11Z"
+        }
+      },
+      {
+        "sha": "93d62a30dc0f19074922712753a5f97cdd64ad41",
+        "message": "Render the metric chart when the tick publishes its first instrument (#23149) ## Description Fixes a race in `ChartContainer` where a metric chart could get stuck on \"Unable to display\" even though the instrument exists. This is the product fix behind the flaky `MetricsTests.InstrumentChart_OnlyShowsPinButtonInTitleAndCanReturnViaGroupPicker`. https://github.com/microsoft/aspire/pull/23142 made that test deterministic with a test-only change. ### Root cause `OnParametersSetAsync` → `RefreshChart",
+        "html_url": "https://github.com/microsoft/aspire/commit/93d62a30dc0f19074922712753a5f97cdd64ad41",
+        "pull_request": {
+          "number": 23149,
+          "title": "Render the metric chart when the tick publishes its first instrument",
+          "url": "https://github.com/microsoft/aspire/pull/23149",
+          "merged_at": "2026-12-15T20:08:24Z"
+        }
+      },
+      {
+        "sha": "002f79b5c070fde6788d86109bd9388c7ea288ad",
+        "message": "[automated] Keep Node scaffolding out of the Deno debugger test (#23256) Fixes #23173 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. ## Description The Windows and Linux launch-profile jobs failed before Deno started: `aspire init` pulled in Node lint tooling, and npm returned `E404` for `eslint-scope@9.1.3`. Build a minimal Deno AppHost fixture with pinned dependencies instead. Debug startup still generates the SDK and restores dependencies, and the test sti",
+        "html_url": "https://github.com/microsoft/aspire/commit/002f79b5c070fde6788d86109bd9388c7ea288ad",
+        "pull_request": {
+          "number": 23256,
+          "title": "[automated] Keep Node scaffolding out of the Deno debugger test",
+          "url": "https://github.com/microsoft/aspire/pull/23256",
+          "merged_at": "2026-12-15T20:09:00Z"
+        }
+      },
+      {
+        "sha": "70c28fd881158df97ac8e6330596e8f54efd5c46",
+        "message": "fix(hosting): advertise localhost for the resource service on a random port (#23088) ## Description Fixes #23081 With an `https://localhost:<port>` resource service URL and randomized ports (`aspire start --isolated`), the dashboard was given `https://127.0.0.1:<port>` and failed with `RemoteCertificateNameMismatch`, because the development certificate has no IP address subject names. Cause: Kestrel's `ListenLocalhost` does not support port 0, so `DashboardServiceHost` binds `IPAddress.Loopback`",
+        "html_url": "https://github.com/microsoft/aspire/commit/70c28fd881158df97ac8e6330596e8f54efd5c46",
+        "pull_request": {
+          "number": 23088,
+          "title": "fix(hosting): advertise localhost for the resource service on a random port",
+          "url": "https://github.com/microsoft/aspire/pull/23088",
+          "merged_at": "2026-12-15T20:09:10Z"
+        }
+      },
+      {
+        "sha": "766c12f3d709e47ac369ab05aa43766b0260bfa7",
+        "message": "Preserve terminal resize ordering at startup (#23268) ## Description Startup resizes no longer get stranded while a resource terminal connects to DCP. The latest pre-connect size is sent before live resizes, without making terminal output wait on the write. ### What changed Make connection publication atomic with the resize cache decision and reserve the frame writer for the cached size before publishing readiness. The cached write waits for that signal before touching the transport. Live writes",
+        "html_url": "https://github.com/microsoft/aspire/commit/766c12f3d709e47ac369ab05aa43766b0260bfa7",
+        "pull_request": {
+          "number": 23268,
+          "title": "Preserve terminal resize ordering at startup",
+          "url": "https://github.com/microsoft/aspire/pull/23268",
+          "merged_at": "2026-12-15T20:10:19Z"
+        }
+      },
+      {
+        "sha": "38c8b886dff830df547d1f2c2325c485e93de5d9",
+        "message": "[automated] Fix Windows Go debugger attach when parent PIDs are recycled (#23238) Fixes #22588 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. ## Description Attaching the debugger to a Go resource started with **Run Without Debugging** can time out on Windows when a recycled parent PID makes the process listing loop back to the Go launcher. When a snapshot shows a cycle through the launcher, verify the live process start order before attaching to a single mat",
+        "html_url": "https://github.com/microsoft/aspire/commit/38c8b886dff830df547d1f2c2325c485e93de5d9",
+        "pull_request": {
+          "number": 23238,
+          "title": "[automated] Fix Windows Go debugger attach when parent PIDs are recycled",
+          "url": "https://github.com/microsoft/aspire/pull/23238",
+          "merged_at": "2026-12-15T20:11:27Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-2, Hosting-2, tests/Aspire.Hosting.Te... / Hosting-2 (windows-latest)",
+      "id": 152906948570,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49636423815/job/152906948570",
+      "classification": "main-repository-breakage",
+      "reason": "Deterministic assertion failure: expected one process-start-failure log line but found two; no transient evidence.",
+      "failed_steps": [
+        "Run tests (Windows)"
+      ]
+    },
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (macos-latest)",
+      "id": 152907012339,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49636423815/job/152907012339",
+      "classification": "transient-infra",
+      "reason": "Test host exited unexpectedly with zero failed tests and 11125 passed.",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire.Hosting.Tests.ExecutableResourceFailureLoggingTests.ExecutableWorkingDirectoryDoesNotExist",
+      "job": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-2, Hosting-2, tests/Aspire.Hosting.Te... / Hosting-2 (windows-latest)",
+      "error": "Expected exactly one log line for process start failure with working directory, but found 2.\nCaptured resource logs:\n1: 2026-12-15T21:06:57.3685217Z No custom certificate authorities to configure for 'exe'. Default certificate authority trust behavior will be used.\n2: 2026-12-15T21:06:58.9970000Z [sys] Starting process...: Cmd = D:\\a\\aspire\\aspire\\.dotnet\\dotnet.exe, Args = [\"--info\"], WorkingDirectory = D:\\a\\aspire\\aspire\\tests\\Aspire.Hosting.TestUtilities\\missing-working-directories\\dd0aeb7cd0e7405aadeec95df525033a\n3: 2026-12-15T21:06:59.0160000Z [sys] Failed to start a process: Cmd = D:\\a\\aspire\\aspire\\.dotnet\\dotnet.exe, Args = [\"--info\"], WorkingDirectory = D:\\a\\aspire\\aspire\\tests\\Aspire.Hosting.TestUtilities\\missing-working-directories\\dd0aeb7cd0e7405aadeec95df525033a, Error = fork/exec D:\\a\\aspire\\aspire\\.dotnet\\dotnet.exe: The directory name is invalid.\n4: 2026-12-15T21:06:59.0170000Z [sys] An attempt to start the Executable failed: WorkingDirectory = D:\\a\\aspire\\aspire\\tests\\",
+      "stack_trace": "   at Aspire.Hosting.Tests.ExecutableResourceFailureLoggingTests.AssertSingleLogLine(List`1 logLines, Func`2 predicate, String expected) in D:\\a\\aspire\\aspire\\tests\\Aspire.Hosting.Tests\\ResourceFailureLoggingTests.cs:line 133\n   at Aspire.Hosting.Tests.ExecutableResourceFailureLoggingTests.ExecutableWorkingDirectoryDoesNotExist() in D:\\a\\aspire\\aspire\\tests\\Aspire.Hosting.Tests\\ResourceFailureLoggingTests.cs:line 107\n--- End of stack trace from previous location ---",
+      "standard_output": "| [2026-12-15T21:06:57] Aspire.Hosting.DistributedApplication Information: Aspire AppHost version: 17.1.0-ci\n| [2026-12-15T21:06:57] Aspire.Hosting.DistributedApplication Information: Distributed application starting.\n| [2026-12-15T21:06:57] Aspire.Hosting.DistributedApplication Information: Application host directory is: D:\\a\\aspire\\aspire\\tests\\Aspire.Hosting.TestUtilities\n| [2026-12-15T21:06:57] Aspire.Hosting.Cli.CliOrphanDetector Debug: No CLI process ID configured. Orphan detection disabled.\n| [2026-12-15T21:06:57] Aspire.Hosting.Cli.BackchannelService Debug: Backchannel socket path was not specified.\n| [2026-12-15T21:06:57] Aspire.Hosting.Devcontainers.Codespaces.CodespacesResourceUrlRewriterService Trace: Not running in Codespaces, skipping URL rewriting.\n| [2026-12-15T21:06:57] Aspire.Hosting.Backchannel.AuxiliaryBackchannelService Debug: Starting auxiliary backchannel service on socket path: C:\\Users\\runneradmin\\.aspire\\cli\\bch\\vygPxKePKFAJ16vN-ay.5512\n| [2026-12-15T21:06:57] Aspire.Hosting.Backchannel.AuxiliaryBackchannelService Debug: Auxiliary backchannel listening on C:\\Users\\runneradmin\\.aspire\\cli\\bch\\vygPxKePKFAJ16vN-ay.5512\n| [2026-12-15T21:06:57] Aspire.Hosting.FileSystemService Debug: Allocated temporary directory: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\aspire-dcp1lr1lftv.1a5\n| [2026-12-15T21:06:57] Aspire.Hosting.Dcp.DcpHost Information: Starting DCP with arguments: start-apiserver --monitor 5512 --detach --kubeconfig \"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\aspire-dcp1lr1lftv.1a5\\kubeconfig\" --container-runtime \"docker\"\n| [2026-12-15T21:06:57] Aspire.Hosting.Dcp.DcpHost Debug: A complete bundled ConPTY provider was not found; DCP will use the inbox Windows provider.\n| [2026-12-15T21:06:57] Aspire.Hosting.Dcp.DcpExecutor Debug: Preparing services. Ports randomized: True\n| [2026-12-15T21:06:57] Aspire.Hosting.ApplicationModel.ResourceNotificationService Trace: Version: 1 Resource exe/exe-ppbbxcht update published: ResourceType = Executable, CreationTimeStamp = (null), State = { Text = (null), Style = (null) }, IsHidden = False, HeathStatus = (null), ResourceReady = False, ExitCode = (null), Urls = {  }, EnvironmentVariables = {  }, Properties = {  }, HealthReports = {  }, Commands = { start (Start) = Disabled stop (Stop) = Hidden restart (Restart) = Disabled }\n| [2026-12-15T21:06:57] Aspire.Hosting.Orchestrator.ApplicationOrchestrator Trace: Converting relative endpoint URLs to absolute URLs for resource 'exe'.\n| [2026-12-15T21:06:57] Aspire.Hosting.Orchestrator.ApplicationOrchestrator Trace: Added total of 0 URLs to resource 'exe'\n| [2026-12-15T21:06:57] Aspire.Hosting.ApplicationModel.ResourceNotificationService Trace: Resource exe/exe-ppbbxcht update skipped because the snapshot is unchanged.\n| [2026-12-15T21:06:57] Aspire.Hosting.ApplicationModel.ResourceNotificationService Trace: Version: 2 Resource exe/exe-ppbbxcht update published: ResourceType = Executable, CreationTimeStamp = (null), State = { Text = (null), Style = (null) }, IsHidden = False, HeathStatus = (null), ResourceReady = False, ExitCode = (null), Urls = {  }, EnvironmentVariables = {  }, Properties = { executable.path = dotnet executable.workDir = D:\\a\\aspire\\aspire\\tests\\Aspire.Hosting.TestUtilities\\missing-working-directories\\dd0aeb7cd0e7405aadeec95df525033a executable.args =  executable.pid = (null) resource.appArgs = (null) resource.appArgsSensitivity = (null) }, HealthReports = {  }, Commands = { start (Start) = Disabled stop (Stop) = Hidden restart (Restart) = Disabled }\n| [2026-12-15T21:06:57] Aspire.Hosting.ApplicationModel.ResourceNotificationService Debug: Resource exe/exe-ppbbxcht changed state: Starting\n| [2026-12-15T21:06:57] Aspire.Hosting.ApplicationModel.ResourceNotificationService Trace: Version: 3 Resource exe/exe-ppbbxcht update published: ResourceType = Executable, CreationTimeStamp = (null), State = { Text = Starting, Style = (null) }, IsHidden = False, HeathStatus = (null), ResourceReady = False, ExitCode = (null), ",
+      "standard_error": "",
+      "classification": "code-issue",
+      "reason": "Assertion on duplicate log lines failed with no independent transient evidence.",
+      "job_id": 152906948570,
+      "execution_id": "58d8bf3e-1721-4ee2-9cfa-9b6825818df9",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "executable-working-directory-missing-duplicate-log-lines-windows",
+    "aspire-cli-tests-macos-testhost-exit-7-no-failures"
+  ]
+}

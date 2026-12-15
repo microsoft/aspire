@@ -1,0 +1,15 @@
+{
+  "id": "executable-working-directory-missing-duplicate-log-lines-windows",
+  "type": "main-repository-breakage",
+  "title": "ExecutableWorkingDirectoryDoesNotExist finds duplicate process start failure log lines on Windows",
+  "error_pattern": "Expected exactly one log line for process start failure with working directory, but found 2.",
+  "occurrences": [
+    {
+      "run_id": 49636423815,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/49636423815",
+      "job": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-2, Hosting-2, tests/Aspire.Hosting.Te... / Hosting-2 (windows-latest)",
+      "observed_at": "2026-12-15T21:40:58Z",
+      "pr_number": 0
+    }
+  ]
+}
