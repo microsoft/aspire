@@ -236,7 +236,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task PreparationPreservesHistoricalStructuralIdentityAndRedactsDescriptions()
     {
         var results = await WritePreparationFixtureAsync();
@@ -283,7 +282,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
     [InlineData("../escape")]
     [InlineData("Invalid_ID")]
     [InlineData("different-valid-slug")]
-    [RequiresTools(["bash", "jq"])]
     public async Task PreparationDoesNotExposeInvalidHistoricalIdAsAReusableCause(string id)
     {
         var results = await WritePreparationFixtureAsync();
@@ -304,7 +302,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task PreparationExposesLateKeylessAndOpaquePriorRecordsBeyondOldSummaryCutoff()
     {
         var results = await WritePreparationFixtureAsync();
@@ -366,7 +363,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
     [Theory]
     [InlineData("")]
     [InlineData(" xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\"")]
-    [RequiresTools(["bash", "jq"])]
     public async Task PreparationKeepsExactSelectedTrxIdentityStderrAndProvenance(string xmlNamespace)
     {
         var directory = await WritePreparationFixtureAsync();
@@ -406,7 +402,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
     [InlineData("invalid-schema")]
     [InlineData("wrong-root")]
     [InlineData("missing")]
-    [RequiresTools(["bash", "jq"])]
     public async Task PreparationRejectsInvalidRequiredTrxWithoutPartialEvidence(string kind)
     {
         var directory = await WritePreparationFixtureAsync();
@@ -447,7 +442,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task PreparationDeduplicatesIdenticalFailuresAcrossFilesBeforeValidation()
     {
         var directory = await WritePreparationFixtureAsync();
@@ -469,7 +463,7 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
     [InlineData(true, true)]
     [InlineData(false, false)]
     [InlineData(true, false)]
-    [RequiresTools(["bash", "jq", "git"])]
+    [RequiresTools(["git"])]
     public async Task PreparationAndPublicationPreserveDistinctFrameworkExecutions(bool identicalDiagnostics, bool executionIds)
     {
         const string diagnosticSuffix = "\r\n\r\n\t@reviewers [details](https://example.invalid/details)\n![image](https://example.invalid/image)\n\n<div>Generic<T>\u200b\u007f</div>\r\n```markdown\n# heading\n```\nmultiline diagnostic";
@@ -532,7 +526,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
     [InlineData("cause-swapped-name")]
     [InlineData("cause-swapped-job")]
     [InlineData("legacy-cause")]
-    [RequiresTools(["bash", "jq"])]
     public async Task FrameworkObservationsRejectInvalidReferences(string kind)
     {
         await WriteFrameworkObservationsAsync(identicalDiagnostics: true, executionIds: true, diagnosticSuffix: "");
@@ -612,7 +605,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
     [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(true, true)]
-    [RequiresTools(["bash", "jq"])]
     public async Task CauseReferenceCoverageIsScopedToItsClaimedJobs(bool claimAmbiguousJob, bool sharedJobName)
     {
         await WriteFrameworkObservationsAsync(identicalDiagnostics: true, executionIds: true, diagnosticSuffix: "");
@@ -660,7 +652,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task PreparationScopesExecutionIdentityToProducingJob()
     {
         var directory = await WritePreparationFixtureAsync();
@@ -692,7 +683,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
     [Theory]
     [InlineData("diagnostics")]
     [InlineData("name")]
-    [RequiresTools(["bash", "jq"])]
     public async Task PreparationRejectsConflictingCopiesOfTheSameExecution(string conflict)
     {
         var directory = await WritePreparationFixtureAsync();
@@ -757,7 +747,7 @@ public sealed partial class AnalyzeCiFailurePreparationTests(ITestOutputHelper o
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq", "git"])]
+    [RequiresTools(["git"])]
     public async Task DecisionReferencesPreserveRawNamesAndPublishOnlyTheirRedactedDisplay()
     {
         var directory = await WritePreparationFixtureAsync("mocha");

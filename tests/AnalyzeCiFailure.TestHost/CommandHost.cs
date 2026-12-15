@@ -1,19 +1,20 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using AnalyzeCiFailure.TestServices;
-using Aspire.TestTools;
-
 namespace AnalyzeCiFailure.TestHost;
 
-/// <summary>Exercises the real CLI with HTTP fixtures instead of network access.</summary>
+/// <summary>Exercises argument parsing across the CLI process boundary without network access.</summary>
 public static class CommandHost
 {
-    public static async Task<int> Main(string[] args)
-    {
-        using var http = new HttpClient(new GitHubFixtureHandler(Environment.CurrentDirectory));
-        return await Program.RunAsync(
+    public const string GitScenarioVariable = "ANALYZE_CI_FAILURE_TEST_GIT_SCENARIO";
+
+    public static Task<int> Main(string[] args)
+        => Environment.GetEnvironmentVariable(GitScenarioVariable) is { } scenario
+            ? GitCommandFixture.RunAsync(args, scenario)
+            : RunAnalyzerAsync(args);
+
+    private static Task<int> RunAnalyzerAsync(string[] args)
+        => Program.RunAsync(
             args,
-            () => new GitHubApiClient(http, _ => Task.FromResult("fixture-token"), new Uri("https://api.github.com/")));
-    }
+            () => throw new InvalidOperationException("Command boundary tests must not use a GitHub client."));
 }

@@ -123,7 +123,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests
     [InlineData("suffix")]
     [InlineData("managed")]
     [InlineData("managed-with-notes")]
-    [RequiresTools(["bash", "jq", "git"])]
+    [RequiresTools(["git"])]
     public async Task ManagedOccurrenceReplayGuardIgnoresHumanLinksOutsideRegion(string location)
     {
         await WriteGroupedFixtureAsync();
@@ -155,7 +155,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq", "git"])]
+    [RequiresTools(["git"])]
     public async Task ManagedOccurrenceReplayRestoresFirstStoredJobDateAndUrl()
     {
         await WriteGroupedFixtureAsync();
@@ -199,9 +199,8 @@ public sealed partial class AnalyzeCiFailurePublicationTests
             test["reason"] = "New analyzer explanation";
         }
         await File.WriteAllTextAsync(summaryPath, summary.ToJsonString());
-        var fakeGh = Path.Combine(Assert.Single(Directory.GetDirectories(_workspace.Path, "fake-bin-*")), "gh");
 
-        var replay = await RunPublicationCommandAsync(fakeGh, "2026-10-23T12:00:00Z");
+        var replay = await RunPublicationCommandAsync("2026-10-23T12:00:00Z");
 
         Assert.True(replay.ExitCode == 0, replay.Output);
         Assert.True(File.Exists(bodyPath), replay.Output);

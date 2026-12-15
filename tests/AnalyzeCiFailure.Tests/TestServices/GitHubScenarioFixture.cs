@@ -8,9 +8,14 @@ using System.Text.Json.Nodes;
 namespace Infrastructure.Tests.TestServices;
 
 internal sealed class GitHubScenarioFixture(
-    Func<HttpRequestMessage, GitHubScenarioFixture, HttpResponseMessage> respond) : HttpMessageHandler
+    Func<HttpRequestMessage, GitHubScenarioFixture, CancellationToken, Task<HttpResponseMessage>> respond) : HttpMessageHandler
 {
     private readonly ConcurrentDictionary<string, (string Body, string? Link)> _pages = new(StringComparer.Ordinal);
+
+    internal GitHubScenarioFixture(Func<HttpRequestMessage, GitHubScenarioFixture, HttpResponseMessage> respond)
+        : this((request, fixture, _) => Task.FromResult(respond(request, fixture)))
+    {
+    }
 
     internal ConcurrentQueue<string> Requests { get; } = new();
 
@@ -24,7 +29,7 @@ internal sealed class GitHubScenarioFixture(
             return Task.FromResult(GitHubHttpMessageHandler.Json(page.Body, page.Link));
         }
 
-        return Task.FromResult(respond(request, this));
+        return respond(request, this, cancellationToken);
     }
 
     internal HttpResponseMessage Pages(HttpRequestMessage request, string json)

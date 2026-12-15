@@ -232,7 +232,7 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq", "git"])]
+    [RequiresTools(["git"])]
     public async Task DestinationRejectionPrecedesOptionalMetadataParsing()
     {
         await WriteGroupedFixtureAsync();
@@ -261,7 +261,7 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq", "git"])]
+    [RequiresTools(["git"])]
     public async Task PureCodeIssuePublicationDoesNotReadOptionalMetadata()
     {
         await WriteGroupedFixtureAsync(pullRequest: true);
@@ -298,7 +298,7 @@ public sealed partial class AnalyzeCiFailureEvidenceTests(ITestOutputHelper outp
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq", "git"])]
+    [RequiresTools(["git"])]
     public async Task PublicationUsesValidatedEvidenceAfterSourceFilesChange()
     {
         await WriteGroupedFixtureAsync();

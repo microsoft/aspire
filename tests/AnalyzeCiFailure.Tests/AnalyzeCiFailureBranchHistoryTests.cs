@@ -3,8 +3,8 @@
 
 using System.Text.Json.Nodes;
 using AnalyzeCiFailure;
-using Aspire.TestUtilities;
 using Xunit;
+using static Infrastructure.Tests.TestServices.GitHubHttpMessageHandler;
 
 namespace Infrastructure.Tests;
 
@@ -14,36 +14,20 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests(ITestOutputHelper
     [Theory]
     [InlineData("main")]
     [InlineData("release/13.1")]
-    [RequiresTools(["bash"])]
     public async Task HistoryQueriesTheConfiguredBranch(string branch)
     {
-        var fakeGh = await CreateFakeGhAsync("""
-            #!/usr/bin/env bash
-            set -eu
-            printf '%s\n' "$*" >> history-branch-calls.log
-            if [[ "$*" != *"branch=$EXPECTED_BRANCH "* ]]; then
-              printf '%s\n' 'Unexpected branch query' >&2
-              exit 99
-            fi
-            printf '%s' '{"total_count":1,"workflow_runs":[{"id":12,"created_at":"2026-10-28T10:00:00Z","head_sha":"successful-sha"}]}'
-            """);
-        var github = new AnalysisGitHubClient(
-            CreateGitHubClient(
-            new Dictionary<string, string>
-            {
-                ["PATH"] = $"{Path.GetDirectoryName(fakeGh)}{Path.PathSeparator}{Environment.GetEnvironmentVariable("PATH")}",
-                ["EXPECTED_BRANCH"] = branch,
-            }),
-            CancellationToken.None);
+        using var fixture = WorkflowRuns((_, _) => Json(
+            """{"total_count":1,"workflow_runs":[{"id":12,"created_at":"2026-10-28T10:00:00Z","head_sha":"successful-sha"}]}"""),
+            workflow: "1");
+        var github = new AnalysisGitHubClient(CreateGitHubClient(fixture), CancellationToken.None);
 
         var run = await new BranchHistoryReader(github, "microsoft/aspire", branch)
             .FindLastSuccessfulRunAsync("1", "2026-10-28T11:00:00Z", failedId: 13);
 
         Assert.Equal(12, run["id"]!.GetValue<int>());
         Assert.Contains(
-            $"-f branch={branch}",
-            Assert.Single(await File.ReadAllLinesAsync(
-            Path.Combine(_workspace.Path, "history-branch-calls.log"))),
+            $"?branch={Uri.EscapeDataString(branch)}&",
+            Assert.Single(fixture.Requests),
             StringComparison.Ordinal);
     }
 

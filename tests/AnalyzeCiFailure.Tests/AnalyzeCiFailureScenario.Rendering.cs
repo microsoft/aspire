@@ -162,21 +162,21 @@ public abstract partial class AnalyzeCiFailureScenario
             return CauseIssueRenderer.JobNames(names, args[2]) + "\n";
         });
 
-    protected Task<CommandResult> RunIssueInventoryAsync(IReadOnlyList<string> args, IReadOnlyDictionary<string, string> environment)
+    protected Task<CommandResult> RunIssueInventoryAsync(IReadOnlyList<string> args, HttpMessageHandler handler)
         => RunFunctionAsync(async () =>
         {
             File.Delete(args[1]);
             File.Delete(args[2]);
-            var (open, closed) = await new AnalysisPublicationQueries(new AnalysisGitHubClient(CreateGitHubClient(environment), CancellationToken.None)).GetCauseIssuesAsync(args[0]);
+            var (open, closed) = await new AnalysisPublicationQueries(new AnalysisGitHubClient(CreateGitHubClient(handler), CancellationToken.None)).GetCauseIssuesAsync(args[0]);
             File.WriteAllText(args[1], open.ToJsonString() + "\n");
             File.WriteAllText(args[2], closed.ToJsonString() + "\n");
             return "";
         });
 
-    protected Task<CommandResult> RunActionabilityAsync(IReadOnlyList<string> args, IReadOnlyDictionary<string, string> environment)
-        => RunFunctionAsync(async () => (await new AnalysisPublicationQueries(new AnalysisGitHubClient(CreateGitHubClient(environment), CancellationToken.None)).IsPullRequestOpenAndUnlockedAsync(args[0], args[1]))
+    protected Task<CommandResult> RunActionabilityAsync(IReadOnlyList<string> args, HttpMessageHandler handler)
+        => RunFunctionAsync(async () => (await new AnalysisPublicationQueries(new AnalysisGitHubClient(CreateGitHubClient(handler), CancellationToken.None)).IsPullRequestOpenAndUnlockedAsync(args[0], args[1]))
             ? "true\n" : "false\n");
 
-    protected Task<CommandResult> RunCommentLookupAsync(IReadOnlyList<string> args, IReadOnlyDictionary<string, string> environment)
-        => RunFunctionAsync(async () => await new AnalysisPublicationQueries(new AnalysisGitHubClient(CreateGitHubClient(environment), CancellationToken.None)).FindAnalysisCommentIdAsync(args[0], args[1]) + "\n");
+    protected Task<CommandResult> RunCommentLookupAsync(IReadOnlyList<string> args, HttpMessageHandler handler)
+        => RunFunctionAsync(async () => await new AnalysisPublicationQueries(new AnalysisGitHubClient(CreateGitHubClient(handler), CancellationToken.None)).FindAnalysisCommentIdAsync(args[0], args[1]) + "\n");
 }

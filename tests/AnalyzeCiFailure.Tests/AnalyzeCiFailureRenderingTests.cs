@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text.Json;
-using Aspire.TestUtilities;
 using Xunit;
 
 namespace Infrastructure.Tests;
@@ -39,7 +38,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
           "failed_tests": []
         }
         """)]
-    [RequiresTools(["bash", "jq"])]
     public async Task CommentRendererUsesTrustedFailedJobNames(string analysis)
     {
         var analysisPath = Path.Combine(_workspace.Path, "analysis.json");
@@ -62,7 +60,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     [InlineData(
         "Build and Test (ubuntu-latest)",
         "  - ` Tests.Flaky ` in [` Build and Test (ubuntu-latest) `](https://github.com/microsoft/aspire/actions/runs/123/job/123)")]
-    [RequiresTools(["bash", "jq"])]
     public async Task CommentRendererDisplaysOnlyTrustedFailedTestJobName(
         string reportedJobName,
         string expectedTestLine)
@@ -109,7 +106,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     [Theory]
     [InlineData("flaky-test")]
     [InlineData("mixed")]
-    [RequiresTools(["bash", "jq"])]
     public async Task CommentRendererIncludesFailedJobsAndFlakyTestDetails(string verdict)
     {
         var analysisPath = Path.Combine(_workspace.Path, "analysis.json");
@@ -176,7 +172,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task MainRepositoryBreakageIssueUsesTrustedMainContext()
     {
         var causePath = Path.Combine(_workspace.Path, "main-build-break.json");
@@ -257,7 +252,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     [Theory]
     [InlineData("unavailable")]
     [InlineData("incomplete")]
-    [RequiresTools(["bash", "jq"])]
     public async Task MainRepositoryBreakageIssueOmitsTriggeringMergeWithoutCompleteHistory(string historyState)
     {
         var causePath = Path.Combine(_workspace.Path, "main-build-break.json");
@@ -335,7 +329,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task IssueRendererUsesStoredOccurrenceTotalWhenRecreatingIssue()
     {
         var causePath = Path.Combine(_workspace.Path, "flaky-failure.json");
@@ -378,7 +371,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task PriorCauseRendererKeepsUntrustedTextInsideOneIndentedJsonRecord()
     {
         var causePath = Path.Combine(_workspace.Path, "prior-cause.json");
@@ -416,7 +408,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task UntrustedJsonRendererSanitizesBoundsAndIndentsEveryString()
     {
         var metadataPath = Path.Combine(_workspace.Path, "metadata.json");
@@ -446,7 +437,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task UntrustedJsonRendererPreservesBoundedMultilineDiagnostics()
     {
         var diagnosticsPath = Path.Combine(_workspace.Path, "diagnostics.json");
@@ -467,7 +457,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task UntrustedTextRendererKeepsFenceBreakoutsInsideBoundedIndentedBlock()
     {
         var logPath = Path.Combine(_workspace.Path, "job.log");
@@ -518,7 +507,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     [InlineData(
         "https://example.test/path?token=query-secret&mode=diagnostic",
         "https://example.test/path?token=[REDACTED]&mode=diagnostic")]
-    [RequiresTools(["bash", "jq"])]
     public async Task UntrustedTextSanitizerRedactsRecognizableCredentials(string input, string expected)
     {
         var inputPath = Path.Combine(_workspace.Path, "job.log");
@@ -532,7 +520,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task UntrustedTextSanitizerRedactsCredentialsBeforeBounding()
     {
         var inputPath = Path.Combine(_workspace.Path, "job.log");
@@ -550,7 +537,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task IssueRendererTreatsCauseTextAsInertCode()
     {
         var causePath = Path.Combine(_workspace.Path, "cause.json");
@@ -614,7 +600,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task CommentRendererTreatsJobAndTestDiagnosticsAsInertCode()
     {
         var analysisPath = Path.Combine(_workspace.Path, "analysis.json");
@@ -669,7 +654,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task IssueOccurrenceRendererPreservesHumanTextAndKeepsNewestRowsWithinBudget()
     {
         var currentBodyPath = Path.Combine(_workspace.Path, "current-body.md");
@@ -711,7 +695,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task MainIssueMigrationReplacesGeneratedDetailsAndPreservesOperatorNotes()
     {
         var currentBodyPath = Path.Combine(_workspace.Path, "current-body.md");
@@ -830,7 +813,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task IssueOccurrenceRendererMigratesLegacyPrHeader()
     {
         var currentBodyPath = Path.Combine(_workspace.Path, "current-body.md");
@@ -879,7 +861,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task IssueOccurrenceRendererRejectsPrHeaderInManagedSection()
     {
         var currentBodyPath = Path.Combine(_workspace.Path, "current-body.md");
@@ -914,7 +895,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task IssueOccurrenceRendererDoesNotGrowWhitespaceAcrossUpdates()
     {
         var currentBodyPath = Path.Combine(_workspace.Path, "current-body.md");
@@ -972,7 +952,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task IssueRendererRejectsBodyAbovePublicationBudget()
     {
         var causePath = Path.Combine(_workspace.Path, "cause.json");
@@ -1008,7 +987,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     [InlineData(0)]
     [InlineData(238)]
     [InlineData(239)]
-    [RequiresTools(["bash", "jq"])]
     public async Task MainIssueRendererIgnoresLegacyTitles(int titleLength)
     {
         var causePath = Path.Combine(_workspace.Path, "cause.json");
@@ -1055,7 +1033,6 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task CauseJobNamesUseTrustedPerCauseAttribution()
     {
         var trustedJobsPath = Path.Combine(_workspace.Path, "failed-jobs.json");

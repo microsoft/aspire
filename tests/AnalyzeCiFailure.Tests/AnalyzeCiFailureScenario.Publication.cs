@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text.Json.Nodes;
+using Infrastructure.Tests.TestServices;
 using Xunit;
 
 namespace Infrastructure.Tests;
@@ -9,6 +10,17 @@ namespace Infrastructure.Tests;
 public abstract partial class AnalyzeCiFailureScenario
 {
     protected CommandResult? _publicationHistoryBefore;
+    private PublicationGitHubFixture? _publicationFixture;
+
+    protected IReadOnlyCollection<string> PublicationCalls => _publicationFixture!.Handler.Requests;
+    protected IReadOnlyCollection<JsonObject> PublicationMutations => _publicationFixture!.Mutations;
+
+    protected Aspire.TestTools.GitHubApiClient CreatePublicationGitHubClient(bool failIssueCreation = false)
+    {
+        var ownsHandler = _publicationFixture is null;
+        _publicationFixture ??= new PublicationGitHubFixture(_workspace.Path, failIssueCreation);
+        return CreateGitHubClient(_publicationFixture.Handler, disposeHandler: ownsHandler);
+    }
 
     protected async Task WriteGroupedFixtureAsync(bool pullRequest = false)
     {
@@ -64,20 +76,7 @@ public abstract partial class AnalyzeCiFailureScenario
         bool useTypedProposal = false,
         string? pullRequestMode = null)
     {
-        await RunProcessAsync("git", ["--no-pager", "init", "--bare", "remote.git"]);
-        await RunProcessAsync("git", ["--no-pager", "clone", "remote.git", "memory-repo"]);
-        await RunProcessAsync("git", ["--no-pager", "-C", "memory-repo", "config", "user.name", "Test"]);
-        await RunProcessAsync("git", ["--no-pager", "-C", "memory-repo", "config", "user.email", "test@example.invalid"]);
-        if (history is not null)
-        {
-            var causes = Directory.CreateDirectory(Path.Combine(_workspace.Path, "memory-repo", "causes")).FullName;
-            await File.WriteAllTextAsync(Path.Combine(causes, "debugger-timeout.json"), history.ToJsonString());
-        }
-        if (File.Exists(Path.Combine(_workspace.Path, "seed-unselected-malformed")))
-        {
-            var causes = Directory.CreateDirectory(Path.Combine(_workspace.Path, "memory-repo", "causes")).FullName;
-            await File.WriteAllTextAsync(Path.Combine(causes, "unselected.json"), "not JSON");
-        }
+        await InitializePublicationRemoteAsync(history);
         if (body is not null)
         {
             await File.WriteAllTextAsync(
@@ -91,95 +90,36 @@ public abstract partial class AnalyzeCiFailureScenario
                     ["labels"] = new JsonArray(new JsonObject { ["name"] = "ci-failure-cause" }),
                 }).ToJsonString());
         }
-        var fakeGh = await CreateFakeGhAsync("""
-            #!/usr/bin/env bash
-            set -eu
-            printf '%s\n' "$*" >> gh-calls.log
-            if [ "$1" = api ]; then
-              if [ -f invalidate-evidence-on-lookup ]; then
-                printf 'not JSON' > ci-failure-analysis/evidence/run-context.json
-                printf 'not JSON' > ci-failure-analysis/evidence/diagnostics/run.json
-                printf 'not JSON' > ci-failure-analysis/evidence/diagnostics/failed-jobs.json
-              fi
-              if [[ "$2" = */pulls/42 ]]; then
-                if [ -f pr-closed ]; then
-                  printf '%s' '{"state":"closed","locked":false,"head":{"sha":"pr-head"}}'
-                else
-                  printf '%s' '{"state":"open","locked":false,"head":{"sha":"pr-head"}}'
-                fi
-              elif [[ "$2" = */actions/runs/123 ]]; then
-                printf '%s' '{"id":123,"run_attempt":1,"status":"completed","conclusion":"failure","head_sha":"pr-head","workflow_id":7,"path":".github/workflows/ci.yml"}'
-              elif [[ "$*" = *"issues/42/comments"* ]]; then
-                if [ -f comments.json ]; then cat comments.json; else printf '[[]]'; fi
-              elif [[ "$*" = *"issues/77/comments"* ]]; then
-                if [ -f overflow-comments.json ]; then printf '['; cat overflow-comments.json; printf ']'; else printf '[[]]'; fi
-              elif [[ "$*" = *"--method PATCH"* ]]; then
-                endpoint="$4"
-                while [ "$#" -gt 0 ]; do
-                  if [ "$1" = --input ]; then cp "$2" published-comment-request.json; fi
-                  shift
-                done
-                if [[ "$endpoint" = *"/issues/comments/"* ]] && [ -f overflow-comments.json ]; then
-                  jq --argjson id "${endpoint##*/}" --slurpfile request published-comment-request.json \
-                    'map(if .id == $id then .body = $request[0].body else . end)' overflow-comments.json > overflow-comments.updated.json
-                  mv overflow-comments.updated.json overflow-comments.json
-                fi
-                if [[ "$endpoint" = */issues/comments/99 ]]; then
-                  printf '%s' '{"id":99,"html_url":"https://github.com/microsoft/aspire/pull/42#issuecomment-99"}'
-                else
-                  printf '{}'
-                fi
-              elif [[ "$2" =~ /issues/[0-9]+$ ]]; then
-                if [ -f issue-lookup-failure ]; then printf '%s\n' 'injected issue lookup failure' >&2; exit 23; fi
-                if [ -f issue-details.json ]; then cat issue-details.json; else jq '.[0]' issue.json; fi
-              elif [ -f issue.json ]; then printf '['; cat issue.json; printf ']'; else printf '[]'; fi
-            elif [ "$1 $2" = "pr comment" ]; then
-              number="$3"
-              while [ "$#" -gt 0 ]; do
-                if [ "$1" = --body-file ]; then cp "$2" pr-comment.md; fi
-                shift
-              done
-              if [ "$number" = 77 ]; then
-                if [ -f fail-overflow-comment-once ]; then rm fail-overflow-comment-once; exit 23; fi
-                if [ ! -f overflow-comments.json ]; then printf '[]' > overflow-comments.json; fi
-                id="$(jq 'length + 1000' overflow-comments.json)"
-                jq --rawfile body pr-comment.md --argjson id "$id" \
-                  '. + [{id:$id,body:$body,user:{login:"github-actions[bot]"}}]' overflow-comments.json > overflow-comments.updated.json
-                mv overflow-comments.updated.json overflow-comments.json
-                printf 'https://github.com/microsoft/aspire/issues/77#issuecomment-%s\n' "$id"
-              elif [ -f comment-response ]; then cat comment-response;
-              else printf 'https://github.com/microsoft/aspire/pull/42#issuecomment-123\n'; fi
-            elif [ "$1 $2" = "label create" ] || [ "$1 $2" = "issue reopen" ]; then
-              exit 0
-            elif [ "$1 $2" = "issue create" ] || [ "$1 $2" = "issue edit" ]; then
-              if [ -f fail-issue-create-once ]; then
-                rm fail-issue-create-once
-                printf '%s\n' 'injected issue create failure' >&2
-                exit 23
-              fi
-              if [ -f fail-second-issue ]; then
-                if [ -f first-issue-published ]; then
-                  printf '%s\n' 'injected second issue failure' >&2
-                  exit 23
-                fi
-                touch first-issue-published
-              fi
-              while [ "$#" -gt 0 ]; do
-                if [ "$1" = --body-file ]; then cp "$2" issue-body.md; fi
-                shift
-              done
-              if [ -f issue-body.md ] && grep -q '<!-- ci-failure-overflow:' issue-body.md; then
-                jq -n --rawfile body issue-body.md \
-                  '[{number:77,state:"open",locked:false,html_url:"https://github.com/microsoft/aspire/issues/77",body:$body,labels:[{name:"ci-failure-cause"}],user:{login:"github-actions[bot]"}}]' > issue.json
-              fi
-              printf 'https://github.com/microsoft/aspire/issues/77\n'
-            else
-              exit 1
-            fi
-            """);
         return useTypedProposal
-            ? await RunTypedPublicationCommandAsync(fakeGh, "2026-10-21T01:00:00Z", pullRequestMode)
-            : await RunPublicationCommandAsync(fakeGh, "2026-10-21T01:00:00Z", pullRequestMode);
+            ? await RunTypedPublicationCommandAsync("2026-10-21T01:00:00Z", pullRequestMode)
+            : await RunPublicationCommandAsync("2026-10-21T01:00:00Z", pullRequestMode);
+    }
+
+    protected async Task InitializePublicationRemoteAsync(JsonObject? history)
+    {
+        var result = await RunProcessAsync("git", ["--no-pager", "init", "--bare", "remote.git"]);
+        Assert.True(result.ExitCode == 0, result.Output);
+        var seedMalformedHistory = File.Exists(Path.Combine(_workspace.Path, "seed-unselected-malformed"));
+        if (history is null && !seedMalformedHistory)
+        {
+            return;
+        }
+
+        result = await RunProcessAsync("git", ["--no-pager", "clone", "remote.git", "memory-repo"]);
+        Assert.True(result.ExitCode == 0, result.Output);
+        result = await RunProcessAsync("git", ["--no-pager", "-C", "memory-repo", "config", "user.name", "Test"]);
+        Assert.True(result.ExitCode == 0, result.Output);
+        result = await RunProcessAsync("git", ["--no-pager", "-C", "memory-repo", "config", "user.email", "test@example.invalid"]);
+        Assert.True(result.ExitCode == 0, result.Output);
+        var causes = Directory.CreateDirectory(Path.Combine(_workspace.Path, "memory-repo", "causes")).FullName;
+        if (history is not null)
+        {
+            await File.WriteAllTextAsync(Path.Combine(causes, "debugger-timeout.json"), history.ToJsonString());
+        }
+        if (seedMalformedHistory)
+        {
+            await File.WriteAllTextAsync(Path.Combine(causes, "unselected.json"), "not JSON");
+        }
     }
 
     protected const string ExistingGroupedIssue = """
@@ -194,8 +134,9 @@ public abstract partial class AnalyzeCiFailureScenario
         <!-- ci-failure-occurrences:end -->
         """;
 
-    protected async Task<CommandResult> RunTypedPublicationCommandAsync(string fakeGh, string observedAt, string? pullRequestMode = null)
+    protected async Task<CommandResult> RunTypedPublicationCommandAsync(string observedAt, string? pullRequestMode = null)
     {
+        var github = CreatePublicationGitHubClient();
         await PrepareFreshPublicationCheckoutAsync();
         _publicationHistoryBefore = await RunProcessAsync(
             "git",
@@ -208,20 +149,17 @@ public abstract partial class AnalyzeCiFailureScenario
                 "--observed-at", observedAt],
             new Dictionary<string, string>
             {
-                ["PATH"] = $"{Path.GetDirectoryName(fakeGh)}{Path.PathSeparator}{Environment.GetEnvironmentVariable("PATH")}",
                 // Pin the mode so an ambient value on the test machine cannot change PR publication.
                 [AnalyzeCiFailure.PullRequestAnalysisMode.EnvironmentVariable] = pullRequestMode ?? "",
-            });
+            },
+            () => github);
     }
 
-    protected Task<CommandResult> RunPublicationCommandAsync(string fakeGh, string observedAt, string? pullRequestMode = null)
+    protected Task<CommandResult> RunPublicationCommandAsync(string observedAt = "2026-10-21T01:00:00Z", string? pullRequestMode = null)
     {
         AnalyzeCiFailureFixtures.Write(_workspace.Path);
-        return RunTypedPublicationCommandAsync(fakeGh, observedAt, pullRequestMode);
+        return RunTypedPublicationCommandAsync(observedAt, pullRequestMode);
     }
-
-    protected Task<CommandResult> RunPublicationCommandAsync(string fakeGh)
-        => RunPublicationCommandAsync(fakeGh, "2026-10-21T01:00:00Z");
 
     protected async Task PrepareFreshPublicationCheckoutAsync()
     {
@@ -261,6 +199,6 @@ public abstract partial class AnalyzeCiFailureScenario
             var push = await RunProcessAsync("git", ["--no-pager", "-C", checkout, "push", "origin", "HEAD:refs/heads/memory/ci-failure-analysis"]);
             Assert.True(push.ExitCode == 0, push.Output);
         }
-        Directory.Delete(checkout, recursive: true);
+        TemporaryWorkspace.DeleteDirectoryWithRetries(new DirectoryInfo(checkout));
     }
 }

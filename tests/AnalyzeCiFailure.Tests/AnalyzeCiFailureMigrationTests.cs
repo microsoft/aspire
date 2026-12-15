@@ -330,9 +330,8 @@ public sealed partial class AnalyzeCiFailurePublicationTests
             }).ToJsonString());
         var result = await RunSuccessfulGroupedPublicationAsync();
         Assert.True(result.ExitCode == 0, result.Output);
-        var calls = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log"));
-        Assert.Contains($"api repos/microsoft/aspire/issues/{id}", calls);
-        Assert.Contains(calls, call => call.StartsWith($"issue edit {id} --repo microsoft/aspire ", StringComparison.Ordinal));
+        Assert.Contains($"GET /repos/microsoft/aspire/issues/{id}", PublicationCalls);
+        Assert.Contains($"PATCH /repos/microsoft/aspire/issues/{id}", PublicationCalls);
         var history = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "memory-repo", "causes", "debugger-timeout.json")))!;
         Assert.Equal($"https://github.com/microsoft/aspire/issues/{id}", history["issue_url"]!.GetValue<string>());
     }
@@ -355,9 +354,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests
             }).ToJsonString());
         var result = await RunSuccessfulGroupedPublicationAsync();
         Assert.Equal(1, result.ExitCode);
-        Assert.All(
-            await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log")),
-            call => Assert.Contains("--paginate --slurp", call, StringComparison.Ordinal));
+        Assert.All(PublicationCalls, call => Assert.StartsWith("GET /repos/microsoft/aspire/issues?state=", call, StringComparison.Ordinal));
         Assert.False(Directory.Exists(Path.Combine(_workspace.Path, "memory-repo", "runs")));
     }
 
@@ -398,7 +395,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests
         }
         var result = await RunSuccessfulGroupedPublicationAsync(history, useTypedProposal: true);
         Assert.Equal(1, result.ExitCode);
-        Assert.False(File.Exists(Path.Combine(_workspace.Path, "gh-calls.log")));
+        Assert.Empty(PublicationCalls);
         Assert.False(Directory.Exists(Path.Combine(_workspace.Path, "memory-repo", "runs")));
         var pushed = await RunProcessAsync("git", ["--no-pager", "--git-dir", "remote.git", "show-ref", "--verify", "refs/heads/memory/ci-failure-analysis"]);
         Assert.Equal(_publicationHistoryBefore, pushed);
@@ -431,8 +428,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests
         };
         await File.WriteAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json"), TransientJson.Write(evidence));
         await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "ci-analysis-output", "proposal.json"), TransientJson.Write(proposal));
-        var fakeGh = Assert.Single(Directory.GetFiles(_workspace.Path, "gh", SearchOption.AllDirectories));
-        var retry = await RunTypedPublicationCommandAsync(fakeGh, "2026-10-23T12:00:00Z");
+        var retry = await RunTypedPublicationCommandAsync("2026-10-23T12:00:00Z");
         Assert.True(retry.ExitCode == 0, retry.Output);
         var stored = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "memory-repo", "causes", "debugger-timeout.json")))!;
         Assert.Equal("Debugger timeout", stored["title"]!.GetValue<string>());
@@ -543,21 +539,10 @@ public sealed partial class AnalyzeCiFailurePublicationTests
             var setup = await RunProcessAsync("git", arguments);
             Assert.True(setup.ExitCode == 0, setup.Output);
         }
-        var fakeGh = await CreateFakeGhAsync("""
-            #!/usr/bin/env bash
-            set -eu
-            if [ "$1" = api ]; then
-              printf '[]'
-            elif [ "$1 $2" = "issue create" ]; then
-              printf 'https://github.com/microsoft/aspire/issues/77\n'
-            else
-              exit 99
-            fi
-            """);
         var publish = await RunCommandAsync(
             ["publish", "--repo", "microsoft/aspire", "--working-dir", transferred,
                 "--evidence-dir", data, "--analysis-dir", agent, "--history-dir", memory, "--observed-at", "2026-10-21T01:00:00Z"],
-            new Dictionary<string, string> { ["PATH"] = $"{Path.GetDirectoryName(fakeGh)}{Path.PathSeparator}{Environment.GetEnvironmentVariable("PATH")}" });
+            createGitHubClient: () => CreatePublicationGitHubClient());
         Assert.True(publish.ExitCode == 0, publish.Output);
         var stored = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(memory, "causes", "transferred-timeout.json")))!;
         var test = Assert.Single(stored["occurrences"]![0]!["tests"]!.AsArray())!;

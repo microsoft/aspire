@@ -1,22 +1,21 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Text.Json;
-using Aspire.TestUtilities;
+using Infrastructure.Tests.TestServices;
 using Xunit;
+using static Infrastructure.Tests.TestServices.GitHubHttpMessageHandler;
+using static Infrastructure.Tests.TestServices.GitHubScenarioFixture;
 
 namespace Infrastructure.Tests;
 
 public sealed partial class AnalyzeCiFailureBranchHistoryTests
 {
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task LastSuccessfulMainRunUsesExplicitOrderingForShuffledResults()
     {
-        var fakeGh = """
-            #!/usr/bin/env bash
-            echo "$*" >> "${GH_CALL_LOG}"
-            cat <<'JSON'
+        using var fixture = WorkflowRuns((_, _) => Json("""
             {
               "total_count": 3,
               "workflow_runs": [
@@ -26,11 +25,10 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
                 {"id": 10, "created_at": "2026-08-30T08:00:00Z", "head_sha": "older"}
               ]
             }
-            JSON
-            """;
+            """));
 
-        var result = await RunHistoryScriptAsync(
-            fakeGh,
+        var result = await RunHistoryAsync(
+            fixture,
             "2026-08-30T10:00:00Z",
             Path.Combine(_workspace.Path, "last-success.json"));
 
@@ -38,24 +36,13 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
         using var output = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "last-success.json")));
         Assert.Equal(20, output.RootElement.GetProperty("id").GetInt64());
         Assert.Equal("latest", output.RootElement.GetProperty("head_sha").GetString());
-        Assert.Contains("per_page=100", await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "gh-calls.log")), StringComparison.Ordinal);
-        Assert.All(
-            await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log")),
-            call =>
-            {
-                Assert.Contains("branch=main", call, StringComparison.Ordinal);
-                Assert.Contains("event=push", call, StringComparison.Ordinal);
-                Assert.Contains("status=success", call, StringComparison.Ordinal);
-            });
+        AssertWorkflowRunFilters(fixture);
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task LastSuccessfulMainRunOrdersRunsCreatedInTheSameSecond()
     {
-        var fakeGh = """
-            #!/usr/bin/env bash
-            cat <<'JSON'
+        using var fixture = WorkflowRuns((_, _) => Json("""
             {
               "total_count": 3,
               "workflow_runs": [
@@ -64,12 +51,11 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
                 {"id": 20, "created_at": "2026-08-30T09:00:00Z", "head_sha": "older"}
               ]
             }
-            JSON
-            """;
+            """));
         var outputPath = Path.Combine(_workspace.Path, "last-success.json");
 
-        var result = await RunHistoryScriptAsync(
-            fakeGh,
+        var result = await RunHistoryAsync(
+            fixture,
             "2026-08-30T10:00:00Z",
             outputPath,
             failedRunId: 25);
@@ -81,90 +67,53 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task LastSuccessfulMainRunKeepsPushFilterAcrossPages()
     {
-        var fakeGh = """
-            #!/usr/bin/env bash
-            echo "$*" >> "${GH_CALL_LOG}"
-            if [[ "$*" == *"page=2"* ]]; then
-              echo '{"total_count":101,"workflow_runs":[{"id":101,"created_at":"2026-08-30T09:30:00Z","head_sha":"page-two"}]}'
-            else
-              jq -n '{
-                total_count: 101,
-                workflow_runs: [range(100; 0; -1) | {
-                  id: .,
-                  created_at: "2026-08-30T09:00:00Z",
-                  head_sha: "page-one"
-                }]
-              }'
-            fi
-            """;
+        using var fixture = WorkflowRuns((page, _) => page == 2
+            ? Json("""{"total_count":101,"workflow_runs":[{"id":101,"created_at":"2026-08-30T09:30:00Z","head_sha":"page-two"}]}""")
+            : WorkflowRunPage(101, 1, "2026-08-30T09:00:00Z", "page-one"));
 
         var outputPath = Path.Combine(_workspace.Path, "last-success.json");
-        var result = await RunHistoryScriptAsync(fakeGh, "2026-08-30T10:00:00Z", outputPath);
+        var result = await RunHistoryAsync(fixture, "2026-08-30T10:00:00Z", outputPath);
 
         Assert.Equal(0, result.ExitCode);
         using var output = JsonDocument.Parse(await File.ReadAllTextAsync(outputPath));
         Assert.Equal(101, output.RootElement.GetProperty("id").GetInt64());
-        Assert.All(
-            await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log")),
-            call =>
-            {
-                Assert.Contains("branch=main", call, StringComparison.Ordinal);
-                Assert.Contains("event=push", call, StringComparison.Ordinal);
-                Assert.Contains("status=success", call, StringComparison.Ordinal);
-            });
+        Assert.Equal(2, fixture.Requests.Count);
+        AssertWorkflowRunFilters(fixture);
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task LastSuccessfulMainRunContinuesPastStaleTotalCount()
     {
-        var fakeGh = """
-            #!/usr/bin/env bash
-            echo "$*" >> "${GH_CALL_LOG}"
-            if [[ "$*" == *"page=3"* ]]; then
-              echo '{"total_count":150,"workflow_runs":[{"id":301,"created_at":"2026-08-30T09:45:00Z","head_sha":"page-three"}]}'
-            elif [[ "$*" == *"page=2"* ]]; then
-              jq -n '{total_count: 150, workflow_runs: [range(201; 101; -1) | {
-                id: ., created_at: "2026-08-30T09:30:00Z", head_sha: "page-two"
-              }]}'
-            else
-              jq -n '{total_count: 150, workflow_runs: [range(101; 1; -1) | {
-                id: ., created_at: "2026-08-30T09:00:00Z", head_sha: "page-one"
-              }]}'
-            fi
-            """;
+        using var fixture = WorkflowRuns((page, _) => page switch
+        {
+            3 => Json("""{"total_count":150,"workflow_runs":[{"id":301,"created_at":"2026-08-30T09:45:00Z","head_sha":"page-three"}]}"""),
+            2 => WorkflowRunPage(150, 102, "2026-08-30T09:30:00Z", "page-two"),
+            1 => WorkflowRunPage(150, 2, "2026-08-30T09:00:00Z", "page-one"),
+            _ => throw new InvalidOperationException($"Unexpected history page: {page}"),
+        });
         var outputPath = Path.Combine(_workspace.Path, "last-success.json");
 
-        var result = await RunHistoryScriptAsync(fakeGh, "2026-08-30T10:00:00Z", outputPath);
+        var result = await RunHistoryAsync(fixture, "2026-08-30T10:00:00Z", outputPath);
 
         Assert.Equal(0, result.ExitCode);
         using var output = JsonDocument.Parse(await File.ReadAllTextAsync(outputPath));
         Assert.Equal(301, output.RootElement.GetProperty("id").GetInt64());
         Assert.Contains(
-            await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log")),
-            call => call.Contains("page=3", StringComparison.Ordinal));
+            fixture.Requests,
+            call => call.Contains("&page=3&", StringComparison.Ordinal));
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task LastSuccessfulMainRunRejectsPartialPagination()
     {
-        var fakeGh = """
-            #!/usr/bin/env bash
-            if [[ "$*" == *"page=2"* ]]; then
-              echo '{"total_count":150,"workflow_runs":[{"id":101,"created_at":"2026-08-30T09:30:00Z","head_sha":"partial"}]}'
-            else
-              jq -n '{total_count: 150, workflow_runs: [range(100; 0; -1) | {
-                id: ., created_at: "2026-08-30T09:00:00Z", head_sha: "page-one"
-              }]}'
-            fi
-            """;
+        using var fixture = WorkflowRuns((page, _) => page == 2
+            ? Json("""{"total_count":150,"workflow_runs":[{"id":101,"created_at":"2026-08-30T09:30:00Z","head_sha":"partial"}]}""")
+            : WorkflowRunPage(150, 1, "2026-08-30T09:00:00Z", "page-one"));
 
-        var result = await RunHistoryScriptAsync(
-            fakeGh,
+        var result = await RunHistoryAsync(
+            fixture,
             "2026-08-30T10:00:00Z",
             Path.Combine(_workspace.Path, "last-success.json"));
 
@@ -176,13 +125,12 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
     [InlineData("""{"workflow_runs":[{"id":20,"created_at":"2026-08-30T09:00:00Z","head_sha":"latest"}]}""")]
     [InlineData("""{"total_count":"1","workflow_runs":[{"id":20,"created_at":"2026-08-30T09:00:00Z","head_sha":"latest"}]}""")]
     [InlineData("""{"total_count":1,"workflow_runs":[{"id":20,"created_at":"2026-08-30T09:00:00Z"}]}""")]
-    [RequiresTools(["bash", "jq"])]
     public async Task LastSuccessfulMainRunRejectsMalformedMetadata(string response)
     {
-        var fakeGh = $"#!/usr/bin/env bash\nprintf '%s\\n' '{response}'";
+        using var fixture = WorkflowRuns((_, _) => Json(response));
 
-        var result = await RunHistoryScriptAsync(
-            fakeGh,
+        var result = await RunHistoryAsync(
+            fixture,
             "2026-08-30T10:00:00Z",
             Path.Combine(_workspace.Path, "last-success.json"));
 
@@ -191,80 +139,49 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task LastSuccessfulMainRunSubdividesCappedWindows()
     {
-        var fakeGh = """
-            #!/usr/bin/env bash
-            echo "$*" >> "${GH_CALL_LOG}"
-            call_count_file="${GH_CALL_COUNT_FILE}"
-            call_count=$(cat "$call_count_file" 2>/dev/null || echo 0)
-            call_count=$((call_count + 1))
-            echo "$call_count" > "$call_count_file"
-            if [ "$call_count" -eq 1 ]; then
-              echo '{"total_count":1000,"workflow_runs":[]}'
-            else
-              echo '{"total_count":1,"workflow_runs":[{"id":77,"created_at":"2026-08-30T09:30:00Z","head_sha":"subdivided"}]}'
-            fi
-            """;
+        using var fixture = WorkflowRuns((_, calls) => Json(calls == 1
+            ? """{"total_count":1000,"workflow_runs":[]}"""
+            : """{"total_count":1,"workflow_runs":[{"id":77,"created_at":"2026-08-30T09:30:00Z","head_sha":"subdivided"}]}"""));
 
-        var result = await RunHistoryScriptAsync(
-            fakeGh,
+        var result = await RunHistoryAsync(
+            fixture,
             "2026-08-30T10:00:00Z",
             Path.Combine(_workspace.Path, "last-success.json"));
 
         Assert.Equal(0, result.ExitCode);
         using var output = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "last-success.json")));
         Assert.Equal(77, output.RootElement.GetProperty("id").GetInt64());
-        Assert.True(int.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "gh-call-count"))) >= 2);
-        Assert.True(
-            (await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log")))
-                .Select(line => line[(line.IndexOf("created=", StringComparison.Ordinal))..])
-                .Distinct(StringComparer.Ordinal)
-                .Count() >= 2);
+        Assert.True(fixture.Requests.Count >= 2);
+        Assert.True(RequestedWindows(fixture).Count() >= 2);
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task LastSuccessfulMainRunFallsBackToOlderWindow()
     {
-        var fakeGh = """
-            #!/usr/bin/env bash
-            echo "$*" >> "${GH_CALL_LOG}"
-            call_count_file="${GH_CALL_COUNT_FILE}"
-            call_count=$(cat "$call_count_file" 2>/dev/null || echo 0)
-            call_count=$((call_count + 1))
-            echo "$call_count" > "$call_count_file"
-            if [ "$call_count" -eq 1 ]; then
-              echo '{"total_count":0,"workflow_runs":[]}'
-            else
-              echo '{"total_count":1,"workflow_runs":[{"id":55,"created_at":"2026-08-28T09:00:00Z","head_sha":"older-window"}]}'
-            fi
-            """;
+        using var fixture = WorkflowRuns((_, calls) => Json(calls == 1
+            ? """{"total_count":0,"workflow_runs":[]}"""
+            : """{"total_count":1,"workflow_runs":[{"id":55,"created_at":"2026-08-28T09:00:00Z","head_sha":"older-window"}]}"""));
 
-        var result = await RunHistoryScriptAsync(
-            fakeGh,
+        var result = await RunHistoryAsync(
+            fixture,
             "2026-08-30T10:00:00Z",
             Path.Combine(_workspace.Path, "last-success.json"));
 
         Assert.Equal(0, result.ExitCode);
         using var output = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "last-success.json")));
         Assert.Equal(55, output.RootElement.GetProperty("id").GetInt64());
-        Assert.Equal(2, int.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "gh-call-count"))));
-        Assert.Equal(
-            2,
-            (await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log")))
-                .Select(line => line[(line.IndexOf("created=", StringComparison.Ordinal))..])
-                .Distinct(StringComparer.Ordinal)
-                .Count());
+        Assert.Equal(2, fixture.Requests.Count);
+        Assert.Equal(2, RequestedWindows(fixture).Count());
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task LastSuccessfulMainRunSurfacesApiFailure()
     {
-        var result = await RunHistoryScriptAsync(
-            "#!/usr/bin/env bash\nexit 1",
+        using var fixture = WorkflowRuns((_, _) => Failure());
+        var result = await RunHistoryAsync(
+            fixture,
             "2026-08-30T10:00:00Z",
             Path.Combine(_workspace.Path, "last-success.json"));
 
@@ -275,19 +192,14 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
     [InlineData("""[{"commits":[]}]""")]
     [InlineData("""[{"total_commits":"0","commits":[]}]""")]
     [InlineData("""[{"total_commits":1,"commits":[{"sha":"broken"}]}]""")]
-    [RequiresTools(["bash", "jq"])]
     public async Task CandidateMergeCollectionRejectsMalformedComparisonMetadata(string response)
     {
-        var fakeGh = $"#!/usr/bin/env bash\nprintf '%s\\n' '{response}'";
-        var candidatesPath = Path.Combine(_workspace.Path, "candidate-merges.json");
-        var statusPath = Path.Combine(_workspace.Path, "candidate-merge-history-status.json");
+        using var fixture = CandidateHistory(response);
 
-        var result = await RunCandidateScriptAsync(fakeGh, candidatesPath, statusPath);
+        var (candidates, state) = await RunCandidateHistoryAsync(fixture);
 
-        Assert.Equal(0, result.ExitCode);
-        Assert.Equal("[]" + Environment.NewLine, await File.ReadAllTextAsync(candidatesPath));
-        using var status = JsonDocument.Parse(await File.ReadAllTextAsync(statusPath));
-        Assert.Equal("unavailable", status.RootElement.GetProperty("state").GetString());
+        Assert.Equal("[]\n", candidates);
+        Assert.Equal("unavailable", state);
     }
 
     [Theory]
@@ -296,30 +208,21 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
     [InlineData("""[{"status":"diverged","total_commits":1,"commits":[{"sha":"diverged","commit":{"message":"Diverged commit"},"html_url":"https://github.com/microsoft/aspire/commit/diverged"}]}]""")]
     [InlineData("""[{"status":"unknown","total_commits":0,"commits":[]}]""")]
     [InlineData("""[{"status":"ahead","total_commits":0,"commits":[]}]""")]
-    [RequiresTools(["bash", "jq"])]
     public async Task CandidateMergeCollectionRequiresAheadComparison(string response)
     {
-        var fakeGh = $"#!/usr/bin/env bash\nprintf '%s\\n' '{response}'";
-        var candidatesPath = Path.Combine(_workspace.Path, "candidate-merges.json");
-        var statusPath = Path.Combine(_workspace.Path, "candidate-merge-history-status.json");
+        using var fixture = CandidateHistory(response);
 
-        var result = await RunCandidateScriptAsync(fakeGh, candidatesPath, statusPath);
+        var (candidates, state) = await RunCandidateHistoryAsync(fixture);
 
-        Assert.Equal(0, result.ExitCode);
-        Assert.Equal("[]" + Environment.NewLine, await File.ReadAllTextAsync(candidatesPath));
-        using var status = JsonDocument.Parse(await File.ReadAllTextAsync(statusPath));
-        Assert.Equal("unavailable", status.RootElement.GetProperty("state").GetString());
+        Assert.Equal("[]\n", candidates);
+        Assert.Equal("unavailable", state);
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task CandidateMergeCollectionRequiresEveryUniqueCommit()
     {
-        var fakeGh = """
-            #!/usr/bin/env bash
-            case "$*" in
-              *"compare/trusted-success...trusted-failure"*)
-                cat <<'JSON'
+        using var fixture = CandidateHistory(
+            """
             [
               {
                 "status": "ahead",
@@ -334,38 +237,20 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
                 ]
               }
             ]
-            JSON
-                ;;
-              *"commits/duplicate/pulls"*)
-                echo '[[{"number":41,"title":"Associated PR","html_url":"https://github.com/microsoft/aspire/pull/41","merged_at":"2026-08-30T00:00:00Z","base":{"repo":{"full_name":"microsoft/aspire"},"ref":"main"}}]]'
-                ;;
-              *)
-                exit 99
-                ;;
-            esac
-            """;
-        var candidatesPath = Path.Combine(_workspace.Path, "candidate-merges.json");
-        var statusPath = Path.Combine(_workspace.Path, "candidate-merge-history-status.json");
+            """,
+            ("duplicate", $"[[{AssociatedPullRequest}]]"));
+        var (candidateJson, state) = await RunCandidateHistoryAsync(fixture);
 
-        var result = await RunCandidateScriptAsync(fakeGh, candidatesPath, statusPath);
-
-        Assert.Equal(0, result.ExitCode);
-        using var candidates = JsonDocument.Parse(await File.ReadAllTextAsync(candidatesPath));
+        using var candidates = JsonDocument.Parse(candidateJson);
         Assert.Single(candidates.RootElement.EnumerateArray());
-        using var status = JsonDocument.Parse(await File.ReadAllTextAsync(statusPath));
-        Assert.Equal("incomplete", status.RootElement.GetProperty("state").GetString());
+        Assert.Equal("incomplete", state);
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task CandidateMergeCollectionPreservesResultsWhenAssociationIsIncomplete()
     {
-        var fakeGh = """
-            #!/usr/bin/env bash
-            echo "$*" >> "${GH_CALL_LOG}"
-            case "$*" in
-              *"compare/trusted-success...trusted-failure"*)
-                cat <<'JSON'
+        using var fixture = CandidateHistory(
+            """
             [
               {
                 "status": "ahead",
@@ -380,51 +265,26 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
                 ]
               }
             ]
-            JSON
-                ;;
-              *"commits/associated/pulls"*)
-                echo '[[{"number":41,"title":"Associated PR","html_url":"https://github.com/microsoft/aspire/pull/41","merged_at":"2026-08-30T00:00:00Z","base":{"repo":{"full_name":"microsoft/aspire"},"ref":"main"}}]]'
-                ;;
-              *"commits/unavailable/pulls"*)
-                exit 1
-                ;;
-              *)
-                exit 99
-                ;;
-            esac
-            """;
-        var candidatesPath = Path.Combine(_workspace.Path, "candidate-merges.json");
-        var statusPath = Path.Combine(_workspace.Path, "candidate-merge-history-status.json");
+            """,
+            ("associated", $"[[{AssociatedPullRequest}]]"),
+            ("unavailable", null));
+        var (candidateJson, state) = await RunCandidateHistoryAsync(fixture);
 
-        var result = await RunCandidateScriptAsync(fakeGh, candidatesPath, statusPath);
-
-        Assert.Equal(0, result.ExitCode);
-        using var candidates = JsonDocument.Parse(await File.ReadAllTextAsync(candidatesPath));
+        using var candidates = JsonDocument.Parse(candidateJson);
         var candidate = Assert.Single(candidates.RootElement.EnumerateArray());
         Assert.Equal("associated", candidate.GetProperty("sha").GetString());
         Assert.Equal(41, candidate.GetProperty("pull_request").GetProperty("number").GetInt32());
-        using var status = JsonDocument.Parse(await File.ReadAllTextAsync(statusPath));
-        Assert.Equal("incomplete", status.RootElement.GetProperty("state").GetString());
-        var ghCalls = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log"));
-        Assert.Contains(
-            ghCalls,
-            call => call.Contains("compare/trusted-success...trusted-failure", StringComparison.Ordinal)
-                && call.Contains("--paginate", StringComparison.Ordinal)
-                && call.Contains("--slurp", StringComparison.Ordinal));
-        Assert.Contains(ghCalls, call => call.Contains("commits/unavailable/pulls", StringComparison.Ordinal));
-        Assert.Contains(ghCalls, call => call.Contains("commits/associated/pulls", StringComparison.Ordinal));
+        Assert.Equal("incomplete", state);
+        Assert.Contains($"GET {ComparePath}&page=2", fixture.Requests);
+        Assert.Contains("GET /repos/microsoft/aspire/commits/unavailable/pulls?per_page=100", fixture.Requests);
+        Assert.Contains("GET /repos/microsoft/aspire/commits/associated/pulls?per_page=100", fixture.Requests);
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task CandidateMergeCollectionFindsAssociationOnLaterPage()
     {
-        var fakeGh = """
-            #!/usr/bin/env bash
-            echo "$*" >> "${GH_CALL_LOG}"
-            case "$*" in
-              *"compare/trusted-success...trusted-failure"*)
-                cat <<'JSON'
+        using var fixture = CandidateHistory(
+            """
             [
               {
                 "status": "ahead",
@@ -434,87 +294,45 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
                 ]
               }
             ]
-            JSON
-                ;;
-              *"commits/associated/pulls"*)
-                if [[ "$*" == *"--paginate"* && "$*" == *"--slurp"* && "$*" == *"per_page=100"* ]]; then
-                  cat <<'JSON'
+            """,
+            ("associated", $$$"""
             [
               [{"number":17,"merged_at":null,"base":{"repo":{"full_name":"microsoft/aspire"},"ref":"main"}}],
-              [{"number":41,"title":"Associated PR","html_url":"https://github.com/microsoft/aspire/pull/41","merged_at":"2026-08-30T00:00:00Z","base":{"repo":{"full_name":"microsoft/aspire"},"ref":"main"}}]
+              [{{{AssociatedPullRequest}}}]
             ]
-            JSON
-                else
-                  echo 'null'
-                fi
-                ;;
-              *)
-                exit 99
-                ;;
-            esac
-            """;
-        var candidatesPath = Path.Combine(_workspace.Path, "candidate-merges.json");
-        var statusPath = Path.Combine(_workspace.Path, "candidate-merge-history-status.json");
+            """));
+        var (candidateJson, state) = await RunCandidateHistoryAsync(fixture);
 
-        var result = await RunCandidateScriptAsync(fakeGh, candidatesPath, statusPath);
-
-        Assert.Equal(0, result.ExitCode);
-        using var candidates = JsonDocument.Parse(await File.ReadAllTextAsync(candidatesPath));
+        using var candidates = JsonDocument.Parse(candidateJson);
         var candidate = Assert.Single(candidates.RootElement.EnumerateArray());
         Assert.Equal(41, candidate.GetProperty("pull_request").GetProperty("number").GetInt32());
-        using var status = JsonDocument.Parse(await File.ReadAllTextAsync(statusPath));
-        Assert.Equal("available", status.RootElement.GetProperty("state").GetString());
-        Assert.Contains(
-            await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log")),
-            call => call.Contains("commits/associated/pulls?per_page=100", StringComparison.Ordinal)
-                && call.Contains("--paginate", StringComparison.Ordinal)
-                && call.Contains("--slurp", StringComparison.Ordinal));
+        Assert.Equal("available", state);
+        Assert.Contains("GET /repos/microsoft/aspire/commits/associated/pulls?per_page=100&page=2", fixture.Requests);
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task CandidateMergeCollectionReportsIncompleteWhenAssociationIsAmbiguous()
     {
-        var fakeGh = """
-            #!/usr/bin/env bash
-            case "$*" in
-              *"compare/trusted-success...trusted-failure"*)
-                echo '[{"status":"ahead","total_commits":1,"commits":[{"sha":"ambiguous","commit":{"message":"Ambiguous commit"},"html_url":"https://github.com/microsoft/aspire/commit/ambiguous"}]}]'
-                ;;
-              *"commits/ambiguous/pulls"*)
-                cat <<'JSON'
+        using var fixture = CandidateHistory(
+            """[{"status":"ahead","total_commits":1,"commits":[{"sha":"ambiguous","commit":{"message":"Ambiguous commit"},"html_url":"https://github.com/microsoft/aspire/commit/ambiguous"}]}]""",
+            ("ambiguous", """
             [[
               {"number":41,"title":"First PR","html_url":"https://github.com/microsoft/aspire/pull/41","merged_at":"2026-08-30T00:00:00Z","base":{"repo":{"full_name":"microsoft/aspire"},"ref":"main"}},
               {"number":42,"title":"Second PR","html_url":"https://github.com/microsoft/aspire/pull/42","merged_at":"2026-08-30T00:01:00Z","base":{"repo":{"full_name":"microsoft/aspire"},"ref":"main"}}
             ]]
-            JSON
-                ;;
-              *)
-                exit 99
-                ;;
-            esac
-            """;
-        var candidatesPath = Path.Combine(_workspace.Path, "candidate-merges.json");
-        var statusPath = Path.Combine(_workspace.Path, "candidate-merge-history-status.json");
+            """));
+        var (candidateJson, state) = await RunCandidateHistoryAsync(fixture);
 
-        var result = await RunCandidateScriptAsync(fakeGh, candidatesPath, statusPath);
-
-        Assert.Equal(0, result.ExitCode);
-        using var candidates = JsonDocument.Parse(await File.ReadAllTextAsync(candidatesPath));
+        using var candidates = JsonDocument.Parse(candidateJson);
         Assert.Empty(candidates.RootElement.EnumerateArray());
-        using var status = JsonDocument.Parse(await File.ReadAllTextAsync(statusPath));
-        Assert.Equal("incomplete", status.RootElement.GetProperty("state").GetString());
+        Assert.Equal("incomplete", state);
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task CandidateMergeCollectionReportsIncompleteWhenAssociationIsMissing()
     {
-        var fakeGh = """
-            #!/usr/bin/env bash
-            case "$*" in
-              *"compare/trusted-success...trusted-failure"*)
-                cat <<'JSON'
+        using var fixture = CandidateHistory(
+            """
             [
               {
                 "status": "ahead",
@@ -524,41 +342,20 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
                 ]
               }
             ]
-            JSON
-                ;;
-              *"commits/direct/pulls"*)
-                if [[ "$*" == *"--paginate"* && "$*" == *"--slurp"* ]]; then
-                  echo '[[]]'
-                else
-                  echo 'null'
-                fi
-                ;;
-              *)
-                exit 99
-                ;;
-            esac
-            """;
-        var candidatesPath = Path.Combine(_workspace.Path, "candidate-merges.json");
-        var statusPath = Path.Combine(_workspace.Path, "candidate-merge-history-status.json");
+            """,
+            ("direct", "[[]]"));
+        var (candidateJson, state) = await RunCandidateHistoryAsync(fixture);
 
-        var result = await RunCandidateScriptAsync(fakeGh, candidatesPath, statusPath);
-
-        Assert.Equal(0, result.ExitCode);
-        using var candidates = JsonDocument.Parse(await File.ReadAllTextAsync(candidatesPath));
+        using var candidates = JsonDocument.Parse(candidateJson);
         Assert.Empty(candidates.RootElement.EnumerateArray());
-        using var status = JsonDocument.Parse(await File.ReadAllTextAsync(statusPath));
-        Assert.Equal("incomplete", status.RootElement.GetProperty("state").GetString());
+        Assert.Equal("incomplete", state);
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task CandidateMergeCollectionReportsIncompleteWhenCompareRangeIsTruncated()
     {
-        var fakeGh = """
-            #!/usr/bin/env bash
-            case "$*" in
-              *"compare/trusted-success...trusted-failure"*)
-                cat <<'JSON'
+        using var fixture = CandidateHistory(
+            """
             [
               {
                 "status": "ahead",
@@ -568,26 +365,63 @@ public sealed partial class AnalyzeCiFailureBranchHistoryTests
                 ]
               }
             ]
-            JSON
-                ;;
-              *"commits/associated/pulls"*)
-                echo '[[{"number":41,"title":"Associated PR","html_url":"https://github.com/microsoft/aspire/pull/41","merged_at":"2026-08-30T00:00:00Z","base":{"repo":{"full_name":"microsoft/aspire"},"ref":"main"}}]]'
-                ;;
-              *)
-                exit 99
-                ;;
-            esac
-            """;
-        var candidatesPath = Path.Combine(_workspace.Path, "candidate-merges.json");
-        var statusPath = Path.Combine(_workspace.Path, "candidate-merge-history-status.json");
+            """,
+            ("associated", $"[[{AssociatedPullRequest}]]"));
+        var (candidateJson, state) = await RunCandidateHistoryAsync(fixture);
 
-        var result = await RunCandidateScriptAsync(fakeGh, candidatesPath, statusPath);
-
-        Assert.Equal(0, result.ExitCode);
-        using var candidates = JsonDocument.Parse(await File.ReadAllTextAsync(candidatesPath));
+        using var candidates = JsonDocument.Parse(candidateJson);
         var candidate = Assert.Single(candidates.RootElement.EnumerateArray());
         Assert.Equal("associated", candidate.GetProperty("sha").GetString());
-        using var status = JsonDocument.Parse(await File.ReadAllTextAsync(statusPath));
-        Assert.Equal("incomplete", status.RootElement.GetProperty("state").GetString());
+        Assert.Equal("incomplete", state);
     }
+
+    private const string ComparePath = "/repos/microsoft/aspire/compare/trusted-success...trusted-failure?per_page=100";
+    private const string AssociatedPullRequest = """{"number":41,"title":"Associated PR","html_url":"https://github.com/microsoft/aspire/pull/41","merged_at":"2026-08-30T00:00:00Z","base":{"repo":{"full_name":"microsoft/aspire"},"ref":"main"}}""";
+
+    private static GitHubScenarioFixture CandidateHistory(string compare, params (string Sha, string? Pages)[] associations)
+        => new((request, fixture) =>
+        {
+            var path = request.RequestUri!.PathAndQuery;
+            if (request.Method == HttpMethod.Get)
+            {
+                if (path == ComparePath)
+                {
+                    return fixture.Pages(request, compare);
+                }
+                foreach (var (sha, pages) in associations)
+                {
+                    if (path == $"/repos/microsoft/aspire/commits/{sha}/pulls?per_page=100")
+                    {
+                        return pages is null ? Failure() : fixture.Pages(request, pages);
+                    }
+                }
+            }
+            throw new InvalidOperationException($"Unexpected candidate-history request: {request.Method} {request.RequestUri}");
+        });
+
+    private static GitHubScenarioFixture WorkflowRuns(Func<int, int, HttpResponseMessage> respond, string workflow = "137649006")
+        => new((request, fixture) =>
+        {
+            var uri = request.RequestUri!;
+            if (request.Method != HttpMethod.Get || uri.AbsolutePath != $"/repos/microsoft/aspire/actions/workflows/{workflow}/runs")
+            {
+                throw new InvalidOperationException($"Unexpected workflow-runs request: {request.Method} {uri}");
+            }
+            var page = uri.Query.Split('&').Single(part => part.StartsWith("page=", StringComparison.Ordinal));
+            return respond(int.Parse(page.AsSpan("page=".Length), CultureInfo.InvariantCulture), fixture.Requests.Count);
+        });
+
+    private static HttpResponseMessage WorkflowRunPage(int total, int firstId, string createdAt, string sha)
+        => Json(JsonSerializer.Serialize(new
+        {
+            total_count = total,
+            workflow_runs = Enumerable.Range(firstId, 100).Reverse().Select(id => new { id, created_at = createdAt, head_sha = sha }),
+        }));
+
+    private static IEnumerable<string> RequestedWindows(GitHubScenarioFixture fixture)
+        => fixture.Requests.Select(call => call.Split('&').Single(part => part.StartsWith("created=", StringComparison.Ordinal))).Distinct(StringComparer.Ordinal);
+
+    private static void AssertWorkflowRunFilters(GitHubScenarioFixture fixture)
+        => Assert.All(fixture.Requests, call =>
+            Assert.Contains("?branch=main&event=push&status=success&per_page=100&", call, StringComparison.Ordinal));
 }

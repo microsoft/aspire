@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text.Json;
-using Aspire.TestUtilities;
 using Xunit;
 
 namespace Infrastructure.Tests;
@@ -10,7 +9,6 @@ namespace Infrastructure.Tests;
 public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
     [Theory]
-    [RequiresTools(["bash", "jq"])]
     [InlineData("run-context.json", """{"run_scope":"main","run_id":123,"run_scope":"pull-request","pr_numbers":"42"}""")]
     [InlineData("run.json", """{"id":999,"id":123,"html_url":"https://github.com/microsoft/aspire/actions/runs/123"}""")]
     [InlineData("test-evidence.json", """{"state":"unavailable","state":"complete"}""")]
@@ -41,7 +39,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Theory]
-    [RequiresTools(["bash", "jq"])]
     [InlineData("verdict", "flaky-test\0")]
     [InlineData("verdict", "flaky\0-test")]
     [InlineData("verdict", "flaky-test\n")]
@@ -72,7 +69,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AgentCauseDirectoriesCannotAddPublicationAuthority()
     {
         await WriteValidationFixtureAsync(
@@ -88,7 +84,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Theory]
-    [RequiresTools(["bash", "jq"])]
     [InlineData("\"null\"")]
     [InlineData("\"null\\n\\n\"")]
     [InlineData("\"n\\u0000ull\"")]
@@ -111,7 +106,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorPreservesSerializedJobIdentity()
     {
         await WriteValidationFixtureAsync(
@@ -126,7 +120,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Theory]
-    [RequiresTools(["bash", "jq"])]
     [InlineData("123.000000000000000001", 1)]
     [InlineData("123.00000000000001", 1)]
     [InlineData("1e-400", 1)]
@@ -150,7 +143,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsMalformedPropertyNameWithoutStackTrace()
     {
         await WriteValidationFixtureAsync(
@@ -166,7 +158,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Theory]
-    [RequiresTools(["bash", "jq"])]
     [InlineData("\"123\"", "false", "false", "123.0")]
     [InlineData("123", "null", "\"reason\"", "1.23e2")]
     public async Task DecisionProposalRejectsLooseScalarAndUnknownFields(
@@ -191,7 +182,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AcquisitionRejectsFractionalJobIds()
     {
         await WriteValidationFixtureAsync(
@@ -206,7 +196,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorKeepsDistinctLargeJobIds()
     {
         await WriteValidationFixtureAsync(
@@ -220,7 +209,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsSubstitutedLargeJobId()
     {
         await WriteValidationFixtureAsync(
@@ -235,7 +223,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsMalformedTrustedUnicodeWithoutStackTrace()
     {
         await WriteValidationFixtureAsync(
@@ -250,7 +237,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorAllowsMultipleCausesForSameTestAndJob()
     {
         await WriteValidationFixtureAsync(
@@ -269,7 +255,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsMismatchedTrustedScope()
     {
         await WriteGroupedFixtureAsync(pullRequest: true);
@@ -285,7 +270,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorSkipsPrCommentBudgetWithoutTrustedSubjectPr()
     {
         var failedJobs = Enumerable.Range(start: 1, count: 150)
@@ -317,7 +301,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorKeepsRejectedVerdictOnOneWorkflowCommandLine()
     {
         await WriteValidationFixtureAsync(
@@ -339,7 +322,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     [InlineData("not-json")]
     [InlineData("""{"id":"nuget-timeout","type":"infra-failure","job_ids":[123]}""")]
     [InlineData("""{"id":"nuget-timeout","type":"infra-failure","title":"Failure","error_pattern":"boom","job_ids":[123]}""")]
-    [RequiresTools(["bash", "jq"])]
     public async Task RejectedCausePayloadsDoNotEmitWorkflowCommands(string cause)
     {
         await WriteValidationFixtureAsync(
@@ -367,7 +349,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorKeepsRejectedCauseTypeOnOneWorkflowCommandLine()
     {
         await WriteValidationFixtureAsync(
@@ -384,7 +365,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorKeepsRejectedPriorCauseTypeOnOneWorkflowCommandLine()
     {
         await WriteValidationFixtureAsync(
@@ -412,7 +392,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task ExistingCauseCanBindAnotherCurrentTestWithoutChangingItsLegacyLabel()
     {
         await WriteValidationFixtureAsync(
@@ -436,7 +415,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsFailedTestWithoutTrustedEvidence()
     {
         await WriteValidationFixtureAsync(
@@ -457,7 +435,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsFlakyCausesWithSwappedJobs()
     {
         await WriteValidationFixtureAsync(
@@ -489,7 +466,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsFlakyTestWithoutMatchingCause()
     {
         await WriteValidationFixtureAsync(
@@ -516,7 +492,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorAcceptsCompleteFlakyCoverageWithDuplicateJobNames()
     {
         await WriteValidationFixtureAsync(
@@ -547,7 +522,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRedactsCredentialsWhenRebuildingDiagnosticsFromTrustedArtifacts()
     {
         await WriteValidationFixtureAsync(
@@ -576,7 +550,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsFailedTestAttributedToAnotherJob()
     {
         await WriteValidationFixtureAsync(
@@ -602,7 +575,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorBindsSameTestNameIndependentlyByJob()
     {
         await WriteValidationFixtureAsync(
@@ -646,7 +618,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsFailedTestForUnknownJob()
     {
         await WriteValidationFixtureAsync(
@@ -664,7 +635,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsUnavailableTestEvidence()
     {
         await WriteValidationFixtureAsync(
@@ -685,7 +655,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorAcceptsNotApplicableTestEvidence()
     {
         await WriteValidationFixtureAsync(
@@ -702,7 +671,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsOmittedTrustedTestFailure()
     {
         await WriteValidationFixtureAsync(
@@ -725,7 +693,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsFlakyCauseForDifferentTest()
     {
         await WriteValidationFixtureAsync(
@@ -745,7 +712,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsEmptyFailedTestName()
     {
         await WriteValidationFixtureAsync(
@@ -765,7 +731,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorAcceptsIdenticalTrustedTestEvidence()
     {
         await WriteValidationFixtureAsync(
@@ -784,7 +749,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsConflictingTrustedTestEvidence()
     {
         await WriteValidationFixtureAsync(
@@ -807,7 +771,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsDuplicateReportedAndTrustedTestPairs()
     {
         await WriteValidationFixtureAsync(
@@ -830,7 +793,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorAcceptsMoreThanTenFullyCoveredCauses()
     {
         var causeIds = Enumerable.Range(start: 1, count: 11).Select(index => $"cause-{index}").ToArray();
@@ -858,7 +820,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task ExtraPerCauseFilesCannotChangeTheTenInlineCauseProposal()
     {
         var causeIds = Enumerable.Range(start: 1, count: 10).Select(index => $"cause-{index}").ToArray();
@@ -887,7 +848,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorAcceptsPrCommentThatOmitsJobsToFitTheBudget()
     {
         var failedJobs = Enumerable.Range(start: 1, count: 150)
@@ -920,7 +880,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRequiresTrustedRunMetadataForPrComment()
     {
         await WriteValidationFixtureAsync(
@@ -941,7 +900,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsUnsafeTrustedRunUrl()
     {
         await WriteValidationFixtureAsync(
@@ -992,7 +950,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         """{"run_id":123,"run_scope":"pull-request","pr_numbers":"42,43"}""",
         """[{"id":123,"name":"Tests"}]""",
         "canonical positive 64-bit decimal text")]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsUntrustedAssociations(
         string analysis,
         string runContext,
@@ -1051,7 +1008,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     [InlineData(
         """{"run_id":123,"run_scope":"pull-request","verdict":"transient-infra","pr":{"number":42},"failed_jobs":[{"id":123,"classification":"transient-infra"}],"failed_tests":[{"name":"Tests.Flaky","job":"Tests","error":"boom","stack_trace":"","classification":"flaky","reason":false}],"causes":["nuget-timeout"]}""",
         "failed_tests entry 1 'reason' must be displayable text of at most 500 characters.")]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsMalformedFailedTests(string analysis, string diagnostic)
     {
         await WriteGroupedFixtureAsync();
@@ -1101,7 +1057,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorSanitizesAndBoundsPublishedDiagnosticText()
     {
         var analysis = JsonSerializer.Serialize(new
@@ -1157,7 +1112,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task InfrastructureOnlyCausesCannotCoverFlakyTestEvidence()
     {
         await WriteValidationFixtureAsync(
@@ -1177,7 +1131,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task FlakyCauseWithoutFlakyObservationsCannotCoverItsJob()
     {
         await WriteValidationFixtureAsync(
@@ -1232,7 +1185,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
         """{"run_id":123,"run_scope":"pull-request","pr_numbers":"42"}""",
         "flaky-failure.json",
         """{"id":"flaky-failure","type":"flaky-test","title":"Flaky test","test_name":"Tests.Flaky","error_pattern":"Tests.Flaky","job_ids":[123]}""")]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorAcceptsValidResults(
         string analysis,
         string runContext,
@@ -1252,7 +1204,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsCauseWithoutJobIds()
     {
         await WriteValidationFixtureAsync(
@@ -1275,7 +1226,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     [InlineData("title", "   ")]
     [InlineData("error_pattern", "  ")]
     [InlineData("test_name", "Tests.Infrastructure")]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsInvalidInfrastructureCauseFields(string field, string value)
     {
         await WriteValidationFixtureAsync(
@@ -1308,7 +1258,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     [Theory]
     [InlineData("title", 239)]
     [InlineData("error_pattern", 501)]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsOversizedCauseText(string field, int length)
     {
         var cause = new Dictionary<string, object?>
@@ -1341,7 +1290,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     [InlineData("error_pattern", "Failure\u001b[31m", "Failure")]
     [InlineData("title", "Visual\u202Espoof", "Visualspoof")]
     [InlineData("title", "Soft\u00ADhyphen", "Softhyphen")]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorSanitizesUnsafeCauseText(string field, string value, string expected)
     {
         var analysisTestName = field == "test_name" ? expected : "Tests.Flaky";
@@ -1371,7 +1319,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task NewCauseDefinitionsRejectLegacyScalarTestNames()
     {
         await WriteValidationFixtureAsync(
@@ -1398,7 +1345,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorAcceptsBoundedFieldsWhenPriorPatternExceedsCurrentLimit()
     {
         await WriteValidationFixtureAsync(
@@ -1430,7 +1376,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsUnknownCauseJobId()
     {
         await WriteValidationFixtureAsync(
@@ -1450,7 +1395,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsEmptyFailedTestJobThatCouldMaskUnknownCauseJobId()
     {
         await WriteValidationFixtureAsync(
@@ -1475,7 +1419,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     [InlineData("[\"123\",\"123\"]")]
     [InlineData("[0]")]
     [InlineData("[1.5]")]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsMalformedCauseJobIds(string jobIds)
     {
         await WriteValidationFixtureAsync(
@@ -1494,7 +1437,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsFlakyVerdictWithoutInfraCause()
     {
         await WriteValidationFixtureAsync(
@@ -1515,7 +1457,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsCauseWithoutMatchingJob()
     {
         await WriteValidationFixtureAsync(
@@ -1537,7 +1478,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsMainMixedVerdictMissingTransientCauseType()
     {
         await WriteValidationFixtureAsync(
@@ -1562,7 +1502,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsPullRequestMixedVerdictWithWrongTransientCauseType()
     {
         await WriteValidationFixtureAsync(
@@ -1583,7 +1522,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsFlakyCauseForTransientInfraJobWithMatchingTestName()
     {
         // A flaky-test verdict permits a transient-infra job alongside the flaky-test job (both
@@ -1611,7 +1549,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     [InlineData("pull-request", "transient-infra", "infra-failure")]
     [InlineData("pull-request", "flaky-test", "flaky-test")]
     [InlineData("main", "main-repository-breakage", "main-repository-breakage")]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorRejectsFailedJobWithoutMatchingCause(
         string runScope,
         string classification,
@@ -1646,7 +1583,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     [Theory]
     [InlineData("main")]
     [InlineData("pull-request")]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorAcceptsMixedVerdictWithMatchingCauseTypes(string runScope)
     {
         var isMain = runScope == "main";
@@ -1691,7 +1627,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorAcceptsPullRequestMixedVerdictWithinOneJob()
     {
         await WriteValidationFixtureAsync(
@@ -1714,7 +1649,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task PullRequestDeterministicJobWithFlakyEvidenceNeedsAFlakyCause()
     {
         await WriteValidationFixtureAsync(
@@ -1737,7 +1671,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task AnalysisValidatorAcceptsMainMixedVerdictWithinOneJob()
     {
         await WriteValidationFixtureAsync(
@@ -1761,7 +1694,6 @@ public sealed class AnalyzeCiFailureValidationTests(ITestOutputHelper output) : 
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task MainBreakageWithFlakyEvidenceNeedsBothCauseTypes()
     {
         await WriteValidationFixtureAsync(

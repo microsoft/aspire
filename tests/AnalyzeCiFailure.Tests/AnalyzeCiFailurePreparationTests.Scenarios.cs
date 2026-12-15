@@ -4,7 +4,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text.Json;
-using Aspire.TestUtilities;
 using VerifyXunit;
 using Xunit;
 
@@ -13,7 +12,6 @@ namespace Infrastructure.Tests;
 public sealed partial class AnalyzeCiFailurePreparationTests
 {
     [Fact]
-    [RequiresTools(["bash", "python3"])]
     public async Task TestResultsArtifactExtractionStreamsOnlyTrxFiles()
     {
         var archivePath = Path.Combine(_workspace.Path, "test-results.zip");
@@ -33,7 +31,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "python3"])]
     public async Task TestResultsArtifactExtractionStreamsOnlyMochaResults()
     {
         var archivePath = Path.Combine(_workspace.Path, "test-results.zip");
@@ -60,7 +57,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "python3"])]
     public async Task TestResultsArtifactExtractionRejectsWrittenBytesAboveBudget()
     {
         var archivePath = Path.Combine(_workspace.Path, "test-results.zip");
@@ -78,7 +74,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "python3"])]
     public async Task TestResultsArtifactExtractionRejectsDownloadedBytesAboveBudget()
     {
         var archivePath = Path.Combine(_workspace.Path, "test-results.zip");
@@ -96,7 +91,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "python3"])]
     public async Task TestResultsArtifactExtractionRejectsDownloadedSizeMismatch()
     {
         var archivePath = Path.Combine(_workspace.Path, "test-results.zip");
@@ -124,7 +118,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "python3"])]
     public async Task TestResultsArtifactExtractionRejectsExcessiveEntryCount()
     {
         var archivePath = Path.Combine(_workspace.Path, "test-results.zip");
@@ -149,7 +142,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "python3"])]
     public async Task TestResultsArtifactExtractionRejectsUnsafePaths()
     {
         var archivePath = Path.Combine(_workspace.Path, "test-results.zip");
@@ -167,7 +159,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "python3"])]
     public async Task TestResultsArtifactExtractionRejectsUnsupportedFileTypes()
     {
         var archivePath = Path.Combine(_workspace.Path, "test-results.zip");
@@ -189,7 +180,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task TestResultArtifactSelectorBindsProducingJob()
     {
         var artifactsPath = Path.Combine(_workspace.Path, "artifacts.json");
@@ -235,7 +225,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task TestResultArtifactSelectorBindsExtensionE2eShardAndAttempt()
     {
         var artifactsPath = Path.Combine(_workspace.Path, "artifacts.json");
@@ -291,7 +280,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task TestResultArtifactSelectorAllowsMissingOptionalExtensionDiagnostics()
     {
         var artifactsPath = Path.Combine(_workspace.Path, "artifacts.json");
@@ -318,7 +306,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task TestResultArtifactSelectorSkipsOversizedOptionalExtensionDiagnostics()
     {
         var artifactsPath = Path.Combine(_workspace.Path, "artifacts.json");
@@ -357,7 +344,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     [Theory]
     [InlineData("2", "100")]
     [InlineData("3", "10")]
-    [RequiresTools(["bash", "jq"])]
     public async Task TestResultArtifactSelectorKeepsRequiredEvidenceWhenOptionalArtifactsExceedSharedBudget(
         string maxArtifacts,
         string maxTotalBytes)
@@ -430,7 +416,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task TestResultArtifactSelectorRejectsMissingArtifactForRecognizedTestJob()
     {
         var artifactsPath = Path.Combine(_workspace.Path, "artifacts.json");
@@ -462,7 +447,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task TestResultArtifactSelectorRejectsRecognizedTestJobWithMalformedName()
     {
         var artifactsPath = Path.Combine(_workspace.Path, "artifacts.json");
@@ -494,7 +478,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task TestResultArtifactSelectorRecognizesTestJobBeforeUploadStepStarts()
     {
         var artifactsPath = Path.Combine(_workspace.Path, "artifacts.json");
@@ -526,7 +509,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task TestResultArtifactSelectorRejectsAmbiguousProducingJobs()
     {
         var artifactsPath = Path.Combine(_workspace.Path, "artifacts.json");
@@ -575,7 +557,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq", "yq"])]
     public async Task TrustedTestFailureCollectorBindsProducingJob()
     {
         var testResultsDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "test-results"));
@@ -616,7 +597,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task TrustedTestFailureCollectorReadsCompletedMochaFailures()
     {
         var testResultsDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "test-results"));
@@ -645,7 +625,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task TrustedTestFailureCollectorExcludesMochaHarnessFailures()
     {
         var testResultsDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "test-results"));
@@ -674,7 +653,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task TrustedTestFailureCollectorRetainsCompletedTestsAlongsideMochaHookFailures()
     {
         var testResultsDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "test-results"));
@@ -710,7 +688,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task TrustedTestFailureCollectorAllowsMissingMochaResult()
     {
         var testResultsDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "test-results"));
@@ -728,7 +705,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task TrustedTestFailureCollectorRejectsMalformedMochaReport()
     {
         var testResultsDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "test-results"));
@@ -753,7 +729,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq", "yq"])]
     public async Task TrustedTestFailureCollectorRejectsPartialEvidenceWhenAnyTrxIsMalformed()
     {
         var testResultsDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "test-results"));
@@ -790,7 +765,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq", "yq"])]
     public async Task TrustedTestFailureCollectorRejectsWellFormedXmlThatIsNotTrx()
     {
         var testResultsDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "test-results"));
@@ -818,7 +792,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq", "yq"])]
     public async Task TrustedTestFailureCollectorRejectsArtifactWithoutTrx()
     {
         var testResultsDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "test-results"));
@@ -844,7 +817,6 @@ public sealed partial class AnalyzeCiFailurePreparationTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq", "yq"])]
     public async Task TrustedTestFailureCollectorRejectsUnboundJobEvidence()
     {
         var testResultsDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "test-results"));

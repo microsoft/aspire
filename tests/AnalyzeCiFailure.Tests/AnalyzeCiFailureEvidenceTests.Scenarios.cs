@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text.Json;
-using Aspire.TestUtilities;
 using Xunit;
 
 namespace Infrastructure.Tests;
@@ -10,7 +9,6 @@ namespace Infrastructure.Tests;
 public sealed partial class AnalyzeCiFailureEvidenceTests
 {
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task PersistedMainAnalysisRebuildsAllContextFromTrustedArtifacts()
     {
         await WritePersistenceFixtureAsync(
@@ -83,7 +81,6 @@ public sealed partial class AnalyzeCiFailureEvidenceTests
     [Theory]
     [InlineData("incomplete")]
     [InlineData("unavailable")]
-    [RequiresTools(["bash", "jq"])]
     public async Task PersistedMainAnalysisOmitsIncompleteCandidateHistory(string historyState)
     {
         await WritePersistenceFixtureAsync(
@@ -110,7 +107,6 @@ public sealed partial class AnalyzeCiFailureEvidenceTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task PersistedPullRequestAnalysisKeepsSemanticsAndUsesTrustedPrContext()
     {
         await WritePersistenceFixtureAsync(
@@ -168,7 +164,6 @@ public sealed partial class AnalyzeCiFailureEvidenceTests
     [InlineData("Tests", "Tests")]
     [InlineData("Forged job", "")]
     [InlineData("Tests extra", "")]
-    [RequiresTools(["bash", "jq"])]
     public async Task PersistedFailedTestKeepsOnlyExactTrustedJobName(string reportedJob, string expectedJob)
     {
         await WritePersistenceFixtureAsync(
@@ -200,7 +195,6 @@ public sealed partial class AnalyzeCiFailureEvidenceTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "jq"])]
     public async Task PersistedAnalysisNormalizesTrustedJobNamesBeforeMatching()
     {
         await WritePersistenceFixtureAsync(

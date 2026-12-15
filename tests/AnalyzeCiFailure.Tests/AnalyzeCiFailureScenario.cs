@@ -7,6 +7,7 @@ using System.IO.Compression;
 using System.Text.Json;
 using AnalyzeCiFailure;
 using Aspire.TestTools;
+using Infrastructure.Tests.TestServices;
 using Xunit;
 
 namespace Infrastructure.Tests;
@@ -82,7 +83,7 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         var exitCode = await Program.RunAsync(
             WithFixtureEvidence(arguments).ToArray(),
-            createGitHubClient ?? (() => CreateGitHubClient(overrides)),
+            createGitHubClient ?? CreateGitHubClient,
             new AnalysisCommandContext(_workspace.Path, TextWriter.Synchronized(stdout), TextWriter.Synchronized(stderr), overrides),
             timeout.Token);
 
@@ -111,61 +112,36 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
         return await RunCommandAsync(["validate", "--repo", "microsoft/aspire", "--working-dir", _workspace.Path, "--analysis-dir", analysis]);
     }
 
-    protected async Task<CommandResult> RunHistoryScriptAsync(
-        string fakeGh,
+    protected Task<CommandResult> RunHistoryAsync(
+        HttpMessageHandler handler,
         string failedRunCreatedAt,
         string outputPath,
         long failedRunId = 25)
-    {
-        var fakeBinDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "fake-bin")).FullName;
-        var fakeGhPath = Path.Combine(fakeBinDirectory, "gh");
-        await WriteExecutableAsync(fakeGhPath, fakeGh);
-
-        var environment = new Dictionary<string, string>
+        => RunFunctionAsync(async () =>
         {
-            ["PATH"] = $"{fakeBinDirectory}{Path.PathSeparator}{Environment.GetEnvironmentVariable("PATH")}",
-            ["GH_CALL_LOG"] = Path.Combine(_workspace.Path, "gh-calls.log"),
-            ["GH_CALL_COUNT_FILE"] = Path.Combine(_workspace.Path, "gh-call-count"),
-        };
-        return await RunFunctionAsync(async () =>
-        {
-            using var api = CreateGitHubClient(environment);
+            using var api = CreateGitHubClient(handler);
             var github = new AnalyzeCiFailure.AnalysisGitHubClient(api, CancellationToken.None);
             var run = await new AnalyzeCiFailure.BranchHistoryReader(github, "microsoft/aspire").FindLastSuccessfulRunAsync("137649006", failedRunCreatedAt, failedRunId);
             AnalyzeCiFailure.CiFailureJson.Write(outputPath, run);
             return "";
         });
-    }
 
-    protected async Task<CommandResult> RunCandidateScriptAsync(string fakeGh, string candidatesPath, string statusPath)
+    protected async Task<(string Candidates, string? State)> RunCandidateHistoryAsync(HttpMessageHandler handler)
     {
-        var fakeBinDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, "fake-bin")).FullName;
-        var fakeGhPath = Path.Combine(fakeBinDirectory, "gh");
-        await WriteExecutableAsync(fakeGhPath, fakeGh);
-
-        var environment = new Dictionary<string, string>
+        var candidatesPath = Path.Combine(_workspace.Path, "candidate-merges.json");
+        var statusPath = Path.Combine(_workspace.Path, "candidate-merge-history-status.json");
+        var result = await RunFunctionAsync(async () =>
         {
-            ["PATH"] = $"{fakeBinDirectory}{Path.PathSeparator}{Environment.GetEnvironmentVariable("PATH")}",
-            ["GH_CALL_LOG"] = Path.Combine(_workspace.Path, "gh-calls.log"),
-        };
-        return await RunFunctionAsync(async () =>
-        {
-            using var api = CreateGitHubClient(environment);
+            using var api = CreateGitHubClient(handler);
             var github = new AnalyzeCiFailure.AnalysisGitHubClient(api, CancellationToken.None);
             var (candidates, state) = await new AnalyzeCiFailure.BranchHistoryReader(github, "microsoft/aspire").FindCandidateMergesAsync("trusted-success", "trusted-failure");
             AnalyzeCiFailure.CiFailureJson.WriteContract(candidatesPath, candidates);
             AnalyzeCiFailure.CiFailureJson.WriteContract(statusPath, new AnalyzeCiFailure.CandidateHistoryStatus { State = state });
             return "";
         });
-    }
-
-    protected async Task<string> CreateFakeGhAsync(string script)
-    {
-        var fakeBinDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, $"fake-bin-{Guid.NewGuid():N}")).FullName;
-        var fakeGhPath = Path.Combine(fakeBinDirectory, "gh");
-        await WriteExecutableAsync(fakeGhPath, script);
-
-        return fakeGhPath;
+        Assert.True(result.ExitCode == 0, result.Output);
+        using var status = JsonDocument.Parse(await File.ReadAllTextAsync(statusPath));
+        return (await File.ReadAllTextAsync(candidatesPath), status.RootElement.GetProperty("state").GetString());
     }
 
     protected static Task WriteExecutableAsync(string path, string script)
@@ -230,12 +206,9 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
     protected string _lastStandardOutput = "";
     protected string _lastStandardError = "";
 
-    protected async Task<System.Text.Json.Nodes.JsonArray> ReadHttpRequestsAsync()
-        => new((await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "http-requests.jsonl")))
-            .Select(text => System.Text.Json.Nodes.JsonNode.Parse(text)).ToArray());
-
-    protected GitHubApiClient CreateGitHubClient(IReadOnlyDictionary<string, string>? environment = null)
-        => CreateGitHubClient(new AnalyzeCiFailure.TestServices.GitHubFixtureHandler(_workspace.Path, environment), disposeHandler: true);
+    protected GitHubApiClient CreateGitHubClient()
+        => CreateGitHubClient(new GitHubHttpMessageHandler((request, _) =>
+            throw new InvalidOperationException($"Unexpected request without a GitHub fixture: {request.Method} {request.RequestUri}")), disposeHandler: true);
 
     private protected GitHubApiClient CreateGitHubClient(HttpMessageHandler handler, bool disposeHandler = false)
     {

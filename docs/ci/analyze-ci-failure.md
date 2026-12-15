@@ -786,10 +786,10 @@ Analyzer-owned tests and snapshots live in `tests/AnalyzeCiFailure.Tests/`.
 Workflow scenario classes run in parallel. Most call the production command
 entry point in-process with isolated output, working-directory, and environment
 overrides. A few tests still launch the analyzer as a subprocess to cover the
-command boundary. The default and alternate workflow collection fixtures serve
-GitHub API responses in-process and need only Git for local history. Other
-scenarios still use scripted fixtures that require Bash and `jq`; use Linux for
-the full suite.
+command boundary. GitHub API fixtures serve responses in-process, including
+pagination, partial downloads, and publication failures. Local history
+scenarios use Git. Two Git command-boundary tests still use Bash to simulate
+command failures and cancellation.
 Generated Markdown snapshots preserve issue/comment layout and arbitrary
 operator notes, so documentation lint excludes those verified outputs.
 Generic process/report-reader and selector tests remain in `Infrastructure.Tests`.

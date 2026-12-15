@@ -3,6 +3,7 @@
 
 using System.Text.Json.Nodes;
 using AnalyzeCiFailure;
+using Aspire.TestUtilities;
 using Xunit;
 
 namespace Infrastructure.Tests;
@@ -69,15 +70,17 @@ public sealed partial class AnalyzeCiFailurePublicationTests
     }
 
     [Fact]
+    [RequiresTools(["git"])]
     public async Task PartialPublicationRetainsConfirmedIssueUrlAfterDefaultScratchDisposal()
     {
-        await LaterIssueFailureKeepsEarlierLocalLinkAndAllDurableOccurrences();
-        File.Delete(Path.Combine(_workspace.Path, "first-issue-published"));
-        var fakeGh = Assert.Single(Directory.GetFiles(_workspace.Path, "gh", SearchOption.AllDirectories));
+        await WriteLaterIssueFailureFixtureAsync();
+        await InitializePublicationRemoteAsync(history: null);
+        await PrepareFreshPublicationCheckoutAsync();
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
         var result = await RunCommandAsync(
             ["publish", "--repo", "microsoft/aspire", "--evidence-dir", EvidenceDirectory,
             "--analysis-dir", Path.Combine(_workspace.Path, "ci-analysis-output")],
-            new Dictionary<string, string> { ["PATH"] = $"{Path.GetDirectoryName(fakeGh)}{Path.PathSeparator}{Environment.GetEnvironmentVariable("PATH")}" });
+            createGitHubClient: () => CreatePublicationGitHubClient());
 
         Assert.Equal(1, result.ExitCode);
         var summary = JsonNode.Parse(File.ReadAllText(DiagnosticSummary))!;
@@ -97,7 +100,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests
             receipt =>
             receipt!["action"]!.GetValue<string>() == "issue-create" && receipt["detail"]!["url"]?.GetValue<string>() ==
                 "https://github.com/microsoft/aspire/issues/77");
-        Assert.False(Directory.Exists(Path.Combine(_invocationDirectory!, "scratch")));
+        Assert.False(Directory.Exists(Path.Combine(_invocationDirectory!, "scratch")), result.Output);
     }
 
     [Fact]
