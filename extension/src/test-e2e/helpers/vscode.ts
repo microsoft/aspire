@@ -586,8 +586,10 @@ export async function takeNotificationAction(expectedText: string, actionTitle: 
                 await VSBrowser.instance.driver.actions().sendKeys(escapeKey).perform();
                 return false;
             }
+            // A toast's message can be readable before its action slides into the viewport.
             if (error instanceof webDriverError.StaleElementReferenceError
-                || error instanceof webDriverError.NoSuchElementError) {
+                || error instanceof webDriverError.NoSuchElementError
+                || error instanceof webDriverError.ElementNotInteractableError) {
                 return false;
             }
 
