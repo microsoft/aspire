@@ -223,14 +223,18 @@ static List<Finding> ReadFindings(string sarifDirectory, string repoRoot)
 
             foreach (var result in results)
             {
-                if (StringValue(result?["ruleId"]) != RuleId)
+                // Roslyn writes a string "ruleId" on every result. Skipping one without it could hide a finding
+                // and shrink the baseline, so treat it as an incomplete log.
+                var ruleId = StringValue(result?["ruleId"])
+                    ?? throw new InvalidDataException($"'{path}' has a result without a string \"ruleId\".");
+                if (ruleId != RuleId)
                 {
                     continue;
                 }
 
                 // A finding silenced with #pragma or [SuppressMessage] stays in the log with a "suppressions"
                 // entry. It was reviewed and accepted, so it isn't a candidate.
-                if (result!["suppressions"] is JsonArray { Count: > 0 })
+                if (IsSuppressed(result!))
                 {
                     continue;
                 }
@@ -242,14 +246,17 @@ static List<Finding> ReadFindings(string sarifDirectory, string repoRoot)
                 var text = StringValue(properties?["Text"]);
                 // Every ASPIRELOC001 diagnostic has a source location and both properties. Skipping an incomplete
                 // result would undercount and could shrink the baseline.
-                if (uri is null || sink is null || text is null)
+                // Lines and columns keep two copies of the same text on different lines from collapsing into one
+                // finding, so a missing or malformed one would undercount too.
+                if (uri is null || sink is null || text is null ||
+                    physical?["region"]?["startLine"] is not JsonValue lineValue || !lineValue.TryGetValue<int>(out var line) ||
+                    physical["region"]?["startColumn"] is not JsonValue columnValue || !columnValue.TryGetValue<int>(out var column))
                 {
                     throw new InvalidDataException($"'{path}' has an {RuleId} result without a location, \"Sink\" or \"Text\".");
                 }
 
                 var file = Path.GetRelativePath(repoRoot, new Uri(uri).LocalPath).Replace('\\', '/');
-                var line = physical?["region"]?["startLine"] is JsonValue lineValue && lineValue.TryGetValue<int>(out var l) ? l : 0;
-                var column = physical?["region"]?["startColumn"] is JsonValue columnValue && columnValue.TryGetValue<int>(out var c) ? c : 0;
+
                 // Multiline raw strings keep the checkout's line endings, so normalize them to keep LF and CRLF
                 // checkouts matching the same baseline entry.
                 unique.Add(new Finding(file, line, column, sink, text.ReplaceLineEndings("\n")));
@@ -356,6 +363,15 @@ static string BuildSummary(List<Finding> findings)
         return parts.Length > 2 && parts[0] == "src" ? $"{parts[0]}/{parts[1]}" : parts[0];
     }
 }
+
+// A result is suppressed when at least one suppression is accepted. No "status" means accepted. Rejected and
+// under-review suppressions leave the result visible, as in Microsoft's SARIF viewer samples:
+// https://github.com/microsoft/sarif-tutorials/blob/main/samples/Suppressions.sarif
+//   "suppressions": [{ "kind": "inSource" }]                        -> suppressed (Roslyn writes this for #pragma)
+//   "suppressions": [{ "kind": "inSource", "status": "rejected" }]  -> still a finding
+static bool IsSuppressed(JsonNode result) =>
+    result["suppressions"] is JsonArray suppressions &&
+    suppressions.Any(suppression => suppression is not null && (StringValue(suppression["status"]) ?? "accepted") == "accepted");
 
 // Returns null for a missing or non-string node, so a malformed log is reported as incomplete instead of throwing.
 static string? StringValue(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;

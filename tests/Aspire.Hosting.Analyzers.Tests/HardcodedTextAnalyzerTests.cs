@@ -355,6 +355,35 @@ public class HardcodedTextAnalyzerTests
     }
 
     [Fact]
+    public async Task RepositorySinkListReportsRootCommandDescriptions()
+    {
+        // The test compilation doesn't reference System.CommandLine, so declare the members the sink list names.
+        var test = AnalyzerTest.Create<HardcodedTextAnalyzer>("""
+            var root = new System.CommandLine.RootCommand({|#0:"Generates schema files."|});
+
+            namespace System.CommandLine
+            {
+                public class Command
+                {
+                    public Command(string name, string? description = null) { }
+                }
+
+                public class RootCommand : Command
+                {
+                    public RootCommand(string description = "") : base("root", description) { }
+                }
+            }
+            """,
+            [
+                Expected(0, "Generates schema files.", "RootCommand(description)"),
+            ]);
+
+        test.TestState.AdditionalFiles.Add((HardcodedTextSinkCatalog.FileName, File.ReadAllText(GetRepositorySinkFilePath())));
+
+        await test.RunAsync();
+    }
+
+    [Fact]
     public void RepositorySinkListHostingEntriesExist()
     {
         // A renamed API would otherwise drop out of the report silently, so check that every Aspire.Hosting

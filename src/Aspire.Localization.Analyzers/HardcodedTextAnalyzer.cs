@@ -78,6 +78,14 @@ public sealed class HardcodedTextAnalyzer : DiagnosticAnalyzer
             return;
         }
 
+        // Only `+=` on a string adds its operand to the text. Other compound operators, like a user-defined `-=`
+        // that removes a substring, don't show the operand to anyone.
+        if (assignment is ICompoundAssignmentOperation compound &&
+            (compound.OperatorKind != BinaryOperatorKind.Add || compound.OperatorMethod is not null || compound.Type?.SpecialType != SpecialType.System_String))
+        {
+            return;
+        }
+
         var sink = catalog.GetSink(propertyReference.Property);
         if (sink is not null)
         {

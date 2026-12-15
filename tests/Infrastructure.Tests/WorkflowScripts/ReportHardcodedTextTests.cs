@@ -61,12 +61,19 @@ public sealed class ReportHardcodedTextTests : IDisposable
     }
 
     [Fact]
-    public async Task SkipsSuppressedFindings()
+    public async Task SkipsOnlyAcceptedSuppressions()
     {
-        WriteSarif("App.net10.0.sarif", ("src/App/X.cs", 10, "Hello"), ("src/App/X.cs", 20, "Kept"));
+        WriteSarif("App.net10.0.sarif",
+            ("src/App/X.cs", 10, "Accepted"),
+            ("src/App/X.cs", 20, "Rejected"),
+            ("src/App/X.cs", 30, "Under review"),
+            ("src/App/X.cs", 40, "Plain"));
         var path = Path.Combine(_sarifDirectory, "App.net10.0.sarif");
         var root = JsonNode.Parse(File.ReadAllText(path))!;
-        root["runs"]![0]!["results"]![0]!["suppressions"] = new JsonArray((JsonNode)new JsonObject { ["kind"] = "inSource" });
+        var results = root["runs"]![0]!["results"]!;
+        results[0]!["suppressions"] = new JsonArray((JsonNode)new JsonObject { ["kind"] = "inSource" });
+        results[1]!["suppressions"] = new JsonArray((JsonNode)new JsonObject { ["kind"] = "inSource", ["status"] = "rejected" });
+        results[2]!["suppressions"] = new JsonArray((JsonNode)new JsonObject { ["kind"] = "external", ["status"] = "underReview" });
         File.WriteAllText(path, root.ToJsonString());
 
         var result = await RunToolAsync(_sarifDirectory);
@@ -74,8 +81,10 @@ public sealed class ReportHardcodedTextTests : IDisposable
         Assert.Equal(0, result.ExitCode);
         Assert.Equal(
             [
-                $"src/App/X.cs:20:1: {Sink}: \"Kept\"",
-                "1 candidate(s) in 1 of 3 C# file(s)."
+                $"src/App/X.cs:20:1: {Sink}: \"Rejected\"",
+                $"src/App/X.cs:30:1: {Sink}: \"Under review\"",
+                $"src/App/X.cs:40:1: {Sink}: \"Plain\"",
+                "3 candidate(s) in 1 of 3 C# file(s)."
             ],
             Lines(result.StandardOutput));
     }
@@ -204,8 +213,10 @@ public sealed class ReportHardcodedTextTests : IDisposable
     [InlineData("""{"runs":[]}""", "has no \"runs\" array")]
     [InlineData("""{"runs":[{}]}""", "without a \"results\" array")]
     [InlineData("""{"runs":[null]}""", "without a \"results\" array")]
+    [InlineData("""{"runs":[{"results":[{"ruleId":123}]}]}""", "without a string \"ruleId\"")]
     [InlineData("""{"runs":[{"results":[{"ruleId":"ASPIRELOC001"}]}]}""", "without a location")]
     [InlineData("""{"runs":[{"results":[{"ruleId":"ASPIRELOC001","locations":[]}]}]}""", "without a location")]
+    [InlineData("""{"runs":[{"results":[{"ruleId":"ASPIRELOC001","locations":[{"physicalLocation":{"artifactLocation":{"uri":"file:///src/X.cs"},"region":{"startLine":"10","startColumn":1}}}],"properties":{"customProperties":{"Sink":"S","Text":"Hello"}}}]}]}""", "without a location")]
     public async Task IncompleteSarifLogFailsWithoutOverwritingBaseline(string sarif, string error)
     {
         File.WriteAllText(Path.Combine(_sarifDirectory, "App.net10.0.sarif"), sarif);
