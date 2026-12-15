@@ -10,8 +10,17 @@ namespace AnalyzeCiFailure;
 
 /// <summary>The result of a main-branch retry decision.</summary>
 /// <param name="Retried">Whether the failed jobs were rerun.</param>
+/// <param name="RecordCauses">Whether this attempt's causes should be recorded in history and cause issues now.</param>
 /// <param name="Description">A description of the decision for the step summary.</param>
-internal sealed record MainRetryOutcome(bool Retried, string Description);
+internal sealed record MainRetryOutcome(bool Retried, bool RecordCauses, string Description);
+
+/// <summary>Why retrying a main run attempt would be stale.</summary>
+/// <param name="Description">The stale reason.</param>
+/// <param name="RecordCauses">
+/// Whether the attempt still owns its outcome. Only a moved main branch leaves the failure with no later attempt to
+/// record it; a newer attempt of the same run, or a run that isn't a CI push to main, doesn't record here.
+/// </param>
+internal sealed record MainStaleReason(string Description, bool RecordCauses);
 
 /// <summary>Retries a failed main-branch run after rechecking live GitHub state.</summary>
 internal sealed class MainBranchEffects(AnalysisGitHubClient github, AnalysisDiagnostics diagnostics)
@@ -26,17 +35,17 @@ internal sealed class MainBranchEffects(AnalysisGitHubClient github, AnalysisDia
         if (!decision.Retry)
         {
             AnalysisCommandContext.Output.WriteLine($"::notice::Not retrying {run.Url} attempt={run.Attempt}: {Display(decision.Reason)}");
-            return new(false, $"not retried: {decision.Reason}");
+            return new(false, true, $"not retried: {decision.Reason}");
         }
         if (await GetStaleReasonAsync(run) is { } stale)
         {
-            diagnostics.Receipt("main-retry", "skipped", new { reason = "stale", detail = stale });
-            AnalysisCommandContext.Output.WriteLine($"::notice::Skipping retry for {run.Url} attempt={run.Attempt}: {Display(stale)}.");
-            return new(false, $"retry skipped: {stale}");
+            diagnostics.Receipt("main-retry", "skipped", new { reason = "stale", detail = stale.Description, recordCauses = stale.RecordCauses });
+            AnalysisCommandContext.Output.WriteLine($"::notice::Skipping retry for {run.Url} attempt={run.Attempt}: {Display(stale.Description)}.");
+            return new(false, stale.RecordCauses, $"retry skipped: {stale.Description}");
         }
         cancellationToken.ThrowIfCancellationRequested();
         await WorkflowRunEffects.RerunFailedJobsAsync(github, diagnostics, run.Repository, run.Id, run.Attempt, run.Url);
-        return new(true, $"retried failed jobs (retry {decision.RetryNumber.ToString(CultureInfo.InvariantCulture)} of " +
+        return new(true, false, $"retried failed jobs (retry {decision.RetryNumber.ToString(CultureInfo.InvariantCulture)} of " +
             $"{CiRetryPolicy.MaxMainRetries.ToString(CultureInfo.InvariantCulture)})");
     }
 
@@ -49,16 +58,16 @@ internal sealed class MainBranchEffects(AnalysisGitHubClient github, AnalysisDia
     /// starts its own CI run, which makes retrying the older commit redundant. Comparing the branch ref with the run's
     /// commit detects that without listing and paging recent workflow runs.
     /// </remarks>
-    internal async Task<string?> GetStaleReasonAsync(CollectedWorkflowRun run)
+    internal async Task<MainStaleReason?> GetStaleReasonAsync(CollectedWorkflowRun run)
     {
         var current = await WorkflowRunEffects.GetCurrentRunAsync(github, run.Repository, run.Id, run.Attempt, run.Url);
         if (current.StaleReason is { } stale)
         {
-            return stale;
+            return new(stale, RecordCauses: false);
         }
         if (Text(current.Json["event"]) != "push" || Text(current.Json["head_branch"]) != Branch)
         {
-            return $"the run is not a push to {Branch}";
+            return new($"the run is not a push to {Branch}", RecordCauses: false);
         }
         string? mainHead;
         try
@@ -75,6 +84,6 @@ internal sealed class MainBranchEffects(AnalysisGitHubClient github, AnalysisDia
         }
         return string.Equals(mainHead, current.HeadSha, StringComparison.OrdinalIgnoreCase)
             ? null
-            : $"{Branch} moved from {current.HeadSha} to {mainHead}";
+            : new($"{Branch} moved from {current.HeadSha} to {mainHead}", RecordCauses: true);
     }
 }

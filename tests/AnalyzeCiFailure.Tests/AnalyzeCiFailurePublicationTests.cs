@@ -396,7 +396,8 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
         }
         var decision = retried
             ? $"- Decision: retried failed jobs (retry {attempt} of 2)\n- Causes: not recorded until the run is no longer retried\n"
-            : "- Decision: not retried: The failed jobs were already retried automatically 2 times.\n- Causes: recorded in history and cause issues\n";
+            : "- Decision: not retried: The failed jobs were already retried automatically 2 times.\n- Causes: recorded in history and cause issues\n" +
+                "- Cause issue: https://github.com/microsoft/aspire/issues/77\n";
         var summary = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "step-summary"));
         Assert.Contains(decision, summary, StringComparison.Ordinal);
         var checkRun = GetCheckRun();
@@ -419,6 +420,30 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
 
     [Fact]
     [RequiresTools(["git"])]
+    public async Task MainInfrastructurePublicationDoesNotRecordCausesForASupersededAttempt()
+    {
+        await WriteMainInfrastructureFixtureAsync(attempt: 1);
+        await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "main-run-attempt"), "2");
+
+        var result = await RunSuccessfulGroupedPublicationAsync();
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Equal(
+            ["POST /repos/microsoft/aspire/check-runs"],
+            PublicationCalls.Where(call => !call.StartsWith("GET ", StringComparison.Ordinal)));
+        Assert.Contains(
+            "- Decision: retry skipped: run attempt advanced from 1 to 2\n- Causes: not recorded because the run attempt is superseded\n\n",
+            GetCheckRun()["output"]!["summary"]!.GetValue<string>(),
+            StringComparison.Ordinal);
+        var branch = await RunProcessAsync(
+            "git",
+            ["--no-pager", "--git-dir", "remote.git",
+            "show-ref", "--verify", "--quiet", "refs/heads/memory/ci-failure-analysis"]);
+        Assert.Equal(1, branch.ExitCode);
+    }
+
+    [Fact]
+    [RequiresTools(["git"])]
     public async Task MainInfrastructurePublicationRecordsCausesWhenTheRerunIsRejected()
     {
         await WriteMainInfrastructureFixtureAsync(attempt: 1);
@@ -432,6 +457,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
             ["POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs", "POST /repos/microsoft/aspire/issues", "POST /repos/microsoft/aspire/check-runs"],
             PublicationCalls.Where(call => !call.StartsWith("GET ", StringComparison.Ordinal)));
         Assert.Equal("transient-infra: retry failed; see the analysis run", GetCheckRun()["output"]!["title"]!.GetValue<string>());
+        Assert.Contains("- Cause issue: https://github.com/microsoft/aspire/issues/77\n", GetCheckRun()["output"]!["summary"]!.GetValue<string>(), StringComparison.Ordinal);
         var branch = await RunProcessAsync(
             "git",
             ["--no-pager", "--git-dir", "remote.git",

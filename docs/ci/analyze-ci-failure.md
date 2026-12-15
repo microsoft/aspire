@@ -69,8 +69,9 @@ The implementation is in `tools/AnalyzeCiFailure/`:
   decisions to immutable evidence and derives the uniquely permitted verdict.
 - `AnalysisPublisher` first decides the retry for main runs. A main run that is
   not retried has its history and destinations checked, occurrences recorded,
-  issues published and issue links recorded; a retried run leaves that to its
-  next attempt. PR runs only retry or comment through `PullRequestEffects`,
+  issues published and issue links recorded; a retried run, or an attempt
+  superseded by a newer attempt, leaves that to the next attempt. PR runs only
+  retry or comment through `PullRequestEffects`,
   using accepted facts and fresh PR state; they never write history or issues.
 - `PublicationEvidenceProjection` maps collected tests to publication-compatible
   evidence for validation. `MarkdownFormatting` handles code spans and
@@ -558,8 +559,8 @@ check run on the analyzed commit, so the verdict, attempt, and retry decision
 are visible from the commit and its PR rather than only from the analyzer's
 workflow run. The check run's conclusion is always `neutral`, so it never
 blocks a merge, and the publish job only warns when it can't be created. Its
-summary links the analyzed CI run and the analyzer run, and, for PRs, the PR
-comment.
+summary links the analyzed CI run and the analyzer run. For PRs it also links
+the PR comment, and for `main` it links each cause issue created or updated.
 
 Because `transient-infra` requires every failed job and test observation to be
 an infrastructure failure, a `main` retry needs every failure to be
@@ -574,9 +575,11 @@ are recorded. The `collect-data` job analyzes `main` attempts up to
 `CiRetryPolicy.MaxMainRetries` + 1 so the final attempt is always recorded.
 
 When `main` has moved past the failed commit, the newer push already runs CI, so
-the retry is skipped and the run's causes are recorded immediately. A failed
-rerun request records history and issues and then fails the publish job, so the
-failure stays visible.
+the retry is skipped and the run's causes are recorded immediately. When a newer
+attempt of the same run has started, for example a manual rerun, the retry is
+skipped and nothing is recorded, because that attempt's own analysis records the
+outcome. A failed rerun request records history and issues and then fails the
+publish job, so the failure stays visible.
 
 [`eng/test-retry-patterns.json`](../../eng/test-retry-patterns.json) lists known
 transient failure patterns. It is included in the evidence for the agent to
@@ -682,7 +685,9 @@ then jobs. The budget is checked during validation with the longest possible
 issue link for each cause, and reserves room for the comment's markers and
 attempt links, so a large failure still gets its comment.
 
-The agent's `summary` is sanitized and bounded. A job's `error_excerpt` is kept
+The agent's `summary` is sanitized and bounded. It appears in PR comments and
+in the `CI failure analysis` check run and step summary for both PR and `main`
+runs, but never in cause issues. A job's `error_excerpt` is kept
 only when every nonblank line occurs in that job's captured log or annotations;
 otherwise it is dropped with a warning. Each comment starts with two hidden
 markers:

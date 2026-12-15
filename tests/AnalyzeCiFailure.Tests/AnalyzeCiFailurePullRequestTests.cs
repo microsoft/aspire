@@ -112,19 +112,22 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
         }
         else
         {
-            Assert.Contains(expected, reason, StringComparison.Ordinal);
+            Assert.NotNull(reason);
+            Assert.Contains(expected, reason.Description, StringComparison.Ordinal);
+            Assert.Equal(scenario == "main-moved", reason.RecordCauses);
         }
     }
 
     [Theory]
-    [InlineData("TransientInfrastructure", 1, "fresh", true, "retried failed jobs (retry 1 of 2)")]
-    [InlineData("TransientInfrastructure", 2, "fresh", true, "retried failed jobs (retry 2 of 2)")]
-    [InlineData("TransientInfrastructure", 3, "fresh", false, "not retried:")]
-    [InlineData("FlakyTest", 1, "fresh", false, "not retried:")]
-    [InlineData("Mixed", 1, "fresh", false, "not retried:")]
-    [InlineData("TransientInfrastructure", 1, "main-moved", false, "retry skipped: main moved from A to B")]
+    [InlineData("TransientInfrastructure", 1, "fresh", true, false, "retried failed jobs (retry 1 of 2)")]
+    [InlineData("TransientInfrastructure", 2, "fresh", true, false, "retried failed jobs (retry 2 of 2)")]
+    [InlineData("TransientInfrastructure", 3, "fresh", false, true, "not retried:")]
+    [InlineData("FlakyTest", 1, "fresh", false, true, "not retried:")]
+    [InlineData("Mixed", 1, "fresh", false, true, "not retried:")]
+    [InlineData("TransientInfrastructure", 1, "main-moved", false, true, "retry skipped: main moved from A to B")]
+    [InlineData("TransientInfrastructure", 1, "advanced", false, false, "retry skipped: run attempt advanced from 1 to 2")]
     public async Task MainBranchRetriesOnlyFreshTransientInfrastructureFailures(
-        string verdict, int attempt, string scenario, bool rerun, string decision)
+        string verdict, int attempt, string scenario, bool rerun, bool recordCauses, string decision)
     {
         var github = CreateMainGitHub(scenario, attempt);
 
@@ -132,6 +135,7 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
             MainRun with { Attempt = attempt }, Enum.Parse<AnalysisVerdict>(verdict), CancellationToken.None);
 
         Assert.Equal(rerun, result.Retried);
+        Assert.Equal(recordCauses, result.RecordCauses);
         Assert.StartsWith(decision, result.Description, StringComparison.Ordinal);
         Assert.Equal(rerun, github.Requests.Contains("POST /repos/microsoft/aspire/actions/runs/123/rerun-failed-jobs"));
         if (!rerun && result.Description.StartsWith("not retried", StringComparison.Ordinal))

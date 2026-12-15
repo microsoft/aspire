@@ -183,14 +183,15 @@ public sealed partial class AnalyzeCiFailurePublicationTests
             }
             return cause.ToJsonString();
         });
+        // The last main attempt isn't retried, so its causes are recorded.
         await WriteValidationFixtureAsync(
             JsonSerializer.Serialize(new
             {
-                run_id = 123, run_scope = "main", verdict = "transient-infra",
+                run_id = 123, run_attempt = CiRetryPolicy.MaxMainRetries + 1, run_scope = "main", verdict = "transient-infra",
                 failed_jobs = new[] { new { id = 123, classification = "transient-infra" } },
                 failed_tests = Array.Empty<object>(), causes = ids,
             }),
-            """{"run_id":123,"run_scope":"main","pr_numbers":""}""",
+            $$"""{"run_id":123,"run_attempt":{{CiRetryPolicy.MaxMainRetries + 1}},"run_scope":"main","pr_numbers":""}""",
             """[{"id":123,"name":"Tests"}]""",
             definitions);
 

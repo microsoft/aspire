@@ -91,8 +91,9 @@ internal sealed partial class AnalysisPublisher
     /// </summary>
     /// <remarks>
     /// History and cause issues track failures that automatic retries don't fix, so a retried run defers them to the
-    /// analysis of its next attempt. A run that isn't retried records them now: the verdict isn't retryable, the retry
-    /// budget is spent, or the run is stale because main moved and the newer commit's CI supersedes it.
+    /// analysis of its next attempt. A run that isn't retried records them now when the verdict isn't retryable, the
+    /// retry budget is spent, or main moved and the newer commit's CI supersedes it. An attempt superseded by a newer
+    /// attempt of the same run, such as a manual rerun, records nothing because the newer attempt owns the outcome.
     /// </remarks>
     private async Task PublishMainWithRetryAsync(ValidatedAnalysis analysis, CancellationToken cancellationToken)
     {
@@ -107,30 +108,36 @@ internal sealed partial class AnalysisPublisher
         {
             // The rerun may not have started, so record the causes before failing the job visibly. If it did start, the
             // next attempt records the same run again, which updates these entries instead of duplicating them.
-            await PublishMainAsync(analysis, cancellationToken);
-            await RecordMainDecisionAsync(analysis, "retry failed; see the analysis run", causesRecorded: true, cancellationToken);
+            var recordedIssueUrls = await PublishMainAsync(analysis, cancellationToken);
+            await RecordMainDecisionAsync(
+                analysis, "retry failed; see the analysis run", "recorded in history and cause issues", recordedIssueUrls, cancellationToken);
             throw;
         }
 
-        if (!retry.Retried)
-        {
-            await PublishMainAsync(analysis, cancellationToken);
-        }
-
-        await RecordMainDecisionAsync(analysis, retry.Description, causesRecorded: !retry.Retried, cancellationToken);
+        var issueUrls = retry.RecordCauses ? await PublishMainAsync(analysis, cancellationToken) : null;
+        var causes = issueUrls is not null
+            ? "recorded in history and cause issues"
+            : retry.Retried ? "not recorded until the run is no longer retried" : "not recorded because the run attempt is superseded";
+        await RecordMainDecisionAsync(analysis, retry.Description, causes, issueUrls, cancellationToken);
     }
 
-    private async Task RecordMainDecisionAsync(ValidatedAnalysis analysis, string decision, bool causesRecorded, CancellationToken cancellationToken)
+    /// <param name="issueUrls">The cause issues created or updated, or <see langword="null"/> when causes weren't recorded.</param>
+    private async Task RecordMainDecisionAsync(
+        ValidatedAnalysis analysis, string decision, string causes, IReadOnlyList<string>? issueUrls, CancellationToken cancellationToken)
     {
         var markdown = AnalysisCheckRun.FormatDecision(
             analysis,
             decision,
-            [$"- Causes: {(causesRecorded ? "recorded in history and cause issues" : "not recorded until the run is no longer retried")}"]);
+            [
+                $"- Causes: {causes}",
+                .. (issueUrls ?? []).Select(url => $"- Cause issue: {url}"),
+            ]);
         await GitHubActionsIntegration.AppendStepSummaryAsync("### Main CI failure decision\n\n" + markdown, cancellationToken);
         await AnalysisCheckRun.CreateAsync(_github, _diagnostics, analysis, decision, markdown, cancellationToken);
     }
 
-    private async Task PublishMainAsync(ValidatedAnalysis analysis, CancellationToken cancellationToken)
+    /// <summary>Records the causes in history and cause issues, and returns the URLs of the issues created or updated.</summary>
+    private async Task<IReadOnlyList<string>> PublishMainAsync(ValidatedAnalysis analysis, CancellationToken cancellationToken)
     {
         _diagnostics.Record("publication", "recurring-history", new { verdict = analysis.Report.Verdict, causes = analysis.Causes.Length });
 
@@ -154,7 +161,7 @@ internal sealed partial class AnalysisPublisher
             record["overflow_issue_url"] = overflowIssueUrl;
             Write(runPath, record);
             await history.CommitAndPushAsync(GetValueText(runId), prepared.Select(item => item.Path).Append(runPath));
-            return;
+            return [overflowIssueUrl];
         }
         var destinations = await ResolveDestinationsAsync(prepared);
         var evidence = analysis.CapturedPublication;
@@ -162,10 +169,11 @@ internal sealed partial class AnalysisPublisher
         // Persist occurrences before issue effects so retries can recover from partial publication.
         cancellationToken.ThrowIfCancellationRequested();
         await PersistOccurrencesAsync(analysis, evidence, runId, prepared, history);
-        await PublishIssuesAsync(analysis, evidence, runId, prepared, destinations);
+        var issueUrls = await PublishIssuesAsync(analysis, evidence, runId, prepared, destinations);
 
         // Save resolved issue links.
         await history.CommitAndPushAsync(GetValueText(runId), prepared.Select(p => p.Path));
+        return issueUrls;
     }
 
     /// <summary>Retries a transient PR failure or posts the final report, according to the retry policy and mode.</summary>
@@ -382,13 +390,14 @@ internal sealed partial class AnalysisPublisher
         await store.CommitAndPushAsync(GetValueText(runId), prepared.Select(p => p.Path).Append(runPath));
     }
 
-    private async Task PublishIssuesAsync(
+    private async Task<IReadOnlyList<string>> PublishIssuesAsync(
         ValidatedAnalysis analysis,
         PublicationEvidence evidence,
         JsonNode runId,
         List<PreparedCause> prepared,
         Dictionary<string, JsonObject?> destinations)
     {
+        var issueUrls = new List<string>();
         foreach (var (cause, history, path, replayed) in prepared)
         {
             var issue = destinations[cause.Id];
@@ -480,7 +489,14 @@ internal sealed partial class AnalysisPublisher
                 history["issue_url"] = url;
             }
             Write(path, history);
+            var issueUrl = Text(history["issue_url"])!;
+            if (!issueUrls.Contains(issueUrl, StringComparer.Ordinal))
+            {
+                issueUrls.Add(issueUrl);
+            }
         }
+
+        return issueUrls;
     }
 
     private static CauseIssueRenderer.IssueDraft BuildIssueUpdate(
