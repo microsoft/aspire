@@ -151,6 +151,19 @@ public sealed class ReportHardcodedTextTests : IDisposable
     }
 
     [Fact]
+    public async Task EmptyPathArgumentsFail()
+    {
+        WriteSarif("App.net10.0.sarif", ("src/App/X.cs", 10, "Hello"));
+
+        var emptySummary = await RunToolAsync(_sarifDirectory, "--summary", "");
+        var emptyDirectory = await RunToolAsync("");
+
+        Assert.Equal(2, emptySummary.ExitCode);
+        Assert.Contains("Missing value for '--summary'", emptySummary.StandardError, StringComparison.Ordinal);
+        Assert.Equal(2, emptyDirectory.ExitCode);
+    }
+
+    [Fact]
     public async Task MissingOrInvalidBaselineFails()
     {
         WriteSarif("App.net10.0.sarif", ("src/App/X.cs", 10, "Hello"));
@@ -169,7 +182,10 @@ public sealed class ReportHardcodedTextTests : IDisposable
     [Theory]
     [InlineData("{}", "has no \"runs\" array")]
     [InlineData("""{"runs":[]}""", "has no \"runs\" array")]
+    [InlineData("""{"runs":[{}]}""", "without a \"results\" array")]
+    [InlineData("""{"runs":[null]}""", "without a \"results\" array")]
     [InlineData("""{"runs":[{"results":[{"ruleId":"ASPIRELOC001"}]}]}""", "without a location")]
+    [InlineData("""{"runs":[{"results":[{"ruleId":"ASPIRELOC001","locations":[]}]}]}""", "without a location")]
     public async Task IncompleteSarifLogFailsWithoutOverwritingBaseline(string sarif, string error)
     {
         File.WriteAllText(Path.Combine(_sarifDirectory, "App.net10.0.sarif"), sarif);

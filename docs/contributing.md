@@ -270,7 +270,7 @@ The report lists the file, line, and column of literal text in Dashboard `.razor
 
 The command exits with code `2` if it can't finish the scan. Files with Razor parse errors are skipped and the report is marked incomplete.
 
-This report covers Razor markup only. Text set in Dashboard code-behind and view models is covered by the [C# report](#report-hardcoded-c-text).
+This report covers Razor markup only. The [C# report](#report-hardcoded-c-text) checks Dashboard code-behind and view models only where text goes to a listed API, so reviewers still check the rest.
 
 #### Translator notes
 

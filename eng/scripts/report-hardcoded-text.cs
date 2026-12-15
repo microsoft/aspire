@@ -32,7 +32,7 @@ for (var i = 0; i < args.Length; i++)
 {
     if (!args[i].StartsWith("--", StringComparison.Ordinal))
     {
-        if (sarifArgument is not null)
+        if (sarifArgument is not null || string.IsNullOrWhiteSpace(args[i]))
         {
             Console.Error.WriteLine(Usage);
             return 2;
@@ -43,7 +43,8 @@ for (var i = 0; i < args.Length; i++)
     }
 
     // "--baseline --summary out.md" would otherwise read "--summary" as the baseline path.
-    if (i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+    // An empty value, like `--summary ''` from an unset shell variable, isn't a usable path either.
+    if (i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal) || string.IsNullOrWhiteSpace(args[i + 1]))
     {
         Console.Error.WriteLine($"Missing value for '{args[i]}'.");
         Console.Error.WriteLine(Usage);
@@ -213,18 +214,25 @@ static List<Finding> ReadFindings(string sarifDirectory, string repoRoot)
 
         foreach (var run in runs)
         {
-            foreach (var result in run?["results"]?.AsArray() ?? [])
+            // Roslyn writes a "results" array for every run, even a clean one, so a run without it is truncated:
+            // https://github.com/dotnet/roslyn/blob/fb6933fd01f77433234d0a31f54a5b024186210b/src/Compilers/Core/Portable/CommandLine/SarifV2ErrorLogger.cs#L48-L54
+            if (run?["results"] is not JsonArray results)
             {
-                if (result?["ruleId"]?.GetValue<string>() != RuleId)
+                throw new InvalidDataException($"'{path}' has a run without a \"results\" array.");
+            }
+
+            foreach (var result in results)
+            {
+                if (StringValue(result?["ruleId"]) != RuleId)
                 {
                     continue;
                 }
 
-                var physical = result["locations"]?[0]?["physicalLocation"];
-                var uri = physical?["artifactLocation"]?["uri"]?.GetValue<string>();
+                var physical = result!["locations"] is JsonArray { Count: > 0 } locations ? locations[0]?["physicalLocation"] : null;
+                var uri = StringValue(physical?["artifactLocation"]?["uri"]);
                 var properties = result["properties"]?["customProperties"];
-                var sink = properties?["Sink"]?.GetValue<string>();
-                var text = properties?["Text"]?.GetValue<string>();
+                var sink = StringValue(properties?["Sink"]);
+                var text = StringValue(properties?["Text"]);
                 // Every ASPIRELOC001 diagnostic has a source location and both properties. Skipping an incomplete
                 // result would undercount and could shrink the baseline.
                 if (uri is null || sink is null || text is null)
@@ -233,8 +241,8 @@ static List<Finding> ReadFindings(string sarifDirectory, string repoRoot)
                 }
 
                 var file = Path.GetRelativePath(repoRoot, new Uri(uri).LocalPath).Replace('\\', '/');
-                var line = physical?["region"]?["startLine"]?.GetValue<int>() ?? 0;
-                var column = physical?["region"]?["startColumn"]?.GetValue<int>() ?? 0;
+                var line = physical?["region"]?["startLine"] is JsonValue lineValue && lineValue.TryGetValue<int>(out var l) ? l : 0;
+                var column = physical?["region"]?["startColumn"] is JsonValue columnValue && columnValue.TryGetValue<int>(out var c) ? c : 0;
                 // Multiline raw strings keep the checkout's line endings, so normalize them to keep LF and CRLF
                 // checkouts matching the same baseline entry.
                 unique.Add(new Finding(file, line, column, sink, text.ReplaceLineEndings("\n")));
@@ -341,6 +349,9 @@ static string BuildSummary(List<Finding> findings)
         return parts.Length > 2 && parts[0] == "src" ? $"{parts[0]}/{parts[1]}" : parts[0];
     }
 }
+
+// Returns null for a missing or non-string node, so a malformed log is reported as incomplete instead of throwing.
+static string? StringValue(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
 static string? FindRepoRoot(string start)
 {

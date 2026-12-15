@@ -68,7 +68,9 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p artifacts/hardcoded-text
-          ./dotnet.sh run eng/scripts/report-dashboard-hardcoded-text.cs | tee artifacts/hardcoded-text/dashboard.txt
+          # Exit code 2 means an incomplete scan. Capture it so the partial result still reaches the summary.
+          status=0
+          ./dotnet.sh run eng/scripts/report-dashboard-hardcoded-text.cs | tee artifacts/hardcoded-text/dashboard.txt || status=$?
           {
             echo "### Hardcoded Dashboard text"
             echo
@@ -76,6 +78,7 @@ jobs:
             echo
             echo "See this step's log for each candidate."
           } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
 
       - name: Generate template component manifest
         shell: pwsh

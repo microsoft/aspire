@@ -129,7 +129,8 @@ ignore:
   # Other inputs with no PR-CI consumer.
   - eng/refreshManifests.ps1                           # manifest regeneration in schedule/dispatch-only refresh-manifests.yml
   - benchmarks/**                                    # local profiling harnesses; outside Aspire.slnx and PR build/test inputs
-  # Report-only ASPIRELOC001 baseline: written by hand from a report build; no PR-CI consumer.
+  # Report-only ASPIRELOC001 baseline: read by the unconditional, report-only step in build-packages.yml, so
+  # changing it doesn't need any selected tests.
   - src/HardcodedTextBaseline.json
   # Used only by the independently scheduled outerloop Podman deployment scenario.
   - tests/Shared/Docker/Dockerfile.e2e-podman
