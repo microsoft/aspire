@@ -51,9 +51,9 @@ Select a profile from your .NET AppHost's `Properties/launchSettings.json` (or `
 
 For .NET AppHosts, `debuggers.apphost.launchProfile` takes precedence over `debuggers.project.launchProfile`, which takes precedence over top-level `launchProfile`.
 
-The selection works with or without the C# extension, including Run Without Debugging. When the C# extension is disabled or not installed, the CLI must support `--launch-profile`; unsupported versions report an error instead of ignoring the selection. In this mode, launch profiles require the `run` command; `publish`, `deploy`, and `do` reject the selection.
+The selection works with or without a compatible .NET debugger, including Run Without Debugging. Without one, the CLI must support `--launch-profile`; unsupported versions report an error instead of ignoring the selection. In this mode, launch profiles require the `run` command; `publish`, `deploy`, and `do` reject the selection.
 
-Without the C# extension, `disableLaunchProfile: true` has no effect and displays a warning: the CLI still applies the default AppHost launch profile. Install or enable the C# extension to disable launch profiles.
+Without a compatible .NET debugger, `disableLaunchProfile: true` has no effect and displays a warning: the CLI still applies the default AppHost launch profile. Install or enable the C# extension or another compatible .NET debugger to disable launch profiles.
 
 ## Bring your stack
 
@@ -83,7 +83,7 @@ An extension can declare Aspire compatibility through `contributes.aspireResourc
 | `processId` | `number` or numeric `string` | Attach to the specified process. |
 | `checkForDevCert` | `boolean` | Optional hint to check the HTTPS development certificate and offer to create or trust it if needed |
 
-Set `aspire.enableContributedResourceDebuggers` to `false` to turn this off.
+Set `aspire.enableContributedResourceDebuggers` to `false` to make Aspire ignore `aspireResourceDebuggers` declarations. This doesn't guarantee that the C# debugger is used: if another installed extension also registers a `coreclr` debugger, VS Code still chooses which one runs.
 
 ## Chat tools for agents
 
