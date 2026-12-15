@@ -220,7 +220,9 @@ safe-outputs:
     # base tip. When the base branch advances between the agent and safe-outputs
     # jobs, the handler refuses to apply the bundle ("Bundle prerequisites are
     # unavailable locally"). Fetch exactly the missing prerequisites instead of
-    # setting allow-full-history-fetch, which unshallows all of aspire.dev.
+    # setting allow-full-history-fetch, which unshallows all of aspire.dev. This
+    # step fails closed: publishing stops unless every prerequisite is an
+    # ancestor of the base.
     - name: Provision docs bundle prerequisites
       if: contains(needs.agent.outputs.output_types, 'create_pull_request')
       env:
@@ -246,40 +248,71 @@ safe-outputs:
           done < "${bundle}"
         done
 
+        unique=()
         missing=()
         declare -A seen=()
         for sha in "${prereqs[@]}"; do
           [[ -n "${seen[${sha}]:-}" ]] && continue
           seen["${sha}"]=1
+          unique+=("${sha}")
           git cat-file -e "${sha}^{commit}" 2>/dev/null || missing+=("${sha}")
         done
-        if (( ${#missing[@]} == 0 )); then
-          echo "Bundle prerequisites are already present; nothing to fetch."
+        if (( ${#unique[@]} == 0 )); then
+          echo "Bundle declares no prerequisites; nothing to provision."
           exit 0
         fi
-        # Leave unexpected bundles to the handler, which reports its own error.
-        if (( ${#missing[@]} > 5 )); then
-          echo "::warning::Bundle declares ${#missing[@]} missing prerequisites; skipping targeted fetch."
+        # The agent branches once from the base, so a bundle normally has one
+        # prerequisite. Refuse anything unexpected rather than publishing it.
+        if (( ${#unique[@]} > 5 )); then
+          echo "::error::Bundle declares ${#unique[@]} prerequisites; refusing to publish."
+          exit 1
+        fi
+
+        if (( ${#missing[@]} > 0 )); then
+          echo "Fetching missing bundle prerequisites: ${missing[*]}"
+          if ! git fetch --no-tags --depth=1 origin "${missing[@]}"; then
+            echo "::error::Could not fetch bundle prerequisites from origin."
+            exit 1
+          fi
+        fi
+
+        # When signing commits, the handler replays origin/<base>..HEAD; a
+        # prerequisite that is not an ancestor of the base (for example a
+        # disconnected shallow root) would be replayed into the docs PR. Every
+        # prerequisite is checked, including ones that were already present.
+        unconnected=()
+        find_unconnected() {
+          unconnected=()
+          local sha
+          for sha in "${unique[@]}"; do
+            git merge-base --is-ancestor "${sha}" "refs/remotes/origin/${BASE_BRANCH}" 2>/dev/null \
+              || unconnected+=("${sha}")
+          done
+        }
+        find_unconnected
+        if (( ${#unconnected[@]} == 0 )); then
+          echo "Bundle prerequisites are connected to origin/${BASE_BRANCH}: ${unique[*]}"
           exit 0
         fi
 
-        echo "Fetching missing bundle prerequisites: ${missing[*]}"
-        if ! git fetch --no-tags --depth=1 origin "${missing[@]}"; then
-          echo "::warning::Could not fetch bundle prerequisites from origin."
-          exit 0
-        fi
-
-        # Connect the prerequisites to the current base tip. When signing commits,
-        # the handler replays origin/<base>..HEAD; a prerequisite left as a
-        # disconnected shallow root would be replayed into the docs PR. Deepening
-        # the base back to the oldest prerequisite only fetches commits merged
-        # while this run was in flight.
-        read -r oldest < <(git log --no-walk --format=%ct "${missing[@]}" | sort -n)
+        # Deepening the base back to the oldest unconnected prerequisite only
+        # fetches commits merged while this run was in flight.
+        read -r oldest < <(git log --no-walk --format=%ct "${unconnected[@]}" | sort -n)
         (( since = oldest - 3600 ))
         if ! git fetch --no-tags --shallow-since="@${since}" origin \
           "+refs/heads/${BASE_BRANCH}:refs/remotes/origin/${BASE_BRANCH}"; then
-          echo "::warning::Could not deepen origin/${BASE_BRANCH} to the bundle prerequisites."
+          echo "::error::Could not deepen origin/${BASE_BRANCH} to the bundle prerequisites."
+          exit 1
         fi
+
+        # The base can still be disconnected after a successful deepen, for
+        # example when its history was rewritten after the agent branched.
+        find_unconnected
+        if (( ${#unconnected[@]} > 0 )); then
+          echo "::error::Bundle prerequisites are not ancestors of origin/${BASE_BRANCH}: ${unconnected[*]}"
+          exit 1
+        fi
+        echo "Bundle prerequisites are connected to origin/${BASE_BRANCH}: ${unique[*]}"
   create-pull-request:
     title-prefix: "[docs] "
     labels: [docs-from-code]
