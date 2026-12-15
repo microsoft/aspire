@@ -108,6 +108,7 @@ internal sealed partial class AnalysisPublisher
             // The rerun may not have started, so record the causes before failing the job visibly. If it did start, the
             // next attempt records the same run again, which updates these entries instead of duplicating them.
             await PublishMainAsync(analysis, cancellationToken);
+            await RecordMainDecisionAsync(analysis, "retry failed; see the analysis run", causesRecorded: true, cancellationToken);
             throw;
         }
 
@@ -116,11 +117,17 @@ internal sealed partial class AnalysisPublisher
             await PublishMainAsync(analysis, cancellationToken);
         }
 
-        await GitHubActionsIntegration.AppendStepSummaryAsync(
-            $"### Main CI failure decision\n\n- Verdict: `{EnumText(verdict)}`\n- Attempt: {run.Attempt.ToString(System.Globalization.CultureInfo.InvariantCulture)}\n" +
-            $"- Decision: {retry.Description}\n" +
-            $"- Causes: {(retry.Retried ? "not recorded until the run is no longer retried" : "recorded in history and cause issues")}\n",
-            cancellationToken);
+        await RecordMainDecisionAsync(analysis, retry.Description, causesRecorded: !retry.Retried, cancellationToken);
+    }
+
+    private async Task RecordMainDecisionAsync(ValidatedAnalysis analysis, string decision, bool causesRecorded, CancellationToken cancellationToken)
+    {
+        var markdown = AnalysisCheckRun.FormatDecision(
+            analysis,
+            decision,
+            [$"- Causes: {(causesRecorded ? "recorded in history and cause issues" : "not recorded until the run is no longer retried")}"]);
+        await GitHubActionsIntegration.AppendStepSummaryAsync("### Main CI failure decision\n\n" + markdown, cancellationToken);
+        await AnalysisCheckRun.CreateAsync(_github, _diagnostics, analysis, decision, markdown, cancellationToken);
     }
 
     private async Task PublishMainAsync(ValidatedAnalysis analysis, CancellationToken cancellationToken)
@@ -180,12 +187,12 @@ internal sealed partial class AnalysisPublisher
             ? $"retry failed jobs (retry {decision.RetryNumber.ToString(System.Globalization.CultureInfo.InvariantCulture)} of {CiRetryPolicy.MaxPullRequestRetries.ToString(System.Globalization.CultureInfo.InvariantCulture)})"
             : $"post the final report without retrying: {decision.Reason}";
         await GitHubActionsIntegration.AppendStepSummaryAsync(
-            $"### Pull request CI failure decision\n\n- Verdict: `{EnumText(report.Verdict!.Value)}`\n- Attempt: {bundle.Run.Attempt.ToString(System.Globalization.CultureInfo.InvariantCulture)}\n" +
-            $"- Decision: {described}\n- Mode: {(enforced ? "enforce" : "shadow")}\n" +
-            (analysis.Summary is { } summary ? $"- Summary: {MarkdownFormatting.CodeSpan(summary)}\n" : ""),
+            "### Pull request CI failure decision\n\n" +
+            AnalysisCheckRun.FormatDecision(analysis, described, [$"- Mode: {(enforced ? "enforce" : "shadow")}"]),
             cancellationToken);
         if (!enforced)
         {
+            // Shadow mode has no PR-visible effects, and a check run on the PR's head commit would be one.
             _diagnostics.Receipt("pr-effects", "skipped", new { reason = "shadow-mode" });
             AnalysisCommandContext.Output.WriteLine($"::notice::Shadow mode: would {Display(described)} for {bundle.Run.Url} attempt={bundle.Run.Attempt}.");
             return;
@@ -194,6 +201,7 @@ internal sealed partial class AnalysisPublisher
         {
             _diagnostics.Receipt("pr-effects", "skipped", new { reason = "no-subject-pr" });
             AnalysisCommandContext.Output.WriteLine($"::notice::No unambiguous subject PR for {bundle.Run.Url}; skipping retry and comment.");
+            await RecordPullRequestDecisionAsync(analysis, "skipped retry and comment: no unambiguous subject PR", commentUrl: null, cancellationToken);
             return;
         }
         var run = new PullRequestRun(_repository, bundle.Run.Id, bundle.Run.Attempt, bundle.Run.Url, analysis.Run.PrNumbers);
@@ -224,7 +232,12 @@ internal sealed partial class AnalysisPublisher
         {
             return;
         }
-        await effects.UpsertCommentAsync(run, body, decision.Retry ? AttemptOutcome.Retried : AttemptOutcome.Reported, report.Verdict);
+        cancellationToken.ThrowIfCancellationRequested();
+        var commentUrl = await effects.UpsertCommentAsync(run, body, decision.Retry ? AttemptOutcome.Retried : AttemptOutcome.Reported, report.Verdict);
+        var applied = decision.Retry
+            ? $"retried failed jobs (retry {decision.RetryNumber.ToString(System.Globalization.CultureInfo.InvariantCulture)} of {CiRetryPolicy.MaxPullRequestRetries.ToString(System.Globalization.CultureInfo.InvariantCulture)})"
+            : $"posted the final report without retrying: {decision.Reason}";
+        await RecordPullRequestDecisionAsync(analysis, applied, commentUrl, cancellationToken);
 
         async Task<bool> SkipStaleAttemptAsync()
         {
@@ -235,9 +248,19 @@ internal sealed partial class AnalysisPublisher
 
             _diagnostics.Receipt("pr-effects", "skipped", new { reason = "stale", detail = stale });
             AnalysisCommandContext.Output.WriteLine($"::notice::Skipping retry and comment for {bundle.Run.Url} attempt={bundle.Run.Attempt}: {Display(stale)}.");
+            await RecordPullRequestDecisionAsync(analysis, $"skipped retry and comment: {stale}", commentUrl: null, cancellationToken);
             return true;
         }
     }
+
+    private Task RecordPullRequestDecisionAsync(ValidatedAnalysis analysis, string decision, string? commentUrl, CancellationToken cancellationToken)
+        => AnalysisCheckRun.CreateAsync(
+            _github,
+            _diagnostics,
+            analysis,
+            decision,
+            AnalysisCheckRun.FormatDecision(analysis, decision, commentUrl is null ? [] : [$"- PR comment: {commentUrl}"]),
+            cancellationToken);
 
     private List<PreparedCause> PrepareCauses(ValidatedAnalysis analysis, JsonNode runId, CauseHistoryStore store)
     {

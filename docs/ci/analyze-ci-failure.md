@@ -551,7 +551,15 @@ to the cause history and issues that track it.
 | No published analysis | `require-publication` retries within the same budget and records that analysis was unavailable | Not retried |
 | Concurrency | One group per run, so analyses run in parallel | One shared group, so analyses and retries are serialized |
 | Mode switch | `CI_PR_ANALYSIS_MODE`: `enforce` (default), `shadow` or off | None |
-| Output | One edited PR comment per run, and "Retry Passed" when a retry passes | Cause issues, run history and the publish job's step summary |
+| Output | One edited PR comment per run, "Retry Passed" when a retry passes, and a check run (not in shadow mode) | Cause issues, run history, the publish job's step summary, and a check run |
+
+Every published decision is also recorded as a completed `CI failure analysis`
+check run on the analyzed commit, so the verdict, attempt, and retry decision
+are visible from the commit and its PR rather than only from the analyzer's
+workflow run. The check run's conclusion is always `neutral`, so it never
+blocks a merge, and the publish job only warns when it can't be created. Its
+summary links the analyzed CI run and the analyzer run, and, for PRs, the PR
+comment.
 
 Because `transient-infra` requires every failed job and test observation to be
 an infrastructure failure, a `main` retry needs every failure to be

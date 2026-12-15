@@ -30,7 +30,7 @@ public abstract partial class AnalyzeCiFailureScenario
         await WriteValidationFixtureAsync(
             $$"""{"run_id":123,{{scope}},"verdict":"flaky-test","failed_jobs":[{"id":123,"classification":"flaky-test"}],"failed_tests":[{"name":"Tests.Method(value: 1/2)","job":"Tests","job_id":123,"error":"untrusted","classification":"flaky","reason":"Timeout"},{"name":"Tests.Other","job":"Tests","job_id":123,"error":"untrusted","classification":"flaky","reason":"Timeout"}],"causes":["debugger-timeout"]}""",
             pullRequest
-                ? """{"run_id":123,"run_scope":"pull-request","pr_numbers":"42"}"""
+                ? """{"run_id":123,"run_scope":"pull-request","pr_numbers":"42","head_sha":"pr-head"}"""
                 : """{"run_id":123,"run_scope":"main","pr_numbers":""}""",
             """[{"id":123,"name":"Tests"}]""",
             "debugger-timeout.json",
@@ -49,7 +49,7 @@ public abstract partial class AnalyzeCiFailureScenario
     {
         await WriteValidationFixtureAsync(
             $$"""{"run_id":123,"run_attempt":{{attempt}},"run_scope":"main","verdict":"transient-infra","pr":null,"failed_jobs":[{"id":123,"classification":"transient-infra"}],"failed_tests":[],"causes":["nuget-timeout"]}""",
-            $$"""{"run_id":123,"run_attempt":{{attempt}},"run_scope":"main","pr_numbers":""}""",
+            $$"""{"run_id":123,"run_attempt":{{attempt}},"run_scope":"main","pr_numbers":"","head_sha":"main-head"}""",
             """[{"id":123,"name":"Build"}]""",
             "nuget-timeout.json",
             """{"id":"nuget-timeout","type":"infra-failure","title":"NuGet timeout","error_pattern":"timed out","job_ids":[123]}""");
@@ -172,6 +172,9 @@ public abstract partial class AnalyzeCiFailureScenario
             {
                 // Pin the mode so an ambient value on the test machine cannot change PR publication.
                 [AnalyzeCiFailure.PullRequestAnalysisMode.EnvironmentVariable] = pullRequestMode ?? "",
+                // Pin the analyzer run identity so check-run links don't depend on the CI run executing the tests.
+                ["GITHUB_SERVER_URL"] = "https://github.com",
+                ["GITHUB_RUN_ID"] = "456",
             },
             () => github);
     }

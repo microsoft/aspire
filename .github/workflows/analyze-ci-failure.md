@@ -246,10 +246,12 @@ safe-outputs:
     publish-data:
       name: "Publish analysis data and retry or report the run"
       description: |
-        For main-branch runs, publishes the CI failure analysis to the memory branch, updates cause
-        issues, and then retries the failed jobs once when every failure is transient infrastructure.
+        For main-branch runs, first retries the failed jobs (up to twice) when every failure is transient
+        infrastructure. When the run is not retried, publishes the CI failure analysis to the memory
+        branch and updates cause issues.
         For pull-request runs, retries transient failures or comments on the PR without writing
         any shared state.
+        Records the outcome as a neutral "CI failure analysis" check run on the analyzed commit.
         Write /tmp/gh-aw/agent/proposal.json. Emit exactly one publish_data item with string run_id
         and, only when present in trusted context, pr_numbers.
       runs-on: ubuntu-latest
@@ -257,6 +259,7 @@ safe-outputs:
       if: needs.detection.result == 'success' && needs.detection.outputs.detection_success == 'true' && needs.safe_outputs.result == 'success'
       permissions:
         actions: write
+        checks: write
         contents: write
         issues: write
         pull-requests: write

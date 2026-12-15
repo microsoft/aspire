@@ -75,6 +75,7 @@ internal sealed class PublicationGitHubFixture(string workspace, bool failIssueC
         return (request.Method.Method, endpoint) switch
         {
             ("POST", "actions/runs/123/rerun-failed-jobs") => Exists("fail-rerun") ? Failure() : Response(HttpStatusCode.Created),
+            ("POST", "check-runs") => Exists("fail-check-run") ? Failure() : Response(HttpStatusCode.Created, new JsonObject { ["id"] = 1 }),
             ("POST", "labels") => Response(HttpStatusCode.Created),
             ("PATCH", "labels/main-ci-break") => Json("{}"),
             ("POST", "issues/42/comments") => CreateComment(body!, forOverflow: false),
