@@ -2,9 +2,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-// The repository Directory.Packages.props doesn't pin xunit.v3, so take its version from eng/Versions.props.
-#:property ManagePackageVersionsCentrally=false
-#:package xunit.v3@$(XunitV3Version)
+#:package xunit.v3
 #:ref ../patch-gate.cs
 
 using System.Text;
