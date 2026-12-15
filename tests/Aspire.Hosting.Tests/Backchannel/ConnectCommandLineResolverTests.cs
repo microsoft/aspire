@@ -520,6 +520,28 @@ public class ConnectCommandLineResolverTests
     }
 
     [Theory]
+    [InlineData("::1", null)]
+    [InlineData("localhost", "client --server \"$(printf %s localhost:18080)\"")]
+    public async Task OmitsIPv6ValueInsideCommandSubstitution(string host, string? expected)
+    {
+        // The body of "$(...)" is parsed unquoted, so plain brackets would glob there: with a file named "1" in the
+        // working directory, [::1]:18080 would become 1:18080. The scanner does not model the substitution, so an IPv6
+        // value is rejected there, while a value without brackets is safe anywhere.
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var container = builder.AddContainer("web", "image")
+            .WithEndpoint(targetPort: 80, name: "tcp")
+            .WithEndpoint("tcp", e => e.AllocatedEndpoint = new(e, host, 18080));
+        container.WithConnectCommandLine(
+            "client",
+            ConnectCommandLineLocation.Host,
+            ReferenceExpression.Create($"client --server \"$(printf %s {container.GetEndpoint("tcp").Property(EndpointProperty.HostAndPort)})\""));
+
+        var connect = await ResolveAsync(container.Resource, "web-abcdefgh", "docker");
+
+        Assert.Equal(expected, connect?.Command);
+    }
+
+    [Theory]
     [InlineData("a ", nameof(ShellQuoteState.Unquoted))]
     [InlineData("a '", nameof(ShellQuoteState.SingleQuoted))]
     [InlineData("a \"", nameof(ShellQuoteState.DoubleQuoted))]
@@ -533,6 +555,17 @@ public class ConnectCommandLineResolverTests
     [InlineData("x;# it's", nameof(ShellQuoteState.Comment))]
     [InlineData("echo a#b'", nameof(ShellQuoteState.SingleQuoted))]
     [InlineData("echo '#' '", nameof(ShellQuoteState.SingleQuoted))]
+    [InlineData("client --server \"$(printf %s ", nameof(ShellQuoteState.Unknown))]
+    [InlineData("client --server $(printf %s ", nameof(ShellQuoteState.Unknown))]
+    [InlineData("client --server \"`printf %s ", nameof(ShellQuoteState.Unknown))]
+    [InlineData("client --server ${HOST:-", nameof(ShellQuoteState.Unknown))]
+    [InlineData("cat <<EOF\n", nameof(ShellQuoteState.Unknown))]
+    [InlineData("client $(x) '", nameof(ShellQuoteState.Unknown))]
+    [InlineData("a \"$HOME\" '", nameof(ShellQuoteState.SingleQuoted))]
+    [InlineData("a '$(x)' ", nameof(ShellQuoteState.Unquoted))]
+    [InlineData("a \\$(x) ", nameof(ShellQuoteState.Unquoted))]
+    [InlineData("a < in '", nameof(ShellQuoteState.SingleQuoted))]
+    [InlineData("[ -n \"$VALKEY_PASSWORD\" ] && export VALKEYCLI_AUTH=\"$VALKEY_PASSWORD\"; exec valkey-cli -h ", nameof(ShellQuoteState.Unquoted))]
     public void TracksTheShellQuoteState(string text, string expected)
     {
         // The enum is internal, so the theory takes its name: a public test method cannot have an internal parameter type.

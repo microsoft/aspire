@@ -130,7 +130,7 @@ internal static partial class ConnectCommandLineResolver
             (command, var unsafeValue) = await RenderAsync(annotation.Command, ShellScanState.CommandStart, context, cancellationToken).ConfigureAwait(false);
             if (unsafeValue is not null)
             {
-                logger.LogDebug("Connect command for resource '{ResourceName}' is not shown: endpoint value '{Value}' contains characters a shell would interpret.", resource.Name, unsafeValue);
+                logger.LogDebug("Connect command for resource '{ResourceName}' is not shown: endpoint value '{Value}' cannot be written safely at its position in the command.", resource.Name, unsafeValue);
                 return null;
             }
         }
@@ -323,6 +323,11 @@ internal static partial class ConnectCommandLineResolver
     /// value, keeps the result runnable when the command already quotes the value, as the Azurite connection string
     /// does: quotes added inside quotes would end them and leave the brackets unquoted.
     /// </para>
+    /// <para>
+    /// Where the scanner cannot tell how the shell parses the position (<see cref="ShellQuoteState.Unknown"/>, for
+    /// example inside <c>"$(...)"</c>), an IPv6 value is rejected rather than written with brackets that might glob. Other
+    /// endpoint values contain no character a shell interprets, so they are safe at any position.
+    /// </para>
     /// </remarks>
     internal static string? FormatEndpointValue(string value, EndpointProperty property, ShellQuoteState quoteState)
     {
@@ -335,9 +340,12 @@ internal static partial class ConnectCommandLineResolver
                 return null;
             }
 
-            return quoteState == ShellQuoteState.Unquoted
-                ? $"{prefix}\\[{address}\\]{rest}"
-                : $"{prefix}[{address}]{rest}";
+            return quoteState switch
+            {
+                ShellQuoteState.Unquoted => $"{prefix}\\[{address}\\]{rest}",
+                ShellQuoteState.SingleQuoted or ShellQuoteState.DoubleQuoted or ShellQuoteState.Comment => $"{prefix}[{address}]{rest}",
+                _ => null
+            };
         }
 
         return ShellSafeEndpointValueRegex().IsMatch(value) ? value : null;
@@ -520,7 +528,14 @@ internal enum ShellQuoteState
     Unquoted,
     SingleQuoted,
     DoubleQuoted,
-    Comment
+    Comment,
+
+    /// <summary>
+    /// After a construct the scanner does not model, whose text the shell parses in a context of its own: a command
+    /// substitution (<c>$(...)</c> or a backtick), a parameter expansion with braces (<c>${...}</c>), or a here-document
+    /// (<c>&lt;&lt;</c>). The state stays unknown for the rest of the command.
+    /// </summary>
+    Unknown
 }
 
 /// <summary>
@@ -540,11 +555,24 @@ internal enum ShellQuoteState
 /// operator characters <c>; &amp; | ( ) &lt; &gt;</c>.
 /// See https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_03.
 /// </para>
+/// <para>
+/// Text inside <c>$(...)</c>, a backtick, <c>${...}</c>, or a here-document is parsed in a context of its own: in
+/// <c>"$(printf %s {0})"</c>, placeholder 0 is unquoted even though the substitution is inside double quotes. Rather
+/// than model those contexts, the scanner switches to <see cref="ShellQuoteState.Unknown"/> for the rest of the command.
+/// See https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_06.
+/// </para>
 /// </remarks>
-/// <param name="Quote">Whether the position is inside quotes or a comment.</param>
+/// <param name="Quote">Whether the position is inside quotes or a comment, or <see cref="ShellQuoteState.Unknown"/>.</param>
 /// <param name="AtWordStart">Whether the next character starts a word.</param>
 /// <param name="Escaped">Whether the next character is escaped by a backslash.</param>
-internal readonly record struct ShellScanState(ShellQuoteState Quote, bool AtWordStart = false, bool Escaped = false)
+/// <param name="AfterDollar">Whether the previous character was an unescaped <c>$</c> outside single quotes.</param>
+/// <param name="AfterLess">Whether the previous character was an unquoted <c>&lt;</c>.</param>
+internal readonly record struct ShellScanState(
+    ShellQuoteState Quote,
+    bool AtWordStart = false,
+    bool Escaped = false,
+    bool AfterDollar = false,
+    bool AfterLess = false)
 {
     /// <summary>
     /// The state at the start of a command line or script.
@@ -570,9 +598,20 @@ internal readonly record struct ShellScanState(ShellQuoteState Quote, bool AtWor
     /// </summary>
     public ShellScanState Advance(char c)
     {
+        if (Quote == ShellQuoteState.Unknown)
+        {
+            return this;
+        }
+
         if (Escaped)
         {
             return this with { AtWordStart = false, Escaped = false };
+        }
+
+        // "$(", "${", "<<" and "<(" (a bash process substitution) open text parsed in a context of its own.
+        if ((AfterDollar && c is '(' or '{') || (AfterLess && c is '<' or '('))
+        {
+            return new(ShellQuoteState.Unknown);
         }
 
         return Quote switch
@@ -581,17 +620,22 @@ internal readonly record struct ShellScanState(ShellQuoteState Quote, bool AtWor
             ShellQuoteState.SingleQuoted => c == '\'' ? new(ShellQuoteState.Unquoted) : this,
             ShellQuoteState.DoubleQuoted => c switch
             {
-                '\\' => this with { Escaped = true },
+                '\\' => new(ShellQuoteState.DoubleQuoted, Escaped: true),
                 '"' => new(ShellQuoteState.Unquoted),
-                _ => this
+                '$' => new(ShellQuoteState.DoubleQuoted, AfterDollar: true),
+                '`' => new(ShellQuoteState.Unknown),
+                _ => new(ShellQuoteState.DoubleQuoted)
             },
             _ => c switch
             {
                 '#' when AtWordStart => new(ShellQuoteState.Comment),
-                ' ' or '\t' or '\n' or ';' or '&' or '|' or '(' or ')' or '<' or '>' => CommandStart,
+                '<' => CommandStart with { AfterLess = true },
+                ' ' or '\t' or '\n' or ';' or '&' or '|' or '(' or ')' or '>' => CommandStart,
                 '\\' => new(ShellQuoteState.Unquoted, Escaped: true),
                 '\'' => new(ShellQuoteState.SingleQuoted),
                 '"' => new(ShellQuoteState.DoubleQuoted),
+                '$' => new(ShellQuoteState.Unquoted, AfterDollar: true),
+                '`' => new(ShellQuoteState.Unknown),
                 _ => new(ShellQuoteState.Unquoted)
             }
         };
