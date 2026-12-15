@@ -80,10 +80,8 @@ jobs:
             /p:RunOuterloopTests=true `
             -- `
             --filter-method "*.NativeDashboard_*" `
-            --filter-not-trait "quarantined=true"
-
-          $testExitCode = $LASTEXITCODE
-          & .github/workflows/normalize-mtp-exit-code.ps1 -ExitCode $testExitCode
+            --filter-not-trait "quarantined=true" `
+            --ignore-exit-code 8
 
       - name: Test Native AOT Dashboard interactivity
         if: ${{ inputs.rid == 'win-x64' }}
