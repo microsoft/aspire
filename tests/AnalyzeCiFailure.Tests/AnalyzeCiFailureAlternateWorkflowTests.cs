@@ -497,6 +497,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             case "$*" in
               *"attempts/2/jobs"*) cat responses/jobs.json ;;
               *"actions/runs/123/attempts/2") cat responses/run.json ;;
+              *"actions/runs/123/attempts/1") printf '%s' '{"id":123,"run_attempt":1,"status":"completed","conclusion":"failure","head_sha":"failed-sha"}' ;;
               "api --help") printf '%s' '--allow-escape-sequences' ;;
               *"actions/jobs/"*"/logs") printf '%s' 'Error: alternate failure' ;;
               *"commits/failed-sha/pulls"*) printf '%s' '[[]]' ;;

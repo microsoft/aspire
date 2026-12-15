@@ -148,15 +148,58 @@ public sealed class TestTriggerMapTests
     }
 
     [Theory]
-    [InlineData(".github/workflows/auto-rerun-transient-ci-failures.js")]
-    [InlineData(".github/workflows/auto-rerun-transient-ci-failures.yml")]
-    [InlineData(".github/workflows/auto-rerun/common.js")]
-    [InlineData(".github/workflows/auto-rerun/github.js")]
-    [InlineData(".github/workflows/auto-rerun/rerun-main.js")]
-    [InlineData(".github/workflows/auto-rerun/rerun-pull-request.js")]
-    public void AutoRerunWorkflowInputsReachInfrastructureTests(string path)
+    [InlineData("src/Aspire.Hosting.EntityFrameworkCore/Resources/Errors.Validation.resx", true)]
+    [InlineData("src/Aspire.Dashboard/Resources/xlf/Resources.fr.xlf", false)]
+    [InlineData("src/Aspire.Dashboard/Resources/Resources.Designer.cs", false)]
+    public void ResxTranslatorNotesSelectionDistinguishesSourceFromGeneratedAndTranslatedFiles(string path, bool expected)
     {
         var result = SelectWithRealMap(path);
+
+        Assert.False(result.SelectsAll);
+        Assert.Empty(result.UnmatchedFiles);
+        Assert.Equal(expected, result.Jobs.Contains("job:resx-translator-notes"));
+    }
+
+    [Fact]
+    public void ResxTranslatorNotesJobScriptsSelectTheJob()
+    {
+        var workflow = new YamlStream();
+        using (var reader = new StringReader(File.ReadAllText(Path.Combine(RepoRoot.Path, ".github", "workflows", "tests.yml"))))
+        {
+            workflow.Load(reader);
+        }
+
+        var root = Assert.IsType<YamlMappingNode>(workflow.Documents[0].RootNode);
+        var jobs = Assert.IsType<YamlMappingNode>(root.Children[new YamlScalarNode("jobs")]);
+        var job = Assert.IsType<YamlMappingNode>(jobs.Children[new YamlScalarNode("resx_translator_notes")]);
+        var steps = Assert.IsType<YamlSequenceNode>(job.Children[new YamlScalarNode("steps")]);
+        // Collect every repository script the job runs, for example:
+        //   ./dotnet.sh run eng/scripts/check-resx-translator-notes.cs -- --base ...
+        //   comparison_base=$(bash eng/github-ci/resolve-comparison-base.sh ...)
+        var scripts = steps.Children
+            .OfType<YamlMappingNode>()
+            .Where(step => step.Children.ContainsKey(new YamlScalarNode("run")))
+            .SelectMany(step => System.Text.RegularExpressions.Regex.Matches(
+                step.Children[new YamlScalarNode("run")].ToString(),
+                @"(?<![\w./-])(?:eng|tools|\.github)/[\w./-]+\.(?:cs|sh|ps1|py|js|ts)\b"))
+            .Select(match => match.Value)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Contains("eng/scripts/check-resx-translator-notes.cs", scripts);
+        Assert.All(scripts, script =>
+        {
+            Assert.True(File.Exists(Path.Combine(RepoRoot.Path, script)), $"{script} does not exist.");
+            var result = SelectWithRealMap(script);
+            Assert.False(result.SelectsAll, $"{script} unexpectedly selected ALL: {result.EscalationReason}");
+            Assert.Contains("job:resx-translator-notes", result.Jobs);
+        });
+    }
+
+    [Fact]
+    public void AutoRerunWorkflowReachesInfrastructureTests()
+    {
+        var result = SelectWithRealMap(".github/workflows/auto-rerun-transient-ci-failures.yml");
 
         Assert.False(result.SelectsAll);
         Assert.Empty(result.UnmatchedFiles);
@@ -194,7 +237,11 @@ public sealed class TestTriggerMapTests
     {
         {
             "eng/github-ci/resolve-comparison-base.sh",
-            ["test:Infrastructure.Tests"]
+            ["test:Infrastructure.Tests", "job:resx-translator-notes"]
+        },
+        {
+            "eng/scripts/check-resx-translator-notes.cs",
+            ["test:Infrastructure.Tests", "job:resx-translator-notes"]
         },
         {
             "eng/scripts/pack-cli-npm-package.ps1",
@@ -246,7 +293,7 @@ public sealed class TestTriggerMapTests
         },
         {
             "eng/test-retry-patterns.json",
-            ["test:AnalyzeCiFailure.Tests", "test:Infrastructure.Tests"]
+            ["test:AnalyzeCiFailure.Tests"]
         },
         {
             "eng/scripts/smoke-installed-cli.ps1",

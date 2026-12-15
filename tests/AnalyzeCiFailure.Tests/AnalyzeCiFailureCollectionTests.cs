@@ -123,6 +123,20 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
 
     [Fact]
     [RequiresTools(["bash", "git"])]
+    public async Task CollectionSkipsPullRequestRunsWhoseCommitAlreadyPassed()
+    {
+        var result = await RunCollectionAsync("commit-already-passed");
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Contains("::notice::Skipping analysis because commit failed-sha already passed CI in attempt 1 of run 123.", result.Output, StringComparison.Ordinal);
+        var summary = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "collection-outcome.json")))!;
+        Assert.False(summary["has_work"]!.GetValue<bool>());
+        var calls = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "gh-calls.log"));
+        Assert.Equal("api repos/microsoft/aspire/actions/runs/123/attempts/1", calls[^1]);
+    }
+
+    [Fact]
+    [RequiresTools(["bash", "git"])]
     public async Task CollectionUsesExplicitRunInputsInsteadOfAmbientWorkflowVariables()
     {
         var result = await RunCollectionAsync(environment: new Dictionary<string, string>
@@ -875,6 +889,9 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                 cat responses/jobs.json
                 ;;
               *"actions/runs/123/attempts/2") cat responses/run.json ;;
+              *"actions/runs/123/attempts/1")
+                if [ "$PR_SCENARIO" = commit-already-passed ]; then conclusion=success; else conclusion=failure; fi
+                printf '{"id":123,"run_attempt":1,"status":"completed","conclusion":"%s","head_sha":"failed-sha"}' "$conclusion" ;;
               *"actions/runs/123") cat responses/run.json ;;
               *"actions/workflows/7/runs"*) printf '%s' '{"total_count":1,"workflow_runs":[{"id":100,"created_at":"2026-09-04T11:00:00Z","head_sha":"successful-sha"}]}' ;;
               *"compare/successful-sha...failed-sha"*) printf '%s' '[{"status":"ahead","total_commits":1,"commits":[{"sha":"candidate-sha","commit":{"message":"Candidate"},"html_url":"https://github.com/microsoft/aspire/commit/candidate-sha"}]}]' ;;

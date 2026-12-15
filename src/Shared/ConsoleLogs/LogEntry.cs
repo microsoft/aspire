@@ -72,6 +72,22 @@ internal sealed class LogEntry
     public LogPauseViewModel? Pause { get; private set; }
     public string? ResourcePrefix { get; set; }
 
+#if ASPIRE_DASHBOARD
+    // The stream that produced the entry. The combined viewer's prefix can change when replicas are added.
+    internal string? SourceResourceName { get; set; }
+
+    internal LogEntry Clone() => (LogEntry)MemberwiseClone();
+
+    internal void SetResourcePrefix(string? resourcePrefix)
+    {
+        ResourcePrefix = resourcePrefix;
+        if (Pause is { } pause)
+        {
+            pause.ResourcePrefix = resourcePrefix;
+        }
+    }
+#endif
+
     public static LogEntry CreatePause(string resourcePrefix, DateTime startTimestamp, DateTime? endTimestamp = null)
     {
         return new LogEntry

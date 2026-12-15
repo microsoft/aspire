@@ -71,8 +71,20 @@
   <data name="FailedFetchItemsAndPropertiesFormat" xml:space="preserve">
     <value>Failed to fetch items and properties for project: {0}</value>
   </data>
+  <data name="AppHostSdkNotFoundFormat" xml:space="preserve">
+    <value>No eligible version of Aspire.AppHost.Sdk was found in channel '{0}'. Check the selected channel and the NuGet sources and package source mappings for this AppHost.</value>
+    <comment>{0} is the selected package channel name. Do not translate the package ID "Aspire.AppHost.Sdk".</comment>
+  </data>
+  <data name="AppHostSdkSearchIncompleteFormat" xml:space="preserve">
+    <value>The search for Aspire.AppHost.Sdk in channel '{0}' was incomplete. Check the AppHost's NuGet sources and credentials, then retry 'aspire update'.</value>
+    <comment>{0} is the selected package channel name. Do not translate "Aspire.AppHost.Sdk" or "aspire update".</comment>
+  </data>
   <data name="NoPackageFoundFormat" xml:space="preserve">
     <value>No package found with ID '{0}' in channel '{1}'.</value>
+  </data>
+  <data name="NoRepositoryToolPackageFormat" xml:space="preserve">
+    <value>Could not find an eligible Aspire.Cli version for the tool manifest '{0}' in channel '{1}'. Check that the channel's package source is reachable and contains Aspire.Cli. The manifest was not changed.</value>
+    <comment>{0} is the path to the repository tool manifest, and {1} is the selected package channel name. Do not translate the package ID "Aspire.Cli".</comment>
   </data>
   <data name="PackageNotFoundInChannelWarningFormat" xml:space="preserve">
     <value>No package found with ID '{0}' in channel '{1}'. Skipping.</value>
@@ -332,5 +344,13 @@
   <data name="ConditionalSdkExplicitEditRequiredFormat" xml:space="preserve">
     <value>Cannot safely update conditional Aspire.AppHost.Sdk declarations for '{0}'; update the conditional SDK version explicitly.</value>
     <comment>{0} = AppHost project path.</comment>
+  </data>
+  <data name="CliDownloadInterruptedFormat" xml:space="preserve">
+    <value>The download of the Aspire CLI file '{0}' from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry '{2}'.</value>
+    <comment>{0} = archive or checksum file name; {1} = channel name; {2} = command to retry the update.</comment>
+  </data>
+  <data name="CliDownloadTimedOutFormat" xml:space="preserve">
+    <value>The download of the Aspire CLI file '{0}' from the {1} channel timed out after {2} seconds. The installed CLI was not changed. Check your network connection and retry '{3}'.</value>
+    <comment>{0} = archive or checksum file name; {1} = channel name; {2} = timeout in seconds; {3} = command to retry the update.</comment>
   </data>
 </root>

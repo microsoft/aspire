@@ -29,7 +29,7 @@
       </trans-unit>
       <trans-unit id="ExactPackageMatchSearchIncomplete">
         <source>No exact match was found for '{0}', but the package search was incomplete, so the integration might be in results that weren't searched. Resolve the package search warnings and try again.</source>
-        <target state="new">No exact match was found for '{0}', but the package search was incomplete, so the integration might be in results that weren't searched. Resolve the package search warnings and try again.</target>
+        <target state="translated">Pro {0} se nenašla přesná shoda, ale vyhledávání balíčků nebylo úplné. Integrace se proto může nacházet mezi neprohledanými výsledky. Vyřešte upozornění týkající se vyhledávání balíčků a zkuste to znovu.</target>
         <note>{0} is the integration name provided by the user.</note>
       </trans-unit>
       <trans-unit id="FormatOptionDescription">
@@ -92,6 +92,11 @@
         <target state="translated">Vyhledat dostupné hostitelské integrace Aspire</target>
         <note />
       </trans-unit>
+      <trans-unit id="IntegrationSearchIncomplete">
+        <source>The integration search was incomplete and returned no packages. Resolve the search warnings and try again.</source>
+        <target state="new">The integration search was incomplete and returned no packages. Resolve the search warnings and try again.</target>
+        <note>Shown by 'aspire add' when a package source failed or the search result limit was reached, and no integration packages were returned. 'Search warnings' refers to the warnings printed just before this message.</note>
+      </trans-unit>
       <trans-unit id="IntegrationSearchQueryArgumentDescription">
         <source>The integration search query.</source>
         <target state="translated">Vyhledávací dotaz integrace.</target>
@@ -103,9 +108,9 @@
         <note />
       </trans-unit>
       <trans-unit id="NoIntegrationPackagesFound">
-        <source>No integration packages were found. Please check your internet connection or NuGet source configuration.</source>
-        <target state="translated">Nenašly se žádné integrační balíčky. Zkontrolujte prosím připojení k internetu nebo zdrojovou konfiguraci NuGet.</target>
-        <note />
+        <source>No integration packages were found. Check your integration sources and package patterns.</source>
+        <target state="new">No integration packages were found. Check your integration sources and package patterns.</target>
+        <note>Shown by 'aspire add' when every configured package source was searched successfully but none contained an Aspire integration package. 'Integration sources' and 'package patterns' refer to the integrationSources and patterns settings in aspire.config.json.</note>
       </trans-unit>
       <trans-unit id="NoIntegrationPackagesMatchedSearchTerm">
         <source>No integration packages matched '{0}'.</source>
@@ -199,7 +204,7 @@
       </trans-unit>
       <trans-unit id="SpecifiedVersionSearchIncomplete">
         <source>The requested version '{1}' was not found for package '{0}', but the version search was incomplete. Resolve the package search warnings and try again.</source>
-        <target state="new">The requested version '{1}' was not found for package '{0}', but the version search was incomplete. Resolve the package search warnings and try again.</target>
+        <target state="translated">Požadovaná verze '{1}' nebyla pro balíček '{0}' nalezena, ale hledání verzí nebylo úplné. Vyřešte upozornění vyhledávání balíčku a zkuste to znovu.</target>
         <note>{0} is the package name, {1} is the requested version.</note>
       </trans-unit>
       <trans-unit id="StoppedRunningInstance" translate="yes" xml:space="preserve">

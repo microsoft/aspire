@@ -263,7 +263,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     public async Task PullRequestPublicationRetriesOrReportsWithoutWritingSharedState(string scenario)
     {
         await WriteGroupedFixtureAsync(pullRequest: true);
-        const string marker = "<!-- analyze-ci-failure run:123 attempt:1 -->";
+        const string marker = "<!-- analyze-ci-failure run:123 -->";
         if (scenario == "existing")
         {
             await File.WriteAllTextAsync(
@@ -304,7 +304,11 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             _ when call.Contains("/rerun-failed-jobs", StringComparison.Ordinal) => "rerun",
             _ => call,
         }).ToArray();
-        string[] lookups = ["api repos/microsoft/aspire/pulls/42", "api repos/microsoft/aspire/actions/runs/123"];
+        string[] lookups =
+        [
+            "api repos/microsoft/aspire/pulls/42",
+            "api repos/microsoft/aspire/actions/runs/123",
+        ];
         string[] commentLookup = ["api --method GET --paginate --slurp repos/microsoft/aspire/issues/42/comments?per_page=100"];
         string[] expected = scenario switch
         {
@@ -323,7 +327,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         };
         if (comment is not null)
         {
-            Assert.StartsWith(marker + "\n", comment, StringComparison.Ordinal);
+            Assert.StartsWith(marker + "\n<!-- analyze-ci-failure attempts:1=", comment, StringComparison.Ordinal);
             Assert.Contains(
                 scenario == "code-issue" ? "**Not retried automatically**: " : "Retrying Failed Jobs (retry 1 of 2)",
                 comment,
@@ -927,7 +931,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
                   printf '%s' '{"state":"open","locked":false,"head":{"sha":"pr-head"}}'
                 fi
               elif [[ "$2" = */actions/runs/123 ]]; then
-                printf '%s' '{"id":123,"run_attempt":1,"status":"completed","conclusion":"failure","head_sha":"pr-head"}'
+                printf '%s' '{"id":123,"run_attempt":1,"status":"completed","conclusion":"failure","head_sha":"pr-head","workflow_id":7,"path":".github/workflows/ci.yml"}'
               elif [[ "$*" = *"issues/42/comments"* ]]; then
                 if [ -f comments.json ]; then cat comments.json; else printf '[[]]'; fi
               elif [[ "$*" = *"issues/77/comments"* ]]; then
@@ -1303,7 +1307,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         var comment = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "pr-comment.md"));
         Assert.Contains("Mixed Failures", comment, StringComparison.Ordinal);
         Assert.Contains("Tests.Deterministic", comment, StringComparison.Ordinal);
-        Assert.Contains("**Not retried automatically**: ", comment, StringComparison.Ordinal);
         var branch = await RunProcessAsync(
             "git",
             ["--no-pager", "--git-dir", "remote.git",
