@@ -314,8 +314,9 @@ workflow runs every Wednesday at 19:00 UTC and can also be started manually.
   It runs before activation in its own `ubuntu-latest` job because gh-aw's
   pre-activation runner has no .NET SDK. The agent starts only when a newer
   stable runtime patch or SDK exists (the newest SDK the release ships, which
-  can be a newer feature band such as 11.0.2xx) and no open PR title
-  contains "Update .NET servicing dependencies". In practice it fires the day
+  can be a newer feature band such as 11.0.2xx) and no open PR labeled
+  `dependencies` has a title containing "Update .NET servicing dependencies" (label
+  manual servicing PRs too). In practice it fires the day
   after Patch Tuesday; a failed run retries the next week.
 - **Agent.** Read-only token, no GitHub tools, and a network allow-list limited
   to the .NET download hosts and the dnceng feeds (not nuget.org). It reads the

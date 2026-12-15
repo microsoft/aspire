@@ -20,8 +20,10 @@ on:
   workflow_dispatch:
   stale-check: false
   # An open servicing PR (automated or manual) means this month's update is
-  # already in flight. Skip instead of opening a competing PR.
-  skip-if-match: 'is:pr is:open in:title "Update .NET servicing dependencies"'
+  # already in flight. Skip instead of opening a competing PR. The label
+  # requirement keeps a PR from someone without triage access from pausing
+  # the workflow; manual servicing PRs need the label too.
+  skip-if-match: 'is:pr is:open label:dependencies in:title "Update .NET servicing dependencies"'
   permissions:
     pull-requests: read
   # Run detection before activation so weeks without a new patch stop there.

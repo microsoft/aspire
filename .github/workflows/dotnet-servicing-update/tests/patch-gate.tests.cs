@@ -123,6 +123,17 @@ public sealed class PatchGateTests
     }
 
     [Fact]
+    public void RejectsBaseCommitHeaderOutsideItsPosition()
+    {
+        var header = PatchHeader()
+            .Replace("X-GH-AW-Base-Commit: 371d3b47d1fb814aeb4d594798b05de3186bbe88\n", "", StringComparison.Ordinal)
+            .Replace("Date: ", "X-GH-AW-Base-Commit: 371d3b47d1fb814aeb4d594798b05de3186bbe88\nDate: ", StringComparison.Ordinal);
+        var patch = PatchFrom(header, ("global.json", ["    \"version\": \"11.0.101\","], ["    \"version\": \"11.0.102\","]));
+
+        Assert.Contains(new Violation("(commit)", "unsupported-commit-header"), PatchGate.CheckPatch(patch, s_targets, s_allowedFiles));
+    }
+
+    [Fact]
     public void RejectsSecondMessageWithBareUnifiedHunks()
     {
         // git am applies `---`/`+++`/`@@` hunks in any message, even without a `diff --git` line.
@@ -260,8 +271,11 @@ public sealed class PatchGateTests
         }
     }
 
+    // Matches gh-aw's patch files: git format-patch output plus the base-commit line gh-aw inserts
+    // after the `From <sha>` line.
     private static string PatchHeader(string subject = $"[PATCH] {ValidTitle}", string body = "") =>
         "From 0123456789abcdef0123456789abcdef01234567 Mon Sep 17 00:00:00 2001\n" +
+        "X-GH-AW-Base-Commit: 371d3b47d1fb814aeb4d594798b05de3186bbe88\n" +
         "From: github-actions[bot] <github-actions[bot]@users.noreply.github.com>\n" +
         "Date: Wed, 13 Jan 2027 19:00:00 +0000\n" +
         $"Subject: {subject}\n" +

@@ -128,6 +128,9 @@ public static partial class PatchGate
     [GeneratedRegex(@"\AFrom [0-9a-f]{40} Mon Sep 17 00:00:00 2001\z")]
     private static partial Regex CommitHeader();
 
+    [GeneratedRegex(@"\AX-GH-AW-Base-Commit: [0-9a-f]{40}\z")]
+    private static partial Regex BaseCommitHeader();
+
     // The other headers git format-patch writes. MIME headers appear only for non-ASCII content.
     [GeneratedRegex(@"\A(?:From: .+|Date: .+|MIME-Version: 1\.0|Content-Type: text/plain; charset=UTF-8|Content-Transfer-Encoding: 8bit)\z")]
     private static partial Regex MailHeader();
@@ -426,7 +429,11 @@ public static partial class PatchGate
             return violations;
         }
 
-        var index = 1;
+        // gh-aw records the patch's base commit as the line right after `From <sha>` (embedBaseCommit
+        // in its generate_git_patch.cjs) and reads it back when applying, for example:
+        //   X-GH-AW-Base-Commit: 371d3b47d1fb814aeb4d594798b05de3186bbe88
+        // It is accepted only in that position.
+        var index = lines.Length > 1 && BaseCommitHeader().IsMatch(lines[1]) ? 2 : 1;
         string? subject = null;
         var inSubject = false;
         for (; index < lines.Length && lines[index].Length > 0; index++)
