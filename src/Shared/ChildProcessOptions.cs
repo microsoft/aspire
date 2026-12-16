@@ -68,10 +68,15 @@ internal record ChildProcessOptions
     /// empty standard input.
     /// </summary>
     /// <remarks>
-    /// Delivery is best effort: a child can exit or close its input before reading it all, and the
-    /// child's exit code alone decides the result.
+    /// Delivery is best effort unless <see cref="RequireStandardInputWrite"/> is enabled.
     /// </remarks>
     public ReadOnlyMemory<byte>? StandardInput { get; init; }
+
+    /// <summary>
+    /// Reports an incomplete standard input write as an I/O error when the child otherwise succeeds.
+    /// This does not guarantee that the child consumed the bytes written to the pipe.
+    /// </summary>
+    public bool RequireStandardInputWrite { get; init; }
 
     /// <summary>
     /// Gets variables applied after <see cref="EnvironmentVariableFilter"/> removes inherited variables.

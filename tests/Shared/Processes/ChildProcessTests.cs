@@ -149,6 +149,59 @@ public class ChildProcessTests(ProcessTestFixture fixture)
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DisposeAsyncDoesNotDispatchOutputBlockedInTraceLogging(bool raw)
+    {
+        var clock = new FakeTimeProvider();
+        var logging = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseLog = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var callbackStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sink = new TestSink();
+        sink.MessageLogged += entry =>
+        {
+            if (entry.LogLevel == LogLevel.Trace &&
+                entry.Formatter?.Invoke(entry.State, entry.Exception).Contains(" stdout: ", StringComparison.Ordinal) == true)
+            {
+                logging.TrySetResult();
+                releaseLog.Task.WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
+            }
+        };
+        var logger = new TestLogger(nameof(ChildProcess), sink, enabled: true);
+        await using var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("output", "0"), logger,
+            new ChildProcessOptions
+            {
+                TimeProvider = clock,
+                OutputDrainIdleTimeout = TimeSpan.FromMilliseconds(100),
+                TerminationTimeout = TimeSpan.FromMilliseconds(100),
+                StandardOutputCallback = raw ? null : _ => callbackStarted.TrySetResult(),
+                StandardOutputDataCallback = raw ? _ => callbackStarted.TrySetResult() : null
+            });
+        await process.StartAsync(TestContext.Current.CancellationToken);
+        try
+        {
+            await logging.Task.DefaultTimeout();
+            await process.WaitForRootExitAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+            var dispose = process.DisposeAsync().AsTask();
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            while (!dispose.IsCompleted)
+            {
+                clock.Advance(TimeSpan.FromSeconds(31));
+                await Task.WhenAny(dispose, Task.Delay(20, timeout.Token));
+                timeout.Token.ThrowIfCancellationRequested();
+            }
+            await dispose;
+        }
+        finally
+        {
+            releaseLog.TrySetResult();
+        }
+
+        await Assert.ThrowsAsync<TimeoutException>(() => callbackStarted.Task.WaitAsync(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     public async Task StartAsync_RejectsSecondLaunch()
     {
@@ -920,6 +973,29 @@ public class ChildProcessTests(ProcessTestFixture fixture)
         await process.StartAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(exitCode, await process.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30)));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public async Task WaitForExitAsync_StrictInputReportsWriteFailureOnlyForSuccessfulExit(int exitCode)
+    {
+        await using var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("exit", exitCode.ToString(CultureInfo.InvariantCulture)), new ChildProcessOptions
+        {
+            StandardInput = new byte[8 * 1024 * 1024],
+            RequireStandardInputWrite = true
+        });
+        await process.StartAsync(TestContext.Current.CancellationToken);
+
+        var exit = process.WaitForExitAsync(TestContext.Current.CancellationToken);
+        if (exitCode == 0)
+        {
+            await Assert.ThrowsAsync<IOException>(() => exit.DefaultTimeout());
+        }
+        else
+        {
+            Assert.Equal(exitCode, await exit.DefaultTimeout());
+        }
     }
 
     [Fact]

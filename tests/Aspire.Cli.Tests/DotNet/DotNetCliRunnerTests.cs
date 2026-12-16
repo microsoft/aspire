@@ -818,6 +818,33 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         Assert.Equal(0, exitCode);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BuildAsyncDisposesExecutionWhetherOrNotItStarts(bool starts)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var projectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        var execution = new TestChildProcess("dotnet", [], null, new DotNetCliOptions(),
+            (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
+        {
+            StartReturnValue = starts
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.DotNetCliExecutionFactoryFactory = _ => new TestChildProcessFactory
+            {
+                CreateExecutionFromStartInfoCallback = (_, _) => execution
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+        var runner = provider.GetRequiredService<IDotNetCliRunner>();
+
+        await runner.BuildAsync(projectFile, noRestore: false, new DotNetCliOptions(), TestContext.Current.CancellationToken).DefaultTimeout();
+
+        Assert.Equal(1, execution.DisposeCount);
+    }
+
     [Fact]
     public async Task BuildAsyncSupportsDataOutputCallbacksWithoutConflictingLineWrappers()
     {
@@ -1534,6 +1561,69 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             activity.Tags.Any(tag => tag.Key == ProfilingTelemetry.Tags.ProfilingSessionId && tag.Value == sessionId));
         Assert.Null(processActivity.GetTagItem(ProfilingTelemetry.Tags.DotNetStdoutLines));
         Assert.Equal(0, processActivity.GetTagItem(ProfilingTelemetry.Tags.DotNetStderrLines));
+    }
+
+    [Fact]
+    public async Task RunAsyncStopsConnectingBeforeDisposingExitedProcess()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var projectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        var connecting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var connectStopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var cleanup = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var backchannel = new TestAppHostBackchannel
+        {
+            ConnectAsyncCallback = async (_, cancellationToken) =>
+            {
+                using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, cleanup.Token);
+                connecting.SetResult();
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, lifetime.Token);
+                }
+                finally
+                {
+                    connectStopped.SetResult();
+                }
+            }
+        };
+        var execution = new TestChildProcess("dotnet", [], null, new DotNetCliOptions(),
+            (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
+        {
+            WaitForExitAsyncCallback = async (_, cancellationToken) =>
+            {
+                await connecting.Task.WaitAsync(cancellationToken);
+                return 42;
+            },
+            DisposeCallback = () => Assert.True(connectStopped.Task.IsCompletedSuccessfully)
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.AppHostBackchannelFactory = _ => backchannel;
+            options.DotNetCliExecutionFactoryFactory = _ => new TestChildProcessFactory
+            {
+                CreateExecutionFromStartInfoCallback = (_, _) => execution
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+        var runner = provider.GetRequiredService<IDotNetCliRunner>();
+        var completion = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        try
+        {
+            var exitCode = await runner.RunAsync(projectFile, watch: false, noBuild: false, noRestore: false, args: [],
+                env: new Dictionary<string, string> { [KnownConfigNames.UnixSocketPath] = "cli.sock" },
+                completion, new DotNetCliOptions(), cleanup.Token).DefaultTimeout();
+
+            var error = await Assert.ThrowsAsync<FailedToConnectBackchannelConnection>(() => completion.Task.DefaultTimeout());
+            Assert.Equal(42, exitCode);
+            Assert.Equal(exitCode, error.ExitCode);
+            Assert.Equal(1, execution.DisposeCount);
+        }
+        finally
+        {
+            await cleanup.CancelAsync();
+        }
     }
 
     [Fact]
@@ -2824,6 +2914,33 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
             CancellationToken.None).DefaultTimeout();
 
         Assert.Equal(0, exitCode);
+    }
+
+    [Theory]
+    [InlineData(nameof(DotNetCliOptions.StandardOutputDataCallback))]
+    [InlineData(nameof(DotNetCliOptions.StandardErrorDataCallback))]
+    [InlineData(nameof(DotNetCliOptions.DiscardStandardError))]
+    public async Task GetProjectItemsAndPropertiesAsyncRejectsConflictingStreamOptionsBeforeCreatingExecution(string option)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var projectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        var factory = new TestChildProcessFactory();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper,
+            options => options.DotNetCliExecutionFactoryFactory = _ => factory);
+        using var provider = services.BuildServiceProvider();
+        var runner = provider.GetRequiredService<IDotNetCliRunner>();
+        var processOptions = new DotNetCliOptions
+        {
+            StandardOutputDataCallback = option == nameof(DotNetCliOptions.StandardOutputDataCallback) ? static _ => { } : null,
+            StandardErrorDataCallback = option == nameof(DotNetCliOptions.StandardErrorDataCallback) ? static _ => { } : null,
+            DiscardStandardError = option == nameof(DotNetCliOptions.DiscardStandardError)
+        };
+
+        var error = await Assert.ThrowsAsync<ArgumentException>(() => runner.GetProjectItemsAndPropertiesAsync(
+            projectFile, items: [], properties: ["MSBuildVersion"], targets: [], processOptions, TestContext.Current.CancellationToken));
+
+        Assert.Contains(option, error.Message);
+        Assert.Empty(factory.CreatedExecutions);
     }
 
     [Fact]

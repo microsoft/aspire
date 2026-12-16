@@ -41,13 +41,15 @@ internal partial class ChildProcess : IChildProcess
     private Task _standardInputWritten = Task.CompletedTask;
     private readonly CancellationTokenSource _standardInputCancellation = new();
     private readonly CancellationToken _standardInputToken;
-    private int _standardInputFailureReported;
+    private Exception? _standardInputFailure;
     private int _standardInputStopTimedOut;
     private readonly CancellationTokenSource _outputReadCancellation = new();
     private readonly CancellationToken _outputReadToken;
     private bool _disposed;
     private long _lastActivityTimestamp;
     private int _activeCallbackCount;
+    private readonly Lock _outputCallbackGate = new();
+    private bool _acceptOutputCallbacks = true;
     private DirectoryInfo? _completionDirectory;
     private string? _completionPath;
     private int? _reportedExitCode;
@@ -476,14 +478,17 @@ internal partial class ChildProcess : IChildProcess
 
     private void OnOutputData(Action<ReadOnlySpan<byte>> callback, ReadOnlySpan<byte> data, bool standardError)
     {
-        // Bracket the callback so a slow consumer keeps the drain budget alive, as for lines.
-        BeginCallback();
+        RecordActivity();
+        if (_logger.IsEnabled(LogLevel.Trace))
+        {
+            _logger.LogTrace("{FileName}({ProcessId}) {Stream}: {ByteCount} bytes", FileName, _processId, standardError ? "stderr" : "stdout", data.Length);
+        }
+        if (!TryBeginCallback())
+        {
+            return;
+        }
         try
         {
-            if (_logger.IsEnabled(LogLevel.Trace))
-            {
-                _logger.LogTrace("{FileName}({ProcessId}) {Stream}: {ByteCount} bytes", FileName, _processId, standardError ? "stderr" : "stdout", data.Length);
-            }
             callback(data);
         }
         finally
@@ -532,17 +537,18 @@ internal partial class ChildProcess : IChildProcess
     }
 
     /// <summary>
-    /// Logs the first failure to deliver standard input without failing the process result.
+    /// Records and logs the first failure to write standard input.
     /// </summary>
     /// <remarks>
     /// Delivery is best effort because a successful write only reaches the pipe buffer, not the child.
     /// A small payload written before a child exits without reading it succeeds, while the same write
     /// a moment after exit fails with a broken pipe. Failing on that race would make the result depend
-    /// on payload size and timing, so the child's exit code is the only success signal.
+    /// on payload size and timing, so only callers opting into strict writes observe the failure.
     /// </remarks>
     private void ReportStandardInputFailure(Exception? failure)
     {
-        if (Interlocked.Exchange(ref _standardInputFailureReported, 1) == 0)
+        failure ??= new IOException("Standard input did not finish writing before shutdown.");
+        if (Interlocked.CompareExchange(ref _standardInputFailure, failure, null) is null)
         {
             _logger.LogDebug(failure, "{FileName}({ProcessId}) standard input was not fully delivered", FileName, _processId);
         }
@@ -686,6 +692,12 @@ internal partial class ChildProcess : IChildProcess
         // ChildProcessTests.WaitForExitAsync_DrainsBufferedTailAfterLongIdlePeriod.
         RecordActivity();
         await DrainOutputAsync(cancellationToken).ConfigureAwait(false);
+
+        if (_options.RequireStandardInputWrite && exitCode == 0 && Volatile.Read(ref _standardInputFailure) is { } inputFailure)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new IOException("Failed to write all standard input to the child process.", inputFailure);
+        }
 
         return exitCode;
     }
@@ -1047,6 +1059,10 @@ internal partial class ChildProcess : IChildProcess
     /// </remarks>
     private async Task StopOutputReadersAsync(Process process)
     {
+        lock (_outputCallbackGate)
+        {
+            _acceptOutputCallbacks = false;
+        }
         _outputReadCancellation.Cancel();
 
         if (!_outputDrained.IsCompleted)
@@ -1063,8 +1079,12 @@ internal partial class ChildProcess : IChildProcess
             try
             {
                 // Pending reads observe cancellation or the closed pipe. A synchronous Windows pipe read
-                // need not, so bound the wait; callbacks are already suppressed after cancellation.
+                // need not, so bound the wait. No new callbacks can be admitted.
                 await _outputDrained.WaitAsync(_options.TerminationTimeout, _options.TimeProvider).ConfigureAwait(false);
+            }
+            catch (TimeoutException) when (Volatile.Read(ref _activeCallbackCount) != 0)
+            {
+                _logger.LogWarning("{FileName}({ProcessId}) output callback did not finish within {Timeout} during disposal", FileName, _processId, _options.TerminationTimeout);
             }
             catch (Exception ex)
             {
@@ -1128,36 +1148,36 @@ internal partial class ChildProcess : IChildProcess
 
     private void OnOutputLine(string line)
     {
-        // Bracket the callback so a slow consumer keeps the idle drain budget alive both while we
-        // hand it the line and while it processes it. The total drain budget still applies.
-        BeginCallback();
-        try
+        RecordActivity();
+        if (_logger.IsEnabled(LogLevel.Trace))
         {
-            if (_logger.IsEnabled(LogLevel.Trace))
-            {
-                _logger.LogTrace("{FileName}({ProcessId}) stdout: {Line}", FileName, _processId, line);
-            }
-            _options.StandardOutputCallback?.Invoke(line);
+            _logger.LogTrace("{FileName}({ProcessId}) stdout: {Line}", FileName, _processId, line);
         }
-        finally
-        {
-            EndCallback();
-        }
+        InvokeLineCallback(_options.StandardOutputCallback, line);
     }
 
     private void OnErrorLine(string line)
     {
-        BeginCallback();
+        RecordActivity();
+        if (!_isSupervisor || !ProcessSupervisorLogger.TryForward(line, _logger))
+        {
+            if (_logger.IsEnabled(LogLevel.Trace))
+            {
+                _logger.LogTrace("{FileName}({ProcessId}) stderr: {Line}", FileName, _processId, line);
+            }
+            InvokeLineCallback(_options.StandardErrorCallback, line);
+        }
+    }
+
+    private void InvokeLineCallback(Action<string>? callback, string line)
+    {
+        if (callback is null || !TryBeginCallback())
+        {
+            return;
+        }
         try
         {
-            if (!_isSupervisor || !ProcessSupervisorLogger.TryForward(line, _logger))
-            {
-                if (_logger.IsEnabled(LogLevel.Trace))
-                {
-                    _logger.LogTrace("{FileName}({ProcessId}) stderr: {Line}", FileName, _processId, line);
-                }
-                _options.StandardErrorCallback?.Invoke(line);
-            }
+            callback(line);
         }
         finally
         {
@@ -1233,10 +1253,18 @@ internal partial class ChildProcess : IChildProcess
 
     private void RecordActivity() => Interlocked.Exchange(ref _lastActivityTimestamp, _options.TimeProvider.GetTimestamp());
 
-    private void BeginCallback()
+    private bool TryBeginCallback()
     {
-        RecordActivity();
-        Interlocked.Increment(ref _activeCallbackCount);
+        // Logging happens before admission: a blocked logger must not admit a callback after teardown.
+        lock (_outputCallbackGate)
+        {
+            if (!_acceptOutputCallbacks)
+            {
+                return false;
+            }
+            Interlocked.Increment(ref _activeCallbackCount);
+            return true;
+        }
     }
 
     private void EndCallback()

@@ -197,14 +197,7 @@ internal sealed class DotNetCliRunner(
             EnvironmentVariables = finalEnv
         };
 
-        // Do not use 'await using' here: StartBackchannelAsync runs fire-and-forget and
-        // accesses execution.HasExited / ExitCode after this method returns. Disposing
-        // the underlying Process while the backchannel task is still polling would
-        // cause ObjectDisposedException. We intentionally never dispose this execution:
-        // IAsyncDisposable.DisposeAsync is not called by the finalizer, but the Process's
-        // native handles are still reclaimed by the SafeHandle finalizers, so this is not
-        // a resource leak.
-        var execution = childProcessFactory.Create(
+        await using var execution = childProcessFactory.Create(
             new ProcessStartInfo(processFileName, effectiveArgs) { WorkingDirectory = workingDirectory.FullName },
             instrumentedOptions);
 
@@ -230,7 +223,7 @@ internal sealed class DotNetCliRunner(
                     await options.ExtensionAppHostLaunchCompletedAsync().ConfigureAwait(false);
                 }
 
-                await StartBackchannelAsync(null, socketPath!, backchannelCompletionSource, backchannelParentContext, cancellationToken).ConfigureAwait(false);
+                await StartBackchannelAsync(null, socketPath!, backchannelCompletionSource, backchannelParentContext, cancellationToken, cancellationToken).ConfigureAwait(false);
                 var backchannel = await backchannelCompletionSource.Task.ConfigureAwait(false);
 
                 // The extension launched the AppHost process, so there is no local Process to await.
@@ -252,12 +245,44 @@ internal sealed class DotNetCliRunner(
             return CliExitCodes.FailedToDotnetRunAppHost;
         }
 
-        if (backchannelCompletionSource is not null && socketPath is not null)
+        using var connectCancellation = backchannelCompletionSource is not null && socketPath is not null
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
+            : null;
+        var connectTask = connectCancellation is not null
+            ? StartBackchannelAsync(execution, socketPath!, backchannelCompletionSource!, backchannelParentContext, cancellationToken, connectCancellation.Token)
+            : null;
+        int exitCode;
+        try
         {
-            _ = StartBackchannelAsync(execution, socketPath, backchannelCompletionSource, backchannelParentContext, cancellationToken);
+            exitCode = await execution.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
         }
-
-        var exitCode = await execution.WaitForExitAsync(cancellationToken);
+        finally
+        {
+            if (connectTask is not null)
+            {
+                // The connection task can still read process state when its handshake is canceled.
+                await connectCancellation!.CancelAsync().ConfigureAwait(false);
+                try
+                {
+                    await connectTask.ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (connectCancellation.IsCancellationRequested)
+                {
+                    if (!cancellationToken.IsCancellationRequested && execution.HasExited)
+                    {
+                        ReportAppHostExitBeforeBackchannel(execution.ExitCode, socketPath!, backchannelCompletionSource!, new OperationCanceledException(connectCancellation.Token));
+                    }
+                    else
+                    {
+                        backchannelCompletionSource!.TrySetCanceled(connectCancellation.Token);
+                    }
+                }
+                catch (Exception ex) when (backchannelCompletionSource!.Task.IsFaulted)
+                {
+                    logger.LogDebug(ex, "The AppHost backchannel connection failed before process disposal.");
+                }
+            }
+        }
         processActivity.SetDotNetCompleted(
             exitCode,
             outputCounters.StdoutCountsLines ? outputCounters.StdoutLineCount : null,
@@ -469,6 +494,7 @@ internal sealed class DotNetCliRunner(
         string socketPath,
         TaskCompletionSource<IAppHostCliBackchannel> backchannelCompletionSource,
         ActivityContext parentContext,
+        CancellationToken runCancellationToken,
         CancellationToken cancellationToken)
     {
         using var activity = profilingTelemetry.StartBackchannelConnect(socketPath, parentContext);
@@ -504,29 +530,24 @@ internal sealed class DotNetCliRunner(
                 logger.LogDebug("Connected to AppHost backchannel at {SocketPath}", socketPath);
                 return;
             }
-            catch (Exception ex) when (cancellationToken.IsCancellationRequested)
+            catch (Exception ex) when (runCancellationToken.IsCancellationRequested)
             {
                 // Cancelling the run shuts the AppHost down, so an in-flight handshake can fail with a
                 // connection error (e.g. ConnectionLostException) instead of an OperationCanceledException.
                 // Report the cancellation rather than an AppHost crash so callers don't surface an
                 // unexpected startup error for a run they deliberately stopped.
                 logger.LogDebug(ex, "Stopped connecting to AppHost backchannel at {SocketPath} because the run was canceled.", socketPath);
-                backchannelCompletionSource.TrySetCanceled(cancellationToken);
+                backchannelCompletionSource.TrySetCanceled(runCancellationToken);
                 return;
             }
-            catch (Exception ex) when ((ex is SocketException or RemoteRpcException) && execution is { HasExited: true })
+            catch (Exception ex) when ((ex is SocketException or RemoteRpcException || cancellationToken.IsCancellationRequested) && execution is { HasExited: true })
             {
-                // Log at Debug level - this is expected when AppHost crashes, the real error is in AppHost output
-                logger.LogDebug(ex, "AppHost process has exited with code {ExitCode}. Unable to connect to backchannel at {SocketPath}", execution.ExitCode, socketPath);
-                var message = execution.ExitCode == CliExitCodes.Success
-                    ? "The AppHost process exited"
-                    : $"The AppHost process exited unexpectedly with exit code {execution.ExitCode}";
-                var backchannelException = new FailedToConnectBackchannelConnection(
-                    message,
-                    ex,
-                    execution.ExitCode,
-                    requiresProcessOutputDrain: true);
-                backchannelCompletionSource.SetException(backchannelException);
+                ReportAppHostExitBeforeBackchannel(execution.ExitCode, socketPath, backchannelCompletionSource, ex);
+                return;
+            }
+            catch (Exception) when (cancellationToken.IsCancellationRequested)
+            {
+                backchannelCompletionSource.TrySetCanceled(cancellationToken);
                 return;
             }
             catch (Exception ex) when (ex is SocketException or RemoteRpcException)
@@ -583,6 +604,15 @@ internal sealed class DotNetCliRunner(
             }
 
         } while (await timer.WaitForNextTickAsync(cancellationToken));
+    }
+
+    private void ReportAppHostExitBeforeBackchannel(int exitCode, string socketPath, TaskCompletionSource<IAppHostCliBackchannel> completion, Exception exception)
+    {
+        logger.LogDebug(exception, "AppHost process has exited with code {ExitCode}. Unable to connect to backchannel at {SocketPath}", exitCode, socketPath);
+        var message = exitCode == CliExitCodes.Success
+            ? "The AppHost process exited"
+            : $"The AppHost process exited unexpectedly with exit code {exitCode}";
+        completion.TrySetException(new FailedToConnectBackchannelConnection(message, exception, exitCode, requiresProcessOutputDrain: true));
     }
 
     private static void AddAspireCliPathEnvironment(Dictionary<string, string> env, FileInfo? projectFile)
@@ -699,6 +729,7 @@ internal sealed class DotNetCliRunner(
 
     public async Task<ProjectEvaluationResult> GetProjectItemsAndPropertiesAsync(FileInfo projectFile, string[] items, string[] properties, string[] targets, DotNetCliOptions options, CancellationToken cancellationToken)
     {
+        ValidateLineCaptureOptions(options);
         using var activity = telemetry.StartDiagnosticActivity();
 
         var isSingleFileAppHost = projectFile.Name.Equals("apphost.cs", StringComparison.OrdinalIgnoreCase);
@@ -973,6 +1004,7 @@ internal sealed class DotNetCliRunner(
 
     public async Task<(int ExitCode, string? TemplateVersion)> InstallTemplateAsync(string packageName, string version, FileInfo? nugetConfigFile, string? nugetSource, bool force, DotNetCliOptions options, CancellationToken cancellationToken)
     {
+        ValidateLineCaptureOptions(options);
         using var activity = telemetry.StartDiagnosticActivity(kind: ActivityKind.Client);
 
         // NOTE: The change to @ over :: for template version separator (now enforced in .NET 10.0 SDK).
@@ -1413,6 +1445,7 @@ internal sealed class DotNetCliRunner(
 
     public async Task<DotNetPackageSearchResult> SearchPackagesAsync(DirectoryInfo workingDirectory, string query, bool exactMatch, bool prerelease, int take, int skip, FileInfo? nugetConfigFile, bool useCache, DotNetCliOptions options, INuGetClient nuGetClient, CancellationToken cancellationToken)
     {
+        ValidateLineCaptureOptions(options);
         using var activity = telemetry.StartDiagnosticActivity();
 
         string? rawKey = null;
@@ -1612,6 +1645,7 @@ internal sealed class DotNetCliRunner(
 
     public async Task<(int ExitCode, string[] ConfigPaths)> GetNuGetConfigPathsAsync(DirectoryInfo workingDirectory, DotNetCliOptions options, CancellationToken cancellationToken)
     {
+        ValidateLineCaptureOptions(options);
         using var activity = telemetry.StartDiagnosticActivity();
 
         string[] cliArgs = ["nuget", "config", "paths"];
@@ -1654,6 +1688,7 @@ internal sealed class DotNetCliRunner(
 
     public async Task<(int ExitCode, IReadOnlyList<FileInfo> Projects)> GetSolutionProjectsAsync(FileInfo solutionFile, DotNetCliOptions options, CancellationToken cancellationToken)
     {
+        ValidateLineCaptureOptions(options);
         using var activity = telemetry.StartDiagnosticActivity();
 
         string[] cliArgs = ["sln", solutionFile.FullName, "list"];
@@ -1718,6 +1753,21 @@ internal sealed class DotNetCliRunner(
         }
 
         return (exitCode, projects);
+    }
+
+    private static void ValidateLineCaptureOptions(DotNetCliOptions options)
+    {
+        var unsupported = options switch
+        {
+            { StandardOutputDataCallback: not null } => nameof(options.StandardOutputDataCallback),
+            { StandardErrorDataCallback: not null } => nameof(options.StandardErrorDataCallback),
+            { DiscardStandardError: true } => nameof(options.DiscardStandardError),
+            _ => null
+        };
+        if (unsupported is not null)
+        {
+            throw new ArgumentException($"This dotnet command captures stdout and stderr as lines and does not support {unsupported}.", nameof(options));
+        }
     }
 
     public async Task<int> AddProjectReferenceAsync(FileInfo projectFile, FileInfo referencedProject, DotNetCliOptions options, CancellationToken cancellationToken)
