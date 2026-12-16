@@ -213,6 +213,7 @@ suite('VS Code localization catalogs', () => {
             welcome: { message: 'No AppHosts.\n[Refresh](command:aspire-vscode.refreshAppHosts)', comment: [linkTranslatorNote] },
             run: 'Run {0}',
             path: "Use '${workspaceFolder}' for the folder.",
+            cwd: 'Default: ${workspaceFolder}',
         };
         const runKey = 'Stop {0}/{0} is the resource name.';
         const bundle = { Start: 'Start', [runKey]: { message: 'Stop {0}', comment: ['{0} is the resource name.'] }, 'Open {0} in {1}': 'Open {0} in {1}' };
@@ -227,6 +228,7 @@ suite('VS Code localization catalogs', () => {
         target('No AppHosts.\n[Refresh](command:aspire-vscode.refreshAppHosts)', '没有 AppHost。\n[刷新](命令:aspire-vscode.refreshAppHosts)');
         target('Run {0}', '运行 {1}');
         target("Use '${workspaceFolder}' for the folder.", "使用 '${workspaceFolder}' 作为文件夹。");
+        target('Default: ${workspaceFolder}', '默认值：{workspaceFolder}');
         target('Start', '启动');
         target('Stop {0}', '停止 {0}');
         target('Open {0} in {1}', '打开 {0}');
@@ -243,6 +245,7 @@ suite('VS Code localization catalogs', () => {
             bundleMessages: { Start: '启动', [runKey]: '停止 {0}' },
         });
         assert.deepStrictEqual(warnings, [
+            "Using English for cwd: its translated placeholders don't match the source.",
             "Using English for run: its translated placeholders don't match the source.",
             `Using English for ${JSON.stringify('Open {0} in {1}')}: its translated placeholders don't match the source.`,
         ]);

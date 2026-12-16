@@ -208,7 +208,8 @@ function checkCatalogLanguage(fileName, language, details) {
 // value, so it's dropped and VS Code shows the English text instead.
 //   English: "Run {0} in {1}"      French: "Exécuter {0} dans {1}"   -> kept
 //   English: "Run {0} in {1}"      French: "Exécuter {1}"            -> dropped
-const placeholder = /\{[^{}\s]+\}/g;
+//   English: "${workspaceFolder}"  French: "{workspaceFolder}"       -> dropped; only ${…} is expanded
+const placeholder = /\$?\{[^{}\s]+\}/g;
 
 function placeholdersMatch(source, translation) {
 	const tokens = text => (text.match(placeholder) ?? []).sort().join('\n');
