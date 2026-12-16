@@ -195,8 +195,11 @@ public class AppBarTests : PlaywrightTestsBase<DashboardServerFixture>
             await PlaywrightFixture.GoToHomeAndWaitForDataGridLoad(page).DefaultTimeout();
             var logo = page.Locator("#dashboard-spire-button");
             await logo.Locator("img").HoverAsync();
-            // Set keyboard modality before focusing the button.
-            await page.Keyboard.PressAsync("ArrowRight");
+            await logo.FocusAsync();
+            await page.Keyboard.PressAsync("Tab");
+            await Assertions.Expect(page.Locator(".header-brand .brand-home")).ToBeFocusedAsync();
+            await page.Keyboard.PressAsync("Shift+Tab");
+            await Assertions.Expect(logo).ToBeFocusedAsync();
             await logo.PressAsync("Enter");
 
             var tooltip = page.Locator("aspire-tooltip-provider .dashboard-tooltip");

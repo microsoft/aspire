@@ -41,11 +41,11 @@ class AspireTooltipProvider extends HTMLElement {
         document.addEventListener("focusin", event => {
             if (this.#keyboardModality) {
                 this.#focusDismissed = false;
-                // Focusing the logo button must not discard the observer on its hovered image.
-                if (this.#isLiveAnchorHovered(this.#anchor) && event.target.contains(this.#anchor)) {
-                    return;
-                }
-                this.#show(event.target, 0);
+                // Focus can return to the logo button while the pointer is still on its image.
+                const hoveredAnchor = event.target instanceof Element
+                    ? event.target.querySelector("[data-tooltip-live]:hover")
+                    : null;
+                this.#show(hoveredAnchor ?? event.target, 0);
             }
         }, options);
         document.addEventListener("mouseout", event => this.#leave(event.relatedTarget), options);
