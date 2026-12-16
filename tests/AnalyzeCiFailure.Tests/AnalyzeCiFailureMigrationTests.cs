@@ -12,7 +12,7 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Checks legacy history compatibility, replay recovery and preservation of established failure facts.</summary>
-public sealed partial class AnalyzeCiFailurePublicationTests
+public sealed partial class AnalyzeCiFailureMigrationTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
     [Fact]
     public void ExecutionIdProjectionBoundsDurableMetadataWithoutChangingRawIdentity()
@@ -355,7 +355,8 @@ public sealed partial class AnalyzeCiFailurePublicationTests
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("GitHub metadata must contain a positive 64-bit integer ID.", result.Output, StringComparison.Ordinal);
         Assert.Equal(
-            ["GET /repos/microsoft/aspire/issues?state=open&labels=ci-failure-cause&per_page=100",
+            ["GET /repos/microsoft/aspire/actions/runs/123",
+             "GET /repos/microsoft/aspire/issues?state=open&labels=ci-failure-cause&per_page=100",
              "GET /repos/microsoft/aspire/issues?state=closed&labels=ci-failure-cause&per_page=100"],
             PublicationCalls);
         Assert.False(Directory.Exists(Path.Combine(_workspace.Path, "memory-repo", "runs")));
@@ -398,7 +399,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests
         }
         var result = await RunSuccessfulGroupedPublicationAsync(history, useTypedProposal: true);
         Assert.Equal(1, result.ExitCode);
-        Assert.Empty(PublicationCalls);
+        Assert.Equal(["GET /repos/microsoft/aspire/actions/runs/123"], PublicationCalls);
         Assert.False(Directory.Exists(Path.Combine(_workspace.Path, "memory-repo", "runs")));
         var pushed = await RunProcessAsync("git", ["--no-pager", "--git-dir", "remote.git", "show-ref", "--verify", "refs/heads/memory/ci-failure-analysis"]);
         Assert.Equal(_publicationHistoryBefore, pushed);
@@ -431,6 +432,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests
         };
         await File.WriteAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json"), TransientJson.Write(evidence));
         await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "ci-analysis-output", "proposal.json"), TransientJson.Write(proposal));
+        await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "main-run-attempt"), "2");
         var retry = await RunTypedPublicationCommandAsync("2026-10-23T12:00:00Z");
         Assert.True(retry.ExitCode == 0, retry.Output);
         var stored = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "memory-repo", "causes", "debugger-timeout.json")))!;
@@ -541,6 +543,9 @@ public sealed partial class AnalyzeCiFailurePublicationTests
             var setup = await RunProcessAsync("git", arguments);
             Assert.True(setup.ExitCode == 0, setup.Output);
         }
+        await File.WriteAllTextAsync(
+            Path.Combine(_workspace.Path, "main-run-attempt"),
+            evidence.Run.Attempt.ToString(System.Globalization.CultureInfo.InvariantCulture));
         var publish = await RunCommandAsync(
             ["publish", "--repo", "microsoft/aspire", "--working-dir", transferred,
                 "--evidence-dir", data, "--analysis-dir", agent, "--history-dir", memory, "--observed-at", "2026-10-21T01:00:00Z"],
