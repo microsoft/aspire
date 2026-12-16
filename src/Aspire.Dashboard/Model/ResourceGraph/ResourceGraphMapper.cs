@@ -108,7 +108,7 @@ public static class ResourceGraphMapper
             .Select(name => slices.Metadata.GetValueOrDefault(name) ?? new SliceMetadataViewModel(name, $"slice:{name}", null, null))
             .Select(metadata => new ResourceSliceDto(metadata.Id,
                 string.Format(CultureInfo.CurrentCulture, ControlsStrings.ResourceGraphSliceLabel, metadata.DisplayName ?? metadata.Name),
-                ColorGenerator.TagInstance.GetColorVariableByKey(metadata.Id)))];
+                ColorGenerator.TagInstance.GetColorVariableByKey(metadata.Id), slices.IsSelected(metadata.Name)))];
     }
 
     private static string ResolvedEndpointText(DisplayedUrl? endpoint)

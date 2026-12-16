@@ -22,4 +22,4 @@ public sealed class ResourceDto
 }
 
 public sealed record ResourceTagDto(string Name, string Color);
-public sealed record ResourceSliceDto(string Id, string Label, string Color);
+public sealed record ResourceSliceDto(string Id, string Label, string Color, bool IsSelected);

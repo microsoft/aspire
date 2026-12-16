@@ -11,7 +11,7 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Checks live progress visibility, safe diagnostics and separation of stdout path outputs.</summary>
-public sealed partial class AnalyzeCiFailurePublicationTests
+public sealed partial class AnalyzeCiFailureProgressTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
     [Fact]
     public async Task ProgressIsReadableBeforeDiagnosticFinalizationAndDoesNotDumpPayloads()
