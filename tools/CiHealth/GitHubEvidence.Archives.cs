@@ -5,6 +5,7 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -108,6 +109,13 @@ internal static partial class GitHubEvidence
                     }
                     budget.CompressedRemaining -= file.Length;
                     result = ReadArchive(file, window.Value, budget, seenFailures, cancellationToken);
+                }
+                catch (GitHubApiException ex) when (ex.StatusCode == HttpStatusCode.Gone)
+                {
+                    // GitHub can expire the artifact between listing and download.
+                    cancellationToken.ThrowIfCancellationRequested();
+                    findings.Add("expired_artifact");
+                    continue;
                 }
                 // The shared client exposes a bounded, sanitized byte-limit message
                 // (": response exceeds the 262144000-byte limit."), not an HTTP error.

@@ -63,7 +63,7 @@ internal static partial class GitHubEvidence
             catch (GitHubApiException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                return null;
+                return ReuseVerifiedFailure();
             }
         }
 
@@ -95,6 +95,10 @@ internal static partial class GitHubEvidence
         }
 
         var evidence = await InspectArtifactsAsync(artifacts, window, downloadArtifact, cancellationToken).ConfigureAwait(false);
+        if (Text(evidence["reason"]) is "missing_artifact" or "expired_artifact" && ReuseVerifiedFailure() is { } retained)
+        {
+            return retained;
+        }
         evidence["run_id"] = runId;
         evidence["lane_id"] = run["lane_id"]?.DeepClone();
         foreach (var field in s_attemptFields)
@@ -109,6 +113,19 @@ internal static partial class GitHubEvidence
         evidence["parser_version"] = ParserVersion;
         evidence["selection_policy_version"] = SelectionPolicyVersion;
         return evidence;
+
+        JsonObject? ReuseVerifiedFailure()
+        {
+            // Expiry is a loss of access, not new evidence about this attempt.
+            if (!sameWindow || cached is null || Text(cached["reason"]) != "structured_failed_test")
+            {
+                return null;
+            }
+            var retained = PublishedCopy(cached);
+            retained["lane_id"] = run["lane_id"]?.DeepClone();
+            retained["created_at"] = run["created_at"]?.DeepClone();
+            return retained;
+        }
     }
 
     private static JsonObject PublishedCopy(JsonObject evidence) =>

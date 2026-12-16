@@ -119,6 +119,50 @@ public class GitHubEvidenceTests
         Assert.Equal("2026-12-14T17:03:00+00:00", result!["observed_at"]!.GetValue<string>());
     }
 
+    [Fact]
+    public async Task DownloadThatExpiresDoesNotBlockEvidenceFromAnotherArchive()
+    {
+        var zip = Archive(("report.trx", $"""<TestRun><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""));
+        var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, "logs-first"), Artifact(2, "logs-second"))),
+            async (id, path, _, cancellationToken) =>
+            {
+                if (id == 1)
+                {
+                    throw new GitHubApiException("gone", HttpStatusCode.Gone);
+                }
+                await File.WriteAllBytesAsync(path, zip, cancellationToken);
+                return zip.LongLength;
+            }, TestContext.Current.CancellationToken));
+
+        Assert.Equal(1, result["failed_test_cases"]!.GetValue<int>());
+        Assert.Equal("expired_artifact", Assert.Single(result["incomplete_reasons"]!.AsArray())!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SnapshotRetainsVerifiedFailureWhenItsArtifactVanishesOrExpires(bool listedExpired)
+    {
+        var zip = Archive(("report.trx", $"""<TestRun><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""));
+        var cancellation = TestContext.Current.CancellationToken;
+        var prior = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, "logs-first"))),
+            async (_, path, _, token) =>
+            {
+                await File.WriteAllBytesAsync(path, zip, token);
+                return zip.LongLength;
+            }, cancellation));
+        Assert.Equal(1, prior["failed_test_cases"]!.GetValue<int>());
+        var expired = Artifact(1, "logs-first");
+        expired["expired"] = true;
+
+        var refreshed = await GitHubEvidence.CollectAsync(Run(), prior, "2026-12-15T17:00:00Z",
+            (_, _) => Task.FromResult(listedExpired ? new JsonArray(expired) : new JsonArray()), UnexpectedDownload, cancellation);
+
+        Assert.True(JsonNode.DeepEquals(prior, refreshed));
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.NotFound)]
     [InlineData(HttpStatusCode.Gone)]
