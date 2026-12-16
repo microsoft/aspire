@@ -60,6 +60,7 @@ public class ParameterResource : Resource, IExpressionValue
     /// <remarks>
     /// Aspire resolves and caches the value and its origin together. The origin describes the initial value only;
     /// setting a new value replaces the attribution.
+    /// A callback result with a <see langword="null"/> value is treated as missing.
     /// </remarks>
     /// <example>
     /// <code lang="csharp">
@@ -81,7 +82,8 @@ public class ParameterResource : Resource, IExpressionValue
         return new ParameterResource(name, secret, parameterDefault =>
         {
             var result = callback(parameterDefault);
-            return new(result.Value, null, result.SourceInfo);
+            var value = result.Value ?? throw CreateRequiredValueException(name);
+            return new(value, null, result.SourceInfo);
         });
     }
 
@@ -603,8 +605,11 @@ public class ParameterResource : Resource, IExpressionValue
             return null;
         }
 
-        return new MissingParameterValueException($"Parameter resource '{Name}' requires a value.");
+        return CreateRequiredValueException(Name);
     }
+
+    private static MissingParameterValueException CreateRequiredValueException(string name) =>
+        new($"Parameter resource '{name}' requires a value.");
 
     internal ResourcePropertySnapshot CreateValueSnapshotProperty(string value)
     {

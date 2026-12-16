@@ -759,6 +759,25 @@ public class AddParameterTests
             () => parameter.Resource.GetValueAsync(CancellationToken.None).AsTask());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ParameterResourceCreate_NullCallbackValueThrowsWhenRequired(bool initiallyOptional)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var parameter = builder.AddResource(ParameterResource.Create("test", _ => new ParameterValue(null, null)));
+
+        if (initiallyOptional)
+        {
+            parameter.AsOptional();
+            Assert.Null(await parameter.Resource.GetValueAsync(CancellationToken.None));
+            parameter.AsRequired();
+        }
+
+        await Assert.ThrowsAsync<MissingParameterValueException>(
+            () => parameter.Resource.GetValueAsync(CancellationToken.None).AsTask());
+    }
+
     [Fact]
     public async Task ParameterAsOptional_AfterRequiredValueTaskWasFaulted_ResolvesToNull()
     {
