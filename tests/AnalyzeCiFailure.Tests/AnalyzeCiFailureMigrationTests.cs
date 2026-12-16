@@ -12,7 +12,7 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Checks legacy history compatibility, replay recovery and preservation of established failure facts.</summary>
-public sealed partial class AnalyzeCiFailurePublicationTests
+public sealed partial class AnalyzeCiFailureMigrationTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
     [Fact]
     public void ExecutionIdProjectionBoundsDurableMetadataWithoutChangingRawIdentity()

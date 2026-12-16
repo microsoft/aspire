@@ -24,6 +24,7 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
     protected string? _invocationDirectory;
     protected string EvidenceDirectory => _collectedEvidenceDirectory ?? Path.Combine(_workspace.Path, "ci-failure-analysis", "evidence");
     protected string ReplayDirectory => _replayDirectory ?? Path.Combine(_workspace.Path, "ci-failure-analysis", "replay");
+    protected string DiagnosticSummary => Path.Combine(_invocationDirectory!, "diagnostics", "summary.json");
     protected string RecoveryDirectory(string stage) => Path.Combine(_invocationDirectory ?? Path.Combine(_workspace.Path, "ci-failure-analysis"), "recovery", stage);
 
     public void Dispose()
@@ -201,7 +202,7 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
         string fileName,
         IReadOnlyList<string> arguments,
         IReadOnlyDictionary<string, string>? environment = null,
-        string? standardInput = null,
+        byte[]? standardInput = null,
         string? workingDirectory = null)
     {
         using var process = new Process();
@@ -228,7 +229,8 @@ public abstract partial class AnalyzeCiFailureScenario(ITestOutputHelper output)
         process.Start();
         if (standardInput is not null)
         {
-            await process.StandardInput.WriteAsync(standardInput);
+            // Write raw bytes so callers control the encoding; the StreamWriter would use the console input code page.
+            await process.StandardInput.BaseStream.WriteAsync(standardInput);
             process.StandardInput.Close();
         }
         var stdoutTask = process.StandardOutput.ReadToEndAsync();

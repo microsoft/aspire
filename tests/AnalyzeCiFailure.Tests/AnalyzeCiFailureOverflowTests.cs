@@ -11,7 +11,7 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Exercises aggregate issue publication without discarding independent causes or history.</summary>
-public sealed partial class AnalyzeCiFailurePublicationTests
+public sealed partial class AnalyzeCiFailureOverflowTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
     [Theory]
     [InlineData(10, 10)]
