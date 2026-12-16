@@ -205,6 +205,7 @@ public class ResourceGraphMapperTests
         });
         var slices = SliceInformationViewModel.Create(new SliceInformation
         {
+            SelectedSlices = { "BACKEND" },
             SliceMetadata =
             {
                 new SliceMetadata { Name = "backend", Id = "slice:backend", DisplayName = "Backend" },
@@ -223,8 +224,13 @@ public class ResourceGraphMapperTests
             {
                 Assert.Equal("slice:backend", slice.Id);
                 Assert.Equal(string.Format(CultureInfo.CurrentCulture, ControlsStrings.ResourceGraphSliceLabel, "Backend"), slice.Label);
+                Assert.True(slice.IsSelected);
             },
-            slice => Assert.Equal("slice:shared", slice.Id));
+            slice =>
+            {
+                Assert.Equal("slice:shared", slice.Id);
+                Assert.False(slice.IsSelected);
+            });
     }
 
     [Fact]

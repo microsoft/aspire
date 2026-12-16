@@ -271,18 +271,28 @@ For a VS Code manifest string in `extension/package.nls.json`, use a `message` a
 
 Keep `extension.description` and any other key referenced by a top-level manifest field such as `description` as a plain string. `vsce` substitutes those placeholders verbatim when it builds the Marketplace metadata, so the object form would replace the field with an object instead of text.
 
-For extension runtime text in `extension/src/loc/strings.ts`, keep the plain `vscode.l10n.t('Run {0}', projectName)` call and put the note on the matching `aspire-vscode.strings.*` entry in `extension/package.nls.json`:
+For extension runtime text in `extension/src/loc/strings.ts`, put the note on the call with the object form of `vscode.l10n.t`:
 
-```json
-{
-  "aspire-vscode.strings.runProject": {
-    "message": "Run {0}",
-    "comment": ["AppHost action in the Aspire panel. {0} is the AppHost name (for example, Shopping.AppHost)."]
-  }
-}
+```ts
+export const runProject = (projectName: string) => vscode.l10n.t({
+    message: 'Run {0}',
+    args: [projectName],
+    comment: 'AppHost action in the Aspire panel. {0} is the AppHost name (for example, Shopping.AppHost).',
+});
 ```
 
-Don't use the commented form of `vscode.l10n.t` here. A `comment` changes the runtime lookup key, but the [OneLoc export and import](../extension/gulpfile.js) only round-trip `package.nls.json`, so no runtime bundle would have a translation for that key and the string would fall back to English.
+Keep the comment on one line; the note check enforces this. VS Code looks up the translation by `message`, or by `message/comment` when there's a comment. Line breaks in a note are dropped when the translation is imported, so a comment string with a line break in it never matches its translation. Because the comment is part of the key, editing the English text or the comment of an existing string changes its key: OneLoc gets a new unit to translate and the old translation stops applying until it does. Edit a comment on purpose when you want a string retranslated, and avoid casual comment edits that would throw away a good translation. Don't hand-edit targets in the locale `.xlf` files; the next OneLoc handback overwrites them.
+
+PR CI checks new and changed VS Code strings for translator notes. A new `vscode.l10n.t` call, or one whose English message changed, needs a one-line `comment` that mentions every `{0}` or `{name}` placeholder, as in the example above.
+
+New or changed `extension/package.nls.json` entries need a non-empty `comment` array that mentions every `{0}` placeholder, for example `"command.restart": { "message": "Restart", "comment": ["Command Palette action."] }`. Keys used by top-level manifest fields such as `extension.description` must stay plain strings, so the check lists them without requiring a note and fails if one is converted to the object form. Formatting, key order, moved calls, and switching unchanged text to the object form don't count as changes. Editing or removing a note does, so the edited note still has to be there and mention every placeholder. From the repository root, after `yarn install` in `extension/`, run it against the merge base with your PR's target branch:
+
+```bash
+target=origin/main  # use origin/release/X.Y for a PR targeting a release branch
+node extension/scripts/check-translator-notes.cjs --base "$(git merge-base "$target" HEAD)"
+```
+
+It checks your working tree by default. Pass `--head HEAD` to check only committed changes.
 
 ### Integrations
 
@@ -317,7 +327,7 @@ yarn install --frozen-lockfile --non-interactive
 yarn compile
 ```
 
-Use `yarn watch` while editing TypeScript. When adding or changing user-facing extension text, keep the strings localized in both `extension/package.nls.json` and `extension/src/loc/strings.ts`. For VSIX signing and release packaging details, see [extension-signing.md](/docs/extension-signing.md).
+Use `yarn watch` while editing TypeScript. When adding or changing user-facing extension text, put manifest strings in `extension/package.nls.json` and runtime strings in `extension/src/loc/strings.ts`, then run `yarn run localize`. For VSIX signing and release packaging details, see [extension-signing.md](/docs/extension-signing.md).
 
 ## Trying your changes locally
 

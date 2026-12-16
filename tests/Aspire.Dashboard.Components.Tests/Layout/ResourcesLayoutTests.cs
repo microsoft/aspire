@@ -2960,8 +2960,14 @@ public class ResourcesLayoutTests : DashboardTestContext
         var resources = new List<ResourceViewModel>
         {
             SliceTestHelpers.CreateResource("api", slices: ["Web"]),
-            SliceTestHelpers.CreateResource("worker", slices: ["Data"]),
+            SliceTestHelpers.CreateResource("worker", slices: ["data"], properties: new()
+            {
+                [KnownProperties.Resource.ParentName] = new(KnownProperties.Resource.ParentName, Value.ForString("worker-host"), false, null, 0, null, false)
+            }),
+            ModelTestHelpers.CreateResource("worker-host"),
             SliceTestHelpers.CreateResource("mail", slices: ["Mail"], state: KnownResourceState.NotStarted, exclusion: ResourceSliceViewModel.NotInSelectedSlices),
+            ModelTestHelpers.CreateResource("setting", state: KnownResourceState.Running, resourceType: KnownResourceTypes.Parameter,
+                properties: ModelTestHelpers.CreateSliceProperties(exclusion: ResourceSliceViewModel.NotInSelectedSlices)),
             ModelTestHelpers.CreateResource("added-later")
         };
         var information = SliceTestHelpers.CreateInformation(
@@ -2980,11 +2986,12 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(["added-later", "api", "mail", "worker"], GetVisibleResourceNames(cut));
+            Assert.Equal(["api", "worker-host", "worker", "added-later", "mail", "setting"], GetVisibleResourceNames(cut));
             Assert.Equal("Slices:", cut.Find(".resource-slice-banner .resource-slice-label").TextContent);
             Assert.Equal("Web tier, Data", cut.Find(".resource-slice-banner .resource-slice-name").TextContent);
             Assert.Empty(cut.FindAll(".resource-slice-banner .resource-slice-description"));
-            Assert.Equal("Not in slice", cut.Find("[data-resource-name='mail'] .resource-row-slice-status").TextContent);
+            Assert.StartsWith("Not in slice;", cut.Find("[data-resource-name='mail'] .resource-row-link").GetAttribute("aria-description"));
+            Assert.Equal("Running; Parameter; Health state: Healthy", cut.Find("[data-resource-name='setting'] .resource-row-link").GetAttribute("aria-description"));
         });
     }
 
@@ -3840,7 +3847,6 @@ public class ResourcesLayoutTests : DashboardTestContext
     private static List<string> GetVisibleResourceNames(IRenderedComponent<ResourcesLayout> cut) =>
         cut.FindAll("[data-resource-name]")
             .Select(element => element.GetAttribute("data-resource-name")!)
-            .Order(StringComparer.Ordinal)
             .ToList();
 
     [Theory]

@@ -488,7 +488,7 @@ conflicting context rather than waiting for an error to reveal stale guidance.
 
 ## Aspire VS Code Extension
 
-* When displaying text to the user, ensure that the strings are localized. New localized strings must be put both in the extension `package.nls.json` and also `src/loc/strings.ts`.
+* When displaying text to the user, ensure that the strings are localized. Put runtime strings in `src/loc/strings.ts` as `vscode.l10n.t` calls and `package.json` contribution strings in `package.nls.json`, then run `yarn run localize` from `extension/`.
 
 ## Available Skills
 
@@ -535,3 +535,4 @@ Otherwise, read the relevant files before authoring or reviewing matching code.
 | `tests/Infrastructure.Tests/**` | `.github/instructions/infrastructure-tests.instructions.md` - Behavioral infrastructure tests and build-time validation |
 | `eng/github-ci/**`, `tools/SelectTests/**`, `tests/Infrastructure.Tests/TestTriggerMap/**`, `.github/actions/select-tests/**` | `.github/instructions/test-trigger-map.instructions.md` - Test-selection routing and regression coverage |
 | `eng/scripts/get-aspire-cli*.sh`, `eng/scripts/get-aspire-cli*.ps1` | `.github/instructions/acquisition-tests.instructions.md` - CLI acquisition script tests |
+| `extension/**` | `.github/instructions/vscode-extension-localization.instructions.md` - VS Code extension localization review |

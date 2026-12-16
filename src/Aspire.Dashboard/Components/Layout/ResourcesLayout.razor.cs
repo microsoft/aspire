@@ -1436,8 +1436,30 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             .ToList();
 
         // Nested resources are placed under their parent after sorting so children keep their order.
-        return ResourceGridViewModel.OrderNestedResources(filteredResources, r => DisplayStore.IsResourceCollapsed(r.PersistentKey))
-            .Where(r => !r.IsHidden);
+        var rows = ResourceGridViewModel.OrderNestedResources(filteredResources, r => DisplayStore.IsResourceCollapsed(r.PersistentKey));
+        if (DashboardClient.Slices is not { SelectedSlices.Length: > 0 } slices)
+        {
+            return rows.Where(r => !r.IsHidden);
+        }
+
+        return rows.Where(r => r.Depth == 0).OrderByDescending(ContainsSelectedWorkload).SelectMany(VisibleSubtree);
+
+        bool ContainsSelectedWorkload(ResourceGridViewModel row) =>
+            slices.IncludesWorkload(row.Resource) || row.Children.Any(ContainsSelectedWorkload);
+
+        static IEnumerable<ResourceGridViewModel> VisibleSubtree(ResourceGridViewModel row)
+        {
+            if (row.IsHidden)
+            {
+                yield break;
+            }
+
+            yield return row;
+            foreach (var child in row.Children.SelectMany(VisibleSubtree))
+            {
+                yield return child;
+            }
+        }
     }
 
     private List<ResourceViewModel> GetParameterPaneRows() =>
@@ -1532,7 +1554,13 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 var textFilter = group.Value is not null && GetGroupName(group.Value).Contains(_filter.TextFilter, StringComparisons.UserTextSearch)
                     ? string.Empty
                     : _filter.TextFilter;
-                return new ResourceGroup(group.Value, group.Resources.Where(r => _filter.Matches(r, textFilter)).ToList());
+                var matchingResources = group.Resources.Where(r => _filter.Matches(r, textFilter));
+                if (DashboardClient.Slices is { SelectedSlices.Length: > 0 } slices)
+                {
+                    matchingResources = matchingResources.OrderByDescending(slices.IncludesWorkload);
+                }
+
+                return new ResourceGroup(group.Value, matchingResources.ToList());
             })
             .Where(group => group.Resources.Count > 0)
             .ToList();
@@ -1803,7 +1831,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         _isLoaded && DashboardClient.IsEnabled &&
         _filter.TextFilter.Length == 0 && NoFiltersSet;
 
-    private bool CanReorderResources => CanReorderPane && _grouping == ResourcePaneGrouping.None;
+    // Selected-first ordering is scoped to the run, not the saved resource order.
+    private bool CanReorderResources => CanReorderPane && _grouping == ResourcePaneGrouping.None &&
+        DashboardClient.Slices is not { SelectedSlices.Length: > 0 };
 
     private bool CanReorderGroups => CanReorderPane && _grouping != ResourcePaneGrouping.None;
 

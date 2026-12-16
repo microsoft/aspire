@@ -65,8 +65,10 @@ public sealed class SmokeTests(ITestOutputHelper output)
     }
 
     [CaptureWorkspaceOnFailure]
-    [Fact]
-    public async Task RedirectedRemoteSshRunUsesStaticOutput()
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 137)]
+    public async Task RedirectedRemoteSshRunReportsEndpointsAndPreservesExitCode(bool killAppHost, int expectedExitCode)
     {
         var repoRoot = CliE2ETestHelpers.GetRepoRoot();
         var strategy = CliInstallStrategy.Detect(output.WriteLine);
@@ -127,22 +129,35 @@ public sealed class SmokeTests(ITestOutputHelper output)
             $"grep -Fq '{projectName}' remote-ssh-ps.json && grep -Fq '\"status\": \"running\"' remote-ssh-ps.json",
             counter);
         await auto.RunCommandAsync(
-            "test -f remote-ssh.stdout && test -f remote-ssh.stderr && " +
-            "! grep -F -e 'LiveRenderable' -e 'System.ArgumentException' " +
-            "-e 'An unexpected error occurred' remote-ssh.stdout remote-ssh.stderr",
-            counter);
-        await auto.RunCommandAsync(
             "test \"$(tr -cd '\\r' < remote-ssh.stdout | wc -c)\" -eq 0",
             counter);
         await auto.RunCommandAsync(
             "test -z \"$(grep -F 'has endpoint' remote-ssh.stdout | sort | uniq -d)\" && " +
             "test \"$(grep -Foc 'CTRL+C' remote-ssh.stdout)\" -eq 1",
             counter);
+        // Signal the AppHost itself so its RPC connection closes without cancelling the launcher.
+        // Match the launcher PID to avoid signalling another AppHost, or the launcher itself.
+        var signalCommand = killAppHost
+            ? "apphost_pid=$(jq -er --argjson cli \"$cli_pid\" " +
+              "'.[] | select(.cliPid == $cli and .status == \"running\") | .appHostPid | select(. > 1 and . != $cli)' remote-ssh-ps.json) && " +
+              "kill -KILL -- \"$apphost_pid\""
+            : "kill -INT -- \"$cli_pid\"";
         await auto.RunCommandAsync(
-            "cli_pid=$(cat remote-ssh.pid); kill -INT \"$cli_pid\"; wait \"$cli_pid\"; " +
-            "cli_exit=$?; test \"$cli_exit\" -eq 0 && ! kill -0 \"$cli_pid\" 2>/dev/null",
+            $"cli_pid=$(cat remote-ssh.pid) && {signalCommand} && {{ " +
+            "wait \"$cli_pid\"; cli_exit=$?; echo \"aspire run exit code: $cli_exit\"; " +
+            $"test \"$cli_exit\" -eq {expectedExitCode}; }}",
             counter,
             TimeSpan.FromMinutes(1));
+
+        // Check the completed streams: a shutdown error can be written after startup succeeded.
+        var projectDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, projectName);
+        foreach (var fileName in new[] { "remote-ssh.stdout", "remote-ssh.stderr" })
+        {
+            var log = File.ReadAllText(Path.Combine(projectDirectory, fileName));
+            Assert.DoesNotContain("LiveRenderable", log, StringComparison.Ordinal);
+            Assert.DoesNotContain("System.ArgumentException", log, StringComparison.Ordinal);
+            Assert.DoesNotContain("An unexpected error occurred", log, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     [CaptureWorkspaceOnFailure]
