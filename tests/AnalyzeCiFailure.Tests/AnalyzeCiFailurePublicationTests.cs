@@ -246,7 +246,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
             else
             {
                 await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "issue-details.json"),
-                    """{"number":456,"title":"Updated [debugger] timeout"}""");
+                    """{"number":456,"title":"Fix [debugger] ConnectionString: preserve named configuration"}""");
             }
         }
         if (scenario == "existing")
@@ -314,7 +314,7 @@ public sealed partial class AnalyzeCiFailurePublicationTests(ITestOutputHelper o
             if (tracked)
             {
                 var link = scenario == "tracked"
-                    ? """[Updated \[debugger\] timeout (#456)](https://github.com/microsoft/aspire/issues/456)"""
+                    ? "[Fix \\[debugger\\] ConnectionString\\:\u200B preserve named configuration (#456)](https://github.com/microsoft/aspire/issues/456)"
                     : "[#456](https://github.com/microsoft/aspire/issues/456)";
                 Assert.Contains($"**Cause:** {link}\n", comment, StringComparison.Ordinal);
                 Assert.Contains($"<summary>Tracked cause (1)</summary>\n\n{link}\n", comment, StringComparison.Ordinal);

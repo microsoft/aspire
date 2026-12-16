@@ -613,7 +613,8 @@ cause, the line is labeled **Partial cause:** instead.
 The links in this line and in **Tracked causes** show the current GitHub issue
 title and number, or just the number if the title couldn't be fetched within
 the shared two-second lookup budget. An automatic retry is requested before
-any title lookups.
+any title lookups. Issue titles use the same redaction rules as PR titles:
+connection-string descriptions are preserved, but assigned values are redacted.
 
 Each PR run has one analysis comment, which is edited on every attempt instead
 of adding a comment per attempt. The comment shows the latest attempt's retry

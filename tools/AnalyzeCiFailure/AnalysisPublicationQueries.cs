@@ -33,7 +33,7 @@ internal sealed class AnalysisPublicationQueries(AnalysisGitHubClient github)
                 if (CiFailureJson.GetValueText(CiFailureJson.Field(issue, "number")) == number &&
                     CiFailureJson.Field(issue, "pull_request") is null &&
                     CiFailureJson.Text(CiFailureJson.Field(issue, "title")) is { } rawTitle &&
-                    DiagnosticTextSanitizer.Sanitize(rawTitle, limit: MaximumIssueTitleLength).Trim() is { Length: > 0 } title)
+                    DiagnosticTextSanitizer.SanitizeRunMetadata(rawTitle, MaximumIssueTitleLength).Trim() is { Length: > 0 } title)
                 {
                     return (reference.Url, Title: title);
                 }
