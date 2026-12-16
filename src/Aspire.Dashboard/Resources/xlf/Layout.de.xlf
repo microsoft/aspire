@@ -192,9 +192,9 @@
         <target state="translated">Einstellungen</target>
         <note />
       </trans-unit>
-      <trans-unit id="MainLayoutThreespire">
-        <source>Threespire</source>
-        <target state="new">Threespire</target>
+      <trans-unit id="MainLayoutTrispire">
+        <source>Trispire</source>
+        <target state="new">Trispire</target>
         <note>The name of the three-triangle Aspire mark, a play on "Aspire". Keep the name as written.</note>
       </trans-unit>
       <trans-unit id="MainLayoutTwospire">

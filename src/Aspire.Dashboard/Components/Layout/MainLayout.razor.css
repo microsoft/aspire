@@ -281,7 +281,8 @@
     ::deep.layout > header .brand-home > .application-name {
         display: flex;
         align-items: center;
-        padding: 0 16px 0 12px;
+        padding-block: 0;
+        padding-inline: calc(12px - var(--spire-gap-adjustment, 0px)) 16px;
         gap: 20px;
     }
 
@@ -411,6 +412,11 @@
     }
 }
 
+::deep.layout.wide-spire {
+    /* The wider marks taper toward the top, leaving more visual space beside the app name. */
+    --spire-gap-adjustment: 7px;
+}
+
 @media (max-width: 768px) {
     ::deep.layout > header > a.application-name {
         max-width: none;
@@ -439,8 +445,7 @@
 
     ::deep.layout > .aspire-icon:not(:has(> button.spire-button)),
     ::deep.layout > .aspire-icon > button.spire-button {
-        padding-left: 15px;
-        padding-right: 10px;
+        padding-inline: 15px calc(10px - var(--spire-gap-adjustment, 0px));
     }
 
     ::deep.layout > .aspire-icon > button.spire-button:is(:hover, :focus-visible) {

@@ -313,11 +313,11 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Threespire.
+        ///   Looks up a localized string similar to Trispire.
         /// </summary>
-        public static string MainLayoutThreespire {
+        public static string MainLayoutTrispire {
             get {
-                return ResourceManager.GetString("MainLayoutThreespire", resourceCulture);
+                return ResourceManager.GetString("MainLayoutTrispire", resourceCulture);
             }
         }
 

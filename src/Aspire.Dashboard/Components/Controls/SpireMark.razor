@@ -1,3 +1,3 @@
 @* The name is on the logo's button or link, so the image itself is decorative. *@
 <img class="spire-mark" src="@Assets[$"img/connected-spires-{Count}.svg"]" alt=""
-     data-tooltip="@Tooltip" data-tooltip-positioning="below" />
+     data-tooltip="@Tooltip" data-tooltip-live="@(LiveTooltip ? "" : null)" data-tooltip-positioning="below" />

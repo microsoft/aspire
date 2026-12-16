@@ -134,4 +134,73 @@ public class AppBarTests : PlaywrightTestsBase<DashboardServerFixture>
         });
     }
 
+    [Fact]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task AppBar_SpireTooltipUpdatesWithoutMovingPointer()
+    {
+        await RunTestAsync(async page =>
+        {
+            await PlaywrightFixture.GoToHomeAndWaitForDataGridLoad(page).DefaultTimeout();
+            var logo = page.Locator("#dashboard-spire-button");
+            var image = await logo.Locator("img").BoundingBoxAsync();
+            Assert.NotNull(image);
+            var x = image.X + image.Width / 2;
+            var y = image.Y + image.Height / 2;
+            await page.Mouse.MoveAsync(x, y);
+
+            var tooltip = page.Locator("aspire-tooltip-provider .dashboard-tooltip");
+            foreach (var name in new[] { Layout.MainLayoutTwospire, Layout.MainLayoutTrispire, Layout.MainLayoutFourspire })
+            {
+                await page.Mouse.ClickAsync(x, y);
+                await Assertions.Expect(tooltip).ToBeVisibleAsync();
+                await Assertions.Expect(tooltip).ToHaveTextAsync(name);
+            }
+
+            await page.Mouse.ClickAsync(x, y);
+            await Assertions.Expect(logo).ToHaveAttributeAsync("aria-label", Layout.MainLayoutAspire);
+            await Assertions.Expect(tooltip).ToHaveCountAsync(0);
+            await page.Mouse.ClickAsync(x, y);
+            await Assertions.Expect(tooltip).ToHaveTextAsync(Layout.MainLayoutTwospire);
+            await page.Mouse.MoveAsync(3, 3);
+            await Assertions.Expect(tooltip).ToHaveCountAsync(0);
+        });
+    }
+
+    [Fact]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task AppBar_CompactLogoKeepsFocusWhenNavigatingHome()
+    {
+        await RunTestAsync(async page =>
+        {
+            await page.SetViewportSizeAsync(390, 844);
+            await page.GotoAsync("/consolelogs");
+            var link = page.Locator(".aspire-icon a.logo");
+            var tooltip = page.Locator("aspire-tooltip-provider .dashboard-tooltip");
+            await link.HoverAsync();
+            await Assertions.Expect(tooltip).ToHaveTextAsync(Layout.MainLayoutAspire);
+            await link.PressAsync("Enter");
+
+            var logo = page.Locator("#dashboard-spire-button");
+            await Assertions.Expect(logo).ToBeFocusedAsync();
+            await Assertions.Expect(logo).ToHaveAttributeAsync("aria-label", Layout.MainLayoutAspire);
+        });
+    }
+
+    [Fact]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task AppBar_HoveredSpireTooltipUpdatesAfterKeyboardActivation()
+    {
+        await RunTestAsync(async page =>
+        {
+            await PlaywrightFixture.GoToHomeAndWaitForDataGridLoad(page).DefaultTimeout();
+            var logo = page.Locator("#dashboard-spire-button");
+            await logo.Locator("img").HoverAsync();
+            // Set keyboard modality before focusing the button.
+            await page.Keyboard.PressAsync("ArrowRight");
+            await logo.PressAsync("Enter");
+
+            var tooltip = page.Locator("aspire-tooltip-provider .dashboard-tooltip");
+            await Assertions.Expect(tooltip).ToHaveTextAsync(Layout.MainLayoutTwospire);
+        });
+    }
 }

@@ -10,6 +10,7 @@ using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Utils;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 using Microsoft.FluentUI.AspNetCore.Components;
@@ -41,6 +42,7 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
     private TerminalDock? _terminalDock;
     private MobileNavMenu? _mobileNavMenu;
     private string? _pendingReturnFocusElementId;
+    private bool _focusSpireAfterHomeNavigation;
     private bool _suppressNextDialogFocusRestore;
     private const string SettingsDialogId = "SettingsDialog";
     private const string HelpDialogId = "HelpDialog";
@@ -402,6 +404,12 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
                 _pendingReturnFocusElementId = null;
                 await JS.InvokeVoidAsync("focusElement", elementId);
             }
+
+            if (_focusSpireAfterHomeNavigation && IsHome)
+            {
+                _focusSpireAfterHomeNavigation = false;
+                await JS.InvokeVoidAsync("focusElement", SpireButtonId);
+            }
         }
         catch (JSDisconnectedException ex)
         {
@@ -578,7 +586,14 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
         _openPageDialog = await DialogService.ShowPanelAsync<NotificationsDialog>(parameters).ConfigureAwait(true);
     }
 
-    // The logo and the app name open the dashboard's home, the table of every resource. Home has no selection, and
+    private Task GoHomeFromMobileLogoAsync(MouseEventArgs args)
+    {
+        // Keyboard activation replaces the focused link with the Home logo button.
+        _focusSpireAfterHomeNavigation = args.Detail == 0;
+        return GoToAllResourcesAsync();
+    }
+
+    // The brand links open the dashboard's home, the table of every resource. Home has no selection, and
     // going there is a fresh start, so the stored selection is cleared: the overview doesn't restore it afterwards.
     // The links keep "/" as their address, so opening them in a new tab shows the same view.
     internal async Task GoToAllResourcesAsync()
@@ -647,7 +662,7 @@ public partial class MainLayout : IGlobalKeydownListener, IAsyncDisposable
     private string SpireName => _spireCount switch
     {
         2 => Loc[nameof(Resources.Layout.MainLayoutTwospire)],
-        3 => Loc[nameof(Resources.Layout.MainLayoutThreespire)],
+        3 => Loc[nameof(Resources.Layout.MainLayoutTrispire)],
         4 => Loc[nameof(Resources.Layout.MainLayoutFourspire)],
         _ => Loc[nameof(Resources.Layout.MainLayoutAspire)]
     };

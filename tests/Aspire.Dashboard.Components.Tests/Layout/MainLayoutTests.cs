@@ -134,7 +134,7 @@ public partial class MainLayoutTests : DashboardTestContext
             new ViewportInformation(IsDesktop: isDesktop, IsUltraLowHeight: false, IsUltraLowWidth: false)));
 
         AssertLogo("Aspire", 1);
-        foreach (var (name, count) in new[] { ("Twospire", 2), ("Threespire", 3), ("Fourspire", 4), ("Aspire", 1) })
+        foreach (var (name, count) in new[] { ("Twospire", 2), ("Trispire", 3), ("Fourspire", 4), ("Aspire", 1) })
         {
             await cut.InvokeAsync(() => cut.Find($"button#{MainLayout.SpireButtonId}").Click());
             AssertLogo(name, count);

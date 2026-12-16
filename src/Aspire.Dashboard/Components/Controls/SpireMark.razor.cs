@@ -15,4 +15,7 @@ public partial class SpireMark
 
     [Parameter]
     public string? Tooltip { get; set; }
+
+    [Parameter]
+    public bool LiveTooltip { get; set; }
 }

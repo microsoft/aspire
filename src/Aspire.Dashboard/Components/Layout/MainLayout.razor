@@ -6,7 +6,7 @@
 @inject IStringLocalizer<TerminalStrings> TerminalLoc
 @inherits LayoutComponentBase
 
-<div class="layout @(!RunSelection.SelectedRun.IsCurrent ? "historical-run" : null)" style="@(_isNavMenuOpen ? "overflow: hidden;" : string.Empty)">
+<div class="layout @(!RunSelection.SelectedRun.IsCurrent ? "historical-run" : null) @(_spireCount >= 3 ? "wide-spire" : null)" style="@(_isNavMenuOpen ? "overflow: hidden;" : string.Empty)">
     @if (ViewportInformation.IsDesktop)
     {
         @* Top header with the content-sized brand lockup, the tabs of the current page and app-wide actions. *@
@@ -18,7 +18,7 @@
                        inside the home link, so it sits next to it in the same slot. *@
                     <span class="brand-logo-container">
                         <button id="@SpireButtonId" type="button" class="logo spire-button" aria-label="@SpireName" @onclick="AddSpire">
-                            <SpireMark Count="@_spireCount" Tooltip="@SpireTooltip" />
+                            <SpireMark Count="@_spireCount" Tooltip="@SpireTooltip" LiveTooltip="true" />
                         </button>
                     </span>
                 }
@@ -100,14 +100,15 @@
             @if (IsHome)
             {
                 <button id="@SpireButtonId" type="button" class="logo spire-button" aria-label="@SpireName" @onclick="AddSpire">
-                    <SpireMark Count="@_spireCount" Tooltip="@SpireTooltip" />
+                    <SpireMark Count="@_spireCount" Tooltip="@SpireTooltip" LiveTooltip="true" />
                 </button>
             }
             else
             {
-                <a href="/" class="logo" @onclick="GoToAllResourcesAsync" @onclick:preventDefault="true"
-                              aria-label="@SpireName">
-                    <SpireMark Count="@_spireCount" Tooltip="@SpireTooltip" />
+                <a href="/" class="logo" @onclick="GoHomeFromMobileLogoAsync" @onclick:preventDefault="true"
+                   data-tooltip="@Loc[nameof(Layout.MainLayoutAspire)]"
+                   aria-label="@Loc[nameof(Layout.MainLayoutAspire)]">
+                    <SpireMark Count="@_spireCount" />
                 </a>
             }
         </div>

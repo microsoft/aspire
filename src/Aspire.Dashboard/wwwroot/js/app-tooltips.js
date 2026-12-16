@@ -41,13 +41,21 @@ class AspireTooltipProvider extends HTMLElement {
         document.addEventListener("focusin", event => {
             if (this.#keyboardModality) {
                 this.#focusDismissed = false;
+                // Focusing the logo button must not discard the observer on its hovered image.
+                if (this.#isLiveAnchorHovered(this.#anchor) && event.target.contains(this.#anchor)) {
+                    return;
+                }
                 this.#show(event.target, 0);
             }
         }, options);
         document.addEventListener("mouseout", event => this.#leave(event.relatedTarget), options);
         document.addEventListener("focusout", event => this.#leave(event.relatedTarget), options);
-        document.addEventListener("pointerdown", () => {
+        document.addEventListener("pointerdown", event => {
             this.#keyboardModality = false;
+            if (event.pointerType === "mouse" && event.button === 0 && this.#isLiveAnchorHovered(event.target)) {
+                this.#show(event.target, 0);
+                return;
+            }
             this.#clear();
         }, { ...options, capture: true });
         document.addEventListener("keydown", event => {
@@ -107,6 +115,10 @@ class AspireTooltipProvider extends HTMLElement {
         return metadata ? { anchor: cell, text: metadata.getAttribute("data-tooltip-cell") } : null;
     }
 
+    #isLiveAnchorHovered(element) {
+        return element instanceof HTMLElement && element.matches("[data-tooltip-live]:hover");
+    }
+
     #show(element, delay) {
         if (this.#tooltip?.contains(element)) {
             return;
@@ -115,6 +127,12 @@ class AspireTooltipProvider extends HTMLElement {
         const target = this.#getTarget(element);
         if (!target?.text && !target?.content) {
             this.#clear();
+            if (this.#isLiveAnchorHovered(element)) {
+                // The logo can gain a tooltip after a click without another mouseover.
+                this.#anchor = element;
+                this.#observer = new MutationObserver(() => this.#show(element, delay));
+                this.#observer.observe(element, { attributeFilter: ["data-tooltip"] });
+            }
             return;
         }
 
@@ -134,7 +152,11 @@ class AspireTooltipProvider extends HTMLElement {
 
             const current = this.#getTarget(target.anchor);
             if (!current?.text && !current?.content) {
-                this.#clear();
+                if (this.#isLiveAnchorHovered(target.anchor)) {
+                    this.#show(target.anchor, 0);
+                } else {
+                    this.#clear();
+                }
                 return;
             }
 
@@ -215,6 +237,8 @@ class AspireTooltipProvider extends HTMLElement {
                 if (target.anchor.isConnected && (updated?.text || updated?.content)) {
                     this.#setContent(tooltip, updated);
                     observe(updated);
+                } else if (this.#isLiveAnchorHovered(target.anchor)) {
+                    this.#show(target.anchor, 0);
                 } else {
                     this.#clear();
                 }
