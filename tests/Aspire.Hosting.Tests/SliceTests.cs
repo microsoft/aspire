@@ -964,7 +964,7 @@ public class SliceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task SelectionDoesNotChangeStartupAnnotationsForOptedOutResources()
+    public async Task SelectionDoesNotModifyStartupOfOptedOutResources()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         var catalogSlice = builder.AddSlice("catalog");
@@ -980,14 +980,17 @@ public class SliceTests(ITestOutputHelper outputHelper)
         var ungrouped = builder.AddExecutable("ungrouped", "unused", ".");
         await using var app = builder.Build();
         var originalAnnotations = new[] { automatic.Resource, manual.Resource, differentGroup.Resource }
-            .ToDictionary(resource => resource, resource => resource.Annotations.OfType<ExplicitStartupAnnotation>().ToArray());
+            .ToDictionary(resource => resource, resource => resource.Annotations.ToArray());
 
         app.Services.GetRequiredService<SliceService>()
             .Configure(app.Services.GetRequiredService<DistributedApplicationModel>());
 
         foreach (var (resource, annotations) in originalAnnotations)
         {
-            Assert.Equal(annotations, resource.Annotations.OfType<ExplicitStartupAnnotation>());
+            Assert.Equal(annotations, resource.Annotations.Where(annotation =>
+                annotation is not (SliceSnapshotAnnotation or TraitAnnotation { Name: KnownResourceTraits.Slice })));
+            var snapshot = Assert.Single(resource.Annotations.OfType<SliceSnapshotAnnotation>());
+            Assert.Equal(SliceSnapshotAnnotation.ExcludedFromSlices, snapshot.Exclusion);
         }
         Assert.True(ungrouped.Resource.HasAnnotationOfType<ExplicitStartupAnnotation>());
     }
