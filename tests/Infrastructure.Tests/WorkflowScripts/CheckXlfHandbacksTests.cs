@@ -448,12 +448,26 @@ public sealed class CheckXlfHandbacksTests : IDisposable
     {
         var baseline = Commit();
         var cli = "src/Aspire.Cli/Resources/xlf/UpdateCommandStrings.es.xlf";
-        Write(cli, Document(Unit("PerformUpdates", "Perform updates?", "¿Actualizar [incorrecto]?") + Unit("Usage", "aspire <command> [options]", "aspire <comando> [opciones]")));
+        Write("src/Aspire.Cli/Commands/UpdateCommand.cs", """
+            var all = new Option<bool>("--all") { Description = UpdateCommandStrings.AllOptionDescription };
+            var self = new Option<bool>("--self") { Description = UpdateCommandStrings.SelfOptionDescription };
+            Console.WriteLine(UpdateCommandStrings.SelfOptionDescription);
+            """);
+        Write(cli, Document(
+            Unit("PerformUpdates", "Perform updates?", "¿Actualizar [incorrecto]?") +
+            Unit("Usage", "aspire <command> [options]", "aspire <comando> [opciones]") +
+            Unit("AllOptionDescription", "Update all packages. Summary is shown at the end.", "Actualiza todos los paquetes. Al final se muestra el [Resumen].") +
+            Unit("SelfOptionDescription", "Update the CLI. Summary is shown at the end.", "Actualiza la CLI. Al final se muestra el [Resumen].")));
 
         var result = await RunAsync("--base", baseline);
 
         Assert.Equal(1, result.ExitCode);
-        Assert.Equal($"{cli}:PerformUpdates [es]: Spectre markup is invalid; the CLI throws if it renders this string as markup.", result.StandardError.Trim());
+        Assert.Equal(
+            [
+                $"{cli}:PerformUpdates [es]: Spectre markup is invalid; the CLI throws if it renders this string as markup.",
+                $"{cli}:SelfOptionDescription [es]: Spectre markup is invalid; the CLI throws if it renders this string as markup.",
+            ],
+            result.StandardError.Trim().Split('\n').Order(StringComparer.Ordinal));
     }
 
     [Fact]

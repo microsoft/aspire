@@ -99,6 +99,7 @@ try
         ? (File.Exists(Path.Combine(workspace, gulpfile)) ? File.ReadAllText(Path.Combine(workspace, gulpfile)) : "")
         : Git(workspace, "ls-tree", "--name-only", headCommit, "--", gulpfile).Length == 0 ? "" : Encoding.UTF8.GetString(GitBytes(workspace, "show", $"{headCommit}:{gulpfile}"));
     var importRepairsLinks = gulp.Contains("restoreLinkTargets", StringComparison.Ordinal);
+    var plainHelp = PlainHelpResources(workspace, headCommit);
 
     var findings = 0;
     var errors = 0;
@@ -109,8 +110,8 @@ try
         Dictionary<string, Entry> previous;
         try
         {
-            current = Read(path, headCommit is null ? File.ReadAllBytes(Path.Combine(workspace, path)) : GitBytes(workspace, "show", $"{headCommit}:{path}"), importRepairsLinks);
-            previous = oldPath is null ? [] : Read(oldPath, GitBytes(workspace, "show", $"{baseCommit}:{oldPath}"), importRepairsLinks);
+            current = Read(path, headCommit is null ? File.ReadAllBytes(Path.Combine(workspace, path)) : GitBytes(workspace, "show", $"{headCommit}:{path}"), importRepairsLinks, plainHelp);
+            previous = oldPath is null ? [] : Read(oldPath, GitBytes(workspace, "show", $"{baseCommit}:{oldPath}"), importRepairsLinks, plainHelp);
             if (oldPath is not null && oldPath != path)
             {
                 previous = Renamed(previous, current);
@@ -194,7 +195,7 @@ static Dictionary<string, Entry> Renamed(Dictionary<string, Entry> previous, Dic
     return previous.ToDictionary(pair => newOriginals[0] + pair.Key[oldOriginals[0].Length..], pair => pair.Value, StringComparer.Ordinal);
 }
 
-static Dictionary<string, Entry> Read(string path, byte[] xml, bool importRepairsLinks)
+static Dictionary<string, Entry> Read(string path, byte[] xml, bool importRepairsLinks, HashSet<string> plainHelp)
 {
     XDocument document;
     try
@@ -243,7 +244,7 @@ static Dictionary<string, Entry> Read(string path, byte[] xml, bool importRepair
             var key = $"{original}\0{language}\0{id}";
             var entry = new Entry(id, language, source.Value, target?.Value, InlineTags(source), target is null ? "" : InlineTags(target),
                 (string?)target?.Attribute("state"),
-                RendersMarkup: path.StartsWith("src/Aspire.Cli/", StringComparison.Ordinal),
+                RendersMarkup: path.StartsWith("src/Aspire.Cli/", StringComparison.Ordinal) && !plainHelp.Contains($"{Path.GetFileName(path).Split('.')[0]}.{id}"),
                 RepairsLinkTargets: importRepairsLinks && path.StartsWith("extension/", StringComparison.Ordinal) && original == "package");
             if (!entries.TryAdd(key, entry))
             {
@@ -622,6 +623,38 @@ static IEnumerable<(int LabelStart, int Start, int End, bool Complete)> LinkSpan
     return links;
 }
 
+// CLI option and argument descriptions only reach the help writer (GroupedHelpWriter), which writes
+// plain text, so brackets a translator adds there, such as "[要約]", can't crash the CLI. Find the
+// resources used only that way, as in `Description = TelemetryCommandStrings.TracesViewOptionDescription`.
+// A resource used anywhere else, including string.Format(...) in a description, is still checked.
+static HashSet<string> PlainHelpResources(string workspace, string? headCommit)
+{
+    const string Pattern = @"[A-Za-z]+Strings\.[A-Za-z0-9_]+";
+    string text;
+    try
+    {
+        text = headCommit is null
+            ? Git(workspace, ["grep", "--untracked", "-h", "-E", Pattern, "--", "src/Aspire.Cli/", ":!*.Designer.cs"])
+            : Git(workspace, ["grep", "-h", "-E", Pattern, headCommit, "--", "src/Aspire.Cli/", ":!*.Designer.cs"]);
+    }
+    catch (CheckException)
+    {
+        // git grep exits 1 when nothing matches, for example in a checkout without the CLI.
+        // Then every CLI string is checked as markup.
+        return [];
+    }
+
+    var help = new HashSet<string>(StringComparer.Ordinal);
+    var other = new HashSet<string>(StringComparer.Ordinal);
+    foreach (Match use in Regex.Matches(text, @"(?<description>\bDescription\s*=\s*)?\b(?<key>[A-Za-z]+Strings\.[A-Za-z0-9_]+)\b"))
+    {
+        (use.Groups["description"].Success ? help : other).Add(use.Groups["key"].Value);
+    }
+
+    help.ExceptWith(other);
+    return help;
+}
+
 static string[] Fields(string text) => text.Split('\0', StringSplitOptions.RemoveEmptyEntries);
 
 static byte[] GitBytes(string workspace, params string[] arguments)
@@ -796,8 +829,9 @@ static class Tokens
     public static readonly Regex Brackets = new(@"\[\[|\]\]|\[(?<tag>[^\[\]\r\n]*)\]");
 }
 
-// RendersMarkup marks catalogs whose strings the CLI may pass to Spectre even without tags in
-// the English text (for example, a caller wraps the resource in [yellow]...[/]).
+// RendersMarkup marks CLI strings that the CLI may pass to Spectre even without tags in the
+// English text (for example, a caller wraps the resource in [yellow]...[/]). Strings used only as
+// option or argument descriptions aren't marked, because help is written as plain text.
 // RepairsLinkTargets marks the VS Code manifest section (original="package") when the checked
 // revision's import has the repair: `yarn run localize`
 // restores every Markdown link destination from the English source on import and drops the
