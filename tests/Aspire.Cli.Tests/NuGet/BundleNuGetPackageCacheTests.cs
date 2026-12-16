@@ -71,6 +71,35 @@ public class BundleNuGetPackageCacheTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task DefaultSearchReportsTruncationWhenEveryReturnedPackageIsFiltered()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var observedTake = -1;
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.NuGetClientFactory = _ => new FakeNuGetClient
+            {
+                SearchLimitReached = true,
+                SearchCallback = (_, _, take, _, _, _, _) =>
+                {
+                    observedTake = take;
+                    return Task.FromResult<IReadOnlyList<NuGetSearchResult>>(
+                        [new("Contoso.Aspire.Hosting.Unofficial", "1.0.0", "feed", ["1.0.0"])]);
+                }
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var packages = await CreateCache(provider).GetPackagesAsync(
+            workspace.WorkspaceRoot, "Aspire.Hosting", filter: null,
+            prerelease: false, nugetConfigFile: null, useCache: true, TestContext.Current.CancellationToken);
+
+        Assert.Equal(int.MaxValue, observedTake);
+        Assert.Empty(packages.Packages);
+        Assert.True(packages.LimitReached);
+    }
+
+    [Fact]
     public async Task NonAspireCliPackagesWillNotBeConsidered()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

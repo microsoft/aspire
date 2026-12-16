@@ -362,8 +362,9 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                         }
 
                         // Check if log entry is not displayed because of pause.
-                        if (_logEntries.ProcessPauseFilters(logEntry))
+                        if (_logEntries.FindPauseFilter(logEntry) is { } pause)
                         {
+                            pause.FilteredCount++;
                             continue;
                         }
 

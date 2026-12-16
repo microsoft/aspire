@@ -81,6 +81,15 @@ internal sealed partial class AnalysisPublisher
             await PublishPullRequestAsync(analysis, cancellationToken);
             return;
         }
+
+        // History and issues are the purpose of main analysis, so they are published before the retry. A failed rerun
+        // request then fails the job visibly without losing the published causes.
+        await PublishMainAsync(analysis, cancellationToken);
+        await RetryMainAsync(analysis, cancellationToken);
+    }
+
+    private async Task PublishMainAsync(ValidatedAnalysis analysis, CancellationToken cancellationToken)
+    {
         _diagnostics.Record("publication", "recurring-history", new { verdict = analysis.Report.Verdict, causes = analysis.Causes.Length });
 
         // Preflight every cause and destination against fresh history before persistent writes.
@@ -117,12 +126,24 @@ internal sealed partial class AnalysisPublisher
         await history.CommitAndPushAsync(GetValueText(runId), prepared.Select(p => p.Path));
     }
 
+    /// <summary>Retries a main run whose failures are all transient infrastructure failures, according to the retry policy.</summary>
+    private async Task RetryMainAsync(ValidatedAnalysis analysis, CancellationToken cancellationToken)
+    {
+        var run = analysis.Bundle.Run;
+        var verdict = analysis.Report.Verdict!.Value;
+        var described = await new MainBranchEffects(_github, _diagnostics).RetryAsync(run, verdict, cancellationToken);
+        await GitHubActionsIntegration.AppendStepSummaryAsync(
+            $"### Main CI failure decision\n\n- Verdict: `{EnumText(verdict)}`\n- Attempt: {run.Attempt.ToString(System.Globalization.CultureInfo.InvariantCulture)}\n" +
+            $"- Decision: {described}\n",
+            cancellationToken);
+    }
+
     /// <summary>Retries a transient PR failure or posts the final report, according to the retry policy and mode.</summary>
     private async Task PublishPullRequestAsync(ValidatedAnalysis analysis, CancellationToken cancellationToken)
     {
         var bundle = analysis.Bundle;
         var report = analysis.Report;
-        var decision = PullRequestRetryPolicy.Decide(report.Verdict!.Value, bundle.Run.Attempt);
+        var decision = CiRetryPolicy.Decide(RunScope.PullRequest, report.Verdict!.Value, bundle.Run.Attempt);
         var enforced = PullRequestAnalysisMode.IsEnforced();
         _diagnostics.Record("publication", "pull-request", new
         {
@@ -133,7 +154,7 @@ internal sealed partial class AnalysisPublisher
             mode = enforced ? "enforce" : "shadow",
         });
         var described = decision.Retry
-            ? $"retry failed jobs (retry {decision.RetryNumber.ToString(System.Globalization.CultureInfo.InvariantCulture)} of {PullRequestRetryPolicy.MaxAutomaticRetries.ToString(System.Globalization.CultureInfo.InvariantCulture)})"
+            ? $"retry failed jobs (retry {decision.RetryNumber.ToString(System.Globalization.CultureInfo.InvariantCulture)} of {CiRetryPolicy.MaxPullRequestRetries.ToString(System.Globalization.CultureInfo.InvariantCulture)})"
             : $"post the final report without retrying: {decision.Reason}";
         await GitHubActionsIntegration.AppendStepSummaryAsync(
             $"### Pull request CI failure decision\n\n- Verdict: `{EnumText(report.Verdict!.Value)}`\n- Attempt: {bundle.Run.Attempt.ToString(System.Globalization.CultureInfo.InvariantCulture)}\n" +
@@ -143,37 +164,55 @@ internal sealed partial class AnalysisPublisher
         if (!enforced)
         {
             _diagnostics.Receipt("pr-effects", "skipped", new { reason = "shadow-mode" });
-            Console.WriteLine($"::notice::Shadow mode: would {Display(described)} for {bundle.Run.Url} attempt={bundle.Run.Attempt}.");
+            AnalysisCommandContext.Output.WriteLine($"::notice::Shadow mode: would {Display(described)} for {bundle.Run.Url} attempt={bundle.Run.Attempt}.");
             return;
         }
         if (!PullRequestEffects.PullRequestNumberRegex().IsMatch(analysis.Run.PrNumbers))
         {
             _diagnostics.Receipt("pr-effects", "skipped", new { reason = "no-subject-pr" });
-            Console.WriteLine($"::notice::No unambiguous subject PR for {bundle.Run.Url}; skipping retry and comment.");
+            AnalysisCommandContext.Output.WriteLine($"::notice::No unambiguous subject PR for {bundle.Run.Url}; skipping retry and comment.");
             return;
         }
         var run = new PullRequestRun(_repository, bundle.Run.Id, bundle.Run.Attempt, bundle.Run.Url, analysis.Run.PrNumbers);
         var effects = new PullRequestEffects(_github, _diagnostics);
-        if (await effects.GetStaleReasonAsync(run) is { } stale)
-        {
-            _diagnostics.Receipt("pr-effects", "skipped", new { reason = "stale", detail = stale });
-            Console.WriteLine($"::notice::Skipping retry and comment for {bundle.Run.Url} attempt={bundle.Run.Attempt}: {Display(stale)}.");
-            return;
-        }
-        cancellationToken.ThrowIfCancellationRequested();
         if (decision.Retry)
         {
-            // Rerun before commenting so a "retrying" comment is only posted once GitHub accepted the rerun.
+            if (await SkipStaleAttemptAsync())
+            {
+                return;
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // Confirm the rerun before spending time on optional comment metadata.
             await effects.RerunFailedJobsAsync(run);
-            await effects.UpsertCommentAsync(run, PrCommentRenderer.RenderRetry(report, analysis.Evidence.Jobs, run.RunUrl, analysis.Summary, decision.RetryNumber));
         }
-        else
+
+        var details = PrCommentDetails.From(analysis, "**Not retried automatically**: " + decision.Reason) with
         {
-            await effects.UpsertCommentAsync(run, PrCommentRenderer.RenderFinalReport(
-                report,
-                analysis.Evidence.Jobs,
-                run.RunUrl,
-                PrCommentDetails.From(analysis, "**Not retried automatically**: " + decision.Reason)));
+            TrackedCauses = await AnalysisPublicationQueries.WithCauseIssueTitlesAsync(
+                _githubApi, _repository, analysis.TrackedCauses, PrCommentRenderer.ListedCauseIssues(report, analysis.TrackedCauses), cancellationToken),
+        };
+        var body = decision.Retry
+            ? PrCommentRenderer.RenderRetry(report, analysis.Evidence.Jobs, run.RunUrl, details, decision.RetryNumber)
+            : PrCommentRenderer.RenderFinalReport(report, analysis.Evidence.Jobs, run.RunUrl, details);
+
+        // An accepted rerun advances the attempt by design, so check here only for final reports.
+        if (!decision.Retry && await SkipStaleAttemptAsync())
+        {
+            return;
+        }
+        await effects.UpsertCommentAsync(run, body, decision.Retry ? AttemptOutcome.Retried : AttemptOutcome.Reported, report.Verdict);
+
+        async Task<bool> SkipStaleAttemptAsync()
+        {
+            if (await effects.GetStaleReasonAsync(run) is not { } stale)
+            {
+                return false;
+            }
+
+            _diagnostics.Receipt("pr-effects", "skipped", new { reason = "stale", detail = stale });
+            AnalysisCommandContext.Output.WriteLine($"::notice::Skipping retry and comment for {bundle.Run.Url} attempt={bundle.Run.Attempt}: {Display(stale)}.");
+            return true;
         }
     }
 
@@ -311,7 +350,7 @@ internal sealed partial class AnalysisPublisher
             if (body is null)
             {
                 _diagnostics.Receipt("issue-body", "skipped", new { cause = cause.Id, reason = "unsupported-section-or-budget" });
-                Console.WriteLine($"::warning::Cause {cause.Id} has an unsupported managed section or exceeds the publication budget. Skipping body update.");
+                AnalysisCommandContext.Output.WriteLine($"::warning::Cause {cause.Id} has an unsupported managed section or exceeds the publication budget. Skipping body update.");
                 if (issue is null)
                 {
                     continue;
@@ -422,7 +461,7 @@ internal sealed partial class AnalysisPublisher
         }
         var pr = GetValueText(occurrence["pr_number"]);
         var scope = pr != "0" ? $"#{pr}" : analysis.Run.Scope == RunScope.Main ? "main" : "unavailable";
-        var row = $"| {date} | [{GetValueText(runId)}]({Text(occurrence["run_url"])}) | {tableJobs} | {scope} |";
+        var row = CauseIssueRenderer.OccurrenceRow(date, GetValueText(runId), Text(occurrence["run_url"])!, tableJobs, scope);
         var canonical = CauseIssueRenderer.RenderCanonicalIssue(
             history,
             analysis.Evidence.Context,
@@ -445,7 +484,7 @@ internal sealed partial class AnalysisPublisher
             }
             catch (ValidationException ex)
             {
-                Console.WriteLine($"::warning::Cause {cause.Id} has an unsupported occurrence section. Keeping existing body: {Display(ex.Message)}");
+                AnalysisCommandContext.Output.WriteLine($"::warning::Cause {cause.Id} has an unsupported occurrence section. Keeping existing body: {Display(ex.Message)}");
                 if (cause.Type != CauseType.MainRepositoryBreakage)
                 {
                     return canonical with { Body = null };
@@ -459,7 +498,7 @@ internal sealed partial class AnalysisPublisher
                 }
                 catch (ValidationException ex)
                 {
-                    Console.WriteLine($"::warning::Unable to migrate main issue body for {cause.Id}: {Display(ex.Message)}");
+                    AnalysisCommandContext.Output.WriteLine($"::warning::Unable to migrate main issue body for {cause.Id}: {Display(ex.Message)}");
                 }
             }
         }
