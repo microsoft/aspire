@@ -245,7 +245,12 @@ internal sealed class PodmanContainerRuntime : ContainerRuntimeBase<PodmanContai
 
             if (privateTag is not null)
             {
-                await SavePrivateImageArchiveAsync(imageName, privateTag, buildOptions, cancellationToken).ConfigureAwait(false);
+                await SavePrivateImageArchiveAsync(
+                    imageName,
+                    privateTag,
+                    buildOptions,
+                    (sourceImage, archivePath, ct) => RunPodmanSaveAsync(sourceImage, buildOptions.ImageFormat, archivePath, ct),
+                    cancellationToken).ConfigureAwait(false);
             }
             else if (exportsArchive)
             {
@@ -258,56 +263,6 @@ internal sealed class PodmanContainerRuntime : ContainerRuntimeBase<PodmanContai
             {
                 await privateImage.DisposeAsync().ConfigureAwait(false);
             }
-        }
-    }
-
-    /// <summary>
-    /// Saves an image built under an invocation-private tag to the requested archive, recording the requested
-    /// name and tag in the archive's metadata.
-    /// </summary>
-    private async Task SavePrivateImageArchiveAsync(
-        string imageName,
-        string privateTag,
-        ContainerImageBuildOptions options,
-        CancellationToken cancellationToken)
-    {
-        var archivePath = Path.GetFullPath(ResourceExtensions.GetContainerImageArchivePath(options.OutputPath!, imageName));
-        var archiveDirectory = Path.GetDirectoryName(archivePath)!;
-        Directory.CreateDirectory(archiveDirectory);
-
-        // Stage beside the destination so the final replacement is a same-volume move, and so a failure never
-        // leaves a partially written file at the path consumers read.
-        var stagingPrefix = Path.Combine(archiveDirectory, $".{Path.GetFileName(archivePath)}.{Guid.NewGuid():N}");
-        var savedPath = $"{stagingPrefix}.save.tmp";
-        var rewrittenPath = $"{stagingPrefix}.tmp";
-        try
-        {
-            await RunPodmanSaveAsync($"{options.ImageName}:{privateTag}", options.ImageFormat, savedPath, cancellationToken).ConfigureAwait(false);
-            await ContainerImageArchiveRewriter.RewriteImageTagAsync(
-                savedPath,
-                rewrittenPath,
-                options.ImageName!,
-                privateTag,
-                string.IsNullOrEmpty(options.Tag) ? "latest" : options.Tag,
-                cancellationToken).ConfigureAwait(false);
-            File.Move(rewrittenPath, archivePath, overwrite: true);
-        }
-        finally
-        {
-            DeleteStagingFile(savedPath);
-            DeleteStagingFile(rewrittenPath);
-        }
-    }
-
-    private void DeleteStagingFile(string path)
-    {
-        try
-        {
-            File.Delete(path);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Logger.LogWarning(ex, "Failed to delete temporary container archive {ArchivePath}", path);
         }
     }
 

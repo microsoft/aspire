@@ -5,8 +5,10 @@
 #pragma warning disable ASPIRECONTAINERRUNTIME001
 
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dcp.Process;
 using Aspire.Shared;
 using Microsoft.Extensions.Logging;
@@ -26,6 +28,28 @@ internal sealed class WslcContainerRuntime : ContainerRuntimeBase<WslcContainerR
 
     protected override string RuntimeExecutable => KnownContainerRuntimes.Wslc;
     public override string Name => "WSLc";
+
+    /// <summary>
+    /// Gets the Windows host architecture, which is also the architecture of the WSLc Linux VM.
+    /// </summary>
+    /// <remarks>
+    /// Use the OS architecture rather than the process architecture: an x64 AppHost running under emulation on
+    /// ARM64 Windows still talks to an arm64 WSLc VM. Since .NET 7, <see cref="RuntimeInformation.OSArchitecture"/>
+    /// reports the native architecture in emulated processes.
+    /// https://learn.microsoft.com/dotnet/core/compatibility/interop/7.0/osarchitecture-emulation
+    /// </remarks>
+    internal Architecture HostArchitecture { get; init; } = RuntimeInformation.OSArchitecture;
+
+    /// <summary>
+    /// Determines whether a Dockerfile build can produce an image for <paramref name="platform"/>.
+    /// </summary>
+    /// <remarks>
+    /// <c>wslc build</c> has no <c>--platform</c> option and always builds for its VM's platform. A requested
+    /// platform is honored only when it is exactly that platform, in which case the build runs without a
+    /// platform switch. Only linux/amd64 on x64 Windows is recognized.
+    /// </remarks>
+    internal bool CanBuildForPlatform(ContainerTargetPlatform? platform)
+        => platform is null || (platform == ContainerTargetPlatform.LinuxAmd64 && HostArchitecture == Architecture.X64);
 
     public override async Task<bool> CheckIfRunningAsync(CancellationToken cancellationToken)
     {
@@ -49,34 +73,57 @@ internal sealed class WslcContainerRuntime : ContainerRuntimeBase<WslcContainerR
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (options?.TargetPlatform is not null)
+        if (!CanBuildForPlatform(options?.TargetPlatform))
         {
             throw new DistributedApplicationException(
-                "WSLc does not support selecting a platform for Dockerfile image builds. Use Docker or Podman, " +
-                "or set TargetPlatform to null with WithContainerBuildOptions to build for the WSLc host platform.");
+                $"WSLc cannot build Dockerfile images for '{options!.TargetPlatform!.Value.ToRuntimePlatformString()}' on this " +
+                $"{HostArchitecture.ToString().ToLowerInvariant()} host. WSLc builds only for its host platform, and supports " +
+                "selecting linux/amd64 only on x64 Windows. Use Docker or Podman, or set TargetPlatform to null with " +
+                "WithContainerBuildOptions to build for the WSLc host platform.");
         }
 
-        if (options?.Destination == ContainerImageDestination.Archive ||
-            !string.IsNullOrEmpty(options?.OutputPath) ||
-            options?.ImageFormat == ContainerImageFormat.Oci)
-        {
-            // WSLc exposes --output, but its Docker driver rejects Docker and OCI image exporters.
-            // Do not substitute save or create a different builder to work around this limitation.
-            throw new DistributedApplicationException(
-                "WSLc does not support Dockerfile image archive output or OCI image format selection. " +
-                "Use Docker or Podman for this publish operation.");
-        }
-
-        if (options?.ImageFormat is not null and not ContainerImageFormat.Docker)
+        if (options?.ImageFormat is not null and not ContainerImageFormat.Docker and not ContainerImageFormat.Oci)
         {
             throw new ArgumentOutOfRangeException(nameof(options), options.ImageFormat, "Invalid container image format");
         }
 
-        var imageName = !string.IsNullOrEmpty(options?.Tag)
+        if (options?.ImageName is null)
+        {
+            throw new ArgumentException("ImageName must be provided in options.", nameof(options));
+        }
+
+        // `wslc build` exposes --output, but its Docker driver rejects the Docker and OCI image exporters.
+        // Archive output is therefore a normal tagged build followed by `wslc save`.
+        var exportsArchive = !string.IsNullOrEmpty(options.OutputPath);
+        if (!exportsArchive && options.ImageFormat == ContainerImageFormat.Oci)
+        {
+            // `wslc build` cannot choose the manifest format of an image in its local store.
+            throw new ArgumentException("OutputPath must be provided when ImageFormat is Oci.", nameof(options));
+        }
+
+        if (!exportsArchive && options.Destination == ContainerImageDestination.Archive)
+        {
+            throw new ArgumentException("OutputPath must be provided when Destination is Archive.", nameof(options));
+        }
+
+        var imageName = !string.IsNullOrEmpty(options.Tag)
             ? $"{options.ImageName}:{options.Tag}"
-            : options?.ImageName ?? throw new ArgumentException("ImageName must be provided in options.", nameof(options));
+            : options.ImageName;
+
+        // `wslc build` always stores the image in WSLc's local image store, so building an archive under the
+        // requested name and tag would move that tag away from any existing local image. Archive builds use an
+        // invocation-private tag instead, and the requested tag is written into the saved archive's metadata.
+        // Callers that set RequiresLocalImageStore already pass their own private tag and rewrite the archive.
+        string? privateTag = null;
+        var buildImageName = imageName;
+        if (exportsArchive && !options.RequiresLocalImageStore)
+        {
+            privateTag = $"aspire-archive-{Guid.NewGuid():N}";
+            buildImageName = $"{options.ImageName}:{privateTag}";
+        }
+
         var normalizedContextPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(contextPath));
-        var arguments = new List<string> { "build", "--file", dockerfilePath, "--tag", imageName };
+        var arguments = new List<string> { "build", "--file", dockerfilePath, "--tag", buildImageName };
         // WSLc runs buildx inside its VM, so bare --build-arg KEY cannot inherit the host environment.
         foreach (var (key, value) in buildArguments)
         {
@@ -98,22 +145,90 @@ internal sealed class WslcContainerRuntime : ContainerRuntimeBase<WslcContainerR
             }
         }
 
+        // A failed or canceled build may already have stored the private tag, so remove it on every path.
+        var privateImage = privateTag is not null ? new TemporaryContainerImage(this, buildImageName, Logger) : null;
+        try
+        {
+            var processResult = await ExecuteContainerCommandWithResultAsync(
+                arguments,
+                "WSLc build for {ImageName} failed with exit code {ExitCode}.",
+                "WSLc build for {ImageName} succeeded.",
+                cancellationToken,
+                [buildImageName],
+                environmentVariables,
+                retainOutput: true).ConfigureAwait(false);
+
+            if (processResult.ExitCode != 0)
+            {
+                throw new ProcessFailedException(
+                    $"WSLc build failed with exit code {processResult.ExitCode}.",
+                    processResult.ExitCode,
+                    processResult.ProcessOutput,
+                    processResult.TotalProcessOutputLineCount);
+            }
+
+            if (privateTag is not null)
+            {
+                await SavePrivateImageArchiveAsync(
+                    imageName,
+                    privateTag,
+                    options,
+                    (sourceImage, archivePath, ct) => RunWslcSaveAsync(sourceImage, options.ImageFormat, archivePath, ct),
+                    cancellationToken).ConfigureAwait(false);
+            }
+            else if (exportsArchive)
+            {
+                await RunWslcSaveAsync(
+                    imageName,
+                    options.ImageFormat,
+                    Path.GetFullPath(ResourceExtensions.GetContainerImageArchivePath(options.OutputPath!, imageName)),
+                    cancellationToken).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            if (privateImage is not null)
+            {
+                await privateImage.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Exports an already-built image from WSLc's local image store to an archive.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// wslc save --output C:\out\myapp-latest.tar myapp:latest
+    /// </code>
+    /// </example>
+    private async Task RunWslcSaveAsync(string imageName, ContainerImageFormat? imageFormat, string archivePath, CancellationToken cancellationToken)
+    {
+        // `wslc save` has no format option. Like Docker Engine 25+, it writes one archive that contains both an
+        // OCI image layout (oci-layout, index.json, blobs/) and the legacy Docker metadata (manifest.json,
+        // repositories), so the same archive serves ContainerImageFormat.Docker and ContainerImageFormat.Oci.
         var processResult = await ExecuteContainerCommandWithResultAsync(
-            arguments,
-            "WSLc build for {ImageName} failed with exit code {ExitCode}.",
-            "WSLc build for {ImageName} succeeded.",
+            ["save", "--output", archivePath, imageName],
+            "WSLc save for {ImageName} failed with exit code {ExitCode}.",
+            "WSLc save for {ImageName} succeeded.",
             cancellationToken,
             [imageName],
-            environmentVariables,
             retainOutput: true).ConfigureAwait(false);
 
         if (processResult.ExitCode != 0)
         {
             throw new ProcessFailedException(
-                $"WSLc build failed with exit code {processResult.ExitCode}.",
+                $"WSLc save failed with exit code {processResult.ExitCode}.",
                 processResult.ExitCode,
                 processResult.ProcessOutput,
                 processResult.TotalProcessOutputLineCount);
+        }
+
+        if (imageFormat == ContainerImageFormat.Oci && !ArchiveHasOciImageLayout(archivePath))
+        {
+            throw new DistributedApplicationException(
+                $"WSLc did not write an OCI image layout when saving '{imageName}'. Use ContainerImageFormat.Docker " +
+                "for this archive, or use Docker or Podman to write an OCI archive.");
         }
     }
 

@@ -230,6 +230,16 @@ internal sealed class ResourceContainerImageManager(
 {
     private const string CrossOsAotDiagnostic = "Cross-OS native compilation is not supported.";
 
+    // .NET SDKs before 11.0.101 reject the WSLc local registry (added in dotnet/sdk#55249) when publishing
+    // a container image:
+    //   ...Microsoft.NET.Build.Containers.targets(255,5): error MSB4018: System.NotSupportedException:
+    //   CONTAINER2002: Unknown local registry type 'Wslc'. Valid local container registry types are Docker,Podman.
+    private const string MinimumWslcLocalRegistrySdkVersion = "11.0.101";
+
+    private static bool IsUnknownWslcRegistryDiagnostic(string line) =>
+        line.Contains("CONTAINER2002", StringComparison.Ordinal) &&
+        line.Contains("'Wslc'", StringComparison.Ordinal);
+
     // These .NET SDK properties select the image artifact that Aspire passes to later layering,
     // tagging, and deployment steps. Build-environment global properties cannot change them without
     // desynchronizing the SDK output from the artifact tracked by the publishing pipeline.
@@ -455,14 +465,16 @@ internal sealed class ResourceContainerImageManager(
 
         var hasContainerFiles = resource.TryGetAnnotationsOfType<ContainerFilesDestinationAnnotation>(out _);
         var containerRuntime = await GetContainerRuntimeAsync(cancellationToken).ConfigureAwait(false);
-        if (containerRuntime is WslcContainerRuntime)
+        if (containerRuntime is WslcContainerRuntime wslcRuntime)
         {
-            if (hasContainerFiles)
+            // Layering selects a platform for its Dockerfile build even when the SDK image uses the host default;
+            // DotnetProgramPublishing.LayerContainerFilesAsync falls back to linux/amd64.
+            var layeringPlatform = options.TargetPlatform ?? ContainerTargetPlatform.LinuxAmd64;
+            if (hasContainerFiles && !wslcRuntime.CanBuildForPlatform(layeringPlatform))
             {
-                // Layering selects a platform for its Dockerfile build even when the SDK image
-                // uses the host default. WSLc cannot honor that Dockerfile platform selection.
                 throw new DistributedApplicationException(
-                    $"WSLc does not support the platform-selected Dockerfile build required by PublishWithContainerFiles for resource '{resource.Name}'. " +
+                    $"WSLc cannot build the '{layeringPlatform.ToRuntimePlatformString()}' Dockerfile image required by PublishWithContainerFiles " +
+                    $"for resource '{resource.Name}'. WSLc builds only for its host platform, and supports linux/amd64 only on x64 Windows. " +
                     "Use Docker or Podman for container-file layering.");
             }
 
@@ -647,14 +659,22 @@ internal sealed class ResourceContainerImageManager(
             arguments.Add(buildContext.ResponseFile.Argument);
         }
 
-        // The SDK can emit "error : Cross-OS native compilation is not supported." before
-        // other output. Observe both streams before the retained output tail truncates it.
+        // The SDK can emit diagnostics that get extra guidance, such as
+        // "error : Cross-OS native compilation is not supported." or the CONTAINER2002 error for
+        // LocalRegistry=Wslc, before other output. Observe both streams before the retained output
+        // tail truncates it.
         var crossOsAotDiagnosticSeen = 0;
-        void ObserveAotDiagnostic(string line)
+        var unknownWslcRegistryDiagnosticSeen = 0;
+        void ObserveKnownDiagnostics(string line)
         {
             if (line.Contains(CrossOsAotDiagnostic, StringComparison.Ordinal))
             {
                 Interlocked.Exchange(ref crossOsAotDiagnosticSeen, 1);
+            }
+
+            if (IsUnknownWslcRegistryDiagnostic(line))
+            {
+                Interlocked.Exchange(ref unknownWslcRegistryDiagnosticSeen, 1);
             }
         }
 
@@ -667,12 +687,12 @@ internal sealed class ResourceContainerImageManager(
             RetainedOutputLineCount = ProcessSpec.DefaultRetainedOutputLineCount,
             OnOutputData = output =>
             {
-                ObserveAotDiagnostic(output);
+                ObserveKnownDiagnostics(output);
                 logger.LogDebug("dotnet publish {ProjectPath} (stdout): {Output}", projectMetadata.ProjectPath, output);
             },
             OnErrorData = error =>
             {
-                ObserveAotDiagnostic(error);
+                ObserveKnownDiagnostics(error);
                 logger.LogDebug("dotnet publish {ProjectPath} (stderr): {Error}", projectMetadata.ProjectPath, error);
             }
         };
@@ -702,6 +722,18 @@ internal sealed class ResourceContainerImageManager(
                 if (guidance is not null)
                 {
                     message = $"{message}{Environment.NewLine}{guidance}";
+                }
+
+                if (localRegistryName == "Wslc" &&
+                    (Volatile.Read(ref unknownWslcRegistryDiagnosticSeen) != 0 ||
+                        processResult.ProcessOutput.Any(IsUnknownWslcRegistryDiagnostic)))
+                {
+                    message =
+                        $"{message}{Environment.NewLine}" +
+                        $"Publishing the .NET image for resource '{resource.Name}' into the WSLc local image store requires .NET SDK " +
+                        $"{MinimumWslcLocalRegistrySdkVersion} or later, which recognizes LocalRegistry=Wslc. This is required for " +
+                        "PublishWithContainerFiles and for builds that do not write an image archive. Use .NET SDK " +
+                        $"{MinimumWslcLocalRegistrySdkVersion} or later, or set ASPIRE_CONTAINER_RUNTIME to docker or podman.";
                 }
 
                 throw new ProcessFailedException(
