@@ -99,6 +99,7 @@
   </data>
   <data name="ApiNotFound" xml:space="preserve">
     <value>API item '{0}' not found. Use 'aspire docs api search' or 'aspire docs api list &lt;scope&gt;' to find available identifiers.</value>
+    <comment>{0} is the API item identifier the user requested. 'aspire docs api search' and 'aspire docs api list &lt;scope&gt;' are commands; keep them unchanged.</comment>
   </data>
   <data name="FoundApiEntries" xml:space="preserve">
     <value>Found {0} API entries under '{1}'.</value>

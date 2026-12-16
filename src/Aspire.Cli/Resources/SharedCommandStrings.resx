@@ -150,7 +150,7 @@
   </data>
   <data name="AppHostNotRunningAtPath" xml:space="preserve">
     <value>No AppHost is currently running for '{0}'. Use 'aspire run' to start it first.</value>
-    <comment>{0} is the AppHost project path.</comment>
+    <comment>{0} is the AppHost project path. 'aspire run' is a command; keep it unchanged.</comment>
   </data>
   <data name="AppHostOptionDescription" xml:space="preserve">
     <value>The path to the Aspire AppHost project file or a directory to search</value>
@@ -246,7 +246,7 @@
   </data>
   <data name="NonInteractiveRequiresYesFormat" xml:space="preserve">
     <value>The {0} command requires --yes when the --non-interactive option is specified.</value>
-    <comment>{0} is the command name.</comment>
+    <comment>{0} is the command name. --yes and --non-interactive are command-line options; keep them unchanged.</comment>
   </data>
   <data name="UnrecognizedOptionDidYouMeanFormat" xml:space="preserve">
     <value>Unrecognized option '{0}'. Did you mean '{1}'?</value>

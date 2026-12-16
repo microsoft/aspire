@@ -989,8 +989,8 @@
       </trans-unit>
       <trans-unit id="ResourcesGraphExportMermaidDescription">
         <source>Mermaid is a text-based format for defining diagrams. [Learn more about Mermaid](https://aka.ms/aspire/about-mermaid).</source>
-        <target state="translated">Mermaid는 다이어그램을 정의하는 텍스트 기반 형식입니다. [Mermaid에 대해 자세히 알아보기](https://aka.ms/aspire/about-mermaid).</target>
-        <note>Markdown description displayed above the Mermaid source in the resource graph export dialog. Preserve the Markdown link syntax and documentation URL.</note>
+        <target state="needs-review-translation">Mermaid는 다이어그램을 정의하는 텍스트 기반 형식입니다. [Mermaid에 대해 자세히 알아보기](https://aka.ms/aspire/about-mermaid).</target>
+        <note>Markdown description displayed above the Mermaid source in the resource graph export dialog. Preserve the Markdown link syntax. Keep the URL https://aka.ms/aspire/about-mermaid exactly as written, including its lowercase letters.</note>
       </trans-unit>
       <trans-unit id="ResourcesGraphResetButton">
         <source>Reset</source>

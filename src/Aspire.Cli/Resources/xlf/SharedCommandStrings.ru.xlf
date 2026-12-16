@@ -54,8 +54,8 @@
       </trans-unit>
       <trans-unit id="AppHostNotRunningAtPath">
         <source>No AppHost is currently running for '{0}'. Use 'aspire run' to start it first.</source>
-        <target state="translated">Сейчас для "{0}" нет запущенного AppHost. Сначала запустите его с помощью "aspire run".</target>
-        <note>{0} is the AppHost project path.</note>
+        <target state="needs-review-translation">Сейчас для "{0}" нет запущенного AppHost. Сначала запустите его с помощью "aspire run".</target>
+        <note>{0} is the AppHost project path. 'aspire run' is a command; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="AppHostNotRunningInCurrentWorktree">
         <source>No running AppHost found in the current worktree. Use '--apphost &lt;path&gt;' to target one directly, or '--all' to include AppHosts from other worktrees.</source>
@@ -179,8 +179,8 @@
       </trans-unit>
       <trans-unit id="NonInteractiveRequiresYesFormat">
         <source>The {0} command requires --yes when the --non-interactive option is specified.</source>
-        <target state="translated">Для команды {0} требуется --yes, если указан параметр --non-interactive.</target>
-        <note>{0} is the command name.</note>
+        <target state="needs-review-translation">Для команды {0} требуется --yes, если указан параметр --non-interactive.</target>
+        <note>{0} is the command name. --yes and --non-interactive are command-line options; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="NuGetSearchLimitWarning">
         <source>NuGet search results may be incomplete because the limit of {0} packages per feed was reached. Use narrower integration source patterns.</source>

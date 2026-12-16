@@ -107,6 +107,7 @@
   </data>
   <data name="FileBasedRequiresCSharp" xml:space="preserve">
     <value>The --file-based option requires C#. Select --language csharp or omit --file-based.</value>
+    <comment>--file-based and --language csharp are command-line options; keep them unchanged.</comment>
   </data>
   <data name="UnknownLanguage" xml:space="preserve">
     <value>Unknown language '{0}'. Supported languages: {1}.</value>

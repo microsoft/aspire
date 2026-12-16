@@ -199,8 +199,8 @@
       </trans-unit>
       <trans-unit id="SourceOverrideNotPersistedWarning">
         <source>[yellow]--source was used for the initial scaffold restore only and is not persisted. Later 'aspire restore' / 'aspire add' will use the channel feeds configured for this project.[/]</source>
-        <target state="translated">[yellow]--source는 초기 스캐폴드 복원에만 사용되었으며 유지되지 않습니다. 이후 'aspire restore' / 'aspire add'에서는 이 프로젝트에 대해 구성된 채널 피드를 사용합니다.[/]</target>
-        <note>Do not translate [yellow] or [/]. Displayed after 'aspire new' (aspire-empty or aspire-starter) when --source was supplied for a non-C# language.</note>
+        <target state="needs-review-translation">[yellow]--source는 초기 스캐폴드 복원에만 사용되었으며 유지되지 않습니다. 이후 'aspire restore' / 'aspire add'에서는 이 프로젝트에 대해 구성된 채널 피드를 사용합니다.[/]</target>
+        <note>Do not translate [yellow] or [/]. --source is a command-line option, and 'aspire restore' and 'aspire add' are commands; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateInstallationFailed">
         <source>The template installation failed with exit code {0}.</source>

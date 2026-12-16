@@ -148,5 +148,6 @@
   </data>
   <data name="RegenerateFailedWarning" xml:space="preserve">
     <value>Migration completed, but regenerating the SDK code failed. Run 'aspire restore' to regenerate it.</value>
+    <comment>'aspire restore' is a command; keep it unchanged.</comment>
   </data>
 </root>

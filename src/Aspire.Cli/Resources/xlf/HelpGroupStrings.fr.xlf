@@ -14,8 +14,8 @@
       </trans-unit>
       <trans-unit id="HelpHint">
         <source>Use "aspire &lt;command&gt; --help" for more information about a command.</source>
-        <target state="translated">Utilisez « aspire &lt;command&gt; --help » pour plus d'informations sur une commande.</target>
-        <note />
+        <target state="needs-review-translation">Utilisez « aspire &lt;command&gt; --help » pour plus d'informations sur une commande.</target>
+        <note>Shown at the end of CLI help. "aspire &lt;command&gt; --help" is a command; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="Monitoring">
         <source>Monitoring:</source>

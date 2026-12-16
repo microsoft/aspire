@@ -229,6 +229,7 @@
   </data>
   <data name="DevCertsPartiallyTrustedDetailsFormat" xml:space="preserve">
     <value>The certificate is in the trusted store, but SSL_CERT_DIR is not configured to include '{0}'. Some applications may not trust the certificate. 'aspire run' will configure this automatically.</value>
+    <comment>{0} is the certificate directory path. SSL_CERT_DIR is an environment variable and 'aspire run' is a command; keep them unchanged.</comment>
   </data>
   <data name="DevCertsPartiallyTrustedFixFormat" xml:space="preserve">
     <value>Set SSL_CERT_DIR in your shell profile: {0}</value>
@@ -253,14 +254,14 @@
   </data>
   <data name="DevCertsOpenSslCacheMissingDetailsFormat" xml:space="preserve">
     <value>The OpenSSL certificate cache at '{0}' does not contain certificate {1} from the .NET current user certificate store. Run 'aspire certs clean' and then 'aspire certs trust' to remove stale or corrupt certificates and regenerate trusted development certificates.</value>
-    <comment>{0} is the OpenSSL certificate cache directory. {1} is the certificate thumbprint.</comment>
+    <comment>{0} is the OpenSSL certificate cache directory. {1} is a comma-separated list of one or more certificate thumbprints. 'aspire certs clean' and 'aspire certs trust' are commands; keep them unchanged.</comment>
   </data>
   <data name="DevCertsOpenSslCacheUnreadableMessage" xml:space="preserve">
     <value>OpenSSL HTTPS development certificate cache contains unreadable certificate files</value>
   </data>
   <data name="DevCertsOpenSslCacheUnreadableFilesDetailsFormat" xml:space="preserve">
     <value>Could not read certificate files under '{0}': {1}. Run 'aspire certs clean' and then 'aspire certs trust' to remove stale or corrupt certificates and regenerate trusted development certificates.</value>
-    <comment>{0} is the OpenSSL certificate cache directory. {1} is a comma-separated list of certificate file names.</comment>
+    <comment>{0} is the OpenSSL certificate cache directory. {1} is a comma-separated list of certificate file names. 'aspire certs clean' and 'aspire certs trust' are commands; keep them unchanged.</comment>
   </data>
   <data name="DevCertsOpenSslCacheMissingHashLinkMessage" xml:space="preserve">
     <value>OpenSSL HTTPS development certificate cache is missing subject-hash links</value>
@@ -412,6 +413,7 @@
   <data name="LegacySettingsDetectedFix" xml:space="preserve">
     <value>Run 'aspire init' (or any aspire run/add/update/pipeline command) to migrate to aspire.config.json.
 The legacy file continues to work — this is a non-blocking warning.</value>
+    <comment>'aspire init' is a command, and run, add, update and pipeline are aspire commands; keep them and the aspire prefix unchanged. aspire.config.json is a file name; keep it unchanged.</comment>
   </data>
   <data name="LegacyTypeScriptAppHostMessageFormat" xml:space="preserve">
     <value>Legacy 'apphost.ts' layout detected at {0}</value>
@@ -419,6 +421,7 @@ The legacy file continues to work — this is a non-blocking warning.</value>
   </data>
   <data name="PendingMigrationFix" xml:space="preserve">
     <value>Run 'aspire update --migrate' to apply the recommended migration.</value>
+    <comment>'aspire update --migrate' is a command; keep it unchanged.</comment>
   </data>
   <data name="AspireSkillsMessage" xml:space="preserve">
     <value>Found static copies of Aspire skills.</value>

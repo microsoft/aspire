@@ -14,8 +14,8 @@
       </trans-unit>
       <trans-unit id="HelpHint">
         <source>Use "aspire &lt;command&gt; --help" for more information about a command.</source>
-        <target state="translated">명령에 대한 자세한 정보를 보려면 "aspire &lt;command&gt; --help"를 사용합니다.</target>
-        <note />
+        <target state="needs-review-translation">명령에 대한 자세한 정보를 보려면 "aspire &lt;command&gt; --help"를 사용합니다.</target>
+        <note>Shown at the end of CLI help. "aspire &lt;command&gt; --help" is a command; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="Monitoring">
         <source>Monitoring:</source>

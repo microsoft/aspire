@@ -14,8 +14,8 @@
       </trans-unit>
       <trans-unit id="BundleLayoutNotFound">
         <source>The 'aspire dashboard' command requires the CLI bundle, but no bundle layout was found. The bundle provides the dashboard binary and supporting files. Run 'aspire setup --force' to extract the bundle, or reinstall the Aspire CLI.</source>
-        <target state="translated">Для команды "aspire dashboard" требуется пакет CLI, но структура пакета не найдена. Пакет содержит двоичный файл панели мониторинга и вспомогательные файлы. Выполните "aspire setup --force" для извлечения пакета или повторно установите Aspire CLI.</target>
-        <note />
+        <target state="needs-review-translation">Для команды "aspire dashboard" требуется пакет CLI, но структура пакета не найдена. Пакет содержит двоичный файл панели мониторинга и вспомогательные файлы. Выполните "aspire setup --force" для извлечения пакета или повторно установите Aspire CLI.</target>
+        <note>'aspire dashboard' and 'aspire setup --force' are commands; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="BundleNotAvailable">
         <source>The Aspire dashboard requires the CLI bundle. The bundle was not found.</source>
@@ -89,8 +89,8 @@
       </trans-unit>
       <trans-unit id="ManagedBinaryNotFound">
         <source>The CLI bundle layout was found, but the Dashboard executable is missing. The bundle may be corrupted or incomplete. Run 'aspire setup --force' to re-extract the bundle, or reinstall the Aspire CLI.</source>
-        <target state="translated">Структура пакета CLI найдена, но исполняемый файл панели мониторинга отсутствует. Пакет, возможно, поврежден или неполон. Выполните "aspire setup --force" для повторного извлечения пакета или повторно установите Aspire CLI.</target>
-        <note />
+        <target state="needs-review-translation">Структура пакета CLI найдена, но исполняемый файл панели мониторинга отсутствует. Пакет, возможно, поврежден или неполон. Выполните "aspire setup --force" для повторного извлечения пакета или повторно установите Aspire CLI.</target>
+        <note>'aspire setup --force' is a command; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="OtlpGrpcLabel">
         <source>OTLP/gRPC</source>

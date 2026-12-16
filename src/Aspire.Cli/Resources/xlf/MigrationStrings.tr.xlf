@@ -39,8 +39,8 @@
       </trans-unit>
       <trans-unit id="RegenerateFailedWarning">
         <source>Migration completed, but regenerating the SDK code failed. Run 'aspire restore' to regenerate it.</source>
-        <target state="translated">Geçiş tamamlandı ancak SDK kodu yeniden oluşturulamadı. Kodu yeniden oluşturmak için 'aspire restore' komutunu çalıştırın.</target>
-        <note />
+        <target state="needs-review-translation">Geçiş tamamlandı ancak SDK kodu yeniden oluşturulamadı. Kodu yeniden oluşturmak için 'aspire restore' komutunu çalıştırın.</target>
+        <note>'aspire restore' is a command; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="RegeneratingStatus">
         <source>Regenerating SDK code</source>

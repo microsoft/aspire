@@ -104,8 +104,8 @@
       </trans-unit>
       <trans-unit id="MultipleAppHostsRunning">
         <source>Multiple AppHosts are running. Use --apphost to specify which one to stop, or select one:</source>
-        <target state="translated">Mehrere AppHosts sind aktiv. Verwenden Sie --apphost, um anzugeben, welcher AppHost gestoppt werden soll, oder wählen Sie einen aus:</target>
-        <note />
+        <target state="needs-review-translation">Mehrere AppHosts sind aktiv. Verwenden Sie --apphost, um anzugeben, welcher AppHost gestoppt werden soll, oder wählen Sie einen aus:</target>
+        <note>Followed by a list of running AppHosts. --apphost is a command-line option; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="PersistentResourcesCleaned">
         <source>Persistent resources for {0} cleaned up.</source>
@@ -129,8 +129,8 @@
       </trans-unit>
       <trans-unit id="ProtocolRequiresExactIdentity">
         <source>The experimental tray protocol requires --protocol-version 1 --format json --apphost with an absolute file path, a positive --pid, and a positive --started-at in Unix milliseconds. --all and --force are not allowed.</source>
-        <target state="translated">Das experimentelle Tray-Protokoll erfordert die Optionen --protocol-version 1, --format json und --apphost mit einem absoluten Dateipfad sowie eine positive --pid und einen positiven --started-at-Wert in Unix-Millisekunden. --all und --force sind nicht zulässig.</target>
-        <note />
+        <target state="needs-review-translation">Das experimentelle Tray-Protokoll erfordert die Optionen --protocol-version 1, --format json und --apphost mit einem absoluten Dateipfad sowie eine positive --pid und einen positiven --started-at-Wert in Unix-Millisekunden. --all und --force sind nicht zulässig.</target>
+        <note>--protocol-version 1, --format json, --apphost, --pid, --started-at, --all and --force are command-line options; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceTeardownMayContinue">
         <source>Resources may still be stopping in the background. Use {0} to wait until they are torn down.</source>

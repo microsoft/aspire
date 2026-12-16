@@ -49,13 +49,13 @@
       </trans-unit>
       <trans-unit id="CertificatesNotTrustedNonInteractive">
         <source>Developer certificates are not trusted. Trust them interactively by running 'aspire certs trust'.</source>
-        <target state="translated">Entwicklerzertifikate sind nicht vertrauenswürdig. Sie können ihnen interaktiv vertrauen, indem Sie „aspire certs trust“ ausführen.</target>
-        <note />
+        <target state="needs-review-translation">Entwicklerzertifikate sind nicht vertrauenswürdig. Sie können ihnen interaktiv vertrauen, indem Sie „aspire certs trust“ ausführen.</target>
+        <note>'aspire certs trust' is a command; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="CertificatesPartiallyTrustedNonInteractive">
         <source>Developer certificates are only partially trusted. Trust them interactively by running 'aspire certs trust'.</source>
-        <target state="translated">Entwicklerzertifikate sind nur teilweise vertrauenswürdig. Sie können ihnen interaktiv vertrauen, indem Sie „aspire certs trust“ ausführen.</target>
-        <note />
+        <target state="needs-review-translation">Entwicklerzertifikate sind nur teilweise vertrauenswürdig. Sie können ihnen interaktiv vertrauen, indem Sie „aspire certs trust“ ausführen.</target>
+        <note>'aspire certs trust' is a command; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="CodegenDebugHeader">
         <source>Diagnostic details:</source>
@@ -209,8 +209,8 @@
       </trans-unit>
       <trans-unit id="HostingIntegrationsFeatureNotEnabled">
         <source>Hosting integrations authored outside .NET are experimental and disabled by default. Run 'aspire config set features.experimentalHostingIntegrations true' to enable them.</source>
-        <target state="translated">Hostingintegrationen, die außerhalb von .NET erstellt wurden, sind experimentell und standardmäßig deaktiviert. Führen Sie zum Aktivieren den Befehl „aspire config set features.experimentalHostingIntegrations true“ aus.</target>
-        <note />
+        <target state="needs-review-translation">Hostingintegrationen, die außerhalb von .NET erstellt wurden, sind experimentell und standardmäßig deaktiviert. Führen Sie zum Aktivieren den Befehl „aspire config set features.experimentalHostingIntegrations true“ aus.</target>
+        <note>'aspire config set features.experimentalHostingIntegrations true' is a command; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="IntegrationBuildFailed">
         <source>The integration project could not be built.</source>
@@ -334,8 +334,8 @@
       </trans-unit>
       <trans-unit id="ReservedLogFilePath">
         <source>The --log-file path '{0}' is reserved. Choose a path outside the Aspire home's logs and cli directories.</source>
-        <target state="translated">Der Pfad für --log-file „{0}“ ist reserviert. Wählen Sie einen Pfad außerhalb der Verzeichnisse logs und cli im Aspire-Homeverzeichnis.</target>
-        <note>{0} is the rejected log file path. Do not translate --log-file.</note>
+        <target state="needs-review-translation">Der Pfad für --log-file „{0}“ ist reserviert. Wählen Sie einen Pfad außerhalb der Verzeichnisse logs und cli im Aspire-Homeverzeichnis.</target>
+        <note>{0} is the rejected log file path. --log-file is a command-line option, and logs and cli are directory names; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="SdkExportGeneratorPackageNotExportable">
         <source>SDK API export cannot export {0} because that package supplies the selected language's code generator instead of an integration API surface.</source>

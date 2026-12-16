@@ -14,8 +14,8 @@
       </trans-unit>
       <trans-unit id="BundleLayoutNotFound">
         <source>The 'aspire dashboard' command requires the CLI bundle, but no bundle layout was found. The bundle provides the dashboard binary and supporting files. Run 'aspire setup --force' to extract the bundle, or reinstall the Aspire CLI.</source>
-        <target state="translated">Polecenie „aspire dashboard” wymaga pakietu interfejsu wiersza polecenia, ale nie znaleziono układu pakietu. Pakiet zawiera plik binarny pulpitu nawigacyjnego i pliki pomocnicze. Uruchom polecenie „aspire setup --force”, aby wyodrębnić pakiet, albo ponownie zainstaluj narzędzie Aspire CLI.</target>
-        <note />
+        <target state="needs-review-translation">Polecenie „aspire dashboard” wymaga pakietu interfejsu wiersza polecenia, ale nie znaleziono układu pakietu. Pakiet zawiera plik binarny pulpitu nawigacyjnego i pliki pomocnicze. Uruchom polecenie „aspire setup --force”, aby wyodrębnić pakiet, albo ponownie zainstaluj narzędzie Aspire CLI.</target>
+        <note>'aspire dashboard' and 'aspire setup --force' are commands; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="BundleNotAvailable">
         <source>The Aspire dashboard requires the CLI bundle. The bundle was not found.</source>
@@ -89,8 +89,8 @@
       </trans-unit>
       <trans-unit id="ManagedBinaryNotFound">
         <source>The CLI bundle layout was found, but the Dashboard executable is missing. The bundle may be corrupted or incomplete. Run 'aspire setup --force' to re-extract the bundle, or reinstall the Aspire CLI.</source>
-        <target state="translated">Znaleziono układ pakietu interfejsu wiersza polecenia, ale brakuje pliku wykonywalnego pulpitu nawigacyjnego. Pakiet może być uszkodzony lub niekompletny. Uruchom polecenie „aspire setup --force”, aby ponownie wyodrębnić pakiet, albo ponownie zainstaluj narzędzie Aspire CLI.</target>
-        <note />
+        <target state="needs-review-translation">Znaleziono układ pakietu interfejsu wiersza polecenia, ale brakuje pliku wykonywalnego pulpitu nawigacyjnego. Pakiet może być uszkodzony lub niekompletny. Uruchom polecenie „aspire setup --force”, aby ponownie wyodrębnić pakiet, albo ponownie zainstaluj narzędzie Aspire CLI.</target>
+        <note>'aspire setup --force' is a command; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="OtlpGrpcLabel">
         <source>OTLP/gRPC</source>

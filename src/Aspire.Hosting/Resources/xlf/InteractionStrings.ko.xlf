@@ -49,8 +49,8 @@
       </trans-unit>
       <trans-unit id="DeleteParameterMessage">
         <source>Are you sure you want to delete the value for parameter `{0}`?</source>
-        <target state="translated">`{0}` 매개 변수의 값을 삭제할까요?</target>
-        <note>Contains markdown. {0} is the parameter name.</note>
+        <target state="needs-review-translation">`{0}` 매개 변수의 값을 삭제할까요?</target>
+        <note>Contains Markdown. {0} is the parameter name. Keep the backticks around {0}.</note>
       </trans-unit>
       <trans-unit id="DeleteParameterPrimaryButtonText">
         <source>Delete</source>

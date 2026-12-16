@@ -244,13 +244,13 @@
       </trans-unit>
       <trans-unit id="ProjectOptionNotSpecifiedMultipleAppHostsFound">
         <source>The --apphost option was not specified and multiple AppHost project files were detected.</source>
-        <target state="translated">--apphost 옵션이 지정되지 않았고 AppHost 프로젝트 파일이 여러 개 검색되었습니다.</target>
-        <note />
+        <target state="needs-review-translation">--apphost 옵션이 지정되지 않았고 AppHost 프로젝트 파일이 여러 개 검색되었습니다.</target>
+        <note>--apphost is a command-line option; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="ProjectOptionNotSpecifiedNoAppHostsFound">
         <source>The --apphost option was not specified and no AppHost project files were detected.</source>
-        <target state="translated">--apphost 옵션이 지정되지 않았고 AppHost 프로젝트 파일이 검색되지 않았습니다.</target>
-        <note />
+        <target state="needs-review-translation">--apphost 옵션이 지정되지 않았고 AppHost 프로젝트 파일이 검색되지 않았습니다.</target>
+        <note>--apphost is a command-line option; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="ProjectOptionSpecifiedDirectoryContainsMultipleAppHosts">
         <source>The --apphost option specified a directory that contains multiple AppHost project files.</source>

@@ -134,6 +134,7 @@
   </data>
   <data name="MultipleAppHostsRunning" xml:space="preserve">
     <value>Multiple AppHosts are running. Use --apphost to specify which one to stop, or select one:</value>
+    <comment>Followed by a list of running AppHosts. --apphost is a command-line option; keep it unchanged.</comment>
   </data>
   <data name="FailedToStopAppHost" xml:space="preserve">
     <value>Failed to stop {0}.</value>
@@ -212,6 +213,7 @@
   </data>
   <data name="ProtocolRequiresExactIdentity" xml:space="preserve">
     <value>The experimental tray protocol requires --protocol-version 1 --format json --apphost with an absolute file path, a positive --pid, and a positive --started-at in Unix milliseconds. --all and --force are not allowed.</value>
+    <comment>--protocol-version 1, --format json, --apphost, --pid, --started-at, --all and --force are command-line options; keep them unchanged.</comment>
   </data>
   <data name="WaitOptionDescription" xml:space="preserve">
     <value>Wait until the AppHost's non-persistent resources, such as containers, are torn down before returning. Persistent resources are kept unless --force is also specified</value>

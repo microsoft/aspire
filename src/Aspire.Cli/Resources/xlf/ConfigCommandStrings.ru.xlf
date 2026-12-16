@@ -224,8 +224,8 @@
       </trans-unit>
       <trans-unit id="SetFeatureHint">
         <source>Use 'aspire config set features.&lt;name&gt; true|false' to enable or disable a feature.</source>
-        <target state="translated">Используйте команду "aspire config set features.&lt;name&gt; true|false", чтобы включить или отключить функцию.</target>
-        <note />
+        <target state="needs-review-translation">Используйте команду "aspire config set features.&lt;name&gt; true|false", чтобы включить или отключить функцию.</target>
+        <note>'aspire config set features.&lt;name&gt; true|false' is a command; keep it unchanged.</note>
       </trans-unit>
     </body>
   </file>

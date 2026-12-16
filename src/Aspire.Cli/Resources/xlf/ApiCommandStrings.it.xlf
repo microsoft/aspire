@@ -4,8 +4,8 @@
     <body>
       <trans-unit id="ApiNotFound">
         <source>API item '{0}' not found. Use 'aspire docs api search' or 'aspire docs api list &lt;scope&gt;' to find available identifiers.</source>
-        <target state="translated">L'elemento API non '{0}' trovato. Usare 'aspire docs api search' o 'aspire docs api list &lt;scope&gt;' per trovare gli identificatori disponibili.</target>
-        <note />
+        <target state="needs-review-translation">L'elemento API non '{0}' trovato. Usare 'aspire docs api search' o 'aspire docs api list &lt;scope&gt;' per trovare gli identificatori disponibili.</target>
+        <note>{0} is the API item identifier the user requested. 'aspire docs api search' and 'aspire docs api list &lt;scope&gt;' are commands; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Browse and search Aspire API reference documentation from aspire.dev</source>

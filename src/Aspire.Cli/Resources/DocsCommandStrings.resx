@@ -156,6 +156,7 @@
   </data>
   <data name="DocumentNotFound" xml:space="preserve">
     <value>Documentation page '{0}' not found. Use 'aspire docs list' to see available pages.</value>
+    <comment>{0} is the documentation page the user requested. 'aspire docs list' is a command; keep it unchanged.</comment>
   </data>
   <data name="DocumentSource" xml:space="preserve">
     <value>Source: {0}</value>

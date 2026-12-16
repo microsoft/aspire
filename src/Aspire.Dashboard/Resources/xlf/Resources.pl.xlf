@@ -989,8 +989,8 @@
       </trans-unit>
       <trans-unit id="ResourcesGraphExportMermaidDescription">
         <source>Mermaid is a text-based format for defining diagrams. [Learn more about Mermaid](https://aka.ms/aspire/about-mermaid).</source>
-        <target state="translated">Mermaid to oparty na tekście format definiowania diagramów. [Dowiedz się więcej o Mermaid](https://aka.ms/aspire/about-mermaid).</target>
-        <note>Markdown description displayed above the Mermaid source in the resource graph export dialog. Preserve the Markdown link syntax and documentation URL.</note>
+        <target state="needs-review-translation">Mermaid to oparty na tekście format definiowania diagramów. [Dowiedz się więcej o Mermaid](https://aka.ms/aspire/about-mermaid).</target>
+        <note>Markdown description displayed above the Mermaid source in the resource graph export dialog. Preserve the Markdown link syntax. Keep the URL https://aka.ms/aspire/about-mermaid exactly as written, including its lowercase letters.</note>
       </trans-unit>
       <trans-unit id="ResourcesGraphResetButton">
         <source>Reset</source>

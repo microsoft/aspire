@@ -39,8 +39,8 @@
       </trans-unit>
       <trans-unit id="PersistentContainerWithoutUserSecrets">
         <source>Resource '{0}' has a persistent lifetime but the AppHost project does not have user secrets configured. Generated parameter values (such as passwords) may change on each restart, causing persistent containers to be recreated. Run 'aspire secret set' to initialize user secrets.</source>
-        <target state="translated">资源 "{0}" 具有永久生存期，但 AppHost 项目未配置用户机密。每次重新启动时，生成的参数值(如密码)可能会更改，从而导致重新创建永久性容器。运行 "aspire secret set" 以初始化用户机密。</target>
-        <note />
+        <target state="needs-review-translation">资源 "{0}" 具有永久生存期，但 AppHost 项目未配置用户机密。每次重新启动时，生成的参数值(如密码)可能会更改，从而导致重新创建永久性容器。运行 "aspire secret set" 以初始化用户机密。</target>
+        <note>{0} is the resource name. 'aspire secret set' is a command; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="PublishModeNotSupportedByRunCommand">
         <source>The AppHost is in publish mode and cannot be started with 'aspire run'. Use 'aspire publish' instead.</source>

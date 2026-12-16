@@ -224,8 +224,8 @@
       </trans-unit>
       <trans-unit id="SetFeatureHint">
         <source>Use 'aspire config set features.&lt;name&gt; true|false' to enable or disable a feature.</source>
-        <target state="translated">기능을 활성화하거나 비활성화하려면 'aspire config set features.&lt;name&gt; true|false' 명령을 사용합니다.</target>
-        <note />
+        <target state="needs-review-translation">기능을 활성화하거나 비활성화하려면 'aspire config set features.&lt;name&gt; true|false' 명령을 사용합니다.</target>
+        <note>'aspire config set features.&lt;name&gt; true|false' is a command; keep it unchanged.</note>
       </trans-unit>
     </body>
   </file>

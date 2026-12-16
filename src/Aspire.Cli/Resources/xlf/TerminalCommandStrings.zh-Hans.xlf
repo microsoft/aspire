@@ -9,8 +9,8 @@
       </trans-unit>
       <trans-unit id="InstanceTerminalUnavailable">
         <source>Cannot resolve the terminal endpoint for instance '{0}' because its replica metadata is missing, invalid, or unavailable. Use 'aspire ps' or 'aspire describe' to check the current resource instances.</source>
-        <target state="translated">无法解析实例 '{0}' 的终端终结点，因为其副本元数据缺失、无效或不可用。请使用 'aspire ps' 或 'aspire describe' 检查当前资源实例。</target>
-        <note />
+        <target state="needs-review-translation">无法解析实例 '{0}' 的终端终结点，因为其副本元数据缺失、无效或不可用。请使用 'aspire ps' 或 'aspire describe' 检查当前资源实例。</target>
+        <note>{0} is the resource instance ID. 'aspire ps' and 'aspire describe' are commands; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="LookingUpResource">
         <source>Looking up resource...</source>
@@ -29,13 +29,13 @@
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>The resource display name for a singleton, or the exact resource instance ID for a replica. Use 'aspire ps' or 'aspire describe' to discover instance IDs.</source>
-        <target state="translated">单一实例的资源显示名称，或副本的确切资源实例 ID。请使用 'aspire ps' 或 'aspire describe' 来发现实例 ID。</target>
-        <note />
+        <target state="needs-review-translation">单一实例的资源显示名称，或副本的确切资源实例 ID。请使用 'aspire ps' 或 'aspire describe' 来发现实例 ID。</target>
+        <note>Help text for the resource argument. 'aspire ps' and 'aspire describe' are commands; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceInstanceRequired">
         <source>Resource '{0}' has multiple terminal instances. Specify an exact instance ID from 'aspire ps' or 'aspire describe'.</source>
-        <target state="translated">资源 '{0}' 有多个终端实例。请从 'aspire ps' 或 'aspire describe' 中指定确切的实例 ID。</target>
-        <note />
+        <target state="needs-review-translation">资源 '{0}' 有多个终端实例。请从 'aspire ps' 或 'aspire describe' 中指定确切的实例 ID。</target>
+        <note>{0} is the resource name. 'aspire ps' and 'aspire describe' are commands; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceNotFound">
         <source>Resource '{0}' was not found.</source>

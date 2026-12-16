@@ -71,6 +71,7 @@
   </data>
   <data name="DeprecatedCommandWarning" xml:space="preserve">
     <value>Warning: 'aspire mcp' commands are deprecated and will be removed in a future release. Please use 'aspire agent' instead.</value>
+    <comment>'aspire mcp' and 'aspire agent' are commands; keep them unchanged.</comment>
   </data>
   <data name="InitCommand_AgentConfigurationSelectPrompt" xml:space="preserve">
     <value>Which agent environments do you want to configure?</value>

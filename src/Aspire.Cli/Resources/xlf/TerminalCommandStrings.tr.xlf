@@ -9,8 +9,8 @@
       </trans-unit>
       <trans-unit id="InstanceTerminalUnavailable">
         <source>Cannot resolve the terminal endpoint for instance '{0}' because its replica metadata is missing, invalid, or unavailable. Use 'aspire ps' or 'aspire describe' to check the current resource instances.</source>
-        <target state="translated">Replika meta verileri eksik, geçersiz veya kullanılamadığı için '{0}' örneğinin terminal uç noktası belirlenemiyor. Geçerli kaynak örneklerini denetlemek için 'aspire ps' veya 'aspire describe' komutlarını kullanın.</target>
-        <note />
+        <target state="needs-review-translation">Replika meta verileri eksik, geçersiz veya kullanılamadığı için '{0}' örneğinin terminal uç noktası belirlenemiyor. Geçerli kaynak örneklerini denetlemek için 'aspire ps' veya 'aspire describe' komutlarını kullanın.</target>
+        <note>{0} is the resource instance ID. 'aspire ps' and 'aspire describe' are commands; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="LookingUpResource">
         <source>Looking up resource...</source>
@@ -29,13 +29,13 @@
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>The resource display name for a singleton, or the exact resource instance ID for a replica. Use 'aspire ps' or 'aspire describe' to discover instance IDs.</source>
-        <target state="translated">Tek veritabanı için kaynak görünen adı, replika içinse kaynağın tam örnek kimliğini kullanın. Örnek kimliklerini bulmak için 'aspire ps' veya 'aspire describe' komutlarını kullanın.</target>
-        <note />
+        <target state="needs-review-translation">Tek veritabanı için kaynak görünen adı, replika içinse kaynağın tam örnek kimliğini kullanın. Örnek kimliklerini bulmak için 'aspire ps' veya 'aspire describe' komutlarını kullanın.</target>
+        <note>Help text for the resource argument. 'aspire ps' and 'aspire describe' are commands; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceInstanceRequired">
         <source>Resource '{0}' has multiple terminal instances. Specify an exact instance ID from 'aspire ps' or 'aspire describe'.</source>
-        <target state="translated">Kaynak '{0}' birden çok terminal örneğine sahip. 'aspire ps' veya 'aspire describe' öğesinden tam bir örnek kimliği belirtin.</target>
-        <note />
+        <target state="needs-review-translation">Kaynak '{0}' birden çok terminal örneğine sahip. 'aspire ps' veya 'aspire describe' öğesinden tam bir örnek kimliği belirtin.</target>
+        <note>{0} is the resource name. 'aspire ps' and 'aspire describe' are commands; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceNotFound">
         <source>Resource '{0}' was not found.</source>

@@ -104,8 +104,8 @@
       </trans-unit>
       <trans-unit id="MultipleAppHostsRunning">
         <source>Multiple AppHosts are running. Use --apphost to specify which one to stop, or select one:</source>
-        <target state="translated">多个 AppHost 正在运行。使用 --apphost 指定要停止哪项，或选择一项:</target>
-        <note />
+        <target state="needs-review-translation">多个 AppHost 正在运行。使用 --apphost 指定要停止哪项，或选择一项:</target>
+        <note>Followed by a list of running AppHosts. --apphost is a command-line option; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="PersistentResourcesCleaned">
         <source>Persistent resources for {0} cleaned up.</source>
@@ -129,8 +129,8 @@
       </trans-unit>
       <trans-unit id="ProtocolRequiresExactIdentity">
         <source>The experimental tray protocol requires --protocol-version 1 --format json --apphost with an absolute file path, a positive --pid, and a positive --started-at in Unix milliseconds. --all and --force are not allowed.</source>
-        <target state="translated">试验性托盘协议需要 --protocol-version 1、--format json、附带绝对文件路径的 --apphost，正数 --pid，以及以 Unix 毫秒为单位的正数 --started-at。不允许使用 --all 和 --force。</target>
-        <note />
+        <target state="needs-review-translation">试验性托盘协议需要 --protocol-version 1、--format json、附带绝对文件路径的 --apphost，正数 --pid，以及以 Unix 毫秒为单位的正数 --started-at。不允许使用 --all 和 --force。</target>
+        <note>--protocol-version 1, --format json, --apphost, --pid, --started-at, --all and --force are command-line options; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceTeardownMayContinue">
         <source>Resources may still be stopping in the background. Use {0} to wait until they are torn down.</source>

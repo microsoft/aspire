@@ -365,7 +365,7 @@
   </data>
   <data name="ResourcesGraphExportMermaidDescription" xml:space="preserve">
     <value>Mermaid is a text-based format for defining diagrams. [Learn more about Mermaid](https://aka.ms/aspire/about-mermaid).</value>
-    <comment>Markdown description displayed above the Mermaid source in the resource graph export dialog. Preserve the Markdown link syntax and documentation URL.</comment>
+    <comment>Markdown description displayed above the Mermaid source in the resource graph export dialog. Preserve the Markdown link syntax. Keep the URL https://aka.ms/aspire/about-mermaid exactly as written, including its lowercase letters.</comment>
   </data>
   <data name="ResourceGraphGameExit" xml:space="preserve">
     <value>Exit</value>

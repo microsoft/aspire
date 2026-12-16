@@ -25,9 +25,9 @@
       <trans-unit id="StateColumnResourceContainerRuntimeUnhealthy">
         <source>Container runtime was found but appears to be unhealthy. Ensure that it is running.
 For more information, see https://aka.ms/aspire/container-runtime-unhealthy.</source>
-        <target state="translated">컨테이너 런타임을 찾았지만 비정상 상태인 것 같습니다. 실행 중인지 확인하세요.
+        <target state="needs-review-translation">컨테이너 런타임을 찾았지만 비정상 상태인 것 같습니다. 실행 중인지 확인하세요.
 자세한 정보는 https://aka.ms/dotnet/aspire/container-runtime-unhealthy 페이지를 참고하세요.</target>
-        <note>Contains a new line</note>
+        <note>Contains a new line. Keep the URL https://aka.ms/aspire/container-runtime-unhealthy unchanged.</note>
       </trans-unit>
       <trans-unit id="StateColumnResourceExited">
         <source>{0} is no longer running.</source>

@@ -14,8 +14,8 @@
       </trans-unit>
       <trans-unit id="BundleLayoutNotFound">
         <source>The 'aspire dashboard' command requires the CLI bundle, but no bundle layout was found. The bundle provides the dashboard binary and supporting files. Run 'aspire setup --force' to extract the bundle, or reinstall the Aspire CLI.</source>
-        <target state="translated">La commande « aspire dashboard » nécessite le pack CLI, mais nous n’avons trouvé aucune structure de pack. Le pack fournit le binaire du tableau de bord et les fichiers secondaires. Exécutez « aspire setup --force » pour extraire le pack ou réinstallez le CLI Aspire.</target>
-        <note />
+        <target state="needs-review-translation">La commande « aspire dashboard » nécessite le pack CLI, mais nous n’avons trouvé aucune structure de pack. Le pack fournit le binaire du tableau de bord et les fichiers secondaires. Exécutez « aspire setup --force » pour extraire le pack ou réinstallez le CLI Aspire.</target>
+        <note>'aspire dashboard' and 'aspire setup --force' are commands; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="BundleNotAvailable">
         <source>The Aspire dashboard requires the CLI bundle. The bundle was not found.</source>
@@ -89,8 +89,8 @@
       </trans-unit>
       <trans-unit id="ManagedBinaryNotFound">
         <source>The CLI bundle layout was found, but the Dashboard executable is missing. The bundle may be corrupted or incomplete. Run 'aspire setup --force' to re-extract the bundle, or reinstall the Aspire CLI.</source>
-        <target state="translated">Nous avons trouvé la structure du pack CLI, mais l’exécutable du tableau de bord est manquant. Le pack peut être corrompu ou incomplet. Exécutez « aspire setup --force » pour extraire à nouveau le pack ou réinstallez le CLI Aspire.</target>
-        <note />
+        <target state="needs-review-translation">Nous avons trouvé la structure du pack CLI, mais l’exécutable du tableau de bord est manquant. Le pack peut être corrompu ou incomplet. Exécutez « aspire setup --force » pour extraire à nouveau le pack ou réinstallez le CLI Aspire.</target>
+        <note>'aspire setup --force' is a command; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="OtlpGrpcLabel">
         <source>OTLP/gRPC</source>

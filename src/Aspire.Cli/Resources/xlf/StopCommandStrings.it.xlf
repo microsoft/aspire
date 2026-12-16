@@ -104,8 +104,8 @@
       </trans-unit>
       <trans-unit id="MultipleAppHostsRunning">
         <source>Multiple AppHosts are running. Use --apphost to specify which one to stop, or select one:</source>
-        <target state="translated">Sono in esecuzione più AppHost. Usare --AppHost per specificare quale arrestare o selezionarne uno:</target>
-        <note />
+        <target state="needs-review-translation">Sono in esecuzione più AppHost. Usare --AppHost per specificare quale arrestare o selezionarne uno:</target>
+        <note>Followed by a list of running AppHosts. --apphost is a command-line option; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="PersistentResourcesCleaned">
         <source>Persistent resources for {0} cleaned up.</source>
@@ -129,8 +129,8 @@
       </trans-unit>
       <trans-unit id="ProtocolRequiresExactIdentity">
         <source>The experimental tray protocol requires --protocol-version 1 --format json --apphost with an absolute file path, a positive --pid, and a positive --started-at in Unix milliseconds. --all and --force are not allowed.</source>
-        <target state="translated">Il protocollo sperimentale dell'area di notifica richiede --protocol-version 1, --format json e --apphost con un percorso file assoluto, un --pid positivo e un --started-at positivo espresso in millisecondi Unix. --all e --force non sono consentiti.</target>
-        <note />
+        <target state="needs-review-translation">Il protocollo sperimentale dell'area di notifica richiede --protocol-version 1, --format json e --apphost con un percorso file assoluto, un --pid positivo e un --started-at positivo espresso in millisecondi Unix. --all e --force non sono consentiti.</target>
+        <note>--protocol-version 1, --format json, --apphost, --pid, --started-at, --all and --force are command-line options; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceTeardownMayContinue">
         <source>Resources may still be stopping in the background. Use {0} to wait until they are torn down.</source>

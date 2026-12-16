@@ -216,7 +216,7 @@
   </data>
   <data name="DeleteParameterMessage" xml:space="preserve">
     <value>Are you sure you want to delete the value for parameter `{0}`?</value>
-    <comment>Contains markdown. {0} is the parameter name.</comment>
+    <comment>Contains Markdown. {0} is the parameter name. Keep the backticks around {0}.</comment>
   </data>
   <data name="ParametersInputsDeleteDescription" xml:space="preserve">
     <value>Delete a value that is saved in [user secrets](https://aka.ms/aspire/user-secrets).</value>

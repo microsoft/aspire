@@ -32,9 +32,11 @@
   </data>
   <data name="ResourceInstanceRequired" xml:space="preserve">
     <value>Resource '{0}' has multiple terminal instances. Specify an exact instance ID from 'aspire ps' or 'aspire describe'.</value>
+    <comment>{0} is the resource name. 'aspire ps' and 'aspire describe' are commands; keep them unchanged.</comment>
   </data>
   <data name="InstanceTerminalUnavailable" xml:space="preserve">
     <value>Cannot resolve the terminal endpoint for instance '{0}' because its replica metadata is missing, invalid, or unavailable. Use 'aspire ps' or 'aspire describe' to check the current resource instances.</value>
+    <comment>{0} is the resource instance ID. 'aspire ps' and 'aspire describe' are commands; keep them unchanged.</comment>
   </data>
   <data name="TapeDescription" xml:space="preserve">
     <value>Run VHS tape scripts against resource terminals.</value>
@@ -44,6 +46,7 @@
   </data>
   <data name="ResourceArgumentDescription" xml:space="preserve">
     <value>The resource display name for a singleton, or the exact resource instance ID for a replica. Use 'aspire ps' or 'aspire describe' to discover instance IDs.</value>
+    <comment>Help text for the resource argument. 'aspire ps' and 'aspire describe' are commands; keep them unchanged.</comment>
   </data>
   <data name="ResourceRequired" xml:space="preserve">
     <value>A resource name is required.</value>

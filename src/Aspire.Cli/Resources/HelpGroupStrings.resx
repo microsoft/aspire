@@ -146,5 +146,6 @@
   </data>
   <data name="HelpHint" xml:space="preserve">
     <value>Use "aspire &lt;command&gt; --help" for more information about a command.</value>
+    <comment>Shown at the end of CLI help. "aspire &lt;command&gt; --help" is a command; keep it unchanged.</comment>
   </data>
 </root>

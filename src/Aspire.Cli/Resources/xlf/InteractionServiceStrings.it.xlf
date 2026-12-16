@@ -244,13 +244,13 @@
       </trans-unit>
       <trans-unit id="ProjectOptionNotSpecifiedMultipleAppHostsFound">
         <source>The --apphost option was not specified and multiple AppHost project files were detected.</source>
-        <target state="translated">L'opzione --apphost non è stata specificata e sono stati rilevati più file di progetto AppHost.</target>
-        <note />
+        <target state="needs-review-translation">L'opzione --apphost non è stata specificata e sono stati rilevati più file di progetto AppHost.</target>
+        <note>--apphost is a command-line option; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="ProjectOptionNotSpecifiedNoAppHostsFound">
         <source>The --apphost option was not specified and no AppHost project files were detected.</source>
-        <target state="translated">L'opzione --apphost non è stata specificata e sono stati rilevati file di progetto host delle app.</target>
-        <note />
+        <target state="needs-review-translation">L'opzione --apphost non è stata specificata e sono stati rilevati file di progetto host delle app.</target>
+        <note>--apphost is a command-line option; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="ProjectOptionSpecifiedDirectoryContainsMultipleAppHosts">
         <source>The --apphost option specified a directory that contains multiple AppHost project files.</source>

@@ -84,8 +84,8 @@
       </trans-unit>
       <trans-unit id="FileBasedRequiresCSharp">
         <source>The --file-based option requires C#. Select --language csharp or omit --file-based.</source>
-        <target state="translated">La opción --file-based requiere C#. Seleccione --language csharp u omita --file-based.</target>
-        <note />
+        <target state="needs-review-translation">La opción --file-based requiere C#. Seleccione --language csharp u omita --file-based.</target>
+        <note>--file-based and --language csharp are command-line options; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="FixOrRemoveConfigAndRerun">
         <source>Fix or remove {0} and re-run `aspire init`.</source>

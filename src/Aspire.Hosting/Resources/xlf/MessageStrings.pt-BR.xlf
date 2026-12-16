@@ -39,8 +39,8 @@
       </trans-unit>
       <trans-unit id="PersistentContainerWithoutUserSecrets">
         <source>Resource '{0}' has a persistent lifetime but the AppHost project does not have user secrets configured. Generated parameter values (such as passwords) may change on each restart, causing persistent containers to be recreated. Run 'aspire secret set' to initialize user secrets.</source>
-        <target state="translated">O recurso '{0}' tem um tempo de vida persistente, mas o projeto AppHost não tem segredos de usuário configurados. Os valores de parâmetro gerados (como senhas) podem ser alterados em cada reinicialização, fazendo com que contêineres persistentes sejam recriados. Execute 'aspire secret set' para inicializar os segredos de usuário.</target>
-        <note />
+        <target state="needs-review-translation">O recurso '{0}' tem um tempo de vida persistente, mas o projeto AppHost não tem segredos de usuário configurados. Os valores de parâmetro gerados (como senhas) podem ser alterados em cada reinicialização, fazendo com que contêineres persistentes sejam recriados. Execute 'aspire secret set' para inicializar os segredos de usuário.</target>
+        <note>{0} is the resource name. 'aspire secret set' is a command; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="PublishModeNotSupportedByRunCommand">
         <source>The AppHost is in publish mode and cannot be started with 'aspire run'. Use 'aspire publish' instead.</source>

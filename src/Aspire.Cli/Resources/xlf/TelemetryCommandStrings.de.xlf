@@ -174,13 +174,13 @@
       </trans-unit>
       <trans-unit id="InvalidSeverity">
         <source>The --severity value '{0}' is not valid. Valid values are: {1}.</source>
-        <target state="translated">Der '{0}' für den --Schweregrad ist ungültig. Gültige Werte sind: {1}.</target>
-        <note>{0} is the value passed to --severity. {1} is a comma-separated list of the accepted severity names.</note>
+        <target state="needs-review-translation">Der '{0}' für den --Schweregrad ist ungültig. Gültige Werte sind: {1}.</target>
+        <note>{0} is the value passed to --severity. {1} is a comma-separated list of the accepted severity names. --severity is a command-line option; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="LimitMustBePositive">
         <source>The --limit value must be a positive number.</source>
-        <target state="translated">Der Wert für --limit muss eine positive Zahl sein.</target>
-        <note />
+        <target state="needs-review-translation">Der Wert für --limit muss eine positive Zahl sein.</target>
+        <note>--limit is a command-line option; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="LimitOptionDescription">
         <source>Maximum number of items to return</source>

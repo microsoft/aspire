@@ -484,8 +484,8 @@
       </trans-unit>
       <trans-unit id="DevCertsOpenSslCacheMissingDetailsFormat">
         <source>The OpenSSL certificate cache at '{0}' does not contain certificate {1} from the .NET current user certificate store. Run 'aspire certs clean' and then 'aspire certs trust' to remove stale or corrupt certificates and regenerate trusted development certificates.</source>
-        <target state="translated">'{0}'의 OpenSSL 인증서 캐시에 .NET 현재 사용자 인증서 저장소의 인증서 {1}이(가) 포함되어 있지 않습니다. 오래되었거나 손상된 인증서를 제거하고 신뢰할 수 있는 개발 인증서를 다시 생성하려면 'aspire certs clean'을 실행한 다음 'aspire certs trust'를 실행하세요.</target>
-        <note>{0} is the OpenSSL certificate cache directory. {1} is the certificate thumbprint.</note>
+        <target state="needs-review-translation">'{0}'의 OpenSSL 인증서 캐시에 .NET 현재 사용자 인증서 저장소의 인증서 {1}이(가) 포함되어 있지 않습니다. 오래되었거나 손상된 인증서를 제거하고 신뢰할 수 있는 개발 인증서를 다시 생성하려면 'aspire certs clean'을 실행한 다음 'aspire certs trust'를 실행하세요.</target>
+        <note>{0} is the OpenSSL certificate cache directory. {1} is a comma-separated list of one or more certificate thumbprints. 'aspire certs clean' and 'aspire certs trust' are commands; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="DevCertsOpenSslCacheMissingHashLinkDetailsFormat">
         <source>The OpenSSL certificate cache at '{0}' contains certificate {1}, but no subject-hash entry points to it. OpenSSL workloads use subject-hash entries when loading CA directories.</source>
@@ -499,8 +499,8 @@
       </trans-unit>
       <trans-unit id="DevCertsOpenSslCacheUnreadableFilesDetailsFormat">
         <source>Could not read certificate files under '{0}': {1}. Run 'aspire certs clean' and then 'aspire certs trust' to remove stale or corrupt certificates and regenerate trusted development certificates.</source>
-        <target state="translated">'{0}' 아래의 인증서 파일을 읽을 수 없습니다: {1}. 오래되었거나 손상된 인증서를 제거하고 신뢰할 수 있는 개발 인증서를 다시 생성하려면 'aspire certs clean'을 실행한 다음 'aspire certs trust'를 실행하세요.</target>
-        <note>{0} is the OpenSSL certificate cache directory. {1} is a comma-separated list of certificate file names.</note>
+        <target state="needs-review-translation">'{0}' 아래의 인증서 파일을 읽을 수 없습니다: {1}. 오래되었거나 손상된 인증서를 제거하고 신뢰할 수 있는 개발 인증서를 다시 생성하려면 'aspire certs clean'을 실행한 다음 'aspire certs trust'를 실행하세요.</target>
+        <note>{0} is the OpenSSL certificate cache directory. {1} is a comma-separated list of certificate file names. 'aspire certs clean' and 'aspire certs trust' are commands; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="DevCertsOpenSslCacheUnreadableMessage">
         <source>OpenSSL HTTPS development certificate cache contains unreadable certificate files</source>
@@ -509,8 +509,8 @@
       </trans-unit>
       <trans-unit id="DevCertsPartiallyTrustedDetailsFormat">
         <source>The certificate is in the trusted store, but SSL_CERT_DIR is not configured to include '{0}'. Some applications may not trust the certificate. 'aspire run' will configure this automatically.</source>
-        <target state="translated">인증서가 신뢰할 수 있는 저장소에 있지만 SSL_CERT_DIR '{0}'을 포함하도록 구성되지 않았습니다. 일부 애플리케이션은 인증서를 신뢰하지 않을 수 있습니다. 'aspire run'이 자동으로 구성됩니다.</target>
-        <note />
+        <target state="needs-review-translation">인증서가 신뢰할 수 있는 저장소에 있지만 SSL_CERT_DIR '{0}'을 포함하도록 구성되지 않았습니다. 일부 애플리케이션은 인증서를 신뢰하지 않을 수 있습니다. 'aspire run'이 자동으로 구성됩니다.</target>
+        <note>{0} is the certificate directory path. SSL_CERT_DIR is an environment variable and 'aspire run' is a command; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="DevCertsPartiallyTrustedFixFormat">
         <source>Set SSL_CERT_DIR in your shell profile: {0}</source>
@@ -590,9 +590,9 @@
       <trans-unit id="LegacySettingsDetectedFix">
         <source>Run 'aspire init' (or any aspire run/add/update/pipeline command) to migrate to aspire.config.json.
 The legacy file continues to work — this is a non-blocking warning.</source>
-        <target state="translated">'aspire init'(또는 aspire run/add/update/pipeline 명령)을 실행하여 aspire.config.json으로 마이그레이션하세요.
+        <target state="needs-review-translation">'aspire init'(또는 aspire run/add/update/pipeline 명령)을 실행하여 aspire.config.json으로 마이그레이션하세요.
 레거시 파일은 계속 작동하며, 이는 작업을 차단하지 않는 경고입니다.</target>
-        <note />
+        <note>'aspire init' is a command, and run, add, update and pipeline are aspire commands; keep them and the aspire prefix unchanged. aspire.config.json is a file name; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="LegacySettingsDetectedMessageFormat">
         <source>Legacy .aspire/settings.json detected at {0}</source>
@@ -626,8 +626,8 @@ The legacy file continues to work — this is a non-blocking warning.</source>
       </trans-unit>
       <trans-unit id="PendingMigrationFix">
         <source>Run 'aspire update --migrate' to apply the recommended migration.</source>
-        <target state="translated">'aspire update --migrate'를 실행하여 권장 마이그레이션을 적용하세요.</target>
-        <note />
+        <target state="needs-review-translation">'aspire update --migrate'를 실행하여 권장 마이그레이션을 적용하세요.</target>
+        <note>'aspire update --migrate' is a command; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="SdkCategoryHeader">
         <source>.NET SDK</source>

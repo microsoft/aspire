@@ -24,8 +24,8 @@
       </trans-unit>
       <trans-unit id="DeprecatedCommandWarning">
         <source>Warning: 'aspire mcp' commands are deprecated and will be removed in a future release. Please use 'aspire agent' instead.</source>
-        <target state="translated">Avertissement : les commandes « aspire mcp » sont obsolètes et seront supprimées dans une prochaine version. Veuillez utiliser « aspire agent » à la place.</target>
-        <note />
+        <target state="needs-review-translation">Avertissement : les commandes « aspire mcp » sont obsolètes et seront supprimées dans une prochaine version. Veuillez utiliser « aspire agent » à la place.</target>
+        <note>'aspire mcp' and 'aspire agent' are commands; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Interact with MCP (Model Context Protocol) tools exposed by Aspire resources</source>

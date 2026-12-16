@@ -240,6 +240,7 @@
   </data>
   <data name="SetFeatureHint" xml:space="preserve">
     <value>Use 'aspire config set features.&lt;name&gt; true|false' to enable or disable a feature.</value>
+    <comment>'aspire config set features.&lt;name&gt; true|false' is a command; keep it unchanged.</comment>
   </data>
   <data name="HeaderKey" xml:space="preserve">
     <value>Key</value>

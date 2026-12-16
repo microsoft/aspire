@@ -14,8 +14,8 @@
       </trans-unit>
       <trans-unit id="BundleLayoutNotFound">
         <source>The 'aspire dashboard' command requires the CLI bundle, but no bundle layout was found. The bundle provides the dashboard binary and supporting files. Run 'aspire setup --force' to extract the bundle, or reinstall the Aspire CLI.</source>
-        <target state="translated">'aspire dashboard' 명령에 CLI 번들이 필요하지만 번들 레이아웃을 찾을 수 없습니다. 번들은 대시보드 이진 파일과 지원 파일을 제공합니다. 'aspire setup --force'를 실행하여 번들을 추출하거나, Aspire CLI를 다시 설치하세요.</target>
-        <note />
+        <target state="needs-review-translation">'aspire dashboard' 명령에 CLI 번들이 필요하지만 번들 레이아웃을 찾을 수 없습니다. 번들은 대시보드 이진 파일과 지원 파일을 제공합니다. 'aspire setup --force'를 실행하여 번들을 추출하거나, Aspire CLI를 다시 설치하세요.</target>
+        <note>'aspire dashboard' and 'aspire setup --force' are commands; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="BundleNotAvailable">
         <source>The Aspire dashboard requires the CLI bundle. The bundle was not found.</source>
@@ -89,8 +89,8 @@
       </trans-unit>
       <trans-unit id="ManagedBinaryNotFound">
         <source>The CLI bundle layout was found, but the Dashboard executable is missing. The bundle may be corrupted or incomplete. Run 'aspire setup --force' to re-extract the bundle, or reinstall the Aspire CLI.</source>
-        <target state="translated">CLI 번들 레이아웃을 찾았지만 대시보드 실행 파일이 없습니다. 번들이 손상되었거나 불완전할 수 있습니다. 'aspire setup --force'를 실행하여 번들을 다시 추출하거나, Aspire CLI를 다시 설치하세요.</target>
-        <note />
+        <target state="needs-review-translation">CLI 번들 레이아웃을 찾았지만 대시보드 실행 파일이 없습니다. 번들이 손상되었거나 불완전할 수 있습니다. 'aspire setup --force'를 실행하여 번들을 다시 추출하거나, Aspire CLI를 다시 설치하세요.</target>
+        <note>'aspire setup --force' is a command; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="OtlpGrpcLabel">
         <source>OTLP/gRPC</source>

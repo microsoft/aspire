@@ -104,8 +104,8 @@
       </trans-unit>
       <trans-unit id="MultipleAppHostsRunning">
         <source>Multiple AppHosts are running. Use --apphost to specify which one to stop, or select one:</source>
-        <target state="translated">複数の AppHost が実行されています。--apphost を使用して停止するものを指定するか、次のいずれかを選択します。</target>
-        <note />
+        <target state="needs-review-translation">複数の AppHost が実行されています。--apphost を使用して停止するものを指定するか、次のいずれかを選択します。</target>
+        <note>Followed by a list of running AppHosts. --apphost is a command-line option; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="PersistentResourcesCleaned">
         <source>Persistent resources for {0} cleaned up.</source>
@@ -129,8 +129,8 @@
       </trans-unit>
       <trans-unit id="ProtocolRequiresExactIdentity">
         <source>The experimental tray protocol requires --protocol-version 1 --format json --apphost with an absolute file path, a positive --pid, and a positive --started-at in Unix milliseconds. --all and --force are not allowed.</source>
-        <target state="translated">試験段階のトレイ プロトコルには、絶対ファイル パス、正の --pid、正の --started-at (Unix ミリ秒) を含む --protocol-version 1 --format json --apphost が必要です。--all と --force は許可されません。</target>
-        <note />
+        <target state="needs-review-translation">試験段階のトレイ プロトコルには、絶対ファイル パス、正の --pid、正の --started-at (Unix ミリ秒) を含む --protocol-version 1 --format json --apphost が必要です。--all と --force は許可されません。</target>
+        <note>--protocol-version 1, --format json, --apphost, --pid, --started-at, --all and --force are command-line options; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceTeardownMayContinue">
         <source>Resources may still be stopping in the background. Use {0} to wait until they are torn down.</source>

@@ -294,6 +294,30 @@ node extension/scripts/check-translator-notes.cjs --base "$(git merge-base "$tar
 
 It checks your working tree by default. Pass `--head HEAD` to check only committed changes.
 
+#### Translation handback report
+
+OneLoc returns translations as XLF-only PRs. PR CI checks changed translations in `src/**/*.xlf` and `extension/loc/xlf/*.xlf` against their English source and reports each broken string as a warning and in the job summary, with its file, ID, and language. It doesn't fail the PR. Fix the English resource instead, as described below, so the next handback is correct.
+
+The report flags a translation when it:
+
+- changes the set of placeholders such as `{0}` or `{name}`, or adds an invalid format item or stray brace;
+- changes Spectre styles such as `[yellow]...[/]`, or adds markup Spectre can't parse to an Aspire CLI string;
+- changes or misnests HTML tags, changes inline XLIFF elements, or breaks a Markdown link, its target, its text, or a ``` code fence;
+- drops or alters the content of a code span, a `--flag`, a URL, or a quoted `aspire`/`dotnet`/`npm` command.
+
+Reordering placeholders and tags is fine. So is changing the quotes around a command or code span, or attaching a particle after a URL or flag. Provisional wording is accepted. A translation is checked when its text changes, and also when a handback marks an unchanged translation as reviewed (for example, from `needs-review-translation` to `translated`), so a string sent back for review still reports if it comes back broken.
+
+For the VS Code manifest strings in `extension/loc/xlf/*.xlf` (the `package` section), the report checks what VS Code will show once `extension/gulpfile.js` has the import repair (`restoreLinkTargets`). `yarn run localize` restores Markdown link targets such as `command:aspire-vscode.add` from the English source when it imports the translations, so a translated target like `polecenie:aspire-vscode.add` isn't reported. When the links can't be repaired, for example a link is missing or points somewhere else, the import drops the translation and VS Code shows English; the report says so. Everything else in those strings, including link text, placeholders and HTML, is still checked, and so are links in VS Code runtime strings (the `bundle` section).
+
+Don't edit translated `<target>` text by hand: OneLoc overwrites it on the next handback. In PRs that OneLoc didn't open, the report also lists every translation that changed or was removed while its English source didn't, other than a reset to the English that `UpdateXlf` makes itself. A backport that copies a OneLoc handback shows up there too; you can ignore those. To get a string retranslated, change its translator note if the note needs to change, or move it to a new resource key with the same English if it doesn't. In the VS Code catalogs, `yarn run localize` copies a note change into the XLF but leaves existing translations marked `translated`, so a note change alone doesn't mark them for review there; use a new message key with the same English.
+
+Run it locally against the branch you're merging into:
+
+```bash
+target=origin/main # or the release branch your PR targets
+dotnet run eng/scripts/check-xlf-handbacks.cs -- --base "$(git merge-base "$target" HEAD)"
+```
+
 ### Integrations
 
 Please check the [Aspire integrations contribution guidelines](/src/Components/README.md) if you intend to make contributions to a new or existing Aspire integration.

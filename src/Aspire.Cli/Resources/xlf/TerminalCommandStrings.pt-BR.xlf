@@ -9,8 +9,8 @@
       </trans-unit>
       <trans-unit id="InstanceTerminalUnavailable">
         <source>Cannot resolve the terminal endpoint for instance '{0}' because its replica metadata is missing, invalid, or unavailable. Use 'aspire ps' or 'aspire describe' to check the current resource instances.</source>
-        <target state="translated">Não é possível resolve o ponto de extremidade do terminal para a instância '{0}' porque seus metadados réplica estão ausentes, inválidos ou indisponíveis. Use 'aspire ps' ou 'aspire describe' para marcar as instâncias de recurso atuais.</target>
-        <note />
+        <target state="needs-review-translation">Não é possível resolve o ponto de extremidade do terminal para a instância '{0}' porque seus metadados réplica estão ausentes, inválidos ou indisponíveis. Use 'aspire ps' ou 'aspire describe' para marcar as instâncias de recurso atuais.</target>
+        <note>{0} is the resource instance ID. 'aspire ps' and 'aspire describe' are commands; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="LookingUpResource">
         <source>Looking up resource...</source>
@@ -29,13 +29,13 @@
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>The resource display name for a singleton, or the exact resource instance ID for a replica. Use 'aspire ps' or 'aspire describe' to discover instance IDs.</source>
-        <target state="translated">O nome de exibição do recurso para um singleton ou a ID exata da instância do recurso para uma réplica. Use 'aspire ps' ou 'aspire describe' para descobrir as IDs das instâncias.</target>
-        <note />
+        <target state="needs-review-translation">O nome de exibição do recurso para um singleton ou a ID exata da instância do recurso para uma réplica. Use 'aspire ps' ou 'aspire describe' para descobrir as IDs das instâncias.</target>
+        <note>Help text for the resource argument. 'aspire ps' and 'aspire describe' are commands; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceInstanceRequired">
         <source>Resource '{0}' has multiple terminal instances. Specify an exact instance ID from 'aspire ps' or 'aspire describe'.</source>
-        <target state="translated">O recurso '{0}' tem várias instâncias de terminal. Especifique uma ID de instância exata de 'aspire ps' ou 'aspire describe'.</target>
-        <note />
+        <target state="needs-review-translation">O recurso '{0}' tem várias instâncias de terminal. Especifique uma ID de instância exata de 'aspire ps' ou 'aspire describe'.</target>
+        <note>{0} is the resource name. 'aspire ps' and 'aspire describe' are commands; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceNotFound">
         <source>Resource '{0}' was not found.</source>

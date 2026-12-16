@@ -49,8 +49,8 @@
       </trans-unit>
       <trans-unit id="InvalidConfiguredTemplateSource">
         <source>Expected a source object with an absolute 'path', or a 'repository' and optional 'ref'/'path'. Use 'aspire template source add' to configure a source.</source>
-        <target state="translated">Un objet source avec un « path » absolu, ou un « repository » et éventuellement un « ref »/« path », était attendu. Utilisez « aspire template source add » pour configurer une source.</target>
-        <note />
+        <target state="needs-review-translation">Un objet source avec un « path » absolu, ou un « repository » et éventuellement un « ref »/« path », était attendu. Utilisez « aspire template source add » pour configurer une source.</target>
+        <note>'path', 'repository' and 'ref' are configuration property names, and 'aspire template source add' is a command; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="InvalidProjectName">
         <source>Invalid project name.</source>
@@ -114,8 +114,8 @@
       </trans-unit>
       <trans-unit id="NonInteractiveTemplateRequired">
         <source>A template must be specified when running in non-interactive mode. Use 'aspire new &lt;template&gt;'.</source>
-        <target state="translated">Un modèle doit être spécifié lors de l’exécution en mode non interactif. Utilisez 'aspire nouveau &lt;template&gt;'.</target>
-        <note />
+        <target state="needs-review-translation">Un modèle doit être spécifié lors de l’exécution en mode non interactif. Utilisez 'aspire nouveau &lt;template&gt;'.</target>
+        <note>'aspire new &lt;template&gt;' is a command; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="OutputArgumentDescription">
         <source>The output path for the project</source>
@@ -249,8 +249,8 @@
       </trans-unit>
       <trans-unit id="TemplateSourceCannotExtendString">
         <source>This source is a string. Delete it with 'aspire config delete {0} --global' before setting object fields.</source>
-        <target state="translated">Cette source est une chaîne. Supprimez-la avec « aspire config delete {0} --global » avant de définir les champs d’objet.</target>
-        <note />
+        <target state="needs-review-translation">Cette source est une chaîne. Supprimez-la avec « aspire config delete {0} --global » avant de définir les champs d’objet.</target>
+        <note>{0} is the configuration key of the template source. 'aspire config delete {0} --global' is a command; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceCommandDescription">
         <source>Manage global template sources.</source>
@@ -279,8 +279,8 @@
       </trans-unit>
       <trans-unit id="TemplateSourceLegacyConfiguration">
         <source>Template sources require aspire.config.json. Run 'aspire config info' to migrate your legacy global configuration, then retry.</source>
-        <target state="translated">Les sources de modèle nécessitent aspire.config.json. Exécutez « Aspire Config Info » pour migrer votre configuration globale héritée, puis réessayez.</target>
-        <note />
+        <target state="needs-review-translation">Les sources de modèle nécessitent aspire.config.json. Exécutez « Aspire Config Info » pour migrer votre configuration globale héritée, puis réessayez.</target>
+        <note>aspire.config.json is a file name and 'aspire config info' is a command; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceListDescription">
         <source>List named template sources without discovering templates.</source>

@@ -484,8 +484,8 @@
       </trans-unit>
       <trans-unit id="DevCertsOpenSslCacheMissingDetailsFormat">
         <source>The OpenSSL certificate cache at '{0}' does not contain certificate {1} from the .NET current user certificate store. Run 'aspire certs clean' and then 'aspire certs trust' to remove stale or corrupt certificates and regenerate trusted development certificates.</source>
-        <target state="translated">Le cache de certificat OpenSSL à '{0}' ne contient pas de certificat {1} du magasin de certificats de l’utilisateur actuel .NET. Exécutez « aspire certs propre », puis « aspire certs trust » pour supprimer les certificats périmés ou endommagés et régénérer les certificats de développement approuvés.</target>
-        <note>{0} is the OpenSSL certificate cache directory. {1} is the certificate thumbprint.</note>
+        <target state="needs-review-translation">Le cache de certificat OpenSSL à '{0}' ne contient pas de certificat {1} du magasin de certificats de l’utilisateur actuel .NET. Exécutez « aspire certs propre », puis « aspire certs trust » pour supprimer les certificats périmés ou endommagés et régénérer les certificats de développement approuvés.</target>
+        <note>{0} is the OpenSSL certificate cache directory. {1} is a comma-separated list of one or more certificate thumbprints. 'aspire certs clean' and 'aspire certs trust' are commands; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="DevCertsOpenSslCacheMissingHashLinkDetailsFormat">
         <source>The OpenSSL certificate cache at '{0}' contains certificate {1}, but no subject-hash entry points to it. OpenSSL workloads use subject-hash entries when loading CA directories.</source>
@@ -499,8 +499,8 @@
       </trans-unit>
       <trans-unit id="DevCertsOpenSslCacheUnreadableFilesDetailsFormat">
         <source>Could not read certificate files under '{0}': {1}. Run 'aspire certs clean' and then 'aspire certs trust' to remove stale or corrupt certificates and regenerate trusted development certificates.</source>
-        <target state="translated">Impossible de lire les fichiers de certificat sous '{0}' : {1}. Exécutez « aspire certs propre », puis « aspire certs trust » pour supprimer les certificats périmés ou endommagés et régénérer les certificats de développement approuvés.</target>
-        <note>{0} is the OpenSSL certificate cache directory. {1} is a comma-separated list of certificate file names.</note>
+        <target state="needs-review-translation">Impossible de lire les fichiers de certificat sous '{0}' : {1}. Exécutez « aspire certs propre », puis « aspire certs trust » pour supprimer les certificats périmés ou endommagés et régénérer les certificats de développement approuvés.</target>
+        <note>{0} is the OpenSSL certificate cache directory. {1} is a comma-separated list of certificate file names. 'aspire certs clean' and 'aspire certs trust' are commands; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="DevCertsOpenSslCacheUnreadableMessage">
         <source>OpenSSL HTTPS development certificate cache contains unreadable certificate files</source>
@@ -509,8 +509,8 @@
       </trans-unit>
       <trans-unit id="DevCertsPartiallyTrustedDetailsFormat">
         <source>The certificate is in the trusted store, but SSL_CERT_DIR is not configured to include '{0}'. Some applications may not trust the certificate. 'aspire run' will configure this automatically.</source>
-        <target state="translated">Le certificat se trouve dans le magasin approuvé, mais SSL_CERT_DIR n’est pas configuré pour inclure « {0} ». Certaines applications peuvent ne pas approuver le certificat. « aspire run » configure automatiquement cette option.</target>
-        <note />
+        <target state="needs-review-translation">Le certificat se trouve dans le magasin approuvé, mais SSL_CERT_DIR n’est pas configuré pour inclure « {0} ». Certaines applications peuvent ne pas approuver le certificat. « aspire run » configure automatiquement cette option.</target>
+        <note>{0} is the certificate directory path. SSL_CERT_DIR is an environment variable and 'aspire run' is a command; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="DevCertsPartiallyTrustedFixFormat">
         <source>Set SSL_CERT_DIR in your shell profile: {0}</source>
@@ -590,9 +590,9 @@
       <trans-unit id="LegacySettingsDetectedFix">
         <source>Run 'aspire init' (or any aspire run/add/update/pipeline command) to migrate to aspire.config.json.
 The legacy file continues to work — this is a non-blocking warning.</source>
-        <target state="translated">Exécutez « aspire init » (ou toute commande aspire run/add/update/pipeline) pour migrer vers aspire.config.json.
+        <target state="needs-review-translation">Exécutez « aspire init » (ou toute commande aspire run/add/update/pipeline) pour migrer vers aspire.config.json.
 Le fichier héritage continue de fonctionner (il s’agit d’un avertissement non bloquant).</target>
-        <note />
+        <note>'aspire init' is a command, and run, add, update and pipeline are aspire commands; keep them and the aspire prefix unchanged. aspire.config.json is a file name; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="LegacySettingsDetectedMessageFormat">
         <source>Legacy .aspire/settings.json detected at {0}</source>
@@ -626,8 +626,8 @@ Le fichier héritage continue de fonctionner (il s’agit d’un avertissement n
       </trans-unit>
       <trans-unit id="PendingMigrationFix">
         <source>Run 'aspire update --migrate' to apply the recommended migration.</source>
-        <target state="translated">Exécutez « aspire update --migrate » pour appliquer la migration recommandée.</target>
-        <note />
+        <target state="needs-review-translation">Exécutez « aspire update --migrate » pour appliquer la migration recommandée.</target>
+        <note>'aspire update --migrate' is a command; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="SdkCategoryHeader">
         <source>.NET SDK</source>

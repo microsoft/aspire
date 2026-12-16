@@ -9,8 +9,8 @@
       </trans-unit>
       <trans-unit id="DocumentNotFound">
         <source>Documentation page '{0}' not found. Use 'aspire docs list' to see available pages.</source>
-        <target state="translated">Die Dokumentationsseite „{0}“ wurde nicht gefunden. Verwenden Sie „aspire docs list“, um verfügbare Seiten anzuzeigen.</target>
-        <note />
+        <target state="needs-review-translation">Die Dokumentationsseite „{0}“ wurde nicht gefunden. Verwenden Sie „aspire docs list“, um verfügbare Seiten anzuzeigen.</target>
+        <note>{0} is the documentation page the user requested. 'aspire docs list' is a command; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="DocumentSource">
         <source>Source: {0}</source>
