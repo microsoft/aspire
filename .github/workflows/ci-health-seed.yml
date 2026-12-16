@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: ci-health-data
+  group: memory/ci-health
   cancel-in-progress: false
 
 jobs:

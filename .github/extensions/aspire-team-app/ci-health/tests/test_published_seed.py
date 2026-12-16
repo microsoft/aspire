@@ -290,7 +290,7 @@ class PublishedSeedTests(unittest.TestCase):
     def test_unreachable_seed_reports_its_location(self):
         with patch.dict(os.environ, {"ASPIRE_CI_SEED_REPOSITORY": "radical/aspire"}, clear=True), patch(
                 "urllib.request.urlopen", side_effect=OSError("HTTP Error 404: Not Found")):
-            with self.assertRaisesRegex(ValueError, r"radical/aspire@ci-health-data: HTTP Error 404"):
+            with self.assertRaisesRegex(ValueError, r"radical/aspire@memory/ci-health: HTTP Error 404"):
                 seed.get(self.config, self.now)
 
     def test_scheduled_read_failure_retries_once_without_collecting_or_publishing(self):

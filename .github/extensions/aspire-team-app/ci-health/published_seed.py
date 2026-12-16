@@ -24,7 +24,7 @@ import ci_health as health
 import sources
 from shared_json_store import _digest, _encoded
 
-BRANCH = "ci-health-data"
+BRANCH = "memory/ci-health"
 FILENAME = "ci-health-seed.json.gz"
 SCHEMA = 2
 # Bound both transfers and expanded JSON: a small gzip can expand far beyond
