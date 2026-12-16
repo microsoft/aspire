@@ -1,0 +1,87 @@
+{
+  "run_id": 49877419601,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/49877419601",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-16T20:05:34Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23294,
+    "title": "Remove obsolete source-build copy override",
+    "author": "adamint",
+    "state": "closed",
+    "head_branch": "adamint-copy-src-instead-of-clone-cleanup",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23294",
+    "merged_at": "2026-12-16T18:53:24Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "7dd2a0fb9a7c8ec03b7fc812c47778ee14f6f00d",
+    "failed_sha": "005770188709a4d0b2470f96f46169995a254fa3",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "7f82af85f8a98ad093c69bf57f243c8f578b7e35",
+        "message": "Fix doctor guidance for customized MCP commands (#22097) ## Description `aspire doctor` recommends `aspire agent init` even when the deprecated MCP definition is customized and the repair deliberately leaves it alone. Doctor now gives manual migration advice naming the affected file for those definitions. Exact legacy forms still get the automatic repair advice. The checker shares the repair's exact-shape predicate without broadening automatic rewriting. OpenCode JSONC comments and trailing comm",
+        "html_url": "https://github.com/microsoft/aspire/commit/7f82af85f8a98ad093c69bf57f243c8f578b7e35",
+        "pull_request": {
+          "number": 22097,
+          "title": "Fix doctor guidance for customized MCP commands",
+          "url": "https://github.com/microsoft/aspire/pull/22097",
+          "merged_at": "2026-12-16T18:28:18Z"
+        }
+      },
+      {
+        "sha": "13195452692ccbec7555d1f792294b0b338d39ee",
+        "message": "Inject full commands into dashboard AI help strings (#23205) ## Description Users can copy runnable commands from **Help → AI agents** without those commands being translated. Following up on #22993, both the standalone and AppHost help strings now insert the entire command into a placeholder inside the bash block. This replaces the regex in the current and legacy dialogs and preserves the surrounding text in all 13 locales. ### User-facing usage Open **Help → AI agents** and copy the example. T",
+        "html_url": "https://github.com/microsoft/aspire/commit/13195452692ccbec7555d1f792294b0b338d39ee",
+        "pull_request": {
+          "number": 23205,
+          "title": "Inject full commands into dashboard AI help strings",
+          "url": "https://github.com/microsoft/aspire/pull/23205",
+          "merged_at": "2026-12-16T18:29:21Z"
+        }
+      },
+      {
+        "sha": "005770188709a4d0b2470f96f46169995a254fa3",
+        "message": "Remove obsolete source-build copy override (#23294) ## Description Remove `CopySrcInsteadOfClone` from `eng/Build.props`. [Arcade made copying the default](https://github.com/dotnet/arcade/commit/0f5d8d689615a22d40cb284f55412f0884806a4e) and later [removed the target that used the old override](https://github.com/dotnet/arcade/commit/9e19f487bbfb5676cae6a599d03aec1d30ea5048). Aspire's pinned Arcade SDK (`10.0.0-beta.26603.112`) no longer consumes it, so there is no replacement property or build ",
+        "html_url": "https://github.com/microsoft/aspire/commit/005770188709a4d0b2470f96f46169995a254fa3",
+        "pull_request": {
+          "number": 23294,
+          "title": "Remove obsolete source-build copy override",
+          "url": "https://github.com/microsoft/aspire/pull/23294",
+          "merged_at": "2026-12-16T18:53:24Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / Polyglot SDK Validation / Go SDK Validation",
+      "id": 153734342195,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49877419601/job/153734342195",
+      "classification": "transient-infra",
+      "reason": "Docker image build apt-get update failed because the Ubuntu mirror was mid-sync",
+      "failed_steps": [
+        "Build Go validation image"
+      ]
+    },
+    {
+      "name": "Tests / Polyglot SDK Validation / Polyglot Validation Results",
+      "id": 153741630762,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/49877419601/job/153741630762",
+      "classification": "transient-infra",
+      "reason": "Downstream results job failed only because the Go validation job failed from the apt mirror error",
+      "failed_steps": [
+        "Check validation results"
+      ]
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "go-validation-image-apt-mirror-sync-size-mismatch"
+  ]
+}

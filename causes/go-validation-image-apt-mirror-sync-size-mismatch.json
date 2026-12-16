@@ -1,0 +1,15 @@
+{
+  "id": "go-validation-image-apt-mirror-sync-size-mismatch",
+  "type": "infra-failure",
+  "title": "Go SDK validation image build fails: apt-get update sees Ubuntu mirror sync size mismatch",
+  "error_pattern": "E: Failed to fetch http://archive.ubuntu.com/ubuntu/dists/noble-updates/main/binary-amd64/Packages.gz  File has unexpected size (1915025 != 1915045). Mirror sync in progress?",
+  "occurrences": [
+    {
+      "run_id": 49877419601,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/49877419601",
+      "job": "Tests / Polyglot SDK Validation / Go SDK Validation, Tests / Polyglot SDK Validation / Polyglot Validation Results",
+      "observed_at": "2026-12-16T20:05:34Z",
+      "pr_number": 0
+    }
+  ]
+}
