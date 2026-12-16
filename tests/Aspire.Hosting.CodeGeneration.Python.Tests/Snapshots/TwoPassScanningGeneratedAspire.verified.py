@@ -8787,7 +8787,7 @@ class _BaseResource(AbstractResource):
     def with_slices(self, slices: typing.Sequence[SliceHandle]) -> typing.Self:
         """Adds a resource to one or more declared slices."""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['slices'] = slices
+        rpc_args['slices'] = _as_collection_argument(slices, sequence=True, copy_list=True)
         result = self._client.invoke_capability(
             'Aspire.Hosting/withSlices',
             rpc_args,
@@ -9420,7 +9420,7 @@ class _BaseResource(AbstractResource):
         if (_slices := kwargs.pop("slices", None)) is not None:
             if _validate_type(_slices, typing.Sequence[SliceHandle]):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["slices"] = typing.cast(typing.Sequence[SliceHandle], _slices)
+                rpc_args["slices"] = _as_collection_argument(typing.cast(typing.Sequence[SliceHandle], _slices), sequence=True, copy_list=True)
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting/withSlices', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'slices'. Expected: Sequence[SliceHandle]")
