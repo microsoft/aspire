@@ -41,7 +41,7 @@ function Invoke-WinGetGitHubRequest($Method, $Path, $Body, $FailureContext) {
     } catch [System.Net.Http.HttpRequestException], [System.OperationCanceledException] {
         $details = Format-GitHubError $_.Exception.Message
         if ($Method -eq 'Post') {
-            throw "No response to GitHub $Method $Path. GitHub may already have updated the fork. Compare ${fork}:$branch with ${upstream}:$branch before retrying. Transport error: $details"
+            throw "No response to GitHub $Method $Path. GitHub may already have updated the fork. Check https://github.com/$fork before retrying. Transport error: $details"
         }
         throw "No response to GitHub $Method $Path. Transport error: $details"
     }
@@ -74,7 +74,7 @@ function Get-WinGetForkComparison {
 $comparison = Get-WinGetForkComparison
 if ($comparison.behind_by -gt 0) {
     Write-Host "${fork}:$branch is $($comparison.behind_by) commit(s) behind ${upstream}:$branch at $($comparison.base_commit.sha)."
-    $recovery = "Sync ${fork}:$branch using GitHub's Sync fork, then retry. For a permissions error, check fork write access for aspire-winget-bot-pat in Aspire-Secrets. If GitHub blocks workflow file updates, a classic PAT needs the workflow scope; a fine-grained PAT needs Workflows: Read and write on $fork. If the fork has conflicts, resolve them with the fork owner instead of force-resetting it."
+    $recovery = "Use Sync fork at https://github.com/$fork, then rerun. If GitHub blocks workflow updates, check aspire-winget-bot-pat for workflow (classic) or Workflows: Read and write (fine-grained, on the bot fork)."
     # Same non-forcing operation wingetcreate uses; doing it here preserves GitHub's response.
     # https://docs.github.com/en/rest/branches/branches#sync-a-fork-branch-with-the-upstream-repository
     $null = Invoke-WinGetGitHubRequest -Method Post -Path "/repos/$fork/merge-upstream" -Body @{ branch = $branch } -FailureContext $recovery

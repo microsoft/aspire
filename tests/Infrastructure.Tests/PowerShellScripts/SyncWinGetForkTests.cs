@@ -46,8 +46,8 @@ public sealed class SyncWinGetForkTests(ITestOutputHelper output)
         Assert.Equal(["GET user", "GET compare", "POST sync master"], Requests(result));
         var diagnostic = Regex.Replace(result.Output, @"\s+", " ");
         Assert.Contains($"HTTP {status}", diagnostic);
-        Assert.Contains("Sync aspire-winget-bot/winget-pkgs:master", diagnostic);
-        Assert.Contains("a classic PAT needs the workflow scope; a fine-grained PAT needs Workflows: Read and write", diagnostic);
+        Assert.Contains("Use Sync fork at https://github.com/aspire-winget-bot/winget-pkgs, then rerun", diagnostic);
+        Assert.Contains("check aspire-winget-bot-pat for workflow (classic) or Workflows: Read and write", diagnostic);
         Assert.Contains("Fixture sync rejection", diagnostic);
         Assert.DoesNotContain(FixtureToken, diagnostic);
     }
@@ -73,7 +73,7 @@ public sealed class SyncWinGetForkTests(ITestOutputHelper output)
         Assert.Equal(["GET user", "GET compare", "POST sync master"], Requests(result));
         var diagnostic = Regex.Replace(result.Output, @"\s+", " ");
         Assert.Contains("GitHub may already have updated the fork", diagnostic);
-        Assert.Contains("Compare aspire-winget-bot/winget-pkgs:master with microsoft/winget-pkgs:master before retrying", diagnostic);
+        Assert.Contains("Check https://github.com/aspire-winget-bot/winget-pkgs before retrying", diagnostic);
     }
 
     [Fact]

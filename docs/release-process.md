@@ -222,26 +222,9 @@ manifest; it never invokes ESRP or wingetcreate, so dry runs do not exercise
 authentication, ESRP scanning, CDN hosting, or upstream submission.
 The wingetcreate route installs the .NET 10 runtime and runs the
 `wingetcreate info` startup probe with `DOTNET_ROLL_FORWARD=Major`.
-Its dry run checks that the fork sync script is staged with the manifests
-without executing the script or making authenticated GitHub calls.
 
-Before a live wingetcreate submission, the release job checks that
-`aspire-winget-bot-pat` authenticates as `aspire-winget-bot`. If
-[`aspire-winget-bot/winget-pkgs:master`](https://github.com/aspire-winget-bot/winget-pkgs/tree/master)
-is behind `microsoft/winget-pkgs:master`, it asks GitHub to sync the fork and
-checks that the fork contains the upstream head before continuing.
-wingetcreate then branches from upstream `master`, not from the fork's tip.
-
-If sync fails, use the logged HTTP status and GitHub error to diagnose it.
-Use **Sync fork** on the bot's fork, or ask the fork owner to resolve any
-conflicts. The release job does not force-reset the fork. If GitHub rejects
-the token's permissions, verify fork write access for `aspire-winget-bot-pat`
-in `Aspire-Secrets`. If GitHub specifically rejects workflow file updates,
-the credential owner should check for the `workflow` scope on a classic PAT
-or **Workflows: Read and write** on `aspire-winget-bot/winget-pkgs` for a
-fine-grained PAT. Check for an existing submission before re-running the release.
-If the sync request times out or loses its response, compare the fork with
-upstream first: GitHub may have completed the sync.
+If the release job cannot sync a stale bot fork, use **Sync fork** on [the bot fork](https://github.com/aspire-winget-bot/winget-pkgs) and rerun.
+If GitHub blocks workflow updates, check `aspire-winget-bot-pat` for `workflow` (classic) or **Workflows: Read and write** (fine-grained, on the bot fork).
 
 To diagnose a failed ESRP run from its first attempt, the release job logs:
 
@@ -255,10 +238,7 @@ To diagnose a failed ESRP run from its first attempt, the release job logs:
   and the rewritten manifest. A missing match lists the file names ESRP
   returned.
 
-The Aspire 17.0.2 installer hosting failure (ESRP error 2201, “Maven
-payload does not contain a pom file”) is still under investigation with ESRP.
-The hosting configuration is unchanged; use the fallback only after checking
-that there is no existing WinGet submission for the version.
+The Aspire 17.0.2 installer hosting failure (error 2201) remains open with ESRP.
 
 The ESRP stage remains independent of the GitHub release tasks.
 Queue a new run to repeat preparation: rerunning the entire ESRP stage cannot

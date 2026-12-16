@@ -264,7 +264,7 @@ steps:
 
       if ($exitCode -ne 0) {
         if ($outputText -match 'forked repository could not be synced|unable to create a reference to the forked repository') {
-          Write-Host 'The WinGet fork may have fallen behind during submission. Check aspire-winget-bot/winget-pkgs:master against microsoft/winget-pkgs:master before retrying. See docs/release-process.md for fork recovery.'
+          Write-Host 'If the bot fork is stale, use Sync fork at https://github.com/aspire-winget-bot/winget-pkgs, then rerun.'
         }
         Write-Error "wingetcreate submit failed with exit code $exitCode"
         exit $exitCode
